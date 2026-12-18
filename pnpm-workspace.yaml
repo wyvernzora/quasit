@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - integrations/*
+
+engineStrict: true
+saveExact: true
+ignoreScripts: true
+minimumReleaseAge: 7200

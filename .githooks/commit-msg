@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+subject="$(head -n 1 "$1")"
+pattern='^[a-z][a-z0-9-]*(\([^()]+\))?!?: [^[:space:]].*'
+if [[ ! "$subject" =~ $pattern ]]; then
+  echo 'Expected a Conventional Commit subject such as feat(client): add worker discovery' >&2
+  exit 1
+fi
+
+if grep -Eiq '(^|[^[:alnum:]])claude([^[:alnum:]]|$)' "$1"; then
+  echo 'Remove assistant attribution from the commit message.' >&2
+  exit 1
+fi
