@@ -1,0 +1,62 @@
+import { expect, test } from "vitest";
+import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
+
+import { SUBMIT } from "@quasit/protocol";
+
+import { config, outputSchema, setup } from "./fixture.js";
+
+test("explicit sessions retain context but remove the submission tool on the next plain prompt", async () => {
+  const { client, provider } = await setup();
+  const session = await client.createSession({ ...config, instructions: "Summarize orders." });
+  const requests: string[] = [];
+  provider.setResponses([
+    message(call(SUBMIT, { count: 3 })),
+    ctx => {
+      requests.push(
+        JSON.stringify(ctx.messages[0]),
+        JSON.stringify(getCurrentTools(ctx.messages)),
+        JSON.stringify(ctx.messages),
+      );
+      return message("final");
+    },
+  ]);
+  await session.prompt({ prompt: "first question", outputSchema });
+  expect(await session.prompt({ prompt: "second question" })).toEqual({
+    type: "text",
+    text: "final",
+  });
+  expect(requests[0]).toContain("Summarize orders.");
+  expect(requests[0]).not.toContain("coding");
+  expect(requests[1]).toBe("[]");
+  expect(requests[2]).toContain("first question");
+  await session.close();
+});
+
+test("compaction waits until the next prompt and restores only the current task loadout", async () => {
+  const { client, server, provider } = await setup({}, 48000);
+  const session = await client.createSession({ ...config, instructions: "Summarize orders." });
+  const observed: string[] = [];
+  const submit = () => message(call(SUBMIT, { count: 5 }));
+  provider.setResponses([
+    submit(),
+    submit(),
+    ctx => {
+      observed.push(JSON.stringify(getCurrentTools(ctx.messages)));
+      return message("Order summary marker");
+    },
+    ctx => {
+      observed.push(JSON.stringify(ctx.messages[0]), JSON.stringify(ctx.messages));
+      return message("finished");
+    },
+  ]);
+  await session.prompt({ prompt: "first order", outputSchema });
+  await session.prompt({ prompt: "data".repeat(47000), outputSchema });
+  expect(provider.state.callCount).toBe(2);
+  expect(await session.prompt({ prompt: "summarize" })).toEqual({ type: "text", text: "finished" });
+  expect(observed[0]).toBe("[]");
+  expect(observed[1]).toContain("Summarize orders.");
+  expect(observed[1]).not.toMatch(/coding|submit_response|AGENTS.md/);
+  expect(observed[2]).toContain("Order summary marker");
+  expect(server.stats().retries.compaction).toBeGreaterThan(0);
+  await session.close();
+});

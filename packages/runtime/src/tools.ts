@@ -1,0 +1,92 @@
+import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
+
+import { codes, QuasitError, SUBMIT, type JsonObject, type SessionOptions } from "@quasit/protocol";
+
+import type { Turn } from "./runtime.js";
+import type { Budget } from "./budget.js";
+import { compile, feedback } from "./schema.js";
+import { reminder, submissionError } from "./submission.js";
+
+const toolResult = (text: string, terminate = false) => ({
+  content: [{ type: "text" as const, text }],
+  details: null,
+  terminate,
+});
+
+export function createTools(
+  options: SessionOptions,
+  validators: Map<string, ReturnType<typeof compile>>,
+  turn: Turn,
+  budget: Budget,
+  finish: () => void,
+) {
+  const { count, fail } = budget;
+  const { signal, update, outputSchema } = turn;
+  const validate = outputSchema && compile(outputSchema);
+  const declarations = options.tools.map(({ name, description, inputSchema }) => ({
+    name,
+    description,
+    parameters: inputSchema,
+  }));
+  if (outputSchema) declarations.push({ name: SUBMIT, description: reminder, parameters: outputSchema });
+  let last: AssistantMessage | undefined;
+  let submitted: JsonObject | undefined;
+  let batch: ToolCall[] = [];
+  let rejected: string | undefined;
+  const seen = new Set<string>();
+
+  // message_end is awaited before Pi prepares any call. Keep the original
+  // arguments, including parse failures, independently of Pi's coercive parser.
+  function inspect(message: AssistantMessage) {
+    last = message;
+    batch = message.content.filter(block => block.type === "toolCall");
+    if (!validate && !batch.length && message.stopReason === "stop") finish();
+    budget.endMessage(JSON.stringify(message.content), batch.length);
+    rejected = budget.failure ? undefined : submissionError(batch, message.stopReason, validate, budget);
+  }
+  const tools = declarations.map(({ name, description }) => ({
+    name,
+    label: name,
+    description,
+    parameters: { type: "object" },
+    executionMode: "sequential" as const,
+    async execute(id: string) {
+      const call = batch.find(item => item.id === id && item.name === name);
+      if (budget.failure || signal.aborted) return toolResult("Cancelled", true);
+      if (rejected) throw new Error(rejected);
+      if (!call || call.argumentsError || seen.has(id)) throw new Error("Invalid or duplicate tool call");
+      seen.add(id);
+      if (name === SUBMIT) {
+        if (!validate || batch.length !== 1 || !validate(call.arguments)) throw new Error(reminder);
+        submitted = call.arguments;
+        finish();
+        return toolResult("Accepted", true);
+      }
+      const check = validators.get(name);
+      if (!check?.(call.arguments)) throw new Error(check ? feedback(check) : "Unknown tool");
+      update({ type: "tool", name, status: "started" });
+      try {
+        const text = JSON.stringify(await turn.call(name, call.arguments));
+        count(text);
+        signal.throwIfAborted();
+        update({ type: "tool", name, status: "finished" });
+        return toolResult(text);
+      } catch {
+        fail(new QuasitError(codes.tool, "Tool failed. Its outcome may be unknown."));
+        update({ type: "tool", name, status: "failed" });
+        return toolResult("Tool failed", true);
+      }
+    },
+  }));
+  return {
+    tools,
+    declarations,
+    inspect,
+    get last() {
+      return last;
+    },
+    get submitted() {
+      return submitted;
+    },
+  };
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "integer": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "effort": {
+      "title": "ReasoningEffort",
+      "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+    },
+    "empty": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "title": "Empty"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "worker": {
+          "$ref": "#/definitions/id"
+        }
+      },
+      "required": ["worker"],
+      "additionalProperties": false,
+      "title": "WorkerRef"
+    },
+    "session": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "$ref": "#/definitions/id"
+        }
+      },
+      "required": ["sessionId"],
+      "additionalProperties": false,
+      "title": "SessionRef"
+    }
+  }
+}

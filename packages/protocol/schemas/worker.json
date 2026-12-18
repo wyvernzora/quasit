@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "common.json#/definitions/id"
+    },
+    "limits": {
+      "$ref": "limits.json"
+    },
+    "maxSessions": {
+      "$ref": "common.json#/definitions/positive"
+    },
+    "idleMs": {
+      "$ref": "common.json#/definitions/positive"
+    }
+  },
+  "required": ["id", "limits", "maxSessions", "idleMs"],
+  "additionalProperties": false,
+  "title": "Worker"
+}

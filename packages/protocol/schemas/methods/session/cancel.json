@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "turnId": {
+          "$ref": "../../common.json#/definitions/id"
+        }
+      },
+      "required": ["sessionId", "turnId"],
+      "additionalProperties": false,
+      "title": "SessionCancelParams"
+    },
+    "result": {
+      "$ref": "../../common.json#/definitions/empty"
+    }
+  }
+}

@@ -77,7 +77,7 @@ Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`
 
 ## Limits and protocol
 
-The [wire contract](packages/protocol/src/contract.ts) defines protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
+The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
 
 Default capacity is eight sessions across all connections, with five minutes of idle time between prompts. Each prompt has a 30-minute deadline, 64 conversational model turns, 128 tool calls, two structured corrections and 256 KiB of combined assistant content and tool results. Clients can lower these at session creation with `timeoutMs`, `maxTurns`, `maxToolCalls`, `maxCorrections` and `maxOutputBytes`. Use `client.describeWorker(id)` for the server ceilings. Provider retries and compaction share the prompt deadline. The worker prints aggregate counters once a minute.
 
@@ -86,6 +86,12 @@ Tool inputs and structured results use [a strict draft-07 subset](packages/runti
 Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side retention and anything recorded by the client are separate.
 
 ## Development
+
+Edit the draft-07 files in [protocol schemas](packages/protocol/schemas) to change the wire contract. Each file under [methods](packages/protocol/schemas/methods) defines `params` and `result` in its `definitions` section. Its relative path gives the RPC name, so [session/prompt.json](packages/protocol/schemas/methods/session/prompt.json) defines `session/prompt`. Reference shared schemas with relative `$ref` paths.
+
+Workspace builds and type checks run [the generator](packages/protocol/scripts/generate.mjs) before TypeScript. Run `corepack pnpm run generate` to refresh editor types separately. The generated module is ignored by Git. It bundles the schemas for Ajv and provides the TypeScript types behind `Params<M>` and `Reply<M>`. Client-supplied schemas still use the restricted runtime validator.
+
+Give each source file one responsibility. Keep package entry points to named re-exports and place tests for each behavior in the corresponding package’s `test/` directory. ESLint limits source files to 100 nonblank lines, inline objects to three levels, and `new` expressions to 30 lines. Keep constants next to their consumer until at least two files import them. Run `corepack pnpm exec eslint . --fix` to format TypeScript and group imports.
 
 ```sh
 corepack pnpm run check

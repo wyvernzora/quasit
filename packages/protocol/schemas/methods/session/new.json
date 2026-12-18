@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "worker": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "model": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "reasoningEffort": {
+          "$ref": "../../common.json#/definitions/effort"
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 32768
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "../../tool.json"
+          },
+          "maxItems": 64,
+          "default": []
+        },
+        "metadata": {
+          "$ref": "../../json.json#/definitions/object"
+        },
+        "timeoutMs": {
+          "$ref": "../../limits.json#/properties/timeoutMs"
+        },
+        "maxTurns": {
+          "$ref": "../../limits.json#/properties/maxTurns"
+        },
+        "maxToolCalls": {
+          "$ref": "../../limits.json#/properties/maxToolCalls"
+        },
+        "maxCorrections": {
+          "$ref": "../../limits.json#/properties/maxCorrections"
+        },
+        "maxOutputBytes": {
+          "$ref": "../../limits.json#/properties/maxOutputBytes"
+        }
+      },
+      "required": ["worker", "model"],
+      "additionalProperties": false,
+      "title": "NewSession"
+    },
+    "result": {
+      "$ref": "../../common.json#/definitions/session"
+    }
+  }
+}

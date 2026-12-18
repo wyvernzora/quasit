@@ -1,0 +1,35 @@
+import { once } from "node:events";
+import { createServer, type Socket } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
+
+import { createAcceptor } from "./connection.js";
+import { configure, type WorkerOptions } from "./options.js";
+import { createMetrics } from "./metrics.js";
+
+export async function listen(options: WorkerOptions) {
+  const { worker, runtime, token, host, port, tls } = configure(options);
+  const metrics = createMetrics();
+  const accept = createAcceptor(worker, runtime, metrics, token);
+  const sockets = new Set<Socket>();
+  const server = tls ? createTlsServer({ ...tls, handshakeTimeout: 10000 }, accept) : createServer(accept);
+  server.maxConnections = 256;
+  server.on("connection", (socket: Socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+  server.listen(port, host);
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing TCP address");
+  return {
+    port: address.port,
+    stats: () => structuredClone(metrics),
+    async close() {
+      const stopped = once(server, "close");
+      server.close();
+      for (const socket of sockets) socket.destroy();
+      await stopped;
+      await runtime.settle();
+    },
+  };
+}

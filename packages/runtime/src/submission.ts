@@ -1,0 +1,29 @@
+import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
+
+import { SUBMIT } from "@quasit/protocol";
+
+import type { Budget } from "./budget.js";
+import { feedback, type compile } from "./schema.js";
+
+export const reminder =
+  "Call submit_response alone with your final answer matching its schema. Text cannot complete this task.";
+
+// Reject the whole batch before any client tool can have side effects.
+export function submissionError(
+  batch: ToolCall[],
+  stopReason: AssistantMessage["stopReason"],
+  validate: ReturnType<typeof compile> | undefined,
+  budget: Budget,
+) {
+  if (!batch.some(call => call.name === SUBMIT)) return;
+  const [call] = batch;
+  if (!validate || batch.length !== 1 || !call) {
+    if (validate) budget.correct("batch");
+    return reminder;
+  }
+  const malformed = Boolean(call.argumentsError) || stopReason === "length";
+  if (malformed || !validate(call.arguments)) {
+    budget.correct("validation");
+    return (malformed ? "Malformed arguments" : feedback(validate)) + " " + reminder;
+  }
+}
