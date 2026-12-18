@@ -12,5 +12,9 @@
   },
   "scripts": {
     "build": "tsc -b"
+  },
+  "dependencies": {
+    "json-rpc-2.0": "1.8.1",
+    "zod": "4.6.7"
   }
 }

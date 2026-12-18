@@ -16,9 +16,14 @@
     "hooks:install": "git config --local core.hooksPath .githooks",
     "lint": "eslint . --max-warnings 0",
     "test": "corepack pnpm run build && vitest run",
-    "typecheck": "tsc -b --emitDeclarationOnly"
+    "typecheck": "tsc -b --emitDeclarationOnly",
+    "start": "corepack pnpm run build && node packages/worker/dist/main.js",
+    "test:retention": "corepack pnpm run build && node --expose-gc packages/runtime/test/retention.mjs"
   },
   "devDependencies": {
+    "@quasit/client": "workspace:*",
+    "@quasit/worker": "workspace:*",
+    "@quasit/protocol": "workspace:*",
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
