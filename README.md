@@ -83,6 +83,8 @@ Default capacity is eight sessions across all connections, with five minutes of 
 
 Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants and numeric and size bounds. References, patterns, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
 
+The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
+
 Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side retention and anything recorded by the client are separate.
 
 ## Development

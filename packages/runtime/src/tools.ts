@@ -20,7 +20,7 @@ export function createTools(
   budget: Budget,
   finish: () => void,
 ) {
-  const { count, fail } = budget;
+  const { fail } = budget;
   const { signal, update, outputSchema } = turn;
   const validate = outputSchema && compile(outputSchema);
   const declarations = options.tools.map(({ name, description, inputSchema }) => ({
@@ -40,9 +40,14 @@ export function createTools(
   function inspect(message: AssistantMessage) {
     last = message;
     batch = message.content.filter(block => block.type === "toolCall");
-    if (!validate && !batch.length && message.stopReason === "stop") finish();
     budget.endMessage(JSON.stringify(message.content), batch.length);
-    rejected = budget.failure ? undefined : submissionError(batch, message.stopReason, validate, budget);
+    if (budget.failure) return;
+    // Pi checks for automatic compaction before session.prompt returns.
+    if (batch.length === 0 && message.stopReason === "stop") {
+      if (validate) budget.correct("missing");
+      else finish();
+    }
+    rejected = submissionError(batch, message.stopReason, validate, budget);
   }
   const tools = declarations.map(({ name, description }) => ({
     name,
@@ -67,7 +72,6 @@ export function createTools(
       update({ type: "tool", name, status: "started" });
       try {
         const text = JSON.stringify(await turn.call(name, call.arguments));
-        count(text);
         signal.throwIfAborted();
         update({ type: "tool", name, status: "finished" });
         return toolResult(text);

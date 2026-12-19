@@ -16,7 +16,7 @@ export async function runTurn(
   validators: Map<string, ReturnType<typeof compile>>,
   turn: Turn,
 ): Promise<Result> {
-  const { agent, autoCompactionEnabled } = session;
+  const { autoCompactionEnabled } = session;
   // Pi otherwise runs a threshold summary even after a terminating tool.
   // Re-enable preflight compaction for the next explicit prompt.
   function finish() {
@@ -24,7 +24,8 @@ export async function runTurn(
   }
   const { signal, outputSchema } = turn;
   const budget = createBudget(limits, turn.update, () => {
-    agent.abort();
+    finish();
+    void session.abort();
   });
   const loadout = createTools(options, validators, turn, budget, finish);
   const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
@@ -49,8 +50,7 @@ export async function runTurn(
             .map(c => c.text)
             .join(""),
         };
-      budget.correct("missing");
-      budget.checkFailure();
+
       prompt = reminder;
     }
   } catch (error) {

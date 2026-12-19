@@ -6,3 +6,6 @@ engineStrict: true
 saveExact: true
 ignoreScripts: true
 minimumReleaseAge: 7200
+
+patchedDependencies:
+  '@earendil-works/pi-ai@1.10.0': packages/runtime/patches/pi-ai-strict-arguments.patch

@@ -1,3 +1,4 @@
+import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import type { Turn } from "./runtime.js";
@@ -29,6 +30,9 @@ export function installHooks(
       { role: "system", content: instructions, toolsAdded: declarations, timestamp: Date.now() },
       ...messages.filter(m => m.role !== "system"),
     ]);
+  function reportUsage({ input, output, cacheRead, cacheWrite }: Usage) {
+    update({ type: "usage", input: input + cacheRead + cacheWrite, output });
+  }
   const unsubscribe = agent.subscribe(event => {
     if (signal.aborted || budget.failure) return;
     if (event.type === "message_update" && "delta" in event.assistantMessageEvent) {
@@ -38,12 +42,16 @@ export function installHooks(
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
       inspect(event.message);
-      const { input, output, cacheRead, cacheWrite } = event.message.usage;
-      update({ type: "usage", input: input + cacheRead + cacheWrite, output });
+      reportUsage(event.message.usage);
+    }
+    if (event.type === "message_end" && event.message.role === "toolResult") {
+      // Pi emits this for both successful tools and errors it creates before execute().
+      for (const block of event.message.content) budget.count(block.type === "text" ? block.text : block.data);
     }
   });
   const unsubscribeSession = session.subscribe(event => {
     if (event.type === "auto_retry_start") update({ type: "retry", reason: "provider" });
+    if (event.type === "compaction_end" && event.result?.usage) reportUsage(event.result.usage);
     if (event.type === "compaction_start") update({ type: "retry", reason: "compaction" });
   });
   const abort = () => {
