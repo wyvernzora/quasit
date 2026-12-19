@@ -111,3 +111,22 @@ test("a credential store read failure reaches the scrape before any inference", 
   expect(after).toMatch(/quasit_last_provider_auth_failure_timestamp_seconds [1-9]/);
   expect(after).toContain("quasit_worker_auth_failures_total 0\n");
 });
+
+test("partial token counts reach metrics independently without inventing progress values", async () => {
+  const { server, client, provider, pi } = await setup({ metrics: { port: 0 } });
+  scriptUsage(pi, { output: 4 }, { input: 7, output: 2 }, { cacheRead: 3, cacheWrite: 1 }, {});
+  provider.setResponses([message("one"), message("two"), message("three"), message("four")]);
+  const updates = vi.fn();
+  for (const [input, output] of [
+    [0, 4],
+    [7, 6],
+    [11, 6],
+    [11, 6],
+  ]) {
+    await client.run({ ...config, prompt: "go", onUpdate: updates });
+    const after = await scrape(server.metricsPort);
+    expect(after).toContain("quasit_input_tokens_total " + String(input) + "\n");
+    expect(after).toContain("quasit_output_tokens_total " + String(output) + "\n");
+  }
+  expect(updates).not.toHaveBeenCalledWith(expect.objectContaining({ type: "usage" }));
+});

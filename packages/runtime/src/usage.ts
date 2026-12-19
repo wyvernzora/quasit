@@ -17,7 +17,7 @@ function hasCounts(usage: Counters): usage is Required<Pick<Counters, (typeof co
 }
 
 /** One accumulator per prompt. Pi reports the total separately from overlapping breakdowns. */
-export function createUsage(update: Turn["update"]) {
+export function createUsage({ update, partialUsage }: Turn) {
   const totals: Counters = {};
   let complete = true;
   let reported = false;
@@ -37,10 +37,15 @@ export function createUsage(update: Turn["update"]) {
       reported = true;
     }
 
-    // Progress and worker metrics historically include both cache categories in input.
+    // A v1 progress event requires both totals. Partial attempts still contribute
+    // known tokens to the worker counters without publishing a guessed value.
     const { input, cacheRead, cacheWrite, output } = usage;
-    if (valid(input) && valid(cacheRead) && valid(cacheWrite) && valid(output))
+    if (valid(input) && valid(cacheRead) && valid(cacheWrite) && valid(output)) {
       update({ type: "usage", input: input + cacheRead + cacheWrite, output });
+    } else {
+      const knownInput = [input, cacheRead, cacheWrite].filter(valid).reduce((sum, value) => sum + value, 0);
+      partialUsage?.(knownInput, valid(output) ? output : 0);
+    }
   }
 
   function summary(): { usage?: TokenUsage } {

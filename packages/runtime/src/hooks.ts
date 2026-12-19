@@ -41,7 +41,7 @@ export function installHooks(
       ...base.filter(m => m.role !== "system"),
     ];
   };
-  const usage = createUsage(update);
+  const usage = createUsage(turn);
   const observer = requests.observe(turn, budget, usage.report);
   const active = () => !signal.aborted && !budget.failure;
   const unsubscribe = agent.subscribe(event => {

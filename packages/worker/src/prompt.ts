@@ -42,12 +42,15 @@ export async function runPrompt(
     { once: true },
   );
 
+  function addTokens(input: number, output: number) {
+    if (signal.aborted) return;
+    metrics.stats.inputTokens += input;
+    metrics.stats.outputTokens += output;
+  }
+
   function update(event: Update) {
     if (signal.aborted) return;
-    if (event.type === "usage") {
-      metrics.stats.inputTokens += event.input;
-      metrics.stats.outputTokens += event.output;
-    }
+    if (event.type === "usage") addTokens(event.input, event.output);
     if (event.type === "retry") metrics.stats.retries[event.reason]++;
     peer.update({ sessionId, turnId, event });
   }
@@ -60,6 +63,7 @@ export async function runPrompt(
         signal,
         checkDeadline,
         update,
+        partialUsage: addTokens,
         providerAuthFailure() {
           if (signal.aborted) return;
           metrics.stats.lastProviderAuthFailure = Date.now() / 1000;

@@ -9,6 +9,8 @@ export interface Turn {
   checkDeadline: () => void;
   /** Report a provider credential failure without forwarding its details to the client. */
   providerAuthFailure?: () => void;
+  /** Add known tokens when an attempt lacks the fields required for a v1 usage event. */
+  partialUsage?: (input: number, output: number) => void;
   /** Publish progress for this turn. Final results travel through the prompt promise. */
   update: (event: Update) => void;
   /** Invoke a tool on the owning client and await its JSON result. */
