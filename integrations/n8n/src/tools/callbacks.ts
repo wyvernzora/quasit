@@ -2,7 +2,8 @@ import type { JsonObject, Tool } from "@quasit/client";
 
 import { ItemError } from "../nodes/Quasit/item-error.js";
 
-import { discoverTools, type ToolContext } from "./discover.js";
+import { checkBindings, type CallbackContext } from "./bindings.js";
+import { discoverTools } from "./discover.js";
 import { json, object } from "./json.js";
 
 // Bind once, preserving the receiver. A rejected invocation must never fall through
@@ -21,7 +22,13 @@ function bind(source: Record<string, unknown>, name: string) {
 }
 
 /** Each run owns its callbacks. The SDK invalidates the turn signal on every exit. */
-export async function connectedTools(context: ToolContext, index: number, cancellation?: AbortSignal): Promise<Tool[]> {
+export async function connectedTools(
+  context: CallbackContext,
+  index: number,
+  cancellation?: AbortSignal,
+  onInvoke?: () => void,
+): Promise<Tool[]> {
+  checkBindings(context);
   const connections = await discoverTools(context, index, cancellation);
   return connections.map(({ descriptor, source, accepts }) => {
     const invoke = bind(source, descriptor.name);
@@ -33,6 +40,7 @@ export async function connectedTools(context: ToolContext, index: number, cancel
           // LangChain interprets this discriminator as a nested call and unwraps args.
           if (args.type === "tool_call" || !accepts(args)) throw new Error("Invalid arguments.");
           signal.throwIfAborted();
+          onInvoke?.();
           const result = await invoke(args, signal);
           signal.throwIfAborted();
           if (object(result)) {

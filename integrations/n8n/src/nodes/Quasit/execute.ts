@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 
 import type { IExecuteFunctions, INodeExecutionData } from "n8n-workflow";
 
+import type { CallbackContext } from "../../tools/bindings.js";
 import type { CredentialContext } from "../../credentials/read.js";
 
 import { itemInput, type Parameters } from "./item-input.js";
@@ -14,15 +15,8 @@ const { NodeOperationError } = createRequire(import.meta.url)("n8n-workflow") as
 
 type ExecutionContext = Pick<CredentialContext, "getCredentials"> &
   Parameters &
-  Pick<
-    IExecuteFunctions,
-    | "getParentNodes"
-    | "getInputConnectionData"
-    | "getInputData"
-    | "getExecutionCancelSignal"
-    | "getNode"
-    | "continueOnFail"
-  >;
+  CallbackContext &
+  Pick<IExecuteFunctions, "getExecutionCancelSignal" | "continueOnFail">;
 
 /** Cancellation ends the entire batch, even when individual failures can continue. */
 export async function execute(this: ExecutionContext): Promise<INodeExecutionData[][]> {

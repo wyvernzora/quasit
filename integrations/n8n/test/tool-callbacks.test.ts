@@ -134,3 +134,15 @@ test("distinguishes a record's status from a failed LangChain tool message", asy
     new Error("Connected tool failed. Its outcome may be unknown."),
   );
 });
+
+test("distinguishes a locally rejected argument from an uncertain tool outcome", async () => {
+  const server = await endpoint(async ({ call }) => {
+    await call("Data_Table", { id: "7" });
+    return { type: "text", text: "unexpected" };
+  });
+  const { run, context } = execution(server.port, [{ name: "one" }]);
+  const invoke = vi.fn();
+  context.getInputConnectionData.mockResolvedValue({ ...dataTable("upsert"), invoke });
+  await expect(run()).rejects.toThrow("Tool request rejected before any connected tool ran.");
+  expect(invoke).not.toHaveBeenCalled();
+});

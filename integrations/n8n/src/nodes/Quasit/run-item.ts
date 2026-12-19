@@ -1,6 +1,6 @@
 import { credentials, type CredentialContext } from "../../credentials/read.js";
 import { connectedTools } from "../../tools/callbacks.js";
-import type { ToolContext } from "../../tools/discover.js";
+import type { CallbackContext } from "../../tools/bindings.js";
 import { openClient } from "../../discovery.js";
 
 import { ItemError, itemError } from "./item-error.js";
@@ -11,7 +11,7 @@ import { withUsage } from "./item-usage.js";
 
 /** Isolate transport failures as well as session history. Never replay a failed item. */
 export async function runItem(
-  context: CredentialContext & ToolContext,
+  context: CredentialContext & CallbackContext,
   input: ReturnType<typeof itemInput>,
   signal?: AbortSignal,
   format?: OutputFormat,
@@ -20,6 +20,7 @@ export async function runItem(
   const fields = await credentials(context);
   signal?.throwIfAborted();
   const client = await openClient(fields, signal);
+  let invoked = false;
   try {
     const { limits } = await client.describeWorker(worker);
     if (timeoutMs > limits.timeoutMs)
@@ -29,7 +30,9 @@ export async function runItem(
     const reasoningEffort = selected.reasoningEfforts.find(level => level === effort);
     if (effort && !reasoningEffort) throw new ItemError("Reasoning effort unavailable. Select a level again.");
 
-    const tools = await connectedTools(context, input.index, signal);
+    const tools = await connectedTools(context, input.index, signal, () => {
+      invoked = true;
+    });
     const deadline = performance.now() + timeoutMs;
     const result = await client.run({
       tools,
@@ -44,7 +47,7 @@ export async function runItem(
     const { output, ...metadata } = await itemOutput(result, deadline, format, signal);
     return { ...withUsage(output, result.usage), ...metadata };
   } catch (error) {
-    throw itemError(error);
+    throw itemError(error, invoked);
   } finally {
     client.close();
   }

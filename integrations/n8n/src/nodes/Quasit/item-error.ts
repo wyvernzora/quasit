@@ -3,7 +3,7 @@ import { codes, QuasitError } from "@quasit/client";
 export class ItemError extends Error {}
 
 /** Only adapter diagnostics and known error categories are safe to return as item data. */
-export function itemError(error: unknown) {
+export function itemError(error: unknown, invoked: boolean) {
   if (error instanceof ItemError) return error;
   if (error instanceof QuasitError) {
     switch (error.code) {
@@ -16,6 +16,7 @@ export function itemError(error: unknown) {
       case codes.provider:
         return new Error("Quasit model provider failed.");
       case codes.tool:
+        if (!invoked) return new Error("Tool request rejected before any connected tool ran.");
         return new Error("Connected tool failed. Its outcome may be unknown.");
       case codes.disconnected:
         return new Error("Quasit connection lost. The job or a tool action may have completed. Check before retrying.");
