@@ -13,7 +13,17 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metrics, token: string) {
   const { id } = worker;
   const credentials = digest(token);
-  return function accept(socket: Socket) {
+  const peers = new Set<Peer>();
+  const pending = new Set<Promise<unknown>>();
+
+  function track<T>(task: Promise<T>) {
+    pending.add(task);
+    return task.finally(() => {
+      pending.delete(task);
+    });
+  }
+
+  function accept(socket: Socket) {
     let authenticated = false;
     const handshake = setTimeout(() => {
       peer.close();
@@ -49,11 +59,11 @@ export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metric
       },
       "session/new"(params) {
         authorize(params.worker);
-        return sessions.open(params);
+        return track(sessions.open(params));
       },
       "session/prompt"(params) {
         authorize();
-        return sessions.prompt(params);
+        return track(sessions.prompt(params));
       },
       "session/cancel"({ sessionId, turnId }) {
         authorize();
@@ -67,14 +77,24 @@ export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metric
       },
     };
     const peer = new Peer(socket, handlers);
+    peers.add(peer);
     const sessions = createSessions(worker, runtime, metrics, peer);
     peer.signal.addEventListener(
       "abort",
       () => {
         clearTimeout(handshake);
+        peers.delete(peer);
         sessions.closeAll();
       },
       { once: true },
     );
-  };
+  }
+
+  async function shutdown() {
+    // Node can emit server close before the sockets emit their own close events.
+    for (const peer of peers) peer.close();
+    await Promise.allSettled(pending);
+  }
+
+  return { accept, shutdown };
 }

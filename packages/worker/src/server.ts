@@ -9,7 +9,7 @@ import { createMetrics } from "./metrics.js";
 export async function listen(options: WorkerOptions) {
   const { worker, runtime, token, host, port, tls } = configure(options);
   const metrics = createMetrics();
-  const accept = createAcceptor(worker, runtime, metrics, token);
+  const { accept, shutdown } = createAcceptor(worker, runtime, metrics, token);
   const sockets = new Set<Socket>();
   const server = tls ? createTlsServer({ ...tls, handshakeTimeout: 10000 }, accept) : createServer(accept);
   server.maxConnections = 256;
@@ -27,8 +27,10 @@ export async function listen(options: WorkerOptions) {
     async close() {
       const stopped = once(server, "close");
       server.close();
+      const drained = shutdown();
+      // Also destroy raw sockets that have not completed a TLS handshake yet.
       for (const socket of sockets) socket.destroy();
-      await stopped;
+      await Promise.all([stopped, drained]);
       await runtime.settle();
     },
   };
