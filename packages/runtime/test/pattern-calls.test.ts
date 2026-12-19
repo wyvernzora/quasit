@@ -47,13 +47,16 @@ test("bad patterns return the escaped schema pointer before inference for both s
   for (const pattern of ["^(a+)+$", "^[", 42]) {
     const values = { type: "object", additionalProperties: { type: "string", pattern } };
     const schema = { type: "object", properties: { "a/b~c": { type: "array", items: values } } };
-    const error = {
+    const path = "/properties/a~1b~0c/items/additionalProperties/pattern";
+    const tools = [tool(() => null), { ...tool(() => null), name: "second", inputSchema: schema }];
+    await expect(client.createSession({ ...config, tools })).rejects.toMatchObject({
       code: codes.invalid,
-      message: "Unsupported pattern at /properties/a~1b~0c/items/additionalProperties/pattern",
-    };
-    const tools = [{ ...tool(() => null), inputSchema: schema }];
-    await expect(client.createSession({ ...config, tools })).rejects.toMatchObject(error);
-    await expect(client.run({ ...config, prompt: "go", outputSchema: schema })).rejects.toMatchObject(error);
+      message: "Unsupported pattern at /tools/1/inputSchema" + path,
+    });
+    await expect(client.run({ ...config, prompt: "go", outputSchema: schema })).rejects.toMatchObject({
+      code: codes.invalid,
+      message: "Unsupported pattern at /outputSchema" + path,
+    });
   }
   expect(provider.state.callCount).toBe(0);
   expect(server.stats().active).toBe(0);

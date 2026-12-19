@@ -91,13 +91,14 @@ Pi uses in-memory settings and sessions with ambient project resources disabled.
 
 ### String patterns
 
-Use `pattern` on a string schema to match the entire value. For example, `{ "type": "string", "pattern": "^item-[0-9]+$" }` accepts `item-007`. The pattern `^[0-9a-f]{40}$` requires exactly 40 lowercase hexadecimal characters.
+Declare the string type alongside `pattern` to match the entire value. For example, `{ "type": "string", "pattern": "^item-[0-9]+$" }` accepts `item-007`. The pattern `^[0-9a-f]{40}$` requires exactly 40 lowercase hexadecimal characters.
 
 - Start with `^` and end with `$`. Use literal characters and positive character classes containing literals or ranges, such as `[A-Z0-9_-]`. Matching uses ECMAScript Unicode mode.
 - Repeat a character or class with `{n}`. At most one repeat may have variable length, using `{min,max}` or `+`. This keeps matching linear in the input length.
 - The source is limited to 256 UTF-16 code units. The expanded pattern may contain up to 256 character positions, counting each bounded repeat at its maximum and `+` as one position. The latter can match longer runs. Use `maxLength` to cap the value itself.
+- After `+`, the remaining pattern may occupy at most 32 expanded positions. This limits the work to retry the suffix on long inputs.
 
-Other syntax, including groups, alternatives, wildcards, shorthand classes like `\d`, and nested repeats, is rejected before inference. The worker returns `codes.invalid` with a JSON Pointer to the offending keyword, such as `/properties/id/pattern`.
+Other syntax, including groups, alternatives, wildcards, shorthand classes like `\d`, and nested repeats, is rejected before inference. The worker returns `codes.invalid` with a JSON Pointer relative to the request parameters, such as `/tools/1/inputSchema/properties/id/pattern` or `/outputSchema/properties/id/pattern`.
 
 ## Development
 

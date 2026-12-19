@@ -27,7 +27,7 @@ export function createTools(
 ) {
   const { fail } = budget;
   const { signal, update, outputSchema } = turn;
-  const validate = outputSchema && compile(outputSchema);
+  const validate = outputSchema && compile(outputSchema, "/outputSchema");
   const declarations = options.tools.map(({ name, description, inputSchema }) => ({
     name,
     description,

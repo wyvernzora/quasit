@@ -29,7 +29,7 @@ const keywords = new Set([
 ]);
 const invalid = () => new QuasitError(codes.invalid, "Expected a supported object-root JSON Schema");
 
-function inspect(schema: Json, path = "", depth = 0) {
+function inspect(schema: Json, path: string, depth = 0) {
   if (depth > 12 || !schema || typeof schema !== "object" || Array.isArray(schema)) throw invalid();
   for (const [key, value] of Object.entries(schema)) {
     if (!keywords.has(key)) throw invalid();
@@ -52,11 +52,12 @@ function inspect(schema: Json, path = "", depth = 0) {
  * Compile a client tool or output schema under the bounded draft-07 subset.
  * The validator checks the original value without coercion, defaults or property removal.
  *
+ * @param basePath JSON Pointer to the schema within the request parameters.
  * @throws A QuasitError with codes.invalid for unsupported or oversized schemas.
  */
-export function compile(schema: JsonObject): ValidateFunction<JsonObject> {
+export function compile(schema: JsonObject, basePath = ""): ValidateFunction<JsonObject> {
   if (schema.type !== "object" || Buffer.byteLength(JSON.stringify(schema)) > 32768) throw invalid();
-  inspect(schema);
+  inspect(schema, basePath);
   try {
     // A per-schema compiler avoids retaining arbitrary job schemas in a global cache.
     return new Ajv({
