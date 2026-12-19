@@ -116,6 +116,7 @@ async function interrupt(credential, node, model) {
     await execution(cancel, 'canceled');
     await until(() => model.pending === 0, 'canceled repair connection');
   });
+  check(model.calls === before + 1, 'Cancellation must interrupt exactly one repair');
   const deadline = await parser(credential, node, { timeoutSeconds: 1 });
   await counted(1, 2, async () => {
     const timed = await send(deadline, 'structured-repair');
@@ -125,7 +126,7 @@ async function interrupt(credential, node, model) {
     );
     await until(() => model.pending === 0, 'timed-out repair connection');
   });
-  check(model.calls === before + 2, 'Unexpected repeated repair');
+  check(model.calls === before + 2, 'Deadline must interrupt exactly one repair');
 }
 
 export async function structured(credential, parse) {
