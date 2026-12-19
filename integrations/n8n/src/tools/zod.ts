@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
+import { supportedStringChecks } from "./string-checks.js";
 import { object } from "./json.js";
 
 export function isZod(value: unknown): value is ZodType & { _def: Record<string, unknown> } {
@@ -58,10 +59,9 @@ export function convert(schema: ZodType, invalid: (path: string) => never) {
           const kind = check.kind;
           if (!["int", "min", "max", "length", "finite", "regex"].includes(kind) || seen.has(kind))
             return invalid(path);
-          if (kind === "regex" && (!(check.regex instanceof RegExp) || !["", "u"].includes(check.regex.flags)))
-            return invalid(path);
           seen.add(kind);
         }
+        if (def.typeName === "ZodString" && !supportedStringChecks(def.checks)) return invalid(path);
         if (seen.has("length") && (seen.has("min") || seen.has("max"))) return invalid(path);
         return;
       }

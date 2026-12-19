@@ -29,6 +29,9 @@ export async function discoverTools(context: ToolContext, index: number) {
       if (typeof name !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))
         throw new ItemError("Tool names must contain 1–64 letters, digits, underscores or hyphens.");
       if (name === "submit_response") throw new ItemError("The tool name submit_response is reserved.");
+      // n8n supplies a no-op here. Only its engine request path can route approvals.
+      if (object(source.metadata) && "gatedToolNodeName" in source.metadata)
+        throw new ItemError(`Tool "${name}" requires human approval, which Quasit cannot route.`);
       if (seen.has(name)) throw new ItemError(`Duplicate connected tool "${name}".`);
       seen.add(name);
       if (seen.size > 64) throw new ItemError("Connect at most 64 tools.");

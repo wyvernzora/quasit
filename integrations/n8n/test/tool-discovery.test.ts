@@ -143,3 +143,47 @@ test("reports unsupported schema features at their escaped field paths without r
     );
   }
 });
+
+test("rejects n8n human approval stubs before advertising the toolkit", async () => {
+  const invoke = vi.fn(() => Promise.resolve(""));
+  const gated = { ...dataTable("review"), metadata: { gatedToolNodeName: "upsert" }, invoke };
+  await expect(discover({ tools: [gated] })).rejects.toThrow('Tool "Data_Table" requires human approval');
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+test("fails closed when UTF-16 length or regex semantics would change for supplementary characters", () => {
+  for (const field of [
+    z.string().max(1),
+    z.string().length(1),
+    z.string().min(2),
+    z.string().regex(/^.$/),
+    z.string().regex(/^[^a]$/),
+    z.string().regex(/^\D$/),
+    z.string().regex(/^[a-\uffff]$/),
+    z.string().regex(RegExp("^\\u{61}$")),
+    z.string().max(1).regex(/x/),
+  ]) {
+    expect(() => inputSchema("read", z.object({ id: field }))).toThrow('tool "read" at /inputSchema/properties/id');
+  }
+  expect(z.string().max(1).safeParse("📦").success).toBe(false);
+  expect(z.string().regex(/^.$/).safeParse("📦").success).toBe(false);
+  const unicode = inputSchema("read", z.object({ id: z.string().regex(/^.$/u), label: z.string().min(1) }));
+  expect(unicode.accepts({ id: "📦", label: "📦" })).toBe(true);
+  const original = inputSchema("read", {
+    type: "object",
+    properties: { id: { type: "string", maxLength: 1, pattern: "^.$" } },
+  });
+  expect(original.accepts({ id: "📦" })).toBe(true);
+});
+
+test("keeps ordinary MCP identifier patterns with bounded lengths", () => {
+  const id = z
+    .string()
+    .max(10)
+    .regex(/^(?:item|order)-\d+$/);
+  const tool = inputSchema("read", z.object({ id }));
+  expect(tool.inputSchema.properties).toMatchObject({ id: { maxLength: 10, pattern: "^(?:item|order)-\\d+$" } });
+  expect(tool.accepts({ id: "item-42" })).toBe(true);
+  expect(tool.accepts({ id: "item-123456" })).toBe(false);
+  expect(tool.accepts({ id: "order-📦" })).toBe(false);
+});
