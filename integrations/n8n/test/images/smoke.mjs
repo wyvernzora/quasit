@@ -2,6 +2,9 @@ import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { check, metrics, request, setup } from './n8n.mjs';
 
+import { connectedMcp } from './connected-mcp.mjs';
+import { connectedTable } from './connected-table.mjs';
+import { disconnect } from './disconnect.mjs';
 import { publish } from './workflow.mjs';
 import { workflows } from './scenarios.mjs';
 import { structured } from './structured.mjs';
@@ -34,6 +37,9 @@ check(
 const { parse } = host('flatted');
 await workflows(credential, parse);
 await structured(credential, parse);
+await connectedMcp(credential, parse);
+await connectedTable(credential, parse);
+await disconnect();
 await sdkScenarios(extension('@quasit/client'));
 await idle();
 const final = await metrics();
