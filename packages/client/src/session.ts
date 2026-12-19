@@ -17,13 +17,15 @@ export async function openSession(
   active: ActiveTurns,
   { tools = [], ...config }: SessionConfig,
 ): Promise<Session> {
+  // Snapshot names and functions together, before the caller can reuse the tool list.
+  const byName = new Map(tools.map(tool => [tool.name, tool.execute.bind(tool)]));
   const descriptors = tools.map(({ name, description, inputSchema }) => ({
     name,
     description,
     inputSchema,
   }));
   const { sessionId } = await peer.call("session/new", { ...config, tools: descriptors });
-  const byName = new Map(tools.map(tool => [tool.name, tool]));
+  let closing: Promise<void> | undefined;
   let disposed = false;
 
   async function cancel() {
@@ -42,11 +44,20 @@ export async function openSession(
       );
     },
     cancel,
-    async close() {
-      if (disposed) return;
+    close() {
+      if (closing) return closing;
       disposed = true;
       active.get(sessionId)?.controller.abort();
-      if (!peer.signal.aborted) await peer.call("session/close", { sessionId });
+      if (peer.signal.aborted) return Promise.resolve();
+      // A locally rejected send leaves the remote session open. Allow cleanup to be retried.
+      closing = peer.call("session/close", { sessionId }).then(
+        () => undefined,
+        (error: unknown) => {
+          closing = undefined;
+          throw error;
+        },
+      );
+      return closing;
     },
   };
 }

@@ -13,11 +13,13 @@ export interface Tool extends ToolDescriptor {
   execute: (args: JsonObject, context: { signal: AbortSignal; callId: string }) => Json | Promise<Json>;
 }
 
+export type Executors = Map<string, Tool["execute"]>;
+
 interface Active {
   turnId: string;
   controller: AbortController;
   seen: Set<string>;
-  tools: Map<string, Tool>;
+  tools: Executors;
   onUpdate: (event: Update) => void;
 }
 export const closed = () => new QuasitError(codes.closed, "Unknown or closed session");
@@ -27,8 +29,9 @@ export function callbacks(active: ActiveTurns): { handlers: Handlers; update: Pe
   const handlers: Handlers = {
     async "tools/call"({ sessionId, turnId, callId, name, arguments: args }) {
       const turn = active.get(sessionId);
-      const tool = turn?.tools.get(name);
-      if (turn?.turnId !== turnId || !tool || turn.seen.has(callId) || turn.controller.signal.aborted) throw closed();
+      const execute = turn?.tools.get(name);
+      if (turn?.turnId !== turnId || !execute || turn.seen.has(callId) || turn.controller.signal.aborted)
+        throw closed();
       turn.seen.add(callId);
       // Release the inbound RPC slot even if a cancelled client tool ignores its signal.
       const { signal } = turn.controller;
@@ -42,7 +45,7 @@ export function callbacks(active: ActiveTurns): { handlers: Handlers; update: Pe
           interrupted.promise,
           Promise.resolve().then(() => {
             signal.throwIfAborted();
-            return tool.execute(args, { signal, callId });
+            return execute(args, { signal, callId });
           }),
         ]);
         signal.throwIfAborted();

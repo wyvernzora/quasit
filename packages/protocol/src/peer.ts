@@ -53,9 +53,10 @@ export class Peer {
     method: M,
     params: Params<M>,
     signal: AbortSignal = AbortSignal.timeout(10000),
+    onResponse?: () => void,
   ): Promise<Reply<M>> {
     if (this.signal.aborted) throw disconnected();
-    return this.pending.call(method, params, signal);
+    return this.pending.call(method, params, signal, onResponse);
   }
 
   update(params: Notification) {

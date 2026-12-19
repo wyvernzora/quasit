@@ -8,7 +8,10 @@ import { maxPending } from "./limits.js";
 import type { Frame } from "./wire.generated.js";
 
 export class PendingRequests {
-  private readonly pending = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
+  private readonly pending = new Map<
+    string,
+    { resolve: (result: unknown) => void; reject: (error: Error) => void; onResponse: (() => void) | undefined }
+  >();
 
   constructor(
     private readonly write: (message: unknown) => void,
@@ -22,11 +25,20 @@ export class PendingRequests {
   receive(frame: Exclude<Frame, { method: string }>) {
     if (typeof frame.id !== "string") return;
     const pending = this.pending.get(frame.id);
-    if ("error" in frame) pending?.reject(new QuasitError(frame.error.code, frame.error.message));
-    else pending?.resolve(frame.result);
+    if (!pending) return;
+    this.pending.delete(frame.id);
+    if ("error" in frame) pending.reject(new QuasitError(frame.error.code, frame.error.message));
+    else pending.resolve(frame.result);
+    // The next frame in this chunk is dispatched before any promise continuation.
+    pending.onResponse?.();
   }
 
-  async call<M extends Method>(method: M, params: Params<M>, signal: AbortSignal): Promise<Reply<M>> {
+  async call<M extends Method>(
+    method: M,
+    params: Params<M>,
+    signal: AbortSignal,
+    onResponse?: () => void,
+  ): Promise<Reply<M>> {
     signal.throwIfAborted();
     if (this.pending.size >= maxPending) throw new QuasitError(codes.busy, "Too many pending requests");
     const key = randomUUID();
@@ -38,7 +50,7 @@ export class PendingRequests {
         this.close();
       }
     };
-    this.pending.set(key, pending);
+    this.pending.set(key, { ...pending, onResponse });
     signal.addEventListener("abort", abort, { once: true });
     try {
       this.write(createJSONRPCRequest(key, method, params));

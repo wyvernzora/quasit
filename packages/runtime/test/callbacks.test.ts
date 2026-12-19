@@ -99,3 +99,23 @@ test("a throwing progress listener cannot disconnect another session", async () 
   });
   await other.close();
 });
+
+test("overlapping opens snapshot tool executors before a caller reuses the list", async () => {
+  const { client, provider } = await setup();
+  const first = vi.fn(() => "A");
+  const second = vi.fn(() => "B");
+  const original = tool(first);
+  const tools = [original];
+  const openingA = client.createSession({ ...config, tools });
+  original.execute = second;
+  tools[0] = tool(second);
+  const openingB = client.createSession({ ...config, tools });
+  const [a, b] = await Promise.all([openingA, openingB]);
+  provider.setResponses([message(call("lookup", {})), message("A"), message(call("lookup", {})), message("B")]);
+  await a.prompt({ prompt: "A" });
+  expect(first).toHaveBeenCalledOnce();
+  expect(second).not.toHaveBeenCalled();
+  await b.prompt({ prompt: "B" });
+  expect(second).toHaveBeenCalledOnce();
+  await Promise.all([a.close(), b.close()]);
+});
