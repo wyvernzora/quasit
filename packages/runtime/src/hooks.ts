@@ -2,7 +2,6 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import { codes, QuasitError } from "@quasit/protocol";
 
-import { isProviderAuthFailure } from "./provider-auth.js";
 import { createUsage } from "./usage.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
@@ -47,8 +46,7 @@ export function installHooks(
     // A streamed overrun stops execution, but Pi can still report the attempt's usage.
     if (signal.aborted) return;
     if (event.type === "message_end" && event.message.role === "assistant") {
-      if (event.message.stopReason === "error" && isProviderAuthFailure(event.message.errorMessage))
-        turn.providerAuthFailure?.();
+      if (event.message.stopReason === "error") observer.inspectError(event.message.errorMessage);
       if (!budget.failure) inspect(event.message);
       usage.report(event.message.usage);
     }

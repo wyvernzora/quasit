@@ -2,6 +2,7 @@ import { lazyStream, type Usage } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import { isProviderAuthFailure } from "./provider-auth.js";
+import { codexErrors, type ProviderFailure } from "./codex-errors.js";
 import type { Budget } from "./budget.js";
 import type { Turn } from "./runtime.js";
 
@@ -23,19 +24,28 @@ export function sessionRequests(shared: ModelRuntime) {
 
   function observe(turn: Turn, budget: Budget, reportUsage: (usage: Usage) => void) {
     let compacting = false;
-    let unauthorized = false;
+    let failure: ProviderFailure | undefined;
+    function record(category: ProviderFailure | undefined) {
+      failure = category;
+      if (failure === "auth") turn.providerAuthFailure?.();
+    }
+    // Pi also emits credential failures before dispatch. Only interpret flattened
+    // messages when the adapter hasn't already classified the provider response.
+    function inspectError(message: unknown) {
+      if (!failure && isProviderAuthFailure(message)) record("auth");
+    }
     send = (model, context, options) => {
-      unauthorized = false;
+      failure = undefined;
+      const codex = model.api === "openai-codex-responses";
       turn.checkDeadline();
       budget.checkFailure();
       const transform = options?.transformHeaders;
       const request = () =>
         stream(model, context, {
           ...options,
+          ...(codex && codexErrors(options, record)),
           onResponse(response, target) {
-            // Codex can discard the HTTP status when converting the body to an error.
-            unauthorized = response.status === 401;
-            if (unauthorized) turn.providerAuthFailure?.();
+            if (!codex) record(response.status === 401 ? "auth" : undefined);
             return options?.onResponse?.(response, target);
           },
           async transformHeaders(headers) {
@@ -61,7 +71,7 @@ export function sessionRequests(shared: ModelRuntime) {
             if ("delta" in event && !budget.failure) budget.stream(event.delta);
             if (event.type !== "done" && event.type !== "error") return;
             const message = event.type === "done" ? event.message : event.error;
-            if (event.type === "error" && isProviderAuthFailure(message.errorMessage)) turn.providerAuthFailure?.();
+            if (event.type === "error") inspectError(message.errorMessage);
             reportUsage(message.usage);
             budget.endMessage(JSON.stringify(message.content), 0);
           },
@@ -70,8 +80,9 @@ export function sessionRequests(shared: ModelRuntime) {
       );
     };
     return {
-      get unauthorized() {
-        return unauthorized;
+      inspectError,
+      get failure() {
+        return failure;
       },
       setCompacting(value: boolean) {
         compacting = value;

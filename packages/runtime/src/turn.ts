@@ -53,8 +53,14 @@ export async function runTurn(
       budget.checkFailure();
       const { last, submitted } = loadout;
       if (submitted) return { type: "structured", output: submitted, ...usage.summary() };
-      if (last?.stopReason === "error" && (observer.unauthorized || isProviderAuthFailure(last.errorMessage)))
-        throw authError();
+      if (last?.stopReason === "error") {
+        if (observer.failure === "model")
+          throw new QuasitError(
+            codes.unavailable,
+            "Model unavailable at the provider. Check the model ID and account access.",
+          );
+        if (observer.failure === "auth") throw authError();
+      }
       if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
       if (!outputSchema)
         return {
