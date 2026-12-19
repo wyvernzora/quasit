@@ -85,7 +85,7 @@ Describe the submitted object itself. For example, this schema accepts `{ "score
 
 Use trusted, static configuration within the [schema limits](#limits-and-protocol). The node reads the original schema directly and checks it with the SDK's `compileSchema` before contacting the worker. Expressions, example-generated schemas, missing parsers and incompatible constraints fail the item. The worker validates `submit_response` against that same schema and corrects invalid or missing submissions in the same session. Neither narration nor JSON in a text answer can complete a structured item.
 
-The node passes only the validated value to a connected parser, wrapped as `{ "output": value }`, and checks the parsed value against the original schema. Read the result at `$json.output`, for example `$json.output.score`. Pairing, [per-item usage](#per-item-token-usage) and error handling match text mode. A submitted field named `usage` stays at `$json.output.usage`.
+The node passes only the validated value to a connected parser, wrapped as `{ "output": value }`, and checks the parsed value against the original schema. Read the result at `$json.output`, for example `$json.output.score`. Pairing, [per-item usage](#per-item-token-usage) and error handling match text mode. Submitted fields named `output` and `usage` stay at `$json.output.output` and `$json.output.usage`.
 
 ## OpenAI Codex OAuth
 

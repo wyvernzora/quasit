@@ -95,12 +95,18 @@ test("sends every original constraint and rejects invalid worker output before p
   });
 });
 
-test("also accepts a static schema object from a saved workflow", async () => {
+test.each(["schema", "parser"])("accepts a static %s schema object from a saved workflow", async outputMode => {
   const server = await endpoint(({ outputSchema }) => {
     expect(outputSchema).toStrictEqual(schema);
     return Promise.resolve({ type: "structured", output: { count: 2 } });
   });
-  const { run } = parserExecution(server.port, { outputMode: "schema", outputSchema: schema });
+  const { run, context } =
+    outputMode === "parser"
+      ? parserExecution(server.port, {}, { ...node, parameters: { schemaType: "manual", inputSchema: schema } })
+      : parserExecution(server.port, { outputMode, outputSchema: schema });
+  context.getInputConnectionData.mockResolvedValue({
+    parse: (text: string) => Promise.resolve(JSON.parse(text) as unknown),
+  });
   const [items] = await run();
   expect(items?.map(item => item.json.output)).toEqual([{ count: 2 }, { count: 2 }]);
 });

@@ -17,7 +17,8 @@ export interface OutputFormat {
   parser: Parser | undefined;
 }
 
-function readSchema(value: unknown) {
+function readSchema(raw: unknown) {
+  const value = raw && typeof raw === "object" ? JSON.stringify(raw) : raw;
   if (typeof value !== "string" || !value.trim() || value.startsWith("=") || value.trimStart().startsWith("{{"))
     throw new ItemError("Provide a static JSON Schema without expressions.");
   let schema: unknown;
@@ -58,10 +59,7 @@ export async function outputFormat(context: Context, index: number): Promise<Out
     throw new ItemError("Disconnect the output parser or select Connected Structured Output Parser.");
   if (outputMode !== "schema" && outputSchema) throw new ItemError("Clear the explicit schema or select JSON Schema.");
   if (outputMode === "text") return;
-  if (outputMode === "schema") {
-    const raw = outputSchema && typeof outputSchema === "object" ? JSON.stringify(outputSchema) : outputSchema;
-    return { ...readSchema(raw), parser: undefined };
-  }
+  if (outputMode === "schema") return { ...readSchema(outputSchema), parser: undefined };
   if (outputMode !== "parser") throw new ItemError("Select a valid output format.");
   const [parent] = parents;
   if (!parent || parents.length !== 1) throw new ItemError("Connect exactly one enabled Structured Output Parser.");

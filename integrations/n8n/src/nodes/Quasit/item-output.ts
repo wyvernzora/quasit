@@ -1,5 +1,6 @@
 import type { Result } from "@quasit/client";
 
+import { parseEnvelope } from "./parser-envelope.js";
 import { ItemError } from "./item-error.js";
 import type { OutputFormat } from "./output-format.js";
 
@@ -12,7 +13,7 @@ export async function itemOutput(result: Result, format?: OutputFormat) {
     throw new ItemError("Quasit returned no valid structured submission.");
   if (!format.parser) return { output: result.output };
 
-  const parsed = await format.parser.parse(JSON.stringify({ output: result.output })).catch(() => {
+  const parsed = await parseEnvelope(format.parser, JSON.stringify({ output: result.output })).catch(() => {
     throw new ItemError("The Structured Output Parser rejected the submission.");
   });
   if (!parsed || typeof parsed !== "object" || !("output" in parsed) || !format.validate(parsed.output))
