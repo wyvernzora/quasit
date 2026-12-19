@@ -137,10 +137,10 @@ test("reports unsupported schema features at their escaped field paths without r
     );
   }
   expect(factory).not.toHaveBeenCalled();
-  for (const field of [{ format: "email" }, { pattern: "[" }, { oneOf: [] }, { default: 42 }]) {
-    expect(() => inputSchema("lookup", { type: "object", properties: { id: { type: "string", ...field } } })).toThrow(
-      'tool "lookup" at /inputSchema/properties/id/' + String(Object.keys(field)[0]),
-    );
+  for (const field of [{ format: "email" }, { pattern: "[" }, { oneOf: [] }, { default: 42 }, { minLength: -1 }]) {
+    const convert = () => inputSchema("lookup", { type: "object", properties: { id: { type: "string", ...field } } });
+    expect(convert).toThrow('tool "lookup"');
+    expect(convert).toThrow("/properties/id/" + String(Object.keys(field)[0]));
   }
 });
 

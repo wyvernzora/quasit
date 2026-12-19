@@ -59,9 +59,6 @@ importers:
       '@quasit/client':
         specifier: workspace:*
         version: link:../../packages/client
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
       zod:
         specifier: 3.25.76
         version: 3.25.76

@@ -28,7 +28,6 @@
   "dependencies": {
     "@eslint-community/regexpp": "4.12.4",
     "@quasit/client": "workspace:*",
-    "ajv": "8.20.0",
     "zod": "3.25.76",
     "zod-to-json-schema": "3.25.1"
   },
