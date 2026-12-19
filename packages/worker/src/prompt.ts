@@ -8,7 +8,7 @@ import type { Metrics } from "./metrics.js";
 export async function runPrompt(
   peer: Peer,
   metrics: Metrics,
-  conversation: Conversation,
+  execute: Conversation["prompt"],
   timeoutMs: number,
   controller: AbortController,
   { sessionId, turnId, prompt, outputSchema }: Params<"session/prompt">,
@@ -46,10 +46,11 @@ export async function runPrompt(
   try {
     const result = await Promise.race([
       interrupted.promise,
-      conversation.prompt({
+      execute({
         prompt,
         outputSchema,
         signal,
+        checkDeadline,
         update,
         async call(name, args) {
           checkDeadline();

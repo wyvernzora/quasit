@@ -30,9 +30,14 @@ export function createBudget(limits: Limits, update: Turn["update"], abort: () =
     if (bytes > limits.maxOutputBytes) fail(new QuasitError(codes.limit, "Output limit exceeded"));
   }
 
-  function beginRequest() {
-    if (++turns > limits.maxTurns) fail(new QuasitError(codes.limit, "Model turn limit exceeded"));
+  function requireTurn() {
+    if (turns >= limits.maxTurns) fail(new QuasitError(codes.limit, "Model turn limit exceeded"));
     checkFailure();
+  }
+
+  function beginRequest() {
+    requireTurn();
+    turns++;
   }
 
   function stream(delta: string) {
@@ -52,6 +57,7 @@ export function createBudget(limits: Limits, update: Turn["update"], abort: () =
     checkFailure,
     correct,
     count,
+    requireTurn,
     beginRequest,
     stream,
     endMessage,

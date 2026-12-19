@@ -89,3 +89,16 @@ test("malformed arguments cannot turn into a valid empty object", async () => {
   expect(result).toEqual({ type: "structured", output: { corrected: true } });
   expect(provider.state.callCount).toBe(2);
 });
+
+test("a partial submission on a failed stream uses provider retry, not structured correction", async () => {
+  const { client, provider, server } = await setup();
+  provider.setResponses([
+    message(call(SUBMIT, {}), { stopReason: "error", errorMessage: "503 Service Unavailable" }),
+    message(call(SUBMIT, { count: 2 })),
+  ]);
+  await expect(
+    client.run({ ...config, prompt: "count", outputSchema, maxCorrections: 0, maxToolCalls: 1 }),
+  ).resolves.toEqual({ type: "structured", output: { count: 2 } });
+  expect(provider.state.callCount).toBe(2);
+  expect(server.stats().retries).toMatchObject({ provider: 1, validation: 0 });
+});

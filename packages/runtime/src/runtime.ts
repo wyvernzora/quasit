@@ -4,6 +4,7 @@ export interface Turn {
   prompt: string;
   outputSchema?: JsonObject | undefined;
   signal: AbortSignal;
+  checkDeadline: () => void;
   update: (event: Update) => void;
   call: (name: string, args: JsonObject) => Promise<Json>;
 }

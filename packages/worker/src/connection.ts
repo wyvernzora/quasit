@@ -78,7 +78,7 @@ export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metric
     };
     const peer = new Peer(socket, handlers);
     peers.add(peer);
-    const sessions = createSessions(worker, runtime, metrics, peer);
+    const sessions = createSessions(worker, runtime, metrics, peer, track);
     peer.signal.addEventListener(
       "abort",
       () => {

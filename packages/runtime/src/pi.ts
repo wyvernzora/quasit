@@ -3,6 +3,7 @@ import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
 import { codes, QuasitError, type Model } from "@quasit/protocol";
 
+import { sessionRequests } from "./requests.js";
 import { runTurn } from "./turn.js";
 import { compile } from "./schema.js";
 import type { Runtime } from "./runtime.js";
@@ -25,8 +26,9 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[]): R
         throw new QuasitError(codes.unavailable, "Unavailable model or reasoning level");
       const tools = new Map(options.tools.map(tool => [tool.name, compile(tool.inputSchema)]));
       if (tools.size !== options.tools.length) throw new QuasitError(codes.invalid, "Duplicate client tool name");
+      const requests = sessionRequests(runtime);
       const { session } = await createAgentSession({
-        modelRuntime: runtime,
+        modelRuntime: requests.modelRuntime,
         model,
         noTools: "builtin",
         tools: [],
@@ -39,7 +41,7 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[]): R
         sessionManager: SessionManager.inMemory(),
       });
       return {
-        prompt: turn => runTurn(session, options, limits, tools, turn),
+        prompt: turn => runTurn(session, requests, options, limits, tools, turn),
         dispose: () => {
           session.dispose();
         },

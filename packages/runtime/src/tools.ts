@@ -40,8 +40,10 @@ export function createTools(
   function inspect(message: AssistantMessage) {
     last = message;
     batch = message.content.filter(block => block.type === "toolCall");
-    budget.endMessage(JSON.stringify(message.content), batch.length);
-    if (budget.failure) return;
+    // A failed stream can contain partial calls that Pi will never dispatch.
+    const interrupted = message.stopReason === "error" || message.stopReason === "aborted";
+    budget.endMessage(JSON.stringify(message.content), interrupted ? 0 : batch.length);
+    if (budget.failure || interrupted) return;
     // Pi checks for automatic compaction before session.prompt returns.
     if (batch.length === 0 && message.stopReason === "stop") {
       if (validate) budget.correct("missing");

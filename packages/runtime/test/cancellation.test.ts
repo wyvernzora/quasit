@@ -77,3 +77,19 @@ test("the prompt deadline interrupts Pi retry backoff", async () => {
   expect(server.stats()).toMatchObject({ active: 0, retries: { provider: 1 } });
   expect(provider.state.callCount).toBe(1);
 });
+
+test("elapsed time before the timeout callback runs prevents the first inference request", async () => {
+  const { client, provider } = await setup();
+  const session = await client.createSession({ ...config, timeoutMs: 1000 });
+  provider.setResponses([message("unexpected")]);
+  let time = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => (time += 2000));
+  try {
+    await expect(session.prompt({ prompt: "go", outputSchema: { type: "object" } })).rejects.toMatchObject({
+      code: codes.timeout,
+    });
+    expect(provider.state.callCount).toBe(0);
+  } finally {
+    clock.mockRestore();
+  }
+});

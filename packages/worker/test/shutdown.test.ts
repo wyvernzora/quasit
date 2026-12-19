@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { expect, test, vi } from "vitest";
 
 import { connect, codes } from "@quasit/client";
@@ -75,4 +77,53 @@ test("shutdown drains sessions that are still opening when the connection closes
   expect(dispose).toHaveBeenCalledOnce();
   expect(dispose).toHaveBeenCalledBefore(settle);
   expect(server.stats().active).toBe(0);
+});
+
+test.each(["shutdown", "disconnect", "timeout"])("shutdown waits for runtime cleanup after %s", async action => {
+  const entered = Promise.withResolvers<undefined>();
+  const aborted = Promise.withResolvers<undefined>();
+  const cleanup = Promise.withResolvers<undefined>();
+  const settle = vi.fn(() => Promise.resolve());
+  const conversation: Conversation = {
+    async prompt({ signal }) {
+      signal.addEventListener(
+        "abort",
+        () => {
+          aborted.resolve(undefined);
+        },
+        { once: true },
+      );
+      entered.resolve(undefined);
+      await aborted.promise;
+      await cleanup.promise;
+      throw new Error("cancelled");
+    },
+    dispose: vi.fn(),
+  };
+  const server = await listen({
+    token,
+    runtime: { models: [], open: () => Promise.resolve(conversation), settle },
+  });
+  const client = await connect({ port: server.port, token });
+  const job = expect(
+    client.run({ ...config, prompt: "go", timeoutMs: action === "timeout" ? 50 : 10000 }),
+  ).rejects.toMatchObject({ code: action === "timeout" ? codes.timeout : codes.disconnected });
+  await entered.promise;
+  if (action === "disconnect") client.close();
+  if (action !== "shutdown") {
+    await aborted.promise;
+    await job;
+  }
+  const closing = server.close();
+  await aborted.promise;
+  await job;
+  await setImmediate();
+  try {
+    expect(server.stats().active).toBe(0);
+    expect(settle).not.toHaveBeenCalled();
+  } finally {
+    cleanup.resolve(undefined);
+    await closing;
+  }
+  expect(settle).toHaveBeenCalledOnce();
 });

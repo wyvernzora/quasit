@@ -1,12 +1,14 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
+import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
 import type { Budget } from "./budget.js";
 import type { createTools } from "./tools.js";
 
 export function installHooks(
   session: AgentSession,
+  requests: SessionRequests,
   turn: Turn,
   budget: Budget,
   loadout: ReturnType<typeof createTools>,
@@ -20,8 +22,8 @@ export function installHooks(
   // Preserve Pi's context projection and compaction. Replace the executable
   // loadout and all provider-visible system/tool declarations on every request.
   agent.prepareRequest = async (request, abort) => {
-    signal.throwIfAborted();
-    budget.beginRequest();
+    turn.checkDeadline();
+    budget.requireTurn();
     const base = await prepare?.(request, abort);
     return { ...base, context: { ...(base?.context ?? request.context), tools } };
   };
@@ -33,6 +35,7 @@ export function installHooks(
   function reportUsage({ input, output, cacheRead, cacheWrite }: Usage) {
     update({ type: "usage", input: input + cacheRead + cacheWrite, output });
   }
+  const observer = requests.observe(turn, budget, reportUsage);
   const unsubscribe = agent.subscribe(event => {
     if (signal.aborted || budget.failure) return;
     if (event.type === "message_update" && "delta" in event.assistantMessageEvent) {
@@ -50,9 +53,15 @@ export function installHooks(
     }
   });
   const unsubscribeSession = session.subscribe(event => {
-    if (event.type === "auto_retry_start") update({ type: "retry", reason: "provider" });
-    if (event.type === "compaction_end" && event.result?.usage) reportUsage(event.result.usage);
-    if (event.type === "compaction_start") update({ type: "retry", reason: "compaction" });
+    if (event.type === "auto_retry_start" || event.type === "summarization_retry_attempt_start")
+      update({ type: "retry", reason: "provider" });
+    if (event.type === "compaction_end") observer.setCompacting(false);
+    if (event.type === "compaction_start") {
+      turn.checkDeadline();
+      budget.requireTurn();
+      observer.setCompacting(true);
+      update({ type: "retry", reason: "compaction" });
+    }
   });
   const abort = () => {
     void session.abort();
@@ -62,6 +71,7 @@ export function installHooks(
     signal.removeEventListener("abort", abort);
     unsubscribe();
     unsubscribeSession();
+    observer.restore();
     if (session.autoCompactionEnabled !== autoCompactionEnabled)
       session.setAutoCompactionEnabled(autoCompactionEnabled);
     if (prepare) agent.prepareRequest = prepare;

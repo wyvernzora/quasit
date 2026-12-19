@@ -3,6 +3,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { codes, QuasitError, type Limits, type SessionOptions, type Result } from "@quasit/protocol";
 
 import type { compile } from "./schema.js";
+import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
 import { createBudget } from "./budget.js";
 import { reminder } from "./submission.js";
@@ -11,6 +12,7 @@ import { installHooks } from "./hooks.js";
 
 export async function runTurn(
   session: AgentSession,
+  requests: SessionRequests,
   options: SessionOptions,
   limits: Limits,
   validators: Map<string, ReturnType<typeof compile>>,
@@ -31,11 +33,12 @@ export async function runTurn(
   const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
     .join("\n")
     .trim();
-  const cleanup = installHooks(session, turn, budget, loadout, instructions);
+  const cleanup = installHooks(session, requests, turn, budget, loadout, instructions);
   try {
     let prompt = turn.prompt;
     for (;;) {
-      signal.throwIfAborted();
+      turn.checkDeadline();
+      budget.requireTurn();
       await session.prompt(prompt, { expandPromptTemplates: false });
       signal.throwIfAborted();
       budget.checkFailure();

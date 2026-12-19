@@ -15,7 +15,13 @@ interface Session {
 }
 const cancelled = () => new QuasitError(codes.cancelled, "Cancelled. Pending actions may have completed.");
 
-export function createSessions(worker: Worker, runtime: Runtime, metrics: Metrics, peer: Peer) {
+export function createSessions(
+  worker: Worker,
+  runtime: Runtime,
+  metrics: Metrics,
+  peer: Peer,
+  track: <T>(task: Promise<T>) => Promise<T>,
+) {
   const { idleMs, maxSessions } = worker;
   const sessions = new Map<string, Session>();
 
@@ -75,7 +81,9 @@ export function createSessions(worker: Worker, runtime: Runtime, metrics: Metric
     const controller = new AbortController();
     session.active = { controller, turnId };
     try {
-      return await runPrompt(peer, metrics, session.conversation, session.limits.timeoutMs, controller, params);
+      // Cancellation can settle the RPC while the underlying runtime still has cleanup to do.
+      const execute: Conversation["prompt"] = turn => track(session.conversation.prompt(turn));
+      return await runPrompt(peer, metrics, execute, session.limits.timeoutMs, controller, params);
     } catch (error) {
       close(sessionId);
       throw error;
