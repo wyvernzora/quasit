@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { withCatalog } from './catalog.mjs';
 import { check, endpoint, request } from './n8n.mjs';
-import { counted, itemError, until } from './observe.mjs';
+import { counted, itemError } from './observe.mjs';
 import { send } from './scenarios.mjs';
 import { publish } from './workflow.mjs';
 
@@ -51,7 +51,7 @@ export async function disconnect() {
       );
       await counted(1, 1, async () => {
         const pending = send(workflow, 'tool:write:blocked');
-        await until(() => catalog.calls.length === 1, 'simulated write');
+        await catalog.waitForBlocked('write');
         for (const socket of sockets) socket.destroy();
         const items = await pending;
         catalog.release();

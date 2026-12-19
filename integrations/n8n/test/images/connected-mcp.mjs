@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { withCatalog } from './catalog.mjs';
 import { check, metrics, request } from './n8n.mjs';
-import { counted, idle, itemError, until } from './observe.mjs';
+import { counted, idle, itemError } from './observe.mjs';
 import { send, execution, failed, success } from './scenarios.mjs';
 import { publish } from './workflow.mjs';
 
@@ -48,7 +48,7 @@ async function parallel(credential, a, b) {
   await counted(2, 4, async () => {
     const first = send(left, 'tool:read:blocked');
     const second = send(right, 'tool:read:blocked');
-    await until(() => a.calls.length === 1 && b.calls.length === 1, 'overlapping MCP calls');
+    await Promise.all([a.waitForBlocked('read'), b.waitForBlocked('read')]);
     check((await metrics())('active_sessions') === 2, 'MCP sessions did not overlap');
     a.release();
     check(isDeepStrictEqual(await first, [success(0, 'A-blocked', 20, 2)]), 'First MCP route');
@@ -63,7 +63,7 @@ async function cancel(credential, parse) {
     const workflow = await connect(credential, catalog.input(1.3));
     await counted(1, 1, async () => {
       const result = failed(send(workflow, 'tool:read:blocked', 'tool:write:forbidden'));
-      await until(() => catalog.calls.length === 1, 'MCP dispatch');
+      await catalog.waitForBlocked('read');
       const { id } = await execution(workflow, 'running');
       await request('/rest/executions/' + id + '/stop', {});
       check(await result, 'Canceled tool webhook returned success');

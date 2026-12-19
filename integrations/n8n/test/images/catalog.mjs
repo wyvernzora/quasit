@@ -1,6 +1,9 @@
 import { once } from 'node:events';
+import { isDeepStrictEqual } from 'node:util';
 
 import { mcpServer } from './mcp-server.mjs';
+import { check } from './n8n.mjs';
+import { until } from './observe.mjs';
 
 const tools = ['read', 'write'].map((name) => ({
   name,
@@ -30,6 +33,14 @@ export async function withCatalog(label, run) {
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  // Only the blocked call resolves returned. Fail before waiting if routing or arguments drift.
+  async function waitForBlocked(name) {
+    await until(() => calls.length > 0, 'MCP dispatch');
+    check(
+      isDeepStrictEqual(calls, [{ name, args: { key: 'blocked' } }]),
+      'Expected one blocked MCP ' + name,
+    );
+  }
   function input(typeVersion, selected = false) {
     const node = {
       name: 'catalog',
@@ -47,7 +58,7 @@ export async function withCatalog(label, run) {
     return { node, target: 'Quasit', connection: 'ai_tool' };
   }
   try {
-    await run({ calls, input, release: gate.resolve, returned: returned.promise });
+    await run({ calls, input, waitForBlocked, release: gate.resolve, returned: returned.promise });
   } finally {
     gate.resolve();
     server.close();
