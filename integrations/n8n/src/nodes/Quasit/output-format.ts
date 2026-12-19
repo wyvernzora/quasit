@@ -17,9 +17,15 @@ export interface OutputFormat {
   parser: Parser | undefined;
 }
 
+// n8n evaluates nested parameter values in saved objects, but JSON text is one parameter.
+function hasExpression(value: unknown): boolean {
+  if (typeof value === "string") return value.startsWith("=");
+  return !!value && typeof value === "object" && Object.values(value).some(hasExpression);
+}
+
 function readSchema(raw: unknown) {
   const value = raw && typeof raw === "object" ? JSON.stringify(raw) : raw;
-  if (typeof value !== "string" || !value.trim() || value.startsWith("=") || value.trimStart().startsWith("{{"))
+  if (typeof value !== "string" || !value.trim() || hasExpression(raw) || value.trimStart().startsWith("{{"))
     throw new ItemError("Provide a static JSON Schema without expressions.");
   let schema: unknown;
   try {

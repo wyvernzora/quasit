@@ -110,3 +110,25 @@ test.each(["schema", "parser"])("accepts a static %s schema object from a saved 
   const [items] = await run();
   expect(items?.map(item => item.json.output)).toEqual([{ count: 2 }, { count: 2 }]);
 });
+
+test.each(["schema", "parser"])("rejects nested expressions in saved %s objects before discovery", async outputMode => {
+  const dynamic = { type: "object", properties: { id: { type: "string", enum: ["={{ $json.id }}"] } } };
+  const { run, context } =
+    outputMode === "parser"
+      ? parserExecution(0, {}, { ...node, parameters: { schemaType: "manual", inputSchema: dynamic } })
+      : parserExecution(0, { outputMode, outputSchema: dynamic });
+  await expect(run()).rejects.toThrow("static JSON Schema");
+  expect(context.getInputConnectionData).not.toHaveBeenCalled();
+  expect(context.getCredentials).not.toHaveBeenCalled();
+});
+
+test("preserves literal equals-prefixed strings inside static JSON text", async () => {
+  const literal = { type: "object", properties: { id: { type: "string", enum: ["=literal"] } } };
+  const server = await endpoint(({ outputSchema }) => {
+    expect(outputSchema).toStrictEqual(literal);
+    return Promise.resolve({ type: "structured", output: { id: "=literal" } });
+  });
+  const { run } = parserExecution(server.port, { outputMode: "schema", outputSchema: JSON.stringify(literal) });
+  const [items] = await run();
+  expect(items?.map(item => item.json.output)).toEqual([{ id: "=literal" }, { id: "=literal" }]);
+});
