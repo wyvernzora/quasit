@@ -47,9 +47,21 @@ In the **Quasit** node, select a **Worker** and then a **Model**. Both are requi
 
 Choose **Define Below** to enter a prompt or an expression such as `Summarize {{ $json.description }}`. Choose **Connected Chat Trigger Node** to read each item's `chatInput` field. Both modes require nonblank text.
 
-The node processes items in order. Each item gets its own connection and a fresh session. A successful item returns `{ output: text }` paired with its input. Only the final answer counts. An empty answer fails even if the model sent progress. By default, an error stops the batch and identifies the failed item. With **On Error** set to **Continue**, the node returns a paired `{ error: message }` for that item and proceeds to the next.
+The node processes items in order. Each item gets its own connection and a fresh session. A successful item returns the final answer in `$json.output` paired with its input. An empty answer fails even if the model sent progress. By default, an error stops the batch and identifies the failed item. With **On Error** set to **Continue**, the node returns a paired `{ error: message }` for that item and proceeds to the next.
 
 **Options → Timeout Seconds** sets the worker's per-prompt deadline, including retries. It defaults to 120 seconds. Enter a positive whole number, such as `1800` for a 30-minute job. The node checks the worker's advertised limit and model selection before opening a session. Cancelling the workflow disconnects the active item and stops the batch, including in continue mode.
+
+### Per-item token usage
+
+When available, `$json.usage` contains the [SDK token counts](#token-usage) for that item's prompt, including reported retries and compaction. Usage stays alongside `$json.output`. Error items and answers without reported counts omit `usage`.
+
+| Downstream expression             | Value                                                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `{{ $json.usage?.inputTokens }}`  | Uncached `input` plus `cacheRead` and `cacheWrite`. Omitted if any term is unknown or the sum exceeds the safe integer range. |
+| `{{ $json.usage?.outputTokens }}` | SDK `output`, which already includes reasoning and image output.                                                              |
+| `{{ $json.usage?.totalTokens }}`  | The reported total, preserved independently of the breakdowns.                                                                |
+
+For complete reports only, use `{{ $json.usage?.complete ? $json.usage.totalTokens : null }}`. When `complete` is false, the available counts may cover only some attempts. Missing counters are unknown. A reported zero stays zero.
 
 ## OpenAI Codex OAuth
 
