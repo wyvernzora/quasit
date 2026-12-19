@@ -28,8 +28,16 @@ export function credentials() {
   return { root, authPath, save };
 }
 
+interface RefreshBarrier {
+  started: Promise<undefined>;
+  release(): void;
+}
+
 /** Run the built CLI with empty home and environment, sharing only the auth file between starts. */
-export async function withWorker(store: ReturnType<typeof credentials>, run: (client: Client) => Promise<void>) {
+export async function withWorker(
+  store: ReturnType<typeof credentials>,
+  run: (client: Client, refresh: RefreshBarrier) => Promise<void>,
+) {
   const child = fork(resolve("packages/worker/dist/main.js"), {
     cwd: store.root,
     execArgv: ["--import", new URL("./codex-provider.mjs", import.meta.url).href],
@@ -46,7 +54,11 @@ export async function withWorker(store: ReturnType<typeof credentials>, run: (cl
   const closed = once(child, "close");
   const requests: unknown[] = [];
   let logs = "";
-  child.on("message", (request: unknown) => requests.push(request));
+  const refresh = Promise.withResolvers<undefined>();
+  child.on("message", (request: unknown) => {
+    requests.push(request);
+    if (request && typeof request === "object" && "grant" in request) refresh.resolve(undefined);
+  });
   const ready = Promise.withResolvers<number>();
   child.stdout?.on("data", (data: Buffer) => {
     logs += data.toString();
@@ -62,7 +74,12 @@ export async function withWorker(store: ReturnType<typeof credentials>, run: (cl
   try {
     const client = await connect({ port: await ready.promise, token });
     try {
-      await run(client);
+      await run(client, {
+        started: refresh.promise,
+        release() {
+          child.send("resume");
+        },
+      });
     } finally {
       client.close();
     }

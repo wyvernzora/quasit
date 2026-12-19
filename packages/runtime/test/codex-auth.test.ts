@@ -26,11 +26,25 @@ function inference(version: string, prompt: string) {
 test("concurrent Codex jobs share one refresh and a restarted CLI reuses only the rotated credentials", async () => {
   const store = credentials();
   store.save("initial");
-  const requests = await withWorker(store, async client => {
+  const requests = await withWorker(store, async (client, refresh) => {
     await expect(client.run({ ...config, prompt: "private-first" })).resolves.toMatchObject(ok);
+    const first = await client.createSession(config);
+    const second = await client.createSession(config);
     store.save("initial", 0);
-    const jobs = ["private-second", "private-third"].map(prompt => client.run({ ...config, prompt }));
-    await expect(Promise.all(jobs)).resolves.toMatchObject([ok, ok]);
+    const a = first.prompt({ prompt: "private-second" });
+    await Promise.race([
+      refresh.started,
+      a.then(() => {
+        throw new Error("First prompt completed without waiting for refresh");
+      }),
+    ]);
+    const b = second.prompt({ prompt: "private-third" });
+    // RPCs on this socket are dispatched in order. The worker has started both
+    // prompts by the time it replies to this subsequent discovery request.
+    await client.listWorkers();
+    refresh.release();
+    await expect(Promise.all([a, b])).resolves.toMatchObject([ok, ok]);
+    await Promise.all([first.close(), second.close()]);
   });
   expect(requests.slice(0, 2)).toEqual([
     inference("initial", "private-first"),
@@ -92,11 +106,13 @@ test("Codex rejects invalid session choices before inference and recovers after 
     expect(readFileSync(store.authPath, "utf8")).toContain("private-revoked");
     store.save("rejected");
     await failed();
-    store.save("replacement");
-    await expect(client.run({ ...config, prompt: "private-recovery" })).resolves.toMatchObject(ok);
   });
   expect(requests[0]).toEqual({ grant: "refresh_token", refresh: "private-revoked" });
-  expect(requests.length).toBeGreaterThanOrEqual(3);
-  for (const request of requests.slice(1, -1)) expect(request).toEqual(inference("rejected", "private-task"));
-  expect(requests.at(-1)).toEqual(inference("replacement", "private-recovery"));
+  expect(requests.length).toBeGreaterThanOrEqual(2);
+  for (const request of requests.slice(1)) expect(request).toEqual(inference("rejected", "private-task"));
+  store.save("replacement");
+  const recovered = await withWorker(store, async client => {
+    await expect(client.run({ ...config, prompt: "private-recovery" })).resolves.toMatchObject(ok);
+  });
+  expect(recovered).toEqual([inference("replacement", "private-recovery")]);
 }, 20000);

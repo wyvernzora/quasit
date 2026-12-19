@@ -45,7 +45,9 @@ pi_ai="$PWD/packages/runtime/node_modules/.bin/pi-ai"
 export QUASIT_AUTH_PATH="$auth_dir/auth.json"
 ```
 
-Pi refreshes expiring credentials on demand. Keep the file and its parent directory writable for locking and token rotation. Jobs share the credentials. Each new session starts with an empty conversation, including after a restart. If refresh or provider sign-in fails, repeat login in the same directory and start a new job. If startup failed, restart the worker after signing in.
+Pi refreshes expiring credentials on demand. Keep the file and its parent directory writable for locking and token rotation. Jobs share the credentials. Each new session starts with an empty conversation, including after a restart.
+
+Before signing in again, stop every worker using this file with SIGTERM or SIGINT and wait for each process to exit. This lets pending refreshes finish before the login CLI replaces credentials. Run `pi-ai login openai-codex` in the directory containing the worker's `auth.json`, then restart the workers and submit a new job.
 
 ### Optional account smoke test
 

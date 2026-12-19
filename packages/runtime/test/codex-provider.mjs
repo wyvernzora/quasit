@@ -1,8 +1,8 @@
 // Preload in a disposable worker process. Force Pi's SSE transport and intercept
 // every fetch, including token rotation. Only synthetic requests cross the IPC pipe.
 import { Buffer } from 'node:buffer';
+import { once } from 'node:events';
 import process from 'node:process';
-import { setTimeout as delay } from 'node:timers/promises';
 import { zstdDecompressSync } from 'node:zlib';
 
 function reply() {
@@ -34,8 +34,8 @@ globalThis.fetch = async (url, options) => {
         { error: 'invalid_grant', error_description: 'private-error' },
         { status: 400 },
       );
-    // Leave the lock held while another session attempts to use the same credentials.
-    await delay(50);
+    // Hold the credential lock until the test confirms both prompts reached the worker.
+    await once(process, 'message', { signal: options.signal });
     const claims = { 'https://api.openai.com/auth': { chatgpt_account_id: 'private-account' } };
     const access =
       'private-access.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.rotated';
