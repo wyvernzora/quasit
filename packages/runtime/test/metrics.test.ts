@@ -130,3 +130,17 @@ test("partial token counts reach metrics independently without inventing progres
   }
   expect(updates).not.toHaveBeenCalledWith(expect.objectContaining({ type: "usage" }));
 });
+
+test.each([1, 41])("counts usage once when a 40-byte answer exceeds a %i-byte limit", async maxOutputBytes => {
+  const { server, client, provider, pi } = await setup({ metrics: { port: 0 } });
+  // One byte fails on a streaming delta. 41 bytes fails only on the serialized final message.
+  scriptUsage(pi, { input: 8, cacheRead: 1, cacheWrite: 2, output: 10, totalTokens: 21 });
+  provider.setResponses([message("x".repeat(40))]);
+  await expect(client.run({ ...config, prompt: "go", maxOutputBytes })).rejects.toMatchObject({ code: codes.limit });
+  const after = await scrape(server.metricsPort);
+  expect(after).toContain("quasit_input_tokens_total 11\n");
+  expect(after).toContain("quasit_output_tokens_total 10\n");
+  expect(after).toContain('quasit_prompts_total{outcome="error"} 1\n');
+  expect(after).toContain("quasit_active_sessions 0\n");
+  expect(provider.state.callCount).toBe(1);
+});
