@@ -25,6 +25,9 @@
   "dependencies": {
     "@quasit/client": "workspace:*"
   },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
   "devDependencies": {
     "n8n-workflow": "2.44.1"
   }

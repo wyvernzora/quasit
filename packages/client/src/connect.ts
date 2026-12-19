@@ -1,4 +1,4 @@
-import { once } from "node:events";
+import { addAbortListener, once } from "node:events";
 import { connect as tcpConnect, isIP } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
@@ -16,6 +16,8 @@ export interface ConnectionOptions {
   token: string;
   /** Pass {} for system trust, ca for a private issuer, or servername to override the certificate hostname. */
   tls?: { ca?: string | Buffer; servername?: string };
+  /** Abort to disconnect this entire client, including during setup or session creation. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -25,7 +27,8 @@ export interface ConnectionOptions {
  *
  * @throws If transport setup, certificate verification or initialization fails.
  */
-export async function connect({ host = "127.0.0.1", port, token, tls }: ConnectionOptions): Promise<Client> {
+export async function connect({ host = "127.0.0.1", port, token, tls, signal }: ConnectionOptions): Promise<Client> {
+  signal?.throwIfAborted();
   if (!tls && !isLoopback(host)) throw new Error("TLS is required outside loopback");
   const socket = tls
     ? tlsConnect({
@@ -39,9 +42,25 @@ export async function connect({ host = "127.0.0.1", port, token, tls }: Connecti
   const active: ActiveTurns = new Map();
   const { handlers, update, abortAll } = callbacks(active);
   const peer = new Peer(socket, handlers, update);
-  peer.signal.addEventListener("abort", abortAll);
+  // Stop queued callbacks immediately. Socket close events arrive on a later tick.
+  const cancellation =
+    signal &&
+    addAbortListener(signal, () => {
+      peer.close();
+    });
+  peer.signal.addEventListener(
+    "abort",
+    () => {
+      cancellation?.[Symbol.dispose]();
+      abortAll();
+    },
+    { once: true },
+  );
   try {
-    await once(socket, tls ? "secureConnect" : "connect", { signal: AbortSignal.timeout(10000) });
+    const timeout = AbortSignal.timeout(10000);
+    await once(socket, tls ? "secureConnect" : "connect", {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
     const { capabilities } = await peer.call("initialize", { version: VERSION, token }, AbortSignal.timeout(10000));
     return createClient(peer, active, capabilities.includes("prompt-usage"));
   } catch (error) {

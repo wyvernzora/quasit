@@ -33,18 +33,22 @@ function discoveryError(error: unknown, phase: "connect" | "tls" | "query") {
   return new Error("Quasit connection failed. Check the endpoint and enable TLS outside 127.0.0.1 or ::1.");
 }
 
+/** Use the same redacted authentication diagnostics in the editor and at execution time. */
+export async function openClient(credentials: ICredentialDataDecryptedObject | undefined, signal?: AbortSignal) {
+  const options = connectionOptions(credentials);
+  try {
+    return await connect({ ...options, ...(signal && { signal }) });
+  } catch (error) {
+    throw discoveryError(error, options.tls ? "tls" : "connect");
+  }
+}
+
 /** Authenticate each editor request independently and close the connection before returning. */
 export async function discover<T>(
   credentials: ICredentialDataDecryptedObject | undefined,
   query: (client: Directory) => Promise<T>,
 ): Promise<T> {
-  const options = connectionOptions(credentials);
-  let client: Client;
-  try {
-    client = await connect(options);
-  } catch (error) {
-    throw discoveryError(error, options.tls ? "tls" : "connect");
-  }
+  const client = await openClient(credentials);
   try {
     return await query(client);
   } catch (error) {
