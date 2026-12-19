@@ -5,6 +5,7 @@ import type { IExecuteFunctions, INodeExecutionData } from "n8n-workflow";
 import type { CredentialContext } from "../../credentials/read.js";
 
 import { itemInput, type Parameters } from "./item-input.js";
+import { awaitParser } from "./parser-cancellation.js";
 import { outputFormat } from "./output-format.js";
 import { runItem } from "./run-item.js";
 
@@ -32,7 +33,7 @@ export async function execute(this: ExecutionContext): Promise<INodeExecutionDat
     try {
       signal?.throwIfAborted();
       const input = itemInput(this, item, index);
-      const format = await outputFormat(this, index);
+      const format = await awaitParser(signal, () => outputFormat(this, index));
       signal?.throwIfAborted();
       const json = await runItem(this, input, signal, format);
       signal?.throwIfAborted();

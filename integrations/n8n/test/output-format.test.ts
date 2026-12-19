@@ -30,7 +30,7 @@ test.each([
   [{}, [{ ...node, type: "unrelated" }], "v1.3"],
   [{}, [{ ...node, typeVersion: 1.2 }], "v1.3"],
   [{}, [{ ...node, parameters: { schemaType: "fromJson" } }], "Define using JSON Schema"],
-  [{}, [{ ...node, parameters: { ...node.parameters, autoFix: true } }], "Auto-Fix"],
+  [{}, [{ ...node, parameters: { ...node.parameters, autoFix: "={{ $json.fix }}" } }], "Auto-Fix"],
   [{ outputMode: "text" }, [node], "Disconnect"],
   [{ outputMode: "schema", outputSchema: JSON.stringify(schema) }, [node], "Disconnect"],
   [{ outputMode: "unknown" }, [], "valid output format"],

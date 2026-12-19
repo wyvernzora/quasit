@@ -27,6 +27,7 @@ export async function runItem(
     const reasoningEffort = selected.reasoningEfforts.find(level => level === effort);
     if (effort && !reasoningEffort) throw new ItemError("Reasoning effort unavailable. Select a level again.");
 
+    const deadline = performance.now() + timeoutMs;
     const result = await client.run({
       worker,
       model,
@@ -36,8 +37,8 @@ export async function runItem(
       ...(reasoningEffort && { reasoningEffort }),
       ...(signal && { signal }),
     });
-    const { output } = await itemOutput(result, format);
-    return withUsage(output, result.usage);
+    const { output, ...metadata } = await itemOutput(result, deadline, format, signal);
+    return { ...withUsage(output, result.usage), ...metadata };
   } catch (error) {
     throw itemError(error);
   } finally {

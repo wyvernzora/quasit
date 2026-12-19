@@ -2,19 +2,16 @@ import type { IExecuteFunctions } from "n8n-workflow";
 
 import { compileSchema, type JsonObject } from "@quasit/client";
 
+import { connectedParser, type ConnectedParser } from "./connected-parser.js";
 import { ItemError } from "./item-error.js";
 import { parserType } from "./output-fields.js";
 
 type Context = Pick<IExecuteFunctions, "getNode" | "getParentNodes" | "getInputConnectionData">;
 
-interface Parser {
-  parse(text: string): Promise<unknown>;
-}
-
 export interface OutputFormat {
   outputSchema: JsonObject;
   validate: (value: unknown) => value is JsonObject;
-  parser: Parser | undefined;
+  parser: ConnectedParser | undefined;
 }
 
 // n8n evaluates nested parameter values in saved objects, but JSON text is one parameter.
@@ -37,17 +34,6 @@ function readSchema(raw: unknown) {
     throw new ItemError("The output schema must be a JSON object.");
   const outputSchema = schema as JsonObject;
   return { outputSchema, validate: compileSchema(outputSchema, "/outputSchema") };
-}
-
-async function connectedParser(context: Context, index: number): Promise<Parser> {
-  try {
-    const parser = await context.getInputConnectionData("ai_outputParser", index);
-    if (parser && typeof parser === "object" && "parse" in parser && typeof parser.parse === "function")
-      return parser as Parser;
-  } catch {
-    // n8n errors can include data from the workflow.
-  }
-  throw new ItemError("Could not initialize the connected Structured Output Parser v1.3.");
 }
 
 // Use the original manual schema. Round-tripping the parser's generated schema can lose constraints.
@@ -73,7 +59,6 @@ export async function outputFormat(context: Context, index: number): Promise<Out
     throw new ItemError("Only Structured Output Parser v1.3 is supported.");
   if (parent.parameters?.schemaType !== "manual")
     throw new ItemError("Select Define using JSON Schema on the Structured Output Parser.");
-  if (parent.parameters.autoFix) throw new ItemError("Disable Auto-Fix Format on the Structured Output Parser.");
   const schema = readSchema(parent.parameters.inputSchema);
-  return { ...schema, parser: await connectedParser(context, index) };
+  return { ...schema, parser: await connectedParser(context, index, parent.parameters.autoFix ?? false) };
 }
