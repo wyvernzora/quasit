@@ -2,7 +2,7 @@ import { Ajv, type ValidateFunction } from "ajv";
 
 import { codes, QuasitError, type Json, type JsonObject } from "@quasit/protocol";
 
-// Workflow authors supply trusted schemas and are responsible for regex matching cost.
+// Tool and output schemas are trusted workflow configuration.
 const keywords = new Set([
   "type",
   "description",

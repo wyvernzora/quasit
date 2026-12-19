@@ -106,8 +106,6 @@ Ajv applies `pattern` to strings using [ECMAScript regular expressions in Unicod
 
 Malformed patterns fail before inference with `codes.invalid` and a JSON Pointer relative to the request parameters, such as `/tools/1/inputSchema/properties/id/pattern` or `/outputSchema/properties/id/pattern`.
 
-**Accepted risk.** Quasit follows [Ajv's trusted-schema model](https://ajv.js.org/security.html). It does not screen patterns for regular expression denial of service (ReDoS). A poorly chosen pattern can block every session on a worker when matching untrusted data. The prompt timeout cannot interrupt a synchronous match. Review patterns against long, nearly matching inputs before deploying them.
-
 ## Development
 
 Edit the draft-07 files in [protocol schemas](packages/protocol/schemas) to change the wire contract. Each file under [methods](packages/protocol/schemas/methods) defines `params` and `result` in its `definitions` section. Its relative path gives the RPC name, so [session/prompt.json](packages/protocol/schemas/methods/session/prompt.json) defines `session/prompt`. Reference shared schemas with relative `$ref` paths.

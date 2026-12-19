@@ -149,13 +149,6 @@ schemas or grant permissions. Validate tool arguments and structured results
 against the configured schemas. The client must separately authorize each
 action.
 
-We accept the risk of regular expression denial of service (ReDoS) from a
-trusted author's pattern applied to untrusted data. Ajv uses native ECMAScript
-matching. Schema size and depth limits remain in force, but matching has no
-linear-time guarantee. A synchronous match can delay timers and other sessions
-on the same worker. Revisit this assumption before accepting schemas from
-untrusted authors or sharing a worker across independent trust domains.
-
 ## Structured output
 
 A turn without an output schema returns a text result from the final assistant
