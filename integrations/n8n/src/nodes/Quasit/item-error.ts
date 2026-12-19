@@ -8,6 +8,7 @@ export function itemError(error: unknown, invoked: boolean) {
   if (error instanceof QuasitError) {
     switch (error.code) {
       case codes.timeout:
+        if (!invoked) return new Error("Quasit request timed out.");
         return new Error("Quasit request timed out. Pending tool actions may have completed.");
       case codes.unavailable:
         return new Error("Quasit worker or model unavailable. Check the selected target.");
@@ -19,6 +20,7 @@ export function itemError(error: unknown, invoked: boolean) {
         if (!invoked) return new Error("Tool request rejected before any connected tool ran.");
         return new Error("Connected tool failed. Its outcome may be unknown.");
       case codes.disconnected:
+        if (!invoked) return new Error("Quasit connection lost. The job may have completed.");
         return new Error("Quasit connection lost. The job or a tool action may have completed. Check before retrying.");
       case codes.limit:
         return new Error("Quasit job exceeded a worker limit.");

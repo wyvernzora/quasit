@@ -95,6 +95,29 @@ test("the worker enforces the configured deadline and releases the session", asy
       }),
   );
   const { run } = execution(server.port, [{}], { prompt: "wait", options: { timeoutSeconds: 1 } });
-  await expect(run()).rejects.toThrow("timed out");
+  await expect(run()).rejects.toThrow(/^Quasit request timed out\.$/);
   expect(server.stats()).toMatchObject({ active: 0, timeouts: 1, closed: 1 });
+});
+
+test("a disconnect before tool invocation reports only the uncertain job outcome", async () => {
+  const started = Promise.withResolvers<undefined>();
+  const server = await endpoint(({ signal }) => {
+    started.resolve(undefined);
+    return new Promise((_, reject) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          reject(new Error("disconnected"));
+        },
+        { once: true },
+      );
+    });
+  });
+  const { run, context } = execution(server.port, [{}], { prompt: "wait" });
+  context.continueOnFail = () => true;
+  const job = run();
+  await started.promise;
+  await server.close();
+  const [items] = await job;
+  expect(items?.[0]?.json.error).toBe("Quasit connection lost. The job may have completed.");
 });
