@@ -1,9 +1,9 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { SUBMIT } from "@quasit/protocol";
+import { SUBMIT, type compileSchema } from "@quasit/protocol";
 
 import type { Budget } from "./budget.js";
-import { feedback, type compile } from "./schema.js";
+import { feedback } from "./schema.js";
 
 export const reminder =
   "Call submit_response alone with your final answer matching its schema. Text cannot complete this task.";
@@ -15,7 +15,7 @@ export const reminder =
 export function submissionError(
   batch: ToolCall[],
   stopReason: AssistantMessage["stopReason"],
-  validate: ReturnType<typeof compile> | undefined,
+  validate: ReturnType<typeof compileSchema> | undefined,
   budget: Budget,
 ) {
   if (!batch.some(call => call.name === SUBMIT)) return;

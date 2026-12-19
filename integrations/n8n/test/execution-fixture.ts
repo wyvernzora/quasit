@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 
-import type { IDataObject, INode, INodeParameters } from "n8n-workflow";
+import type { IDataObject, IExecuteFunctions, INode, INodeParameters } from "n8n-workflow";
 import { expect, onTestFinished, vi } from "vitest";
 
 import { listen, type WorkerOptions } from "@quasit/worker";
@@ -59,6 +59,8 @@ export function execution(port: number, items: IDataObject[], settings: INodePar
   const controller = new AbortController();
   const context = {
     getNode: () => node,
+    getParentNodes: vi.fn<IExecuteFunctions["getParentNodes"]>(() => []),
+    getInputConnectionData: vi.fn<IExecuteFunctions["getInputConnectionData"]>(),
     getCredentials: vi.fn((name: string) => fields.getCredentials(name)),
     getInputData: () => input,
     getExecutionCancelSignal: (): AbortSignal | undefined => controller.signal,

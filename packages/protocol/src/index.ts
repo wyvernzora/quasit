@@ -1,3 +1,5 @@
+export { compileSchema } from "./schema.js";
+
 export { codes, QuasitError } from "./errors.js";
 
 export { MAX_FRAME, limitsSchema, type Limits } from "./limits.js";

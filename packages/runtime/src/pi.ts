@@ -1,11 +1,10 @@
 import { ModelRuntime, createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
-import { codes, QuasitError, type Model } from "@quasit/protocol";
+import { compileSchema, codes, QuasitError, type Model } from "@quasit/protocol";
 
 import { sessionRequests } from "./requests.js";
 import { runTurn } from "./turn.js";
-import { compile } from "./schema.js";
 import type { Runtime } from "./runtime.js";
 import { resources } from "./resources.js";
 
@@ -30,7 +29,7 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[]): R
           "Unsupported reasoning level. Choose from " + entry.reasoningEfforts.join(", "),
         );
       const tools = new Map(
-        options.tools.map((tool, i) => [tool.name, compile(tool.inputSchema, `/tools/${String(i)}/inputSchema`)]),
+        options.tools.map((tool, i) => [tool.name, compileSchema(tool.inputSchema, `/tools/${String(i)}/inputSchema`)]),
       );
       if (tools.size !== options.tools.length) throw new QuasitError(codes.invalid, "Duplicate client tool name");
       const requests = sessionRequests(runtime);

@@ -57,6 +57,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/client
     devDependencies:
+      jiti:
+        specifier: 2.7.0
+        version: 2.7.0
       n8n-workflow:
         specifier: 2.44.1
         version: 2.44.1(debug@4.4.3)(zod@3.25.76)
@@ -91,9 +94,6 @@ importers:
       '@quasit/protocol':
         specifier: workspace:*
         version: link:../protocol
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
 
   packages/worker:
     dependencies:

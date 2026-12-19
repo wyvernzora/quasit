@@ -2,11 +2,18 @@ import { credentials, type CredentialContext } from "../../credentials/read.js";
 import { openClient } from "../../discovery.js";
 
 import { ItemError, itemError } from "./item-error.js";
+import { itemOutput } from "./item-output.js";
+import type { OutputFormat } from "./output-format.js";
 import type { itemInput } from "./item-input.js";
 import { withUsage } from "./item-usage.js";
 
 /** Isolate transport failures as well as session history. Never replay a failed item. */
-export async function runItem(context: CredentialContext, input: ReturnType<typeof itemInput>, signal?: AbortSignal) {
+export async function runItem(
+  context: CredentialContext,
+  input: ReturnType<typeof itemInput>,
+  signal?: AbortSignal,
+  format?: OutputFormat,
+) {
   const { worker, model, effort, prompt, timeoutMs } = input;
   const fields = await credentials(context);
   signal?.throwIfAborted();
@@ -25,11 +32,12 @@ export async function runItem(context: CredentialContext, input: ReturnType<type
       model,
       prompt,
       timeoutMs,
+      ...(format && { outputSchema: format.outputSchema }),
       ...(reasoningEffort && { reasoningEffort }),
       ...(signal && { signal }),
     });
-    if (result.type !== "text" || !result.text.trim()) throw new ItemError("Quasit returned no text answer.");
-    return withUsage(result.text, result.usage);
+    const { output } = await itemOutput(result, format);
+    return withUsage(output, result.usage);
   } catch (error) {
     throw itemError(error);
   } finally {
