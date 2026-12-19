@@ -23,7 +23,8 @@ export function mcpServer(tools, invoke) {
     } else if (method === 'tools/list') {
       result = { tools };
     } else if (method === 'tools/call' && tools.some((tool) => tool.name === params.name)) {
-      const text = await invoke(params.name, params.arguments);
+      const text = await invoke(params.name, params.arguments, res);
+      if (res.destroyed) return;
       result = { content: [{ type: 'text', text }] };
     } else return res.writeHead(400).end();
     res

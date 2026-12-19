@@ -54,8 +54,7 @@ export async function disconnect() {
         await catalog.waitForBlocked('write');
         for (const socket of sockets) socket.destroy();
         const items = await pending;
-        catalog.release();
-        await catalog.returned;
+        globalThis.console.log('MCP response after worker disconnect:', await catalog.release());
         const error =
           'Quasit connection lost. The job or a tool action may have completed. Check before retrying.';
         check(isDeepStrictEqual(items, [itemError(0, error)]), 'Missing uncertain outcome');

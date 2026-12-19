@@ -21,19 +21,25 @@ const tools = ['read', 'write'].map((name) => ({
 export async function withCatalog(label, run) {
   const calls = [];
   const gate = Promise.withResolvers();
-  const returned = Promise.withResolvers();
-  const server = mcpServer(tools, async (name, args) => {
+  let outcome;
+  const server = mcpServer(tools, async (name, args, response) => {
     calls.push({ name, args });
     if (args.key === 'large') return 'x'.repeat(262144);
     if (args.key === 'blocked') {
+      // The client can disconnect while the handler is still waiting at the gate.
+      response.once('close', () => {
+        outcome = response.writableFinished ? 'flushed' : 'closed before flush';
+      });
       await gate.promise;
-      returned.resolve();
     }
     return label + '-' + args.key;
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  // Only the blocked call resolves returned. Fail before waiting if routing or arguments drift.
+  function release() {
+    gate.resolve();
+    return until(() => outcome, 'blocked MCP response to close');
+  }
   async function waitForBlocked(name) {
     await until(() => calls.length > 0, 'MCP dispatch');
     check(
@@ -58,7 +64,7 @@ export async function withCatalog(label, run) {
     return { node, target: 'Quasit', connection: 'ai_tool' };
   }
   try {
-    await run({ calls, input, waitForBlocked, release: gate.resolve, returned: returned.promise });
+    await run({ calls, input, waitForBlocked, release });
   } finally {
     gate.resolve();
     server.close();

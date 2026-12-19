@@ -50,9 +50,9 @@ async function parallel(credential, a, b) {
     const second = send(right, 'tool:read:blocked');
     await Promise.all([a.waitForBlocked('read'), b.waitForBlocked('read')]);
     check((await metrics())('active_sessions') === 2, 'MCP sessions did not overlap');
-    a.release();
+    check((await a.release()) === 'flushed', 'First MCP response interrupted');
     check(isDeepStrictEqual(await first, [success(0, 'A-blocked', 20, 2)]), 'First MCP route');
-    b.release();
+    check((await b.release()) === 'flushed', 'Second MCP response interrupted');
     check(isDeepStrictEqual(await second, [success(0, 'B-blocked', 20, 2)]), 'Second MCP route');
     check(a.calls.length === 1 && b.calls.length === 1, 'Repeated concurrent MCP call');
   });
@@ -69,13 +69,12 @@ async function cancel(credential, parse) {
       check(await result, 'Canceled tool webhook returned success');
       await execution(workflow, 'canceled');
       await idle();
-      catalog.release();
-      await catalog.returned;
+      globalThis.console.log('MCP response after cancellation:', await catalog.release());
       const { data } = await request('/rest/executions/' + id);
       const { runData } = parse(data.data).resultData;
       check(
         !runData.Downstream && catalog.calls.length === 1,
-        'Accepted a late result or continued after cancellation',
+        'Unexpected downstream execution or tool call after cancellation',
       );
     });
   });
