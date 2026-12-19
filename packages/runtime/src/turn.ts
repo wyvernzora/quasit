@@ -11,6 +11,10 @@ import { createTools } from "./tools.js";
 import { isProviderAuthFailure } from "./provider-auth.js";
 import { installHooks } from "./hooks.js";
 
+function authError() {
+  return new QuasitError(codes.provider, "Provider authentication failed. Check the worker's provider credentials.");
+}
+
 /**
  * Drive a single prompt through Pi, including any structured corrections.
  * Reuse the conversation for retries and restore the previous hooks before returning.
@@ -38,7 +42,7 @@ export async function runTurn(
   const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
     .join("\n")
     .trim();
-  const { cleanup, usage } = installHooks(session, requests, turn, budget, loadout, instructions);
+  const { cleanup, usage, observer } = installHooks(session, requests, turn, budget, loadout, instructions);
   try {
     let prompt = turn.prompt;
     for (;;) {
@@ -49,6 +53,14 @@ export async function runTurn(
       budget.checkFailure();
       const { last, submitted } = loadout;
       if (submitted) return { type: "structured", output: submitted, ...usage.summary() };
+      if (last?.stopReason === "error") {
+        if (observer.failure === "model")
+          throw new QuasitError(
+            codes.unavailable,
+            "Model unavailable at the provider. Check the model ID and account access.",
+          );
+        if (observer.failure === "auth") throw authError();
+      }
       if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
       if (!outputSchema)
         return {
@@ -64,7 +76,10 @@ export async function runTurn(
     }
   } catch (error) {
     signal.throwIfAborted();
-    if (isProviderAuthFailure(error)) turn.providerAuthFailure?.();
+    if (isProviderAuthFailure(error)) {
+      turn.providerAuthFailure?.();
+      throw budget.failure ?? authError();
+    }
     throw (
       budget.failure ?? (error instanceof QuasitError ? error : new QuasitError(codes.provider, "Model request failed"))
     );

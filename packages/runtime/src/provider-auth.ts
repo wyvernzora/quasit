@@ -2,7 +2,7 @@ import { ModelsError } from "@earendil-works/pi-ai";
 
 const authCode = /^(?:invalid_api_key|invalid_grant|authentication_error|token_expired)$/i;
 
-function hasAuthCode(value: unknown): boolean {
+export function hasAuthCode(value: unknown): boolean {
   if (typeof value === "string") return authCode.test(value);
   if (!value || typeof value !== "object") return false;
   return (

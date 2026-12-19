@@ -33,6 +33,32 @@ The worker checks the configured IDs and credential availability at startup. The
 
 Plain TCP is restricted to `127.0.0.1` and `::1`. For a remote worker, set both TLS paths and pass `tls: {}` with the certificate's hostname to the client. For a private CA, pass `tls: { ca }` with the CA PEM. Keep credentials and keys outside the checkout. Rotate the shared token by restarting the worker and reconnecting clients.
 
+## OpenAI Codex OAuth
+
+Sign in on the worker host with the intended account. From the repository root after building, use the bundled Pi CLI in a dedicated directory outside the checkout. Skip login if you already have a writable Pi credential store and set `QUASIT_AUTH_PATH` to its absolute path.
+
+```sh
+auth_dir="$HOME/.config/quasit"
+mkdir -p -m 700 "$auth_dir"
+pi_ai="$PWD/packages/runtime/node_modules/.bin/pi-ai"
+(cd "$auth_dir" && "$pi_ai" login openai-codex)
+export QUASIT_AUTH_PATH="$auth_dir/auth.json"
+```
+
+Pi refreshes expiring credentials on demand. Keep the file and its parent directory writable for locking and token rotation. Jobs share the credentials. Each new session starts with an empty conversation, including after a restart.
+
+Before signing in again, stop every worker using this file with SIGTERM or SIGINT and wait for each process to exit. This lets pending refreshes finish before the login CLI replaces credentials. Run `pi-ai login openai-codex` in the directory containing the worker's `auth.json`, then restart the workers and submit a new job.
+
+### Optional account smoke test
+
+This command uses the signed-in account's quota and may update its credentials. Choose an exact model ID available to your account and a supported reasoning level. The example starts a temporary loopback worker and sends one short job through the SDK.
+
+```sh
+node packages/runtime/test/codex-smoke.mjs openai-codex/gpt-6-astra low
+```
+
+Expect `Codex smoke test passed` with the selected model and level. Run it again to check that a fresh process can reuse the store. Normal tests use simulated provider responses and temporary credentials. They never run this command.
+
 ## Prometheus metrics
 
 Set `QUASIT_METRICS_PORT` to enable a separate HTTP listener. For example, start the worker with `QUASIT_METRICS_PORT=9464 corepack pnpm start` and scrape `http://127.0.0.1:9464/metrics` with GET. Omit the port to disable the listener. `QUASIT_METRICS_HOST` defaults to `127.0.0.1` independently of the RPC address. The metrics endpoint uses plain HTTP without authentication. Bind it only where trusted collectors can reach it.
