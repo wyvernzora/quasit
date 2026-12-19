@@ -28,6 +28,9 @@ jobs:
           fetch-depth: 0
       - name: Verify stable tag points to this main commit
         run: |
+          # GitHub expression comparisons ignore case. Require the exact branch here.
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
       - run: docker build --target worker -t quasit-worker:local .
