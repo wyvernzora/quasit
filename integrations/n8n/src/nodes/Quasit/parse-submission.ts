@@ -21,8 +21,10 @@ async function parse({ inner, repair }: ConnectedParser, completion: string, sig
     if (performance.now() >= deadline) throw new ItemError("Quasit output parsing timed out.", { cause: error });
     const input = { completion, error: error.message, instructions: repair.instructions };
     try {
-      const message = await repair.chain.invoke(input, { signal });
+      const reply = await repair.chain.invoke(input, { signal });
       signal.throwIfAborted();
+      // Text completion models return a string without chat message usage metadata.
+      const message = typeof reply === "string" ? { text: reply } : reply;
       if (!message || typeof message !== "object" || !("text" in message) || typeof message.text !== "string")
         throw new Error("Missing repair message text", { cause: error });
       const parsed = await parseEnvelope(inner, message.text);

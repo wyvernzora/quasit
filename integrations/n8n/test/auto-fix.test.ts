@@ -86,6 +86,19 @@ test("corrects invalid submissions in-session before a single external repair an
   expect(server.stats()).toMatchObject({ opened: 2, closed: 2, retries: { validation: 1 } });
 });
 
+test("parses text completion repairs without inventing message usage", async () => {
+  const { invoke, run, context } = await batch();
+  context.continueOnFail = () => true;
+  invoke.mockResolvedValueOnce(text).mockResolvedValueOnce(JSON.stringify({ output: { label: "too long" } }));
+  await expect(run()).resolves.toStrictEqual([
+    [
+      { json: { output: fixed, usage: workerUsage, repairUsage: { complete: false } }, pairedItem: { item: 0 } },
+      { json: { error: "The parser result does not satisfy the output schema." }, pairedItem: { item: 1 } },
+    ],
+  ]);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
 test("does not invent missing or partial repair counts or add them to worker totals", async () => {
   const { invoke, run } = await batch();
   invoke
