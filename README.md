@@ -2,7 +2,7 @@
 
 Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, optional tools and an optional result schema. A standalone worker runs Pi in memory. Tools execute on the client, and only a validated `submit_response` call can complete a structured job.
 
-This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) supports credentials and discovery in the editor. The [design draft](docs/DESIGN.md) describes workflow execution, routing and ephemeral workers.
+This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text prompts in isolated sessions. The [design draft](docs/DESIGN.md) describes connected tools, output parsers, routing and ephemeral workers.
 
 ## Start a worker
 
@@ -41,7 +41,15 @@ Create a **Quasit API** credential with the worker host, port (default `7421`) a
 
 Testing the credential authenticates and lists workers. An empty list still confirms the connection. Each lookup closes its own connection without opening a session, running a tool or calling a model.
 
-In the **Quasit** node, select a **Worker** and then a **Model**. Both are required. A blank selection leaves dependent lists empty. Changing either selection reloads the available reasoning levels. **Worker Default** leaves reasoning unset, while `off` explicitly disables reasoning when offered. If a saved selection disappears, choose an available value again. The node currently supports discovery only and rejects workflow execution.
+In the **Quasit** node, select a **Worker** and then a **Model**. Both are required. A blank selection leaves dependent lists empty. Changing either selection reloads the available reasoning levels. **Worker Default** leaves reasoning unset, while `off` explicitly disables reasoning when offered. If a saved selection disappears, choose an available value again.
+
+## Run text prompts in n8n
+
+Choose **Define Below** to enter a prompt or an expression such as `Summarize {{ $json.description }}`. Choose **Connected Chat Trigger Node** to read each item's `chatInput` field. Both modes require nonblank text.
+
+The node processes items in order. Each item gets its own connection and a fresh session. A successful item returns `{ output: text }` paired with its input. Only the final answer counts. An empty answer fails even if the model sent progress. By default, an error stops the batch and identifies the failed item. With **On Error** set to **Continue**, the node returns a paired `{ error: message }` for that item and proceeds to the next.
+
+**Options → Timeout Seconds** sets the worker's per-prompt deadline, including retries. It defaults to 120 seconds. Enter a positive whole number, such as `1800` for a 30-minute job. The node checks the worker's advertised limit and model selection before opening a session. Cancelling the workflow disconnects the active item and stops the batch, including in continue mode.
 
 ## OpenAI Codex OAuth
 

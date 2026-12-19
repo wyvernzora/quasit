@@ -18,13 +18,13 @@ test("constructs the built credential and node in a VM like the n8n loader", () 
   expect(manifest.n8n.nodes.map(load)).toMatchObject([{ description: { name: "quasit" } }]);
 });
 
-test("the masked credential and dependent selectors point at the registered methods", async () => {
+test("the masked credential and dependent selectors point at the registered methods", () => {
   const api = new QuasitApi();
   const node = new Quasit();
   expect(api.properties.find(p => p.name === "token")?.typeOptions?.password).toBe(true);
   expect(node.description.credentials).toEqual([{ name: api.name, required: true, testedBy: "testConnection" }]);
   expect(node.methods.credentialTest.testConnection).toBeTypeOf("function");
-  const fields = node.description.properties;
+  const fields = node.description.properties.filter(field => field.typeOptions?.loadOptionsMethod);
   expect(fields.map(p => [p.name, p.default, p.required, p.typeOptions?.loadOptionsDependsOn])).toEqual([
     ["worker", "", true, undefined],
     ["model", "", true, ["worker"]],
@@ -34,5 +34,19 @@ test("the masked credential and dependent selectors point at the registered meth
     expect(field.noDataExpression).toBe(true);
     expect(Object.keys(node.methods.loadOptions)).toContain(field.typeOptions?.loadOptionsMethod);
   }
-  await expect(node.execute()).rejects.toThrow("discovery only");
+});
+
+test("registers ACP-compatible prompt and timeout fields", () => {
+  const fields = new Quasit().description.properties;
+  expect(fields.find(p => p.name === "promptType")).toMatchObject({
+    default: "define",
+    options: [{ value: "auto" }, { value: "define" }],
+  });
+  expect(fields.find(p => p.name === "prompt")).toMatchObject({
+    required: true,
+    displayOptions: { show: { promptType: ["define"] } },
+  });
+  expect(fields.find(p => p.name === "options")).toMatchObject({
+    options: [{ name: "timeoutSeconds", default: 120 }],
+  });
 });

@@ -1,0 +1,37 @@
+import { credentials, type CredentialContext } from "../../credentials/read.js";
+import { openClient } from "../../discovery.js";
+
+import { ItemError, itemError } from "./item-error.js";
+import type { itemInput } from "./item-input.js";
+
+/** Isolate transport failures as well as session history. Never replay a failed item. */
+export async function runItem(context: CredentialContext, input: ReturnType<typeof itemInput>, signal?: AbortSignal) {
+  const { worker, model, effort, prompt, timeoutMs } = input;
+  const fields = await credentials(context);
+  signal?.throwIfAborted();
+  const client = await openClient(fields, signal);
+  try {
+    const { limits } = await client.describeWorker(worker);
+    if (timeoutMs > limits.timeoutMs)
+      throw new ItemError(`Timeout exceeds the worker limit of ${String(limits.timeoutMs / 1000)} seconds.`);
+    const selected = (await client.listModels(worker)).find(entry => entry.id === model);
+    if (!selected) throw new ItemError("Model unavailable. Select a model again.");
+    const reasoningEffort = selected.reasoningEfforts.find(level => level === effort);
+    if (effort && !reasoningEffort) throw new ItemError("Reasoning effort unavailable. Select a level again.");
+
+    const result = await client.run({
+      worker,
+      model,
+      prompt,
+      timeoutMs,
+      ...(reasoningEffort && { reasoningEffort }),
+      ...(signal && { signal }),
+    });
+    if (result.type !== "text" || !result.text.trim()) throw new ItemError("Quasit returned no text answer.");
+    return { output: result.text };
+  } catch (error) {
+    throw itemError(error);
+  } finally {
+    client.close();
+  }
+}
