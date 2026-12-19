@@ -39,8 +39,10 @@ export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metric
     }
     const handlers: Handlers = {
       initialize(params) {
-        if (authenticated || !timingSafeEqual(credentials, digest(params.token)))
+        if (authenticated || !timingSafeEqual(credentials, digest(params.token))) {
+          if (!authenticated) metrics.stats.workerAuthFailures++;
           throw new QuasitError(codes.unauthorized, "Authentication failed");
+        }
         if (params.version !== VERSION) throw new QuasitError(codes.version, "Unsupported protocol version");
         authenticated = true;
         clearTimeout(handshake);

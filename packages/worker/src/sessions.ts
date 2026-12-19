@@ -38,24 +38,27 @@ export function createSessions(
     clearTimeout(session.idle);
     session.active?.controller.abort(cancelled());
     session.conversation.dispose();
-    metrics.active--;
-    metrics.closed++;
+    metrics.stats.active--;
+    metrics.stats.closed++;
   }
 
   function arm(sessionId: string, session: Session) {
     session.idle = setTimeout(() => {
-      metrics.expired++;
+      metrics.stats.expired++;
       close(sessionId);
     }, idleMs);
   }
 
   async function open(options: Params<"session/new">) {
-    if (metrics.active >= maxSessions) throw new QuasitError(codes.busy, "Worker at capacity");
+    if (metrics.stats.active >= maxSessions) {
+      metrics.stats.capacityRejections++;
+      throw new QuasitError(codes.busy, "Worker at capacity");
+    }
     const effective = { ...worker.limits };
     for (const key of Object.keys(effective) as (keyof Limits)[]) {
       effective[key] = Math.min(effective[key], options[key] ?? effective[key]);
     }
-    metrics.active++;
+    metrics.stats.active++;
     try {
       const conversation = deferDisposal(await runtime.open(options, effective), metrics);
       if (peer.signal.aborted) {
@@ -66,10 +69,10 @@ export function createSessions(
       const session = { conversation, limits: effective };
       sessions.set(sessionId, session);
       arm(sessionId, session);
-      metrics.opened++;
+      metrics.stats.opened++;
       return { sessionId };
     } catch (error) {
-      metrics.active--;
+      metrics.stats.active--;
       throw error;
     }
   }

@@ -1,6 +1,7 @@
 import { lazyStream, type Usage } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { isProviderAuthFailure } from "./provider-auth.js";
 import type { Budget } from "./budget.js";
 import type { Turn } from "./runtime.js";
 
@@ -29,6 +30,10 @@ export function sessionRequests(shared: ModelRuntime) {
       const request = () =>
         stream(model, context, {
           ...options,
+          onResponse(response, target) {
+            if (response.status === 401) turn.providerAuthFailure?.();
+            return options?.onResponse?.(response, target);
+          },
           async transformHeaders(headers) {
             const result = transform ? await transform(headers) : headers;
             // Credential refresh and request preparation can also consume the deadline.
@@ -52,6 +57,7 @@ export function sessionRequests(shared: ModelRuntime) {
             if ("delta" in event && !budget.failure) budget.stream(event.delta);
             if (event.type !== "done" && event.type !== "error") return;
             const message = event.type === "done" ? event.message : event.error;
+            if (event.type === "error" && isProviderAuthFailure(message.errorMessage)) turn.providerAuthFailure?.();
             reportUsage(message.usage);
             budget.endMessage(JSON.stringify(message.content), 0);
           },

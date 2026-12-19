@@ -44,6 +44,7 @@ test("the CLI restarts with the same provider credential and requires a trusted 
         env: {
           HOME: root,
           QUASIT_PORT: "0",
+          ...(i === 1 && { QUASIT_METRICS_PORT: "0", QUASIT_METRICS_HOST: "127.0.0.1" }),
           QUASIT_TOKEN: token,
           QUASIT_MODELS: model,
           QUASIT_TLS_CERT: cert,
@@ -59,6 +60,13 @@ test("the CLI restarts with the same provider credential and requires a trusted 
         });
         const port = Number(/listening on port (\d+)/.exec(String(data[0]))?.[1]);
         expect(port).toBeGreaterThan(0);
+        const metricsPort = /metrics port (\d+)/.exec(String(data[0]))?.[1];
+        if (i === 0) expect(metricsPort).toBeUndefined();
+        else {
+          expect(Number(metricsPort)).toBeGreaterThan(0);
+          const scrape = await fetch("http://127.0.0.1:" + String(metricsPort) + "/metrics");
+          expect(await scrape.text()).toContain("quasit_active_sessions 0\n");
+        }
         await expect(connect({ port, token, tls: { ca, servername: "wrong.test" } })).rejects.toMatchObject({
           code: "ERR_TLS_CERT_ALTNAME_INVALID",
         });

@@ -11,6 +11,7 @@ function required(name: string) {
 }
 
 const { QUASIT_AUTH_PATH: authPath, QUASIT_HOST: host, QUASIT_TLS_CERT: cert, QUASIT_TLS_KEY: key } = process.env;
+const { QUASIT_METRICS_PORT: metricsPort, QUASIT_METRICS_HOST: metricsHost } = process.env;
 const token = required("QUASIT_TOKEN");
 const runtime = await createRuntime({
   models: required("QUASIT_MODELS")
@@ -23,6 +24,9 @@ const worker = await listen({
   token,
   host: host ?? "127.0.0.1",
   port: Number(process.env.QUASIT_PORT ?? 7421),
+  ...(metricsPort !== undefined && {
+    metrics: { port: Number(required("QUASIT_METRICS_PORT")), ...(metricsHost !== undefined && { host: metricsHost }) },
+  }),
   id: process.env.QUASIT_WORKER ?? "general",
   ...(cert || key
     ? {
@@ -33,7 +37,11 @@ const worker = await listen({
       }
     : {}),
 });
-console.info("Quasit listening on port", worker.port);
+console.info(
+  "Quasit listening on port",
+  worker.port,
+  ...(worker.metricsPort ? ["metrics port", worker.metricsPort] : []),
+);
 const stats = setInterval(() => {
   console.info(JSON.stringify(worker.stats()));
 }, 60000);

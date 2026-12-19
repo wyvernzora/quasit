@@ -2,6 +2,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import { codes, QuasitError } from "@quasit/protocol";
 
+import { isProviderAuthFailure } from "./provider-auth.js";
 import { createUsage } from "./usage.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
@@ -51,6 +52,8 @@ export function installHooks(
         update({ type: "text", delta: event.assistantMessageEvent.delta });
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
+      if (event.message.stopReason === "error" && isProviderAuthFailure(event.message.errorMessage))
+        turn.providerAuthFailure?.();
       inspect(event.message);
       usage.report(event.message.usage);
     }

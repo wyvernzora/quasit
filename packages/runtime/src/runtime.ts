@@ -7,6 +7,8 @@ export interface Turn {
   signal: AbortSignal;
   /** Throw on cancellation or elapsed time, including before a delayed timer has had a chance to fire. */
   checkDeadline: () => void;
+  /** Report a provider credential failure without forwarding its details to the client. */
+  providerAuthFailure?: () => void;
   /** Publish progress for this turn. Final results travel through the prompt promise. */
   update: (event: Update) => void;
   /** Invoke a tool on the owning client and await its JSON result. */
