@@ -68,6 +68,17 @@ local. Other languages can implement the wire contract without importing Pi.
 Keep Pi dependencies inside the runtime. An adapter such as n8n
 should be able to implement its full feature set through the public SDK.
 
+### Priority requirements
+
+- **Metrics export.** Expose worker metrics to an external monitoring system.
+  Include active sessions, run outcomes, latency, token usage, retries and
+  cleanup failures. Keep prompts, tool payloads, credentials and per-run
+  identifiers out of metrics.
+- **Token counts in n8n.** Report input, output and total token counts for each
+  workflow item through the public SDK. Count usage across model calls for
+  that item, including retries and compaction when the provider reports usage.
+  Keep usage metadata separate from the model's validated output.
+
 ## Running a job
 
 Use `client.run()` when each job is independent. It creates a session, runs one
@@ -255,6 +266,8 @@ and revoke temporary access when a worker exits or fails.
 | Structured correction | Narration, malformed arguments, wrong types, extra fields and a missing submission never escape as success. A valid retry returns exactly the submitted value |
 | Terminal behavior | Reject mixed batches before side effects. A valid submission ends without another model call. Exhaustion returns a typed failure |
 | Cancellation | Disconnect during inference and during a tool call. Reject late replies, release capacity and avoid duplicate effects |
+| Metrics export | An external collector observes active sessions and the expected changes in counters and latency after successful, failed and cancelled runs |
+| n8n token counts | Run two items with known token usage, including a retry on one item. Verify each item's counts independently and confirm the structured output is unchanged |
 | Retention | Run thousands of sessions including failures. Check that active counts return to zero, memory stabilizes and transcript storage does not grow |
 | Credential lifetime | Restart the worker and verify that persistent credentials remain usable without restoring any conversation |
 | Adapter behavior | Process a batch with a failing item and check item pairing, parser output and per-item errors |
