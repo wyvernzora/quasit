@@ -61,7 +61,15 @@ try {
         maxOutputBytes: fail ? 1 : 1024,
       });
       if (fail) await assert.rejects(task, { code: codes.limit });
-      else assert.deepEqual(await task, { type: 'text', text: 'done' });
+      else {
+        const { usage, ...answer } = await task;
+        assert.deepEqual(answer, { type: 'text', text: 'done' });
+        assert.ok(usage?.complete);
+        assert.equal(usage.cacheRead, 0);
+        assert.equal(usage.cacheWrite, 0);
+        assert.equal(usage.output, 1);
+        assert.equal(usage.totalTokens, usage.input + usage.output);
+      }
       if (i % 500 === 0) {
         await setImmediate();
         globalThis.gc();
