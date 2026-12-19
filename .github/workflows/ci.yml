@@ -25,3 +25,4 @@ jobs:
           node-version: 24
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check
+      - run: corepack pnpm run test:retention

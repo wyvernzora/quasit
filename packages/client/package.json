@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "corepack pnpm -w run generate && tsc -b"
   },
   "dependencies": {
     "@quasit/protocol": "workspace:*"

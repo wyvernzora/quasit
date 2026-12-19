@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "turnId": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "callId": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "name": {
+          "$ref": "../../common.json#/definitions/id"
+        },
+        "arguments": {
+          "$ref": "../../json.json#/definitions/object"
+        }
+      },
+      "required": ["sessionId", "turnId", "callId", "name", "arguments"],
+      "additionalProperties": false,
+      "title": "ToolsCallParams"
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "output": {
+          "$ref": "../../json.json#/definitions/value"
+        }
+      },
+      "required": ["output"],
+      "additionalProperties": false,
+      "title": "ToolsCallResult"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
+
+import { codes, QuasitError, type Limits, type SessionOptions, type Result } from "@quasit/protocol";
+
+import type { compile } from "./schema.js";
+import type { SessionRequests } from "./requests.js";
+import type { Turn } from "./runtime.js";
+import { createBudget } from "./budget.js";
+import { reminder } from "./submission.js";
+import { createTools } from "./tools.js";
+import { installHooks } from "./hooks.js";
+
+/**
+ * Drive a single prompt through Pi, including any structured corrections.
+ * Reuse the conversation for retries and restore the previous hooks before returning.
+ */
+export async function runTurn(
+  session: AgentSession,
+  requests: SessionRequests,
+  options: SessionOptions,
+  limits: Limits,
+  validators: Map<string, ReturnType<typeof compile>>,
+  turn: Turn,
+): Promise<Result> {
+  const { autoCompactionEnabled } = session;
+  // Pi otherwise runs a threshold summary even after a terminating tool.
+  // Re-enable preflight compaction for the next explicit prompt.
+  function finish() {
+    if (autoCompactionEnabled) session.setAutoCompactionEnabled(false);
+  }
+  const { signal, outputSchema } = turn;
+  const budget = createBudget(limits, turn.update, () => {
+    finish();
+    void session.abort();
+  });
+  const loadout = createTools(options, validators, turn, budget, finish);
+  const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
+    .join("\n")
+    .trim();
+  const cleanup = installHooks(session, requests, turn, budget, loadout, instructions);
+  try {
+    let prompt = turn.prompt;
+    for (;;) {
+      turn.checkDeadline();
+      budget.requireTurn();
+      await session.prompt(prompt, { expandPromptTemplates: false });
+      signal.throwIfAborted();
+      budget.checkFailure();
+      const { last, submitted } = loadout;
+      if (submitted) return { type: "structured", output: submitted };
+      if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
+      if (!outputSchema)
+        return {
+          type: "text",
+          text: last.content
+            .filter(c => c.type === "text")
+            .map(c => c.text)
+            .join(""),
+        };
+
+      prompt = reminder;
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    throw (
+      budget.failure ?? (error instanceof QuasitError ? error : new QuasitError(codes.provider, "Model request failed"))
+    );
+  } finally {
+    cleanup();
+  }
+}

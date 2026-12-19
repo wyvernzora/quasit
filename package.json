@@ -8,7 +8,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "corepack pnpm run generate && tsc -b",
     "clean": "tsc -b --clean",
     "check": "corepack pnpm run test && corepack pnpm run lint && corepack pnpm run format",
     "format": "prettier --check .",
@@ -16,12 +16,21 @@
     "hooks:install": "git config --local core.hooksPath .githooks",
     "lint": "eslint . --max-warnings 0",
     "test": "corepack pnpm run build && vitest run",
-    "typecheck": "tsc -b --emitDeclarationOnly"
+    "typecheck": "corepack pnpm run generate && tsc -b --emitDeclarationOnly",
+    "start": "corepack pnpm run build && node packages/worker/dist/main.js",
+    "test:retention": "corepack pnpm run build && node --expose-gc packages/runtime/test/retention.mjs",
+    "generate": "node packages/protocol/scripts/generate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@quasit/client": "workspace:*",
+    "@quasit/protocol": "workspace:*",
+    "@quasit/worker": "workspace:*",
+    "@stylistic/eslint-plugin": "5.10.0",
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
+    "eslint-plugin-import-x": "4.17.1",
+    "eslint-plugin-prettier": "5.5.7",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",

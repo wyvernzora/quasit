@@ -1,0 +1,81 @@
+import { Ajv, type ValidateFunction } from "ajv";
+
+import { codes, QuasitError, type Json, type JsonObject } from "@quasit/protocol";
+
+// A bounded, tree-shaped subset of draft-07. Patterns, references and combinators
+// would put unbounded regex or recursive work on the worker event loop.
+const keywords = new Set([
+  "type",
+  "description",
+  "title",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "enum",
+  "const",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+  "minProperties",
+  "maxProperties",
+]);
+const invalid = () => new QuasitError(codes.invalid, "Expected a supported object-root JSON Schema");
+
+function inspect(schema: Json, depth = 0) {
+  if (depth > 12 || !schema || typeof schema !== "object" || Array.isArray(schema)) throw invalid();
+  for (const [key, value] of Object.entries(schema)) {
+    if (!keywords.has(key)) throw invalid();
+    if (key === "properties") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
+      for (const [name, child] of Object.entries(value)) {
+        if (name === "__proto__") throw invalid();
+        inspect(child, depth + 1);
+      }
+    } else if (key === "items" || (key === "additionalProperties" && typeof value !== "boolean")) {
+      inspect(value, depth + 1);
+    }
+  }
+}
+
+/**
+ * Compile a client tool or output schema under the bounded draft-07 subset.
+ * The validator checks the original value without coercion, defaults or property removal.
+ *
+ * @throws A QuasitError with codes.invalid for unsupported or oversized schemas.
+ */
+export function compile(schema: JsonObject): ValidateFunction<JsonObject> {
+  if (schema.type !== "object" || Buffer.byteLength(JSON.stringify(schema)) > 32768) throw invalid();
+  inspect(schema);
+  try {
+    // A per-schema compiler avoids retaining arbitrary job schemas in a global cache.
+    return new Ajv({
+      strict: true,
+      ownProperties: true,
+      coerceTypes: false,
+      useDefaults: false,
+      removeAdditional: false,
+    }).compile<JsonObject>(schema);
+  } catch {
+    throw invalid();
+  }
+}
+
+export function feedback(validate: ValidateFunction) {
+  const error = validate.errors?.[0];
+  if (!error) return "Invalid arguments";
+  const field: unknown = error.params.missingProperty ?? error.params.additionalProperty;
+  return (
+    error.instancePath +
+    (typeof field === "string" ? "/" + field : "") +
+    " " +
+    (error.message ?? "Invalid arguments")
+  )
+    .trim()
+    .slice(0, 256);
+}

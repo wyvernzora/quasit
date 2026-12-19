@@ -1,0 +1,13 @@
+diff --git a/dist/utils/json-parse.js b/dist/utils/json-parse.js
+--- a/dist/utils/json-parse.js
++++ b/dist/utils/json-parse.js
+@@ -91,8 +91,6 @@
+ export function parseToolCallArguments(json) {
+-    if (!json?.trim())
+-        return { arguments: {} };
+     try {
+-        const parsed = parseJsonWithRepair(json);
++        const parsed = JSON.parse(json);
+         if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+             throw new Error("Tool arguments must be a JSON object");
+         }

@@ -11,6 +11,13 @@
     }
   },
   "scripts": {
-    "build": "tsc -b"
+    "build": "corepack pnpm -w run generate && tsc -b"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "json-rpc-2.0": "1.8.1"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "16.0.0"
   }
 }

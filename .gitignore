@@ -11,3 +11,4 @@ coverage/
 .checkpoint/
 .reviews/
 .claude/
+packages/protocol/src/wire.generated.ts

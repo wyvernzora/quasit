@@ -1,31 +1,110 @@
 # Quasit
 
-Quasit is a headless agent runtime for unattended jobs. The design gives each job a disposable session and keeps structured results separate from progress messages.
+Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, optional tools and an optional result schema. A standalone worker runs Pi in memory. Tools execute on the client, and only a validated `submit_response` call can complete a structured job.
 
-This repository contains the TypeScript workspace and its build checks. The packages have empty entry points. The [design draft](docs/DESIGN.md) describes the proposed protocol, Pi runtime, worker, and n8n integration.
+This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [design draft](docs/DESIGN.md) also describes a future n8n node, router and ephemeral workers. The n8n package is a placeholder.
 
-## Development
+## Start a worker
 
-Use Node.js 24 with Corepack. Run these commands at the repository root.
+Use Node.js 24 and Corepack from the repository root. Corepack selects the pinned pnpm version. Install scripts are disabled.
 
 ```sh
 corepack pnpm install --frozen-lockfile
-corepack pnpm run check
+corepack pnpm run build
 ```
 
-Corepack selects the pnpm version pinned in [package.json](package.json). The check builds all five packages, type-checks the tests, runs Vitest, and checks ESLint and Prettier. The smoke tests verify that workspace dependencies resolve to local builds. No provider credentials or running services are needed.
+Set a random `QUASIT_TOKEN` shared by worker and client. Non-loopback workers require at least 32 characters. Generate a token with `openssl rand -hex 32`. Give provider credentials only to the worker process. For example, with `OPENAI_API_KEY` already set in the worker environment, choose an available model and start the worker.
 
-| Directory                              | Package            | Intended role                                     |
-| -------------------------------------- | ------------------ | ------------------------------------------------- |
-| [packages/protocol](packages/protocol) | `@quasit/protocol` | Wire schemas, methods, events, and errors         |
-| [packages/client](packages/client)     | `@quasit/client`   | Public SDK and client tool callbacks              |
-| [packages/runtime](packages/runtime)   | `@quasit/runtime`  | Pi sessions, tool dispatch, and output validation |
-| [packages/worker](packages/worker)     | `@quasit/worker`   | RPC server and session ownership                  |
-| [integrations/n8n](integrations/n8n)   | `n8n-nodes-quasit` | n8n adapter using the public SDK                  |
+```sh
+export QUASIT_MODELS=openai/gpt-4.1
+corepack pnpm start
+```
 
-Use `corepack pnpm --filter @quasit/worker run build` to build one package and its dependencies. Each package emits JavaScript, declarations, and source maps into its own `dist/` directory. Run `corepack pnpm run clean` to remove compiler outputs.
+The worker checks the configured IDs and credential availability at startup. The provider determines account access at inference time. Use Pi's exact `provider/model` IDs, including the `openai-codex/` prefix for that provider.
 
-Run `corepack pnpm run format:write` to apply formatting. To enable the Conventional Commits check in this checkout, run `corepack pnpm run hooks:install`. This sets the local Git `core.hooksPath` to `.githooks`.
+| Variable                            | Purpose                                                                                                                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `QUASIT_TOKEN`                      | Required bearer secret. All holders have access to the same worker and its configured models.                                                                                           |
+| `QUASIT_MODELS`                     | Required comma-separated allowlist of Pi model IDs.                                                                                                                                     |
+| `QUASIT_AUTH_PATH`                  | Optional path to a trusted, writable Pi `auth.json` for persistent credentials and refresh. Without it the credential store is in memory and Pi can use provider environment variables. |
+| `QUASIT_WORKER`                     | Worker ID, default `general`.                                                                                                                                                           |
+| `QUASIT_HOST`, `QUASIT_PORT`        | Default `127.0.0.1` and `7421`.                                                                                                                                                         |
+| `QUASIT_TLS_CERT`, `QUASIT_TLS_KEY` | PEM certificate chain and private key paths. Set both for TLS.                                                                                                                          |
+
+Plain TCP is restricted to `127.0.0.1` and `::1`. For a remote worker, set both TLS paths and pass `tls: {}` with the certificate's hostname to the client. For a private CA, pass `tls: { ca }` with the CA PEM. Keep credentials and keys outside the checkout. Rotate the shared token by restarting the worker and reconnecting clients.
+
+## Run a job
+
+From the workspace root, run this example with `node --input-type=module` on stdin. The client needs only `QUASIT_TOKEN`. A real run uses the configured provider account.
+
+```js
+import { connect } from '@quasit/client';
+
+const client = await connect({ port: 7421, token: process.env.QUASIT_TOKEN });
+try {
+  const [worker] = await client.listWorkers();
+  const [model] = await client.listModels(worker.id);
+  const result = await client.run({
+    worker: worker.id,
+    model: model.id,
+    prompt: 'Use order_count to find the number of pending orders.',
+    tools: [
+      {
+        name: 'order_count',
+        description: 'Return the number of pending orders.',
+        inputSchema: { type: 'object', additionalProperties: false },
+        execute: () => 7,
+      },
+    ],
+    outputSchema: {
+      type: 'object',
+      properties: { count: { type: 'integer', minimum: 0 } },
+      required: ['count'],
+      additionalProperties: false,
+    },
+  });
+  console.log(result);
+} finally {
+  client.close();
+}
+```
+
+A structured result has the shape `{ type: 'structured', output: { count: 7 } }`. Omit `outputSchema` for `{ type: 'text', text: '...' }`. Optional `onUpdate` receives progress, usage, retry and tool events. Progress can contain sensitive model output. Schema validation checks shape and cannot establish factual accuracy or authorize an action.
+
+`client.run()` attempts to close its session on every exit. If cleanup fails, the SDK emits a `QUASIT_CLEANUP_FAILED` process warning and preserves the prompt result or error. To retain context, use `await client.createSession({ worker, model, tools })`, then `await session.prompt({ prompt })` and `await session.close()` in a finally block. Only one prompt can run per session. Independent sessions may overlap on one connection. A failed or cancelled turn ends its session. A progress listener that throws or rejects while its turn is active also closes the session.
+
+Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
+
+## Limits and protocol
+
+The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. A failed initialization returns an error and closes the connection. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
+
+Each direction allows 128 outstanding RPCs per connection. The client leaves one slot available for short requests when starting prompts. At capacity, up to 128 cancellation and close requests can wait for the next available slots. Other requests fail with `codes.busy`.
+
+Default capacity is eight sessions across all connections, with five minutes of idle time between prompts. Each prompt has a 30-minute deadline, 64 conversational model turns, 128 tool calls, two structured corrections and 256 KiB of combined assistant content and tool results. Clients can lower these at session creation with `timeoutMs`, `maxTurns`, `maxToolCalls`, `maxCorrections` and `maxOutputBytes`. Use `client.describeWorker(id)` for the server ceilings. Without an explicit timeout, the client reads the worker’s default with `workers/describe` before opening a session. Provider retries and compaction share the prompt deadline. Each compaction attempt contributes to token usage and the output byte budget. Summaries do not consume conversational turns and cannot start once those turns are exhausted. The worker prints aggregate counters once a minute.
+
+Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants and numeric and size bounds. References, patterns, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
+
+The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
+
+Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side retention and anything recorded by the client are separate.
+
+## Development
+
+Edit the draft-07 files in [protocol schemas](packages/protocol/schemas) to change the wire contract. Each file under [methods](packages/protocol/schemas/methods) defines `params` and `result` in its `definitions` section. Its relative path gives the RPC name, so [session/prompt.json](packages/protocol/schemas/methods/session/prompt.json) defines `session/prompt`. Reference shared schemas with relative `$ref` paths.
+
+Workspace builds and type checks run [the generator](packages/protocol/scripts/generate.mjs) before TypeScript. Run `corepack pnpm run generate` to refresh editor types separately. The generated module is ignored by Git. It bundles the schemas for Ajv and provides the TypeScript types behind `Params<M>` and `Reply<M>`. Client-supplied schemas still use the restricted runtime validator.
+
+Give each source file one responsibility. Keep package entry points to named re-exports and place tests for each behavior in the corresponding package’s `test/` directory. ESLint limits source files to 100 nonblank lines, inline objects to three levels, and `new` expressions to 30 lines. Keep constants next to their consumer until at least two files import them. Run `corepack pnpm exec eslint . --fix` to format TypeScript and group imports.
+
+```sh
+corepack pnpm run check
+corepack pnpm run test:retention
+```
+
+The first command builds the workspace, runs Vitest, and checks ESLint and Prettier. Tests use a scripted Pi provider, local sockets and a temporary TLS certificate generated by OpenSSL. They need no real provider credentials. The separate retention test runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
+
+Use `corepack pnpm --filter @quasit/worker run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 
 ## License
 

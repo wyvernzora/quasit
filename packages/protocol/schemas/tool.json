@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+      "not": {
+        "const": "submit_response"
+      },
+      "description": "Unique within the session. Quasit reserves submit_response for structured results."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "Guidance for the model about when to use the tool."
+    },
+    "inputSchema": {
+      "$ref": "json.json#/definitions/object"
+    }
+  },
+  "required": ["name", "description", "inputSchema"],
+  "additionalProperties": false,
+  "title": "ToolDescriptor",
+  "description": "A tool advertised to the model. The owning client keeps the executable callback."
+}

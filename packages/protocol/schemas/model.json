@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "common.json#/definitions/id"
+    },
+    "reasoningEfforts": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/definitions/effort"
+      }
+    }
+  },
+  "required": ["id", "reasoningEfforts"],
+  "additionalProperties": false,
+  "title": "Model",
+  "description": "A configured provider/model ID and the reasoning levels accepted for it."
+}
