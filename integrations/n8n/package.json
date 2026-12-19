@@ -13,7 +13,19 @@
   "scripts": {
     "build": "corepack pnpm -w run generate && tsc -b"
   },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/QuasitApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Quasit/Quasit.node.js"
+    ]
+  },
   "dependencies": {
     "@quasit/client": "workspace:*"
+  },
+  "devDependencies": {
+    "n8n-workflow": "2.44.1"
   }
 }
