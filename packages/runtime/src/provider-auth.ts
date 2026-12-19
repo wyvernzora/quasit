@@ -21,10 +21,12 @@ export function isProviderAuthFailure(error: unknown): boolean {
   if (/^OAuth (?:refresh failed|auth derivation failed|refresh returned a token)/i.test(message)) return true;
   if (/^API key auth (?:check )?failed for /i.test(message)) return true;
 
-  // Pi may prefix the provider body with an HTTP status. Only inspect error
-  // codes, since the message can quote an unrelated schema field or tool name.
-  const body = message.trim().replace(/^\d{3}:?\s+/, "");
-  if (!body.startsWith("{")) return authCode.test(body.split(":", 1)[0] ?? "");
+  // Pi formats HTTP failures as "Provider API error (status): body" and
+  // streamed failures as "Error Code code: message". Never search the message.
+  const prefix = /^[\w. -]+ API error \((\d{3})\):\s*/i.exec(message);
+  if (prefix?.[1] === "401") return true;
+  const body = prefix ? message.slice(prefix[0].length) : message.trim().replace(/^\d{3}:?\s+/, "");
+  if (!body.startsWith("{")) return authCode.test(body.replace(/^Error Code /i, "").split(":", 1)[0] ?? "");
   try {
     const parsed: unknown = JSON.parse(body);
     return (
