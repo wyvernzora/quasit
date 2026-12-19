@@ -22,8 +22,13 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[]): R
     async open(options, limits) {
       const model = catalog.get(options.model);
       const entry = models.find(m => m.id === options.model);
-      if (!entry || !model || (options.reasoningEffort && !entry.reasoningEfforts.includes(options.reasoningEffort)))
-        throw new QuasitError(codes.unavailable, "Unavailable model or reasoning level");
+      if (!entry || !model)
+        throw new QuasitError(codes.unavailable, "Model unavailable. Choose a model from models/list for this worker.");
+      if (options.reasoningEffort && !entry.reasoningEfforts.includes(options.reasoningEffort))
+        throw new QuasitError(
+          codes.unavailable,
+          "Unsupported reasoning level. Choose from " + entry.reasoningEfforts.join(", "),
+        );
       const tools = new Map(
         options.tools.map((tool, i) => [tool.name, compile(tool.inputSchema, `/tools/${String(i)}/inputSchema`)]),
       );

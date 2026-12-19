@@ -99,5 +99,5 @@ export function installHooks(
     if (transform) agent.transformContext = transform;
     else delete agent.transformContext;
   }
-  return { cleanup, usage };
+  return { cleanup, usage, observer };
 }

@@ -18,8 +18,13 @@ export async function createRuntime({ models, authPath }: { models: string[]; au
     modelsPath: null,
     ...(authPath ? { authPath } : { credentials: new InMemoryCredentialStore() }),
   });
+  const runtime = runtimeFor(pi, models);
   const available = new Set(pi.getAvailableSnapshot().map(model => model.provider + "/" + model.id));
-  if (models.some(id => !available.has(id)))
-    throw new QuasitError(codes.unavailable, "Check configured model IDs and provider credentials");
-  return runtimeFor(pi, models);
+  const missing = models.find(id => !available.has(id));
+  if (missing)
+    throw new QuasitError(
+      codes.unavailable,
+      `Model ${missing} is unavailable. Check the worker's provider credentials.`,
+    );
+  return runtime;
 }

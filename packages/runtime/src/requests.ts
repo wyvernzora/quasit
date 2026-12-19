@@ -23,7 +23,9 @@ export function sessionRequests(shared: ModelRuntime) {
 
   function observe(turn: Turn, budget: Budget, reportUsage: (usage: Usage) => void) {
     let compacting = false;
+    let unauthorized = false;
     send = (model, context, options) => {
+      unauthorized = false;
       turn.checkDeadline();
       budget.checkFailure();
       const transform = options?.transformHeaders;
@@ -31,7 +33,9 @@ export function sessionRequests(shared: ModelRuntime) {
         stream(model, context, {
           ...options,
           onResponse(response, target) {
-            if (response.status === 401) turn.providerAuthFailure?.();
+            // Codex can discard the HTTP status when converting the body to an error.
+            unauthorized = response.status === 401;
+            if (unauthorized) turn.providerAuthFailure?.();
             return options?.onResponse?.(response, target);
           },
           async transformHeaders(headers) {
@@ -66,6 +70,9 @@ export function sessionRequests(shared: ModelRuntime) {
       );
     };
     return {
+      get unauthorized() {
+        return unauthorized;
+      },
       setCompacting(value: boolean) {
         compacting = value;
       },
