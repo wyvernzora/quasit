@@ -74,8 +74,13 @@ The suite imports the public client from the installed extension inside the edit
 
 For the disconnect case an SDK callback triggers a second n8n webhook. The real MCP Client reads a loopback fixture, Data Table upserts its value, and a read returns the single expected row. The SDK disconnects before replying to the worker. The suite requires a disconnect error and one callback and MCP read. It checks worker session counts and disposal failures across the suite.
 
-### Remaining adapter coverage
+### Directly connected tools
 
-Directly connected MCP Client Tool and Data Table tools still depend on #12 and #13. Their discovery, per-item schemas and permissions, concurrent same-name routing, cancellation and late replies, large results and disconnect after an upsert remain untested through Quasit. A workflow combining tool effects and parser repair must also verify that repair never replays an effect.
+The suite also connects tools to Quasit through n8n's `ai_tool` inputs. The scripted provider checks the advertised names. The test checks actual calls at the destination and evaluates downstream output, pairing and worker usage. Each case checks the number of worker sessions and provider attempts, then waits for zero active sessions.
+
+- **MCP Client Tool v1.2 and v1.3** each run with full and selected lists. In selected mode item 0 can read and item 1 can write. A separate attempt to write with only read permission must never reach the server. Two workflows block inside identically named calls on separate loopback servers. Releasing one before the other verifies that each receives its own answer.
+- **Interruption and limits** cover a canceled workflow with a pending MCP call, a late reply and an oversized tool result. A separate loopback relay passes the TLS connection through to the worker. It disconnects after the MCP fixture records a simulated write, before the reply. The workflow must report an uncertain outcome with exactly one write and one connection.
+- **Data Table Tool v1.1** uses static editor-generated `$fromAI` placeholders. Two items each upsert and read their own label. Replacing a write parameter with a `$json` expression must block both items before any session or write. A batch combining an upsert and `submit_response` must cause zero writes before the corrected submission.
+- **Repair after a write** uses the connected parser and loopback Chat Model described above. The workflow must record one upsert, one repair and separate worker and repair usage. The suite counts individual Data Table subnode executions as well as inspecting persisted rows, since replaying an upsert could leave the same row count.
 
 ACP Agent is installed for coexistence. The synthetic workflow expectations describe its v1-style output and pairing contract. No ACP inference service is started.

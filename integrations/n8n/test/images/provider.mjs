@@ -3,6 +3,9 @@ import { createServer } from 'node:http';
 import process from 'node:process';
 import { zstdDecompressSync } from 'node:zlib';
 
+import { toolReply } from './tool-script.mjs';
+
+let callId = 0;
 const stats = { calls: 0, waiting: 0, aborted: 0, retryAttempts: 0 };
 const pending = new Set();
 // NODE_OPTIONS also applies to the container health check.
@@ -38,8 +41,8 @@ function hold(signal) {
 
 function call(name, args) {
   return {
-    id: 'fc_' + stats.calls,
-    call_id: 'call_' + stats.calls,
+    id: 'fc_' + ++callId,
+    call_id: 'call_' + callId,
     type: 'function_call',
     name,
     arguments: JSON.stringify(args),
@@ -55,12 +58,17 @@ function message(text) {
   };
 }
 
-function stream(item, usage) {
+function stream(items, usage) {
+  const output = Array.isArray(items) ? items : [items];
   const events = [
-    { type: 'response.output_item.done', output_index: 0, item },
+    ...output.map((item, output_index) => ({
+      type: 'response.output_item.done',
+      output_index,
+      item,
+    })),
     {
       type: 'response.completed',
-      response: { id: 'resp_' + stats.calls, status: 'completed', output: [item], usage },
+      response: { id: 'resp_' + stats.calls, status: 'completed', output, usage },
     },
   ];
   return new globalThis.Response(
@@ -74,7 +82,7 @@ globalThis.fetch = async (url, { body, headers, signal }) => {
   if (String(url) !== 'https://api.openai.com/v1/responses') throw new Error('Unexpected request');
   const raw =
     headers.get('content-encoding') === 'zstd' ? zstdDecompressSync(body).toString() : body;
-  const { input } = JSON.parse(raw);
+  const { input, tools } = JSON.parse(raw);
   const users = input.filter((entry) => entry.role === 'user');
   const text = users[0]?.content;
   const prompt = typeof text === 'string' ? text : text?.[0]?.text;
@@ -104,6 +112,9 @@ globalThis.fetch = async (url, { body, headers, signal }) => {
   if (prompt === 'partial') {
     usage.output_tokens = -1;
     usage.total_tokens = -1;
+  }
+  if (prompt.startsWith('tool:')) {
+    return stream(toolReply(prompt, tools, input, call, message), usage);
   }
   const reply = input.find((entry) => entry.type === 'function_call_output');
   if (prompt === 'structured-text') return stream(message('{"output":"T"}'), usage);

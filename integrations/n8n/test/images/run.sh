@@ -36,7 +36,8 @@ docker volume create "$id-auth" >/dev/null
 docker run --rm --network none -v "$id-auth:/home/node" --entrypoint node "$worker_image" \
   -e 'require("node:fs").writeFileSync("/home/node/auth.json", JSON.stringify({openai:{type:"api_key",key:"synthetic"}}), {mode:0o600})'
 docker run -d --name "$id-worker" --network "$id" --network-alias worker \
-  -v "$tmp/key:/key:ro" -v "$tmp/cert:/cert:ro" -v "$PWD/provider.mjs:/provider.mjs:ro" \
+  -v "$tmp/key:/key:ro" -v "$tmp/cert:/cert:ro" \
+  -v "$PWD/provider.mjs:/provider.mjs:ro" -v "$PWD/tool-script.mjs:/tool-script.mjs:ro" \
   -e NODE_OPTIONS=--import=/provider.mjs -v "$id-auth:/home/node" -e QUASIT_AUTH_PATH=/home/node/auth.json -e QUASIT_MODELS=openai/gpt-4.1 \
   -e QUASIT_TOKEN=synthetic-worker-secret-for-local-smoke -e QUASIT_HOST=0.0.0.0 \
   -e QUASIT_TLS_CERT=/cert -e QUASIT_TLS_KEY=/key \

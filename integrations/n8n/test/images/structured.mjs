@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { check, metrics, request } from './n8n.mjs';
-import { idle, stats, until } from './observe.mjs';
+import { check, request } from './n8n.mjs';
+import { counted, itemError, until } from './observe.mjs';
 import { withRepairModel } from './repair-model.mjs';
 import { execution, failed, send, stopOnMiddleError, success } from './scenarios.mjs';
 import { publish } from './workflow.mjs';
@@ -17,14 +17,18 @@ const schema = JSON.stringify({
   required: ['output'],
 });
 
-function parser(credential, model, { timeoutSeconds = 15, settings = {}, proceed = true } = {}) {
+export function parser(
+  credential,
+  model,
+  { timeoutSeconds = 15, settings = {}, proceed = true, tools = [] } = {},
+) {
   const node = {
     name: 'Parser',
     type: '@n8n/n8n-nodes-langchain.outputParserStructured',
     typeVersion: 1.3,
     parameters: { schemaType: 'manual', inputSchema: schema, autoFix: Boolean(model), ...settings },
   };
-  const inputs = [{ node, target: 'Quasit', connection: 'ai_outputParser' }];
+  const inputs = [...tools, { node, target: 'Quasit', connection: 'ai_outputParser' }];
   if (model) inputs.push({ node: model, target: 'Parser', connection: 'ai_languageModel' });
   return publish(credential, {
     batch: true,
@@ -33,22 +37,6 @@ function parser(credential, model, { timeoutSeconds = 15, settings = {}, proceed
     parameters: { outputMode: 'parser' },
     inputs,
   });
-}
-
-async function counted(sessions, calls, run) {
-  const before = await stats();
-  const opened = (await metrics())('sessions_opened_total');
-  await run();
-  await idle();
-  check((await stats()).calls === before.calls + calls, 'Unexpected worker attempts');
-  check(
-    (await metrics())('sessions_opened_total') === opened + sessions,
-    'Unexpected worker session replay',
-  );
-}
-
-function error(index, message) {
-  return { key: 'item-' + index, error: message, counts: [null, null, null, null] };
 }
 
 async function manual(credential, parse) {
@@ -68,7 +56,7 @@ async function manual(credential, parse) {
     check(
       isDeepStrictEqual(items, [
         success(0, { output: 'A', usage: 'domain' }),
-        error(1, 'Quasit exhausted structured corrections without a valid submission.'),
+        itemError(1, 'Quasit exhausted structured corrections without a valid submission.'),
         success(2, { output: 'C' }, 20, 2),
         success(3, { output: 'N', rows: [[1, null], [2]] }),
       ]),
@@ -94,7 +82,7 @@ async function manual(credential, parse) {
     );
     check(
       isDeepStrictEqual(items, [
-        error(0, 'The Structured Output Parser rejected the submission.'),
+        itemError(0, 'The Structured Output Parser rejected the submission.'),
         success(1, { output: 'B' }),
         success(2, { output: 'N', rows: [[1, null], [2]] }),
       ]),
@@ -121,7 +109,7 @@ async function interrupt(credential, node, model) {
   await counted(1, 2, async () => {
     const timed = await send(deadline, 'structured-repair');
     check(
-      isDeepStrictEqual(timed, [error(0, 'Quasit output parsing timed out.')]),
+      isDeepStrictEqual(timed, [itemError(0, 'Quasit output parsing timed out.')]),
       'Parser deadline',
     );
     await until(() => model.pending === 0, 'timed-out repair connection');
@@ -140,7 +128,7 @@ export async function structured(credential, parse) {
       check(
         model.calls === 0 &&
           isDeepStrictEqual(items, [
-            error(
+            itemError(
               0,
               'Auto-Fix Format requires {error} and supports only {completion}, {instructions} and {error}.',
             ),
@@ -161,7 +149,7 @@ export async function structured(credential, parse) {
         model.calls === 1 &&
           isDeepStrictEqual(items, [
             { ...success(0, { output: 'R' }, 20, 2), repairUsage },
-            error(1, 'Quasit exhausted structured corrections without a valid submission.'),
+            itemError(1, 'Quasit exhausted structured corrections without a valid submission.'),
             success(2, { output: 'B' }),
           ]),
         'Parser repair, transformation or usage separation',
@@ -173,7 +161,7 @@ export async function structured(credential, parse) {
       check(
         model.calls === 2 &&
           isDeepStrictEqual(items, [
-            error(0, 'The Structured Output Parser could not repair the submission.'),
+            itemError(0, 'The Structured Output Parser could not repair the submission.'),
           ]),
         'Failed repair or leaked diagnostics',
       );
