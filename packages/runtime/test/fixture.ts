@@ -32,7 +32,7 @@ export async function setup(overrides: Partial<WorkerOptions> = {}, contextWindo
   const runtime = runtimeFor(pi, [config.model]);
   const server = await listen({ token, runtime, ...overrides });
   cleanup.push(() => server.close());
-  const client = await connect({ port: server.port, token });
+  const client = await connect({ port: server.port, token: overrides.token ?? token });
   return { server, client, provider, pi, credentials };
 }
 

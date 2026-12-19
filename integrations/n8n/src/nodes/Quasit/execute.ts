@@ -5,6 +5,7 @@ import type { IExecuteFunctions, INodeExecutionData } from "n8n-workflow";
 import type { CredentialContext } from "../../credentials/read.js";
 
 import { itemInput, type Parameters } from "./item-input.js";
+import { outputFormat } from "./output-format.js";
 import { runItem } from "./run-item.js";
 
 // Use the host's CommonJS entry point so n8n recognizes its own error class.
@@ -12,7 +13,15 @@ const { NodeOperationError } = createRequire(import.meta.url)("n8n-workflow") as
 
 type ExecutionContext = Pick<CredentialContext, "getCredentials"> &
   Parameters &
-  Pick<IExecuteFunctions, "getInputData" | "getExecutionCancelSignal" | "getNode" | "continueOnFail">;
+  Pick<
+    IExecuteFunctions,
+    | "getParentNodes"
+    | "getInputConnectionData"
+    | "getInputData"
+    | "getExecutionCancelSignal"
+    | "getNode"
+    | "continueOnFail"
+  >;
 
 /** Cancellation ends the entire batch, even when individual failures can continue. */
 export async function execute(this: ExecutionContext): Promise<INodeExecutionData[][]> {
@@ -22,7 +31,10 @@ export async function execute(this: ExecutionContext): Promise<INodeExecutionDat
     const pairedItem = { item: index };
     try {
       signal?.throwIfAborted();
-      const json = await runItem(this, itemInput(this, item, index), signal);
+      const input = itemInput(this, item, index);
+      const format = await outputFormat(this, index);
+      signal?.throwIfAborted();
+      const json = await runItem(this, input, signal, format);
       signal?.throwIfAborted();
       output.push({ json, pairedItem });
     } catch (error) {

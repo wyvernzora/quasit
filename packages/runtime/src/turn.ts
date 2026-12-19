@@ -1,8 +1,14 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
-import { codes, QuasitError, type Limits, type SessionOptions, type Result } from "@quasit/protocol";
+import {
+  type compileSchema,
+  codes,
+  QuasitError,
+  type Limits,
+  type SessionOptions,
+  type Result,
+} from "@quasit/protocol";
 
-import type { compile } from "./schema.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
 import { createBudget } from "./budget.js";
@@ -24,7 +30,7 @@ export async function runTurn(
   requests: SessionRequests,
   options: SessionOptions,
   limits: Limits,
-  validators: Map<string, ReturnType<typeof compile>>,
+  validators: Map<string, ReturnType<typeof compileSchema>>,
   turn: Turn,
 ): Promise<Result> {
   const { autoCompactionEnabled } = session;

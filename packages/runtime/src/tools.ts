@@ -1,10 +1,10 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { codes, QuasitError, SUBMIT, type JsonObject, type SessionOptions } from "@quasit/protocol";
+import { compileSchema, codes, QuasitError, SUBMIT, type JsonObject, type SessionOptions } from "@quasit/protocol";
 
 import type { Turn } from "./runtime.js";
 import type { Budget } from "./budget.js";
-import { compile, feedback } from "./schema.js";
+import { feedback } from "./schema.js";
 import { reminder, submissionError } from "./submission.js";
 
 const toolResult = (text: string, terminate = false) => ({
@@ -20,14 +20,14 @@ const toolResult = (text: string, terminate = false) => ({
  */
 export function createTools(
   options: SessionOptions,
-  validators: Map<string, ReturnType<typeof compile>>,
+  validators: Map<string, ReturnType<typeof compileSchema>>,
   turn: Turn,
   budget: Budget,
   finish: () => void,
 ) {
   const { fail } = budget;
   const { signal, update, outputSchema } = turn;
-  const validate = outputSchema && compile(outputSchema, "/outputSchema");
+  const validate = outputSchema && compileSchema(outputSchema, "/outputSchema");
   const declarations = options.tools.map(({ name, description, inputSchema }) => ({
     name,
     description,

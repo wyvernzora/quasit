@@ -1,5 +1,6 @@
 export {
   codes,
+  compileSchema,
   QuasitError,
   type Json,
   type JsonObject,

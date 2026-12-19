@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 
-import { codes, connect, QuasitError, type TokenUsage } from "@quasit/client";
+import { codes, QuasitError, type TokenUsage } from "@quasit/client";
 
 import { withUsage } from "../src/nodes/Quasit/item-usage.js";
 
 import { endpoint, execution } from "./execution-fixture.js";
-import { data } from "./fixture.js";
+import { parserExecution, parserNode } from "./parser-fixture.js";
 
 const first = { input: 3, cacheRead: 2, cacheWrite: 0, output: 4, totalTokens: 9, complete: true } as const;
 const retried: TokenUsage = {
@@ -51,25 +51,30 @@ test("pairs each answer with its own SDK summary across retries, failure and mis
   expect(server.stats()).toMatchObject({ opened: 5, closed: 5, failed: 1, retries: { provider: 1 } });
 });
 
-test("keeps a structured SDK result intact even when its own fields include usage", async () => {
-  const output = { usage: "submitted", nested: { output: [1, null] } };
-  const server = await endpoint(() => Promise.resolve({ type: "structured", output, usage: first }));
-  const client = await connect({ port: server.port, token: data.token });
-  try {
-    const result = await client.run({
-      worker: "general",
-      model: "example/text",
-      prompt: "submit",
-      outputSchema: { type: "object" },
+test.each(["schema", "parser"])(
+  "pairs %s output with worker usage even when the submission has its own usage",
+  async outputMode => {
+    const output = { usage: "submitted", nested: { output: [1, null] } };
+    const schema = { type: "object", properties: { usage: { type: "string" }, nested: { type: "object" } } };
+    let index = 0;
+    const server = await endpoint(() =>
+      Promise.resolve({ type: "structured", output, usage: index++ === 0 ? first : retried }),
+    );
+    const { context, run } =
+      outputMode === "parser"
+        ? parserExecution(server.port, {}, parserNode(schema))
+        : parserExecution(server.port, { outputMode, outputSchema: JSON.stringify(schema) });
+    context.getInputConnectionData.mockResolvedValue({
+      parse: (text: string) => Promise.resolve(JSON.parse(text) as unknown),
     });
-    if (result.type !== "structured") throw new Error("Expected structured output");
-    const json = withUsage(result.output, result.usage);
-    expect(json.output).toBe(result.output);
-    expect(json).toStrictEqual({ output, usage: { ...first, inputTokens: 5, outputTokens: 4 } });
-  } finally {
-    client.close();
-  }
-});
+    await expect(run()).resolves.toStrictEqual([
+      [
+        { json: { output, usage: { ...first, inputTokens: 5, outputTokens: 4 } }, pairedItem: { item: 0 } },
+        { json: { output, usage: { ...retried, inputTokens: 20, outputTokens: 8 } }, pairedItem: { item: 1 } },
+      ],
+    ]);
+  },
+);
 
 test("preserves zeroes and partial counts without inventing missing or unsafe totals", () => {
   const zero = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, totalTokens: 0, complete: true } as const;

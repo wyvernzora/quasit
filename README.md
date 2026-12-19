@@ -2,7 +2,7 @@
 
 Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, optional tools and an optional result schema. A standalone worker runs Pi in memory. Tools execute on the client, and only a validated `submit_response` call can complete a structured job.
 
-This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text prompts in isolated sessions. The [design draft](docs/DESIGN.md) describes connected tools, output parsers, routing and ephemeral workers.
+This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text and structured prompts in isolated sessions. The [design draft](docs/DESIGN.md) describes connected tools, routing and ephemeral workers.
 
 See [container images](docs/images.md) for the standalone worker, n8n extension installer, packaged smoke test and release tags.
 
@@ -64,6 +64,28 @@ When available, `$json.usage` contains the [SDK token counts](#token-usage) for 
 | `{{ $json.usage?.totalTokens }}`  | The reported total, preserved independently of the breakdowns.                                                                |
 
 For complete reports only, use `{{ $json.usage?.complete ? $json.usage.totalTokens : null }}`. When `complete` is false, the available counts may cover only some attempts. Missing counters are unknown. A reported zero stays zero.
+
+## Structured results in n8n
+
+Choose **Output Format** on the Quasit node. **Text** is the default. For structured results, use one of the following options.
+
+- **JSON Schema** lets you paste a static schema into the node.
+- **Connected Structured Output Parser** requires one enabled n8n Structured Output Parser v1.3. Select **Define using JSON Schema**, leave **Auto-Fix Format** off and paste the same schema into the parser. Disconnect the parser before switching to another format.
+
+Describe the submitted object itself. For example, this schema accepts `{ "score": null }` or a score between zero and one.
+
+```json
+{
+  "type": "object",
+  "properties": { "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 } },
+  "required": ["score"],
+  "additionalProperties": false
+}
+```
+
+Use trusted, static configuration within the [schema limits](#limits-and-protocol). The node reads the original schema directly and checks it with the SDK's `compileSchema` before contacting the worker. Expressions, example-generated schemas, missing parsers and incompatible constraints fail the item. The worker validates `submit_response` against that same schema and corrects invalid or missing submissions in the same session. Neither narration nor JSON in a text answer can complete a structured item.
+
+The node passes only the validated value to a connected parser, wrapped as `{ "output": value }`, and checks the parsed value against the original schema. Read the result at `$json.output`, for example `$json.output.score`. Pairing, [per-item usage](#per-item-token-usage) and error handling match text mode. A submitted field named `usage` stays at `$json.output.usage`.
 
 ## OpenAI Codex OAuth
 
@@ -182,7 +204,7 @@ Each direction allows 128 outstanding RPCs per connection. The client leaves one
 
 Default capacity is eight sessions across all connections, with five minutes of idle time between prompts. Each prompt has a 30-minute deadline, 64 conversational model turns, 128 tool calls, two structured corrections and 256 KiB of combined assistant content and tool results. Clients can lower these at session creation with `timeoutMs`, `maxTurns`, `maxToolCalls`, `maxCorrections` and `maxOutputBytes`. Use `client.describeWorker(id)` for the server ceilings. Without an explicit timeout, the client reads the worker’s default with `workers/describe` before opening a session. Provider retries and compaction share the prompt deadline. Each compaction attempt contributes to token usage and the output byte budget. Summaries do not consume conversational turns and cannot start once those turns are exhausted. The worker prints aggregate counters once a minute.
 
-Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
+Tool inputs and structured results use [a strict draft-07 subset](packages/protocol/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
 
 The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
 
@@ -208,6 +230,8 @@ corepack pnpm run test:retention
 ```
 
 The first command builds the workspace, runs Vitest, and checks ESLint and Prettier. Tests use a scripted Pi provider, local sockets and a temporary TLS certificate generated by OpenSSL. They need no real provider credentials. The separate retention test runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
+
+To include the real n8n parser in the scripted tests, set `N8N_LANGCHAIN_DIR` to the absolute path of `packages/@n8n/nodes-langchain` in a trusted n8n checkout with its dependencies installed and workspace dependencies built. Run `corepack pnpm run check` with that variable set. Without it the suite uses parser doubles and skips the host-specific cases.
 
 Use `corepack pnpm --filter @quasit/worker run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 

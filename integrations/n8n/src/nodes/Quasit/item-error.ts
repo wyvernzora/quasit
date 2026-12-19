@@ -19,6 +19,8 @@ export function itemError(error: unknown) {
         return new Error("Quasit connection lost. The job may have completed.");
       case codes.limit:
         return new Error("Quasit job exceeded a worker limit.");
+      case codes.structured:
+        return new Error("Quasit exhausted structured corrections without a valid submission.");
       case codes.invalid:
         return new Error("Quasit rejected the job parameters.");
       case codes.cancelled:
