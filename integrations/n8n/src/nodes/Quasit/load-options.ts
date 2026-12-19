@@ -1,9 +1,10 @@
-import type { ICredentialDataDecryptedObject, INodePropertyOptions } from "n8n-workflow";
+import type { ICredentialDataDecryptedObject, INode, INodePropertyOptions } from "n8n-workflow";
 
 import { credentialName } from "../../credentials/QuasitApi.credentials.js";
 import { discover } from "../../discovery.js";
 
 export interface Context {
+  getNode(): Pick<INode, "credentials">;
   getCredentials(name: string): Promise<ICredentialDataDecryptedObject>;
   getCurrentNodeParameter(name: string): unknown;
 }
@@ -16,7 +17,8 @@ async function credentials(context: Context) {
   try {
     return await context.getCredentials(credentialName);
   } catch {
-    throw new Error("Select a Quasit credential.");
+    if (!context.getNode().credentials?.[credentialName]) throw new Error("Select a Quasit credential.");
+    throw new Error("n8n could not read the selected Quasit credential. Check its settings and expressions.");
   }
 }
 

@@ -1,19 +1,21 @@
 import { createRequire } from "node:module";
 import { basename } from "node:path";
+import { runInNewContext } from "node:vm";
 
 import { expect, test } from "vitest";
 
 import { Quasit, QuasitApi } from "../src/index.js";
 import manifest from "../package.json" with { type: "json" };
 
-test("n8n can require the built classes by the names in the package manifest", () => {
+test("constructs the built credential and node in a VM like the n8n loader", () => {
   const require = createRequire(new URL("../package.json", import.meta.url));
-  for (const path of [...manifest.n8n.credentials, ...manifest.n8n.nodes]) {
+  function load(path: string): unknown {
     const name = basename(path).split(".")[0];
     if (!name) throw new Error("Missing class name");
-    const loaded: unknown = require("./" + path);
-    expect(loaded).toHaveProperty(name, expect.any(Function));
+    return runInNewContext("new (require(file)[name])()", { require, file: "./" + path, name });
   }
+  expect(manifest.n8n.credentials.map(load)).toMatchObject([{ name: "quasitApi" }]);
+  expect(manifest.n8n.nodes.map(load)).toMatchObject([{ description: { name: "quasit" } }]);
 });
 
 test("the masked credential and dependent selectors point at the registered methods", async () => {

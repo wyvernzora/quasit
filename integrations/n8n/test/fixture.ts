@@ -8,6 +8,9 @@ export function credential(fields: ICredentialDataDecryptedObject) {
 
 export function editor(fields: ICredentialDataDecryptedObject, parameters: Record<string, string> = {}) {
   return {
+    getNode() {
+      return { credentials: { quasitApi: { id: "test", name: "Test" } } };
+    },
     getCredentials(name: string) {
       if (name !== "quasitApi") throw new Error("Unexpected credential");
       return Promise.resolve(fields);

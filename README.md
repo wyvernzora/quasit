@@ -35,6 +35,8 @@ Plain TCP is restricted to `127.0.0.1` and `::1`. For a remote worker, set both 
 
 ## n8n discovery
 
+Quasit connects directly over TCP or TLS. Only trusted credential editors should set the worker host and port. Keep both independent of workflow input data.
+
 Create a **Quasit API** credential with the worker host, port (default `7421`) and the value of `QUASIT_TOKEN`. Keep model provider credentials on the worker. Enable **Use TLS** unless connecting to `127.0.0.1` or `::1` from n8n. Leave **TLS Server Name** blank to verify the host, or enter the DNS name on the certificate. Leave **CA Certificate** blank for default trust or paste the private issuer's PEM certificate.
 
 Testing the credential authenticates and lists workers. An empty list still confirms the connection. Each lookup closes its own connection without opening a session, running a tool or calling a model.

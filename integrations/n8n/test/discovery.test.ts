@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { connect, type Client } from "@quasit/client";
+import { codes, connect, QuasitError, type Client } from "@quasit/client";
 
 import { Quasit } from "../src/index.js";
 
@@ -77,15 +77,58 @@ test("refreshes reasoning across workers, model changes and stale selections", a
   expect(client.run).not.toHaveBeenCalled();
 });
 
-test("discovery closes failed queries and suppresses remote diagnostics", async () => {
+test("distinguishes missing and unreadable credentials without exposing n8n errors", async () => {
+  directory();
+  const ctx = { ...editor(data), getCredentials: () => Promise.reject(new Error(data.token)) };
+  await expect(loadOptions.getWorkers.call({ ...ctx, getNode: () => ({}) })).rejects.toThrow(
+    new Error("Select a Quasit credential."),
+  );
+  await expect(loadOptions.getWorkers.call(ctx)).rejects.toThrow(
+    new Error("n8n could not read the selected Quasit credential. Check its settings and expressions."),
+  );
+  expect(connect).not.toHaveBeenCalled();
+});
+
+test("reports socket, TLS and initialization timeouts before discovery", async () => {
   const client = directory();
-  const failure = new Error("private-bearer");
+  for (const failure of [
+    Object.assign(new Error(data.token), { code: "ETIMEDOUT" }),
+    Object.assign(new Error(data.token), { code: "ERR_TLS_HANDSHAKE_TIMEOUT" }),
+    Object.assign(new Error(data.token, { cause: new DOMException(data.token, "TimeoutError") }), {
+      code: "ABORT_ERR",
+    }),
+    new QuasitError(codes.timeout, data.token),
+  ]) {
+    vi.mocked(connect).mockRejectedValueOnce(failure);
+    await expect(testConnection(credential({ ...data, tls: true }))).resolves.toEqual({
+      status: "Error",
+      message: "Quasit connection timed out.",
+    });
+  }
+  expect(client.listWorkers).not.toHaveBeenCalled();
+});
+
+test("reports discovery timeouts separately and closes the connection", async () => {
+  const client = directory();
+  client.listWorkers.mockRejectedValue(new QuasitError(codes.timeout, data.token));
+  await expect(loadOptions.getWorkers.call(editor(data))).rejects.toThrow(
+    new Error("Quasit discovery request timed out."),
+  );
+  expect(client.close).toHaveBeenCalledOnce();
+});
+
+test("failed queries close the connection without blaming TLS or exposing remote diagnostics", async () => {
+  const client = directory();
+  const failure = new Error(data.token);
   client.listWorkers.mockRejectedValue(failure);
   client.listModels.mockRejectedValue(failure);
-  const tested = await testConnection(credential(data));
-  expect(tested.status).toBe("Error");
-  expect(tested.message).not.toContain(data.token);
-  await expect(loadOptions.getModels.call(editor(data, { worker: "a" }))).rejects.toThrow(/^Quasit discovery failed/);
+  await expect(testConnection(credential(data))).resolves.toEqual({
+    status: "Error",
+    message: "Quasit discovery request failed.",
+  });
+  await expect(loadOptions.getModels.call(editor({ ...data, tls: true }, { worker: "a" }))).rejects.toThrow(
+    new Error("Quasit discovery request failed."),
+  );
   expect(client.close).toHaveBeenCalledTimes(2);
   expect(client.run).not.toHaveBeenCalled();
   expect(client.createSession).not.toHaveBeenCalled();

@@ -42,13 +42,29 @@ test("authenticates and discovers a standalone worker through the SDK without op
     { name: "low", value: "low" },
     { name: "high", value: "high" },
   ]);
-  await expect(loadOptions.getModels.call(editor(fields, { worker: "gone" }))).rejects.toThrow("Worker unavailable");
+  const stale = editor(fields, { worker: "gone", model: "example/text" });
+  await expect(loadOptions.getModels.call(stale)).rejects.toThrow("Worker unavailable");
+  await expect(loadOptions.getReasoningEfforts.call(stale)).rejects.toThrow("Worker unavailable");
   const bad = { ...fields, token: "private-wrong" };
   await expect(testConnection(credential(bad))).resolves.toEqual({
     status: "Error",
     message: "Quasit rejected the bearer token.",
   });
   await expect(loadOptions.getWorkers.call(editor(bad))).rejects.toThrow("rejected the bearer token");
+});
+
+test("accepts decimal ports returned as strings by credential expressions", async () => {
+  const fields = await worker();
+  await expect(testConnection(credential({ ...fields, port: ` ${String(fields.port)} ` }))).resolves.toMatchObject({
+    status: "OK",
+  });
+});
+
+test.each(["", "0", "1e3", "0x20", "1.0", "65536", "7421x"])("rejects invalid port expression %j", async port => {
+  await expect(testConnection(credential({ ...data, port }))).resolves.toEqual({
+    status: "Error",
+    message: "Enter a port from 1 to 65535.",
+  });
 });
 
 test("TLS verifies both the issuer and the requested host name", async () => {
