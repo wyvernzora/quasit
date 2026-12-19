@@ -10,7 +10,7 @@ import type { Frame } from "./wire.generated.js";
 export class PendingRequests {
   private readonly pending = new Map<
     string,
-    { resolve: (result: unknown) => void; reject: (error: Error) => void; onResponse: (() => void) | undefined }
+    { resolve: (result: unknown) => void; reject: (error: Error) => void; onResponse: (() => void) | undefined } | null
   >();
 
   // Only teardown requests may wait for a slot. Keep this queue bounded too.
@@ -21,7 +21,7 @@ export class PendingRequests {
     private readonly close: () => void,
   ) {}
   rejectAll() {
-    for (const request of this.pending.values()) request.reject(disconnected());
+    for (const request of this.pending.values()) request?.reject(disconnected());
     this.pending.clear();
     this.waiting.clear();
   }
@@ -39,8 +39,9 @@ export class PendingRequests {
   receive(frame: Exclude<Frame, { method: string }>) {
     if (typeof frame.id !== "string") return;
     const pending = this.pending.get(frame.id);
-    if (!pending || this.waiting.has(frame.id)) return;
+    if (pending === undefined || this.waiting.has(frame.id)) return;
     this.release(frame.id);
+    if (!pending) return;
     if ("error" in frame) pending.reject(new QuasitError(frame.error.code, frame.error.message));
     else pending.resolve(frame.result);
     // The next frame in this chunk is dispatched before any promise continuation.
@@ -64,19 +65,26 @@ export class PendingRequests {
     const key = randomUUID();
     const pending = Promise.withResolvers<unknown>();
     const abort = () => {
+      if (!this.pending.has(key)) return;
       if (this.waiting.has(key)) {
         this.release(key);
         pending.reject(new QuasitError(codes.busy, "No available RPC slot"));
-      } else if (signal.reason instanceof QuasitError) pending.reject(signal.reason);
+        return;
+      }
+      // Local cancellation cannot free the receiver's slot. Keep only the ID
+      // until a late reply or disconnect, dropping all turn-specific callbacks.
+      this.pending.set(key, null);
+      if (signal.reason instanceof QuasitError) pending.reject(signal.reason);
       else {
         pending.reject(new QuasitError(codes.timeout, "RPC deadline exceeded. Pending actions may have completed."));
-        this.close();
+        if (method !== "session/close") this.close();
       }
     };
     const send = () => {
       try {
         this.write(createJSONRPCRequest(key, method, params));
       } catch (error) {
+        this.release(key);
         pending.reject(error);
       }
     };
@@ -90,7 +98,6 @@ export class PendingRequests {
       return parsed.data;
     } finally {
       signal.removeEventListener("abort", abort);
-      this.release(key);
     }
   }
 }

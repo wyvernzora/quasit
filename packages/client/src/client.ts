@@ -31,7 +31,12 @@ export function createClient(peer: Peer, active: ActiveTurns): Client {
           ...(outputSchema !== undefined && { outputSchema }),
         });
       } finally {
-        await session.close();
+        try {
+          await session.close();
+        } catch {
+          // A cleanup failure cannot change whether the job already completed.
+          process.emitWarning("Quasit could not confirm session cleanup", { code: "QUASIT_CLEANUP_FAILED" });
+        }
       }
     },
     close: () => {
