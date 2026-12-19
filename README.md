@@ -70,7 +70,7 @@ For complete reports only, use `{{ $json.usage?.complete ? $json.usage.totalToke
 Choose **Output Format** on the Quasit node. **Text** is the default. For structured results, use one of the following options.
 
 - **JSON Schema** lets you paste a static schema into the node.
-- **Connected Structured Output Parser** requires one enabled n8n Structured Output Parser v1.3. Select **Define using JSON Schema**, leave **Auto-Fix Format** off and paste the same schema into the parser. Disconnect the parser before switching to another format.
+- **Connected Structured Output Parser** requires one enabled n8n Structured Output Parser v1.3. Select **Define using JSON Schema** and paste the same schema into the parser. Disconnect the parser before switching to another format.
 
 Describe the submitted object itself. For example, this schema accepts `{ "score": null }` or a score between zero and one.
 
@@ -86,6 +86,14 @@ Describe the submitted object itself. For example, this schema accepts `{ "score
 Use trusted, static configuration within the [schema limits](#limits-and-protocol). The node reads the original schema directly and checks it with the SDK's `compileSchema` before contacting the worker. Expressions, example-generated schemas, missing parsers and incompatible constraints fail the item. The worker validates `submit_response` against that same schema and corrects invalid or missing submissions in the same session. Neither narration nor JSON in a text answer can complete a structured item.
 
 The node passes only the validated value to a connected parser, wrapped as `{ "output": value }`, and checks the parsed value against the original schema. Read the result at `$json.output`, for example `$json.output.score`. Pairing, [per-item usage](#per-item-token-usage) and error handling match text mode. Submitted fields named `output` and `usage` stay at `$json.output.output` and `$json.output.usage`.
+
+### Optional parser repair
+
+Leave **Auto-Fix Format** off to fail the item if the connected parser rejects a submission. To allow one repair, enable it and connect a language model to the parser. A custom retry prompt must include `{error}` and may also use `{completion}` and `{instructions}`. Use a model you trust with the submitted value, parser feedback and formatting instructions.
+
+Quasit corrects missing and invalid submissions in the original session. Only after that session has returned a validated value can a parser failure trigger the separate n8n retry chain. The node runs the inner parser and that chain directly so it can pass the remaining deadline and workflow cancellation signal to the repair model. It never restarts the agent or replays tools. A model may ignore cancellation and finish remotely. The node discards late results.
+
+The final parser transformation or repair must still satisfy the original JSON Schema. For a successfully repaired item, `$json.repairUsage` reports available `inputTokens`, `outputTokens` and `totalTokens` from the repair message's LangChain `usage_metadata`. A missing count sets `complete` to false. With no counts the value is `{ "complete": false }`. Items without repair and error items omit `repairUsage`. Worker counts in `$json.usage` always exclude the repair model.
 
 ## OpenAI Codex OAuth
 
