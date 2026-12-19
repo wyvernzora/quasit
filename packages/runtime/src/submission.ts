@@ -8,7 +8,10 @@ import { feedback, type compile } from "./schema.js";
 export const reminder =
   "Call submit_response alone with your final answer matching its schema. Text cannot complete this task.";
 
-// Reject the whole batch before any client tool can have side effects.
+/**
+ * Return feedback for the whole batch if a submission is invalid.
+ * An undefined result allows normal dispatch, including batches without a submission.
+ */
 export function submissionError(
   batch: ToolCall[],
   stopReason: AssistantMessage["stopReason"],

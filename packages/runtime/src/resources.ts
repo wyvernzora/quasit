@@ -1,5 +1,6 @@
 import { createExtensionRuntime, type ResourceLoader } from "@earendil-works/pi-coding-agent";
 
+/** Supply only the task prompt to Pi so the worker directory cannot contribute tools, extensions or instructions. */
 export function resources(prompt: string): ResourceLoader {
   const runtime = createExtensionRuntime();
   return {

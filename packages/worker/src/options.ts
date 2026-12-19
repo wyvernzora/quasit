@@ -1,15 +1,22 @@
 import { isLoopback, limitsSchema, type Limits } from "@quasit/protocol";
 import type { Runtime } from "@quasit/runtime";
 
+/** Configuration for one standalone worker. Capacity is shared by all authenticated connections. */
 export interface WorkerOptions {
   runtime: Runtime;
+  /** Shared bearer secret. Non-loopback listeners require at least 32 characters. */
   token: string;
   id?: string;
   host?: string;
+  /** Use zero or omit the port to let the operating system choose an available port. */
   port?: number;
+  /** PEM certificate chain and private key. Required outside loopback. */
   tls?: { cert: Buffer; key: Buffer };
+  /** Maximum number of opening, active and idle sessions combined. Defaults to eight. */
   maxSessions?: number;
+  /** Milliseconds to wait for the first or next prompt. Active prompts have their own deadline. */
   idleMs?: number;
+  /** Per-prompt ceilings advertised to clients. Unspecified fields use the worker defaults. */
   limits?: Partial<Limits>;
 }
 

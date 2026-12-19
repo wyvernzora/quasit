@@ -7,6 +7,10 @@ import type { Frame } from "./wire.generated.js";
 
 const envelope = validator<Frame>("frame.json");
 
+/**
+ * Write one newline-delimited message. Reject oversized frames before sending
+ * and disconnect a stalled reader once its buffered writes exceed four frame limits.
+ */
 export function writeFrame(socket: Socket, message: unknown) {
   const line = JSON.stringify(message) + "\n";
   const length = Buffer.byteLength(line);
@@ -18,6 +22,10 @@ export function writeFrame(socket: Socket, message: unknown) {
   socket.write(line);
 }
 
+/**
+ * Reassemble complete messages across arbitrary socket chunks. Count bytes
+ * before decoding so a split UTF-8 character is valid but malformed input fails.
+ */
 export class FrameReader {
   private readonly decoder = new TextDecoder("utf8", { fatal: true });
   private readonly fragments: Buffer[] = [];

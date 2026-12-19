@@ -13,6 +13,11 @@ const toolResult = (text: string, terminate = false) => ({
   terminate,
 });
 
+/**
+ * Pair model-visible tool declarations with sequential executors for one turn.
+ * Inspect the original assistant message before Pi dispatches any call so a rejected
+ * submission cannot trigger sibling actions or pass validation through coercion.
+ */
 export function createTools(
   options: SessionOptions,
   validators: Map<string, ReturnType<typeof compile>>,

@@ -4,8 +4,11 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { Budget } from "./budget.js";
 import type { Turn } from "./runtime.js";
 
-// Keep Pi's own agent stream function intact. Pi uses its identity to decide
-// whether the shared model runtime will resolve OAuth credentials itself.
+/**
+ * Observe provider attempts for one session while sharing the underlying runtime.
+ * Pi uses its agent stream function’s identity to decide who resolves OAuth credentials,
+ * so interception happens on the session’s view of the model runtime.
+ */
 export function sessionRequests(shared: ModelRuntime) {
   const stream = shared.streamSimple.bind(shared);
   let send = stream;

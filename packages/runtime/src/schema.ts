@@ -43,6 +43,12 @@ function inspect(schema: Json, depth = 0) {
   }
 }
 
+/**
+ * Compile a client tool or output schema under the bounded draft-07 subset.
+ * The validator checks the original value without coercion, defaults or property removal.
+ *
+ * @throws A QuasitError with codes.invalid for unsupported or oversized schemas.
+ */
 export function compile(schema: JsonObject): ValidateFunction<JsonObject> {
   if (schema.type !== "object" || Buffer.byteLength(JSON.stringify(schema)) > 32768) throw invalid();
   inspect(schema);

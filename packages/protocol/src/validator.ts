@@ -15,6 +15,10 @@ export interface Validator<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: QuasitError };
 }
 
+/**
+ * Compile a reference into the trusted wire schemas. Validation may apply
+ * protocol defaults. Client-supplied schemas use a separate, non-mutating compiler.
+ */
 export function validator<T>(ref: string): Validator<T> {
   const validate = ajv.compile<T>({ $ref: "/" + ref });
   const safeParse: Validator<T>["safeParse"] = input => {

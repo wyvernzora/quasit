@@ -5,6 +5,11 @@ import type { Conversation } from "@quasit/runtime";
 
 import type { Metrics } from "./metrics.js";
 
+/**
+ * Run one prompt under a monotonic deadline and route progress and tool calls
+ * to its client. Cancellation settles the RPC immediately while the worker tracks
+ * the runtime promise separately through cleanup.
+ */
 export async function runPrompt(
   peer: Peer,
   metrics: Metrics,

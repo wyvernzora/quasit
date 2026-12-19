@@ -14,5 +14,6 @@
   },
   "required": ["id", "reasoningEfforts"],
   "additionalProperties": false,
-  "title": "Model"
+  "title": "Model",
+  "description": "A configured provider/model ID and the reasoning levels accepted for it."
 }

@@ -10,6 +10,10 @@ import { createSessions } from "./sessions.js";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
+/**
+ * Create a server-wide connection handler. Authentication and session ownership
+ * are per socket, while shutdown tracks outstanding work even after sockets close.
+ */
 export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metrics, token: string) {
   const { id } = worker;
   const credentials = digest(token);

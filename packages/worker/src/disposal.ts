@@ -2,8 +2,10 @@ import type { Conversation } from "@quasit/runtime";
 
 import type { Metrics } from "./metrics.js";
 
-// The RPC can end as soon as cancellation is signalled. Pi still needs its
-// session until the runtime's own promise finishes restoring turn state.
+/**
+ * Delay disposal until the runtime restores its turn state. A cancelled RPC
+ * can finish before the underlying prompt settles, even during shutdown.
+ */
 export function deferDisposal(conversation: Conversation, metrics: Metrics): Conversation {
   let running = false;
   let closed = false;

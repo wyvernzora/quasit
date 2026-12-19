@@ -1,3 +1,4 @@
+/** JSON-RPC and Quasit error codes shared by callers and workers. */
 export const codes = {
   invalid: -32602,
   method: -32601,
@@ -16,6 +17,10 @@ export const codes = {
   disconnected: -32012,
 } as const;
 
+/**
+ * A protocol or execution failure. Use the numeric code to select recovery behavior.
+ * A timeout or disconnect can leave the outcome of a tool invocation unknown.
+ */
 export class QuasitError extends Error {
   override name = "QuasitError";
 

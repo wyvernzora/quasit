@@ -16,6 +16,11 @@ interface Session {
 }
 const cancelled = () => new QuasitError(codes.cancelled, "Cancelled. Pending actions may have completed.");
 
+/**
+ * Manage the sessions owned by a single authenticated connection.
+ * Reserve worker capacity before async setup and release it on failure or close.
+ * Only idle sessions are eligible for expiry.
+ */
 export function createSessions(
   worker: Worker,
   runtime: Runtime,

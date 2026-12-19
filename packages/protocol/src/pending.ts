@@ -7,6 +7,10 @@ import { responses, type Method, type Params, type Reply } from "./contract.js";
 import { maxPending } from "./limits.js";
 import type { Frame } from "./wire.generated.js";
 
+/**
+ * Track outbound calls and give queued cleanup requests the next free slots.
+ * A null entry holds a cancelled call’s slot until the remote side replies.
+ */
 export class PendingRequests {
   private readonly pending = new Map<
     string,

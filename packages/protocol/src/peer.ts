@@ -13,11 +13,16 @@ export function isLoopback(host: string) {
   return host === "127.0.0.1" || host === "::1";
 }
 
+/**
+ * One side of a bidirectional JSON-RPC connection. Both sides can issue calls
+ * while handling requests and notifications on the same socket.
+ */
 export class Peer {
   private readonly reader = new FrameReader();
   private readonly pending: PendingRequests;
   private readonly dispatch: ReturnType<typeof createDispatcher>;
   private readonly lifetime = new AbortController();
+  /** Aborts once on local close, transport failure or remote disconnect. */
   readonly signal: AbortSignal = this.lifetime.signal;
 
   constructor(
@@ -57,6 +62,13 @@ export class Peer {
     this.reader.clear();
   }
 
+  /**
+   * Send a typed request and validate the reply against the method’s response schema.
+   *
+   * @param signal - Bounds the wait for a reply. Defaults to ten seconds.
+   * @param onResponse - Runs synchronously on receipt of either reply kind, before
+   * the next frame is dispatched. Use it to stop callbacks at the exact end of a turn.
+   */
   async call<M extends Method>(
     method: M,
     params: Params<M>,
@@ -67,6 +79,7 @@ export class Peer {
     return this.pending.call(method, params, signal, onResponse);
   }
 
+  /** Send a one-way progress notification for a specific session and turn. */
   update(params: Notification) {
     this.write(createJSONRPCNotification("session/update", params));
   }

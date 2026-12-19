@@ -1,3 +1,7 @@
+/**
+ * Create worker-wide counters. Active counts sessions, including pending opens.
+ * Completed and failed count prompts, with cancelled prompts included in failed.
+ */
 export const createMetrics = () => ({
   active: 0,
   opened: 0,

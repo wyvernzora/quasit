@@ -6,6 +6,11 @@ import { createAcceptor } from "./connection.js";
 import { configure, type WorkerOptions } from "./options.js";
 import { createMetrics } from "./metrics.js";
 
+/**
+ * Start a standalone worker and resolve when its TCP or TLS listener is ready.
+ * The returned handle exposes the bound port and a snapshot of the worker counters.
+ * Await close() to abort active sessions, drain runtime work and finish credential writes.
+ */
 export async function listen(options: WorkerOptions) {
   const { worker, runtime, token, host, port, tls } = configure(options);
   const metrics = createMetrics();

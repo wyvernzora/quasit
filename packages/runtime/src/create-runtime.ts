@@ -6,6 +6,12 @@ import { codes, QuasitError } from "@quasit/protocol";
 import { runtimeFor } from "./pi.js";
 import type { Runtime } from "./runtime.js";
 
+/**
+ * Initialize Pi with an allowlist of provider/model IDs. With authPath, Pi can
+ * persist refreshed credentials. Without it, the credential store is in memory.
+ *
+ * @throws If no model is configured or a requested model is unavailable at startup.
+ */
 export async function createRuntime({ models, authPath }: { models: string[]; authPath?: string }): Promise<Runtime> {
   if (!models.length) throw new QuasitError(codes.invalid, "Configure at least one provider/model");
   const pi = await ModelRuntime.create({

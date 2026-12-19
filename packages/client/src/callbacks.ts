@@ -9,7 +9,16 @@ import {
   type Peer,
 } from "@quasit/protocol";
 
+/**
+ * A client-side action advertised to the model. The worker validates the original
+ * arguments against inputSchema, which must be an object-root JSON Schema.
+ */
 export interface Tool extends ToolDescriptor {
+  /**
+   * Authorize the requested action and return a JSON value for the model.
+   * Use context.callId to correlate the invocation and context.signal to stop pending work.
+   * The signal also fires when the turn ends, even after a successful callback.
+   */
   execute: (args: JsonObject, context: { signal: AbortSignal; callId: string }) => Json | Promise<Json>;
 }
 
@@ -25,6 +34,11 @@ interface Active {
 export const closed = () => new QuasitError(codes.closed, "Unknown or closed session");
 export type ActiveTurns = Map<string, Active>;
 
+/**
+ * Route incoming requests only to the active turn that owns the tool.
+ * A call ID may execute once per turn. Cancellation frees the RPC slot even if
+ * the implementation continues running after its signal fires.
+ */
 export function callbacks(active: ActiveTurns): { handlers: Handlers; update: Peer["update"]; abortAll: () => void } {
   const handlers: Handlers = {
     async "tools/call"({ sessionId, turnId, callId, name, arguments: args }) {

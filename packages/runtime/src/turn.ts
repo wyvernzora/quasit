@@ -10,6 +10,10 @@ import { reminder } from "./submission.js";
 import { createTools } from "./tools.js";
 import { installHooks } from "./hooks.js";
 
+/**
+ * Drive a single prompt through Pi, including any structured corrections.
+ * Reuse the conversation for retries and restore the previous hooks before returning.
+ */
 export async function runTurn(
   session: AgentSession,
   requests: SessionRequests,

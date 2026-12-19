@@ -28,5 +28,6 @@
       "required": ["type", "output"],
       "additionalProperties": false
     }
-  ]
+  ],
+  "description": "The terminal answer for a prompt. A structured answer contains only the validated submission."
 }

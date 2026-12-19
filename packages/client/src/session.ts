@@ -3,12 +3,28 @@ import type { Peer, SessionOptions, Result } from "@quasit/protocol";
 import { runPrompt, type Prompt } from "./prompt.js";
 import { closed, type Tool, type ActiveTurns } from "./callbacks.js";
 
+/**
+ * Select a worker and model from discovery and supply the tools available to this session.
+ * Requested limits apply to each prompt and can only lower the worker’s ceilings.
+ * Metadata is for correlation and grants no access to tools or workers.
+ */
 export type SessionConfig = Omit<SessionOptions, "tools"> & { tools?: readonly Tool[] };
 
+/** A conversation bound to the connection that created it. Successful prompts share context. */
 export interface Session {
+  /** Opaque identifier scoped to this connection. */
   readonly id: string;
+  /**
+   * Run a single turn. Overlapping prompts on this session fail with codes.busy.
+   * A failed or cancelled worker turn ends the session.
+   */
   prompt(input: Prompt): Promise<Result>;
+  /** Signal the active turn to stop. Await the prompt promise for its final outcome. */
   cancel(): Promise<void>;
+  /**
+   * Prevent further prompts and ask the worker to release the conversation.
+   * Concurrent calls share one request. A failed close can be retried.
+   */
   close(): Promise<void>;
 }
 

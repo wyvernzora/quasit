@@ -15,7 +15,8 @@
         },
         "instructions": {
           "type": "string",
-          "maxLength": 32768
+          "maxLength": 32768,
+          "description": "System instructions shared by all prompts in this conversation."
         },
         "tools": {
           "type": "array",

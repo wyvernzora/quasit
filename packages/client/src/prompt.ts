@@ -4,11 +4,18 @@ import { codes, QuasitError, type JsonObject, type Peer, type Params, type Updat
 
 import type { ActiveTurns, Executors } from "./callbacks.js";
 
+/** Inputs and callbacks for one turn. The output schema applies only to this prompt. */
 export interface Prompt {
   prompt: string;
+  /** Supply an object-root JSON Schema to require structured output. Omit it for a text answer. */
   outputSchema?: JsonObject;
+  /** Abort to request cancellation. Tool side effects cannot be rolled back by the SDK. */
   signal?: AbortSignal;
-  // Progress never blocks a turn. Rejections are observed while the turn is active.
+  /**
+   * Observe transient progress, including usage for individual model calls.
+   * The SDK does not await listeners. A throw or rejection observed while the turn is active
+   * closes the session. Read the final result from the prompt promise.
+   */
   onUpdate?: (event: Update) => unknown;
 }
 

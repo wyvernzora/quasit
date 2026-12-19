@@ -2,6 +2,10 @@ import { codes, QuasitError, type Limits } from "@quasit/protocol";
 
 import type { Turn } from "./runtime.js";
 
+/**
+ * Track one prompt across model requests, client tools and structured corrections.
+ * The first failure determines the error returned after Pi finishes aborting.
+ */
 export function createBudget(limits: Limits, update: Turn["update"], abort: () => void) {
   let turns = 0,
     calls = 0,
@@ -30,6 +34,7 @@ export function createBudget(limits: Limits, update: Turn["update"], abort: () =
     if (bytes > limits.maxOutputBytes) fail(new QuasitError(codes.limit, "Output limit exceeded"));
   }
 
+  /** Check that another conversational turn is possible before spending resources on a summary. */
   function requireTurn() {
     if (turns >= limits.maxTurns) fail(new QuasitError(codes.limit, "Model turn limit exceeded"));
     checkFailure();
@@ -40,12 +45,14 @@ export function createBudget(limits: Limits, update: Turn["update"], abort: () =
     turns++;
   }
 
+  /** Check provisional byte usage while the model streams. The final message replaces this estimate. */
   function stream(delta: string) {
     streamed += Buffer.byteLength(delta);
     if (streamed + bytes > limits.maxOutputBytes) fail(new QuasitError(codes.limit, "Output limit exceeded"));
     return !failure;
   }
 
+  /** Charge the complete serialized content once and check the entire tool batch before dispatch. */
   function endMessage(content: string, toolCount: number) {
     count(content);
     streamed = 0;

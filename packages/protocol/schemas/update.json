@@ -60,5 +60,6 @@
       "required": ["type", "reason"],
       "additionalProperties": false
     }
-  ]
+  ],
+  "description": "Progress for one turn. Usage reports cover individual provider attempts and can include retries and compaction."
 }

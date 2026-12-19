@@ -8,6 +8,10 @@ import type { Turn } from "./runtime.js";
 import type { Budget } from "./budget.js";
 import type { createTools } from "./tools.js";
 
+/**
+ * Bind one turn’s tools, instructions and accounting to a reusable Pi session.
+ * Call the returned cleanup function in a finally block before the next prompt.
+ */
 export function installHooks(
   session: AgentSession,
   requests: SessionRequests,
