@@ -19,16 +19,18 @@ interface PromptContext {
   tools: Executors;
   timeoutMs: number;
   cancel: () => Promise<void>;
+  close: () => Promise<void>;
 }
 
 export async function runPrompt(
-  { peer, active, sessionId, tools, timeoutMs, cancel }: PromptContext,
+  { peer, active, sessionId, tools, timeoutMs, cancel, close }: PromptContext,
   { signal, prompt, outputSchema, onUpdate }: Prompt,
 ) {
   if (active.has(sessionId)) throw new QuasitError(codes.busy, "Session already has an active turn");
   if (signal?.aborted) throw new QuasitError(codes.cancelled, "Cancelled before prompt");
   const turnId = randomUUID();
   let listenerFailure: QuasitError | undefined;
+  let cleanup: Promise<void> | undefined;
   const turn = {
     turnId,
     controller: new AbortController(),
@@ -49,12 +51,14 @@ export async function runPrompt(
     // Async listeners can settle after this session starts another turn.
     if (active.get(sessionId) !== turn || listenerFailure) return;
     listenerFailure = new QuasitError(codes.internal, "Progress listener failed");
-    if (!turn.controller.signal.aborted) abort();
+    // Cancellation is a no-op if the worker has already completed the turn.
+    // Close the session even when the final update and reply arrived together.
+    cleanup = close().catch(() => undefined);
   }
 
   const abort = () => {
-    void cancel().catch(() => {
-      peer.close();
+    void cancel().catch((error: unknown) => {
+      if (!(error instanceof QuasitError && error.code === codes.busy)) peer.close();
     });
   };
   signal?.addEventListener("abort", abort, { once: true });
@@ -79,6 +83,7 @@ export async function runPrompt(
     }
     return result;
   } catch (error) {
+    if (cleanup) await cleanup;
     throw listenerFailure ?? error;
   } finally {
     signal?.removeEventListener("abort", abort);

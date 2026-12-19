@@ -24,7 +24,11 @@ export async function openSession(
     description,
     inputSchema,
   }));
-  const { sessionId } = await peer.call("session/new", { ...config, tools: descriptors });
+  const params = { ...config, tools: descriptors };
+  const snapshot = config.timeoutMs === undefined ? structuredClone(params) : params;
+  const timeoutMs =
+    config.timeoutMs ?? (await peer.call("workers/describe", { worker: config.worker })).limits.timeoutMs;
+  const { sessionId } = await peer.call("session/new", snapshot);
   let closing: Promise<void> | undefined;
   let disposed = false;
 
@@ -34,30 +38,29 @@ export async function openSession(
     turn.controller.abort();
     await peer.call("session/cancel", { sessionId, turnId: turn.turnId });
   }
+  function close() {
+    if (closing) return closing;
+    disposed = true;
+    active.get(sessionId)?.controller.abort();
+    if (peer.signal.aborted) return Promise.resolve();
+    // A locally rejected send leaves the remote session open. Allow cleanup to be retried.
+    closing = peer.call("session/close", { sessionId }).then(
+      () => undefined,
+      (error: unknown) => {
+        closing = undefined;
+        throw error;
+      },
+    );
+    return closing;
+  }
+
   return {
     id: sessionId,
     async prompt(input) {
       if (disposed) throw closed();
-      return runPrompt(
-        { peer, active, sessionId, tools: byName, timeoutMs: config.timeoutMs ?? 1800000, cancel },
-        input,
-      );
+      return runPrompt({ peer, active, sessionId, tools: byName, timeoutMs, cancel, close }, input);
     },
     cancel,
-    close() {
-      if (closing) return closing;
-      disposed = true;
-      active.get(sessionId)?.controller.abort();
-      if (peer.signal.aborted) return Promise.resolve();
-      // A locally rejected send leaves the remote session open. Allow cleanup to be retried.
-      closing = peer.call("session/close", { sessionId }).then(
-        () => undefined,
-        (error: unknown) => {
-          closing = undefined;
-          throw error;
-        },
-      );
-      return closing;
-    },
+    close,
   };
 }

@@ -13,6 +13,9 @@ export class PendingRequests {
     { resolve: (result: unknown) => void; reject: (error: Error) => void; onResponse: (() => void) | undefined }
   >();
 
+  // Only teardown requests may wait for a slot. Keep this queue bounded too.
+  private readonly waiting = new Map<string, () => void>();
+
   constructor(
     private readonly write: (message: unknown) => void,
     private readonly close: () => void,
@@ -20,13 +23,24 @@ export class PendingRequests {
   rejectAll() {
     for (const request of this.pending.values()) request.reject(disconnected());
     this.pending.clear();
+    this.waiting.clear();
+  }
+
+  private release(key: string) {
+    if (!this.pending.delete(key) || this.waiting.delete(key)) return;
+    const next = this.waiting.entries().next().value;
+    if (next) {
+      const [id, send] = next;
+      this.waiting.delete(id);
+      send();
+    }
   }
 
   receive(frame: Exclude<Frame, { method: string }>) {
     if (typeof frame.id !== "string") return;
     const pending = this.pending.get(frame.id);
-    if (!pending) return;
-    this.pending.delete(frame.id);
+    if (!pending || this.waiting.has(frame.id)) return;
+    this.release(frame.id);
     if ("error" in frame) pending.reject(new QuasitError(frame.error.code, frame.error.message));
     else pending.resolve(frame.result);
     // The next frame in this chunk is dispatched before any promise continuation.
@@ -40,26 +54,43 @@ export class PendingRequests {
     onResponse?: () => void,
   ): Promise<Reply<M>> {
     signal.throwIfAborted();
-    if (this.pending.size >= maxPending) throw new QuasitError(codes.busy, "Too many pending requests");
+    // If every slot holds a long-running prompt, even a queued cancel cannot progress.
+    if (method === "session/prompt" && this.pending.size >= maxPending - 1)
+      throw new QuasitError(codes.busy, "No available prompt slot");
+    const full = this.pending.size >= maxPending;
+    const cleanup = method === "session/cancel" || method === "session/close";
+    if (full && (!cleanup || this.waiting.size >= maxPending))
+      throw new QuasitError(codes.busy, "Too many pending requests");
     const key = randomUUID();
     const pending = Promise.withResolvers<unknown>();
     const abort = () => {
-      if (signal.reason instanceof QuasitError) pending.reject(signal.reason);
+      if (this.waiting.has(key)) {
+        this.release(key);
+        pending.reject(new QuasitError(codes.busy, "No available RPC slot"));
+      } else if (signal.reason instanceof QuasitError) pending.reject(signal.reason);
       else {
         pending.reject(new QuasitError(codes.timeout, "RPC deadline exceeded. Pending actions may have completed."));
         this.close();
       }
     };
+    const send = () => {
+      try {
+        this.write(createJSONRPCRequest(key, method, params));
+      } catch (error) {
+        pending.reject(error);
+      }
+    };
     this.pending.set(key, { ...pending, onResponse });
     signal.addEventListener("abort", abort, { once: true });
     try {
-      this.write(createJSONRPCRequest(key, method, params));
+      if (full) this.waiting.set(key, send);
+      else send();
       const parsed = responses[method].safeParse(await pending.promise);
       if (!parsed.success) throw new QuasitError(codes.invalid, "Invalid response");
       return parsed.data;
     } finally {
       signal.removeEventListener("abort", abort);
-      this.pending.delete(key);
+      this.release(key);
     }
   }
 }

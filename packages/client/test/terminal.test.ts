@@ -6,7 +6,7 @@ import { codes } from "@quasit/protocol";
 
 import { connection } from "./connection.js";
 
-const config = { worker: "general", model: "fake" };
+const config = { worker: "general", model: "fake", timeoutMs: 5000 };
 const result = { type: "text", text: "done" };
 
 test.each(["success", "error"])("ignores updates and rejects tools after a coalesced %s response", async outcome => {
@@ -44,14 +44,19 @@ test("a saturated connection allows retrying and sharing the close request", asy
   receive({ id: last().id, result: { sessionId: "a" } });
   const session = await opening;
   const requests = Array.from({ length: 128 }, () => client.listModels(config.worker));
-  await expect(session.close()).rejects.toMatchObject({ code: codes.busy });
+  const queued = session.close();
+  expect(session.close()).toBe(queued);
+  expect(last().method).toBe("models/list");
   receive(...sent.slice(1).map(({ id }) => ({ id, result: [] })));
   await Promise.all(requests);
+  expect(last().method).toBe("session/close");
+  receive({ id: last().id, error: { code: codes.busy, message: "try again" } });
+  await expect(queued).rejects.toMatchObject({ code: codes.busy });
   const first = session.close();
   const second = session.close();
   expect(last().method).toBe("session/close");
   receive({ id: last().id, result: {} });
   await Promise.all([first, second]);
   await session.close();
-  expect(sent.filter(frame => frame.method === "session/close")).toHaveLength(1);
+  expect(sent.filter(frame => frame.method === "session/close")).toHaveLength(2);
 });

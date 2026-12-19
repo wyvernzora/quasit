@@ -119,3 +119,20 @@ test("overlapping opens snapshot tool executors before a caller reuses the list"
   expect(second).toHaveBeenCalledOnce();
   await Promise.all([a.close(), b.close()]);
 });
+
+test("a final progress listener failure releases the explicit session on the worker", async () => {
+  const { client, provider, server } = await setup();
+  const session = await client.createSession(config);
+  provider.setResponses([message("done")]);
+  await expect(
+    session.prompt({
+      prompt: "go",
+      onUpdate(event) {
+        if (event.type === "usage") throw new Error("failed final listener");
+      },
+    }),
+  ).rejects.toMatchObject({ code: codes.internal });
+  expect(server.stats().active).toBe(0);
+  await expect(session.prompt({ prompt: "again" })).rejects.toMatchObject({ code: codes.closed });
+  expect(provider.state.callCount).toBe(1);
+});
