@@ -1,8 +1,8 @@
-import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import { codes, QuasitError } from "@quasit/protocol";
 
+import { createUsage } from "./usage.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
 import type { Budget } from "./budget.js";
@@ -40,10 +40,8 @@ export function installHooks(
       ...base.filter(m => m.role !== "system"),
     ];
   };
-  function reportUsage({ input, output, cacheRead, cacheWrite }: Usage) {
-    update({ type: "usage", input: input + cacheRead + cacheWrite, output });
-  }
-  const observer = requests.observe(turn, budget, reportUsage);
+  const usage = createUsage(update);
+  const observer = requests.observe(turn, budget, usage.report);
   const active = () => !signal.aborted && !budget.failure;
   const unsubscribe = agent.subscribe(event => {
     if (!active()) return;
@@ -54,7 +52,7 @@ export function installHooks(
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
       inspect(event.message);
-      reportUsage(event.message.usage);
+      usage.report(event.message.usage);
     }
     if (event.type === "message_end" && event.message.role === "toolResult") {
       // Pi emits this for both successful tools and errors it creates before execute().
@@ -85,7 +83,7 @@ export function installHooks(
     void session.abort();
   };
   signal.addEventListener("abort", abort, { once: true });
-  return () => {
+  function cleanup() {
     signal.removeEventListener("abort", abort);
     unsubscribe();
     unsubscribeSession();
@@ -96,5 +94,6 @@ export function installHooks(
     else delete agent.prepareRequest;
     if (transform) agent.transformContext = transform;
     else delete agent.transformContext;
-  };
+  }
+  return { cleanup, usage };
 }

@@ -1,6 +1,7 @@
 import { connect as tcpConnect } from "node:net";
 
 import { expect, test, vi } from "vitest";
+import { fauxAssistantMessage as message } from "@earendil-works/pi-ai";
 
 import { connect } from "@quasit/client";
 import { codes, Peer, VERSION } from "@quasit/protocol";
@@ -41,4 +42,19 @@ test("an idle session expires and capacity is reused", async () => {
   });
   await expect(session.prompt({ prompt: "expired" })).rejects.toMatchObject({ code: codes.closed });
   await (await client.createSession(config)).close();
+});
+
+test("a v1 client that omits includeUsage receives the original result shape", async () => {
+  const { server, provider } = await setup();
+  const peer = new Peer(tcpConnect(server.port, "127.0.0.1"), {});
+  try {
+    const { capabilities } = await peer.call("initialize", { version: VERSION, token });
+    expect(capabilities).toContain("prompt-usage");
+    const { sessionId } = await peer.call("session/new", { ...config, tools: [] });
+    provider.setResponses([message("done")]);
+    const reply = await peer.call("session/prompt", { sessionId, turnId: "old", prompt: "go" });
+    expect(reply).toStrictEqual({ type: "text", text: "done" });
+  } finally {
+    peer.close();
+  }
 });

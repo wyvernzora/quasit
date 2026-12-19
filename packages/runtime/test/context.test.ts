@@ -21,7 +21,7 @@ test("explicit sessions retain context but remove the submission tool on the nex
     },
   ]);
   await session.prompt({ prompt: "first question", outputSchema });
-  expect(await session.prompt({ prompt: "second question" })).toEqual({
+  expect(await session.prompt({ prompt: "second question" })).toMatchObject({
     type: "text",
     text: "final",
   });
@@ -52,7 +52,7 @@ test("compaction waits until the next prompt and restores only the current task 
   await session.prompt({ prompt: "first order", outputSchema });
   await session.prompt({ prompt: "data".repeat(47000), outputSchema });
   expect(provider.state.callCount).toBe(2);
-  expect(await session.prompt({ prompt: "summarize" })).toEqual({ type: "text", text: "finished" });
+  expect(await session.prompt({ prompt: "summarize" })).toMatchObject({ type: "text", text: "finished" });
   expect(observed[0]).toBe("[]");
   expect(observed[1]).toContain("Summarize orders.");
   expect(observed[1]).not.toMatch(/coding|submit_response|AGENTS.md/);
@@ -75,7 +75,7 @@ test("a stale submission on a plain turn rejects the mixed batch and requests a 
     },
   ]);
   await session.prompt({ prompt: "first", outputSchema });
-  await expect(session.prompt({ prompt: "second" })).resolves.toEqual({ type: "text", text: "final" });
+  await expect(session.prompt({ prompt: "second" })).resolves.toMatchObject({ type: "text", text: "final" });
   expect(feedback).toContain("Answer in text");
   expect(feedback).not.toContain("Call submit_response alone");
   expect(execute).not.toHaveBeenCalled();

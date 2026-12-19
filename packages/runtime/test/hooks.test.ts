@@ -56,7 +56,7 @@ async function fixture() {
     abort,
   );
   const tools = createTools({ ...config, tools: [] }, new Map(), turn, budget, vi.fn());
-  const install = () => installHooks(session, requests, turn, budget, tools, "current");
+  const install = () => installHooks(session, requests, turn, budget, tools, "current").cleanup;
   return { session, install, turn, abort, budget, controller };
 }
 

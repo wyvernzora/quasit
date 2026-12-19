@@ -63,17 +63,35 @@ try {
       additionalProperties: false,
     },
   });
-  console.log(result);
+  console.log(result.type === 'structured' ? result.output : result.text);
+  console.log(result.usage);
 } finally {
   client.close();
 }
 ```
 
-A structured result has the shape `{ type: 'structured', output: { count: 7 } }`. Omit `outputSchema` for `{ type: 'text', text: '...' }`. Optional `onUpdate` receives progress, usage, retry and tool events. Progress can contain sensitive model output. Schema validation checks shape and cannot establish factual accuracy or authorize an action.
+For a structured result, `result.output` contains exactly the validated submission, here `{ count: 7 }`. Omit `outputSchema` to receive a text result in `result.text`. Optional `onUpdate` receives progress, usage, retry and tool events. Progress can contain sensitive model output. Schema validation checks shape and cannot establish factual accuracy or authorize an action.
 
 `client.run()` attempts to close its session on every exit. If cleanup fails, the SDK emits a `QUASIT_CLEANUP_FAILED` process warning and preserves the prompt result or error. To retain context, use `await client.createSession({ worker, model, tools })`, then `await session.prompt({ prompt })` and `await session.close()` in a finally block. Only one prompt can run per session. Independent sessions may overlap on one connection. A failed or cancelled turn ends its session. A progress listener that throws or rejects while its turn is active also closes the session.
 
 Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
+
+## Token usage
+
+Both `client.run()` and `session.prompt()` return optional `result.usage` metadata alongside the answer. Each prompt starts fresh, even on a reused session. The counts include every reported model attempt for that prompt, including provider retries, structured corrections and compaction.
+
+```js
+const { usage } = await session.prompt({ prompt: 'Summarize the previous answer.' });
+if (usage?.complete) console.log(usage.totalTokens);
+```
+
+The SDK exports `TokenUsage` with the harness's token categories.
+
+- `input` counts uncached input. Add `cacheRead` and `cacheWrite` for the full input count used by per-attempt progress events and worker metrics. `cacheWrite1h` is part of `cacheWrite`.
+- `output` includes `reasoning` and `imageOutput` when the provider reports those breakdowns.
+- `totalTokens` sums the harness's reported totals directly. Adding the breakdowns again would double-count tokens.
+
+If no counts are available, `usage` is absent. If an attempt lacks any of the five main counts, `complete` is false and each field sums only the values available for it. Optional breakdowns can cover fewer attempts. An absent counter is unknown. A reported zero stays zero, including when the harness itself fills in a missing provider value with zero.
 
 ## Workflow configuration and task data
 
@@ -88,7 +106,7 @@ In n8n, a prompt template saved in the editor is configuration. Its rendered pro
 
 ## Limits and protocol
 
-The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. A failed initialization returns an error and closes the connection. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
+The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. A failed initialization returns an error and closes the connection. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Workers advertising the `prompt-usage` capability accept `includeUsage: true` on `session/prompt`. The SDK requests it automatically and omits the flag for older workers. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
 
 Each direction allows 128 outstanding RPCs per connection. The client leaves one slot available for short requests when starting prompts. At capacity, up to 128 cancellation and close requests can wait for the next available slots. Other requests fail with `codes.busy`.
 

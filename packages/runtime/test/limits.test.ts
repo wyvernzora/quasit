@@ -55,7 +55,9 @@ test("counts a successful tool response exactly once", async () => {
     JSON.stringify(request.content) + JSON.stringify(output) + JSON.stringify(final.content),
   );
   provider.setResponses([request, final]);
-  await expect(client.run({ ...config, prompt: "go", tools: [tool(() => output)], maxOutputBytes })).resolves.toEqual({
+  await expect(
+    client.run({ ...config, prompt: "go", tools: [tool(() => output)], maxOutputBytes }),
+  ).resolves.toMatchObject({
     type: "text",
     text: "ok",
   });

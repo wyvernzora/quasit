@@ -16,7 +16,7 @@ export interface Session {
   readonly id: string;
   /**
    * Run a single turn. Overlapping prompts on this session fail with codes.busy.
-   * A failed or cancelled worker turn ends the session.
+   * Token counts in result.usage cover only this prompt. A failed or cancelled worker turn ends the session.
    */
   prompt(input: Prompt): Promise<Result>;
   /** Signal the active turn to stop. Await the prompt promise for its final outcome. */
@@ -32,6 +32,7 @@ export async function openSession(
   peer: Peer,
   active: ActiveTurns,
   { tools = [], ...config }: SessionConfig,
+  includeUsage: boolean,
 ): Promise<Session> {
   // Snapshot names and functions together, before the caller can reuse the tool list.
   const byName = new Map(tools.map(tool => [tool.name, tool.execute.bind(tool)]));
@@ -74,7 +75,7 @@ export async function openSession(
     id: sessionId,
     async prompt(input) {
       if (disposed) throw closed();
-      return runPrompt({ peer, active, sessionId, tools: byName, timeoutMs, cancel, close }, input);
+      return runPrompt({ peer, active, sessionId, tools: byName, timeoutMs, cancel, close, includeUsage }, input);
     },
     cancel,
     close,

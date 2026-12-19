@@ -37,7 +37,7 @@ export async function runTurn(
   const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
     .join("\n")
     .trim();
-  const cleanup = installHooks(session, requests, turn, budget, loadout, instructions);
+  const { cleanup, usage } = installHooks(session, requests, turn, budget, loadout, instructions);
   try {
     let prompt = turn.prompt;
     for (;;) {
@@ -47,11 +47,12 @@ export async function runTurn(
       signal.throwIfAborted();
       budget.checkFailure();
       const { last, submitted } = loadout;
-      if (submitted) return { type: "structured", output: submitted };
+      if (submitted) return { type: "structured", output: submitted, ...usage.summary() };
       if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
       if (!outputSchema)
         return {
           type: "text",
+          ...usage.summary(),
           text: last.content
             .filter(c => c.type === "text")
             .map(c => c.text)

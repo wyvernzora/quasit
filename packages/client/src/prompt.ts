@@ -26,12 +26,13 @@ interface PromptContext {
   sessionId: string;
   tools: Executors;
   timeoutMs: number;
+  includeUsage: boolean;
   cancel: () => Promise<void>;
   close: () => Promise<void>;
 }
 
 export async function runPrompt(
-  { peer, active, sessionId, tools, timeoutMs, cancel, close }: PromptContext,
+  { peer, active, sessionId, tools, timeoutMs, cancel, close, includeUsage }: PromptContext,
   { signal, prompt, outputSchema, onUpdate }: Prompt,
 ) {
   if (active.has(sessionId)) throw new QuasitError(codes.busy, "Session already has an active turn");
@@ -75,6 +76,7 @@ export async function runPrompt(
       sessionId,
       turnId,
       prompt,
+      ...(includeUsage && { includeUsage }),
       ...(outputSchema !== undefined && { outputSchema }),
     };
     const result = await peer.call(
