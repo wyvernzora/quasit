@@ -10,8 +10,8 @@ import {
 } from "@quasit/protocol";
 
 /**
- * A client-side action advertised to the model. The worker validates the original
- * arguments against inputSchema, which must be an object-root JSON Schema.
+ * A client-side action advertised to the model. Supply a trusted object-root JSON
+ * Schema as inputSchema. The worker validates the model's untrusted arguments against it.
  */
 export interface Tool extends ToolDescriptor {
   /**

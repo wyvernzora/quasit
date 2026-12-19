@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
+import type { JsonObject } from "@quasit/protocol";
+
 import { compile } from "../src/schema.js";
-import { supportsPattern } from "../src/pattern.js";
 
 function validator(pattern: string) {
   return compile({
@@ -20,26 +21,32 @@ test.each([
   ["^📦[a-z-]{2}$", "📦x-", ["📦a", "📦aa-"]],
   ["^[📦]$", "📦", ["\uD83D", "📦📦"]],
   ["^\\u{1F4E6}$", "📦", ["u"]],
-  ["^[a]+a{2}$", "aaa", ["aa", "aaab"]],
+  ["item", "an item here", ["ITEM", "record"]],
+  ["^(?:item|order)-\\d+$", "order-12", ["other-12", "order-"]],
+  ["^a{1,3}?$", "aaa", ["", "aaaa"]],
+  ["^[a-z]+-[0-9]+$", "item-123", ["item-", "-123"]],
+  ["^\\p{Letter}+$", "Ångström", ["123", ""]],
 ])("Ajv enforces the original pattern %s", (pattern, valid, invalid) => {
   const validate = validator(pattern);
   expect(validate({ id: valid })).toBe(true);
   for (const id of invalid) expect(validate({ id })).toBe(false);
 });
 
-test("a long run can match or fail with the maximum overlapping suffix", () => {
-  const validate = validator("^item-[0-9]+[0-9]{32}$");
-  const id = "item-" + "7".repeat(200_000);
+test("long patterns and repeated suffixes use native matching", () => {
+  const prefix = "a".repeat(300);
+  const validate = validator("^" + prefix + "[0-9]+b{300}$");
+  const id = prefix + "7".repeat(200_000) + "b".repeat(300);
   expect(validate({ id })).toBe(true);
   expect(validate({ id: id + "!" })).toBe(false);
 });
 
-test("only an unbounded run limits the expanded suffix to 32 positions", () => {
-  expect(supportsPattern("^a+b{32}$")).toBe(true);
-  expect(supportsPattern("^a+b{33}$")).toBe(false);
-  expect(supportsPattern("^a+b{16}c{16}d$")).toBe(false);
-  expect(supportsPattern("^a{223}b+c{32}$")).toBe(true);
-  expect(supportsPattern("^a{1,2}b{254}$")).toBe(true);
+test("patterns remain subject to the schema size and nesting limits", () => {
+  expect(() => validator("a".repeat(32 * 1024))).toThrow("Expected a supported object-root JSON Schema");
+  let nested: JsonObject = { type: "string", pattern: "item" };
+  for (let depth = 0; depth < 12; depth++) nested = { type: "object", properties: { child: nested } };
+  expect(() => compile(nested)).not.toThrow();
+  const tooDeep = { type: "object", properties: { child: nested } };
+  expect(() => compile(tooDeep)).toThrow("Expected a supported object-root JSON Schema");
 });
 
 test("pattern validation preserves strict object and string semantics", () => {
@@ -53,42 +60,6 @@ test("pattern validation preserves strict object and string semantics", () => {
   expect(extra).toEqual({ id: "123", extra: true });
 });
 
-test("source length and total expanded width have separate limits", () => {
-  expect(supportsPattern("^" + "a".repeat(254) + "$")).toBe(true);
-  expect(supportsPattern("^" + "a".repeat(255) + "$")).toBe(false);
-  expect(supportsPattern("^a{128}b{128}$")).toBe(true);
-  expect(supportsPattern("^a{128}b{129}$")).toBe(false);
-  expect(supportsPattern("^a{0,257}$")).toBe(false);
-  expect(supportsPattern("^a{9999999999999999}$")).toBe(false);
-});
-
-test.each([
-  "abc",
-  "^abc",
-  "abc$",
-  "\\^abc$",
-  "^abc\\$",
-  "^a^b$",
-  "^a$b$",
-  "^a|b$",
-  "^[z-a]$",
-  "^[a$",
-  "^a{3,2}$",
-  "^a{2,}$",
-  "^.*$",
-  "^a?$",
-  "^a+?$",
-  "^a{1,3}?$",
-  "^(a+)+$",
-  "^(?:ab){2}$",
-  "^(?=a)a$",
-  "^(a)\\1$",
-  "^a+a+$",
-  "^a{1,4}a{1,4}$",
-  "^a+b{1,4}$",
-  "^[^a]$",
-  "^[\\w]$",
-  "^\\d+$",
-])("rejects unsupported or malformed pattern %s", pattern => {
-  expect(() => validator(pattern)).toThrow("Unsupported pattern at /properties/id/pattern");
+test.each(["^[z-a]$", "^[a$", "^a{3,2}$", "(", "\\q"])("reports malformed Unicode pattern %s", pattern => {
+  expect(() => validator(pattern)).toThrow("Invalid pattern at /properties/id/pattern");
 });

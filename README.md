@@ -75,6 +75,17 @@ A structured result has the shape `{ type: 'structured', output: { count: 7 } }`
 
 Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
 
+## Workflow configuration and task data
+
+Give worker credentials only to clients you trust to define workflows. Quasit assumes the workflow author can configure the worker's jobs. The worker cannot tell how the client obtained a schema.
+
+| Source                                        | How to treat it                                                                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static settings chosen by the workflow author | Trusted configuration. Examples include the worker and model, instructions, enabled tools, tool input schemas, and the output schema and its patterns.                      |
+| Values supplied for a run                     | Potentially untrusted data. Examples include the task prompt, chat messages, webhook payloads, input items, tool results, model-generated tool arguments and final answers. |
+
+In n8n, a prompt template saved in the editor is configuration. Its rendered prompt contains data. For example, a workflow can put `{{ $json.description }}` in the prompt while keeping a fixed schema in the parser. Do not use `{{ $json.pattern }}` to build that schema. If an item selects a schema, map its value to a reviewed set of schemas. Only import tool definitions from sources you trust to supply configuration.
+
 ## Limits and protocol
 
 The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. A failed initialization returns an error and closes the connection. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
@@ -83,7 +94,7 @@ Each direction allows 128 outstanding RPCs per connection. The client leaves one
 
 Default capacity is eight sessions across all connections, with five minutes of idle time between prompts. Each prompt has a 30-minute deadline, 64 conversational model turns, 128 tool calls, two structured corrections and 256 KiB of combined assistant content and tool results. Clients can lower these at session creation with `timeoutMs`, `maxTurns`, `maxToolCalls`, `maxCorrections` and `maxOutputBytes`. Use `client.describeWorker(id)` for the server ceilings. Without an explicit timeout, the client reads the worker’s default with `workers/describe` before opening a session. Provider retries and compaction share the prompt deadline. Each compaction attempt contributes to token usage and the output byte budget. Summaries do not consume conversational turns and cannot start once those turns are exhausted. The worker prints aggregate counters once a minute.
 
-Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [bounded string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
+Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
 
 The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
 
@@ -91,14 +102,11 @@ Pi uses in-memory settings and sessions with ambient project resources disabled.
 
 ### String patterns
 
-Declare the string type alongside `pattern` to match the entire value. For example, `{ "type": "string", "pattern": "^item-[0-9]+$" }` accepts `item-007`. The pattern `^[0-9a-f]{40}$` requires exactly 40 lowercase hexadecimal characters.
+Ajv applies `pattern` to strings using [ECMAScript regular expressions in Unicode mode](https://ajv.js.org/json-schema.html#pattern). A match anywhere in the string is enough. Use anchors to match the entire value. For example, `{ "type": "string", "pattern": "^(?:item|order)-[0-9]+$" }` accepts `item-007` and `order-42`.
 
-- Start with `^` and end with `$`. Use literal characters and positive character classes containing literals or ranges, such as `[A-Z0-9_-]`. Matching uses ECMAScript Unicode mode.
-- Repeat a character or class with `{n}`. At most one repeat may have variable length, using `{min,max}` or `+`. This keeps matching linear in the input length.
-- The source is limited to 256 UTF-16 code units. The expanded pattern may contain up to 256 character positions, counting each bounded repeat at its maximum and `+` as one position. The latter can match longer runs. Use `maxLength` to cap the value itself.
-- After `+`, the remaining pattern may occupy at most 32 expanded positions. This limits the work to retry the suffix on long inputs.
+Malformed patterns fail before inference with `codes.invalid` and a JSON Pointer relative to the request parameters, such as `/tools/1/inputSchema/properties/id/pattern` or `/outputSchema/properties/id/pattern`.
 
-Other syntax, including groups, alternatives, wildcards, shorthand classes like `\d`, and nested repeats, is rejected before inference. The worker returns `codes.invalid` with a JSON Pointer relative to the request parameters, such as `/tools/1/inputSchema/properties/id/pattern` or `/outputSchema/properties/id/pattern`.
+**Accepted risk.** Quasit follows [Ajv's trusted-schema model](https://ajv.js.org/security.html). It does not screen patterns for regular expression denial of service (ReDoS). A poorly chosen pattern can block every session on a worker when matching untrusted data. The prompt timeout cannot interrupt a synchronous match. Review patterns against long, nearly matching inputs before deploying them.
 
 ## Development
 
