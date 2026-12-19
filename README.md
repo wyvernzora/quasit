@@ -2,7 +2,7 @@
 
 Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, optional tools and an optional result schema. A standalone worker runs Pi in memory. Tools execute on the client, and only a validated `submit_response` call can complete a structured job.
 
-This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [design draft](docs/DESIGN.md) also describes a future n8n node, router and ephemeral workers. The n8n package is a placeholder.
+This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) supports credentials and discovery in the editor. The [design draft](docs/DESIGN.md) describes workflow execution, routing and ephemeral workers.
 
 ## Start a worker
 
@@ -32,6 +32,16 @@ The worker checks the configured IDs and credential availability at startup. The
 | `QUASIT_TLS_CERT`, `QUASIT_TLS_KEY` | PEM certificate chain and private key paths. Set both for TLS.                                                                                                                          |
 
 Plain TCP is restricted to `127.0.0.1` and `::1`. For a remote worker, set both TLS paths and pass `tls: {}` with the certificate's hostname to the client. For a private CA, pass `tls: { ca }` with the CA PEM. Keep credentials and keys outside the checkout. Rotate the shared token by restarting the worker and reconnecting clients.
+
+## n8n discovery
+
+Quasit connects directly over TCP or TLS. Only trusted credential editors should set the worker host and port. Keep both independent of workflow input data.
+
+Create a **Quasit API** credential with the worker host, port (default `7421`) and the value of `QUASIT_TOKEN`. Keep model provider credentials on the worker. Enable **Use TLS** unless connecting to `127.0.0.1` or `::1` from n8n. Leave **TLS Server Name** blank to verify the host, or enter the DNS name on the certificate. Leave **CA Certificate** blank for default trust or paste the private issuer's PEM certificate.
+
+Testing the credential authenticates and lists workers. An empty list still confirms the connection. Each lookup closes its own connection without opening a session, running a tool or calling a model.
+
+In the **Quasit** node, select a **Worker** and then a **Model**. Both are required. A blank selection leaves dependent lists empty. Changing either selection reloads the available reasoning levels. **Worker Default** leaves reasoning unset, while `off` explicitly disables reasoning when offered. If a saved selection disappears, choose an available value again. The node currently supports discovery only and rejects workflow execution.
 
 ## OpenAI Codex OAuth
 
