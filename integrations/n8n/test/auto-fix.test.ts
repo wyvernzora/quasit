@@ -46,7 +46,7 @@ async function batch(seconds = 120) {
   const server = await endpoint(() => Promise.resolve({ type: "structured", output: submitted, usage }));
   const job = parserExecution(server.port, { options: { timeoutSeconds: seconds } }, fixing);
   const host = wrapper();
-  job.context.getInputConnectionData.mockResolvedValue(host.parser);
+  job.context.supplyParser.mockResolvedValue(host.parser);
   return { ...job, ...host, server };
 }
 
@@ -57,7 +57,7 @@ test("keeps transformations and validates the transformed value without auto-fix
     .fn()
     .mockResolvedValueOnce({ output: fixed })
     .mockResolvedValueOnce({ output: { label: "overlong" } });
-  context.getInputConnectionData.mockResolvedValue({ parse });
+  context.supplyParser.mockResolvedValue({ parse });
   context.continueOnFail = () => true;
   await expect(run()).resolves.toStrictEqual([
     [
@@ -71,7 +71,7 @@ test("corrects invalid submissions in-session before a single external repair an
   const server = await scriptedSubmissions(data.token, [{ label: "too long" }, submitted, fixed]);
   const { context, run } = parserExecution(server.port, { model: server.model }, fixing);
   const { parser, invoke } = wrapper();
-  context.getInputConnectionData.mockResolvedValue(parser);
+  context.supplyParser.mockResolvedValue(parser);
   const [items] = await run();
   expect(items?.[0]?.json).toMatchObject({ output: fixed, repairUsage, usage: { complete: true } });
   expect(items?.[1]?.json).not.toHaveProperty("repairUsage");
@@ -166,7 +166,7 @@ test("rejects unsupported wrappers and mismatched schemas before opening a sessi
     { ...parser, fixPromptTemplate: { inputVariables: ["error", "unavailable"] } },
   ]) {
     const { run, context } = parserExecution(0, {}, fixing);
-    context.getInputConnectionData.mockResolvedValue(bad);
+    context.supplyParser.mockResolvedValue(bad);
     await expect(run()).rejects.toThrow("Auto-Fix");
     expect(context.getCredentials).not.toHaveBeenCalled();
   }
@@ -182,7 +182,7 @@ test.skipIf(!langchain)(
       .fn<(prompt: unknown, config: { signal: AbortSignal }) => unknown>()
       .mockReturnValue({ text, usage_metadata });
     const parser = await realParser(fixing, model);
-    context.getInputConnectionData.mockResolvedValue(parser);
+    context.supplyParser.mockResolvedValue(parser);
     const [items] = await run();
     expect(items?.map(item => item.json.output)).toEqual([fixed, fixed]);
     expect(items?.map(item => item.json.repairUsage)).toEqual([repairUsage, undefined]);
@@ -196,7 +196,7 @@ test("neither narration nor invalid submissions can trigger auto-fix", async () 
   const server = await scriptedSubmissions(data.token, [text, {}, text]);
   const { context, run } = parserExecution(server.port, { model: server.model }, fixing);
   const { parser, invoke, parse } = wrapper();
-  context.getInputConnectionData.mockResolvedValue(parser);
+  context.supplyParser.mockResolvedValue(parser);
   await expect(run()).rejects.toThrow("exhausted");
   expect(parse).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalled();
@@ -224,14 +224,14 @@ test("cancellation while parsing prevents a late parser failure from starting re
 
 test.skipIf(!langchain)("rejects the real wrapper without a connected model before inference", async () => {
   const { context, run } = parserExecution(0, {}, fixing);
-  context.getInputConnectionData.mockResolvedValue(await realParser(fixing));
+  context.supplyParser.mockResolvedValue(await realParser(fixing));
   await expect(run()).rejects.toThrow("Auto-Fix");
   expect(context.getCredentials).not.toHaveBeenCalled();
 });
 
 test("cancellation during parser setup ends the batch before worker discovery", async () => {
   const { context, run, controller } = parserExecution(0, {}, fixing);
-  context.getInputConnectionData.mockReturnValueOnce(Promise.withResolvers<unknown>().promise);
+  context.supplyParser.mockReturnValueOnce(Promise.withResolvers<unknown>().promise);
   const job = run();
   expect(context.getInputConnectionData).toHaveBeenCalledOnce();
   controller.abort();
@@ -251,7 +251,7 @@ test.skipIf(!langchain)(
     const server = await scriptedSubmissions(data.token, [{ output: "📦" }, { output: "b", extra: "strip" }]);
     const { context, run } = parserExecution(server.port, { model: server.model }, parserConfig);
     const model = vi.fn(() => ({ text: JSON.stringify({ output: { output: "a", extra: "strip" } }), usage_metadata }));
-    context.getInputConnectionData.mockResolvedValue(await realParser(parserConfig, model));
+    context.supplyParser.mockResolvedValue(await realParser(parserConfig, model));
     const [items] = await run();
     expect(items?.map(item => item.json.output)).toStrictEqual([{ output: "a" }, { output: "b" }]);
     expect(items?.map(item => item.json.repairUsage)).toEqual([repairUsage, undefined]);

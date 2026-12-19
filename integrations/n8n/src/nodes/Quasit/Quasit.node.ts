@@ -16,7 +16,7 @@ export class Quasit implements INodeType {
     version: 1,
     description: "Run an independent Quasit prompt for each input item",
     defaults: { name: "Quasit" },
-    inputs: ["main", parserInput],
+    inputs: ["main", parserInput, { type: "ai_tool", displayName: "Tools", required: false }],
     outputs: ["main"],
     credentials: [{ name: credentialName, required: true, testedBy: "testConnection" }],
     properties: [

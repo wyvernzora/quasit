@@ -69,7 +69,7 @@ test.each([
 
 test("requires a supplied parser and never exposes initialization errors", async () => {
   const { run, context } = parserExecution(0, {}, node);
-  context.getInputConnectionData.mockRejectedValueOnce(new Error("sensitive")).mockResolvedValueOnce({});
+  context.supplyParser.mockRejectedValueOnce(new Error("sensitive")).mockResolvedValueOnce({});
   context.continueOnFail = () => true;
   const [items] = await run();
   expect(items?.map(item => item.json.error)).toEqual(
@@ -85,7 +85,7 @@ test("sends every original constraint and rejects invalid worker output before p
   });
   const { context, run } = parserExecution(server.port, {}, node);
   const parse = vi.fn();
-  context.getInputConnectionData.mockResolvedValue({ parse });
+  context.supplyParser.mockResolvedValue({ parse });
   await expect(run()).rejects.toThrow("no valid structured submission");
   expect(parse).not.toHaveBeenCalled();
   expect(context.getParentNodes).toHaveBeenCalledWith("Quasit", {
@@ -104,7 +104,7 @@ test.each(["schema", "parser"])("accepts a static %s schema object from a saved 
     outputMode === "parser"
       ? parserExecution(server.port, {}, { ...node, parameters: { schemaType: "manual", inputSchema: schema } })
       : parserExecution(server.port, { outputMode, outputSchema: schema });
-  context.getInputConnectionData.mockResolvedValue({
+  context.supplyParser.mockResolvedValue({
     parse: (text: string) => Promise.resolve(JSON.parse(text) as unknown),
   });
   const [items] = await run();

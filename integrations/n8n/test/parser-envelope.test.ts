@@ -49,7 +49,7 @@ for (const host of ["double", "n8n"]) {
                 return envelope.output;
               },
             };
-      context.getInputConnectionData.mockResolvedValue(parser);
+      context.supplyParser.mockResolvedValue(parser);
       await expect(run()).resolves.toStrictEqual([
         [0, 1].map(item => ({ json: { output: expected }, pairedItem: { item } })),
       ]);

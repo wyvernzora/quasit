@@ -2,7 +2,7 @@
 
 Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, optional tools and an optional result schema. A standalone worker runs Pi in memory. Tools execute on the client, and only a validated `submit_response` call can complete a structured job.
 
-This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text and structured prompts in isolated sessions. The [design draft](docs/DESIGN.md) describes connected tools, routing and ephemeral workers.
+This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text and structured prompts with optional [connected tools](integrations/n8n/README.md) in isolated sessions. The [design draft](docs/DESIGN.md) describes routing and ephemeral workers.
 
 See [container images](docs/images.md) for the standalone worker, n8n extension installer, packaged smoke test and release tags.
 

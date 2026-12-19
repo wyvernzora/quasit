@@ -1,3 +1,5 @@
+import { addAbortListener } from "node:events";
+
 import type { IExecuteFunctions } from "n8n-workflow";
 
 import type { Tool } from "@quasit/client";
@@ -18,12 +20,29 @@ function* flatten(value: unknown): Generator<Record<string, unknown>> {
   } else throw new ItemError("Expected a connected n8n tool or toolkit.");
 }
 
+// n8n owns provider cleanup. Stop waiting if a provider ignores workflow cancellation.
+async function supplied(context: ToolContext, index: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const pending = context.getInputConnectionData("ai_tool", index);
+  if (!signal) return pending;
+  const canceled = Promise.withResolvers<never>();
+  const listener = addAbortListener(signal, () => {
+    canceled.reject(new Error("Canceled"));
+  });
+  try {
+    return await Promise.race([pending, canceled.promise]);
+  } finally {
+    listener[Symbol.dispose]();
+  }
+}
+
 /** Resolve only this item's supplied tools. The provider owns selection and credentials. */
-export async function discoverTools(context: ToolContext, index: number) {
+export async function discoverTools(context: ToolContext, index: number, signal?: AbortSignal) {
   const seen = new Set<string>();
   const tools = [];
   try {
-    const connections = await context.getInputConnectionData("ai_tool", index);
+    const connections = await supplied(context, index, signal);
+    signal?.throwIfAborted();
     for (const source of flatten(connections ?? [])) {
       const { name, description = "" } = source;
       if (typeof name !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))
