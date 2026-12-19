@@ -3,6 +3,7 @@ import { openClient } from "../../discovery.js";
 
 import { ItemError, itemError } from "./item-error.js";
 import type { itemInput } from "./item-input.js";
+import { withUsage } from "./item-usage.js";
 
 /** Isolate transport failures as well as session history. Never replay a failed item. */
 export async function runItem(context: CredentialContext, input: ReturnType<typeof itemInput>, signal?: AbortSignal) {
@@ -28,7 +29,7 @@ export async function runItem(context: CredentialContext, input: ReturnType<type
       ...(signal && { signal }),
     });
     if (result.type !== "text" || !result.text.trim()) throw new ItemError("Quasit returned no text answer.");
-    return { output: result.text };
+    return withUsage(result.text, result.usage);
   } catch (error) {
     throw itemError(error);
   } finally {
