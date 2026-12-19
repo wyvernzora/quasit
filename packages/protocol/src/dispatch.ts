@@ -4,7 +4,12 @@ import { codes, QuasitError } from "./errors.js";
 import { requests, type Handlers, type Method } from "./contract.js";
 import { maxPending } from "./limits.js";
 
-export function createDispatcher(handlers: Handlers, write: (message: unknown) => void, close: () => void) {
+export function createDispatcher(
+  handlers: Handlers,
+  write: (message: unknown) => void,
+  close: () => void,
+  end: () => void,
+) {
   const incoming = new Set<string | number>();
 
   async function handle(key: string | number, method: string, params: unknown) {
@@ -23,6 +28,8 @@ export function createDispatcher(handlers: Handlers, write: (message: unknown) =
     } catch (error) {
       const fault = error instanceof QuasitError ? error : new QuasitError(codes.internal, "Request failed");
       write(createJSONRPCErrorResponse(key, fault.code, fault.message));
+      // Stop this read loop immediately, including any pipelined retries.
+      if (method === "initialize") end();
     } finally {
       incoming.delete(key);
     }

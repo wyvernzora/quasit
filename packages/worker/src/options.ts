@@ -26,6 +26,8 @@ export function configure({
 }: WorkerOptions) {
   if (!tls && !isLoopback(host)) throw new Error("TLS is required outside loopback");
   if (!token || token.length > 4096 || !id || id.length > 256) throw new Error("Invalid worker ID or token");
+  if (!isLoopback(host) && token.trim().length < 32)
+    throw new Error("Remote workers require a random token of at least 32 characters");
   if (![idleMs, maxSessions].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2147483647))
     throw new Error("Invalid worker capacity or idle timeout");
   const worker = {

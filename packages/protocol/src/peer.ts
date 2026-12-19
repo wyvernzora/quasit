@@ -28,9 +28,12 @@ export class Peer {
     const write = this.write.bind(this);
     const close = this.close.bind(this);
     this.pending = new PendingRequests(write, close);
-    this.dispatch = createDispatcher(handlers, write, close);
+    this.dispatch = createDispatcher(handlers, write, close, () => {
+      this.disconnect(true);
+    });
     socket.setNoDelay();
     socket.on("data", (chunk: Buffer) => {
+      if (this.signal.aborted) return;
       try {
         this.read(chunk);
       } catch {
@@ -42,9 +45,14 @@ export class Peer {
   }
 
   close() {
+    this.disconnect(false);
+  }
+
+  private disconnect(flush: boolean) {
     if (this.signal.aborted) return;
     this.lifetime.abort(disconnected());
-    this.socket.destroy();
+    if (flush) this.socket.destroySoon();
+    else this.socket.destroy();
     this.pending.rejectAll();
     this.reader.clear();
   }

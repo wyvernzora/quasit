@@ -13,7 +13,7 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm run build
 ```
 
-Set a random `QUASIT_TOKEN` shared by worker and client. Give provider credentials only to the worker process. For example, with `OPENAI_API_KEY` already set in the worker environment, choose an available model and start the worker.
+Set a random `QUASIT_TOKEN` shared by worker and client. Non-loopback workers require at least 32 characters. Generate a token with `openssl rand -hex 32`. Give provider credentials only to the worker process. For example, with `OPENAI_API_KEY` already set in the worker environment, choose an available model and start the worker.
 
 ```sh
 export QUASIT_MODELS=openai/gpt-4.1
@@ -71,13 +71,13 @@ try {
 
 A structured result has the shape `{ type: 'structured', output: { count: 7 } }`. Omit `outputSchema` for `{ type: 'text', text: '...' }`. Optional `onUpdate` receives progress, usage, retry and tool events. Progress can contain sensitive model output. Schema validation checks shape and cannot establish factual accuracy or authorize an action.
 
-`client.run()` closes its session on every exit. To retain context, use `await client.createSession({ worker, model, tools })`, then `await session.prompt({ prompt })` and `await session.close()` in a finally block. Only one prompt can run per session. Independent sessions may overlap on one connection. A failed or cancelled turn ends its session. A progress listener that throws or rejects while its turn is active also closes the session.
+`client.run()` attempts to close its session on every exit. If cleanup fails, the SDK emits a `QUASIT_CLEANUP_FAILED` process warning and preserves the prompt result or error. To retain context, use `await client.createSession({ worker, model, tools })`, then `await session.prompt({ prompt })` and `await session.close()` in a finally block. Only one prompt can run per session. Independent sessions may overlap on one connection. A failed or cancelled turn ends its session. A progress listener that throws or rejects while its turn is active also closes the session.
 
 Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
 
 ## Limits and protocol
 
-The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
+The [JSON Schemas](packages/protocol/schemas) define protocol version 1. Each frame is one UTF-8 JSON-RPC 2.0 message terminated by LF, up to 1 MiB including LF. Use unique string or integer request IDs. Batches are unsupported. The first request must be `initialize` with `{ version: 1, token }`. A failed initialization returns an error and closes the connection. Session IDs belong to the authenticated connection. The worker sends `tools/call` requests and `session/update` notifications on that connection. Clients may send opaque session metadata for correlation. The worker does not grant permissions based on it.
 
 Each direction allows 128 outstanding RPCs per connection. The client leaves one slot available for short requests when starting prompts. At capacity, up to 128 cancellation and close requests can wait for the next available slots. Other requests fail with `codes.busy`.
 

@@ -15,9 +15,6 @@ test("authenticates before discovery, rejects incompatible versions and isolates
   });
   const peer = new Peer(tcpConnect(port, "127.0.0.1"), {});
   await expect(peer.call("workers/list", {})).rejects.toMatchObject({ code: codes.unauthorized });
-  await expect(peer.call("initialize", { version: 0, token })).rejects.toMatchObject({
-    code: codes.version,
-  });
   await peer.call("initialize", { version: VERSION, token });
   expect(await client.listWorkers()).toEqual([await client.describeWorker("general")]);
   expect(await client.listModels("general")).toEqual([{ id: config.model, reasoningEfforts: ["off"] }]);

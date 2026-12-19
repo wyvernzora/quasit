@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
-import { connect } from "@quasit/client";
+import { codes, connect } from "@quasit/client";
 
 test("the CLI restarts with the same provider credential and requires a trusted TLS identity", async () => {
   const root = mkdtempSync(join(tmpdir(), "quasit-tls-"));
@@ -61,6 +61,9 @@ test("the CLI restarts with the same provider credential and requires a trusted 
         expect(port).toBeGreaterThan(0);
         await expect(connect({ port, token, tls: { ca, servername: "wrong.test" } })).rejects.toMatchObject({
           code: "ERR_TLS_CERT_ALTNAME_INVALID",
+        });
+        await expect(connect({ port, token: "wrong", tls: { ca, servername: "worker.test" } })).rejects.toMatchObject({
+          code: codes.unauthorized,
         });
         const client = await connect({ port, token, tls: { ca, servername: "worker.test" } });
         expect(await client.listModels("general")).toEqual([{ id: model, reasoningEfforts: ["off"] }]);
