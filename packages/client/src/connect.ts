@@ -1,6 +1,5 @@
-import { once } from "node:events";
+import { addAbortListener, once } from "node:events";
 import { connect as tcpConnect, isIP } from "node:net";
-import { addAbortSignal } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
 
 import { isLoopback, Peer, VERSION } from "@quasit/protocol";
@@ -43,10 +42,25 @@ export async function connect({ host = "127.0.0.1", port, token, tls, signal }: 
   const active: ActiveTurns = new Map();
   const { handlers, update, abortAll } = callbacks(active);
   const peer = new Peer(socket, handlers, update);
-  peer.signal.addEventListener("abort", abortAll);
+  // Stop queued callbacks immediately. Socket close events arrive on a later tick.
+  const cancellation =
+    signal &&
+    addAbortListener(signal, () => {
+      peer.close();
+    });
+  peer.signal.addEventListener(
+    "abort",
+    () => {
+      cancellation?.[Symbol.dispose]();
+      abortAll();
+    },
+    { once: true },
+  );
   try {
-    if (signal) addAbortSignal(signal, socket);
-    await once(socket, tls ? "secureConnect" : "connect", { signal: AbortSignal.timeout(10000) });
+    const timeout = AbortSignal.timeout(10000);
+    await once(socket, tls ? "secureConnect" : "connect", {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
     const { capabilities } = await peer.call("initialize", { version: VERSION, token }, AbortSignal.timeout(10000));
     return createClient(peer, active, capabilities.includes("prompt-usage"));
   } catch (error) {
