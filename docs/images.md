@@ -42,3 +42,35 @@ The last command starts a disposable editor. The package links the workflow peer
 ## Release policy
 
 PR and main CI build and smoke both targets without registry write permission. The separate **Release images** workflow requires a maintainer dispatch on `wyvernzora/quasit` main with an existing stable `vX.Y.Z` tag pointing at that main commit. It reruns the smoke before registry login and pushes only those tested linux/amd64 images as `ghcr.io/wyvernzora/quasit/worker:vX.Y.Z` and `ghcr.io/wyvernzora/quasit/extension:vX.Y.Z`. It never creates a release or moves a floating tag.
+
+## Packaged compatibility suite
+
+The same `bash integrations/n8n/test/images/run.sh` command runs these scenarios on every image build in CI. To test custom local tags, pass the worker and extension image names as the first and second arguments. Use disposable images only. The suite creates an owner, credential, workflows and a table in a fresh n8n container and destroys them on exit. It needs no provider account. Neither the scripted provider nor workflow fixtures enter the images. Logs report assertion names and counts. Do not dump workflow execution data or provider requests for diagnosis.
+
+### Real Quasit workflows
+
+A webhook starts each execution. Split Out creates items, Quasit processes them, then Edit Fields evaluates `$("Items").item.json.key`, `$json.output` and the four usage expressions. Reference results include the following.
+
+| Case                                | Expected observation                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Continue with a failing middle item | Item 0 returns `first` with 10 input, 5 output and 15 total tokens. Item 1 has only a sanitized provider error. Item 2 returns `second` with 20 input, 10 output and 30 total. Pairing survives the failure.                                                                                                                   |
+| Stop on error                       | The execution records index 1, never dispatches the last prompt and never runs Edit Fields.                                                                                                                                                                                                                                    |
+| Usage                               | A 503 followed by success makes two provider attempts. Only the successful response supplies counts. Pi maps an omitted Responses usage block to complete zero counts. Invalid counters exercise partial usage without fabricated output or total counts. A genuinely absent SDK summary is covered in the adapter unit tests. |
+| Long input                          | A 900,000-byte prompt reaches inference. A 1 MiB prompt exceeds the framed RPC limit and never reaches inference.                                                                                                                                                                                                              |
+| Concurrency                         | Two blocked webhook requests must overlap in the worker. Each receives only its own answer.                                                                                                                                                                                                                                    |
+| Interruption                        | Stopping a running execution through n8n aborts active inference and stops the batch even in continue mode. A one-second item deadline aborts inference and lets the next item complete.                                                                                                                                       |
+
+### Packaged SDK and standalone action fixtures
+
+The suite imports the public client from the installed extension inside the editor container. An explicit schema rejects a string count and accepts exactly `{"count":7}` on correction, with usage covering both attempts. Repeated invalid submissions exhaust the correction budget. Same-name callbacks overlap on one connection. Separate fixtures cancel during dispatch, deliver a late result and reject a 256 KiB tool result after serialization.
+
+For the disconnect case an SDK callback triggers a second n8n webhook. The real MCP Client reads a loopback fixture, Data Table upserts its value, and a read returns the single expected row. The SDK disconnects before replying to the worker. The suite requires a disconnect error and one callback and MCP read. It checks worker session counts and disposal failures across the suite.
+
+### Remaining adapter coverage
+
+These scenarios require additional Quasit node features and do not count as passing here.
+
+- #10 and #11 must run explicit schemas and connected Structured Output Parser v1.3 with auto-fix off and on through Quasit. Verify downstream structured values, correction and repair usage, transformations, exhaustion, cancellation and no replay of effects.
+- #12 and #13 must connect MCP Client Tool and Data Table tools directly to Quasit. Verify discovery, per-item schemas and permissions, concurrent same-name routing, tool cancellation and late replies, large results and a disconnect after an upsert through those connections.
+
+ACP Agent is installed for coexistence. The synthetic workflow expectations describe its v1-style output and pairing contract. No ACP inference service is started.

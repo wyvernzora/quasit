@@ -1,19 +1,120 @@
-// Intercept Pi's HTTP transport in the disposable worker only. No outbound network.
-delete globalThis.WebSocket;
-globalThis.fetch = async (url) => {
-  if (String(url) !== 'https://api.openai.com/v1/responses') throw new Error('Unexpected request');
-  const item = {
-    id: 'msg_1',
+// Preload only in the disposable worker. Never forward a provider request.
+import { createServer } from 'node:http';
+import process from 'node:process';
+import { zstdDecompressSync } from 'node:zlib';
+
+const stats = { calls: 0, waiting: 0, aborted: 0, retryAttempts: 0 };
+const pending = new Set();
+// NODE_OPTIONS also applies to the container health check.
+if (process.argv[1]?.endsWith('/dist/main.js'))
+  createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/release') {
+      for (const resume of pending) resume();
+    }
+    res.end(JSON.stringify(stats));
+  })
+    .listen(9465)
+    .unref();
+
+function hold(signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    stats.waiting++;
+    function finish() {
+      signal.removeEventListener('abort', abort);
+      pending.delete(finish);
+      stats.waiting--;
+      resolve();
+    }
+    function abort() {
+      stats.aborted++;
+      reject(signal.reason);
+      finish();
+    }
+    signal.addEventListener('abort', abort, { once: true });
+    pending.add(finish);
+  });
+}
+
+function call(name, args) {
+  return {
+    id: 'fc_' + stats.calls,
+    call_id: 'call_' + stats.calls,
+    type: 'function_call',
+    name,
+    arguments: JSON.stringify(args),
+  };
+}
+
+function message(text) {
+  return {
+    id: 'msg_' + stats.calls,
     type: 'message',
     role: 'assistant',
-    content: [{ type: 'output_text', text: 'synthetic answer' }],
+    content: [{ type: 'output_text', text }],
   };
+}
+
+function stream(item, usage) {
   const events = [
     { type: 'response.output_item.done', output_index: 0, item },
-    { type: 'response.completed', response: { id: 'resp_1', status: 'completed', output: [item] } },
+    {
+      type: 'response.completed',
+      response: { id: 'resp_' + stats.calls, status: 'completed', output: [item], usage },
+    },
   ];
   return new globalThis.Response(
     events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
     { headers: { 'content-type': 'text/event-stream' } },
   );
+}
+
+delete globalThis.WebSocket;
+globalThis.fetch = async (url, { body, headers, signal }) => {
+  if (String(url) !== 'https://api.openai.com/v1/responses') throw new Error('Unexpected request');
+  const raw =
+    headers.get('content-encoding') === 'zstd' ? zstdDecompressSync(body).toString() : body;
+  const { input } = JSON.parse(raw);
+  const users = input.filter((entry) => entry.role === 'user');
+  const text = users[0]?.content;
+  const prompt = typeof text === 'string' ? text : text?.[0]?.text;
+  stats.calls++;
+  if (!prompt || users.length !== 1 || prompt === 'fail') {
+    return globalThis.Response.json(
+      { error: { message: 'private-fixture-error' } },
+      { status: 400 },
+    );
+  }
+  if (prompt === 'retry' && stats.retryAttempts++ === 0) {
+    return globalThis.Response.json(
+      { error: { message: 'busy' } },
+      { status: 503, headers: { 'retry-after': '1' } },
+    );
+  }
+  if (prompt.startsWith('hold-')) await hold(signal);
+  const n = prompt === 'second' ? 20 : 10;
+  const usage = {
+    input_tokens: n,
+    input_tokens_details: { cached_tokens: 2 },
+    output_tokens: n / 2,
+    total_tokens: n * 1.5,
+  };
+  // Pi fills omitted fields with zero. Invalid counters instead exercise the
+  // worker's partial-report path without stubbing out the SDK or adapter.
+  if (prompt === 'partial') {
+    usage.output_tokens = -1;
+    usage.total_tokens = -1;
+  }
+  const reply = input.find((entry) => entry.type === 'function_call_output');
+  if (prompt === 'correct' || prompt === 'exhaust') {
+    return stream(
+      call('submit_response', { count: reply && prompt === 'correct' ? 7 : '7' }),
+      usage,
+    );
+  }
+  if (prompt === 'callback') {
+    return stream(reply ? message(JSON.parse(reply.output)) : call('fixture', {}), usage);
+  }
+  const output = prompt === 'smoke' ? 'synthetic answer' : prompt.length > 1000 ? 'long' : prompt;
+  return stream(message(output), prompt === 'unreported' ? undefined : usage);
 };

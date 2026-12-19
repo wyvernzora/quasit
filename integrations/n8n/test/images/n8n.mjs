@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
 const origin = 'http://127.0.0.1:5678';
@@ -12,7 +11,10 @@ export function check(condition, label) {
 export async function request(path, body, retries = 20) {
   const response = await globalThis.fetch(origin + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', cookie },
+    headers: {
+      'content-type': 'application/json',
+      ...(path.startsWith('/webhook/') ? {} : { cookie }),
+    },
     body: JSON.stringify(body),
     signal: globalThis.AbortSignal.timeout(30000),
   });
@@ -27,9 +29,21 @@ export async function request(path, body, retries = 20) {
     return request(path, body, retries - 1);
   }
   check(response.ok, path + ' HTTP ' + response.status);
-  cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
-  return response.json();
+  if (path.startsWith('/rest/'))
+    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+  try {
+    return await response.json();
+  } catch {
+    throw new Error('Invalid n8n response for ' + path);
+  }
 }
+
+export const endpoint = {
+  host: 'worker',
+  port: 7421,
+  ca: readFileSync('/cert', 'utf8'),
+  token: 'synthetic-worker-secret-for-local-smoke',
+};
 
 export async function setup() {
   for (let i = 0; i < 90; i++) {
@@ -57,13 +71,7 @@ export async function setup() {
 
   const name = 'Synthetic worker';
   const type = 'quasitApi';
-  const data = {
-    host: 'worker',
-    port: 7421,
-    tls: true,
-    ca: readFileSync('/cert', 'utf8'),
-    token: 'synthetic-worker-secret-for-local-smoke',
-  };
+  const data = { ...endpoint, tls: true };
   const {
     data: { id },
   } = await request('/rest/credentials', { name, type, data });
@@ -81,45 +89,6 @@ export async function setup() {
     'Credential discovery failed',
   );
   return { id, name };
-}
-
-export async function publish(credential) {
-  const path = randomUUID();
-  const nodes = [
-    {
-      name: 'Start',
-      type: 'n8n-nodes-base.webhook',
-      typeVersion: 2,
-      webhookId: path,
-      parameters: {
-        path,
-        httpMethod: 'POST',
-        responseMode: 'lastNode',
-        responseData: 'allEntries',
-      },
-    },
-    {
-      name: 'Quasit',
-      type: 'CUSTOM.quasit',
-      typeVersion: 1,
-      credentials: { quasitApi: credential },
-      parameters: {
-        worker: 'general',
-        model: 'openai/gpt-4.1',
-        promptType: 'define',
-        prompt: '={{ $json.body.prompt }}',
-      },
-    },
-  ];
-  const connections = { Start: { main: [[{ node: 'Quasit', type: 'main', index: 0 }]] } };
-  const { data } = await request('/rest/workflows', {
-    name: path,
-    nodes: nodes.map((node, i) => ({ id: randomUUID(), position: [i * 200, 0], ...node })),
-    connections,
-    settings: { executionOrder: 'v1' },
-  });
-  await request('/rest/workflows/' + data.id + '/activate', { versionId: data.versionId });
-  return '/webhook/' + path;
 }
 
 export async function metrics() {
