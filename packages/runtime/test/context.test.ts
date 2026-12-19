@@ -1,9 +1,9 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
 import { SUBMIT } from "@quasit/protocol";
 
-import { config, outputSchema, setup } from "./fixture.js";
+import { config, outputSchema, setup, tool } from "./fixture.js";
 
 test("explicit sessions retain context but remove the submission tool on the next plain prompt", async () => {
   const { client, provider } = await setup();
@@ -58,5 +58,26 @@ test("compaction waits until the next prompt and restores only the current task 
   expect(observed[1]).not.toMatch(/coding|submit_response|AGENTS.md/);
   expect(observed[2]).toContain("Order summary marker");
   expect(server.stats().retries.compaction).toBeGreaterThan(0);
+  await session.close();
+});
+
+test("a stale submission on a plain turn rejects the mixed batch and requests a text answer", async () => {
+  const { client, provider } = await setup();
+  const execute = vi.fn(() => 0);
+  const session = await client.createSession({ ...config, tools: [tool(execute)], maxCorrections: 0 });
+  let feedback = "";
+  provider.setResponses([
+    message(call(SUBMIT, { count: 3 })),
+    message([call(SUBMIT, { count: 4 }), call("lookup", {})]),
+    ctx => {
+      feedback = JSON.stringify(ctx.messages.at(-1));
+      return message("final");
+    },
+  ]);
+  await session.prompt({ prompt: "first", outputSchema });
+  await expect(session.prompt({ prompt: "second" })).resolves.toEqual({ type: "text", text: "final" });
+  expect(feedback).toContain("Answer in text");
+  expect(feedback).not.toContain("Call submit_response alone");
+  expect(execute).not.toHaveBeenCalled();
   await session.close();
 });

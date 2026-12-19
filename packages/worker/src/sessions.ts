@@ -5,6 +5,7 @@ import type { Runtime, Conversation } from "@quasit/runtime";
 
 import type { Worker } from "./options.js";
 import type { Metrics } from "./metrics.js";
+import { deferDisposal } from "./disposal.js";
 import { runPrompt } from "./prompt.js";
 
 interface Session {
@@ -31,11 +32,7 @@ export function createSessions(
     sessions.delete(sessionId);
     clearTimeout(session.idle);
     session.active?.controller.abort(cancelled());
-    try {
-      session.conversation.dispose();
-    } catch {
-      metrics.cleanupFailures++;
-    }
+    session.conversation.dispose();
     metrics.active--;
     metrics.closed++;
   }
@@ -55,7 +52,7 @@ export function createSessions(
     }
     metrics.active++;
     try {
-      const conversation = await runtime.open(options, effective);
+      const conversation = deferDisposal(await runtime.open(options, effective), metrics);
       if (peer.signal.aborted) {
         conversation.dispose();
         throw cancelled();

@@ -1,6 +1,8 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
+import { codes, QuasitError } from "@quasit/protocol";
+
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
 import type { Budget } from "./budget.js";
@@ -27,17 +29,20 @@ export function installHooks(
     const base = await prepare?.(request, abort);
     return { ...base, context: { ...(base?.context ?? request.context), tools } };
   };
-  agent.transformContext = messages =>
-    Promise.resolve([
+  agent.transformContext = async (messages, abort) => {
+    const base = transform ? await transform(messages, abort) : messages;
+    return [
       { role: "system", content: instructions, toolsAdded: declarations, timestamp: Date.now() },
-      ...messages.filter(m => m.role !== "system"),
-    ]);
+      ...base.filter(m => m.role !== "system"),
+    ];
+  };
   function reportUsage({ input, output, cacheRead, cacheWrite }: Usage) {
     update({ type: "usage", input: input + cacheRead + cacheWrite, output });
   }
   const observer = requests.observe(turn, budget, reportUsage);
+  const active = () => !signal.aborted && !budget.failure;
   const unsubscribe = agent.subscribe(event => {
-    if (signal.aborted || budget.failure) return;
+    if (!active()) return;
     if (event.type === "message_update" && "delta" in event.assistantMessageEvent) {
       if (!budget.stream(event.assistantMessageEvent.delta)) return;
       if (event.assistantMessageEvent.type === "text_delta")
@@ -53,12 +58,21 @@ export function installHooks(
     }
   });
   const unsubscribeSession = session.subscribe(event => {
+    if (!active()) return;
     if (event.type === "auto_retry_start" || event.type === "summarization_retry_attempt_start")
       update({ type: "retry", reason: "provider" });
     if (event.type === "compaction_end") observer.setCompacting(false);
     if (event.type === "compaction_start") {
-      turn.checkDeadline();
-      budget.requireTurn();
+      // Pi invokes listeners synchronously. Abort through the turn's normal
+      // failure path without throwing back into its compaction lifecycle.
+      try {
+        turn.checkDeadline();
+        budget.requireTurn();
+      } catch (error) {
+        if (active())
+          budget.fail(error instanceof QuasitError ? error : new QuasitError(codes.internal, "Compaction failed"));
+        return;
+      }
       observer.setCompacting(true);
       update({ type: "retry", reason: "compaction" });
     }
@@ -75,6 +89,8 @@ export function installHooks(
     if (session.autoCompactionEnabled !== autoCompactionEnabled)
       session.setAutoCompactionEnabled(autoCompactionEnabled);
     if (prepare) agent.prepareRequest = prepare;
+    else delete agent.prepareRequest;
     if (transform) agent.transformContext = transform;
+    else delete agent.transformContext;
   };
 }

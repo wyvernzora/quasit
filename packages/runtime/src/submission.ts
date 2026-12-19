@@ -17,8 +17,9 @@ export function submissionError(
 ) {
   if (!batch.some(call => call.name === SUBMIT)) return;
   const [call] = batch;
-  if (!validate || batch.length !== 1 || !call) {
-    if (validate) budget.correct("batch");
+  if (!validate) return "submit_response is unavailable for this turn. Answer in text.";
+  if (batch.length !== 1 || !call) {
+    budget.correct("batch");
     return reminder;
   }
   const malformed = Boolean(call.argumentsError) || stopReason === "length";
