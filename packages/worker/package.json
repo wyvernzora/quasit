@@ -14,6 +14,7 @@
     "build": "corepack pnpm -w run generate && tsc -b"
   },
   "dependencies": {
+    "@prometheus-io/client": "0.16.1",
     "@quasit/protocol": "workspace:*",
     "@quasit/runtime": "workspace:*"
   }

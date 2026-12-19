@@ -2,6 +2,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import { codes, QuasitError } from "@quasit/protocol";
 
+import { isProviderAuthFailure } from "./provider-auth.js";
 import { createUsage } from "./usage.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
@@ -25,8 +26,7 @@ export function installHooks(
   const { agent, autoCompactionEnabled } = session;
   const prepare = agent.prepareRequest;
   const transform = agent.transformContext;
-  // Preserve Pi's context projection and compaction. Replace the executable
-  // loadout and all provider-visible system/tool declarations on every request.
+  // Keep Pi's context projection and compaction while replacing the instructions and tools per request.
   agent.prepareRequest = async (request, abort) => {
     turn.checkDeadline();
     budget.requireTurn();
@@ -40,19 +40,23 @@ export function installHooks(
       ...base.filter(m => m.role !== "system"),
     ];
   };
-  const usage = createUsage(update);
+  const usage = createUsage(turn);
   const observer = requests.observe(turn, budget, usage.report);
   const active = () => !signal.aborted && !budget.failure;
   const unsubscribe = agent.subscribe(event => {
-    if (!active()) return;
+    // A streamed overrun stops execution, but Pi can still report the attempt's usage.
+    if (signal.aborted) return;
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      if (event.message.stopReason === "error" && isProviderAuthFailure(event.message.errorMessage))
+        turn.providerAuthFailure?.();
+      if (!budget.failure) inspect(event.message);
+      usage.report(event.message.usage);
+    }
+    if (budget.failure) return;
     if (event.type === "message_update" && "delta" in event.assistantMessageEvent) {
       if (!budget.stream(event.assistantMessageEvent.delta)) return;
       if (event.assistantMessageEvent.type === "text_delta")
         update({ type: "text", delta: event.assistantMessageEvent.delta });
-    }
-    if (event.type === "message_end" && event.message.role === "assistant") {
-      inspect(event.message);
-      usage.report(event.message.usage);
     }
     if (event.type === "message_end" && event.message.role === "toolResult") {
       // Pi emits this for both successful tools and errors it creates before execute().

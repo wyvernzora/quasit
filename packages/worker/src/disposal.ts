@@ -14,7 +14,7 @@ export function deferDisposal(conversation: Conversation, metrics: Metrics): Con
     try {
       conversation.dispose();
     } catch {
-      metrics.cleanupFailures++;
+      metrics.stats.cleanupFailures++;
     }
   }
 

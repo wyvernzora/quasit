@@ -8,6 +8,7 @@ import type { Turn } from "./runtime.js";
 import { createBudget } from "./budget.js";
 import { reminder } from "./submission.js";
 import { createTools } from "./tools.js";
+import { isProviderAuthFailure } from "./provider-auth.js";
 import { installHooks } from "./hooks.js";
 
 /**
@@ -63,6 +64,7 @@ export async function runTurn(
     }
   } catch (error) {
     signal.throwIfAborted();
+    if (isProviderAuthFailure(error)) turn.providerAuthFailure?.();
     throw (
       budget.failure ?? (error instanceof QuasitError ? error : new QuasitError(codes.provider, "Model request failed"))
     );

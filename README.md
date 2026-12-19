@@ -33,6 +33,18 @@ The worker checks the configured IDs and credential availability at startup. The
 
 Plain TCP is restricted to `127.0.0.1` and `::1`. For a remote worker, set both TLS paths and pass `tls: {}` with the certificate's hostname to the client. For a private CA, pass `tls: { ca }` with the CA PEM. Keep credentials and keys outside the checkout. Rotate the shared token by restarting the worker and reconnecting clients.
 
+## Prometheus metrics
+
+Set `QUASIT_METRICS_PORT` to enable a separate HTTP listener. For example, start the worker with `QUASIT_METRICS_PORT=9464 corepack pnpm start` and scrape `http://127.0.0.1:9464/metrics` with GET. Omit the port to disable the listener. `QUASIT_METRICS_HOST` defaults to `127.0.0.1` independently of the RPC address. The metrics endpoint uses plain HTTP without authentication. Bind it only where trusted collectors can reach it.
+
+Embedded workers accept `listen({ runtime, token, metrics: { port: 0 } })`. Port zero selects a free port, available as `worker.metricsPort`. Each worker has an independent registry. Both listeners must bind for startup to succeed. Calling `worker.close()` or sending SIGINT or SIGTERM to the CLI stops both listeners and closes scrape connections while the worker drains outstanding work.
+
+- `quasit_active_sessions` includes opening, running and idle sessions. Session counters track opens, closes, idle expirations, capacity rejections and disposal failures.
+- `quasit_prompts_total` and `quasit_prompt_duration_seconds` record each finished prompt once, including time spent on tools, retries and compaction. The `outcome` label is `success`, `error`, `cancelled` (explicit cancellation, session close, disconnect or shutdown) or `timeout` (worker deadline). The existing `stats()` and log totals are inclusive. `failed` includes cancellations and timeouts, and `cancelled` includes timeouts.
+- `quasit_input_tokens_total` includes cache reads and writes. `quasit_output_tokens_total` includes reasoning. Each counter sums known values across attempts, including partial reports and attempts before a failure. SDK usage events still require both input and output counts. `quasit_retries_total` groups retries by `validation`, `missing`, `batch`, `provider` or `compaction`.
+- `quasit_worker_auth_failures_total` counts rejected worker credentials. `quasit_provider_auth_failures_total` counts prompts with a provider HTTP 401, a recognized authentication code or a Pi credential store or refresh failure. Each prompt counts once even if a retry succeeds. Other provider errors can lack a recognizable sign-in signal.
+- `quasit_last_provider_auth_failure_timestamp_seconds` and `quasit_last_successful_prompt_timestamp_seconds` use Unix seconds and start at zero. Metrics reset on restart. Labels never include session IDs, credentials, raw errors or task content.
+
 ## Run a job
 
 From the workspace root, run this example with `node --input-type=module` on stdin. The client needs only `QUASIT_TOKEN`. A real run uses the configured provider account.

@@ -4,6 +4,7 @@ import { codes, QuasitError, type Params, type Peer, type Update } from "@quasit
 import type { Conversation } from "@quasit/runtime";
 
 import type { Metrics } from "./metrics.js";
+import type { Outcome } from "./prometheus.js";
 
 /**
  * Run one prompt under a monotonic deadline and route progress and tool calls
@@ -19,8 +20,10 @@ export async function runPrompt(
   { sessionId, turnId, prompt, outputSchema, includeUsage }: Params<"session/prompt">,
 ) {
   const { signal } = controller;
-  const start = Date.now();
-  const deadline = performance.now() + timeoutMs;
+  const start = performance.now();
+  const deadline = start + timeoutMs;
+  let outcome: Outcome = "error";
+  let authFailed = false;
   const expire = () => {
     controller.abort(new QuasitError(codes.timeout, "Deadline exceeded. Pending actions may have completed."));
   };
@@ -39,13 +42,16 @@ export async function runPrompt(
     { once: true },
   );
 
+  function addTokens(input: number, output: number) {
+    if (signal.aborted) return;
+    metrics.stats.inputTokens += input;
+    metrics.stats.outputTokens += output;
+  }
+
   function update(event: Update) {
     if (signal.aborted) return;
-    if (event.type === "usage") {
-      metrics.inputTokens += event.input;
-      metrics.outputTokens += event.output;
-    }
-    if (event.type === "retry") metrics.retries[event.reason]++;
+    if (event.type === "usage") addTokens(event.input, event.output);
+    if (event.type === "retry") metrics.stats.retries[event.reason]++;
     peer.update({ sessionId, turnId, event });
   }
   try {
@@ -57,6 +63,13 @@ export async function runPrompt(
         signal,
         checkDeadline,
         update,
+        partialUsage: addTokens,
+        providerAuthFailure() {
+          if (signal.aborted) return;
+          metrics.stats.lastProviderAuthFailure = Date.now() / 1000;
+          if (!authFailed) metrics.stats.providerAuthFailures++;
+          authFailed = true;
+        },
         async call(name, args) {
           checkDeadline();
           const reply = await peer.call(
@@ -69,16 +82,18 @@ export async function runPrompt(
       }),
     ]);
     checkDeadline();
-    metrics.completed++;
+    outcome = "success";
     // Older v1 clients reject unknown properties on a successful reply.
     const { usage, ...answer } = result;
     return includeUsage && usage ? result : answer;
   } catch (error) {
-    metrics.failed++;
-    if (signal.aborted) metrics.cancelled++;
+    if (signal.aborted) {
+      const reason: unknown = signal.reason;
+      outcome = reason instanceof QuasitError && reason.code === codes.timeout ? "timeout" : "cancelled";
+    }
     throw error;
   } finally {
     clearTimeout(timer);
-    metrics.elapsedMs += Date.now() - start;
+    metrics.finish(outcome, start);
   }
 }
