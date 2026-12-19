@@ -26,6 +26,8 @@ For other expressions, including nested `$json` references, mixed templates and 
 
 ### Results and failures
 
+Tools work with both explicit output schemas and connected structured parsers. The worker rejects an entire batch that mixes `submit_response` with a tool call before invoking any tools in that batch. [Parser repair](../../README.md#optional-parser-repair) uses the remaining item deadline and never repeats a tool call. Worker usage stays in `usage` and a successful repair adds `repairUsage` to that item.
+
 For each item the node resolves a fresh set of callbacks. It checks the model's original arguments locally against the advertised schema and, when available, the native Zod schema. It calls the first available method in order of preference, `invoke`, `call`, then `func`. JSON values and text pass through as supplied, including JSON encoded as text. Exceptions and explicit tool error results fail the item with a generic diagnostic. The n8n MCP Client Tool can return errors as ordinary text, which the adapter cannot distinguish from successful text. Ensure the provider returns only data suitable for the model.
 
 Cancellation stops new calls, signals the running tool and discards late replies. A tool can ignore the signal. A timeout, failure or disconnect can leave a write's outcome unknown. **Check the destination before retrying.** Quasit never reconnects to replay a call or retries it with another method. Separate model calls, n8n retry settings and provider retries can still repeat actions. Use idempotent operations for writes and review retry settings before enabling them.
