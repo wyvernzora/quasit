@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { connect as tcpConnect, isIP } from "node:net";
+import { addAbortSignal } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
 
 import { isLoopback, Peer, VERSION } from "@quasit/protocol";
@@ -16,6 +17,8 @@ export interface ConnectionOptions {
   token: string;
   /** Pass {} for system trust, ca for a private issuer, or servername to override the certificate hostname. */
   tls?: { ca?: string | Buffer; servername?: string };
+  /** Abort to disconnect this entire client, including during setup or session creation. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -25,7 +28,8 @@ export interface ConnectionOptions {
  *
  * @throws If transport setup, certificate verification or initialization fails.
  */
-export async function connect({ host = "127.0.0.1", port, token, tls }: ConnectionOptions): Promise<Client> {
+export async function connect({ host = "127.0.0.1", port, token, tls, signal }: ConnectionOptions): Promise<Client> {
+  signal?.throwIfAborted();
   if (!tls && !isLoopback(host)) throw new Error("TLS is required outside loopback");
   const socket = tls
     ? tlsConnect({
@@ -41,6 +45,7 @@ export async function connect({ host = "127.0.0.1", port, token, tls }: Connecti
   const peer = new Peer(socket, handlers, update);
   peer.signal.addEventListener("abort", abortAll);
   try {
+    if (signal) addAbortSignal(signal, socket);
     await once(socket, tls ? "secureConnect" : "connect", { signal: AbortSignal.timeout(10000) });
     const { capabilities } = await peer.call("initialize", { version: VERSION, token }, AbortSignal.timeout(10000));
     return createClient(peer, active, capabilities.includes("prompt-usage"));

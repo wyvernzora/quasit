@@ -122,7 +122,7 @@ For a structured result, `result.output` contains exactly the validated submissi
 
 `client.run()` attempts to close its session on every exit. If cleanup fails, the SDK emits a `QUASIT_CLEANUP_FAILED` process warning and preserves the prompt result or error. To retain context, use `await client.createSession({ worker, model, tools })`, then `await session.prompt({ prompt })` and `await session.close()` in a finally block. Only one prompt can run per session. Independent sessions may overlap on one connection. A failed or cancelled turn ends its session. A progress listener that throws or rejects while its turn is active also closes the session.
 
-Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
+Pass an `AbortSignal` as `signal` to a run or prompt, or call `session.cancel()`. A signal passed to `connect()` instead controls the entire connection, including setup and all sessions on it. Tool callbacks receive `(args, { signal, callId })` and return JSON or a promise of JSON. Honor cancellation and independently authorize tool actions. A timeout or disconnect can leave an action's outcome unknown. Quasit never reconnects and replays it. Handle `QuasitError.code` using `codes` from the SDK.
 
 ## Token usage
 
