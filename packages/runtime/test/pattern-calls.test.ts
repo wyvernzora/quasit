@@ -61,3 +61,19 @@ test("bad patterns return the escaped schema pointer before inference for both s
   expect(provider.state.callCount).toBe(0);
   expect(server.stats().active).toBe(0);
 });
+
+test("an invalid output pattern ends a reused session before another inference", async () => {
+  const { client, provider, server } = await setup();
+  const session = await client.createSession(config);
+  provider.setResponses([message("ready")]);
+  await expect(session.prompt({ prompt: "start" })).resolves.toEqual({ type: "text", text: "ready" });
+
+  const outputSchema = { type: "object", properties: { id: { type: "string", pattern: "^a{1,3}?$" } } };
+  await expect(session.prompt({ prompt: "next", outputSchema })).rejects.toMatchObject({
+    code: codes.invalid,
+    message: "Unsupported pattern at /outputSchema/properties/id/pattern",
+  });
+  await expect(session.prompt({ prompt: "again" })).rejects.toMatchObject({ code: codes.closed });
+  expect(provider.state.callCount).toBe(1);
+  expect(server.stats().active).toBe(0);
+});
