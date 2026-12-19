@@ -117,3 +117,20 @@ test("local validation and turn cancellation guard even raw callbacks against un
   await expect(tool.execute({ id: 3 }, config)).rejects.toThrow("Connected tool failed");
   expect(func).toHaveBeenCalledOnce();
 });
+
+test("distinguishes a record's status from a failed LangChain tool message", async () => {
+  const { context } = execution(0, []);
+  const record = { id: 7, status: "error" };
+  const invoke = vi
+    .fn()
+    .mockResolvedValueOnce(record)
+    .mockResolvedValueOnce({ type: "tool", tool_call_id: "id", status: "error", content: "secret" });
+  context.getInputConnectionData.mockResolvedValue({ ...dataTable("lookup"), invoke });
+  const [tool] = await connectedTools(context, 0);
+  if (!tool) throw new Error("Missing tool");
+  const signal = new AbortController().signal;
+  await expect(tool.execute({ id: 7 }, { signal, callId: "read" })).resolves.toEqual(record);
+  await expect(tool.execute({ id: 8 }, { signal, callId: "fail" })).rejects.toThrow(
+    new Error("Connected tool failed. Its outcome may be unknown."),
+  );
+});

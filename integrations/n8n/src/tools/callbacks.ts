@@ -35,7 +35,11 @@ export async function connectedTools(context: ToolContext, index: number, cancel
           signal.throwIfAborted();
           const result = await invoke(args, signal);
           signal.throwIfAborted();
-          if (object(result) && (result.isError === true || result.status === "error")) throw new Error("Tool error.");
+          if (object(result)) {
+            // A lookup can return a domain record whose own status is "error".
+            const message = result.type === "tool" && typeof result.tool_call_id === "string";
+            if (result.isError === true || (message && result.status === "error")) throw new Error("Tool error.");
+          }
           return json(result);
         } catch {
           throw new Error("Connected tool failed. Its outcome may be unknown.");
