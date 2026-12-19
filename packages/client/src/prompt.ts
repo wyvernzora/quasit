@@ -6,8 +6,9 @@ import type { ActiveTurns, Executors } from "./callbacks.js";
 
 /** Inputs and callbacks for one turn. The output schema applies only to this prompt. */
 export interface Prompt {
+  /** Task data, potentially from an untrusted source such as a chat message. */
   prompt: string;
-  /** Supply an object-root JSON Schema to require structured output. Omit it for a text answer. */
+  /** Trusted object-root JSON Schema. Keep it independent of task data. Omit it for a text answer. */
   outputSchema?: JsonObject;
   /** Abort to request cancellation. Tool side effects cannot be rolled back by the SDK. */
   signal?: AbortSignal;

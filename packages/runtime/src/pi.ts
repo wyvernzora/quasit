@@ -24,7 +24,9 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[]): R
       const entry = models.find(m => m.id === options.model);
       if (!entry || !model || (options.reasoningEffort && !entry.reasoningEfforts.includes(options.reasoningEffort)))
         throw new QuasitError(codes.unavailable, "Unavailable model or reasoning level");
-      const tools = new Map(options.tools.map(tool => [tool.name, compile(tool.inputSchema)]));
+      const tools = new Map(
+        options.tools.map((tool, i) => [tool.name, compile(tool.inputSchema, `/tools/${String(i)}/inputSchema`)]),
+      );
       if (tools.size !== options.tools.length) throw new QuasitError(codes.invalid, "Duplicate client tool name");
       const requests = sessionRequests(runtime);
       const { session } = await createAgentSession({

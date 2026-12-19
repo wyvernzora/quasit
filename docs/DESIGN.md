@@ -134,6 +134,21 @@ owner of that session. Reject unknown, expired and cross-session calls. Discard
 late replies after cancellation. A callback timeout can leave the outcome of a
 mutation unknown. Never automatically replay such a call on reconnect.
 
+## Trust boundary
+
+The worker operator trusts clients with a worker token to supply workflow
+configuration. The workflow author decides which worker, model, instructions,
+tools, input schemas and output schema a job uses. Treat schemas as code,
+including patterns and definitions supplied by connected parsers or MCP
+servers. Delegating tool discovery to a server extends that trust to the
+server's definitions.
+
+Treat each task prompt and its input, tool results, model-generated arguments
+and submitted values as potentially untrusted data. Never use them to define
+schemas or grant permissions. Validate tool arguments and structured results
+against the configured schemas. The client must separately authorize each
+action.
+
 ## Structured output
 
 A turn without an output schema returns a text result from the final assistant
@@ -227,6 +242,12 @@ Use one fresh run per independent input. Preserve the association between
 each input and its result or error. Keep model credentials on the worker.
 
 ### Planned n8n adapter
+
+Treat static node settings and reviewed parser schemas in the n8n editor as
+configuration. An expression is part of the workflow definition, but values
+it reads from an item, chat or webhook are task data. A rendered prompt can
+contain those values. Keep schema fields static or select among predefined
+schemas by an allowlisted key. Never interpolate item values into a pattern.
 
 An n8n credential holds the Quasit endpoint and caller authentication. The
 node discovers workers, then models and reasoning levels for the selected
