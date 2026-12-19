@@ -83,11 +83,21 @@ Each direction allows 128 outstanding RPCs per connection. The client leaves one
 
 Default capacity is eight sessions across all connections, with five minutes of idle time between prompts. Each prompt has a 30-minute deadline, 64 conversational model turns, 128 tool calls, two structured corrections and 256 KiB of combined assistant content and tool results. Clients can lower these at session creation with `timeoutMs`, `maxTurns`, `maxToolCalls`, `maxCorrections` and `maxOutputBytes`. Use `client.describeWorker(id)` for the server ceilings. Without an explicit timeout, the client reads the worker’s default with `workers/describe` before opening a session. Provider retries and compaction share the prompt deadline. Each compaction attempt contributes to token usage and the output byte budget. Summaries do not consume conversational turns and cannot start once those turns are exhausted. The worker prints aggregate counters once a minute.
 
-Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants and numeric and size bounds. References, patterns, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
+Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [bounded string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
 
 The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
 
 Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side retention and anything recorded by the client are separate.
+
+### String patterns
+
+Use `pattern` on a string schema to match the entire value. For example, `{ "type": "string", "pattern": "^item-[0-9]+$" }` accepts `item-007`. The pattern `^[0-9a-f]{40}$` requires exactly 40 lowercase hexadecimal characters.
+
+- Start with `^` and end with `$`. Use literal characters and positive character classes containing literals or ranges, such as `[A-Z0-9_-]`. Matching uses ECMAScript Unicode mode.
+- Repeat a character or class with `{n}`. At most one repeat may have variable length, using `{min,max}` or `+`. This keeps matching linear in the input length.
+- The source is limited to 256 UTF-16 code units. The expanded pattern may contain up to 256 character positions, counting each bounded repeat at its maximum and `+` as one position. The latter can match longer runs. Use `maxLength` to cap the value itself.
+
+Other syntax, including groups, alternatives, wildcards, shorthand classes like `\d`, and nested repeats, is rejected before inference. The worker returns `codes.invalid` with a JSON Pointer to the offending keyword, such as `/properties/id/pattern`.
 
 ## Development
 

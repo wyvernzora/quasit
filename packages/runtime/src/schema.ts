@@ -2,8 +2,9 @@ import { Ajv, type ValidateFunction } from "ajv";
 
 import { codes, QuasitError, type Json, type JsonObject } from "@quasit/protocol";
 
-// A bounded, tree-shaped subset of draft-07. Patterns, references and combinators
-// would put unbounded regex or recursive work on the worker event loop.
+import { supportsPattern } from "./pattern.js";
+
+// A bounded, tree-shaped subset of draft-07. Inspect patterns before Ajv compiles them.
 const keywords = new Set([
   "type",
   "description",
@@ -20,6 +21,7 @@ const keywords = new Set([
   "exclusiveMaximum",
   "minLength",
   "maxLength",
+  "pattern",
   "minItems",
   "maxItems",
   "minProperties",
@@ -27,18 +29,21 @@ const keywords = new Set([
 ]);
 const invalid = () => new QuasitError(codes.invalid, "Expected a supported object-root JSON Schema");
 
-function inspect(schema: Json, depth = 0) {
+function inspect(schema: Json, path = "", depth = 0) {
   if (depth > 12 || !schema || typeof schema !== "object" || Array.isArray(schema)) throw invalid();
   for (const [key, value] of Object.entries(schema)) {
     if (!keywords.has(key)) throw invalid();
+    if (key === "pattern" && !supportsPattern(value))
+      throw new QuasitError(codes.invalid, `Unsupported pattern at ${path}/pattern`);
     if (key === "properties") {
       if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
       for (const [name, child] of Object.entries(value)) {
         if (name === "__proto__") throw invalid();
-        inspect(child, depth + 1);
+        const segment = name.replaceAll("~", "~0").replaceAll("/", "~1");
+        inspect(child, `${path}/properties/${segment}`, depth + 1);
       }
     } else if (key === "items" || (key === "additionalProperties" && typeof value !== "boolean")) {
-      inspect(value, depth + 1);
+      inspect(value, `${path}/${key}`, depth + 1);
     }
   }
 }
