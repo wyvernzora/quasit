@@ -4,6 +4,8 @@ Quasit runs unattended agent jobs. A TypeScript client supplies a prompt, option
 
 This initial version includes the [client](packages/client), [protocol](packages/protocol), [Pi runtime](packages/runtime) and [worker](packages/worker). The [n8n integration](integrations/n8n) runs text prompts in isolated sessions. The [design draft](docs/DESIGN.md) describes connected tools, output parsers, routing and ephemeral workers.
 
+See [container images](docs/images.md) for the standalone worker, n8n extension installer, packaged smoke test and release tags.
+
 ## Start a worker
 
 Use Node.js 24 and Corepack from the repository root. Corepack selects the pinned pnpm version. Install scripts are disabled.

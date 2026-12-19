@@ -1,0 +1,17 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig*.json
+!LICENSE
+!packages/*/package.json
+!packages/*/tsconfig.json
+!packages/*/src/**/*.ts
+!packages/protocol/schemas/**/*.json
+!packages/protocol/scripts/generate.mjs
+!packages/runtime/patches/*.patch
+!integrations/n8n/package.json
+!integrations/n8n/tsconfig.json
+!integrations/n8n/src/**/*.ts
+!build/images/*.sh
+!build/images/*.mjs

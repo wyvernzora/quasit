@@ -26,3 +26,14 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check
       - run: corepack pnpm run test:retention
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --target worker -t quasit-worker:local .
+      - run: docker build --target extension -t quasit-extension:local .
+      - run: bash integrations/n8n/test/images/run.sh

@@ -1,0 +1,48 @@
+name: Release images
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag on the selected main commit (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'wyvernzora/quasit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify stable tag points to this main commit
+        run: |
+          # GitHub expression comparisons ignore case. Require the exact branch here.
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+      - run: docker build --target worker -t quasit-worker:local .
+      - run: docker build --target extension -t quasit-extension:local .
+      - run: bash integrations/n8n/test/images/run.sh
+      - name: Publish tested images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for target in worker extension; do
+            image="ghcr.io/$GITHUB_REPOSITORY/$target:$TAG"
+            docker tag "quasit-$target:local" "$image"
+            docker push "$image"
+          done
