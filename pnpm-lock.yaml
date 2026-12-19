@@ -56,7 +56,19 @@ importers:
       '@quasit/client':
         specifier: workspace:*
         version: link:../../packages/client
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
+      zod-to-json-schema:
+        specifier: 3.25.1
+        version: 3.25.1(zod@3.25.76)
     devDependencies:
+      '@n8n/json-schema-to-zod':
+        specifier: 1.11.0
+        version: 1.11.0
       jiti:
         specifier: 2.7.0
         version: 2.7.0
@@ -392,6 +404,9 @@ packages:
 
   '@n8n/expression-runtime@0.35.0':
     resolution: {integrity: sha512-no7xktrjtK9SgDJgYq9YhaZQ+ZqpWZTp6I8iT/Wehl8m7TI7/Z1cwPD/QiHGFKOY2X81VeDsIBlQCpfJQP/l/A==}
+
+  '@n8n/json-schema-to-zod@1.11.0':
+    resolution: {integrity: sha512-9jYWwaKD7YVwKooF+7KJU5057+N54iznor8AReL95hNQOB4Tr3I7zDKcwmED5vBnJnHlllNLJFytd0CTTxCcOw==}
 
   '@n8n/tournament@1.14.0':
     resolution: {integrity: sha512-PvK8af1onivDg/FQHB35FLdE9QyvouFI0lDPEEce40aQ51ZXhJguPBfgfYSPaSsCV0zMl9yLy8uqU6euy8N8TQ==}
@@ -2100,6 +2115,11 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
+  zod-to-json-schema@3.25.1:
+    resolution: {integrity: sha512-pM/SU9d3YAggzi6MtR4h7ruuQlqKtad8e9S0fmxcMi+ueAK5Korys/aWcV9LIIHTVbj01NdzxcnXSN+O74ZIVA==}
+    peerDependencies:
+      zod: ^3.25 || ^4
+
   zod@3.25.76:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
@@ -2578,6 +2598,10 @@ snapshots:
       quickjs-emscripten: 0.32.0
       title-case: 3.0.3
       transliteration: 2.3.5
+      zod: 3.25.76
+
+  '@n8n/json-schema-to-zod@1.11.0':
+    dependencies:
       zod: 3.25.76
 
   '@n8n/tournament@1.14.0':
@@ -4141,5 +4165,9 @@ snapshots:
       yargs-parser: 21.1.1
 
   yocto-queue@0.1.0: {}
+
+  zod-to-json-schema@3.25.1(zod@3.25.76):
+    dependencies:
+      zod: 3.25.76
 
   zod@3.25.76: {}
