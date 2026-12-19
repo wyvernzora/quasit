@@ -1,0 +1,47 @@
+{
+  "name": "classification",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["category", "confidence", "note"],
+    "properties": {
+      "category": { "type": "string", "enum": ["billing", "support", "unknown"] },
+      "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+      "note": { "type": ["string", "null"], "minLength": 1, "maxLength": 32 }
+    }
+  },
+  "valid": { "category": "unknown", "confidence": null, "note": null },
+  "alternative": { "category": "billing", "confidence": 1, "note": "invoice" },
+  "invalid": [
+    {
+      "name": "missing nullable field",
+      "path": "/confidence",
+      "value": { "category": "unknown", "note": null }
+    },
+    {
+      "name": "unknown category",
+      "path": "/category",
+      "value": { "category": "other", "confidence": 0.5, "note": null }
+    },
+    {
+      "name": "numeric string",
+      "path": "/confidence",
+      "value": { "category": "support", "confidence": "0.5", "note": "login" }
+    },
+    {
+      "name": "negative confidence",
+      "path": "/confidence",
+      "value": { "category": "support", "confidence": -0.01, "note": null }
+    },
+    {
+      "name": "excessive confidence",
+      "path": "/confidence",
+      "value": { "category": "billing", "confidence": 1.01, "note": null }
+    },
+    {
+      "name": "empty note",
+      "path": "/note",
+      "value": { "category": "support", "confidence": 1, "note": "" }
+    }
+  ]
+}
