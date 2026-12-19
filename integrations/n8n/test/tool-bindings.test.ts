@@ -11,7 +11,7 @@ const table = {
   typeVersion: 1.1,
   disabled: false,
 };
-const query = "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('id', 'Key', 'number') }}";
+const query = "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('id', ``, 'number') }}";
 const inputs = [{ name: "A" }, { name: "B" }];
 
 test("blocks an unsafe batch before item zero can write even when errors continue", async () => {
@@ -64,6 +64,14 @@ test.each([
   context.getParentNodes.mockReturnValue([{ ...table, parameters: { filters: { conditions: [{ binding }] } } }]);
   await expect(connectedTools(context, 0)).rejects.toThrow("Loop Over Items");
   expect(context.getInputConnectionData).not.toHaveBeenCalled();
+});
+
+test.each(["'Key'", "`Key\nfor lookup`"])("accepts a static $fromAI description %s in a batch", async description => {
+  const { context } = execution(0, inputs);
+  const binding = query.replace("``", description);
+  context.getParentNodes.mockReturnValue([{ ...table, parameters: { binding } }]);
+  await expect(connectedTools(context, 1)).resolves.toEqual([]);
+  expect(context.getInputConnectionData).toHaveBeenCalledWith("ai_tool", 1);
 });
 
 test("requires inspectable parameters for active tools and allows single-item expressions", async () => {

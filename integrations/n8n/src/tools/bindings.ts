@@ -24,7 +24,11 @@ function placeholder(value: string) {
       call.callee.type === "Identifier" &&
       call.callee.name === "$fromAI" &&
       call.arguments.length > 0 &&
-      call.arguments.every(arg => arg.type === "Literal" && ["string", "boolean", "number"].includes(typeof arg.value))
+      call.arguments.every(arg => {
+        // The n8n editor uses backticks even for an empty description.
+        if (arg.type === "TemplateLiteral") return arg.expressions.length === 0;
+        return arg.type === "Literal" && ["string", "boolean", "number"].includes(typeof arg.value);
+      })
     );
   } catch {
     return false;
