@@ -1,4 +1,13 @@
-export { codes, QuasitError, type Json, type JsonObject, type Model, type Result, type Update } from "@quasit/protocol";
+export {
+  codes,
+  QuasitError,
+  type Json,
+  type JsonObject,
+  type Model,
+  type Result,
+  type TokenUsage,
+  type Update,
+} from "@quasit/protocol";
 
 export type { Client } from "./client.js";
 

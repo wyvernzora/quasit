@@ -32,7 +32,7 @@ export async function setup(overrides: Partial<WorkerOptions> = {}, contextWindo
   const server = await listen({ token, runtime, ...overrides });
   cleanup.push(() => server.close());
   const client = await connect({ port: server.port, token });
-  return { server, client, provider };
+  return { server, client, provider, pi };
 }
 
 export function tool(execute: Tool["execute"]): Tool {

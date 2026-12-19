@@ -2,7 +2,7 @@ export { codes, QuasitError } from "./errors.js";
 
 export { MAX_FRAME, limitsSchema, type Limits } from "./limits.js";
 
-export type { Json, JsonObject } from "./wire.generated.js";
+export type { Json, JsonObject, TokenUsage } from "./wire.generated.js";
 
 export {
   VERSION,

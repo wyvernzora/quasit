@@ -46,7 +46,7 @@ export function createAcceptor(worker: Worker, runtime: Runtime, metrics: Metric
         clearTimeout(handshake);
         return {
           version: VERSION,
-          capabilities: ["sessions", "client-tools", "structured", "cancel"],
+          capabilities: ["sessions", "client-tools", "structured", "cancel", "prompt-usage"],
         };
       },
       "workers/list"() {

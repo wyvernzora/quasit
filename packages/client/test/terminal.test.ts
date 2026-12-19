@@ -24,6 +24,7 @@ test.each(["success", "error"])("ignores updates and rejects tools after a coale
     id,
     params: { sessionId, turnId },
   } = last();
+  expect(last().params).not.toHaveProperty("includeUsage");
   const turn = { sessionId, turnId };
   receive(
     outcome === "success" ? { id, result } : { id, error: { code: codes.limit, message: "failed" } },

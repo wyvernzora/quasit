@@ -42,10 +42,10 @@ export async function connect({ host = "127.0.0.1", port, token, tls }: Connecti
   peer.signal.addEventListener("abort", abortAll);
   try {
     await once(socket, tls ? "secureConnect" : "connect", { signal: AbortSignal.timeout(10000) });
-    await peer.call("initialize", { version: VERSION, token }, AbortSignal.timeout(10000));
+    const { capabilities } = await peer.call("initialize", { version: VERSION, token }, AbortSignal.timeout(10000));
+    return createClient(peer, active, capabilities.includes("prompt-usage"));
   } catch (error) {
     peer.close();
     throw error;
   }
-  return createClient(peer, active);
 }

@@ -40,7 +40,7 @@ test("complete tool batches and raw validation precede effects, only the first v
     outputSchema,
     onUpdate: event => updates.push(event),
   });
-  expect(result).toEqual({ type: "structured", output: { count: 42 } });
+  expect(result).toHaveProperty("output", { count: 42 });
   expect(provider.state.callCount).toBe(7);
   expect(execute).not.toHaveBeenCalled();
   expect(feedback[0]).toContain("/count");
@@ -86,7 +86,7 @@ test("malformed arguments cannot turn into a valid empty object", async () => {
     message(call(SUBMIT, { corrected: true })),
   ]);
   const result = await client.run({ ...config, prompt: "go", outputSchema: { type: "object" } });
-  expect(result).toEqual({ type: "structured", output: { corrected: true } });
+  expect(result).toHaveProperty("output", { corrected: true });
   expect(provider.state.callCount).toBe(2);
 });
 
@@ -98,7 +98,7 @@ test("a partial submission on a failed stream uses provider retry, not structure
   ]);
   await expect(
     client.run({ ...config, prompt: "count", outputSchema, maxCorrections: 0, maxToolCalls: 1 }),
-  ).resolves.toEqual({ type: "structured", output: { count: 2 } });
+  ).resolves.toHaveProperty("output", { count: 2 });
   expect(provider.state.callCount).toBe(2);
   expect(server.stats().retries).toMatchObject({ provider: 1, validation: 0 });
 });

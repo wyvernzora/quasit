@@ -93,7 +93,7 @@ test("a throwing progress listener cannot disconnect another session", async () 
       },
     }),
   ).rejects.toMatchObject({ code: codes.internal });
-  await expect(other.prompt({ prompt: "second" })).resolves.toEqual({
+  await expect(other.prompt({ prompt: "second" })).resolves.toMatchObject({
     type: "text",
     text: "second",
   });

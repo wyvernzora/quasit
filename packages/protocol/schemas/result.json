@@ -5,6 +5,7 @@
     {
       "type": "object",
       "properties": {
+        "usage": { "$ref": "token-usage.json" },
         "type": {
           "const": "text"
         },
@@ -18,6 +19,7 @@
     {
       "type": "object",
       "properties": {
+        "usage": { "$ref": "token-usage.json" },
         "type": {
           "const": "structured"
         },
@@ -29,5 +31,5 @@
       "additionalProperties": false
     }
   ],
-  "description": "The terminal answer for a prompt. A structured answer contains only the validated submission."
+  "description": "The terminal answer for a prompt. Usage is separate from the validated submission or text."
 }

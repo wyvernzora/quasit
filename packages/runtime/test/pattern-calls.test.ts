@@ -36,7 +36,7 @@ test("invalid identifiers never reach callbacks or complete structured turns", a
   });
   expect(execute).toHaveBeenCalledTimes(1);
   expect(execute.mock.calls[0]?.[0]).toEqual(valid);
-  expect(result).toEqual({ type: "structured", output: valid });
+  expect(result).toHaveProperty("output", valid);
   expect(server.stats().retries.validation).toBe(1);
   expect(feedback).toHaveLength(2);
   for (const entry of feedback) expect(entry).toContain("/id");
@@ -66,7 +66,7 @@ test("an invalid output pattern ends a reused session before another inference",
   const { client, provider, server } = await setup();
   const session = await client.createSession(config);
   provider.setResponses([message("ready")]);
-  await expect(session.prompt({ prompt: "start" })).resolves.toEqual({ type: "text", text: "ready" });
+  await expect(session.prompt({ prompt: "start" })).resolves.toMatchObject({ type: "text", text: "ready" });
 
   const outputSchema = { type: "object", properties: { id: { type: "string", pattern: "[" } } };
   await expect(session.prompt({ prompt: "next", outputSchema })).rejects.toMatchObject({

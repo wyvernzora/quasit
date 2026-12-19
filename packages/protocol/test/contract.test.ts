@@ -81,3 +81,21 @@ test("progress and final results remain distinct discriminated unions", () => {
   if (parsed.type === "structured") expectTypeOf(parsed.output).toEqualTypeOf<JsonObject>();
   else expectTypeOf(parsed.text).toEqualTypeOf<string>();
 });
+
+test("usage is optional, strictly numeric and confined to the result envelope", () => {
+  const schema = responses["session/prompt"];
+  const answer = { type: "text", text: "done" };
+  const partial = { complete: false, output: 0 };
+  expect(schema.parse({ ...answer, usage: partial }).usage).toEqual(partial);
+  for (const usage of [
+    { complete: false },
+    { ...partial, complete: true },
+    { ...partial, input: -1 },
+    { ...partial, cacheRead: 1.5 },
+    { ...partial, reasoning: "4" },
+    { ...partial, totalTokens: Number.MAX_SAFE_INTEGER + 1 },
+    { ...partial, cost: 1 },
+  ]) {
+    expect(schema.safeParse({ ...answer, usage }).success).toBe(false);
+  }
+});

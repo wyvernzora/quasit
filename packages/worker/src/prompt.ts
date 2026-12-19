@@ -16,7 +16,7 @@ export async function runPrompt(
   execute: Conversation["prompt"],
   timeoutMs: number,
   controller: AbortController,
-  { sessionId, turnId, prompt, outputSchema }: Params<"session/prompt">,
+  { sessionId, turnId, prompt, outputSchema, includeUsage }: Params<"session/prompt">,
 ) {
   const { signal } = controller;
   const start = Date.now();
@@ -70,7 +70,9 @@ export async function runPrompt(
     ]);
     checkDeadline();
     metrics.completed++;
-    return result;
+    // Older v1 clients reject unknown properties on a successful reply.
+    const { usage, ...answer } = result;
+    return includeUsage && usage ? result : answer;
   } catch (error) {
     metrics.failed++;
     if (signal.aborted) metrics.cancelled++;

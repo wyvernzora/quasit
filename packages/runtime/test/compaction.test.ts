@@ -4,6 +4,7 @@ import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil
 import { codes, SUBMIT, type Update } from "@quasit/protocol";
 
 import { config, outputSchema, setup, tool } from "./fixture.js";
+import { scriptUsage } from "./script-usage.js";
 
 const submit = () => message(call(SUBMIT, { count: 1 }));
 const longPrompt = { prompt: "data".repeat(47000), outputSchema };
@@ -43,7 +44,16 @@ test("reports compaction usage once to the client and worker", async () => {
 });
 
 test("charges every summary attempt and reports provider retries without counting the final summary twice", async () => {
-  const { client, server, provider } = await setup({}, 48000);
+  const { client, server, provider, pi } = await setup({}, 48000);
+  // Keep the first two estimates so Pi triggers preflight compaction on the third prompt.
+  scriptUsage(
+    pi,
+    undefined,
+    undefined,
+    { input: 20, output: 3, cacheRead: 4, cacheWrite: 0, totalTokens: 27 },
+    { input: 21, output: 8, cacheRead: 4, cacheWrite: 1, totalTokens: 34 },
+    { input: 10, output: 2, cacheRead: 1, cacheWrite: 0, totalTokens: 13 },
+  );
   const session = await client.createSession(config);
   const usage: Extract<Update, { type: "usage" }>[] = [];
   const onUpdate = (event: Update) => {
@@ -59,7 +69,11 @@ test("charges every summary attempt and reports provider retries without countin
   await session.prompt({ prompt: "first", outputSchema });
   await session.prompt(longPrompt);
   const before = server.stats();
-  await expect(session.prompt({ prompt: "finish", onUpdate })).resolves.toMatchObject({ text: "done" });
+  await expect(session.prompt({ prompt: "finish", onUpdate })).resolves.toStrictEqual({
+    type: "text",
+    text: "done",
+    usage: { input: 51, output: 13, cacheRead: 9, cacheWrite: 1, totalTokens: 74, complete: true },
+  });
   expect(provider.state.callCount).toBe(5);
   expect(usage).toHaveLength(3);
   expect(usage[0]?.output).toBeGreaterThan(0);

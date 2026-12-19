@@ -15,7 +15,7 @@ export interface Client {
   /** Open a conversation for related prompts. Close it in a finally block to release capacity. */
   createSession(options: SessionConfig): Promise<Session>;
   /**
-   * Run one independent prompt in a disposable session.
+   * Run one independent prompt in a disposable session. Read result.usage for its token counts, when available.
    * With an output schema, only a validated submission can complete the job.
    * Cleanup failures emit a QUASIT_CLEANUP_FAILED warning and preserve the prompt outcome.
    */
@@ -24,8 +24,8 @@ export interface Client {
   close(): void;
 }
 
-export function createClient(peer: Peer, active: ActiveTurns): Client {
-  const createSession = (options: SessionConfig) => openSession(peer, active, options);
+export function createClient(peer: Peer, active: ActiveTurns, includeUsage = false): Client {
+  const createSession = (options: SessionConfig) => openSession(peer, active, options, includeUsage);
   return {
     listWorkers: () => peer.call("workers/list", {}),
     describeWorker: (worker: string) => peer.call("workers/describe", { worker }),

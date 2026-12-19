@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { assert, describe, expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
 import { codes, type JsonObject } from "@quasit/client";
@@ -32,7 +32,8 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
       const { client, provider } = await setup();
       provider.setResponses([submit(valid), message("unexpected continuation")]);
       const result = await client.run({ ...request, maxCorrections: 0 });
-      expect(result).toStrictEqual({ type: "structured", output: valid });
+      assert(result.type === "structured");
+      expect(result.output).toStrictEqual(valid);
       expect(provider.state.callCount).toBe(1);
     });
 
@@ -49,7 +50,8 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
       const result = await client.run({ ...request, maxCorrections: 1 });
       expect(feedback).toMatchObject({ role: "toolResult", toolName: SUBMIT, isError: true });
       expect(feedback).toHaveProperty("content.0.text", expect.stringContaining(path));
-      expect(result).toStrictEqual({ type: "structured", output: valid });
+      assert(result.type === "structured");
+      expect(result.output).toStrictEqual(valid);
       expect(provider.state.callCount).toBe(2);
       expect(server.stats()).toMatchObject({ opened: 1, completed: 1, active: 0, retries: { validation: 1 } });
     });
@@ -60,7 +62,8 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
       const result = await client.run({ ...request, maxCorrections: 1 });
       expect(provider.state.callCount).toBe(2);
       expect(server.stats().retries.missing).toBe(1);
-      expect(result).toStrictEqual({ type: "structured", output: alternative });
+      assert(result.type === "structured");
+      expect(result.output).toStrictEqual(alternative);
     });
 
     test("missing and invalid submissions share one correction budget", async () => {
