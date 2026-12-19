@@ -17,12 +17,12 @@ type Runtime = WorkerOptions["runtime"];
 type Conversation = Awaited<ReturnType<Runtime["open"]>>;
 
 /** Exercise the real connection, worker and session lifecycle with a scripted model. */
-export async function endpoint(prompt: Conversation["prompt"], timeoutMs = 1800000) {
+export async function endpoint(prompt: Conversation["prompt"], timeoutMs = 1800000, maxSessions = 1) {
   const dispose = vi.fn<Conversation["dispose"]>();
   const open = vi.fn<Runtime["open"]>(() => Promise.resolve({ prompt, dispose }));
   const server = await listen({
     token: data.token,
-    maxSessions: 1,
+    maxSessions,
     limits: { timeoutMs },
     runtime: {
       models: [{ id: "example/text", reasoningEfforts: ["off", "high"] }],
@@ -30,11 +30,13 @@ export async function endpoint(prompt: Conversation["prompt"], timeoutMs = 18000
       settle: () => Promise.resolve(),
     },
   });
+  let closing: Promise<void> | undefined;
+  const close = () => (closing ??= server.close());
   onTestFinished(async () => {
-    await server.close();
+    await close();
     expect(dispose).toHaveBeenCalledTimes(open.mock.calls.length);
   });
-  return { port: server.port, stats: server.stats, open, dispose };
+  return { close, port: server.port, stats: server.stats, open, dispose };
 }
 
 export function execution(port: number, items: IDataObject[], settings: INodeParameters = {}) {
@@ -57,12 +59,16 @@ export function execution(port: number, items: IDataObject[], settings: INodePar
     nodeTypes: { getByName: () => quasit, getByNameAndVersion: () => quasit, getKnownTypes: () => ({}) },
   });
   const controller = new AbortController();
+  const supplyParser = vi.fn<IExecuteFunctions["getInputConnectionData"]>();
   const context = {
+    supplyParser,
     getNode: () => node,
     getParentNodes: vi.fn<IExecuteFunctions["getParentNodes"]>(() => []),
-    getInputConnectionData: vi.fn<IExecuteFunctions["getInputConnectionData"]>(),
     getCredentials: vi.fn((name: string) => fields.getCredentials(name)),
     getInputData: () => input,
+    getInputConnectionData: vi.fn<IExecuteFunctions["getInputConnectionData"]>((type, index) =>
+      type === "ai_outputParser" ? supplyParser(type, index) : Promise.resolve([]),
+    ),
     getExecutionCancelSignal: (): AbortSignal | undefined => controller.signal,
     continueOnFail: () => false,
     getNodeParameter: vi.fn((name: string, index: number, fallback?: unknown): unknown => {

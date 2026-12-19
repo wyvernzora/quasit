@@ -64,7 +64,7 @@ test.each(["schema", "parser"])(
       outputMode === "parser"
         ? parserExecution(server.port, {}, parserNode(schema))
         : parserExecution(server.port, { outputMode, outputSchema: JSON.stringify(schema) });
-    context.getInputConnectionData.mockResolvedValue({
+    context.supplyParser.mockResolvedValue({
       parse: (text: string) => Promise.resolve(JSON.parse(text) as unknown),
     });
     await expect(run()).resolves.toStrictEqual([

@@ -20,7 +20,9 @@ export function parserNode(schema: JsonObject): NodeTypeAndVersion {
 
 export function parserExecution(port: number, settings: INodeParameters = {}, ...nodes: NodeTypeAndVersion[]) {
   const job = execution(port, [{}, {}], { prompt: "Submit the result", outputMode: "parser", ...settings });
-  job.context.getParentNodes.mockReturnValue(nodes);
+  job.context.getParentNodes.mockImplementation((_, options) =>
+    options?.connectionType === "ai_outputParser" ? nodes : [],
+  );
   return job;
 }
 

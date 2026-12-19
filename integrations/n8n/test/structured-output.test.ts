@@ -32,7 +32,7 @@ for (const { name, schema, valid, alternative, invalid } of [classification, dec
                   outputSchema: JSON.stringify(schema),
                 })
               : parserExecution(server.port, settings, node);
-          context.getInputConnectionData.mockResolvedValue(parser);
+          context.supplyParser.mockResolvedValue(parser);
           const [items] = await run();
           expect(items?.map(item => item.json.output)).toStrictEqual([valid, alternative]);
           expect(items?.map(item => item.pairedItem)).toEqual([{ item: 0 }, { item: 1 }]);
@@ -52,7 +52,7 @@ test("text-only and invalid turns exhaust corrections without calling the parser
   const server = await scriptedSubmissions(data.token, [text, text, text, {}, {}, {}]);
   const { context, run } = parserExecution(server.port, { model: server.model }, parserNode(classification.schema));
   const parse = vi.fn();
-  context.getInputConnectionData.mockResolvedValue({ parse });
+  context.supplyParser.mockResolvedValue({ parse });
   context.continueOnFail = () => true;
   const [items] = await run();
   expect(items?.map(item => item.json.error)).toEqual([

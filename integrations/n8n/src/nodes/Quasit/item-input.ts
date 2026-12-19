@@ -37,5 +37,5 @@ export function itemInput(context: Parameters, item: INodeExecutionData, index: 
   if (typeof worker !== "string" || !worker.trim()) throw new Error("Select a Quasit worker.");
   if (typeof model !== "string" || !model.trim()) throw new Error("Select a Quasit model.");
   if (typeof effort !== "string") throw new Error("Select a valid reasoning effort.");
-  return { worker, model, effort, prompt, timeoutMs: timeoutMs(parameter("options", {})) };
+  return { index, worker, model, effort, prompt, timeoutMs: timeoutMs(parameter("options", {})) };
 }
