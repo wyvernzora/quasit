@@ -79,7 +79,7 @@ globalThis.fetch = async (url, { body, headers, signal }) => {
   const text = users[0]?.content;
   const prompt = typeof text === 'string' ? text : text?.[0]?.text;
   stats.calls++;
-  if (!prompt || users.length !== 1 || prompt === 'fail') {
+  if (!prompt || (users.length !== 1 && prompt !== 'structured-text') || prompt === 'fail') {
     return globalThis.Response.json(
       { error: { message: 'private-fixture-error' } },
       { status: 400 },
@@ -106,6 +106,18 @@ globalThis.fetch = async (url, { body, headers, signal }) => {
     usage.total_tokens = -1;
   }
   const reply = input.find((entry) => entry.type === 'function_call_output');
+  if (prompt === 'structured-text') return stream(message('{"output":"T"}'), usage);
+  if (prompt.startsWith('structured-')) {
+    const values = {
+      'structured-plain': { output: 'A', usage: 'domain' },
+      'structured-nested': { output: 'N', rows: [[1, null], [2]] },
+      'structured-transform': { output: 'B', extra: true },
+      'structured-correct': { output: reply ? 'C' : 'invalid' },
+      'structured-exhaust': { output: 'invalid' },
+      'structured-repair': { output: reply ? '📦' : 'invalid' },
+    };
+    return stream(call('submit_response', values[prompt]), usage);
+  }
   if (prompt === 'correct' || prompt === 'exhaust') {
     return stream(
       call('submit_response', { count: reply && prompt === 'correct' ? 7 : '7' }),

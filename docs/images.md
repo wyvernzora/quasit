@@ -60,6 +60,14 @@ A webhook starts each execution. Split Out creates items, Quasit processes them,
 | Concurrency                         | Two blocked webhook requests must overlap in the worker. Each receives only its own answer.                                                                                                                                                                                                                                    |
 | Interruption                        | Stopping a running execution through n8n aborts active inference and stops the batch even in continue mode. A one-second item deadline aborts inference and lets the next item complete.                                                                                                                                       |
 
+### Structured Quasit workflows
+
+The suite uses the same manual schema in the node and in n8n's Structured Output Parser v1.3. It checks nested arrays containing nulls, a submitted object with its own `output` and `usage` fields, and a parser transformation that drops an undeclared field while retaining the sole `output` property. Edit Fields checks pairing and reads the structured value at `$json.output`. Invalid submissions must be corrected in the original session. Repeated invalid submissions and JSON returned only as text exhaust the correction budget.
+
+To trigger a real parser failure, the provider corrects an overlong string to `📦`. This is one Unicode code point for the worker's `maxLength: 1` constraint and two UTF-16 units for the pinned parser. With Auto-Fix Format off, the item fails. Continue preserves pairing and Stop records the failed index without running the next item. With it on, n8n's OpenAI Chat Model uses a synthetic credential pointing to a loopback Chat Completions fixture. The fixture receives only the repair request. No model account is needed.
+
+The repaired item has `$json.output.output` equal to `R`, 30 worker tokens in `$json.usage.totalTokens` across two attempts and 17 separate tokens in `$json.repairUsage.totalTokens`. A missing repair report yields `{ "complete": false }`. The suite checks that unneeded repairs never run, incompatible prompts fail before inference and invalid repairs return sanitized errors. Stopping a running workflow and reaching the item deadline must each close a blocked repair request. Exact worker session, provider attempt and repair request counts detect replay.
+
 ### Packaged SDK and standalone action fixtures
 
 The suite imports the public client from the installed extension inside the editor container. An explicit schema rejects a string count and accepts exactly `{"count":7}` on correction, with usage covering both attempts. Repeated invalid submissions exhaust the correction budget. Same-name callbacks overlap on one connection. Separate fixtures cancel during dispatch, deliver a late result and reject a 256 KiB tool result after serialization.
@@ -68,9 +76,6 @@ For the disconnect case an SDK callback triggers a second n8n webhook. The real 
 
 ### Remaining adapter coverage
 
-These scenarios require additional Quasit node features and do not count as passing here.
-
-- #10 and #11 must run explicit schemas and connected Structured Output Parser v1.3 with auto-fix off and on through Quasit. Verify downstream structured values, correction and repair usage, transformations, exhaustion, cancellation and no replay of effects.
-- #12 and #13 must connect MCP Client Tool and Data Table tools directly to Quasit. Verify discovery, per-item schemas and permissions, concurrent same-name routing, tool cancellation and late replies, large results and a disconnect after an upsert through those connections.
+Directly connected MCP Client Tool and Data Table tools still depend on #12 and #13. Their discovery, per-item schemas and permissions, concurrent same-name routing, cancellation and late replies, large results and disconnect after an upsert remain untested through Quasit. A workflow combining tool effects and parser repair must also verify that repair never replays an effect.
 
 ACP Agent is installed for coexistence. The synthetic workflow expectations describe its v1-style output and pairing contract. No ACP inference service is started.
