@@ -4,6 +4,7 @@ import { check, metrics, request, setup } from './n8n.mjs';
 
 import { publish } from './workflow.mjs';
 import { workflows } from './scenarios.mjs';
+import { structured } from './structured.mjs';
 import { sdkScenarios } from './sdk.mjs';
 import { idle } from './observe.mjs';
 
@@ -30,7 +31,9 @@ check(
   'Unexpected session count',
 );
 
-await workflows(credential, host('flatted').parse);
+const { parse } = host('flatted');
+await workflows(credential, parse);
+await structured(credential, parse);
 await sdkScenarios(extension('@quasit/client'));
 await idle();
 const final = await metrics();

@@ -3,7 +3,14 @@ import { request } from './n8n.mjs';
 
 export async function publish(
   credential,
-  { batch = false, chat = false, proceed = false, timeoutSeconds = 15 } = {},
+  {
+    batch = false,
+    chat = false,
+    proceed = false,
+    timeoutSeconds = 15,
+    parameters = {},
+    inputs = [],
+  } = {},
 ) {
   const nodes = [
     {
@@ -13,6 +20,7 @@ export async function publish(
       credentials: { quasitApi: credential },
       onError: proceed ? 'continueRegularOutput' : 'stopWorkflow',
       parameters: {
+        ...parameters,
         worker: 'general',
         model: 'openai/gpt-4.1',
         options: { timeoutSeconds },
@@ -35,15 +43,15 @@ export async function publish(
       parameters: {
         mode: 'raw',
         jsonOutput:
-          '={{ ({ key: $("Items").item.json.key, output: $json.output, error: $json.error, usage: $json.usage, counts: [$json.usage?.inputTokens, $json.usage?.outputTokens, $json.usage?.totalTokens, $json.usage?.complete] }) }}',
+          '={{ ({ key: $("Items").item.json.key, output: $json.output, error: $json.error, usage: $json.usage, repairUsage: $json.repairUsage, counts: [$json.usage?.inputTokens, $json.usage?.outputTokens, $json.usage?.totalTokens, $json.usage?.complete] }) }}',
         options: {},
       },
     });
   }
-  return publishWebhook(nodes);
+  return publishWebhook(nodes, inputs);
 }
 
-export async function publishWebhook(steps) {
+export async function publishWebhook(steps, inputs = []) {
   const path = randomUUID();
   const nodes = [
     {
@@ -63,6 +71,10 @@ export async function publishWebhook(steps) {
   const connections = {};
   for (let i = 1; i < nodes.length; i++) {
     connections[nodes[i - 1].name] = { main: [[{ node: nodes[i].name, type: 'main', index: 0 }]] };
+  }
+  for (const { node, target, connection } of inputs) {
+    nodes.push(node);
+    connections[node.name] = { [connection]: [[{ node: target, type: connection, index: 0 }]] };
   }
   const { data } = await request('/rest/workflows', {
     name: path,

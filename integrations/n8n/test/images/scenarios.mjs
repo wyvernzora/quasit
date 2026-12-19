@@ -4,20 +4,20 @@ import { publish } from './workflow.mjs';
 import { idle, stats, until } from './observe.mjs';
 
 const failure = 'Quasit model provider failed.';
-function send({ webhook }, ...prompts) {
+export function send({ webhook }, ...prompts) {
   return request(webhook, {
     items: prompts.map((chatInput, i) => ({ key: 'item-' + i, chatInput })),
   });
 }
 
-function success(index, output, n = 10) {
+export function success(index, output, n = 10, attempts = 1) {
   return {
     key: 'item-' + index,
     output,
     counts: [n, n / 2, n * 1.5, true],
     usage: {
-      input: n - 2,
-      cacheRead: 2,
+      input: n - 2 * attempts,
+      cacheRead: 2 * attempts,
       cacheWrite: 0,
       output: n / 2,
       reasoning: 0,
@@ -29,7 +29,7 @@ function success(index, output, n = 10) {
   };
 }
 
-async function execution(workflow, status) {
+export async function execution(workflow, status) {
   const filter = encodeURIComponent(JSON.stringify({ workflowId: workflow.id }));
   return until(async () => {
     const { data } = await request('/rest/executions?filter=' + filter);
@@ -37,7 +37,7 @@ async function execution(workflow, status) {
   }, 'execution ' + status);
 }
 
-async function failed(promise) {
+export async function failed(promise) {
   try {
     await promise;
   } catch (error) {
@@ -46,17 +46,21 @@ async function failed(promise) {
   return false;
 }
 
-async function errors(credential, parse) {
-  const workflow = await publish(credential, { batch: true, chat: true });
-  const before = await stats();
-  check(await failed(send(workflow, 'first', 'fail', 'second')), 'Expected workflow failure');
+export async function stopOnMiddleError(workflow, parse, prompts, message) {
+  check(await failed(send(workflow, ...prompts)), 'Expected workflow failure');
   const { id } = await execution(workflow, 'error');
   const { data } = await request('/rest/executions/' + id);
   const { error, runData } = parse(data.data).resultData;
   check(
-    error.context.itemIndex === 1 && error.message === failure && !runData.Downstream,
+    error.context.itemIndex === 1 && error.message === message && !runData.Downstream,
     'Stop mode error or index',
   );
+}
+
+async function errors(credential, parse) {
+  const workflow = await publish(credential, { batch: true, chat: true });
+  const before = await stats();
+  await stopOnMiddleError(workflow, parse, ['first', 'fail', 'second'], failure);
   check((await stats()).calls === before.calls + 2, 'Stop mode dispatched another item');
   await idle();
 }
