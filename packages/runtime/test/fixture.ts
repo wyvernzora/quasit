@@ -21,8 +21,9 @@ afterEach(async () => {
 });
 
 export async function setup(overrides: Partial<WorkerOptions> = {}, contextWindow = 128000) {
+  const credentials = new InMemoryCredentialStore();
   const pi = await ModelRuntime.create({
-    credentials: new InMemoryCredentialStore(),
+    credentials,
     modelsPath: null,
     refreshOnCreate: false,
   });
@@ -32,7 +33,7 @@ export async function setup(overrides: Partial<WorkerOptions> = {}, contextWindo
   const server = await listen({ token, runtime, ...overrides });
   cleanup.push(() => server.close());
   const client = await connect({ port: server.port, token });
-  return { server, client, provider, pi };
+  return { server, client, provider, pi, credentials };
 }
 
 export function tool(execute: Tool["execute"]): Tool {

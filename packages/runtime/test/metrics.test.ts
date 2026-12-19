@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
 import { codes, connect } from "@quasit/client";
@@ -69,7 +69,7 @@ test("worker authentication, provider sign-in and unrelated provider failures ar
   provider.setResponses([
     async () => {
       during = await read();
-      return failed("400 private-error");
+      return failed("400 Invalid schema for function 'authentication_error': private-error");
     },
     async (_, options, _state, model) => {
       await options?.onResponse?.({ status: 401, headers: {} }, model);
@@ -97,4 +97,17 @@ test("worker authentication, provider sign-in and unrelated provider failures ar
   expect(after).toContain('quasit_prompts_total{outcome="error"} 3\n');
   expect(after).toContain('quasit_prompt_duration_seconds_count{outcome="error"} 3\n');
   expect(after).toContain("quasit_active_sessions 0\n");
+});
+
+test("a credential store read failure reaches the scrape before any inference", async () => {
+  const { server, client, provider, credentials } = await setup({ metrics: { port: 0 } });
+  const session = await client.createSession(config);
+  const read = vi.spyOn(credentials, "read").mockRejectedValue(new Error("private-store"));
+  await expect(session.prompt({ prompt: "go" })).rejects.toMatchObject({ code: codes.provider });
+  expect(read).toHaveBeenCalled();
+  expect(provider.state.callCount).toBe(0);
+  const after = await scrape(server.metricsPort);
+  expect(after).toContain("quasit_provider_auth_failures_total 1\n");
+  expect(after).toMatch(/quasit_last_provider_auth_failure_timestamp_seconds [1-9]/);
+  expect(after).toContain("quasit_worker_auth_failures_total 0\n");
 });
