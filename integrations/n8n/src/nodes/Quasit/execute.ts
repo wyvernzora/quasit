@@ -26,8 +26,9 @@ export async function execute(this: ExecutionContext): Promise<INodeExecutionDat
       signal?.throwIfAborted();
       output.push({ json, pairedItem });
     } catch (error) {
+      // n8n recognizes an interrupted NodeOperationError by the literal "canceled" in its message.
       if (signal?.aborted)
-        throw new NodeOperationError(this.getNode(), "Quasit execution cancelled.", { itemIndex: index });
+        throw new NodeOperationError(this.getNode(), "Quasit execution canceled.", { itemIndex: index });
       const message = error instanceof Error ? error.message : "Quasit job failed.";
       if (!this.continueOnFail()) throw new NodeOperationError(this.getNode(), message, { itemIndex: index });
       output.push({ json: { error: message }, pairedItem });

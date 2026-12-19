@@ -5,7 +5,7 @@ import { endpoint, execution } from "./execution-fixture.js";
 test("a pre-cancelled execution never resolves credentials or evaluates prompts", async () => {
   const { controller, context, run } = execution(0, [{}]);
   controller.abort();
-  await expect(run()).rejects.toThrow("cancelled");
+  await expect(run()).rejects.toThrow("canceled");
   expect(context.getCredentials).not.toHaveBeenCalled();
   expect(context.getNodeParameter).not.toHaveBeenCalled();
 });
@@ -29,7 +29,7 @@ test("cancellation ends an active prompt and the batch even in continue mode", a
   const job = run();
   const signal = await started.promise;
   controller.abort();
-  await expect(job).rejects.toMatchObject({ message: "Quasit execution cancelled.", context: { itemIndex: 0 } });
+  await expect(job).rejects.toMatchObject({ message: "Quasit execution canceled.", context: { itemIndex: 0 } });
   await vi.waitFor(() => {
     expect(server.stats()).toMatchObject({ active: 0, cancelled: 1, opened: 1 });
   });
@@ -53,7 +53,7 @@ test("cancellation while a session opens does not wait for setup or start a prom
   try {
     await opening.promise;
     controller.abort();
-    await expect(job).rejects.toThrow("cancelled");
+    await expect(job).rejects.toThrow("canceled");
   } finally {
     release.resolve(undefined);
   }
