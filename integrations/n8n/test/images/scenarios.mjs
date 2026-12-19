@@ -157,6 +157,7 @@ export async function workflows(credential, parse) {
     proceed: true,
     timeoutSeconds: 1,
   });
+  const beforeTimeout = await stats();
   const timed = await send(deadline, 'hold-timeout', 'second');
   check(
     timed[0].error === 'Quasit request timed out.' &&
@@ -164,6 +165,12 @@ export async function workflows(credential, parse) {
     'Per-item deadline',
   );
   await idle();
+  const afterTimeout = await stats();
+  check(
+    afterTimeout.calls === beforeTimeout.calls + 2 &&
+      afterTimeout.aborted === beforeTimeout.aborted + 1,
+    'Deadline did not abort the first inference and dispatch the next item',
+  );
   globalThis.console.log(
     'n8n workflows passed: pairing, usage, both error modes, limits, concurrency, cancellation and timeout',
   );
