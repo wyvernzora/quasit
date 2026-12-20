@@ -1,9 +1,10 @@
+import type { BoundCell } from "./bind-tools.js";
+import { dispatcher } from "./dispatch.js";
 import type { Execution } from "./cell-runtime.js";
 import type { InvokeOptions, EngineOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
 import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
-import type { resolveCell } from "./resolve-cell.js";
 import { snapshotJson } from "./snapshot-json.js";
 
 const defaults = {
@@ -26,11 +27,11 @@ function notify<T>(observer: ((value: T) => unknown) | undefined, value: T) {
 }
 
 export async function executeCell(
-  resolved: ReturnType<typeof resolveCell>,
+  resolved: BoundCell,
   input: JsonObject,
   options: InvokeOptions,
   onCleanupError: EngineOptions["onCleanupError"],
-) {
+): Promise<{ output: JsonObject }> {
   const {
     runtime,
     cell: { artifact, manifest },
@@ -41,11 +42,15 @@ export async function executeCell(
   function checkActive() {
     if (signal.aborted) throw new QuasitError(codes.cancelled, "Invocation cancelled");
   }
+  const calls = dispatcher(resolved.bindings, signal, async (target, args) => {
+    const nested = await executeCell(target, args, { ...options, signal }, onCleanupError);
+    return nested.output;
+  });
   const invocation: Invocation = {
     signal,
     limits: Object.freeze({ ...defaults, ...manifest.limits }),
-    tools: [],
-    call: () => Promise.reject(new QuasitError(codes.tool, "Tool not granted")),
+    tools: calls.tools,
+    call: calls.call,
     emit(event) {
       if (!signal.aborted) notify(options.onEvent, event);
     },
@@ -67,6 +72,7 @@ export async function executeCell(
     throw error;
   } finally {
     scope.abort();
+    await calls.drain();
     try {
       await execution?.dispose();
     } catch (error) {

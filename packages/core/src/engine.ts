@@ -1,10 +1,14 @@
+import type { ToolPolicy } from "./bind-tools.js";
 import type { CellCatalog } from "./cell-catalog.js";
 import type { CellRuntime } from "./cell-runtime.js";
-import type { RuntimeEvent } from "./invocation.js";
+import type { HostTool, RuntimeEvent } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 
 export interface EngineOptions {
   readonly cells: CellCatalog;
+  readonly tools?: readonly HostTool[];
+  /** Without a policy, only cells requesting no tools can run. */
+  readonly policy?: ToolPolicy;
   /** The engine owns its runtime instances. Borrowed clients remain the embedder's responsibility. */
   readonly runtimes: Readonly<Record<string, CellRuntime>>;
   /** Disposal failures are diagnostic. They never overwrite a known result or cause a retry. */

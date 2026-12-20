@@ -1,0 +1,81 @@
+import { isDeepStrictEqual } from "node:util";
+
+import type { CellRevision, Contract, ToolBinding } from "./cell.js";
+import { compileSchema } from "./compile-schema.js";
+import { codes, QuasitError } from "./errors.js";
+import type { HostTool } from "./invocation.js";
+import type { resolveCell } from "./resolve-cell.js";
+
+export type ToolTarget = { kind: "cell"; revision: string; contract: Contract } | { kind: "host"; contract: Contract };
+
+/** Authorize a specific edge of the pinned call graph. Only an explicit true grants it. */
+export type ToolPolicy = (caller: CellRevision, binding: ToolBinding, target: ToolTarget) => boolean;
+
+export function hostRegistry(tools: readonly HostTool[]) {
+  const hosts = new Map<string, HostTool>();
+  for (const tool of tools) {
+    const contract = structuredClone(tool.contract);
+    if (!contract.name || hosts.has(contract.name) || typeof tool.execute !== "function")
+      throw new QuasitError(codes.invalid, "Invalid or duplicate host tool: " + contract.name);
+    hosts.set(contract.name, { contract, execute: tool.execute.bind(tool) });
+  }
+  return hosts;
+}
+
+function bindHost(tool: HostTool) {
+  const input = compileSchema(tool.contract.input, "/input");
+  const output = compileSchema(tool.contract.output, "/output");
+  return { tool, input, output };
+}
+
+export type BoundCell = ReturnType<typeof resolveCell> & { bindings: ReadonlyMap<string, BoundTool> };
+export type BoundTool = BoundCell | ReturnType<typeof bindHost>;
+
+function compatible(binding: ToolBinding, target: ToolTarget) {
+  if (binding.revision !== undefined && (target.kind !== "cell" || target.revision !== binding.revision)) return false;
+  const { expected } = binding;
+  const { input, output } = target.contract;
+  return !expected || (isDeepStrictEqual(expected.input, input) && isDeepStrictEqual(expected.output, output));
+}
+
+interface RunBindings {
+  cells: ReadonlyMap<string, CellRevision>;
+  hosts: ReadonlyMap<string, HostTool>;
+  resolve(name: string): ReturnType<typeof resolveCell>;
+  policy: ToolPolicy | undefined;
+}
+
+/** Resolve the entire reachable graph before opening any execution, including unused branches. */
+export function bindTools(root: ReturnType<typeof resolveCell>, run: RunBindings): BoundCell {
+  const cache = new Map<string, BoundTool>();
+  const path = new Set<string>();
+
+  function visit(resolved: ReturnType<typeof resolveCell>): BoundCell {
+    const { cell } = resolved;
+    const { name, tools } = cell.manifest;
+    if (path.has(name)) throw new QuasitError(codes.invalid, "Cyclic tool binding: " + name);
+    path.add(name);
+    const bindings = new Map<string, BoundTool>();
+    for (const binding of tools ?? []) {
+      const { alias, target } = binding;
+      if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias) || bindings.has(alias))
+        throw new QuasitError(codes.invalid, "Invalid or duplicate alias: " + alias);
+      const child = run.cells.get(target);
+      const host = run.hosts.get(target);
+      let descriptor: ToolTarget;
+      if (child && !host) descriptor = { kind: "cell", revision: child.revision, contract: child.manifest };
+      else if (host && !child) descriptor = { kind: "host", contract: host.contract };
+      else throw new QuasitError(codes.unavailable, "Missing or ambiguous tool: " + target);
+      if (!compatible(binding, descriptor)) throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
+      if (run.policy?.(cell, binding, structuredClone(descriptor)) !== true)
+        throw new QuasitError(codes.tool, "Tool not granted: " + alias);
+      const bound = cache.get(target) ?? (host ? bindHost(host) : visit(run.resolve(target)));
+      cache.set(target, bound);
+      bindings.set(alias, bound);
+    }
+    path.delete(name);
+    return { ...resolved, bindings };
+  }
+
+  return visit(root);
+}

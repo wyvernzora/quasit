@@ -17,7 +17,6 @@ export function resolveCell(
   const runtime = runtimes.get(manifest.runtime);
   if (!runtime?.versions.includes(artifact.version))
     throw new QuasitError(codes.unavailable, "Unsupported runtime or artifact version for " + name);
-  if (manifest.tools?.length) throw new QuasitError(codes.unavailable, "Missing tool bindings for " + name);
   const input = compileSchema(manifest.input, "/input");
   const output = compileSchema(manifest.output, "/output");
   return { cell, runtime, input, output };
