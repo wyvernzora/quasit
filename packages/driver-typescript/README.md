@@ -100,8 +100,9 @@ export default async function route(input: Input, { tools }: Context) {
 `typescriptTask` prepares a version 1 payload of `{ source: string }`. The TypeScript
 compiler strips types and emits ES2022 JavaScript as an ES module. The loader checks module
 syntax and expects a default function or arrow, optionally declared locally first. Only
-`import type`, `export type { … } from` and type-position `import("…").T` references are
-allowed, because the compiler erases them. Every other import or re-export is rejected, including
+declarations that begin with `import type` or `export type … from`, including the wildcard
+`export type * from`, and type-position `import("…").T` references are allowed, because the
+compiler erases them. Every other import or re-export is rejected, including
 a dynamic `import()`, `import … = require()` with or without `type`, and an inline `type` modifier
 such as `import { type T } from`, which still compiles to a module reference. Preparation performs no semantic type checking, JSDoc
 extraction, schema generation or drift detection. Handwritten interfaces are independent of
