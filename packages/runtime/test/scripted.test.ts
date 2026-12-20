@@ -27,6 +27,9 @@ test("each concurrent and subsequent cell sees its own tool call, validation ret
     expect(attempts).toHaveLength(3);
     for (const { usage } of attempts) {
       expect(usage.complete).toBe(true);
+      expect(usage.cacheRead).toBe(0);
+      expect(usage.cacheWrite).toBe(0);
+      expect(usage.input).toBeGreaterThan(0);
       expect(usage.totalTokens).toBeGreaterThan(0);
     }
   }

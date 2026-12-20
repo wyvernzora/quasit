@@ -59,7 +59,8 @@ export async function createScriptedRuntime(
           return fauxAssistantMessage(fauxToolCall(step.name, step.arguments));
         },
       ]);
-      return faux.provider.streamSimple(model, context, options);
+      // Pi's simulated prompt cache otherwise retains each closed session's transcript.
+      return faux.provider.streamSimple(model, context, { ...options, cacheRetention: "none" });
     },
   });
   return runtimeFor(pi, ["faux/faux-1"], options);
