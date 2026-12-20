@@ -1,0 +1,120 @@
+# @quasit/driver-mcp
+
+`mcpConnection` is the `ConnectionDriver` for `connections.yaml` entries whose `driver` is `mcp`.
+Register it with [`loadConnections`](../connections/README.md), which describes the file format and
+how secrets are read.
+
+An `mcp` connection publishes each tool its server lists, named `<name>/<tool>`, such as
+`policy/lookup`. It uses the official MCP TypeScript SDK client over Streamable HTTP only, with no
+stdio or SSE fallback. The client declares no sampling, elicitation or roots capability.
+
+| Key      | Meaning                                                                                                                          |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `driver` | `mcp`                                                                                                                            |
+| `url`    | The MCP endpoint. An `http` or `https` URL without credentials, query or fragment                                                |
+| `auth`   | Optional. The same shape as [`http`](../driver-http/README.md) and the same [secret rules](../connections/README.md#file-format) |
+
+The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
+`Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.
+
+Loading contacts nothing. The connection opens one session on first use and shares it across runs.
+A failed connect, a transport failure, a closed or expired session, an oversized response, or a
+response that ends without its result retires the session: the next use connects again, calls
+already in flight on the retired session finish, and it closes after the last of them. An
+oversized response or a response that ends without its result, such as a stream that closes
+first, a `202 Accepted` answer to a request, or a JSON answer that holds no result for its
+request, also fails its own call at once. The connection does not resume a response stream,
+whatever event ID or retry delay the server sent. Responses are matched to calls by the ID the
+server sends. A
+JSON-RPC error answer from the server fails only its call. Concurrent runs share one handshake, and
+a run still waiting for a handshake whose session is retired meanwhile connects again. The SDK's 60
+second request timeout covers its `initialize` request. For the `notifications/initialized` request
+that follows, and for every other message that is not a request, the connection waits at most the
+same 60 seconds for the response headers and never reads the response body. A run whose signal
+aborts stops waiting for the handshake at once, and a later run waits at most until those bounds
+before it connects again. `close()` closes every session at once, aborting a handshake or call
+still in progress.
+
+## Discovery
+
+Each run that names the connection asks the server for its tools, following every page up to the
+SDK's limit of 64. More pages fail the listing. Nothing is cached
+between runs. Each tool keeps its input schema as the SDK parsed it, which drops every own
+`__proto__` key, and uses the foreign schema tier. It keeps the
+server's description, or an empty one, cut to 4,096 characters, the most an inference task
+accepts for a tool. A description is advisory text, so the cut never fails a run.
+
+The connection leaves a tool out, so a binding to it fails the run as a missing tool, when:
+
+- its name is not one segment of ASCII letters, digits, `_`, `-` and `.`, starting with a letter,
+  digit, `_` or `-`, of at most 128 characters
+- another tool on the server has the same name
+
+The other tools of the server stay available. A page that the SDK itself rejects, such as a tool
+whose input schema is not an object, fails the listing and the run as `unavailable`.
+
+Listing does not compile schemas. The engine compiles the schemas of each tool a run binds, so a
+tool whose schema does not compile in the foreign tier fails, as `unavailable`, only the runs that
+bind it. A listing the engine cannot read at all, for example one whose schema nests thousands of
+levels deep, fails the connection for that run as `unavailable`. A server can always make its own
+connection unavailable.
+
+The MCP specification (revision 2025-11-25, the default this SDK negotiates) says a tool schema
+without `$schema` uses JSON Schema 2020-12. The connection publishes such a schema with
+`"$schema": "https://json-schema.org/draft/2020-12/schema"` added, so validation follows that
+dialect. A schema that declares `$schema` is published as given.
+
+## Results
+
+A tool with an output schema returns its `structuredContent`, which the engine validates against
+that schema. A result without an object `structuredContent` fails the call.
+
+A tool without an output schema returns this wrapper:
+
+```json
+{
+  "content": [{ "type": "text", "text": "Rule 4 applies" }],
+  "structuredContent": { "rule": 4 }
+}
+```
+
+`content` holds the server's content blocks in order, and `structuredContent` is present only
+when the server sent one. Both are what the SDK parsed: its parsing drops every own `__proto__`
+key anywhere in a result, and the fields a content block's type does not define, such as an extra
+field on a text block. The engine validates and returns what the SDK parsed. The published output
+schema is:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "content": { "type": "array", "items": { "type": "object" } },
+    "structuredContent": {}
+  },
+  "required": ["content"],
+  "additionalProperties": false
+}
+```
+
+A result with `isError: true` fails the call. The error message includes the result's text blocks,
+joined by newlines, with the secret replaced by `[redacted]` if the server echoed it, then cut to
+1,024 characters. The engine records only its failure code, as for any host tool. Transport and
+protocol errors fail the call with a message that names only the tool.
+
+## Secrets, timeouts and limits
+
+- The host attaches the credential to each request for the endpoint's origin and to no other.
+  A redirect is never followed, to the same origin or another: it fails the request, so configure
+  the URL the server answers at.
+- The connection does not open the standalone server-to-client event stream. It needs no server
+  notifications. It answers every GET the SDK would send locally with 405, as a server without
+  that stream would.
+- The SDK's own validation of structured results is disabled. The engine validates each result
+  against the contract the run listed.
+- Each list and call passes its abort signal to the SDK. The SDK's per-request timer is set to
+  its maximum, about 24.8 days, so the run's deadline governs instead of the SDK's 60 second
+  default. Aborting a call sends the server a cancellation and closes the call's response stream.
+  A response stream also closes as soon as its result arrives, even if the server leaves it open.
+- Each HTTP response body is capped at 4 MiB (4,194,304 bytes), room for a 1 MiB result sent both
+  as structured content and as text. Past the cap the call fails and the session is retired. The
+  engine then charges the result against the run's byte budget.

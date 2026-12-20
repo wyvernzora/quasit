@@ -20,7 +20,9 @@
     "@quasit/catalog": "workspace:*",
     "@quasit/connections": "workspace:*",
     "@quasit/core": "workspace:*",
+    "@quasit/driver-http": "workspace:*",
     "@quasit/driver-inference": "workspace:*",
+    "@quasit/driver-mcp": "workspace:*",
     "@quasit/driver-typescript": "workspace:*",
     "@quasit/history": "workspace:*"
   },

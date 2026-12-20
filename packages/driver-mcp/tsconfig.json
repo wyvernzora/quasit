@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.package.json",
+  "compilerOptions": {
+    "skipLibCheck": true
+  },
+  "references": [
+    {
+      "path": "../connections"
+    },
+    {
+      "path": "../core"
+    }
+  ]
+}

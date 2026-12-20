@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
-import { loadConnections, httpConnection } from "@quasit/connections";
+import { loadConnections } from "@quasit/connections";
+import { httpConnection } from "@quasit/driver-http";
 import {
   createEngine,
   inMemoryCatalog,

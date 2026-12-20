@@ -1,6 +1,5 @@
-import type { ConnectionDriver } from "./connection.js";
-import { fields } from "./fields.js";
-import { baseUrl, credential } from "./http-connection.js";
+import { baseUrl, credential, fields, type ConnectionDriver } from "@quasit/connections";
+
 import { mcpSession } from "./mcp-session.js";
 import { listMcpTools } from "./mcp-tools.js";
 

@@ -2,8 +2,9 @@ import { addAbortListener } from "node:events";
 
 import { ProtocolError, SdkError, SdkErrorCode, type Client } from "@modelcontextprotocol/client";
 
+import type { Credential } from "@quasit/connections";
+
 import { endedWithoutResult, mcpLink, type McpLink } from "./mcp-link.js";
-import type { Credential } from "./request-tool.js";
 
 /**
  * A JSON-RPC error answer or a local result check leaves the session usable. Anything else may not,

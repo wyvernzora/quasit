@@ -14,7 +14,13 @@
       "path": "../core"
     },
     {
+      "path": "../driver-http"
+    },
+    {
       "path": "../driver-inference"
+    },
+    {
+      "path": "../driver-mcp"
     },
     {
       "path": "../driver-typescript"

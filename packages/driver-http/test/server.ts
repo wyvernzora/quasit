@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 
 import { onTestFinished } from "vitest";
 
-import { loadConnections, httpConnection } from "@quasit/connections";
+import { loadConnections } from "@quasit/connections";
+import { httpConnection } from "@quasit/driver-http";
 export const secret = "Bearer s3cr3t-token-value";
 
 export interface Received {

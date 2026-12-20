@@ -1,16 +1,10 @@
-import type { Json, JsonObject } from "@quasit/core";
+import type { Json } from "@quasit/core";
 
-import type { ConnectionDriver } from "./connection.js";
 import { fields, text } from "./fields.js";
-import { requestTool, type Credential } from "./request-tool.js";
 
-export function baseUrl(value: Json | undefined, path: string) {
-  const href = text(value, path);
-  const url = URL.parse(href);
-  const plain = url && !url.username && !url.password && !href.includes("?") && !href.includes("#");
-  if (!plain || (url.protocol !== "http:" && url.protocol !== "https:"))
-    throw new Error("Expected an http or https URL without credentials, query or fragment at " + path);
-  return url;
+export interface Credential {
+  readonly header: string;
+  readonly secret: string;
 }
 
 function secret(env: Readonly<Record<string, string | undefined>>, variable: string, connection: string) {
@@ -33,12 +27,3 @@ export function credential(value: Json, env: Readonly<Record<string, string | un
     throw new Error("Invalid environment variable name at " + path + "/secret");
   return { header, secret: secret(env, variable, name) } satisfies Credential;
 }
-
-/** An HTTP connection publishes one `<name>/request` tool bound to its base URL. It holds no resources. */
-export const httpConnection: ConnectionDriver = (name: string, entry: JsonObject, env, path) => {
-  const data = fields(entry, path, ["driver", "baseUrl", "auth"]);
-  const base = baseUrl(data.baseUrl, path + "/baseUrl");
-  const auth = data.auth === undefined ? undefined : credential(data.auth, env, name, path + "/auth");
-  const tool = requestTool(name, base, auth);
-  return { source: { name, list: () => Promise.resolve([tool]) }, close: () => Promise.resolve() };
-};

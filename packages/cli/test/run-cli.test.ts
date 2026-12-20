@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 
 import type { JsonObject, RunTree } from "@quasit/core";
 
-import { serveMcp, text, type McpTool } from "../../connections/test/mcp-server.js";
-import { secret } from "../../connections/test/server.js";
+import { serveMcp, text, type McpTool } from "../../driver-mcp/test/mcp-server.js";
+import { secret } from "../../driver-mcp/test/server.js";
 
 import { cli, echo, historyText, runWorkspace } from "./run-workspace.js";
 

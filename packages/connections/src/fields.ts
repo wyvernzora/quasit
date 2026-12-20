@@ -17,3 +17,12 @@ export function text(value: Json | undefined, path: string) {
   if (typeof value !== "string" || !value.trim()) throw new Error("Expected nonempty text at " + path);
   return value;
 }
+
+export function baseUrl(value: Json | undefined, path: string) {
+  const href = text(value, path);
+  const url = URL.parse(href);
+  const plain = url && !url.username && !url.password && !href.includes("?") && !href.includes("#");
+  if (!plain || (url.protocol !== "http:" && url.protocol !== "https:"))
+    throw new Error("Expected an http or https URL without credentials, query or fragment at " + path);
+  return url;
+}

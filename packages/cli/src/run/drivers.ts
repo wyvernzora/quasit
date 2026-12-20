@@ -1,6 +1,8 @@
-import { httpConnection, mcpConnection, type ConnectionDriver } from "@quasit/connections";
+import type { ConnectionDriver } from "@quasit/connections";
 import type { TaskFormat } from "@quasit/core";
+import { httpConnection } from "@quasit/driver-http";
 import { inferenceTask } from "@quasit/driver-inference";
+import { mcpConnection } from "@quasit/driver-mcp";
 import { typescriptTask } from "@quasit/driver-typescript";
 
 /** The task drivers this host knows, by the name a manifest gives as `driver`. */

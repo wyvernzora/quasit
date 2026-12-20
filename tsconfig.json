@@ -19,7 +19,13 @@
       "path": "./packages/core"
     },
     {
+      "path": "./packages/driver-http"
+    },
+    {
       "path": "./packages/driver-inference"
+    },
+    {
+      "path": "./packages/driver-mcp"
     },
     {
       "path": "./packages/driver-typescript"

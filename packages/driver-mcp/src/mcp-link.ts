@@ -5,8 +5,9 @@ import {
   type ProtocolError,
 } from "@modelcontextprotocol/client";
 
+import type { Credential } from "@quasit/connections";
+
 import { mcpFetch } from "./mcp-fetch.js";
-import type { Credential } from "./request-tool.js";
 
 /** The engine validates against the listed contract, so the SDK's own output check accepts everything. */
 const engineValidates: jsonSchemaValidator = {

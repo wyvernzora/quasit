@@ -75,9 +75,15 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+      '@quasit/driver-http':
+        specifier: workspace:*
+        version: link:../driver-http
       '@quasit/driver-inference':
         specifier: workspace:*
         version: link:../driver-inference
+      '@quasit/driver-mcp':
+        specifier: workspace:*
+        version: link:../driver-mcp
       '@quasit/driver-typescript':
         specifier: workspace:*
         version: link:../driver-typescript
@@ -87,25 +93,27 @@ importers:
 
   packages/connections:
     dependencies:
-      '@modelcontextprotocol/client':
-        specifier: 2.5.0
-        version: 2.5.0
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
       yaml:
         specifier: 2.9.0
         version: 2.9.0
-    devDependencies:
-      '@modelcontextprotocol/server':
-        specifier: 2.5.0
-        version: 2.5.0
 
   packages/core:
     dependencies:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  packages/driver-http:
+    dependencies:
+      '@quasit/connections':
+        specifier: workspace:*
+        version: link:../connections
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/driver-inference:
     dependencies:
@@ -118,6 +126,22 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/driver-mcp:
+    dependencies:
+      '@modelcontextprotocol/client':
+        specifier: 2.5.0
+        version: 2.5.0
+      '@quasit/connections':
+        specifier: workspace:*
+        version: link:../connections
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.5.0
+        version: 2.5.0
 
   packages/driver-typescript:
     dependencies:

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
-import { loadConnections, mcpConnection } from "@quasit/connections";
+import { loadConnections } from "@quasit/connections";
+import { mcpConnection } from "@quasit/driver-mcp";
 import {
   codes,
   createEngine,

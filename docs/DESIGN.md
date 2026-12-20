@@ -443,9 +443,12 @@ grant filesystem access. Keep ambient Pi discovery disabled.
 
 ## 3. Connections
 
-HTTP and MCP connections are built in `packages/connections`. The
-[package documentation](../packages/connections/README.md) describes the
-file format, the `request` tool and MCP tools. OpenAPI connections and contract
+HTTP and MCP connections are built in `packages/driver-http` and
+`packages/driver-mcp`, and `packages/connections` loads them. The
+[loader documentation](../packages/connections/README.md) describes the file
+format. The [HTTP driver](../packages/driver-http/README.md) describes the
+`request` tool and the [MCP driver](../packages/driver-mcp/README.md) describes
+MCP tools. OpenAPI connections and contract
 snapshots are proposed. A connection is a host-owned link to an external
 system. It publishes tools into the [flat namespace](#tools-and-contracts)
 under its own name. To the engine a connection is a function that returns host

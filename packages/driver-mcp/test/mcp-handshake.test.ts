@@ -3,7 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { loadConnections, mcpConnection } from "@quasit/connections";
+import { loadConnections } from "@quasit/connections";
+import { mcpConnection } from "@quasit/driver-mcp";
 
 import { serveRaw } from "./raw-mcp.js";
 

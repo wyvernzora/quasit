@@ -1,4 +1,5 @@
 import { compileSchema, type HostTool, type JsonObject } from "@quasit/core";
+import type { Credential } from "@quasit/connections";
 
 import { readResponse } from "./read-response.js";
 import { requestContract } from "./request-contract.js";
@@ -6,11 +7,6 @@ import { requestUrl } from "./request-url.js";
 
 /** Matches the engine's default byte budget for one run. */
 const maxResponseBytes = 1048576;
-
-export interface Credential {
-  readonly header: string;
-  readonly secret: string;
-}
 
 interface RequestInput {
   method: string;

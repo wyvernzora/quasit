@@ -11,7 +11,8 @@ import {
 } from "@modelcontextprotocol/server";
 import { onTestFinished } from "vitest";
 
-import { loadConnections, mcpConnection } from "@quasit/connections";
+import { loadConnections } from "@quasit/connections";
+import { mcpConnection } from "@quasit/driver-mcp";
 import type { JsonObject } from "@quasit/core";
 
 import { secret } from "./server.js";
