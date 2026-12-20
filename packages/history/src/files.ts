@@ -4,9 +4,13 @@ import { join } from "node:path";
 
 import type { RunHeader } from "@quasit/core";
 
-/** Only a single portable path component can identify a run. */
-export function runDirectory(root: string, runId: string) {
-  if (typeof runId !== "string" || !/^[A-Za-z0-9_-]+$/.test(runId)) throw new Error("Invalid run ID");
+/** One ASCII component, so the character limit is also the byte limit. */
+export function validRunId(runId: string) {
+  return typeof runId === "string" && /^[A-Za-z0-9_-]{1,255}$/.test(runId);
+}
+
+function runDirectory(root: string, runId: string) {
+  if (!validRunId(runId)) throw new Error("Invalid run ID");
   return join(root, runId);
 }
 

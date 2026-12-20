@@ -28,8 +28,12 @@ receives verbatim, so protect captured data and keep credentials outside the wor
 
 ## Files and recovery
 
-Each root invocation reserves `history/<runId>/` exclusively. IDs use ASCII letters, digits,
-underscores and hyphens. A version 1 `run.json` contains `version`, `runId`, `cell` and `startedAt`.
+Each root invocation reserves `history/<runId>/` exclusively. IDs contain 1 to 255 ASCII
+letters, digits, underscores or hyphens. Invalid IDs look absent to readers without accessing
+the filesystem. Listing skips directories with invalid names. Writes reject invalid IDs.
+Readers still report errors for symlinks or corrupt records encountered under valid IDs.
+
+A version 1 `run.json` contains `version`, `runId`, `cell` and `startedAt`.
 The store publishes it by renaming a temporary file after creating `trace.jsonl`. A crash
 before publication can leave a reserved directory that readers skip and writers cannot reuse.
 

@@ -26,6 +26,9 @@ it.each([
   { ...finish, status: undefined },
   { ...finish, status: "running" },
   { ...finish, usage: { complete: true } },
+  { ...finish, usage: { complete: false, input: -1 } },
+  { ...finish, usage: { complete: false, reasoning: 0.5 } },
+  { ...finish, usage: { complete: false, cacheWrite1h: Number.MAX_SAFE_INTEGER + 1 } },
   { ...finish, output: { value: null, redactedPaths: ["key"] } },
   { ...call, type: "retry" },
   { at: 2, type: "retry", reason: "provider" },
@@ -40,6 +43,14 @@ it.each([
   await appendFile(path, "\n");
   await expect(store.read(header.runId)).rejects.toThrow("Invalid trace event");
   await expect(store.list()[Symbol.asyncIterator]().next()).rejects.toThrow("Invalid trace event");
+});
+
+it("rejects any complete event after a terminal outcome", async () => {
+  const { store, history } = await workspace();
+  await store.create(header);
+  await store.append(header.runId, { type: "ended", at: 3, status: "succeeded" });
+  await appendFile(join(history, header.runId, "trace.jsonl"), JSON.stringify(start) + "\n");
+  await expect(store.read(header.runId)).rejects.toThrow("Event after terminal outcome");
 });
 
 it("preserves explicit nulls, redaction paths and partial usage", async () => {

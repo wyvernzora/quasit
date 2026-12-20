@@ -31,7 +31,10 @@ function usage(data: unknown) {
   const counts = ["input", "output", "cacheRead", "cacheWrite", "totalTokens"];
   const breakdowns = ["cacheWrite1h", "reasoning", "imageOutput"];
   if (data.complete && !counts.every(key => key in data)) return false;
-  return [...counts, ...breakdowns].every(key => !(key in data) || Number.isFinite(data[key]));
+  return [...counts, ...breakdowns].every(key => {
+    const count = data[key];
+    return !(key in data) || (typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
+  });
 }
 
 /** Check the version 1 event envelope and its optional payloads after JSON decoding. */

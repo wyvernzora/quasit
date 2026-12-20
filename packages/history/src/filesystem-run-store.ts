@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 import type { RunEvent, RunStore, RunSummary } from "@quasit/core";
 
-import { appendLine, directory, readHeader, reserve, runDirectory, withFile } from "./files.js";
+import { appendLine, directory, readHeader, reserve, validRunId, withFile } from "./files.js";
 import { parseHeader, readTrace } from "./format.js";
 
 interface Writer {
@@ -18,7 +18,8 @@ export function filesystemRunStore(workspace = process.cwd()): RunStore {
   const writers = new Map<string, Writer>();
 
   async function load(runId: string, events?: RunEvent[]) {
-    const path = runDirectory(root, runId);
+    if (!validRunId(runId)) return;
+    const path = join(root, runId);
     if (!(await directory(root)) || !(await directory(path))) return;
     const bytes = await readHeader(path);
     if (!bytes) return;
@@ -55,7 +56,7 @@ export function filesystemRunStore(workspace = process.cwd()): RunStore {
     async *list() {
       if (!(await directory(root))) return;
       for (const entry of await readdir(root, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
         const run = await load(entry.name);
         if (run) yield run.summary;
       }
