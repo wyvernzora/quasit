@@ -141,15 +141,19 @@ test("preserve an over-limit batch as requested calls without dispatching them",
   throw new Error("Missing run");
 });
 
-test("a reply beyond the byte ceiling stays out of the conversation", async () => {
-  const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
-  provider.setResponses([message("oversize".repeat(20))]);
-  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
-  for await (const { runId } of store.list()) {
-    const trace = await store.read(runId);
-    expect(trace?.status).toBe("failed");
-    expect(JSON.stringify(trace)).not.toContain("oversize");
-    return;
-  }
-  throw new Error("Missing run");
-});
+// The shorter reply fits while streaming but exceeds 32 bytes once serialized.
+test.each(["oversize".repeat(20), "oversize after JSON"])(
+  "omit responses exceeding the byte ceiling (case %#)",
+  async text => {
+    const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
+    provider.setResponses([message(text)]);
+    await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
+    for await (const { runId } of store.list()) {
+      const trace = await store.read(runId);
+      expect(trace?.status).toBe("failed");
+      expect(JSON.stringify(trace)).not.toContain("oversize");
+      return;
+    }
+    throw new Error("Missing run");
+  },
+);
