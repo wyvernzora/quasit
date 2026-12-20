@@ -37,7 +37,7 @@ export async function recordInvocation(
   const identity =
     "task" in target
       ? { name: target.task.manifest.name, runtime: target.task.manifest.runtime, revision: target.task.revision }
-      : { name: target.tool.contract.name, runtime: "host" };
+      : { name: target.tool.contract.name, runtime: target.tool.type ?? "host" };
   const { name } = identity;
   writer.append({
     type: "started",

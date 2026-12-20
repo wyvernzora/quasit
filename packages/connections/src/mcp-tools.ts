@@ -47,7 +47,7 @@ function hostTool(connection: string, tool: Tool, session: Session, auth: Creden
     }
     return toolResult(name, result, tool.outputSchema !== undefined, auth?.secret);
   }
-  return { contract, schemaTier: "foreign", execute } satisfies HostTool;
+  return { contract, type: "mcp", schemaTier: "foreign", execute } satisfies HostTool;
 }
 
 /**

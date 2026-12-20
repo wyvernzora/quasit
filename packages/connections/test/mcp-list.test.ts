@@ -22,11 +22,17 @@ it("lists every page of tools under the connection namespace with the foreign ti
   const { received, url } = await serveMcp(tools, { pageSize: 2 });
   const listed = await connectMcp(url).list(signal());
   expect(
-    listed.map(({ contract, schemaTier }) => [contract.name, contract.description, contract.input, schemaTier]),
+    listed.map(({ contract, type, schemaTier }) => [
+      contract.name,
+      contract.description,
+      contract.input,
+      type,
+      schemaTier,
+    ]),
   ).toEqual([
-    ["policy/read", "Look up read", { $schema: draft2020, ...lookup }, "foreign"],
-    ["policy/search", "Look up search", { $schema: draft2020, type: "object" }, "foreign"],
-    ["policy/audit.log", "Look up audit.log", { $schema: draft2020, type: "object" }, "foreign"],
+    ["policy/read", "Look up read", { $schema: draft2020, ...lookup }, "mcp", "foreign"],
+    ["policy/search", "Look up search", { $schema: draft2020, type: "object" }, "mcp", "foreign"],
+    ["policy/audit.log", "Look up audit.log", { $schema: draft2020, type: "object" }, "mcp", "foreign"],
   ]);
   expect(received.length).toBeGreaterThan(0);
   for (const headers of received) expect(headers.authorization).toBe(secret);

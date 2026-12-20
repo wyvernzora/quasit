@@ -221,3 +221,20 @@ it("compiles only the listed tools that the run binds", async () => {
   await expect(engine.invoke("child", {})).resolves.toMatchObject({ output: { echoed: { id: 7 } } });
   await engine.close();
 });
+
+it("records a tool's own type in the trace, and host for a tool without one", async () => {
+  const tickets = source("tickets-api", () => Promise.resolve([host("tickets-api/search", { type: "mcp" })]));
+  const root = task("root", [search, { alias: "write", target: "storage/write" }]);
+  const { engine, store } = setup([root], [tickets], async (_, { call }) => {
+    await call("search", {});
+    return call("write", {});
+  });
+  const { runId } = await engine.invoke("root", {});
+  await engine.close();
+  const trace = await store.read(runId);
+  expect(trace?.events.filter(event => event.type === "started")).toMatchObject([
+    { name: "root", runtime: "fake" },
+    { name: "tickets-api/search", runtime: "mcp" },
+    { name: "storage/write", runtime: "host" },
+  ]);
+});

@@ -271,7 +271,9 @@ Capture the input at entry and the validated output at completion, before
 the caller can mutate it. On failure, show the error at the failing call
 and preserve completed siblings. Distinguish missing output from a returned
 JSON `null` or a redacted value. Show the pinned revision, runtime, status,
-timing and reported token usage alongside the payloads. Keep progress and
+timing and reported token usage alongside the payloads. A host tool
+records its own type where a task records its runtime: `mcp` or `http` for
+a connection's tools and `host` for one that names none. Keep progress and
 rejected model submissions out of the final output. Conversation capture
 for inference tasks is opt-in per engine.
 

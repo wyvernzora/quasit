@@ -8,6 +8,8 @@ export type SchemaTier = "strict" | "foreign";
 
 export interface HostTool {
   readonly contract: Contract;
+  /** What kind of tool this is. A trace shows it where a task shows its runtime. Defaults to "host". */
+  readonly type?: string;
   /** Use "foreign" for schemas published by a third-party server. Defaults to "strict". */
   readonly schemaTier?: SchemaTier;
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
