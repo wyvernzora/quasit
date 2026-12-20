@@ -15,7 +15,7 @@ export interface Invocation {
   readonly signal: AbortSignal;
   readonly limits: Readonly<CellLimits>;
   readonly tools: readonly Contract[];
-  call(alias: string, input: JsonObject): Promise<JsonObject>;
+  readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
   /** Progress and accounting never supply the invocation result. */
   emit(event: RuntimeEvent): void;
 }

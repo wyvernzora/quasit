@@ -1,3 +1,4 @@
+import { bindTools, hostRegistry } from "./bind-tools.js";
 import type { Engine, EngineOptions, InvokeOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
 import { executeCell } from "./execute-cell.js";
@@ -6,8 +7,9 @@ import { resolveCell } from "./resolve-cell.js";
 import { snapshotJson } from "./snapshot-json.js";
 
 /** Embed one independently drainable supervisor with an explicit catalog and runtime registry. */
-export function createEngine({ cells, runtimes, onCleanupError }: EngineOptions): Engine {
+export function createEngine({ cells, runtimes, tools, policy, onCleanupError }: EngineOptions): Engine {
   const registry = new Map(Object.entries(runtimes));
+  const hosts = hostRegistry(tools ?? []);
   const active = new Set<Promise<void>>();
   let closing: Promise<void> | undefined;
 
@@ -20,7 +22,8 @@ export function createEngine({ cells, runtimes, onCleanupError }: EngineOptions)
       const request = { ...options };
       const data = snapshotJson(input);
       const snapshot = await cells.snapshot();
-      const resolved = resolveCell(snapshot, registry, name, request.revision);
+      const resolve = (id: string, revision?: string) => resolveCell(snapshot, registry, id, revision);
+      const resolved = bindTools(resolve(name, request.revision), { cells: snapshot, hosts, resolve, policy });
       return await executeCell(resolved, data, request, onCleanupError);
     } catch (error) {
       if (error instanceof QuasitError) throw error;

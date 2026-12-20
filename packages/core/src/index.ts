@@ -12,3 +12,4 @@ export type { RunReader, RunStore } from "./run-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions } from "./engine.js";
+export type { ToolPolicy, ToolTarget } from "./bind-tools.js";
