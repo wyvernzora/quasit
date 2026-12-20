@@ -190,3 +190,18 @@ it("rejects invalid ceilings at registration and a zero deadline before opening"
   expect(open).not.toHaveBeenCalled();
   await engine.close();
 });
+
+it("uses known categories as a floor when the harness fills an absent total with zero", async () => {
+  const { engine } = fixture(
+    handle => {
+      handle.emit({
+        type: "usage",
+        usage: { complete: true, totalTokens: 0, input: 10000, output: 200, cacheRead: 0, cacheWrite: 0 },
+      });
+      return Promise.resolve({});
+    },
+    { maxTokens: 10 },
+  );
+  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
+  await engine.close();
+});

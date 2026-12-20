@@ -69,8 +69,9 @@ All limits are nonnegative safe integers. Calls reserve capacity synchronously.
 A saturated call fails with `busy` so a parent never waits for its own slot.
 Adapters must reserve each provider attempt with `invocation.reserveModelRequest?.()`
 and emit usage deltas as they arrive. Usage is retrospective. Concurrent attempts
-can exceed a token allowance before the provider reports it. The supervisor uses
-the reported total or sums available categories without counting breakdowns twice.
+can exceed a token allowance before the provider reports it. The supervisor charges
+the larger of the reported total and the known category sum. Overlapping
+breakdowns count once, even if the harness supplies zero for a missing total.
 
 Pass `{ cancel: true }` to `engine.close` to cancel admitted runs, including
 pending opens. Cancellation rejects the waiting caller promptly. The engine

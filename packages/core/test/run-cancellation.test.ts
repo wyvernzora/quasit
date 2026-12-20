@@ -192,44 +192,56 @@ it("keeps a known result if the deadline interrupts disposal and still drains on
   await closing;
 });
 
-it("charges a timed-out provider's final usage to its live parent while ignoring late progress", async () => {
-  vi.useFakeTimers();
-  const entered = Promise.withResolvers<undefined>();
-  const reported = Promise.withResolvers<undefined>();
-  const attempt = vi.fn();
-  const onEvent = vi.fn();
-  const { engine } = fixture(
-    async (handle, name) => {
-      if (name === "root") {
-        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
-        await reported.promise;
-        handle.reserveModelRequest?.();
-        attempt();
-        return {};
-      }
-      handle.reserveModelRequest?.();
-      entered.resolve(undefined);
-      await new Promise<undefined>(resolve => {
-        handle.signal.addEventListener("abort", () => {
-          resolve(undefined);
-        });
-      });
+it.each(["run", "dispose"])(
+  "charges the provider's final usage during %s while ignoring late progress",
+  async phase => {
+    vi.useFakeTimers();
+    const entered = Promise.withResolvers<Invocation>();
+    const reported = Promise.withResolvers<undefined>();
+    const attempt = vi.fn();
+    const onEvent = vi.fn();
+    function report(handle: Invocation) {
       handle.emit({ type: "progress", text: "late" });
       handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
       reported.resolve(undefined);
-      return {};
-    },
-    { maxTokens: 10 },
-    { timeoutMs: 20 },
-  );
-  const task = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
-  await entered.promise;
-  await vi.advanceTimersByTimeAsync(20);
-  await task;
-  await engine.close();
-  expect(attempt).not.toHaveBeenCalled();
-  expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: "usage", usage: { complete: false, input: 10 } });
-});
+    }
+    const { engine, dispose } = fixture(
+      async (handle, name) => {
+        if (name === "root") {
+          await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
+          await reported.promise;
+          handle.reserveModelRequest?.();
+          attempt();
+          return {};
+        }
+        handle.reserveModelRequest?.();
+        entered.resolve(handle);
+        await new Promise<undefined>(resolve => {
+          handle.signal.addEventListener("abort", () => {
+            resolve(undefined);
+          });
+        });
+        if (phase === "run") report(handle);
+        return {};
+      },
+      { maxTokens: 10 },
+      { timeoutMs: 20 },
+    );
+    const task = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
+    const child = await entered.promise;
+    if (phase === "dispose")
+      dispose.mockImplementationOnce(async () => {
+        await Promise.resolve();
+        report(child);
+      });
+    await vi.advanceTimersByTimeAsync(20);
+    await task;
+    await engine.close();
+    report(child);
+    expect(attempt).not.toHaveBeenCalled();
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: "usage", usage: { complete: false, input: 10 } });
+  },
+);
 
 it.each([true, false])("reports a write crossing the deadline before timers run (throw=%s)", async fail => {
   vi.useFakeTimers();
@@ -245,6 +257,55 @@ it.each([true, false])("reports a write crossing the deadline before timers run 
     expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
   } finally {
     vi.restoreAllMocks();
+    await engine.close();
+  }
+});
+
+it("charges a usage report that detects a child timeout before the timer fires", async () => {
+  vi.useFakeTimers();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const { engine } = fixture(
+    async (handle, name) => {
+      if (name === "root") {
+        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
+        return { left: handle.limits.maxTokens };
+      }
+      handle.reserveModelRequest?.();
+      clock.mockReturnValue(21);
+      handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
+      return {};
+    },
+    { maxTokens: 10 },
+    { timeoutMs: 20 },
+  );
+  try {
+    await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: { left: 0 } });
+  } finally {
+    clock.mockRestore();
+    await engine.close();
+  }
+});
+
+it("inherits the exact parent deadline across a fractional millisecond", async () => {
+  vi.useFakeTimers();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const onUncertainEffect = vi.fn();
+  const { engine, write } = fixture(
+    (handle, name) => {
+      if (name === "root") clock.mockReturnValue(0.4);
+      return handle.call(name === "root" ? "child" : "write", {});
+    },
+    { timeoutMs: 100 },
+  );
+  write.mockImplementationOnce(() => {
+    clock.mockReturnValue(100.2);
+    return Promise.resolve({});
+  });
+  try {
+    await expect(engine.invoke("root", {}, { onUncertainEffect })).rejects.toMatchObject({ code: codes.timeout });
+    expect(onUncertainEffect).toHaveBeenCalledOnce();
+  } finally {
+    clock.mockRestore();
     await engine.close();
   }
 });

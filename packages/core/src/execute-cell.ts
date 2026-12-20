@@ -25,7 +25,7 @@ export async function executeCell(
     executeCell(target, args, options, onCleanupError, child),
   );
   let execution: Execution | undefined;
-  let settled = false;
+  let disposed = false;
   try {
     budget.charge("maxBytes", input.bytes);
     if (!resolved.input(input.data)) throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
@@ -40,7 +40,7 @@ export async function executeCell(
         budget.reserveModelRequest();
       },
       emit(event) {
-        if (settled || (deadline.signal.aborted && event.type !== "usage")) return;
+        if (disposed || (deadline.signal.aborted && event.type !== "usage")) return;
         if (event.type === "usage") {
           try {
             budget.usage(event.usage);
@@ -75,12 +75,14 @@ export async function executeCell(
     deadline.finish({ error: failure });
     throw failure;
   } finally {
-    settled = true;
     await calls.drain();
     try {
       await execution?.dispose();
     } catch (error) {
       notify(onCleanupError, error);
+    } finally {
+      // A cancelled provider may account for its last request while the session closes.
+      disposed = true;
     }
   }
 }

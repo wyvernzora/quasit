@@ -15,7 +15,7 @@ export class RunBudget {
 
   constructor(limits: CellLimits, signal: AbortSignal, parent?: RunBudget) {
     this.#left = { ...limits };
-    this.deadline = new Deadline(limits.timeoutMs, signal);
+    this.deadline = new Deadline(limits.timeoutMs, parent?.deadline ?? signal);
     this.#accounts = [...(parent ? parent.#accounts : []), this];
   }
 
@@ -56,7 +56,8 @@ export class RunBudget {
   }
 
   charge(key: Meter, amount: number) {
-    for (const account of this.#accounts) account.deadline.check();
+    // Usage is retrospective. Debit it even when the report itself detects expiry.
+    if (key !== "maxTokens") for (const account of this.#accounts) account.deadline.check();
     if (!Number.isSafeInteger(amount) || amount < 0) {
       this.deadline.exhaust(key);
       this.deadline.check();
@@ -79,8 +80,9 @@ export class RunBudget {
 
   usage(usage: TokenUsage) {
     const { totalTokens, input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, imageOutput } = usage;
-    const generated = output ?? (reasoning ?? 0) + (imageOutput ?? 0);
-    const tokens = totalTokens ?? (input ?? 0) + generated + (cacheRead ?? 0) + (cacheWrite ?? cacheWrite1h ?? 0);
+    const generated = Math.max(output ?? 0, (reasoning ?? 0) + (imageOutput ?? 0));
+    const known = (input ?? 0) + generated + (cacheRead ?? 0) + Math.max(cacheWrite ?? 0, cacheWrite1h ?? 0);
+    const tokens = Math.max(totalTokens ?? 0, known);
     // A cancelled provider can still report its last attempt before it settles.
     // Charge the deepest live ancestor, without reviving the stopped execution.
     const live = this.#accounts.findLast(account => !account.deadline.signal.aborted);

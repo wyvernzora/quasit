@@ -20,8 +20,11 @@ export class Deadline<T> {
   #outcome?: { value: T } | { error: QuasitError };
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(timeoutMs: number, parent: AbortSignal) {
-    this.#cancelled = AbortSignal.any([parent, this.#controller.signal]);
+  constructor(timeoutMs: number, parent: AbortSignal | Deadline<T>) {
+    // Only the public remaining time rounds up. Descendants inherit the absolute deadline.
+    if (parent instanceof Deadline) this.#expires = parent.#expires;
+    const signal = parent instanceof Deadline ? parent.signal : parent;
+    this.#cancelled = AbortSignal.any([signal, this.#controller.signal]);
     this.signal = AbortSignal.any([this.#cancelled, this.#revoked.signal]);
     this.tighten(timeoutMs);
   }
