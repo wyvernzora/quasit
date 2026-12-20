@@ -15,6 +15,7 @@ export default defineConfig(
     '.checkpoint/',
     '.reviews/',
     '.claude/',
+    'workspaces/',
   ]),
   js.configs.recommended,
   {

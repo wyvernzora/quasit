@@ -11,6 +11,7 @@ coverage/
 .checkpoint/
 .reviews/
 .claude/
+/workspaces/
 /history/
 **/history/*/run.json
 **/history/*/run.tmp
