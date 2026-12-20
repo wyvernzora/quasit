@@ -23,7 +23,7 @@ it.each(["root", "child", "write"])("charges shared JSON at %s before field capt
   const error = await failure(engine.invoke("root", target === "root" ? shared : {}));
   expect(error.code).toBe(codes.limit);
   await engine.close();
-  expect(await store.read(error.runId)).toMatchObject({ cell: "root", status: "failed" });
+  expect(await store.read(error.runId)).toMatchObject({ task: "root", status: "failed" });
   expect(capture).not.toHaveBeenCalled();
   expect(open).toHaveBeenCalledTimes(target === "root" ? 0 : 1);
   expect(write).not.toHaveBeenCalled();
@@ -63,10 +63,10 @@ it.each(["started", "ended", "preflight"])(
       await append(id, event);
     };
     const { engine, open, close, write } = fixture(handle => handle.call("write", { receipt: 17 }), {}, {}, { store });
-    const task = engine.invoke(type === "preflight" ? "unknown" : "root", {});
+    const running = engine.invoke(type === "preflight" ? "unknown" : "root", {});
     await entered.promise;
     const closing = engine.close({ cancel: true });
-    const outcome = type === "ended" ? await task : await failure(task);
+    const outcome = type === "ended" ? await running : await failure(running);
     expect(outcome.historyIncomplete).toBe(true);
     if (type === "ended") expect(outcome).toMatchObject({ output: { receipt: 17 } });
     else expect(outcome).toMatchObject({ code: type === "started" ? codes.cancelled : codes.unavailable });
@@ -130,7 +130,7 @@ it("waits for timed-out child cleanup and its last usage before finishing a reco
     { timeoutMs: 20 },
     { store, capture: () => true },
   );
-  const task = engine.invoke("root", {});
+  const running = engine.invoke("root", {});
   const child = await entered.promise;
   dispose.mockImplementationOnce(() => {
     child.emit({ type: "usage", usage: { complete: false, output: 6 } });
@@ -139,7 +139,7 @@ it("waits for timed-out child cleanup and its last usage before finishing a reco
   await vi.advanceTimersByTimeAsync(20);
   await resumed.promise;
   const closing = engine.close({ cancel: true });
-  const outcome = await task;
+  const outcome = await running;
   expect(outcome).toMatchObject({ output: { recovered: true }, historyIncomplete: true });
   const live = await store.read(outcome.runId);
   expect(live?.events.map(event => event.type)).toEqual(["started", "started"]);
@@ -177,18 +177,18 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
     disposing.resolve(undefined);
     return release.promise;
   });
-  const task = engine.invoke("root", {}, { signal: controller.signal });
+  const running = engine.invoke("root", {}, { signal: controller.signal });
   await disposing.promise;
   if (target === "root") controller.abort();
   else await vi.advanceTimersByTimeAsync(20);
-  const output = target === "root" ? (await task).output : await received.promise;
+  const output = target === "root" ? (await running).output : await received.promise;
   expect(output).toEqual({ receipt: { id: 17 } });
   const receipt = output.receipt;
   if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) throw new Error("Missing receipt");
   receipt.id = 99;
   receipt.extra = "x".repeat(128);
   release.resolve(undefined);
-  const { runId } = await task;
+  const { runId } = await running;
   await engine.close();
   const trace = await store.read(runId);
   const finish = trace?.events.find(event => event.type === "finished");

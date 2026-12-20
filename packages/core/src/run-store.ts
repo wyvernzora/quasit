@@ -1,6 +1,6 @@
 import type { RunEvent, RunHeader, RunSummary, RunTrace } from "./run-trace.js";
 
-/** Give inspection clients only this read capability. Reads never execute a cell. */
+/** Give inspection clients only this read capability. Reads never execute a task. */
 export interface RunReader {
   list(): AsyncIterable<RunSummary>;
   read(runId: string): Promise<RunTrace | undefined>;

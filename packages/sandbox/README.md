@@ -27,10 +27,10 @@ const result = await runSandbox({
 });
 ```
 
-## TypeScript cells
+## TypeScript tasks
 
 Register `createTypeScriptRuntime()` under `typescript` in the [engine](../core).
-The [filesystem catalog](../catalog) prepares `cell.ts` and `cell.yaml` on the host.
+The [filesystem catalog](../catalog) prepares `task.ts` and `task.yaml` on the host.
 For an in-memory catalog, supply the same version 1 artifact with a payload of
 `{ source: "export default input => input" }`. The source must already be JavaScript.
 
@@ -40,11 +40,11 @@ import { createEngine } from '@quasit/core';
 import { createTypeScriptRuntime } from '@quasit/sandbox';
 
 const engine = createEngine({
-  cells: filesystemCatalog(),
+  tasks: filesystemCatalog(),
   runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: 3000 }) },
 });
 try {
-  // A cell with no tool requests needs no policy.
+  // A task with no tool requests needs no policy.
   const { output } = await engine.invoke('echo', { id: 42 });
   console.log(output);
 } finally {
@@ -57,7 +57,7 @@ Each execution runs once in a fresh worker. The guest receives the input and
 tool arguments and replies against explicit JSON Schemas. TypeScript annotations
 do not affect validation. Only the engine sees the actual targets.
 
-A failed engine call stops the cell and preserves its `QuasitError` code on the
+A failed engine call stops the task and preserves its `QuasitError` code on the
 host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovered
 with a guest `catch`. An uncaught guest exception (including calling an absent alias)
 becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
@@ -100,7 +100,7 @@ Guest code can catch an encoding error before a call leaves the guest. It can al
 rejection, which carries only the generic message `Tool failed` to keep host details private.
 If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument or an invalid
 tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
-returns `limit`, even when a cell allows a larger budget. The guest cannot catch these failures.
+returns `limit`, even when a task allows a larger budget. The guest cannot catch these failures.
 
 ## Bounds and disposal
 

@@ -5,9 +5,9 @@ import { codes, type RuntimeEvent } from "@quasit/core";
 import { SUBMIT } from "../src/index.js";
 import { createScriptedRuntime } from "../src/scripted.js";
 
-import { answer, engineFor, lookup, reader, task, withLookup } from "./inference-fixture.js";
+import { answer, engineFor, lookup, reader, query, withLookup } from "./inference-fixture.js";
 
-test("each concurrent and subsequent cell sees its own tool call, validation retry and usage", async () => {
+test("each concurrent and subsequent task sees its own tool call, validation retry and usage", async () => {
   const steps = [
     { name: lookup.alias, arguments: { count: 1 } },
     { name: SUBMIT, arguments: { category: "invalid" } },
@@ -20,7 +20,7 @@ test("each concurrent and subsequent cell sees its own tool call, validation ret
 
   async function classify() {
     const events: RuntimeEvent[] = [];
-    const result = await engine.invoke("classify", task, { onEvent: event => events.push(event) });
+    const result = await engine.invoke("classify", query, { onEvent: event => events.push(event) });
     expect(result.output).toEqual(answer);
     expect(events.filter(event => event.type === "retry").map(event => event.reason)).toEqual(["validation"]);
     const attempts = events.filter(event => event.type === "usage");
@@ -44,7 +44,7 @@ test("exhaustion ends the session after a rejected submission", async () => {
   const runtime = await createScriptedRuntime([{ name: SUBMIT, arguments: {} }]);
   const engine = engineFor(runtime);
   const events: RuntimeEvent[] = [];
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).rejects.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
     code: codes.provider,
   });
   expect(events.filter(event => event.type === "usage")).toHaveLength(2);

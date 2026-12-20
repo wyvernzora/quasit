@@ -1,7 +1,7 @@
 import { onTestFinished } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type CellRuntime, type CellRevision, type HostTool, createEngine, inMemoryCatalog } from "@quasit/core";
+import { type TaskRuntime, type TaskRevision, type HostTool, createEngine, inMemoryCatalog } from "@quasit/core";
 
 import { SUBMIT } from "../src/index.js";
 
@@ -36,14 +36,14 @@ export const withLookup = {
   ...classifier,
   manifest: { ...classifier.manifest, tools: [lookup] },
 };
-export const task = { message: "Find order" };
+export const query = { message: "Find order" };
 export const answer = { category: "order" };
 export const submit = () => message(call(SUBMIT, answer));
 export const read = () => message(call(lookup.alias, { count: 1 }));
 
-export function engineFor(inference: CellRuntime, cells: CellRevision[] = [classifier], tools: HostTool[] = []) {
+export function engineFor(inference: TaskRuntime, tasks: TaskRevision[] = [classifier], tools: HostTool[] = []) {
   const engine = createEngine({
-    cells: inMemoryCatalog(cells),
+    tasks: inMemoryCatalog(tasks),
     runtimes: { inference },
     tools,
     policy: (caller, binding) =>
@@ -53,7 +53,7 @@ export function engineFor(inference: CellRuntime, cells: CellRevision[] = [class
   return engine;
 }
 
-export function meter(runtime: CellRuntime, reserve: () => void): CellRuntime {
+export function meter(runtime: TaskRuntime, reserve: () => void): TaskRuntime {
   return {
     versions: runtime.versions,
     close: () => runtime.close(),

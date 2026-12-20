@@ -10,7 +10,7 @@ export interface Directory {
   files: Set<string>;
 }
 
-const markers = ["cell.yaml", "cell.md", "cell.ts"];
+const markers = ["task.yaml", "task.md", "task.ts"];
 
 async function checkPath(path: string) {
   if ((await realpath(path)) !== path) throw new Error("Unexpected symlink or noncanonical path: " + path);
@@ -29,7 +29,7 @@ export async function* directories(directory: string, name = ""): AsyncGenerator
       files.add(entry.name);
     } else if (entry.isDirectory()) children.push(validName(entry.name, path));
   }
-  if (files.size && !name) throw new Error("Place cell files in a named directory under " + directory);
+  if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
   if (files.size || (name && !children.length)) yield { directory, name, files };
   for (const child of children.sort()) {
     yield* directories(join(directory, child), name ? name + "/" + child : child);

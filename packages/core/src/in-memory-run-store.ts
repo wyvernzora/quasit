@@ -11,9 +11,9 @@ interface StoredRun {
 export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
-    create({ runId, cell, startedAt }) {
+    create({ runId, task, startedAt }) {
       if (runs.has(runId)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
-      const summary: RunSummary = { runId, cell, startedAt, status: "running" };
+      const summary: RunSummary = { runId, task, startedAt, status: "running" };
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();
     },

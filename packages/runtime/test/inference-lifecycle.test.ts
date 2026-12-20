@@ -6,7 +6,7 @@ import type { RuntimeEvent } from "@quasit/core";
 import { codes, SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
-import { answer, classifier, engineFor, read, reader, submit, task, withLookup } from "./inference-fixture.js";
+import { answer, classifier, engineFor, read, reader, submit, query, withLookup } from "./inference-fixture.js";
 
 const child = { ...classifier, manifest: { ...classifier.manifest, ...reader, output: classifier.manifest.output } };
 
@@ -23,7 +23,7 @@ test("a nested inference call gets its own grant set and reports its usage only 
     },
     submit(),
   ]);
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).resolves.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });
   expect(tools).toEqual([SUBMIT]);
@@ -35,10 +35,10 @@ test("a nested inference call at capacity returns busy without waiting or retryi
   const { provider, runtime } = await setup({ maxSessions: 1 });
   const engine = engineFor(runtime, [withLookup, child]);
   provider.setResponses([read(), submit()]);
-  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: codes.busy });
+  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: codes.busy });
   expect(provider.state.callCount).toBe(1);
   expect(runtime.stats()).toMatchObject({ active: 0, capacityRejections: 1, closed: 1 });
-  await expect(engine.invoke("classify", task)).resolves.toMatchObject({ output: answer });
+  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
 });
 
 test("cancellation aborts nested inference and holds capacity until Pi discards a late submission", async () => {
@@ -56,7 +56,7 @@ test("cancellation aborts nested inference and holds capacity until Pi discards 
     },
     submit(),
   ]);
-  const pending = engine.invoke("classify", task, { signal: controller.signal });
+  const pending = engine.invoke("classify", query, { signal: controller.signal });
   const rejected = expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   const signal = await entered.promise;
   try {
@@ -73,7 +73,7 @@ test("cancellation aborts nested inference and holds capacity until Pi discards 
     expect(runtime.stats()).toMatchObject({ active: 0, closed: 2 });
   });
   expect(provider.state.callCount).toBe(2);
-  await expect(engine.invoke("classify", task)).resolves.toMatchObject({ output: answer });
+  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
 });
 
 test("cancelling on attempt usage prevents dispatch of the requested action", async () => {
@@ -82,7 +82,7 @@ test("cancelling on attempt usage prevents dispatch of the requested action", as
   const engine = engineFor(runtime, [withLookup], [{ contract: reader, execute }]);
   const controller = new AbortController();
   provider.setResponses([read(), submit()]);
-  const pending = engine.invoke("classify", task, {
+  const pending = engine.invoke("classify", query, {
     signal: controller.signal,
     onEvent(event) {
       if (event.type === "usage") controller.abort();

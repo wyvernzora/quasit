@@ -7,7 +7,7 @@ import type { RuntimeEvent } from "./invocation.js";
 import { addUsage } from "./invocation-usage.js";
 import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
-import type { resolveCell } from "./resolve-cell.js";
+import type { resolveTask } from "./resolve-task.js";
 import { failureCode } from "./run-error.js";
 import type { RunWriter } from "./run-writer.js";
 import type { TokenUsage } from "./token-usage.js";
@@ -25,7 +25,7 @@ export interface InvocationTrace {
 /** Each call gets a distinct closure, even for identical targets and arguments. */
 export async function recordInvocation(
   writer: RunWriter,
-  target: BoundTool | ReturnType<typeof resolveCell>,
+  target: BoundTool | ReturnType<typeof resolveTask>,
   input: JsonObject,
   work: Work,
   position = 0,
@@ -35,8 +35,8 @@ export async function recordInvocation(
   const { capture } = writer.history;
   const invocationId = randomUUID();
   const identity =
-    "cell" in target
-      ? { name: target.cell.manifest.name, runtime: target.cell.manifest.runtime, revision: target.cell.revision }
+    "task" in target
+      ? { name: target.task.manifest.name, runtime: target.task.manifest.runtime, revision: target.task.revision }
       : { name: target.tool.contract.name, runtime: "host" };
   const { name } = identity;
   writer.append({

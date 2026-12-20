@@ -50,7 +50,7 @@ test.each([
 
 test("a classifier requesting the write directly is denied before dispatch", async () => {
   const { workspace, engine, fixture } = await setup("open");
-  const path = join(workspace, "cells/support/classify-message/cell.yaml");
+  const path = join(workspace, "tasks/support/classify-message/task.yaml");
   const manifest = await readFile(path, "utf8");
   await writeFile(path, manifest + "  - alias: write\n    target: fixture/conditional-route\n");
   await expect(engine.invoke(root, { id: "open" })).rejects.toMatchObject({ code: codes.tool });

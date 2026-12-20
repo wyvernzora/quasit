@@ -1,8 +1,8 @@
 # @quasit/core
 
 Use `createEngine` with a catalog and one runtime instance per registered kind.
-The host chooses the root cell and authorizes access to that entry point. Each run
-pins a catalog snapshot before resolving nested cells and host operations.
+The host chooses the root task and authorizes access to that entry point. Each run
+pins a catalog snapshot before resolving nested tasks and host operations.
 
 ## Tool grants
 
@@ -12,7 +12,7 @@ can supply an implementation and limit access to that caller.
 
 ```ts
 const engine = createEngine({
-  cells,
+  tasks,
   runtimes,
   tools: [policyReader],
   policy(caller, binding, target) {
@@ -40,8 +40,8 @@ local contracts and calls `invocation.call(alias, input)`. The host operation
 receives only validated arguments and a cancellation signal. Keep credentials
 in the callback and enforce resource restrictions there.
 
-Each target name must identify exactly one host operation or catalog cell.
-The optional `revision` pins a cell. The optional `expected` input and output
+Each target name must identify exactly one host operation or catalog task.
+The optional `revision` pins a task. The optional `expected` input and output
 schemas must match the target structurally, including array order. Cycles,
 missing targets and incompatible bindings fail before the root starts.
 
@@ -60,7 +60,7 @@ A manifest can lower them for its entire subtree. Each read of
 | `timeoutMs`        | 1,800,000 | Elapsed time from admission, including preparation               |
 | `maxDepth`         |        16 | Tool edges from the root, including host operations              |
 | `maxConcurrency`   |         8 | Active calls below the root, including nested calls and cleanup  |
-| `maxToolCalls`     |       128 | Cell and host calls admitted for dispatch                        |
+| `maxToolCalls`     |       128 | Task and host calls admitted for dispatch                        |
 | `maxModelRequests` |        64 | Provider attempts, including retries and summaries               |
 | `maxTokens`        | 1,000,000 | Reported usage per attempt                                       |
 | `maxBytes`         | 1,048,576 | Compact UTF-8 JSON for each input and output, plus progress text |
@@ -91,7 +91,7 @@ message or cause. Recording is optional. Pass a host-owned store to enable it.
 const store = inMemoryRunStore();
 const visible = new Set<string>();
 const engine = createEngine({
-  cells,
+  tasks,
   runtimes,
   history: {
     store,
@@ -203,7 +203,7 @@ If you already have the classifier's tree node, its direct children contain
 the same thread. Each turn groups the prompts leading up to one assistant
 response with that response and any tool replies. An interrupted run can end
 with just a prompt. Dispatched calls are separate invocation siblings.
-Nested inference cells have their own threads.
+Nested inference tasks have their own threads.
 
 ```ts
 const messages = classifier.children.flatMap((child) =>

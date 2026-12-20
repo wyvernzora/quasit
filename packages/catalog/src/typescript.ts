@@ -10,7 +10,7 @@ function checkModule(program: Program) {
       node.type === "ExportAllDeclaration" ||
       (node.type === "ExportNamedDeclaration" && node.source)
     )
-      throw new Error("cell.ts must be self-contained");
+      throw new Error("task.ts must be self-contained");
     if (node.type === "ExportNamedDeclaration") {
       for (const { exported, local } of node.specifiers) {
         const name = exported.type === "Identifier" ? exported.name : exported.value;
@@ -34,18 +34,18 @@ function checkModule(program: Program) {
   if (defaultName && functions.has(defaultName)) return;
   if (entry?.type === "ArrowFunctionExpression") return;
   if ((entry?.type === "FunctionDeclaration" || entry?.type === "FunctionExpression") && !entry.generator) return;
-  throw new Error("cell.ts must default-export a function (input, { tools })");
+  throw new Error("task.ts must default-export a function (input, { tools })");
 }
 
 function checkImports(node: ts.Node) {
   if (ts.isImportEqualsDeclaration(node) || node.kind === ts.SyntaxKind.ImportKeyword)
-    throw new Error("cell.ts must be self-contained");
+    throw new Error("task.ts must be self-contained");
   ts.forEachChild(node, checkImports);
 }
 
 export function compile(source: string) {
   const result = ts.transpileModule(source, {
-    fileName: "cell.ts",
+    fileName: "task.ts",
     reportDiagnostics: true,
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,
@@ -67,7 +67,7 @@ export function compile(source: string) {
   if (problem) {
     const pos = problem.file?.getLineAndCharacterOfPosition(problem.start ?? 0);
     const location = pos ? ":" + String(pos.line + 1) + ":" + String(pos.character + 1) : "";
-    throw new Error("cell.ts" + location + ": " + ts.flattenDiagnosticMessageText(problem.messageText, "\n"));
+    throw new Error("task.ts" + location + ": " + ts.flattenDiagnosticMessageText(problem.messageText, "\n"));
   }
   // Isolated transpilation can still emit invalid ESM, e.g. duplicate default exports.
   checkModule(parse(result.outputText, { ecmaVersion: "latest", sourceType: "module" }));

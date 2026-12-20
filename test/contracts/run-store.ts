@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { RunEvent, RunStore } from "@quasit/core";
 
-const header = { runId: "run-1", cell: "example", startedAt: 10 };
+const header = { runId: "run-1", task: "example", startedAt: 10 };
 const end = { at: 12, type: "ended", status: "succeeded" } satisfies RunEvent;
 
 /** Supply a fresh store per test. Adapters may use Vitest cleanup hooks for temporary resources. */
@@ -28,7 +28,7 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
       at: 11,
       position: 0,
       invocationId: "root",
-      name: header.cell,
+      name: header.task,
       runtime: "test",
       input: { value: data },
     };

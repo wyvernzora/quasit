@@ -5,7 +5,7 @@ import type { TokenUsage } from "./token-usage.js";
 /** Timestamps are milliseconds since the Unix epoch. */
 export interface RunHeader {
   readonly runId: string;
-  readonly cell: string;
+  readonly task: string;
   readonly startedAt: number;
 }
 

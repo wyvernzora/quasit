@@ -49,7 +49,7 @@ export interface Backend {
 /** Share one provider runtime across isolated in-memory sessions. */
 export interface Runtime {
   readonly models: readonly Model[];
-  /** Run one independent task and close its conversation on every exit. */
+  /** Run one independent job and close its conversation on every exit. */
   run(input: SessionOptions & Prompt): Promise<Result>;
   /** Retain context across prompts until close, idle expiry or a failed turn. */
   createSession(options: SessionOptions): Promise<Session>;

@@ -1,5 +1,5 @@
-import type { CellCatalog } from "./cell-catalog.js";
-import type { CellRevision } from "./cell.js";
+import type { TaskCatalog } from "./task-catalog.js";
+import type { TaskRevision } from "./task.js";
 import { codes, QuasitError } from "./errors.js";
 
 function freeze(value: unknown): void {
@@ -9,15 +9,15 @@ function freeze(value: unknown): void {
 }
 
 /** The host may replace entries between runs. Each snapshot owns its copies. */
-export function inMemoryCatalog(cells: readonly CellRevision[]): CellCatalog {
+export function inMemoryCatalog(tasks: readonly TaskRevision[]): TaskCatalog {
   return {
     snapshot() {
-      const result = new Map<string, CellRevision>();
-      for (const cell of structuredClone(cells)) {
-        const { name } = cell.manifest;
-        if (result.has(name)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate cell: " + name));
-        freeze(cell);
-        result.set(name, cell);
+      const result = new Map<string, TaskRevision>();
+      for (const task of structuredClone(tasks)) {
+        const { name } = task.manifest;
+        if (result.has(name)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate task: " + name));
+        freeze(task);
+        result.set(name, task);
       }
       return Promise.resolve(result);
     },

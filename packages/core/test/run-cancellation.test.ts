@@ -24,10 +24,10 @@ it("reports an uncertain write once, rejects late output and revokes every handl
     entered.resolve(signal);
     return reply.promise;
   });
-  const task = engine.invoke("root", {}, { signal: controller.signal, onUncertainEffect });
+  const running = engine.invoke("root", {}, { signal: controller.signal, onUncertainEffect });
   const signal = await entered.promise;
   controller.abort("private");
-  await expect(task).rejects.toMatchObject({ code: codes.cancelled, message: "Invocation cancelled" });
+  await expect(running).rejects.toMatchObject({ code: codes.cancelled, message: "Invocation cancelled" });
   expect(signal.aborted).toBe(true);
   expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
   for (const handle of handles) {
@@ -53,10 +53,10 @@ it("rejects a timed out provider promptly but drains its late reply before closi
     },
     { timeoutMs: 50 },
   );
-  const task = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  const running = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
   const handle = await entered.promise;
   await vi.advanceTimersByTimeAsync(50);
-  await task;
+  await running;
   expect(handle.signal.aborted).toBe(true);
   const closing = engine.close();
   expect(close).not.toHaveBeenCalled();
@@ -85,13 +85,13 @@ it("a shorter child timeout wakes the parent but holds the slot until cleanup", 
     { maxConcurrency: 1, timeoutMs: 500 },
     { timeoutMs: 20 },
   );
-  const task = engine.invoke("root", {});
+  const running = engine.invoke("root", {});
   const handle = await entered.promise;
   expect(handle.limits.timeoutMs).toBe(20);
   await vi.advanceTimersByTimeAsync(20);
   await resumed.promise;
   provider.resolve({});
-  await expect(task).resolves.toMatchObject({ output: { recovered: true } });
+  await expect(running).resolves.toMatchObject({ output: { recovered: true } });
   expect(write).not.toHaveBeenCalled();
   await engine.close();
 });
@@ -106,12 +106,12 @@ it("can cancel a draining engine while open is pending and disposes the late exe
     entered.resolve(handle.signal);
     return opening.promise;
   });
-  const task = engine.invoke("root", {});
+  const running = engine.invoke("root", {});
   const signal = await entered.promise;
   const closing = engine.close();
   expect(signal.aborted).toBe(false);
   expect(engine.close({ cancel: true })).toBe(closing);
-  await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+  await expect(running).rejects.toMatchObject({ code: codes.cancelled });
   expect(signal.aborted).toBe(true);
   expect(close).not.toHaveBeenCalled();
   opening.resolve({ run, dispose });
@@ -130,11 +130,11 @@ it("preserves a validated result and completed write if cancellation arrives dur
     entered.resolve(undefined);
     return finish.promise;
   });
-  const task = engine.invoke("root", {}, { onUncertainEffect });
+  const running = engine.invoke("root", {}, { onUncertainEffect });
   await entered.promise;
   const closing = engine.close({ cancel: true });
   finish.resolve(undefined);
-  await expect(task).resolves.toMatchObject({ output: { done: true } });
+  await expect(running).resolves.toMatchObject({ output: { done: true } });
   await closing;
   expect(onUncertainEffect).not.toHaveBeenCalled();
   expect(write).toHaveBeenCalledOnce();
@@ -162,10 +162,10 @@ it("propagates child timeout while the engine keeps draining the provider", asyn
     { timeoutMs: 500 },
     { timeoutMs: 20 },
   );
-  const task = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  const running = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
   await entered.promise;
   await vi.advanceTimersByTimeAsync(20);
-  await task;
+  await running;
   const closing = engine.close();
   expect(close).not.toHaveBeenCalled();
   provider.resolve({});
@@ -182,10 +182,10 @@ it("keeps a known result if the deadline interrupts disposal and still drains on
     entered.resolve(undefined);
     return finish.promise;
   });
-  const task = engine.invoke("root", {});
+  const running = engine.invoke("root", {});
   await entered.promise;
   await vi.advanceTimersByTimeAsync(50);
-  await expect(task).resolves.toMatchObject({ output: { receipt: 17 } });
+  await expect(running).resolves.toMatchObject({ output: { receipt: 17 } });
   const closing = engine.close();
   expect(close).not.toHaveBeenCalled();
   finish.resolve(undefined);
@@ -227,7 +227,7 @@ it.each(["run", "dispose"])(
       { maxTokens: 10 },
       { timeoutMs: 20 },
     );
-    const task = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
+    const running = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
     const child = await entered.promise;
     if (phase === "dispose")
       dispose.mockImplementationOnce(async () => {
@@ -235,7 +235,7 @@ it.each(["run", "dispose"])(
         report(child);
       });
     await vi.advanceTimersByTimeAsync(20);
-    await task;
+    await running;
     await engine.close();
     report(child);
     expect(attempt).not.toHaveBeenCalled();

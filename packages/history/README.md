@@ -2,14 +2,14 @@
 
 `filesystemRunStore(workspace = process.cwd())` returns a [RunStore](../core/src/run-store.ts).
 It resolves the workspace when constructed and creates `history/` on the first write.
-The host can use any cell catalog, including an in-memory one.
+The host can use any task catalog, including an in-memory one.
 
 ```ts
 import { createEngine, runReader } from '@quasit/core';
 import { filesystemRunStore } from '@quasit/history';
 
 const store = filesystemRunStore(workspace);
-const engine = createEngine({ cells, runtimes, history: { store, canRead } });
+const engine = createEngine({ tasks, runtimes, history: { store, canRead } });
 try {
   const { runId } = await engine.invoke('support/route-ticket', input);
   console.log(await engine.runs.read(runId));
@@ -33,7 +33,7 @@ letters, digits, underscores or hyphens. Invalid IDs look absent to readers with
 the filesystem. Listing skips directories with invalid names. Writes reject invalid IDs.
 Readers still report errors for symlinks or corrupt records encountered under valid IDs.
 
-A version 1 `run.json` contains `version`, `runId`, `cell` and `startedAt`.
+A version 1 `run.json` contains `version`, `runId`, `task` and `startedAt`.
 The store publishes it by renaming a temporary file after creating `trace.jsonl`. A crash
 before publication can leave a reserved directory that readers skip and writers cannot reuse.
 
@@ -42,7 +42,7 @@ A newline commits the record. The final `ended` event supplies the outcome and s
 `list()` reads headers and the last complete records. `read(id)` returns all complete events
 and sets `incompleteTail: true` if any bytes follow the last newline. Readers validate each
 decoded event and reject malformed complete records, including invalid outcomes.
-Inspection never changes the files, loads cell source or replays work.
+Inspection never changes the files, loads task source or replays work.
 There is no database, automatic rotation or retention limit. Monitor available disk space.
 
 ## Operating assumptions

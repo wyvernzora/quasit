@@ -36,15 +36,15 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 
 | n8n | Quasit | Status |
 | --- | --- | --- |
-| Workflow | TypeScript cell that calls other cells | Built |
-| Node, custom node | Cell, or a tool published by a [connection](#3-connections) | Cells built |
+| Workflow | TypeScript task that calls other tasks | Built |
+| Node, custom node | Task, or a tool published by a [connection](#3-connections) | Tasks built |
 | Expressions, item linking | Plain TypeScript | Built |
-| AI Agent with an output parser | Inference cell with granted tools and an output schema | Built |
-| Execute Workflow | Call the other cell | Built |
+| AI Agent with an output parser | Inference task with granted tools and an output schema | Built |
+| Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Proposed |
 | Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Proposed |
-| Error workflow | [On-failure hook](#failures) that invokes a cell | Proposed |
+| Error workflow | [On-failure hook](#failures) that invokes a task | Proposed |
 | Data tables | [Key-value store](#key-value-store) first | Proposed |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
@@ -54,22 +54,22 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 
 | Concept | What it represents |
 | --- | --- |
-| Cell | An operation with a contract. Its implementation is TypeScript or an inference prompt |
-| Tool | Anything callable through a contract. A cell is one example |
+| Task | An operation with a contract. Its implementation is TypeScript or an inference prompt |
+| Tool | Anything callable through a contract. A task is one example |
 | Contract | A name, a description, an input schema and an output schema |
 | Connection | A host-owned link to an external system that publishes tools |
-| Workflow | A cell that composes other tools |
+| Workflow | A task that composes other tools |
 | Trigger source | A tool that returns the items a workflow should process |
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
 | Session | Disposable runtime state for an invocation, such as a conversation |
-| Workspace | The git repository that holds cells and configuration |
+| Workspace | The git repository that holds tasks and configuration |
 
 ## Architecture
 
 ```text
   git workspace ---> catalog ------+
-  cells, configuration             |
+  tasks, configuration             |
                                    v
   trigger sources ------------> engine ------> run trace, key-value store
   CLI, web IDE                     |
@@ -90,7 +90,7 @@ The engine stays an embeddable library. Two hosts construct it.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
-calls and owns cleanup. Cells start with zero ambient authority.
+calls and owns cleanup. Tasks start with zero ambient authority.
 
 ## 1. Engine
 
@@ -99,8 +99,8 @@ describes the API.
 
 ### Embedding the library
 
-An embedder can pass an in-memory registry of prebuilt cells, install just
-one runtime and invoke a cell directly. The core requires no daemon, RPC
+An embedder can pass an in-memory registry of prebuilt tasks, install just
+one runtime and invoke a task directly. The core requires no daemon, RPC
 round trip, database, editor, provider account or project directory. It
 starts no listeners or background schedules on import. Multiple independent
 engine instances can run in one process. The compiler and the provider SDK
@@ -125,27 +125,27 @@ interface Contract {
 ```
 
 A target name identifies exactly one tool in a flat namespace. The caller
-never learns whether the target is a catalog cell or a host operation.
+never learns whether the target is a catalog task or a host operation.
 Three sources fill the namespace.
 
-- The catalog supplies cells.
+- The catalog supplies tasks.
 - Each [connection](#3-connections) supplies the tools it publishes, under
   the connection's name.
 - The host supplies builtins such as the [key-value store](#key-value-store)
   and the schedule [trigger source](#5-triggers).
 
-A cell requests each tool by a local alias and a target name. The host's
+A task requests each tool by a local alias and a target name. The host's
 policy decides which requests to grant. Resolve the entire reachable graph
 before any execution opens. Cycles, missing targets and incompatible
 bindings fail before the root starts.
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
 sandbox and the transport. Each runtime implements the same small interface
-in [`cell-runtime.ts`](../packages/core/src/cell-runtime.ts). A host
+in [`task-runtime.ts`](../packages/core/src/task-runtime.ts). A host
 operation implements `HostTool` in [`invocation.ts`](../packages/core/src/invocation.ts).
-Cell source cannot register runtimes or host operations.
+Task source cannot register runtimes or host operations.
 
-### Calling a cell
+### Calling a task
 
 All caller and callee combinations use the same dispatcher. A TypeScript
 caller sees an async function. An inference caller sees a tool name,
@@ -156,9 +156,9 @@ failure, with progress and usage carried separately.
 1. Open a run record and validate input before allocating runtime capacity.
 2. Resolve each call against the active invocation's tool bindings. Derive
    identity from the engine's handle. Never accept an argument that
-   selects a caller, session, credential or arbitrary cell revision.
+   selects a caller, session, credential or arbitrary task revision.
 3. Authorize the call, charge its budget and validate arguments before
-   dispatch. For a cell, create an isolated child with its own approved
+   dispatch. For a task, create an isolated child with its own approved
    grants. For a host operation, call its executor with an abort signal.
 4. Validate the return value before exposing it to the parent.
    Record the outcome, release the child's resources and propagate failure
@@ -175,7 +175,7 @@ Use two tiers.
 
 | Contract | Validation |
 | --- | --- |
-| Authored: cells and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
+| Authored: tasks and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
 | Foreign: tools published by a connection | Full JSON Schema, with the same size and depth caps |
 
 Both tiers validate the original value with type coercion, default insertion
@@ -190,7 +190,7 @@ to make a schema compile.
 An operator can open a run, follow its call tree and select any invocation
 to inspect its **Input**, **Output** or **Error**. The CLI and a future web
 IDE read the same trace through the library. The run ID is available on
-both success and failure. Reading a trace never executes a cell or contacts
+both success and failure. Reading a trace never executes a task or contacts
 a model.
 
 ```text
@@ -206,10 +206,10 @@ Output   { "category": "order" }
 ```
 
 The trace has one entry per call. Plain TypeScript between calls leaves no
-entry of its own. To see a step, make it a cell. This is the analogue of an
+entry of its own. To see a step, make it a task. This is the analogue of an
 n8n node, and the author chooses the granularity.
 
-The engine records the root and each child cell or host operation as a
+The engine records the root and each child task or host operation as a
 separate invocation. Each has a stable ID, parent ID and position in the
 parent's dispatch order. Two identical calls in a loop or `Promise.all()`
 stay distinguishable even when they finish in reverse order. Retries group
@@ -221,12 +221,12 @@ and preserve completed siblings. Distinguish missing output from a returned
 JSON `null` or a redacted value. Show the pinned revision, runtime, status,
 timing and reported token usage alongside the payloads. Keep progress and
 rejected model submissions out of the final output. Conversation capture
-for inference cells is opt-in per engine.
+for inference tasks is opt-in per engine.
 
 ### Authority and budgets
 
 Permission to invoke a named operation is distinct from permission to use
-its underlying resource. A caller can send a notification through a cell
+its underlying resource. A caller can send a notification through a task
 without receiving the service credential. Children do not inherit their
 parent's credentials or tool list.
 
@@ -256,12 +256,12 @@ Replace rejection with waiting.
 
 Plain `Promise.all()` over a long list then runs in bounded batches with no
 helper and no number for the author to choose. Waiting is bounded by the
-deadline, so saturation surfaces as a timeout. Inference cells that call
-inference cells can fill the session pool with waiting parents. Keep that
+deadline, so saturation surfaces as a timeout. Inference tasks that call
+inference tasks can fill the session pool with waiting parents. Keep that
 nesting shallow until it has a test.
 
 Per-key mutual exclusion, such as one run per series, is
-[deferred](#open-questions). Offer no lock tools. A sandboxed cell can be
+[deferred](#open-questions). Offer no lock tools. A sandboxed task can be
 killed before it releases a lock, which leaves a time-to-live as the only
 recovery.
 
@@ -269,9 +269,9 @@ recovery.
 
 ### TypeScript source contract
 
-Today each `cells/<name>/` contains `cell.yaml` and exactly one
+Today each `tasks/<name>/` contains `task.yaml` and exactly one
 implementation. The [catalog](../packages/catalog/README.md) reads the
-manifest, strips types from a self-contained `cell.ts` and never executes
+manifest, strips types from a self-contained `task.ts` and never executes
 it. The manifest declares the runtime, description, schemas, tool requests
 and limits. Handwritten interfaces guide the author. The engine
 validates against the manifest's schemas even when the interfaces disagree.
@@ -323,16 +323,16 @@ export default async function routeTicket(
 This format states every type twice and is temporary. The target is one
 ordinary TypeScript file.
 
-- Imports declare dependencies. Importing another cell and calling it is a
+- Imports declare dependencies. Importing another task and calling it is a
   call through the engine, checked against the callee's real signature.
   The handwritten `Context` goes away.
 - The input and output schemas come from the function's declared types.
-- Preparation stays static. Loading a cell still never executes it.
+- Preparation stays static. Loading a task still never executes it.
 
 ```ts
 // Sketch of the target format.
-import getTicket from "../get-ticket/cell";
-import routeIfOpen from "../route-if-open/cell";
+import getTicket from "../get-ticket/task";
+import routeIfOpen from "../route-if-open/task";
 
 /** Choose a queue and route the ticket if it is still open. */
 export default async function routeTicket(input: Input): Promise<Output> {
@@ -346,7 +346,7 @@ The target format needs a whole-program type check and a bundler in the
 catalog, where today there is a single-file transpile. Four details are
 [open](#open-questions): constraints that types cannot express, union types
 and the strict subset, which imports become engine calls, and where an
-inference cell declares its grants.
+inference task declares its grants.
 
 ### Evaluation
 
@@ -354,7 +354,7 @@ Built in `packages/sandbox`. Each invocation evaluates the prepared
 JavaScript in a fresh QuickJS worker with a narrow JSON call bridge. The
 guest receives validated input and functions that call the engine.
 Provider credentials, the host environment, module loading, sockets and
-process creation stay outside the guest. HTTP and storage reach a cell only
+process creation stay outside the guest. HTTP and storage reach a task only
 as engine-bound tools, so their calls appear in the same trace.
 
 The sandbox supports `async`, `await`, `Promise.all()` and
@@ -371,17 +371,17 @@ in this adapter. Keep Pi inside this package.
 
 Serialize validated input as task data. Advertise bound tools using their
 descriptions and input schemas, forward calls to the engine and expose
-validated replies to the model. Use the cell's output schema for the
+validated replies to the model. Use the task's output schema for the
 [structured submission](#structured-output) protocol. That terminal
-operation belongs to the runtime. It cannot invoke another cell.
+operation belongs to the runtime. It cannot invoke another task.
 
-An inference cell publishes the same contract as a TypeScript cell. Its
-`cell.md` contains the reviewed prompt. For example,
+An inference task publishes the same contract as a TypeScript task. Its
+`task.md` contains the reviewed prompt. For example,
 `support/classify-message` takes a message and returns a `category` of
 `order`, `general` or `uncertain`. It can consult a read-only
-`support/look-up-policy` cell and has no binding to route a ticket.
+`support/look-up-policy` task and has no binding to route a ticket.
 
-An inference cell starts with zero tools. Agent harnesses often supply web
+An inference task starts with zero tools. Agent harnesses often supply web
 search or file access without a declaration. Here each of those must be a
 granted tool. Skill text cannot enable tools, execute bundled scripts or
 grant filesystem access. Keep ambient Pi discovery disabled.
@@ -406,25 +406,25 @@ policy:
 
 | Type | Tools it publishes | Notes |
 | --- | --- | --- |
-| `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret. The cell never sees it |
+| `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret. The task never sees it |
 | `mcp` | Each tool the server lists | Use the official MCP SDK |
 | `openapi` | One tool per operation in the service's specification | Later, through UTCP, when a service publishes a specification |
 
-- **HTTP.** A cell over an HTTP connection is the equivalent of a
+- **HTTP.** A task over an HTTP connection is the equivalent of a
   preconfigured HTTP Request node saved as a custom node. Bind the
-  connection to a base URL. If the cell supplied the credential itself,
+  connection to a base URL. If the task supplied the credential itself,
   the credential would land in captured trace inputs.
 - **MCP.** Tools that declare no output schema return their result wrapped
   in an object with a permissive schema. A TypeScript caller sees that
   output untyped.
 - **OpenAPI.** Once a service publishes a specification, its connection
-  entry changes type and the handwritten HTTP wrapper cells for that
+  entry changes type and the handwritten HTTP wrapper tasks for that
   service are deleted.
 - **Secrets.** Read static secrets from the host's environment by
   reference. Refreshing third-party OAuth credentials is out of scope.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
-  can alter behaviour with no workspace change. When TypeScript cells
+  can alter behaviour with no workspace change. When TypeScript tasks
   import connection tools with types, commit a snapshot of each
   connection's contracts to the workspace. Type checking then works
   offline, runs pin the contract and a server change appears as a diff.
@@ -441,29 +441,29 @@ The workspace is a git repository. Git holds authored content. A
 ```text
 <workspace>/
 ├── connections.yaml
-├── cells/
+├── tasks/
 │   └── support/
 │       ├── route-ticket/
-│       │   ├── cell.yaml
-│       │   └── cell.ts
+│       │   ├── task.yaml
+│       │   └── task.ts
 │       └── classify-message/
-│           ├── cell.yaml
-│           └── cell.md
+│           ├── task.yaml
+│           └── task.md
 └── vendor/
     └── tickets-service/        submodule of the service's repository
 ```
 
-Today the CLI reads `cells/` and writes `history/<runId>/` under the current
-directory. Loading a cell never executes its code. Names and targets never
+Today the CLI reads `tasks/` and writes `history/<runId>/` under the current
+directory. Loading a task never executes its code. Names and targets never
 select files.
 
 ### Runs pin a commit
 
-Every run executes a commit and records its hash. A catalog reads cells
+Every run executes a commit and records its hash. A catalog reads tasks
 from the object store at that commit and caches by hash, since commits are
 immutable. Execution needs no working tree. The hash identifies the code
 for the whole dependency closure, so an old trace stays readable for as
-long as its commit is reachable. The per-cell revision ID remains the
+long as its commit is reachable. The per-task revision ID remains the
 content hash of the manifest and prepared artifact.
 
 ### Drafts and publishing
@@ -486,31 +486,31 @@ a git client are two front ends to one mechanism.
 - **History.** Never rewrite `main`. Refuse a non-fast-forward update and
   treat it as an incident, because published runs point at its commits.
 - **Access.** The server holds a deploy key that can push to `main`.
-- **Expiry.** A draft is merged when its cells no longer differ from
+- **Expiry.** A draft is merged when its tasks no longer differ from
   `main`. Delete a merged draft branch and the traces of its test runs
   together, some time after publishing. A trace without its commit no
   longer makes sense. Keep an unpublished draft until someone deletes it.
 
-Changing a cell changes it for every workflow that calls it, as with any
+Changing a task changes it for every workflow that calls it, as with any
 shared function.
 
-### External cells
+### External tasks
 
-A service can own the cells that wrap it. A bundle uses the same source
-layout as `cells/`. The service keeps it in its own repository, where the
-cells change together with the API they call.
+A service can own the tasks that wrap it. A bundle uses the same source
+layout as `tasks/`. The service keeps it in its own repository, where the
+tasks change together with the API they call.
 
 - Add the service's repository to the workspace as a submodule. A submodule
   mounts a whole repository, so a workspace entry maps one of its
   subdirectories to a namespace.
-- A bundle's cells may bind only to tools in their own namespace unless
+- A bundle's tasks may bind only to tools in their own namespace unless
   the workspace grants more.
 - A version bump is an ordinary commit that passes through the same pull
   gate. One deployed hash still identifies everything a run executed.
 
 ```yaml
 # mounts.yaml (sketch)
-tickets: vendor/tickets-service/integrations/quasit/cells
+tickets: vendor/tickets-service/integrations/quasit/tasks
 ```
 
 ## 5. Triggers
@@ -522,16 +522,16 @@ Proposed. A trigger source is a tool with one fixed shape.
 | Input | The trigger's settings and an optional cursor |
 | Output | A list of items and an optional next cursor |
 
-- **Cell-backed sources.** Any cell with this shape, such as one that
-  claims work from a queue under a lease. A sandboxed cell answers a
-  request and exits, so a cell-backed source is always polled.
+- **Task-backed sources.** Any task with this shape, such as one that
+  claims work from a queue under a lease. A sandboxed task answers a
+  request and exits, so a task-backed source is always polled.
 - **Builtin sources.** The host implements `schedule` natively behind the
   same contract. A webhook source can follow when a workflow needs one.
 
 Declare triggers with the workflow, so publishing a workflow publishes its
 triggers. A workflow can have several. Check the source's item schema
 against the workflow's input schema at bind time. A manual run needs no
-trigger, because any cell can be invoked by hand.
+trigger, because any task can be invoked by hand.
 
 ```yaml
 # In the workflow's manifest (sketch)
@@ -561,7 +561,7 @@ durable resume.
 
 ### Fanning out
 
-- Call a child cell per item. Each call appears in the run's trace.
+- Call a child task per item. Each call appears in the run's trace.
 - Use `Promise.allSettled()` and throw afterwards if any item failed.
   With `Promise.all()`, the first failure fails the parent and the
   engine cancels the other items in flight.
@@ -570,7 +570,7 @@ durable resume.
 
 ### Failures
 
-The host invokes a configured cell when a run or a poll fails, with the
+The host invokes a configured task when a run or a poll fails, with the
 run ID, the workflow name and the error code. Record every failed poll.
 How to avoid one notification per minute while a source is down is
 [open](#open-questions).
@@ -606,7 +606,7 @@ locks. Typed data tables can follow if a workflow needs queries.
 ### Run history and retention
 
 The engine owns one record per root run, including the entire tree of
-child invocations. Cells and runtimes cannot edit history or opt out of it.
+child invocations. Tasks and runtimes cannot edit history or opt out of it.
 Redact sensitive fields before storage and mark omitted data explicitly.
 Keep credentials, live Pi sessions and sandbox memory out of history.
 
@@ -629,7 +629,7 @@ draft test runs [expire with their draft](#drafts-and-publishing).
 ## 7. Web IDE
 
 Proposed, and last in the build order. The IDE edits draft branches in the
-workspace, so everything written in it is sandboxed cell code. Nothing
+workspace, so everything written in it is sandboxed task code. Nothing
 authored in a browser runs with host privileges.
 
 The loop to support is the one n8n offers on its canvas: run one step, see
@@ -658,7 +658,7 @@ to disabled in a draft run. Keep test bindings out of `main`.
 
 ## Trust boundary
 
-The operator supplies trusted model choices, instructions, cells,
+The operator supplies trusted model choices, instructions, tasks,
 connections, schemas and limits. Treat authored schemas as code, including
 string patterns. Selecting a tool or schema from task data must resolve to
 a reviewed binding.
@@ -667,7 +667,7 @@ A connection's contracts come from its server. Choosing the connection is
 the trusted act. Validate against the published schemas and never let them
 grant access.
 
-Treat each task prompt and its input, tool results, model-generated
+Treat each task's input, tool results, model-generated
 arguments and submitted values as potentially untrusted data. Never use
 them to define schemas or grant permissions. Validate tool arguments and
 structured results against the configured schemas. The host must authorize
@@ -754,7 +754,7 @@ and complete batch before side effects. A callback that sees only normalized
 arguments cannot enforce the contract above. If necessary, intercept earlier
 in the runtime integration. Keep this a release gate.
 
-Also test the harness with a long non-coding task. Inspect the assembled prompt,
+Also test the harness with a long non-coding job. Inspect the assembled prompt,
 compaction summaries and filesystem writes. Confirm that no coding instructions,
 ambient tools or persistent session files appear during recovery.
 
@@ -766,17 +766,17 @@ These observations cover the engine that exists.
 | Test | Required observation |
 | --- | --- |
 | Embedding | Execute the same artifact from a CLI and a server. Closing one engine leaves the other engine and borrowed clients usable |
-| Workspace | Load both cell kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
+| Workspace | Load both task kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
 | Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no runtime or provider installed |
 | Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
-| Cell registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
+| Task registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
 | Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
 | Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the engine |
-| Execution trace | Inspect the ticket run by ID. Verify the input and output of each cell, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
-| Parallel calls | Invoke the same cell twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
+| Execution trace | Inspect the ticket run by ID. Verify the input and output of each task, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
+| Parallel calls | Invoke the same task twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
 | History | Restart the host after successful, failed and interrupted runs. Inspect each call tree, including a successful write before a later failure. Confirm redaction, no automatic replay and no credential capture |
 | Authority | The classifier cannot route tickets, impersonate another session or grant itself new tools. A legitimate scoped writer can act |
-| Sandbox | An isolated TypeScript cell has no ambient filesystem, process, credential or network access |
+| Sandbox | An isolated TypeScript task has no ambient filesystem, process, credential or network access |
 | Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
 
 Tests that expect a saturated call to fail with `busy` change when
@@ -810,9 +810,9 @@ acceptable only during development and evaluation.
   TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
   strict subset rejects.
 - **Imports as calls.** Which imports become engine calls and which
-  are bundled as plain code? How does an inference cell declare its grants?
+  are bundled as plain code? How does an inference task declare its grants?
 - **Cost of a call.** Each TypeScript invocation starts a fresh worker.
-  Measure it before recommending cells as small as an n8n IF node.
+  Measure it before recommending tasks as small as an n8n IF node.
 
 ## Out of scope
 
@@ -823,4 +823,4 @@ acceptable only during development and evaluation.
 - Durable execution: waiting, resuming, replaying and approval gates.
   Recovery is redelivery by the trigger source.
 - Refreshing third-party OAuth credentials.
-- Files and shell commands inside a cell. Inputs and results are JSON.
+- Files and shell commands inside a task. Inputs and results are JSON.

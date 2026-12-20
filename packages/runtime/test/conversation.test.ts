@@ -7,13 +7,13 @@ import { type RuntimeOptions, SUBMIT } from "../src/index.js";
 import { reminder } from "../src/submission.js";
 
 import { setup } from "./fixture.js";
-import { answer, classifier, reader, submit, task, withLookup } from "./inference-fixture.js";
+import { answer, classifier, reader, submit, query, withLookup } from "./inference-fixture.js";
 
 async function fixture(captureConversation: boolean, limits: RuntimeOptions["limits"] = {}) {
   const { provider, runtime } = await setup({ limits });
   const store = inMemoryRunStore();
   const engine = createEngine({
-    cells: inMemoryCatalog([withLookup]),
+    tasks: inMemoryCatalog([withLookup]),
     runtimes: { inference: runtime },
     history: { store, captureConversation, canRead: () => true },
     tools: [{ contract: reader, execute: input => Promise.resolve({ result: input.count ?? null }) }],
@@ -35,7 +35,7 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
     message("I found an order."),
     submit(),
   ]);
-  const { runId, output } = await engine.invoke("classify", task);
+  const { runId, output } = await engine.invoke("classify", query);
   expect(output).toEqual(answer);
   const tree = await inspector.tree(runId);
   const root = tree?.calls[0];
@@ -54,7 +54,7 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
     "tool",
   ]);
   expect(messages?.[0]).toMatchObject({ text: classifier.artifact.payload.instructions + "\n" + reminder });
-  expect(messages?.[1]).toMatchObject({ text: JSON.stringify(task) });
+  expect(messages?.[1]).toMatchObject({ text: JSON.stringify(query) });
   expect(messages?.[2]).toMatchObject({
     content: [
       { type: "text", text: "Checking policy." },
@@ -87,7 +87,7 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
 test("capture is independent of progress and disabled unless requested", async () => {
   const { engine, provider, store } = await fixture(false);
   provider.setResponses([message("private narration"), submit()]);
-  const { runId } = await engine.invoke("classify", task);
+  const { runId } = await engine.invoke("classify", query);
   const trace = await store.read(runId);
   expect(trace?.events.some(event => event.type === "message")).toBe(false);
   expect(JSON.stringify(trace)).not.toMatch(/private narration|Find order|Classify the ticket/);
@@ -96,7 +96,7 @@ test("capture is independent of progress and disabled unless requested", async (
 test("an unsuccessful turn retains its actual response without treating it as a successful submission", async () => {
   const { engine, provider, inspector } = await fixture(true);
   provider.setResponses([message("first"), message("second"), message("last")]);
-  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "structured" });
+  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "structured" });
   const runs = [];
   for await (const entry of inspector.list()) runs.push(entry);
   const [run] = runs;
@@ -114,7 +114,7 @@ test("an interrupted call with partial non-object arguments leaves a readable fa
   provider.setResponses([
     message([fauxText("Checking"), partial], { stopReason: "error", errorMessage: "bad request" }),
   ]);
-  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "provider" });
+  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "provider" });
   for await (const run of inspector.list()) {
     const root = (await inspector.tree(run.runId))?.calls[0];
     if (!root) throw new Error("Missing root");
@@ -137,7 +137,7 @@ test("an interrupted call with partial non-object arguments leaves a readable fa
 test("preserve an over-limit batch as requested calls without dispatching them", async () => {
   const { provider, engine, store } = await fixture(true, { maxToolCalls: 1 });
   provider.setResponses([message([call("lookup", { count: 1 }), call("lookup", { count: 2 })])]);
-  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
+  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "limit" });
   for await (const { runId } of store.list()) {
     const trace = await store.read(runId);
     expect(trace?.events.filter(e => e.type === "started")).toHaveLength(1);
@@ -156,7 +156,7 @@ test.each(["oversize".repeat(20), "oversize after JSON"])(
   async text => {
     const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
     provider.setResponses([message(text)]);
-    await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
+    await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "limit" });
     for await (const { runId } of store.list()) {
       const trace = await store.read(runId);
       expect(trace?.status).toBe("failed");

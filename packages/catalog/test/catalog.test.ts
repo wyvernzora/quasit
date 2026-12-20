@@ -6,22 +6,22 @@ import { describe, expect, it } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
 
-import { cellCatalogContract } from "../../../test/contracts/cell-catalog.js";
+import { taskCatalogContract } from "../../../test/contracts/task-catalog.js";
 
 import { code, inference, metadata, workspace } from "./workspace.js";
 
 describe("filesystemCatalog", () => {
-  cellCatalogContract(async () => {
+  taskCatalogContract(async () => {
     const { catalog, put } = await workspace();
     const name = "support/route-ticket";
-    await put(name + "/cell.yaml", metadata);
-    await put(name + "/cell.ts", code);
+    await put(name + "/task.yaml", metadata);
+    await put(name + "/task.ts", code);
     return {
       catalog,
       name,
       async edit() {
-        await put(name + "/cell.yaml", metadata.replace("Route", "Close"));
-        await put(name + "/cell.ts", "export default () => ({ closed: true })");
+        await put(name + "/task.yaml", metadata.replace("Route", "Close"));
+        await put(name + "/task.ts", "export default () => ({ closed: true })");
       },
     };
   });
@@ -30,7 +30,7 @@ describe("filesystemCatalog", () => {
     const { catalog, put } = await workspace();
     const path = "support/route-ticket/";
     await put(
-      path + "cell.yaml",
+      path + "task.yaml",
       metadata +
         `
 tools:
@@ -51,7 +51,7 @@ limits:
 `,
     );
     await put(
-      path + "cell.ts",
+      path + "task.ts",
       `
       throw new Error("must never run during loading");
       interface Ticket { id: string }
@@ -99,18 +99,18 @@ limits:
     "function run(input: object) { return input; } export default run;",
   ])("accepts a local function as the default export: %s", async source => {
     const { catalog, put } = await workspace();
-    await put("a/cell.yaml", metadata);
-    await put("a/cell.ts", source);
+    await put("a/task.yaml", metadata);
+    await put("a/task.ts", source);
     expect((await catalog.snapshot()).get("a")?.artifact.payload.source).toContain("run");
   });
 
   it("keeps reviewed Markdown intact and model settings in the inference payload", async () => {
     const { root, catalog, put } = await workspace();
     const instructions = "# Review\r\n\r\nRead {{input}} as data.\n";
-    await put("a/cell.yaml", inference + "reasoningEffort: off\n");
-    await put("a/cell.md", instructions);
-    await put("a/b/cell.yaml", inference);
-    await put("a/b/cell.md", "Second");
+    await put("a/task.yaml", inference + "reasoningEffort: off\n");
+    await put("a/task.md", instructions);
+    await put("a/b/task.yaml", inference);
+    await put("a/b/task.md", "Second");
     const first = await catalog.snapshot();
     expect(first).toEqual(await filesystemCatalog(root).snapshot());
     expect(first.get("a")?.artifact).toEqual({
@@ -119,32 +119,32 @@ limits:
     });
     expect(first.get("a")?.manifest).not.toHaveProperty("model");
     expect(first.get("a/b")?.artifact.payload).toEqual({ instructions: "Second", model: "test/classifier" });
-    await put("a/cell.md", "Changed");
+    await put("a/task.md", "Changed");
     expect((await catalog.snapshot()).get("a")?.revision).not.toBe(first.get("a")?.revision);
     expect(first.get("a")?.artifact.payload.instructions).toBe(instructions);
   });
 
   it("pins edits to either source, even when the compiler erases a type-only change", async () => {
-    const { catalog, put, cells } = await workspace();
-    await put("x/cell.yaml", metadata);
-    await put("x/cell.ts", code);
+    const { catalog, put, tasks } = await workspace();
+    await put("x/task.yaml", metadata);
+    await put("x/task.ts", code);
     const original = await catalog.snapshot();
-    await put("x/cell.ts", code.replace("object", "unknown"));
+    await put("x/task.ts", code.replace("object", "unknown"));
     const second = await catalog.snapshot();
     expect(second.get("x")?.revision).not.toBe(original.get("x")?.revision);
     expect(second.get("x")?.artifact).toEqual(original.get("x")?.artifact);
-    await put("x/cell.yaml", metadata + "limits: { maxDepth: 2 }");
+    await put("x/task.yaml", metadata + "limits: { maxDepth: 2 }");
     const third = await catalog.snapshot();
     expect(third.get("x")?.revision).not.toBe(second.get("x")?.revision);
-    await unlink(join(cells, "x/cell.ts"));
-    await expect(catalog.snapshot()).rejects.toThrow("cell.ts");
+    await unlink(join(tasks, "x/task.ts"));
+    await expect(catalog.snapshot()).rejects.toThrow("task.ts");
     expect(original.get("x")?.artifact.payload.source).toContain("export default");
   });
 
-  it("defaults to cells under the working directory in a fresh host", async () => {
+  it("defaults to tasks under the working directory in a fresh host", async () => {
     const { root, put } = await workspace();
-    await put("one/cell.yaml", metadata);
-    await put("one/cell.ts", code);
+    await put("one/task.yaml", metadata);
+    await put("one/task.ts", code);
     const program = `import { filesystemCatalog } from ${JSON.stringify(import.meta.resolve("@quasit/catalog"))};
       console.log([...(await filesystemCatalog().snapshot()).keys()].join(","));`;
     expect(

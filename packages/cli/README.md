@@ -8,7 +8,7 @@ The [ticket walkthrough](../../examples/tickets/README.md) shows the other
 fixtures and how to inspect the result. The executable is named `quasit`
 when installed.
 
-`demo` reads `cells/` under the current directory and prints a JSON object
+`demo` reads `tasks/` under the current directory and prints a JSON object
 with `runId` and `output`. A failed invocation prints a sanitized error code
 and run ID to stderr and exits with status 1. If `historyIncomplete` is true,
 some events may be missing. Ctrl+C requests cancellation. The host drains

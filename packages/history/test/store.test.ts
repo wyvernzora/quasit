@@ -12,7 +12,7 @@ import { workspace } from "./workspace.js";
 
 runStoreContract(async () => (await workspace()).store);
 
-const header = { runId: "run-1", cell: "root", startedAt: 1 };
+const header = { runId: "run-1", task: "root", startedAt: 1 };
 const end = { type: "ended", at: 3, status: "cancelled" } satisfies RunEvent;
 const retry = { type: "retry", at: 2, invocationId: "root", reason: "provider" } satisfies RunEvent;
 
@@ -20,7 +20,7 @@ it("rejects invalid headers before reserving the ID or affecting discovery", asy
   const { history, store } = await workspace();
   const existing = { ...header, runId: "existing" };
   await store.create(existing);
-  for (const fields of [{ startedAt: NaN }, { startedAt: Infinity }, { cell: null }]) {
+  for (const fields of [{ startedAt: NaN }, { startedAt: Infinity }, { task: null }]) {
     await expect(store.create({ ...header, ...fields } as typeof header)).rejects.toThrow("Invalid run header");
   }
   expect(await readdir(history)).toEqual([existing.runId]);
@@ -68,7 +68,7 @@ it("reserves an ID across stores, snapshots the header and seals queued appends"
   const another = filesystemRunStore(root);
   const input = { ...header, events: ["private"] };
   const creating = store.create(input);
-  input.cell = "changed";
+  input.task = "changed";
   await creating;
   const path = join(history, header.runId);
   expect((await readdir(path)).sort()).toEqual(["run.json", "trace.jsonl"]);

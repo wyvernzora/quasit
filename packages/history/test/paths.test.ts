@@ -7,7 +7,7 @@ import { codes, createRunInspector, runReader, type RunEvent, type RunReader } f
 
 import { workspace } from "./workspace.js";
 
-const header = { runId: "run-1", cell: "root", startedAt: 1 };
+const header = { runId: "run-1", task: "root", startedAt: 1 };
 const end = { type: "ended", at: 2, status: "succeeded" } satisfies RunEvent;
 
 async function list(reader: RunReader) {

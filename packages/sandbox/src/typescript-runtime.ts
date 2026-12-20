@@ -1,10 +1,10 @@
-import { codes, QuasitError, type CellRuntime, type Execution, type JsonObject } from "@quasit/core";
+import { codes, QuasitError, type TaskRuntime, type Execution, type JsonObject } from "@quasit/core";
 
 import type { SandboxOptions } from "./contract.js";
-import { runCell } from "./run-cell.js";
+import { runTask } from "./run-task.js";
 
 /** Version 1 carries prepared ESM. Only the catalog needs a compiler. */
-export function createTypeScriptRuntime(limits: SandboxOptions["limits"] = {}): CellRuntime {
+export function createTypeScriptRuntime(limits: SandboxOptions["limits"] = {}): TaskRuntime {
   const ceilings = { ...limits };
   const executions = new Set<Execution>();
   let closed = false;
@@ -19,18 +19,18 @@ export function createTypeScriptRuntime(limits: SandboxOptions["limits"] = {}): 
         return Promise.reject(new QuasitError(codes.invalid, "Expected a prepared TypeScript module"));
 
       const lifetime = new AbortController();
-      let task: Promise<JsonObject> | undefined;
+      let running: Promise<JsonObject> | undefined;
       const execution: Execution = {
         run(input) {
-          if (task || lifetime.signal.aborted)
+          if (running || lifetime.signal.aborted)
             return Promise.reject(new QuasitError(codes.closed, "TypeScript execution closed"));
-          task = runCell(source, input, invocation, ceilings, lifetime);
-          return task;
+          running = runTask(source, input, invocation, ceilings, lifetime);
+          return running;
         },
         async dispose() {
           lifetime.abort();
           // run owns the outcome. Disposal only waits for the worker to exit.
-          await task?.catch(() => undefined);
+          await running?.catch(() => undefined);
           executions.delete(execution);
         },
       };

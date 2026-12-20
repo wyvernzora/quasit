@@ -17,11 +17,11 @@ export const code = "export default (input: object) => input";
 export async function workspace() {
   const root = await mkdtemp(join(tmpdir(), "quasit-catalog-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const cells = join(root, "cells");
+  const tasks = join(root, "tasks");
   async function put(path: string, contents: string | Uint8Array) {
-    const target = join(cells, path);
+    const target = join(tasks, path);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, contents);
   }
-  return { root, cells, put, catalog: filesystemCatalog(root) };
+  return { root, tasks, put, catalog: filesystemCatalog(root) };
 }

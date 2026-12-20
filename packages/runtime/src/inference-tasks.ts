@@ -1,4 +1,4 @@
-import { type Artifact, type CellRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
+import { type Artifact, type TaskRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { Model, Session, SessionOptions, Tool } from "./contract.js";
 
@@ -20,10 +20,10 @@ function settings({ version, payload }: Artifact, models: readonly Model[]): Ses
 }
 
 /** Each execution owns one session in the same pool as direct runtime calls. */
-export function inferenceCells(
+export function inferenceTasks(
   models: readonly Model[],
   createSession: (options: SessionOptions, invocation: Invocation) => Promise<Session>,
-): Pick<CellRuntime, "versions" | "open"> {
+): Pick<TaskRuntime, "versions" | "open"> {
   return {
     versions: [1],
     async open(artifact, contract, invocation) {

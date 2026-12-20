@@ -33,12 +33,12 @@ export function parseManifest(source: string, directory: string) {
     ...(data.tools !== undefined && { tools: bindings(data.tools) }),
     ...(data.limits !== undefined && { limits: limits(data.limits) }),
   };
-  if (runtime === "typescript") return { manifest, file: "cell.ts" as const };
+  if (runtime === "typescript") return { manifest, file: "task.ts" as const };
   const model = text(data.model, "/model");
   if (!/^[^/\s]+\/[^/\s]+(?:\/[^/\s]+)*$/.test(model)) throw new Error("Expected provider/model at /model");
   const reasoningEffort = data.reasoningEffort;
   const efforts = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
   if (reasoningEffort !== undefined && (typeof reasoningEffort !== "string" || !efforts.includes(reasoningEffort)))
     throw new Error("Expected one of " + efforts.join(", ") + " at /reasoningEffort");
-  return { manifest, file: "cell.md" as const, options: { model, ...(reasoningEffort && { reasoningEffort }) } };
+  return { manifest, file: "task.md" as const, options: { model, ...(reasoningEffort && { reasoningEffort }) } };
 }

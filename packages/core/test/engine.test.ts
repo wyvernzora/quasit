@@ -5,8 +5,8 @@ import {
   createEngine,
   inMemoryCatalog,
   QuasitError,
-  type CellRuntime,
-  type CellRevision,
+  type TaskRuntime,
+  type TaskRevision,
   type Execution,
   type Invocation,
   type JsonObject,
@@ -18,7 +18,7 @@ const schema = {
   required: ["count"],
   additionalProperties: false,
 };
-function cell(revision = "v1"): CellRevision {
+function task(revision = "v1"): TaskRevision {
   return {
     revision,
     manifest: { runtime: "fake", name: "counter", description: "Read a count", input: schema, output: schema },
@@ -28,22 +28,22 @@ function cell(revision = "v1"): CellRevision {
 
 function fake(run: Execution["run"] = input => Promise.resolve(input)) {
   const dispose = vi.fn(() => Promise.resolve());
-  const open = vi.fn<CellRuntime["open"]>(() => Promise.resolve({ run, dispose }));
+  const open = vi.fn<TaskRuntime["open"]>(() => Promise.resolve({ run, dispose }));
   const close = vi.fn(() => Promise.resolve());
   return { versions: [1], open, close, dispose };
 }
 
-function host(runtime: CellRuntime, revisions = [cell()]) {
-  return createEngine({ cells: inMemoryCatalog(revisions), runtimes: { fake: runtime } });
+function host(runtime: TaskRuntime, revisions = [task()]) {
+  return createEngine({ tasks: inMemoryCatalog(revisions), runtimes: { fake: runtime } });
 }
 
-it("pins the requested cell and input before yielding to the host", async () => {
+it("pins the requested task and input before yielding to the host", async () => {
   const runtime = fake();
-  const cells = [cell()];
-  const engine = host(runtime, cells);
+  const tasks = [task()];
+  const engine = host(runtime, tasks);
   const input = { count: 1 };
   const first = engine.invoke("counter", input, { revision: "v1" });
-  cells[0] = cell("v2");
+  tasks[0] = task("v2");
   input.count = 2;
   expect((await first).output).toEqual({ count: 1 });
   expect((await engine.invoke("counter", input)).output).toEqual({ count: 2 });
@@ -53,19 +53,19 @@ it("pins the requested cell and input before yielding to the host", async () => 
 
 it("rejects missing revisions, invalid contracts, inputs and incompatible artifacts before opening", async () => {
   const runtime = fake();
-  const cells = [cell()];
-  const engine = host(runtime, cells);
+  const tasks = [task()];
+  const engine = host(runtime, tasks);
   const valid = { count: 1 };
   await expect(engine.invoke("unknown", valid)).rejects.toMatchObject({ code: codes.unavailable });
   await expect(engine.invoke("counter", valid, { revision: "old" })).rejects.toMatchObject({ code: codes.unavailable });
   for (const input of [{ count: "1" }, {}, { count: 2, extra: true }, { count: Infinity }]) {
     await expect(engine.invoke("counter", input)).rejects.toMatchObject({ code: codes.invalid });
   }
-  cells[0] = { ...cell(), artifact: { version: 2, payload: {} } };
+  tasks[0] = { ...task(), artifact: { version: 2, payload: {} } };
   await expect(engine.invoke("counter", valid)).rejects.toMatchObject({ code: codes.unavailable });
-  cells[0] = { ...cell(), manifest: { ...cell().manifest, runtime: "constructor" } };
+  tasks[0] = { ...task(), manifest: { ...task().manifest, runtime: "constructor" } };
   await expect(engine.invoke("counter", valid)).rejects.toMatchObject({ code: codes.unavailable });
-  cells[0] = { ...cell(), manifest: { ...cell().manifest, output: { type: "string" } } };
+  tasks[0] = { ...task(), manifest: { ...task().manifest, output: { type: "string" } } };
   await expect(engine.invoke("counter", valid)).rejects.toMatchObject({ code: codes.invalid });
   expect(runtime.open).not.toHaveBeenCalled();
   await engine.close();
@@ -80,7 +80,7 @@ it("isolates diagnostics and preserves a validated result when disposal fails", 
     throw cleanup;
   });
   const onCleanupError = vi.fn(() => Promise.reject(new Error("observer failed")));
-  const engine = createEngine({ cells: inMemoryCatalog([cell()]), runtimes: { fake: runtime }, onCleanupError });
+  const engine = createEngine({ tasks: inMemoryCatalog([task()]), runtimes: { fake: runtime }, onCleanupError });
   expect((await engine.invoke("counter", { count: 1 })).output).toEqual({ count: 3 });
   expect(runtime.dispose).toHaveBeenCalledTimes(1);
   expect(onCleanupError).toHaveBeenCalledWith(cleanup);
@@ -127,17 +127,17 @@ it("drains an admitted run while another engine uses a replacement runtime and t
   const borrowed = { read: () => Promise.resolve({ count: 42 }), close: vi.fn() };
   const one = fake(() => pending.promise);
   const two = fake(borrowed.read);
-  const cells = inMemoryCatalog([cell()]);
-  const cli = createEngine({ cells, runtimes: { fake: one, alias: one } });
-  const app = createEngine({ cells, runtimes: { fake: two } });
-  const task = cli.invoke("counter", { count: 0 });
+  const tasks = inMemoryCatalog([task()]);
+  const cli = createEngine({ tasks, runtimes: { fake: one, alias: one } });
+  const app = createEngine({ tasks, runtimes: { fake: two } });
+  const running = cli.invoke("counter", { count: 0 });
   const closed = cli.close();
   expect(cli.close()).toBe(closed);
   await expect(cli.invoke("counter", { count: 1 })).rejects.toMatchObject({ code: codes.closed });
   expect(one.close).not.toHaveBeenCalled();
   expect((await app.invoke("counter", { count: 2 })).output).toEqual({ count: 42 });
   pending.resolve({ count: 3 });
-  expect((await task).output).toEqual({ count: 3 });
+  expect((await running).output).toEqual({ count: 3 });
   await closed;
   expect(one.close).toHaveBeenCalledTimes(1);
   expect(two.close).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ it("drains an admitted run while another engine uses a replacement runtime and t
   expect(borrowed.close).not.toHaveBeenCalled();
 });
 
-it("disposes a late open after cancellation without entering the cell", async () => {
+it("disposes a late open after cancellation without entering the task", async () => {
   const runtime = fake();
   const controller = new AbortController();
   const run = vi.fn((input: JsonObject) => Promise.resolve(input));
@@ -155,8 +155,8 @@ it("disposes a late open after cancellation without entering the cell", async ()
     return Promise.resolve({ run, dispose: runtime.dispose });
   });
   const engine = host(runtime);
-  const task = engine.invoke("counter", { count: 1 }, { signal: controller.signal });
-  await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+  const running = engine.invoke("counter", { count: 1 }, { signal: controller.signal });
+  await expect(running).rejects.toMatchObject({ code: codes.cancelled });
   expect(run).not.toHaveBeenCalled();
   expect(runtime.dispose).toHaveBeenCalledTimes(1);
   await engine.close();
@@ -164,7 +164,7 @@ it("disposes a late open after cancellation without entering the cell", async ()
 
 it("rejects non-JSON payloads even inside fields that a schema leaves unconstrained", async () => {
   const runtime = fake();
-  const simple = cell();
+  const simple = task();
   const engine = host(runtime, [{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }]);
   const cyclic: JsonObject = {};
   cyclic.self = cyclic;
@@ -176,7 +176,7 @@ it("rejects non-JSON payloads even inside fields that a schema leaves unconstrai
 });
 
 it("rejects named array properties on either side of the runtime boundary", async () => {
-  const simple = cell();
+  const simple = task();
   const loose = { type: "object" };
   const items = Object.assign([1], { extra: new Date() });
   const runtime = fake(() => Promise.resolve({ items }));
@@ -191,10 +191,10 @@ it("rejects named array properties on either side of the runtime boundary", asyn
 });
 
 it("accepts shared JSON subtrees without treating repeated references as cycles", async () => {
-  const simple = cell();
+  const simple = task();
   const engine = createEngine({
     runtimes: { fake: fake(() => Promise.resolve({ count: 1 })) },
-    cells: inMemoryCatalog([{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }]),
+    tasks: inMemoryCatalog([{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }]),
     limits: { maxBytes: 32 * 1024 * 1024 },
   });
   let shared: JsonObject = { count: 1 };

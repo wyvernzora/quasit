@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { runsCommand } from "@quasit/cli";
 import { createRunInspector, runReader, type RunReader, type RunTrace } from "@quasit/core";
 
-const summary = { runId: "r", cell: "route", startedAt: 1, status: "interrupted" } as const;
+const summary = { runId: "r", task: "route", startedAt: 1, status: "interrupted" } as const;
 const input = { value: { key: null, visible: null }, redactedPaths: [["key"]] };
 const child = {
   type: "started",

@@ -21,7 +21,7 @@ const policy: ToolPolicy = ({ manifest }, binding, target) =>
       manifest.runtime === (name === "support/classify-message" ? "inference" : "typescript") &&
       binding.alias === alias &&
       binding.target === destination &&
-      target.kind === (destination.startsWith("fixture/") ? "host" : "cell"),
+      target.kind === (destination.startsWith("fixture/") ? "host" : "task"),
   );
 
 const visible = new Set(["id", "version", "open", "category", "policy", "status", "queue", "applied"]);
@@ -42,7 +42,7 @@ export async function ticketEngine(
     { maxSessions },
   );
   return createEngine({
-    cells: filesystemCatalog(workspace),
+    tasks: filesystemCatalog(workspace),
     runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: 30000 }), inference },
     tools,
     policy,

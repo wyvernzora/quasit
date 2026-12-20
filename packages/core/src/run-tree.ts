@@ -7,7 +7,7 @@ import type { TokenUsage } from "./token-usage.js";
 
 /** Parents start before their children. Attach in start order without recursively summing subtrees. */
 export function indexRunTree(trace: RunTrace) {
-  const { runId, cell, startedAt, status, incompleteTail, events } = trace;
+  const { runId, task, startedAt, status, incompleteTail, events } = trace;
   const calls: InvocationNode[] = [];
   const nodes = new Map<string, ReturnType<typeof invocationNode>>();
   const records = invocationRecords(events);
@@ -36,7 +36,7 @@ export function indexRunTree(trace: RunTrace) {
   if (usage && (!end || incompleteTail || unfinished)) usage.complete = false;
   const tree: RunTree = {
     runId,
-    cell,
+    task,
     startedAt,
     status,
     ...(incompleteTail !== undefined && { incompleteTail }),

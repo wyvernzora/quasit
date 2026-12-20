@@ -51,14 +51,14 @@ try {
           return fauxAssistantMessage('done');
         },
       ]);
-      const task = runtime.run({
+      const running = runtime.run({
         model,
         prompt,
         maxOutputBytes: fail ? 1 : 1024,
       });
-      if (fail) await assert.rejects(task, { code: codes.limit });
+      if (fail) await assert.rejects(running, { code: codes.limit });
       else {
-        const { usage, ...answer } = await task;
+        const { usage, ...answer } = await running;
         assert.deepEqual(answer, { type: 'text', text: 'done' });
         assert.ok(usage?.complete);
         assert.equal(usage.cacheRead, 0);

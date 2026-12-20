@@ -1,20 +1,20 @@
 import { bindTools, hostRegistry } from "./bind-tools.js";
 import type { Engine, EngineOptions, InvokeOptions, RunResult } from "./engine.js";
 import { codes } from "./errors.js";
-import { executeCell } from "./execute-cell.js";
+import { executeTask } from "./execute-task.js";
 import type { JsonObject } from "./json.js";
 import { limitsFor } from "./limits.js";
 import { recordInvocation } from "./record-invocation.js";
 import { runReader } from "./run-reader.js";
 import { RunWriter } from "./run-writer.js";
 import { failureCode, RunError } from "./run-error.js";
-import { resolveCell } from "./resolve-cell.js";
+import { resolveTask } from "./resolve-task.js";
 import { RunBudget } from "./run-budget.js";
 import { snapshotJson } from "./snapshot-json.js";
 
 /** Embed one independently drainable engine with an explicit catalog and runtime registry. */
 export function createEngine({
-  cells,
+  tasks,
   runtimes,
   tools,
   policy,
@@ -33,17 +33,17 @@ export function createEngine({
     try {
       budget.deadline.check();
       const { data, bytes } = snapshotJson(input);
-      const snapshot = await cells.snapshot();
+      const snapshot = await tasks.snapshot();
       budget.deadline.check();
-      const resolve = (id: string, revision?: string) => resolveCell(snapshot, registry, id, revision);
+      const resolve = (id: string, revision?: string) => resolveTask(snapshot, registry, id, revision);
       const root = resolve(name, request.revision);
-      writer.create(root.cell.manifest.name);
-      budget.tighten(root.cell.manifest.limits);
+      writer.create(root.task.manifest.name);
+      budget.tighten(root.task.manifest.limits);
       budget.charge("maxBytes", bytes);
       const output = await recordInvocation(writer, root, data, trace => {
         budget.deadline.check();
-        const resolved = bindTools(root, { cells: snapshot, hosts, resolve, policy });
-        return executeCell(resolved, data, request, onCleanupError, budget, trace);
+        const resolved = bindTools(root, { tasks: snapshot, hosts, resolve, policy });
+        return executeTask(resolved, data, request, onCleanupError, budget, trace);
       });
       await writer.end("succeeded");
       return output;
@@ -73,10 +73,10 @@ export function createEngine({
       const request = { ...options };
       const signal = request.signal ? AbortSignal.any([request.signal, shutdown.signal]) : shutdown.signal;
       const budget = new RunBudget(ceilings, signal);
-      const task = run(name, input, request, budget, writer);
-      void task.then(release, release);
+      const running = run(name, input, request, budget, writer);
+      void running.then(release, release);
       tracked = true;
-      const output = await budget.deadline.observe(task);
+      const output = await budget.deadline.observe(running);
       return writer.historyIncomplete ? { runId, output, historyIncomplete: true } : { runId, output };
     } catch (error) {
       if (!tracked) release();

@@ -30,11 +30,11 @@ export class RunWriter {
     });
   }
 
-  create(cell: string) {
+  create(task: string) {
     const { history, runId, startedAt } = this;
     if (!history || this.created) return;
     this.created = true;
-    this.enqueue(() => history.store.create({ runId, cell, startedAt }));
+    this.enqueue(() => history.store.create({ runId, task, startedAt }));
   }
 
   append(event: RunEvent) {
@@ -49,7 +49,7 @@ export class RunWriter {
   }
 
   async end(status: RunOutcome, error?: string) {
-    // A request may fail before a registered cell is known. Never store arbitrary lookup strings.
+    // A request may fail before a registered task is known. Never store arbitrary lookup strings.
     this.create("<unresolved>");
     this.append({ type: "ended", at: Date.now(), status, ...(error && { error }) });
     await this.tail;

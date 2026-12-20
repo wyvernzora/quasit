@@ -1,4 +1,4 @@
-import type { CellLimits } from "./cell.js";
+import type { TaskLimits } from "./task.js";
 import { Deadline } from "./deadline.js";
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
@@ -11,15 +11,15 @@ type Meter = "maxBytes" | "maxModelRequests" | "maxTokens" | "maxToolCalls";
 export class RunBudget {
   readonly deadline: Deadline<JsonObject>;
   readonly #accounts: RunBudget[];
-  #left: CellLimits;
+  #left: TaskLimits;
 
-  constructor(limits: CellLimits, signal: AbortSignal, parent?: RunBudget) {
+  constructor(limits: TaskLimits, signal: AbortSignal, parent?: RunBudget) {
     this.#left = { ...limits };
     this.deadline = new Deadline(limits.timeoutMs, parent?.deadline ?? signal);
     this.#accounts = [...(parent ? parent.#accounts : []), this];
   }
 
-  tighten(limits?: Partial<CellLimits>) {
+  tighten(limits?: Partial<TaskLimits>) {
     this.#left = limitsFor(limits, this.#left);
     this.deadline.tighten(this.#left.timeoutMs);
   }
@@ -35,7 +35,7 @@ export class RunBudget {
     return left;
   }
 
-  child(limits?: Partial<CellLimits>) {
+  child(limits?: Partial<TaskLimits>) {
     const left = this.remaining();
     left.maxDepth--;
     // Active siblings can release their slots. Consult the live ancestor count in remaining().

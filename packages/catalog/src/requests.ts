@@ -1,4 +1,4 @@
-import type { CellLimits, Json, ToolBinding } from "@quasit/core";
+import type { TaskLimits, Json, ToolBinding } from "@quasit/core";
 
 import { fields, name, schema, text } from "./fields.js";
 
@@ -27,7 +27,7 @@ export function bindings(value: Json): ToolBinding[] {
   });
 }
 
-export function limits(value: Json): Partial<CellLimits> {
+export function limits(value: Json): Partial<TaskLimits> {
   const keys = [
     "timeoutMs",
     "maxDepth",
@@ -36,9 +36,9 @@ export function limits(value: Json): Partial<CellLimits> {
     "maxModelRequests",
     "maxTokens",
     "maxBytes",
-  ] satisfies (keyof CellLimits)[];
+  ] satisfies (keyof TaskLimits)[];
   const data = fields(value, "/limits", keys);
-  const result: Partial<CellLimits> = {};
+  const result: Partial<TaskLimits> = {};
   for (const key of keys) {
     const amount = data[key];
     if (amount === undefined) continue;

@@ -36,7 +36,7 @@ function child(calls: readonly RunNode[], name: string) {
   return node;
 }
 
-test("inspect a complete offline workflow from new processes without any cells", async () => {
+test("inspect a complete offline workflow from new processes without any tasks", async () => {
   const cwd = await ticketWorkspace();
   const result = (await cli(cwd, "demo", "open")) as RunResult;
   const { runId } = result;
@@ -44,7 +44,7 @@ test("inspect a complete offline workflow from new processes without any cells",
   const trace = join(cwd, "history", runId, "trace.jsonl");
   const before = await readFile(trace, "utf8");
   expect(before).not.toMatch(/Where is my parcel|ORD-123/);
-  await rename(join(cwd, "cells"), join(cwd, "offline"));
+  await rename(join(cwd, "tasks"), join(cwd, "offline"));
 
   expect(await cli(cwd, "runs", "list")).toMatchObject({ runId, status: "succeeded" });
   const tree = (await cli(cwd, "runs", "show", runId)) as RunTree;
@@ -82,7 +82,7 @@ test("inspect a complete offline workflow from new processes without any cells",
 
 test("failure after a completed effect keeps the write receipt and a sanitized error", async () => {
   const cwd = await ticketWorkspace();
-  const path = join(cwd, "cells/support/route-ticket/cell.ts");
+  const path = join(cwd, "tasks/support/route-ticket/task.ts");
   const source = await readFile(path, "utf8");
   await writeFile(
     path,
@@ -113,7 +113,7 @@ export default async function fail(input: Input, context: Context) {
 test("chat can be read after exit and pairs a rejected submission with its correction", async () => {
   const cwd = await ticketWorkspace();
   const { runId } = (await cli(cwd, "demo", "open", "--chat")) as RunResult;
-  await rename(join(cwd, "cells"), join(cwd, "offline"));
+  await rename(join(cwd, "tasks"), join(cwd, "offline"));
   const tree = (await cli(cwd, "runs", "show", runId)) as RunTree;
   const root = child(tree.calls, "support/route-ticket");
   const classify = child(root.children, "support/classify-message");

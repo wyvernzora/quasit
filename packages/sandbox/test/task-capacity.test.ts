@@ -3,16 +3,16 @@ import { expect, test, vi } from "vitest";
 import { codes, type HostTool, type JsonObject } from "@quasit/core";
 import { createTypeScriptRuntime } from "@quasit/sandbox";
 
-import { cell, contract, engineFor, lookup } from "./cells.js";
+import { task, contract, engineFor, lookup } from "./tasks.js";
 
 const mib = 1024 * 1024;
 const limits = { maxToolCalls: 200, maxBytes: 16 * mib };
-const nativeLimit = { code: codes.limit, message: "Cell invocation failed: limit" };
+const nativeLimit = { code: codes.limit, message: "Task invocation failed: limit" };
 const object = { type: "object" };
 
 function setup(body: string, reply: JsonObject = {}) {
   const source = `export default async (input, {tools}) => { ${body} }`;
-  const root = cell("root", source, { tools: [lookup], limits });
+  const root = task("root", source, { tools: [lookup], limits });
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(reply);
   const host = { contract: { ...contract, input: object, output: object }, execute };
   const runtime = createTypeScriptRuntime({ cpuMs: 3000, memoryBytes: 32 * mib });
@@ -43,7 +43,7 @@ test("distinguishes oversized JSON messages from malformed tool arguments", asyn
 });
 
 test("a child starting at zero available slots can use a slot released by its sibling", async () => {
-  const root = cell(
+  const root = task(
     "root",
     `export default async (input, {tools}) => {
     const [, child] = await Promise.all([tools.hold(input), tools.child(input)]);
@@ -56,7 +56,7 @@ test("a child starting at zero available slots can use a slot released by its si
       ],
     },
   );
-  const nested = cell("nested", "export default (input, {tools}) => tools.read(input)", { tools: [lookup] });
+  const nested = task("nested", "export default (input, {tools}) => tools.read(input)", { tools: [lookup] });
   const release = Promise.withResolvers<JsonObject>();
   const runtime = createTypeScriptRuntime();
   const open = runtime.open.bind(runtime);
@@ -67,10 +67,10 @@ test("a child starting at zero available slots can use a slot released by its si
       const run = execution.run.bind(execution);
       vi.spyOn(execution, "run").mockImplementation(input => {
         startingSlots.push(invocation.limits.maxConcurrency);
-        const task = run(input);
+        const running = run(input);
         // Let the sibling finish after the child enters run, before the worker calls read.
         release.resolve(input);
-        return task;
+        return running;
       });
     }
     return execution;

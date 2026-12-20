@@ -1,4 +1,4 @@
-import type { CellLimits, Contract } from "./cell.js";
+import type { TaskLimits, Contract } from "./task.js";
 import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
 import type { TokenUsage } from "./token-usage.js";
@@ -15,7 +15,7 @@ export type RuntimeEvent =
 /** Engine-owned handle scoped to one execution. Guests see only the granted tools. */
 export interface Invocation {
   readonly signal: AbortSignal;
-  readonly limits: Readonly<CellLimits>;
+  readonly limits: Readonly<TaskLimits>;
   readonly tools: readonly Contract[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
   /** Present only when the engine requested a full conversation. */

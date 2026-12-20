@@ -9,7 +9,7 @@ import { providerAttempt } from "../src/provider-attempt.js";
 import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
-import { answer, classifier, engineFor, meter, read, reader, submit, task, withLookup } from "./inference-fixture.js";
+import { answer, classifier, engineFor, meter, read, reader, submit, query, withLookup } from "./inference-fixture.js";
 import { scriptUsage } from "./script-usage.js";
 
 const totals = {
@@ -37,8 +37,8 @@ test("reserve before each retry and correction and forward categorized increment
   ]);
   const events: RuntimeEvent[] = [];
   const onEvent = (event: RuntimeEvent) => events.push(event);
-  await expect(engine.invoke("classify", task, { onEvent })).resolves.toMatchObject({ output: answer });
-  await expect(engine.invoke("classify", task, { onEvent })).rejects.toMatchObject({ code: codes.provider });
+  await expect(engine.invoke("classify", query, { onEvent })).resolves.toMatchObject({ output: answer });
+  await expect(engine.invoke("classify", query, { onEvent })).rejects.toMatchObject({ code: codes.provider });
   expect(reservations).toEqual([0, 1, 2, 3]);
   expect(events.filter(event => event.type === "usage").map(event => event.usage)).toStrictEqual([
     { output: 4, complete: false },
@@ -54,14 +54,14 @@ test("history folds the inference adapter's attempt deltas once across a rejecte
   const { provider, runtime, pi } = await setup();
   const store = inMemoryRunStore();
   const engine = createEngine({
-    cells: inMemoryCatalog([classifier]),
+    tasks: inMemoryCatalog([classifier]),
     runtimes: { inference: runtime },
     history: { store, capture: () => true },
   });
   scriptUsage(pi, { output: 4 }, totals);
   provider.setResponses([message(call(SUBMIT, { category: "invalid" })), submit()]);
   try {
-    const { runId, output } = await engine.invoke("classify", task);
+    const { runId, output } = await engine.invoke("classify", query);
     expect(output).toEqual(answer);
     const trace = await store.read(runId);
     expect(trace?.events).toMatchObject([
@@ -77,7 +77,7 @@ test("history folds the inference adapter's attempt deltas once across a rejecte
   }
 });
 
-test("compaction reserves every summary attempt, hides summary text and restores the cell tools", async () => {
+test("compaction reserves every summary attempt, hides summary text and restores the task tools", async () => {
   const { provider, runtime, pi } = await setup({}, 48000);
   const reservations: number[] = [];
   const inference = meter(runtime, () => reservations.push(provider.state.callCount));
@@ -106,7 +106,7 @@ test("compaction reserves every summary attempt, hides summary text and restores
     },
   ]);
   const events: RuntimeEvent[] = [];
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).resolves.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });
   expect(reservations).toEqual([0, 1, 2, 3]);
@@ -133,7 +133,7 @@ test("a refused reservation starts no request and produces no synthetic usage", 
   );
   const events: RuntimeEvent[] = [];
   provider.setResponses([submit()]);
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).rejects.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
     code: codes.limit,
   });
   expect(provider.state.callCount).toBe(0);
@@ -147,7 +147,7 @@ test("an unreported attempt stays incomplete when the retry reports full usage",
   scriptUsage(pi, {}, totals);
   provider.setResponses([transient(), submit()]);
   const events: RuntimeEvent[] = [];
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).resolves.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });
   expect(events.filter(event => event.type === "usage").map(event => event.usage)).toStrictEqual([
@@ -159,7 +159,7 @@ test("an unreported attempt stays incomplete when the retry reports full usage",
 test("streamed narration counts once toward the runtime output limit", async () => {
   const { provider, runtime } = await setup({ limits: { maxOutputBytes: 1400 } });
   provider.setResponses([message("x".repeat(1024)), submit()]);
-  await expect(engineFor(runtime).invoke("classify", task)).resolves.toMatchObject({ output: answer });
+  await expect(engineFor(runtime).invoke("classify", query)).resolves.toMatchObject({ output: answer });
 });
 
 test("cancellation before dispatch preserves the abort reason and spends no reservation", () => {

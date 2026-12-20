@@ -117,7 +117,7 @@ it("charges each reported token once, including partial usage, even when a runti
   expect(onEvent).toHaveBeenCalledTimes(3);
 });
 
-it("counts compact UTF-8 JSON and progress once across root, cell and host boundaries", async () => {
+it("counts compact UTF-8 JSON and progress once across root, task and host boundaries", async () => {
   const data = { "🔑": [true, null, -1, { q: '"' }] };
   const bytes = Buffer.byteLength(JSON.stringify(data)) * 6 + 4;
   for (const maxBytes of [bytes, bytes - 1]) {
@@ -128,9 +128,9 @@ it("counts compact UTF-8 JSON and progress once across root, cell and host bound
       },
       { maxBytes },
     );
-    const task = engine.invoke("root", data);
-    if (maxBytes === bytes) await expect(task).resolves.toMatchObject({ output: data });
-    else await expect(task).rejects.toMatchObject({ code: codes.limit });
+    const running = engine.invoke("root", data);
+    if (maxBytes === bytes) await expect(running).resolves.toMatchObject({ output: data });
+    else await expect(running).rejects.toMatchObject({ code: codes.limit });
     await engine.close();
   }
 });

@@ -68,7 +68,7 @@ export class Deadline<T> {
   }
 
   /** The caller can leave before uncooperative work settles. The engine still tracks cleanup. */
-  async observe(task: Promise<T>) {
+  async observe(work: Promise<T>) {
     const stopped = Promise.withResolvers<T>();
     const onAbort = () => {
       if (!this.#outcome) stopped.reject(failure(this.#cancelled));
@@ -78,7 +78,7 @@ export class Deadline<T> {
     };
     const listener = addAbortListener(this.#cancelled, onAbort);
     try {
-      return await Promise.race([task, stopped.promise]);
+      return await Promise.race([work, stopped.promise]);
     } finally {
       clearTimeout(this.#timer);
       listener[Symbol.dispose]();

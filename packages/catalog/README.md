@@ -1,42 +1,42 @@
 # @quasit/catalog
 
 `filesystemCatalog(workspace = process.cwd())` returns a
-[`CellCatalog`](../core/src/cell-catalog.ts) for `<workspace>/cells/`. Inject it into a host and
-take one snapshot per run. The catalog never imports or executes a cell.
+[`TaskCatalog`](../core/src/task-catalog.ts) for `<workspace>/tasks/`. Inject it into a host and
+take one snapshot per run. The catalog never imports or executes a task.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 
 const catalog = filesystemCatalog();
-const cells = await catalog.snapshot();
-const route = cells.get('support/route-ticket');
+const tasks = await catalog.snapshot();
+const route = tasks.get('support/route-ticket');
 ```
 
 ## Layout
 
-Each leaf directory holds `cell.yaml` and exactly one implementation. A namespace can also
-contain its own cell. Use regular UTF-8 files and directories throughout the tree. Symlinks
-are rejected, including a symlink at `cells/`.
+Each leaf directory holds `task.yaml` and exactly one implementation. A namespace can also
+contain its own task. Use regular UTF-8 files and directories throughout the tree. Symlinks
+are rejected, including a symlink at `tasks/`.
 
 ```text
-cells/
+tasks/
   support/
     route-ticket/
-      cell.yaml
-      cell.ts
+      task.yaml
+      task.ts
     classify-message/
-      cell.yaml
-      cell.md
+      task.yaml
+      task.md
 ```
 
-Names default to the directory relative to `cells/`, with slash separators. An optional
+Names default to the directory relative to `tasks/`, with slash separators. An optional
 `name` overrides the logical name. Names must be unique. Each segment of a name, directory
 or binding target starts with an ASCII letter, digit, underscore or hyphen and may also
 contain dots after that. Names and targets never select files.
 
 ## TypeScript
 
-For example, put the following in `support/route-ticket/cell.yaml` under `cells/`.
+For example, put the following in `support/route-ticket/task.yaml` under `tasks/`.
 
 ```yaml
 description: Choose a queue for a ticket
@@ -61,7 +61,7 @@ limits:
   maxToolCalls: 1
 ```
 
-Place a single, self-contained `cell.ts` beside it.
+Place a single, self-contained `task.ts` beside it.
 
 ```ts
 interface Input {
@@ -84,8 +84,8 @@ schema generation or drift detection. Handwritten interfaces are independent of 
 
 ## Inference
 
-For `support/classify-message/cell.yaml`, use the same explicit input and output schemas with
-these settings. Omit the routing cell's tool request.
+For `support/classify-message/task.yaml`, use the same explicit input and output schemas with
+these settings. Omit the routing task's tool request.
 
 ```yaml
 description: Classify the message by topic
@@ -94,7 +94,7 @@ model: openai/gpt-4.1
 ```
 
 Put reviewed instructions such as “Return the orders queue for order questions and general
-otherwise” in `cell.md`. The version 1 payload is
+otherwise” in `task.md`. The version 1 payload is
 `{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is preserved
 verbatim. Use a `provider/model` ID. Optional `reasoningEffort` accepts `off`, `minimal`, `low`,
 `medium`, `high`, `xhigh` or `max`. Model availability and supported levels depend on the runtime.

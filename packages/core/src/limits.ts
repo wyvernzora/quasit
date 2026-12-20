@@ -1,7 +1,7 @@
-import type { CellLimits } from "./cell.js";
+import type { TaskLimits } from "./task.js";
 import { codes, QuasitError } from "./errors.js";
 
-export const defaults: Readonly<CellLimits> = {
+export const defaults: Readonly<TaskLimits> = {
   timeoutMs: 1800000,
   maxDepth: 16,
   maxConcurrency: 8,
@@ -12,9 +12,9 @@ export const defaults: Readonly<CellLimits> = {
 };
 
 /** Hosts set ceilings. Manifests may only lower the capacity still available. */
-export function limitsFor(request: Partial<CellLimits> = {}, ceiling?: CellLimits): CellLimits {
+export function limitsFor(request: Partial<TaskLimits> = {}, ceiling?: TaskLimits): TaskLimits {
   const result = { ...defaults };
-  for (const key of Object.keys(result) as (keyof CellLimits)[]) {
+  for (const key of Object.keys(result) as (keyof TaskLimits)[]) {
     const value = request[key] ?? ceiling?.[key] ?? result[key];
     if (!Number.isSafeInteger(value) || value < 0) throw new QuasitError(codes.invalid, "Invalid limit: " + key);
     result[key] = Math.min(value, ceiling?.[key] ?? value);

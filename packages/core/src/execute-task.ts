@@ -1,5 +1,5 @@
-import type { BoundCell } from "./bind-tools.js";
-import type { Execution } from "./cell-runtime.js";
+import type { BoundTask } from "./bind-tools.js";
+import type { Execution } from "./task-runtime.js";
 import { dispatcher } from "./dispatch.js";
 import type { InvokeOptions, EngineOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
@@ -10,8 +10,8 @@ import type { RunBudget } from "./run-budget.js";
 import type { InvocationTrace } from "./record-invocation.js";
 import { snapshotJson } from "./snapshot-json.js";
 
-export async function executeCell(
-  resolved: BoundCell,
+export async function executeTask(
+  resolved: BoundTask,
   input: JsonObject,
   options: InvokeOptions,
   onCleanupError: EngineOptions["onCleanupError"],
@@ -20,14 +20,14 @@ export async function executeCell(
 ): Promise<JsonObject> {
   const {
     runtime,
-    cell: { artifact, manifest },
+    task: { artifact, manifest },
   } = resolved;
   const { deadline } = budget;
   const calls = dispatcher(
     resolved.bindings,
     budget,
     options.onUncertainEffect,
-    (target, args, child, nested) => executeCell(target, args, options, onCleanupError, child, nested),
+    (target, args, child, nested) => executeTask(target, args, options, onCleanupError, child, nested),
     trace,
   );
   let execution: Execution | undefined;
@@ -82,7 +82,7 @@ export async function executeCell(
     const failure =
       error instanceof QuasitError
         ? error
-        : new QuasitError(codes.internal, "Cell invocation failed", { cause: error });
+        : new QuasitError(codes.internal, "Task invocation failed", { cause: error });
     deadline.finish({ error: failure });
     throw failure;
   } finally {

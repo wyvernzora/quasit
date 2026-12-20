@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
-import { cellCatalogContract } from "../../../test/contracts/cell-catalog.js";
+import { taskCatalogContract } from "../../../test/contracts/task-catalog.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 
-function cell(revision: string) {
+function task(revision: string) {
   return {
     revision,
     manifest: {
@@ -20,23 +20,23 @@ function cell(revision: string) {
 }
 
 describe("inMemoryCatalog", () => {
-  cellCatalogContract(() => {
-    const initial = cell("first");
-    const cells = [initial];
+  taskCatalogContract(() => {
+    const initial = task("first");
+    const tasks = [initial];
     return {
-      catalog: inMemoryCatalog(cells),
+      catalog: inMemoryCatalog(tasks),
       name: initial.manifest.name,
       edit() {
         initial.manifest.input.type = "string";
         initial.artifact.payload.instructions = "changed";
-        cells[0] = cell("second");
+        tasks[0] = task("second");
         return Promise.resolve();
       },
     };
   });
 
   it("rejects duplicate names", async () => {
-    await expect(inMemoryCatalog([cell("one"), cell("two")]).snapshot()).rejects.toThrow("Duplicate cell");
+    await expect(inMemoryCatalog([task("one"), task("two")]).snapshot()).rejects.toThrow("Duplicate task");
   });
 });
 

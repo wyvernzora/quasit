@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import { type CellRuntime, codes, type JsonObject, QuasitError } from "@quasit/core";
+import { type TaskRuntime, codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import type { RuntimeOptions } from "./contract.js";
 import { runtimeFor } from "./pi.js";
@@ -40,7 +40,7 @@ function snapshot(steps: readonly Step[]): readonly Step[] {
 export async function createScriptedRuntime(
   steps: readonly Step[],
   options?: RuntimeOptions,
-): Promise<Runtime & CellRuntime> {
+): Promise<Runtime & TaskRuntime> {
   const script = snapshot(steps);
   const pi = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),

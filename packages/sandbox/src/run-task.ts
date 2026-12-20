@@ -21,7 +21,7 @@ function failure(error: unknown) {
   return new QuasitError(codes.internal, "TypeScript execution failed");
 }
 
-export async function runCell(
+export async function runTask(
   source: string,
   input: JsonObject,
   invocation: Invocation,
@@ -56,7 +56,7 @@ export async function runCell(
       limits: { ...ceilings, timeoutMs },
     });
     if (!output || typeof output !== "object" || Array.isArray(output))
-      throw new QuasitError(codes.invalid, "Expected a TypeScript cell output object");
+      throw new QuasitError(codes.invalid, "Expected a TypeScript task output object");
     return output;
   } catch (error) {
     if (error instanceof SandboxError && error.code === "cancelled" && lifetime.signal.reason instanceof QuasitError)

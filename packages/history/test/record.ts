@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 
-import { createEngine, inMemoryCatalog, RunError, type CellRevision, type CellRuntime } from "@quasit/core";
+import { createEngine, inMemoryCatalog, RunError, type TaskRevision, type TaskRuntime } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
 
-const runtime: CellRuntime = {
+const runtime: TaskRuntime = {
   versions: [1],
   open: (_, { name }, invocation) =>
     Promise.resolve({
@@ -18,9 +18,9 @@ const runtime: CellRuntime = {
   close: () => Promise.resolve(),
 };
 
-const cells = JSON.parse(await readFile("source.json", "utf8")) as CellRevision[];
+const tasks = JSON.parse(await readFile("source.json", "utf8")) as TaskRevision[];
 const engine = createEngine({
-  cells: inMemoryCatalog(cells),
+  tasks: inMemoryCatalog(tasks),
   runtimes: { test: runtime },
   policy: () => true,
   history: { store: filesystemRunStore() },

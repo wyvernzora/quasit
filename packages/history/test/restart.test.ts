@@ -5,11 +5,11 @@ import { promisify } from "node:util";
 
 import { expect, it } from "vitest";
 
-import type { CellRevision, RunSummary, RunTrace } from "@quasit/core";
+import type { TaskRevision, RunSummary, RunTrace } from "@quasit/core";
 
 import { workspace } from "./workspace.js";
 
-function cell(name: string): CellRevision {
+function task(name: string): TaskRevision {
   const schema = { type: "object" };
   const tools = name === "root" ? [{ alias: "next", target: "child" }] : [];
   return {
@@ -27,7 +27,7 @@ async function run(cwd: string, script: string) {
 it("reads nested successes, failures and interrupted work after process exit and source removal", async () => {
   const { root, history, store } = await workspace();
   const source = join(root, "source.json");
-  await writeFile(source, JSON.stringify([cell("root"), cell("child")]));
+  await writeFile(source, JSON.stringify([task("root"), task("child")]));
   await run(root, "record.ts");
   await unlink(source);
   const ids = await readdir(history);
@@ -63,7 +63,7 @@ it("reads nested successes, failures and interrupted work after process exit and
     ]);
     expect(inspected.summaries).toContainEqual({
       runId: result.runId,
-      cell: "root",
+      task: "root",
       startedAt: result.startedAt,
       status,
     });

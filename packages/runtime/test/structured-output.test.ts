@@ -96,8 +96,8 @@ test.each([null, false, 0, ""])("a malformed output schema (%j) cannot fall back
   const execute = vi.fn(() => "unexpected");
   provider.setResponses([message(call("lookup", {})), message("plain text")]);
   // @ts-expect-error Exercise the JavaScript API with an invalid value.
-  const task = runtime.run({ ...config, prompt: "go", tools: [tool(execute)], outputSchema: value });
-  await expect(task).rejects.toMatchObject({ code: codes.invalid });
+  const running = runtime.run({ ...config, prompt: "go", tools: [tool(execute)], outputSchema: value });
+  await expect(running).rejects.toMatchObject({ code: codes.invalid });
   expect(provider.state.callCount).toBe(0);
   expect(execute).not.toHaveBeenCalled();
 });

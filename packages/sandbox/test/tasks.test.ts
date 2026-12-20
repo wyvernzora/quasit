@@ -8,15 +8,15 @@ import { filesystemCatalog } from "@quasit/catalog";
 import { codes, createEngine, type HostTool, type JsonObject } from "@quasit/core";
 import { createTypeScriptRuntime } from "@quasit/sandbox";
 
-import { cell, contract, engineFor, lookup, schema } from "./cells.js";
+import { task, contract, engineFor, lookup, schema } from "./tasks.js";
 
-test("filesystem cells receive only bound aliases and explicit schemas override TypeScript annotations", async () => {
-  const root = await mkdtemp(join(tmpdir(), "quasit-cells-"));
+test("filesystem tasks receive only bound aliases and explicit schemas override TypeScript annotations", async () => {
+  const root = await mkdtemp(join(tmpdir(), "quasit-tasks-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const path = join(root, "cells", "load");
+  const path = join(root, "tasks", "load");
   await mkdir(path, { recursive: true });
   await writeFile(
-    join(path, "cell.yaml"),
+    join(path, "task.yaml"),
     `
 runtime: typescript
 description: Private metadata
@@ -26,7 +26,7 @@ tools: [{ alias: read, target: store/get }]
 `,
   );
   await writeFile(
-    join(path, "cell.ts"),
+    join(path, "task.ts"),
     `
     interface Item { id: number | string }
     interface Context { tools: { read(item: Item): Promise<Item> } }
@@ -41,7 +41,7 @@ tools: [{ alias: read, target: store/get }]
   );
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValueOnce({ id: "wrong" }).mockResolvedValue({ id: 4 });
   const engine = createEngine({
-    cells: filesystemCatalog(root),
+    tasks: filesystemCatalog(root),
     runtimes: { typescript: createTypeScriptRuntime() },
     tools: [{ contract, execute }],
     policy: () => true,
@@ -55,7 +55,7 @@ tools: [{ alias: read, target: store/get }]
 });
 
 test("identical parallel child calls have independent guests and match replies despite reverse completion", async () => {
-  const parent = cell(
+  const parent = task(
     "root",
     `export default async (input, { tools }) => {
     const first = tools.child(input);
@@ -69,7 +69,7 @@ test("identical parallel child calls have independent guests and match replies d
       ],
     },
   );
-  const nested = cell(
+  const nested = task(
     "nested",
     `let used = false;
     export default (input, { tools }) => {
@@ -116,7 +116,7 @@ test("identical parallel child calls have independent guests and match replies d
 
 test("unbound names cannot dispatch, and a granted prototype-shaped alias works", async () => {
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({ id: 5 });
-  const root = cell("root", "export default (input, {tools}) => tools[input.name]({id: 1})", {
+  const root = task("root", "export default (input, {tools}) => tools[input.name]({id: 1})", {
     tools: [{ ...lookup, alias: "__proto__" }],
   });
   const engine = engineFor([root], [{ contract, execute }]);
@@ -128,10 +128,10 @@ test("unbound names cannot dispatch, and a granted prototype-shaped alias works"
 });
 
 test("an invalid nested output and a host failure remain typed without disclosing diagnostics", async () => {
-  const root = cell("root", "export default (input, {tools}) => tools.child(input)", {
+  const root = task("root", "export default (input, {tools}) => tools.child(input)", {
     tools: [{ alias: "child", target: "nested" }],
   });
-  const nested = cell("nested", "export default (input, {tools}) => input.id ? tools.read(input) : {}", {
+  const nested = task("nested", "export default (input, {tools}) => input.id ? tools.read(input) : {}", {
     tools: [lookup],
     output: schema,
   });
@@ -140,12 +140,12 @@ test("an invalid nested output and a host failure remain typed without disclosin
   await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.invalid });
   await expect(engine.invoke("root", { id: 1 })).rejects.toMatchObject({
     code: codes.tool,
-    message: "Cell invocation failed: tool",
+    message: "Task invocation failed: tool",
   });
 });
 
 test("rejects unsupported or malformed artifacts and non-object output", async () => {
-  const root = cell("root", "export default () => []");
+  const root = task("root", "export default () => []");
   const invalid = {
     ...root,
     manifest: { ...root.manifest, name: "invalid" },

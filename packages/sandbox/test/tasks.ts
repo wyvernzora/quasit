@@ -3,9 +3,9 @@ import { onTestFinished } from "vitest";
 import {
   createEngine,
   inMemoryCatalog,
-  type CellLimits,
-  type CellManifest,
-  type CellRevision,
+  type TaskLimits,
+  type TaskManifest,
+  type TaskRevision,
   type HostTool,
 } from "@quasit/core";
 import { createTypeScriptRuntime } from "@quasit/sandbox";
@@ -19,7 +19,7 @@ export const schema = {
 };
 export const contract = { name: lookup.target, description: "Read an item", input: schema, output: schema };
 
-export function cell(name: string, source: string, options: Partial<CellManifest> = {}): CellRevision {
+export function task(name: string, source: string, options: Partial<TaskManifest> = {}): TaskRevision {
   const object = { type: "object" };
   return {
     revision: "v1",
@@ -29,13 +29,13 @@ export function cell(name: string, source: string, options: Partial<CellManifest
 }
 
 export function engineFor(
-  revisions: CellRevision[],
+  revisions: TaskRevision[],
   tools: HostTool[] = [],
   typescript = createTypeScriptRuntime(),
-  limits: Partial<CellLimits> = {},
+  limits: Partial<TaskLimits> = {},
 ) {
   const engine = createEngine({
-    cells: inMemoryCatalog(revisions),
+    tasks: inMemoryCatalog(revisions),
     limits,
     runtimes: { typescript },
     policy: () => true,

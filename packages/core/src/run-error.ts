@@ -19,6 +19,6 @@ export class RunError extends QuasitError {
     readonly runId: string,
     readonly historyIncomplete: boolean,
   ) {
-    super(code, code === codes.cancelled ? "Invocation cancelled" : "Cell invocation failed: " + code);
+    super(code, code === codes.cancelled ? "Invocation cancelled" : "Task invocation failed: " + code);
   }
 }

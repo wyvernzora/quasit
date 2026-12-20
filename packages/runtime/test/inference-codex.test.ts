@@ -5,7 +5,7 @@ import type { TokenUsage } from "@quasit/core";
 import { createRuntime, SUBMIT } from "../src/index.js";
 
 import { config, credentials } from "./codex-runtime.js";
-import { answer, classifier, engineFor, meter, output, payload, task } from "./inference-fixture.js";
+import { answer, classifier, engineFor, meter, output, payload, query } from "./inference-fixture.js";
 
 function submission() {
   const item = {
@@ -53,10 +53,10 @@ test("Codex under the engine dispatches once over SSE while direct jobs retain W
   });
   const runtime = await createRuntime({ models: [config.model], authPath: store.authPath });
   const inference = meter(runtime, () => steps.push("reserve"));
-  const cell = { ...classifier, artifact: { version: 1, payload: { ...payload, ...config } } };
-  const engine = engineFor(inference, [cell]);
+  const task = { ...classifier, artifact: { version: 1, payload: { ...payload, ...config } } };
+  const engine = engineFor(inference, [task]);
   const usage: TokenUsage[] = [];
-  const result = await engine.invoke("classify", task, {
+  const result = await engine.invoke("classify", query, {
     onEvent(event) {
       if (event.type === "usage") usage.push(event.usage);
     },

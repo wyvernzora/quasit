@@ -54,9 +54,9 @@ try {
 
 Use the exact `provider/model` IDs supported by Pi. The runtime checks model configuration and credential availability at startup. Inspect `runtime.models` for allowed IDs and reasoning levels. Provider access is checked during inference.
 
-## Inference cells
+## Inference tasks
 
-The same `createRuntime()` result implements the engine's `CellRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed cells. This example uses the catalog's `support/classify-message` example without any tool grants.
+The same `createRuntime()` result implements the engine's `TaskRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed tasks. This example uses the catalog's `support/classify-message` example without any tool grants.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
@@ -64,7 +64,7 @@ import { createEngine } from '@quasit/core';
 import { createRuntime } from '@quasit/runtime';
 
 const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
-const engine = createEngine({ cells: filesystemCatalog(), runtimes: { inference } });
+const engine = createEngine({ tasks: filesystemCatalog(), runtimes: { inference } });
 try {
   const { output } = await engine.invoke('support/classify-message', {
     message: 'Where is my order?',
@@ -81,9 +81,9 @@ Use the `onEvent` option of `invoke` for provisional text, retry reasons and inc
 
 When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Calls made through the engine request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
 
-Shared limits across the invocation tree belong to the engine. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to cells and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the engine’s shared byte budget.
+Shared limits across the invocation tree belong to the engine. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to tasks and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the engine’s shared byte budget.
 
-The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup before releasing capacity.
+The engine owns the registered runtime. Direct calls and nested tasks share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup before releasing capacity.
 
 ## Sessions and tools
 

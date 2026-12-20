@@ -1,7 +1,7 @@
-import type { CellLimits } from "./cell.js";
+import type { TaskLimits } from "./task.js";
 import type { ToolPolicy } from "./bind-tools.js";
-import type { CellCatalog } from "./cell-catalog.js";
-import type { CellRuntime } from "./cell-runtime.js";
+import type { TaskCatalog } from "./task-catalog.js";
+import type { TaskRuntime } from "./task-runtime.js";
 import type { HistoryOptions } from "./history.js";
 import type { RunReader } from "./run-store.js";
 import type { HostTool, RuntimeEvent } from "./invocation.js";
@@ -9,13 +9,13 @@ import type { JsonObject } from "./json.js";
 
 export interface EngineOptions {
   readonly history?: HistoryOptions;
-  readonly cells: CellCatalog;
-  readonly limits?: Readonly<Partial<CellLimits>>;
+  readonly tasks: TaskCatalog;
+  readonly limits?: Readonly<Partial<TaskLimits>>;
   readonly tools?: readonly HostTool[];
-  /** Without a policy, only cells requesting no tools can run. */
+  /** Without a policy, only tasks requesting no tools can run. */
   readonly policy?: ToolPolicy;
   /** The engine owns its runtime instances. Borrowed clients remain the embedder's responsibility. */
-  readonly runtimes: Readonly<Record<string, CellRuntime>>;
+  readonly runtimes: Readonly<Record<string, TaskRuntime>>;
   /** Disposal failures are diagnostic. They never overwrite a known result or cause a retry. */
   readonly onCleanupError?: (error: unknown) => unknown;
 }

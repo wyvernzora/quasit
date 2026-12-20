@@ -1,6 +1,6 @@
 import { addAbortListener } from "node:events";
 
-import type { BoundCell, BoundTool } from "./bind-tools.js";
+import type { BoundTask, BoundTool } from "./bind-tools.js";
 import type { InvokeOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
@@ -10,7 +10,7 @@ import { snapshotJson } from "./snapshot-json.js";
 
 export async function executeHost(
   alias: string,
-  target: Exclude<BoundTool, BoundCell>,
+  target: Exclude<BoundTool, BoundTask>,
   input: JsonObject,
   budget: RunBudget,
   onUncertainEffect: InvokeOptions["onUncertainEffect"],

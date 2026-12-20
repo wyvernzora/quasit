@@ -8,6 +8,6 @@ import { onTestFinished } from "vitest";
 export async function ticketWorkspace() {
   const workspace = await mkdtemp(join(tmpdir(), "quasit-tickets-"));
   onTestFinished(() => rm(workspace, { recursive: true, force: true }));
-  await cp(new URL("../../../examples/tickets/cells", import.meta.url), join(workspace, "cells"), { recursive: true });
+  await cp(new URL("../../../examples/tickets/tasks", import.meta.url), join(workspace, "tasks"), { recursive: true });
   return workspace;
 }

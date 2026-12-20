@@ -12,7 +12,7 @@ that the next phase has to respect.
 
 The engine, both runtimes, the filesystem catalog, the filesystem run store and the
 inspection CLI exist. The [ticket example](../examples/tickets) runs a TypeScript parent
-and an inference child from `cells/` and leaves an inspectable trace in `history/`.
+and an inference child from `tasks/` and leaves an inspectable trace in `history/`.
 
 Nothing yet reaches an external system, starts a run without a person or survives as a
 service. The CLI runs only the built-in demo. The earlier plan to keep n8n and replace
@@ -20,7 +20,7 @@ its agent node is retired with the [archived wire implementation](https://github
 
 ## 1. Call external systems
 
-- Add `quasit run <cell>` to invoke any workspace cell with JSON input. Grant the tools
+- Add `quasit run <task>` to invoke any workspace task with JSON input. Grant the tools
   that a workspace manifest requests. The manifest is the reviewed request.
 - Load [connections](DESIGN.md#3-connections) from the workspace. Build the HTTP
   connection with a base URL and a secret read from the environment. Build the MCP
@@ -29,7 +29,7 @@ its agent node is retired with the [archived wire implementation](https://github
   under its connection's name.
 - Add the [foreign validation tier](DESIGN.md#schema-validation) for connection
   contracts. Keep the strict subset for authored contracts.
-- Port a structured decision: an inference cell with one read-only MCP tool and a
+- Port a structured decision: an inference task with one read-only MCP tool and a
   TypeScript parent that performs the writes over HTTP. Run it by hand against the real
   services through a port-forward.
 
@@ -50,7 +50,7 @@ still fails before execution. An unreachable server fails the run with a traced 
 **Exit test** — `Promise.all()` over fifty children completes with at most the limit in
 flight. Children of a full fan-out can still make their own calls. A call still queued
 at the deadline fails with a timeout and holds no slot. Cancelling a run empties its
-queue. Inference cells that saturate the session pool with waiting parents time out
+queue. Inference tasks that saturate the session pool with waiting parents time out
 and release every session.
 
 ## 3. Run without a person
@@ -59,11 +59,11 @@ and release every session.
   drains on shutdown. Package it as a container with separate persistent storage for
   provider credentials.
 - Implement the [trigger source](DESIGN.md#5-triggers) contract. Build the `schedule`
-  source on an established cron library. Support cell-backed sources that are polled on
+  source on an established cron library. Support task-backed sources that are polled on
   an interval.
 - Start one run per poll that returns items and no run for an empty poll. Skip a tick
   while the previous run from the same trigger is active. Store each cursor.
-- Invoke the configured failure cell when a run or a poll fails.
+- Invoke the configured failure task when a run or a poll fails.
 - Review PGlite. Then add Postgres adapters for run history and trigger state, and run
   the existing store contract tests against them.
 - Export run outcomes and the runtime's counters as metrics. Keep credentials, payloads
@@ -89,34 +89,34 @@ tools only. The store offers no operation that can serve as a lock.
 
 ## 5. Version the workspace with git
 
-- Add a catalog that reads cells from the object store at a commit. Record the commit
+- Add a catalog that reads tasks from the object store at a commit. Record the commit
   hash on every run.
 - Give the server its own `main`. Add a manual pull that fast-forwards it. Refuse any
   update that is not a fast-forward.
-- Mount [external cells](DESIGN.md#external-cells) from a submodule subdirectory under a
-  namespace. Deny a bundle's cells any binding outside that namespace unless the
+- Mount [external tasks](DESIGN.md#external-tasks) from a submodule subdirectory under a
+  namespace. Deny a bundle's tasks any binding outside that namespace unless the
   workspace grants it.
 
 **Exit test** — A run that starts before a pull finishes on its original commit. After
 `main` moves, an old run still resolves its source at the recorded hash. A rewritten
-`main` is refused and reported. A submodule bump changes the mounted cells only after
-the pull. A bundle cell that requests a tool outside its namespace fails at binding.
+`main` is refused and reported. A submodule bump changes the mounted tasks only after
+the pull. A bundle task that requests a tool outside its namespace fails at binding.
 
-## 6. Write cells as single files
+## 6. Write tasks as single files
 
-- Treat an import of another cell as a call through the engine and check it against the callee's
+- Treat an import of another task as a call through the engine and check it against the callee's
   signature. Derive input and output schemas from the function's types. Keep
   preparation static.
 - Resolve the [open details](DESIGN.md#open-questions) first: constraints that types
-  cannot express, union types, which imports are calls and where an inference cell
+  cannot express, union types, which imports are calls and where an inference task
   declares its grants.
 - Commit a contract snapshot for each connection so imported connection tools carry
   types.
 - Convert the example and every ported workflow. Remove the two-file format.
 
-**Exit test** — Passing the wrong shape to an imported cell is a type error. A result
+**Exit test** — Passing the wrong shape to an imported task is a type error. A result
 that violates the derived schema is rejected at runtime. Loading a workspace executes
-no cell code. The type check passes with every external server unreachable. A changed
+no task code. The type check passes with every external server unreachable. A changed
 tool description appears as a diff when the snapshot is refreshed.
 
 ## 7. Edit in the browser
@@ -142,7 +142,7 @@ reasoning choice, the timeout and every caller. Port a workflow once the phase i
 depends on has passed its exit test.
 
 List the tools each agent actually calls. An agent harness can supply search or file
-access that no node declares. An inference cell starts with none, so each such tool
+access that no node declares. An inference task starts with none, so each such tool
 needs a connection or a decision to drop it. Review any prompt that names the old tool
 bridge or asks for raw JSON. Preserve the business rules while aligning final-answer
 instructions with `submit_response`.
@@ -169,7 +169,7 @@ These wait until a workflow needs them or the migration is complete.
   [#53](https://github.com/wyvernzora/quasit/issues/53)). Required before unbounded
   history becomes a problem in deployment.
 - **OpenAPI connections** — Add the `openapi` connection through UTCP once a service
-  publishes a specification. Delete that service's handwritten HTTP wrapper cells.
+  publishes a specification. Delete that service's handwritten HTTP wrapper tasks.
 - **Webhook source** — Add when a workflow needs to start from an inbound request.
 - **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
 - **Per-key exclusion** — Revisit if two workflows that touch the same entity collide

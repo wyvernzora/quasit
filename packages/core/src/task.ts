@@ -1,6 +1,6 @@
 import type { JsonObject } from "./json.js";
 
-/** Both cells and host operations expose an object-to-object JSON contract. */
+/** Both tasks and host operations expose an object-to-object JSON contract. */
 export interface Contract {
   readonly name: string;
   readonly description: string;
@@ -17,7 +17,7 @@ export interface ToolBinding {
   readonly expected?: Pick<Contract, "input" | "output">;
 }
 
-export interface CellLimits {
+export interface TaskLimits {
   timeoutMs: number;
   maxDepth: number;
   maxConcurrency: number;
@@ -27,10 +27,10 @@ export interface CellLimits {
   maxBytes: number;
 }
 
-export interface CellManifest extends Contract {
+export interface TaskManifest extends Contract {
   readonly runtime: string;
   readonly tools?: readonly ToolBinding[];
-  readonly limits?: Readonly<Partial<CellLimits>>;
+  readonly limits?: Readonly<Partial<TaskLimits>>;
 }
 
 /** Only the runtime registered for this manifest interprets the prepared payload. */
@@ -40,8 +40,8 @@ export interface Artifact {
 }
 
 /** Change the revision ID whenever either the manifest or the artifact changes. */
-export interface CellRevision {
+export interface TaskRevision {
   readonly revision: string;
-  readonly manifest: CellManifest;
+  readonly manifest: TaskManifest;
   readonly artifact: Artifact;
 }

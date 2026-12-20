@@ -7,8 +7,8 @@ import {
   createEngine,
   inMemoryCatalog,
   QuasitError,
-  type CellRevision,
-  type CellRuntime,
+  type TaskRevision,
+  type TaskRuntime,
   type HostTool,
   type Invocation,
   type JsonObject,
@@ -25,7 +25,7 @@ const expected = { input: schema, output: schema };
 const read = { alias: "lookup", target: "policy/read", expected };
 const input = { id: 42 };
 
-function cell(name: string, tools: ToolBinding[] = [], revision = "v1"): CellRevision {
+function task(name: string, tools: ToolBinding[] = [], revision = "v1"): TaskRevision {
   return {
     revision,
     manifest: { name, description: name, runtime: "fake", tools, ...expected },
@@ -40,7 +40,7 @@ function host(name: string, execute: HostTool["execute"] = args => Promise.resol
 type Handler = (name: string, invocation: Invocation, data: JsonObject, artifact: JsonObject) => Promise<JsonObject>;
 
 function runtime(run: Handler) {
-  const open = vi.fn<CellRuntime["open"]>((artifact, contract, invocation) =>
+  const open = vi.fn<TaskRuntime["open"]>((artifact, contract, invocation) =>
     Promise.resolve({
       run: data => run(contract.name, invocation, data, artifact.payload),
       dispose: () => Promise.resolve(),
@@ -52,14 +52,14 @@ function runtime(run: Handler) {
 it("exposes only local aliases and keeps a classifier separate from a privileged writer", async () => {
   const write = vi.fn((args: JsonObject) => Promise.resolve(args));
   const writer = host("tickets/write", write);
-  const root = cell("route", [
+  const root = task("route", [
     { alias: "classify", target: "classifier" },
     { alias: "save", target: "writer" },
   ]);
-  const cells = inMemoryCatalog([
+  const tasks = inMemoryCatalog([
     root,
-    cell("classifier", [read]),
-    cell("writer", [{ alias: "commit", target: "tickets/write" }]),
+    task("classifier", [read]),
+    task("writer", [{ alias: "commit", target: "tickets/write" }]),
   ]);
   let expired: Invocation | undefined;
   const fake = runtime(async (name, invocation, data) => {
@@ -83,7 +83,7 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
     return call("commit", data);
   });
   const engine = createEngine({
-    cells,
+    tasks,
     runtimes: { fake },
     tools: [host(read.target), writer],
     policy: (caller, binding) => binding.target !== "tickets/write" || caller.manifest.name === "writer",
@@ -95,10 +95,10 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
 });
 
 it("authorizes each edge, even when the target is already bound to another caller", async () => {
-  const root = cell("root", [read, { alias: "nested", target: "other" }]);
-  const cells = inMemoryCatalog([root, cell("other", [read])]);
+  const root = task("root", [read, { alias: "nested", target: "other" }]);
+  const tasks = inMemoryCatalog([root, task("other", [read])]);
   const fake = runtime(() => Promise.resolve(input));
-  const options = { cells, runtimes: { fake }, tools: [host(read.target)] };
+  const options = { tasks, runtimes: { fake }, tools: [host(read.target)] };
   for (const engine of [
     createEngine(options),
     createEngine({ ...options, policy: caller => caller.manifest.name === "root" }),
@@ -113,20 +113,20 @@ it("preflights missing, ambiguous, cyclic and incompatible bindings before dispa
   const fake = runtime(() => Promise.resolve(input));
   const missing = { ...read, target: "missing" };
   const incompatible = { ...read, expected: { input: schema, output: { type: "object" } } };
-  const target = cell(read.target);
-  const cases: [CellRevision[], HostTool[], QuasitError["code"]][] = [
-    [[cell("root", [missing])], [], codes.unavailable],
-    [[cell("root", [read]), target], [host(read.target)], codes.unavailable],
-    [[cell("root", [read, read]), target], [], codes.invalid],
-    [[cell("root", [{ ...read, alias: "submit_response" }]), target], [], codes.invalid],
-    [[cell("root", [{ ...read, revision: "old" }]), target], [], codes.invalid],
-    [[cell("root", [{ ...read, revision: "v1" }])], [host(read.target)], codes.invalid],
-    [[cell("root", [incompatible]), target], [], codes.invalid],
-    [[cell("root", [incompatible])], [host(read.target)], codes.invalid],
-    [[cell("root", [read]), cell(read.target, [{ alias: "back", target: "root" }])], [], codes.invalid],
+  const target = task(read.target);
+  const cases: [TaskRevision[], HostTool[], QuasitError["code"]][] = [
+    [[task("root", [missing])], [], codes.unavailable],
+    [[task("root", [read]), target], [host(read.target)], codes.unavailable],
+    [[task("root", [read, read]), target], [], codes.invalid],
+    [[task("root", [{ ...read, alias: "submit_response" }]), target], [], codes.invalid],
+    [[task("root", [{ ...read, revision: "old" }]), target], [], codes.invalid],
+    [[task("root", [{ ...read, revision: "v1" }])], [host(read.target)], codes.invalid],
+    [[task("root", [incompatible]), target], [], codes.invalid],
+    [[task("root", [incompatible])], [host(read.target)], codes.invalid],
+    [[task("root", [read]), task(read.target, [{ alias: "back", target: "root" }])], [], codes.invalid],
   ];
   for (const [revisions, tools, code] of cases) {
-    const engine = createEngine({ cells: inMemoryCatalog(revisions), runtimes: { fake }, tools, policy: () => true });
+    const engine = createEngine({ tasks: inMemoryCatalog(revisions), runtimes: { fake }, tools, policy: () => true });
     await expect(engine.invoke("root", input)).rejects.toMatchObject({ code });
     await engine.close();
   }
@@ -148,7 +148,7 @@ it("checks arguments and results and shields host exceptions from the caller", a
     return input;
   });
   const engine = createEngine({
-    cells: inMemoryCatalog([cell("root", [read])]),
+    tasks: inMemoryCatalog([task("root", [read])]),
     runtimes: { fake },
     tools: [host(read.target, execute)],
     policy: () => true,
@@ -158,20 +158,20 @@ it("checks arguments and results and shields host exceptions from the caller", a
   await engine.close();
 });
 
-it("swaps a host implementation for a cell and pins nested revisions until the next run", async () => {
-  const root = cell("root", [read]);
-  const revisions = [root, cell(read.target)];
+it("swaps a host implementation for a task and pins nested revisions until the next run", async () => {
+  const root = task("root", [read]);
+  const revisions = [root, task(read.target)];
   const fake = runtime((name, { call }, data, artifact) => {
     if (name !== "root") return Promise.resolve({ id: artifact.revision === "v1" ? 1 : 2 });
-    revisions[1] = cell(read.target, [], "v2");
+    revisions[1] = task(read.target, [], "v2");
     return call("lookup", data);
   });
-  const engine = createEngine({ cells: inMemoryCatalog(revisions), runtimes: { fake }, policy: () => true });
+  const engine = createEngine({ tasks: inMemoryCatalog(revisions), runtimes: { fake }, policy: () => true });
   expect((await engine.invoke("root", input)).output).toEqual({ id: 1 });
   expect((await engine.invoke("root", input)).output).toEqual({ id: 2 });
   await engine.close();
   const stub = createEngine({
-    cells: inMemoryCatalog([root]),
+    tasks: inMemoryCatalog([root]),
     tools: [host(read.target)],
     policy: () => true,
     runtimes: { fake: runtime((_, { call }, data) => call("lookup", data)) },
@@ -181,7 +181,7 @@ it("swaps a host implementation for a cell and pins nested revisions until the n
 });
 
 it("rejects invalid nested arguments before open and never hands an invalid child result to its caller", async () => {
-  const cells = inMemoryCatalog([cell("root", [read]), cell(read.target)]);
+  const tasks = inMemoryCatalog([task("root", [read]), task(read.target)]);
   const fake = runtime(async (name, invocation) => {
     if (name !== "root") return { id: "invalid" };
     await expect(invocation.call("lookup", {})).rejects.toMatchObject({ code: codes.invalid });
@@ -189,7 +189,7 @@ it("rejects invalid nested arguments before open and never hands an invalid chil
     await expect(invocation.call("lookup", input)).rejects.toMatchObject({ code: codes.invalid });
     return input;
   });
-  const engine = createEngine({ cells, runtimes: { fake }, policy: () => true });
+  const engine = createEngine({ tasks, runtimes: { fake }, policy: () => true });
   await engine.invoke("root", input);
   expect(fake.open).toHaveBeenCalledTimes(2);
   await engine.close();
@@ -210,26 +210,26 @@ it("revokes and drains unawaited calls before resolving the parent", async () =>
     return cleanup.promise;
   });
   const engine = createEngine({
-    cells: inMemoryCatalog([cell("root", [read])]),
+    tasks: inMemoryCatalog([task("root", [read])]),
     runtimes: { fake },
     tools: [operation],
     policy: () => true,
   });
   const finished = vi.fn();
-  const task = engine.invoke("root", input).finally(finished);
+  const running = engine.invoke("root", input).finally(finished);
   await revoked.promise;
   await setImmediate();
   expect(finished).not.toHaveBeenCalled();
   cleanup.resolve(input);
-  expect((await task).output).toEqual(input);
+  expect((await running).output).toEqual(input);
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await engine.close();
 });
 
 it("only passes typed failure codes across the child runtime boundary", async () => {
-  const child = cell(read.target);
-  const cells = inMemoryCatalog([
-    cell("root", [read]),
+  const child = task(read.target);
+  const tasks = inMemoryCatalog([
+    task("root", [read]),
     { ...child, manifest: { ...child.manifest, runtime: "child" } },
   ]);
   const nested = runtime(vi.fn<Handler>().mockRejectedValue("private run detail"));
@@ -241,12 +241,12 @@ it("only passes typed failure codes across the child runtime boundary", async ()
     for (const code of [codes.internal, codes.busy, codes.internal]) {
       const result = await invocation.call("lookup", input).catch((error: unknown) => error);
       expect(result).toBeInstanceOf(QuasitError);
-      expect(result).toMatchObject({ code, message: "Cell failed: lookup" });
+      expect(result).toMatchObject({ code, message: "Task failed: lookup" });
       expect(result).not.toHaveProperty("cause");
     }
     return input;
   });
-  const engine = createEngine({ cells, runtimes: { fake, child: nested }, policy: () => true });
+  const engine = createEngine({ tasks, runtimes: { fake, child: nested }, policy: () => true });
   expect((await engine.invoke("root", input)).output).toEqual(input);
   await engine.close();
 });
@@ -259,7 +259,7 @@ it("keeps policy and runtime descriptors isolated from each other and later runs
     return call("lookup", input);
   });
   const engine = createEngine({
-    cells: inMemoryCatalog([cell("root", [read])]),
+    tasks: inMemoryCatalog([task("root", [read])]),
     runtimes: { fake },
     tools: [host(read.target)],
     policy: (_, __, target) => {
@@ -287,18 +287,18 @@ it("cancels a running child and waits for it when the parent returns without awa
     return input;
   });
   const engine = createEngine({
-    cells: inMemoryCatalog([cell("root", [read]), cell(read.target)]),
+    tasks: inMemoryCatalog([task("root", [read]), task(read.target)]),
     runtimes: { fake },
     policy: () => true,
   });
   const settled = vi.fn();
-  const task = engine.invoke("root", input).finally(settled);
+  const running = engine.invoke("root", input).finally(settled);
   const childSignal = await started.promise;
   await setImmediate();
   expect(childSignal.aborted).toBe(true);
   expect(settled).not.toHaveBeenCalled();
   finish.resolve(input);
-  expect((await task).output).toEqual(input);
+  expect((await running).output).toEqual(input);
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await engine.close();
 });

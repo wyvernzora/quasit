@@ -9,8 +9,8 @@ import {
   inMemoryRunStore,
   QuasitError,
   runReader,
-  type CellRevision,
-  type CellRuntime,
+  type TaskRevision,
+  type TaskRuntime,
   type HistoryOptions,
   type HostTool,
   type Invocation,
@@ -23,7 +23,7 @@ import { failure } from "./run-failure.js";
 
 const schema = { type: "object" };
 
-function cell(name: string, target: string): CellRevision {
+function task(name: string, target: string): TaskRevision {
   return {
     revision: name + "-v1",
     manifest: {
@@ -47,12 +47,12 @@ function setup(
   execute: HostTool["execute"] = data => Promise.resolve(data),
   dispose: (name: string) => Promise<void> = () => Promise.resolve(),
 ) {
-  const open = vi.fn<CellRuntime["open"]>((_, contract, invocation) =>
+  const open = vi.fn<TaskRuntime["open"]>((_, contract, invocation) =>
     Promise.resolve({ run: data => handle(contract.name, invocation, data), dispose: () => dispose(contract.name) }),
   );
   const write = vi.fn(execute);
   const engine = createEngine({
-    cells: inMemoryCatalog([cell("root", "child"), cell("child", "write")]),
+    tasks: inMemoryCatalog([task("root", "child"), task("child", "write")]),
     runtimes: { test: { versions: [1], open, close: () => Promise.resolve() } },
     policy: () => true,
     tools: [{ contract: { name: "write", description: "", input: schema, output: schema }, execute: write }],
@@ -97,7 +97,7 @@ it("records identical calls in dispatch order while preserving reverse completio
     },
   );
   const data = { value: "original" };
-  const task = engine.invoke("root", data);
+  const running = engine.invoke("root", data);
   data.value = "changed";
   await both.promise;
   const [summary] = await collect(engine.runs.list());
@@ -122,7 +122,7 @@ it("records identical calls in dispatch order while preserving reverse completio
   replies[1].resolve({ value: 2 });
   await second.promise;
   replies[0].resolve({ value: 1 });
-  const { runId, output } = await task;
+  const { runId, output } = await running;
   expect(runId).toBe(summary.runId);
   expect(output.results).toEqual([1, 2]);
   output.results = null;
@@ -432,10 +432,10 @@ it.each(["succeeded", "failed"] as const)(
         await release.promise;
       },
     );
-    const task = failure(engine.invoke("root", {}, { signal: controller.signal }));
+    const running = failure(engine.invoke("root", {}, { signal: controller.signal }));
     await disposing.promise;
     controller.abort();
-    const error = await task;
+    const error = await running;
     expect(error).toMatchObject({ code: codes.cancelled, historyIncomplete: true });
     await expect(delivery).rejects.toMatchObject({ code: codes.cancelled });
     const closing = engine.close();

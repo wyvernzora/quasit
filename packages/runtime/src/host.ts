@@ -1,11 +1,11 @@
-import { type CellRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
+import { type TaskRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { RuntimeOptions, SessionOptions, Session, Tool } from "./contract.js";
 import { boundedInteger, limitsFor } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import type { Backend, Runtime } from "./runtime.js";
 import { bindSession } from "./session.js";
-import { inferenceCells } from "./inference-cells.js";
+import { inferenceTasks } from "./inference-tasks.js";
 import { SUBMIT } from "./submission.js";
 
 function snapshot(tool: Tool): Tool {
@@ -18,7 +18,7 @@ function snapshot(tool: Tool): Tool {
 }
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */
-export function createHost(backend: Backend, options: RuntimeOptions): Runtime & CellRuntime {
+export function createHost(backend: Backend, options: RuntimeOptions): Runtime & TaskRuntime {
   const max = boundedInteger("maxSessions", options.maxSessions ?? 8);
   const idle = boundedInteger("idleMs", options.idleMs ?? 300000);
   const ceilings = limitsFor(options.limits ?? {});
@@ -58,14 +58,14 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime &
   }
 
   async function createSession(options: SessionOptions, invocation?: Invocation) {
-    const task = open(options, invocation);
-    opening.add(task);
+    const opened = open(options, invocation);
+    opening.add(opened);
     try {
-      const session = await task;
+      const session = await opened;
       if (closing) throw new QuasitError(codes.closed, "Runtime closed");
       return session;
     } finally {
-      opening.delete(task);
+      opening.delete(opened);
     }
   }
 
@@ -78,7 +78,7 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime &
   }
 
   return {
-    ...inferenceCells(backend.models, createSession),
+    ...inferenceTasks(backend.models, createSession),
     models: structuredClone(backend.models),
     stats: () => structuredClone(stats),
     createSession: options => createSession(options),

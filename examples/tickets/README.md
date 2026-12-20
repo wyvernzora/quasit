@@ -10,7 +10,7 @@ quasit() { node ../../packages/cli/dist/main.js "$@"; }
 quasit demo open
 ```
 
-Keep this directory as your working directory. The CLI reads [cells/](cells)
+Keep this directory as your working directory. The CLI reads [tasks/](tasks)
 and creates `history/<runId>/` here. Each command starts a fresh process.
 The simulated ticket resets on every demo call. Only the run history persists.
 No API key, provider account, database or server is needed.
@@ -61,5 +61,5 @@ queue. Inspect its output for `applied: true` on the open run and
 
 A failed parent can have successful children. Check the write receipt before
 retrying. Inspection reads [saved events](../../packages/history/README.md)
-without executing any cell. Keep the workspace private. The CLI grants the
+without executing any task. Keep the workspace private. The CLI grants the
 local operator access to every run, and history has no automatic retention limit.

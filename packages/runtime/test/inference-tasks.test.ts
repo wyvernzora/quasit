@@ -21,7 +21,7 @@ import {
   read,
   reader,
   submit,
-  task,
+  query,
   withLookup,
 } from "./inference-fixture.js";
 
@@ -58,7 +58,7 @@ test("only the granted alias reaches policy and only a clean submission finishes
     },
   ]);
   const events: RuntimeEvent[] = [];
-  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).resolves.toMatchObject({
+  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });
   expect(route).not.toHaveBeenCalled();
@@ -66,8 +66,8 @@ test("only the granted alias reaches policy and only a clean submission finishes
   const messages = contexts[0]?.messages ?? [];
   expect(messages[0]?.role).toBe("system");
   expect(messages[0]?.content).toContain(payload.instructions);
-  expect(JSON.stringify(messages[0])).not.toContain(task.message);
-  expect(JSON.stringify(messages.at(-1))).toContain(task.message);
+  expect(JSON.stringify(messages[0])).not.toContain(query.message);
+  expect(JSON.stringify(messages.at(-1))).toContain(query.message);
   expect(getCurrentTools(messages)).toMatchObject([
     { name: lookup.alias, description: reader.description, parameters: reader.input },
     { name: SUBMIT, parameters: output },
@@ -101,8 +101,8 @@ test("invalid input and unreviewed model or tool settings fail before inference"
     [{ ...payload, model: "other/model" }, codes.unavailable],
     [{ ...payload, reasoningEffort: "high" }, codes.unavailable],
   ] as const) {
-    const cell = { ...classifier, artifact: { version: 1, payload: settings } };
-    await expect(engineFor(runtime, [cell]).invoke("classify", task)).rejects.toMatchObject({ code });
+    const task = { ...classifier, artifact: { version: 1, payload: settings } };
+    await expect(engineFor(runtime, [task]).invoke("classify", query)).rejects.toMatchObject({ code });
   }
   expect(provider.state.callCount).toBe(0);
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 0 });
@@ -111,6 +111,6 @@ test("invalid input and unreviewed model or tool settings fail before inference"
 test("a missing submission exhausts corrections without accepting valid-looking JSON", async () => {
   const { provider, runtime } = await setup({ limits: { maxCorrections: 0 } });
   provider.setResponses([message(JSON.stringify(answer))]);
-  await expect(engineFor(runtime).invoke("classify", task)).rejects.toMatchObject({ code: codes.structured });
+  await expect(engineFor(runtime).invoke("classify", query)).rejects.toMatchObject({ code: codes.structured });
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });
 });

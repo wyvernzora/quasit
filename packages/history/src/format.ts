@@ -7,9 +7,9 @@ import { isRunEvent } from "./is-run-event.js";
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Snapshot only the header fields shared by the reader and writer. */
-export function checkedHeader({ runId, cell, startedAt }: RunHeader): RunHeader {
-  if (typeof cell !== "string" || !Number.isFinite(startedAt)) throw new Error("Invalid run header");
-  return { runId, cell, startedAt };
+export function checkedHeader({ runId, task, startedAt }: RunHeader): RunHeader {
+  if (typeof task !== "string" || !Number.isFinite(startedAt)) throw new Error("Invalid run header");
+  return { runId, task, startedAt };
 }
 
 /** Check the format and directory identity before disclosing any trace data. */

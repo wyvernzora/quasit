@@ -9,7 +9,7 @@ import {
   type RunTrace,
 } from "@quasit/core";
 
-const header = { runId: "run", cell: "route", startedAt: 10 };
+const header = { runId: "run", task: "route", startedAt: 10 };
 const root = {
   type: "started",
   at: 11,

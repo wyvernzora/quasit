@@ -23,7 +23,7 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
   port.postMessage("ready" satisfies Report);
   await once(port, "message");
   port.on("message", channel.deliver);
-  using module = vm.evalCode(job.source, "cell.mjs", EvalFlags.TYPE_MODULE);
+  using module = vm.evalCode(job.source, "task.mjs", EvalFlags.TYPE_MODULE);
   vm.executePendingJobs();
   const exports = await vm.resolvePromise(module);
   if ("error" in exports) return { failure: "execution" };
