@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { codes, createRunInspector, type RuntimeEvent } from "@quasit/core";
+import { codes, createRunInspector, type DriverEvent } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
 
 import { ticketEngine } from "../src/demo/ticket-engine.js";
@@ -28,7 +28,7 @@ test.each([
   "routes %s with a version-checked effect",
   async (id, output, version) => {
     const { engine, fixture, inspector } = await setup(id);
-    const events: RuntimeEvent[] = [];
+    const events: DriverEvent[] = [];
     const result = await engine.invoke(root, { id }, { onEvent: event => events.push(event) });
     expect(result.output).toEqual(output);
     expect(fixture.current()).toMatchObject({ version, queue: result.output.queue });

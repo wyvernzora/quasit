@@ -16,7 +16,7 @@ async function load({ directory, name, files }: Directory): Promise<TaskRevision
     const spec = parseManifest(metadata, name);
     if (files.has("task.ts") && files.has("task.md")) throw new Error("Found both task.ts and task.md");
     file = spec.file;
-    if (!files.has(file)) throw new Error("Missing implementation for " + spec.manifest.runtime);
+    if (!files.has(file)) throw new Error("Missing implementation for " + spec.manifest.driver);
     const source = await read(directory, file);
     const payload = spec.file === "task.ts" ? { source: compile(source) } : { instructions: source, ...spec.options };
     const artifact = { version: 1, payload };

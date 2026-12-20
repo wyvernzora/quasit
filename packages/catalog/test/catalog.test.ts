@@ -65,7 +65,7 @@ limits:
     expect(record?.manifest).toEqual({
       name: "support/route-ticket",
       description: "Route a ticket",
-      runtime: "typescript",
+      driver: "typescript",
       input: { type: "object" },
       output: { type: "object" },
       tools: [

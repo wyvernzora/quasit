@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { BoundTool } from "./bind-tools.js";
 import { capturePayload } from "./capture-payload.js";
 import { codes } from "./errors.js";
-import type { RuntimeEvent } from "./invocation.js";
+import type { DriverEvent } from "./invocation.js";
 import { addUsage } from "./invocation-usage.js";
 import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
@@ -18,7 +18,7 @@ type Work = (trace?: InvocationTrace) => Promise<JsonObject>;
 
 export interface InvocationTrace {
   recordMessage?(message: ConversationMessage): void;
-  emit(event: RuntimeEvent): void;
+  emit(event: DriverEvent): void;
   child(target: BoundTool, input: JsonObject, work: Work): Promise<JsonObject>;
 }
 
@@ -36,8 +36,8 @@ export async function recordInvocation(
   const invocationId = randomUUID();
   const identity =
     "task" in target
-      ? { name: target.task.manifest.name, runtime: target.task.manifest.runtime, revision: target.task.revision }
-      : { name: target.tool.contract.name, runtime: target.tool.type ?? "host" };
+      ? { name: target.task.manifest.name, driver: target.task.manifest.driver, revision: target.task.revision }
+      : { name: target.tool.contract.name, driver: target.tool.driver ?? "host" };
   const { name } = identity;
   writer.append({
     type: "started",

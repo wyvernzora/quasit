@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { getCurrentTools } from "@earendil-works/pi-ai";
 
-import type { RuntimeEvent } from "@quasit/core";
+import type { DriverEvent } from "@quasit/core";
 
 import { codes, SUBMIT } from "../src/index.js";
 
@@ -13,7 +13,7 @@ const child = { ...classifier, manifest: { ...classifier.manifest, ...reader, ou
 test("a nested inference call gets its own grant set and reports its usage only once", async () => {
   const { provider, runtime } = await setup({ maxSessions: 2 });
   const engine = engineFor(runtime, [withLookup, child]);
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   let tools: string[] = [];
   provider.setResponses([
     read(),

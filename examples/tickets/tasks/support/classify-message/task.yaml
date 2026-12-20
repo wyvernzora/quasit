@@ -1,5 +1,5 @@
 description: Classify a customer message using the support policy.
-runtime: inference
+driver: inference
 model: faux/faux-1
 input:
   type: object

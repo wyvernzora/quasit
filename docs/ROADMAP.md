@@ -10,7 +10,7 @@ that the next phase has to respect.
 
 ## Starting point
 
-The engine, both runtimes, the filesystem catalog, the filesystem run store, HTTP and
+The engine, both drivers, the filesystem catalog, the filesystem run store, HTTP and
 MCP connections and the CLI exist. The [ticket example](../examples/tickets) runs a
 TypeScript parent and an inference child from `tasks/` and leaves an inspectable trace in
 `history/`. `quasit run <task>` invokes any workspace task with its connections.

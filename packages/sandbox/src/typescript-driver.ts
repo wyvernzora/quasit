@@ -1,10 +1,10 @@
-import { codes, QuasitError, type TaskRuntime, type Execution, type JsonObject } from "@quasit/core";
+import { codes, QuasitError, type TaskDriver, type Execution, type JsonObject } from "@quasit/core";
 
 import type { SandboxOptions } from "./contract.js";
 import { runTask } from "./run-task.js";
 
 /** Version 1 carries prepared ESM. Only the catalog needs a compiler. */
-export function createTypeScriptRuntime(limits: SandboxOptions["limits"] = {}): TaskRuntime {
+export function createTypeScriptDriver(limits: SandboxOptions["limits"] = {}): TaskDriver {
   const ceilings = { ...limits };
   const executions = new Set<Execution>();
   let closed = false;
@@ -12,7 +12,7 @@ export function createTypeScriptRuntime(limits: SandboxOptions["limits"] = {}): 
   return {
     versions: [1],
     open({ version, payload }, _contract, invocation) {
-      if (closed) return Promise.reject(new QuasitError(codes.closed, "TypeScript runtime closed"));
+      if (closed) return Promise.reject(new QuasitError(codes.closed, "TypeScript driver closed"));
       if (version !== 1) return Promise.reject(new QuasitError(codes.unavailable, "Unsupported TypeScript artifact"));
       const source = payload.source;
       if (typeof source !== "string" || !source.trim() || Object.keys(payload).length !== 1)

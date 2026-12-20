@@ -16,7 +16,7 @@ const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 export const echo = {
   "tasks/echo/task.yaml":
-    "description: Return the input\nruntime: typescript\ninput: { type: object }\noutput: { type: object }\n",
+    "description: Return the input\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n",
   "tasks/echo/task.ts": "export default (input: object) => ({ ...input });\n",
 };
 

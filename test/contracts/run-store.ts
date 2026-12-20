@@ -29,7 +29,7 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
       position: 0,
       invocationId: "root",
       name: header.task,
-      runtime: "test",
+      driver: "test",
       input: { value: data },
     };
     const finish: RunEvent = {

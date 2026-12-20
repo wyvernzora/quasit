@@ -40,7 +40,7 @@ For example, put the following in `support/route-ticket/task.yaml` under `tasks/
 
 ```yaml
 description: Choose a queue for a ticket
-runtime: typescript
+driver: typescript
 input:
   type: object
   properties:
@@ -89,7 +89,7 @@ these settings. Omit the routing task's tool request.
 
 ```yaml
 description: Classify the message by topic
-runtime: inference
+driver: inference
 model: openai/gpt-4.1
 ```
 
@@ -97,12 +97,12 @@ Put reviewed instructions such as “Return the orders queue for order questions
 otherwise” in `task.md`. The version 1 payload is
 `{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is preserved
 verbatim. Use a `provider/model` ID. Optional `reasoningEffort` accepts `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max`. Model availability and supported levels depend on the runtime.
+`medium`, `high`, `xhigh` or `max`. Model availability and supported levels depend on the driver.
 
 ## Validation and revisions
 
 Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Both
-runtimes require a description and explicit object-root schemas from the
+drivers require a description and explicit object-root schemas from the
 [core subset](../core/src/compile-schema.ts). Unknown settings fail validation.
 
 - Optional `tools` entries request a target by name. Each alias must be unique, with 1–64

@@ -8,7 +8,7 @@ shape of n8n, with code in place of the canvas. A workflow is a TypeScript
 function. A node is anything with a name, a description and input and output
 schemas.
 
-The [engine](#1-engine), both [runtimes](#2-runtimes),
+The [engine](#1-engine), both [drivers](#2-drivers),
 a filesystem catalog, a filesystem run store, the inspection CLI and HTTP
 and MCP [connections](#3-connections) exist today. OpenAPI connections,
 [triggers](#5-triggers), the server,
@@ -63,7 +63,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Trigger source | A tool that returns the items a workflow should process |
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
-| Session | Disposable runtime state for an invocation, such as a conversation |
+| Session | Disposable driver state for an invocation, such as a conversation |
 | Workspace | The git repository that holds tasks and configuration |
 
 ## Architecture
@@ -76,7 +76,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
   web IDE                          |
                   +----------------+----------------+
                   |                |                |
-           TypeScript runtime  inference runtime  connections
+           TypeScript driver   inference driver   connections
            isolated JS context local Pi session   HTTP, MCP
                   |                |                |
                   +--------- engine call -----------+
@@ -128,10 +128,10 @@ before any execution opens. Cycles, missing targets and incompatible
 bindings fail before the root starts.
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
-sandbox and the transport. Each runtime implements the same small interface
-in [`task-runtime.ts`](../packages/core/src/task-runtime.ts). A host
+sandbox and the transport. Each driver implements the same small interface
+in [`task-driver.ts`](../packages/core/src/task-driver.ts). A host
 operation implements `HostTool` in [`invocation.ts`](../packages/core/src/invocation.ts).
-Task source cannot register runtimes or host operations.
+Task source cannot register drivers or host operations.
 
 ### Calling a task
 
@@ -141,7 +141,7 @@ description and argument schema. A callee receives validated input regardless
 of who called it. Each invocation returns one validated result or a typed
 failure, with progress and usage carried separately.
 
-1. Open a run record and validate input before allocating runtime capacity.
+1. Open a run record and validate input before allocating driver capacity.
 2. Resolve each call against the active invocation's tool bindings. Derive
    identity from the engine's handle. Never accept an argument that
    selects a caller, session, credential or arbitrary task revision.
@@ -270,12 +270,12 @@ under the invocation and each attempt stays inspectable.
 Capture the input at entry and the validated output at completion, before
 the caller can mutate it. On failure, show the error at the failing call
 and preserve completed siblings. Distinguish missing output from a returned
-JSON `null` or a redacted value. Show the pinned revision, runtime, status,
+JSON `null` or a redacted value. Show the pinned revision, driver, status,
 timing and reported token usage alongside the payloads. A host tool
-records its own type where a task records its runtime: `mcp` or `http` for
-a connection's tools and `host` for one that names none. Keep progress and
-rejected model submissions out of the final output. Conversation capture
-for inference tasks is opt-in per engine.
+names its driver too: `mcp` or `http` for a connection's tools and `host`
+for one that names none. Keep progress and rejected model submissions out
+of the final output. Conversation capture for inference tasks is opt-in per
+engine.
 
 ### Authority and budgets
 
@@ -297,7 +297,7 @@ Today a saturated call fails at once with `busy`, in two places.
 
 - `maxConcurrency` (default 8) counts every active call below the root,
   at all depths. A fan-out of nested calls shares those eight slots.
-- The inference runtime admits eight sessions across all runs.
+- The inference driver admits eight sessions across all runs.
 
 `Promise.all()` over twenty items therefore rejects twelve of them.
 Replace rejection with waiting.
@@ -319,14 +319,14 @@ Per-key mutual exclusion, such as one run per series, is
 killed before it releases a lock, which leaves a time-to-live as the only
 recovery.
 
-## 2. Runtimes
+## 2. Drivers
 
 ### TypeScript source contract
 
 Today each `tasks/<name>/` contains `task.yaml` and exactly one
 implementation. The [catalog](../packages/catalog/README.md) reads the
 manifest, strips types from a self-contained `task.ts` and never executes
-it. The manifest declares the runtime, description, schemas, tool requests
+it. The manifest declares the driver, description, schemas, tool requests
 and limits. Handwritten interfaces guide the author. The engine
 validates against the manifest's schemas even when the interfaces disagree.
 
@@ -415,7 +415,7 @@ The sandbox supports `async`, `await`, `Promise.all()` and
 `Promise.allSettled()`. It removes `Math.random()`, `Promise.race()` and
 `Promise.any()`.
 
-### Inference runtime
+### Inference driver
 
 Built in `packages/runtime`. Share the model client, credential refresh
 and model registry across disposable sessions. Give each session a private
@@ -427,7 +427,7 @@ Serialize validated input as task data. Advertise bound tools using their
 descriptions and input schemas, forward calls to the engine and expose
 validated replies to the model. Use the task's output schema for the
 [structured submission](#structured-output) protocol. That terminal
-operation belongs to the runtime. It cannot invoke another task.
+operation belongs to the driver. It cannot invoke another task.
 
 An inference task publishes the same contract as a TypeScript task. Its
 `task.md` contains the reviewed prompt. For example,
@@ -663,7 +663,7 @@ locks. Typed data tables can follow if a workflow needs queries.
 ### Run history and retention
 
 The engine owns one record per root run, including the entire tree of
-child invocations. Tasks and runtimes cannot edit history or opt out of it.
+child invocations. Tasks and drivers cannot edit history or opt out of it.
 Redact sensitive fields before storage and mark omitted data explicitly.
 Keep credentials, live Pi sessions and sandbox memory out of history.
 
@@ -826,10 +826,10 @@ These observations cover the engine that exists.
 | Test | Required observation |
 | --- | --- |
 | Workspace | Load both task kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
-| Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no runtime or provider installed |
-| Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
+| Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no driver or provider installed |
+| Replaceability | Swap a driver or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
 | Task registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
-| Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
+| Composition | Exercise all four driver pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
 | Execution trace | Inspect the ticket run by ID. Verify the input and output of each task, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
 | Parallel calls | Invoke the same task twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
 | History | Restart the host after successful, failed and interrupted runs. Inspect each call tree, including a successful write before a later failure. Confirm redaction, no automatic replay and no credential capture |

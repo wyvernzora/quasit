@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { codes, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 import { task, contract, engineFor, lookup } from "./tasks.js";
 
@@ -70,9 +70,9 @@ test("a successful return revokes an unawaited call before its reply can trigger
   expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
 });
 
-test("engine cancellation releases the caller but drains the host before disposal and runtime close", async () => {
-  const runtime = createTypeScriptRuntime();
-  const close = vi.spyOn(runtime, "close");
+test("engine cancellation releases the caller but drains the host before disposal and driver close", async () => {
+  const driver = createTypeScriptDriver();
+  const close = vi.spyOn(driver, "close");
   const entered = Promise.withResolvers<undefined>();
   const late = Promise.withResolvers<JsonObject>();
   const execute = vi.fn<HostTool["execute"]>(() => {
@@ -80,8 +80,8 @@ test("engine cancellation releases the caller but drains the host before disposa
     return late.promise;
   });
   const root = task("root", read, { tools: [lookup] });
-  const engine = engineFor([root], [{ contract, execute }], runtime);
-  const open = vi.spyOn(runtime, "open");
+  const engine = engineFor([root], [{ contract, execute }], driver);
+  const open = vi.spyOn(driver, "open");
   const running = engine.invoke("root", input);
   await entered.promise;
   const opened = open.mock.results[0];
@@ -102,21 +102,21 @@ test("engine cancellation releases the caller but drains the host before disposa
 });
 
 test("shutdown stops a running worker, and disposed executions cannot be reused", async () => {
-  const runtime = createTypeScriptRuntime();
-  const open = vi.spyOn(runtime, "open");
+  const driver = createTypeScriptDriver();
+  const open = vi.spyOn(driver, "open");
   const root = task("root", read, { tools: [lookup] });
   const entered = Promise.withResolvers<undefined>();
   const execute = vi.fn<HostTool["execute"]>((_, signal) => {
     entered.resolve(undefined);
     return untilCancelled(input, signal);
   });
-  const engine = engineFor([root], [{ contract, execute }], runtime);
+  const engine = engineFor([root], [{ contract, execute }], driver);
   const running = expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.cancelled });
   await entered.promise;
   const opened = open.mock.results[0];
   if (opened?.type !== "return") throw new Error("Missing execution");
   const execution = await opened.value;
-  await runtime.close();
+  await driver.close();
   await running;
   await expect(execution.run(input)).rejects.toMatchObject({ code: codes.closed });
   await expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.closed });
@@ -173,10 +173,10 @@ test("reserves a call before concurrent dispatch and prevents recovery from a de
 test.each([
   [500, 5000],
   [5000, 500],
-])("honors the tighter deadline for task %i and runtime %i", async (taskMs, hostMs) => {
+])("honors the tighter deadline for task %i and driver %i", async (taskMs, hostMs) => {
   const root = task("root", read, { tools: [lookup], limits: { timeoutMs: taskMs } });
   const execute = vi.fn(untilCancelled);
-  const engine = engineFor([root], [{ contract, execute }], createTypeScriptRuntime({ timeoutMs: hostMs }));
+  const engine = engineFor([root], [{ contract, execute }], createTypeScriptDriver({ timeoutMs: hostMs }));
   await expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.timeout });
   expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
 });
@@ -185,7 +185,7 @@ test("CPU exhaustion is a typed limit and a zero-call task can still compute", a
   const root = task("root", "export default input => { if (input.spin) while (true) {} return input; }", {
     limits: { maxToolCalls: 0 },
   });
-  const engine = engineFor([root], [], createTypeScriptRuntime({ cpuMs: 100 }));
+  const engine = engineFor([root], [], createTypeScriptDriver({ cpuMs: 100 }));
   await expect(engine.invoke("root", { spin: true })).rejects.toMatchObject({ code: codes.limit });
   await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
 });

@@ -14,7 +14,7 @@ async function fixture(captureConversation: boolean, limits: RuntimeOptions["lim
   const store = inMemoryRunStore();
   const engine = createEngine({
     tasks: inMemoryCatalog([withLookup]),
-    runtimes: { inference: runtime },
+    drivers: { inference: runtime },
     history: { store, captureConversation, canRead: () => true },
     tools: [{ contract: reader, execute: input => Promise.resolve({ result: input.count ?? null }) }],
     policy: () => true,

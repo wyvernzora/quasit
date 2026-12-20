@@ -1,5 +1,5 @@
 description: Choose a queue and route the ticket if it is still open and unchanged.
-runtime: typescript
+driver: typescript
 input:
   type: object
   properties:

@@ -1,7 +1,7 @@
 import { onTestFinished } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type TaskRuntime, type TaskRevision, type HostTool, createEngine, inMemoryCatalog } from "@quasit/core";
+import { type TaskDriver, type TaskRevision, type HostTool, createEngine, inMemoryCatalog } from "@quasit/core";
 
 import { SUBMIT } from "../src/index.js";
 
@@ -23,7 +23,7 @@ export const output = {
 export const classifier = {
   revision: "v1",
   artifact: { version: 1, payload },
-  manifest: { name: "classify", description: "Classify ticket", runtime: "inference", input, output },
+  manifest: { name: "classify", description: "Classify ticket", driver: "inference", input, output },
 };
 export const reader = {
   name: "policy/read",
@@ -41,10 +41,10 @@ export const answer = { category: "order" };
 export const submit = () => message(call(SUBMIT, answer));
 export const read = () => message(call(lookup.alias, { count: 1 }));
 
-export function engineFor(inference: TaskRuntime, tasks: TaskRevision[] = [classifier], tools: HostTool[] = []) {
+export function engineFor(inference: TaskDriver, tasks: TaskRevision[] = [classifier], tools: HostTool[] = []) {
   const engine = createEngine({
     tasks: inMemoryCatalog(tasks),
-    runtimes: { inference },
+    drivers: { inference },
     tools,
     policy: (caller, binding) =>
       caller.manifest.name === "classify" && binding.alias === lookup.alias && binding.target === reader.name,
@@ -53,7 +53,7 @@ export function engineFor(inference: TaskRuntime, tasks: TaskRevision[] = [class
   return engine;
 }
 
-export function meter(runtime: TaskRuntime, reserve: () => void): TaskRuntime {
+export function meter(runtime: TaskDriver, reserve: () => void): TaskDriver {
   return {
     versions: runtime.versions,
     close: () => runtime.close(),

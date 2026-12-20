@@ -91,7 +91,7 @@ it("reserves provider attempts before two children can spend the last request", 
   expect(attempt).toHaveBeenCalledOnce();
 });
 
-it("charges each reported token once, including partial usage, even when a runtime catches the error", async () => {
+it("charges each reported token once, including partial usage, even when a driver catches the error", async () => {
   const onEvent = vi.fn();
   const { engine } = fixture(
     async (handle, name) => {

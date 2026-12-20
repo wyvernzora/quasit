@@ -2,7 +2,7 @@ import { filesystemCatalog } from "@quasit/catalog";
 import { createEngine, type HostTool, type RunStore, type ToolPolicy } from "@quasit/core";
 import { SUBMIT } from "@quasit/runtime";
 import { createScriptedRuntime } from "@quasit/runtime/scripted";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 const grants = [
   ["support/route-ticket", "get", "support/get-ticket"],
@@ -18,7 +18,7 @@ const policy: ToolPolicy = ({ manifest }, binding, target) =>
   grants.some(
     ([name, alias, destination]) =>
       manifest.name === name &&
-      manifest.runtime === (name === "support/classify-message" ? "inference" : "typescript") &&
+      manifest.driver === (name === "support/classify-message" ? "inference" : "typescript") &&
       binding.alias === alias &&
       binding.target === destination &&
       target.kind === (destination.startsWith("fixture/") ? "host" : "task"),
@@ -43,7 +43,7 @@ export async function ticketEngine(
   );
   return createEngine({
     tasks: filesystemCatalog(workspace),
-    runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: 30000 }), inference },
+    drivers: { typescript: createTypeScriptDriver({ timeoutMs: 30000 }), inference },
     tools,
     policy,
     limits: { timeoutMs: 30000 },

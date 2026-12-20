@@ -7,7 +7,7 @@ import { onTestFinished } from "vitest";
 import { filesystemCatalog } from "@quasit/catalog";
 
 export const metadata = `description: Route a ticket
-runtime: typescript
+driver: typescript
 input: { type: object }
 output: { type: object }
 `;

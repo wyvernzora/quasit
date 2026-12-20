@@ -27,13 +27,13 @@ export function invocationRecords(events: readonly RunEvent[]) {
 
 /** Keep captured data out of tree nodes. Only a finish establishes timing and outcome. */
 export function summarizeInvocation({ start, retries, finish }: InvocationRecord): InvocationSummary {
-  const { invocationId, parentId, position, name, runtime, revision, at } = start;
+  const { invocationId, parentId, position, name, driver, revision, at } = start;
   return {
     invocationId,
     ...(parentId !== undefined && { parentId }),
     position,
     name,
-    runtime,
+    driver,
     ...(revision !== undefined && { revision }),
     startedAt: at,
     retries,

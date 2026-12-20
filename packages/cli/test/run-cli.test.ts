@@ -10,7 +10,7 @@ import { cli, echo, historyText, runWorkspace } from "./run-workspace.js";
 function checkPolicy(source: string) {
   return {
     "tasks/support/check-policy/task.yaml": `description: Check the policy
-runtime: typescript
+driver: typescript
 input: { type: object }
 output: { type: object }
 tools:

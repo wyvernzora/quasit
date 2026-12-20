@@ -1,5 +1,5 @@
 import type { BoundTask } from "./bind-tools.js";
-import type { Execution } from "./task-runtime.js";
+import type { Execution } from "./task-driver.js";
 import { dispatcher } from "./dispatch.js";
 import type { InvokeOptions, EngineOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
@@ -19,7 +19,7 @@ export async function executeTask(
   trace?: InvocationTrace,
 ): Promise<JsonObject> {
   const {
-    runtime,
+    driver,
     task: { artifact, manifest },
   } = resolved;
   const { deadline } = budget;
@@ -67,7 +67,7 @@ export async function executeTask(
     deadline.check();
     const { name, description, input: inputSchema, output: outputSchema } = manifest;
     const contract = { name, description, input: inputSchema, output: outputSchema };
-    execution = await runtime.open(artifact, contract, invocation);
+    execution = await driver.open(artifact, contract, invocation);
     deadline.check();
     const result = await execution.run(input);
     deadline.check();

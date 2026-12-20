@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
-import { type RuntimeEvent, codes, QuasitError, createEngine, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
+import { type DriverEvent, codes, QuasitError, createEngine, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
 import { createBudget } from "../src/budget.js";
 import { defaults } from "../src/limits.js";
@@ -35,8 +35,8 @@ test("reserve before each retry and correction and forward categorized increment
     submit(),
     message("failed", { stopReason: "error", errorMessage: "bad request" }),
   ]);
-  const events: RuntimeEvent[] = [];
-  const onEvent = (event: RuntimeEvent) => events.push(event);
+  const events: DriverEvent[] = [];
+  const onEvent = (event: DriverEvent) => events.push(event);
   await expect(engine.invoke("classify", query, { onEvent })).resolves.toMatchObject({ output: answer });
   await expect(engine.invoke("classify", query, { onEvent })).rejects.toMatchObject({ code: codes.provider });
   expect(reservations).toEqual([0, 1, 2, 3]);
@@ -55,7 +55,7 @@ test("history folds the inference adapter's attempt deltas once across a rejecte
   const store = inMemoryRunStore();
   const engine = createEngine({
     tasks: inMemoryCatalog([classifier]),
-    runtimes: { inference: runtime },
+    drivers: { inference: runtime },
     history: { store, capture: () => true },
   });
   scriptUsage(pi, { output: 4 }, totals);
@@ -105,7 +105,7 @@ test("compaction reserves every summary attempt, hides summary text and restores
       return submit();
     },
   ]);
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });
@@ -131,7 +131,7 @@ test("a refused reservation starts no request and produces no synthetic usage", 
       throw new QuasitError(codes.limit, "budget exhausted");
     }),
   );
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   provider.setResponses([submit()]);
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
     code: codes.limit,
@@ -146,7 +146,7 @@ test("an unreported attempt stays incomplete when the retry reports full usage",
   const engine = engineFor(runtime);
   scriptUsage(pi, {}, totals);
   provider.setResponses([transient(), submit()]);
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });

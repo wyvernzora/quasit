@@ -11,7 +11,7 @@ function task(revision: string) {
     manifest: {
       name: "example",
       description: revision,
-      runtime: "test",
+      driver: "test",
       input: { type: "object" },
       output: { type: "object" },
     },

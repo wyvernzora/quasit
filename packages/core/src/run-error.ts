@@ -1,6 +1,6 @@
 import { codes, QuasitError } from "./errors.js";
 
-/** Runtime exceptions, including their messages and causes, never enter history or the public failure. */
+/** Driver exceptions, including their messages and causes, never enter history or the public failure. */
 export function failureCode(error: unknown) {
   try {
     if (error instanceof QuasitError) {

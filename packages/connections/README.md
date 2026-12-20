@@ -11,7 +11,7 @@ import { loadConnections } from '@quasit/connections';
 import { createEngine } from '@quasit/core';
 
 const connections = loadConnections(await readFile('connections.yaml', 'utf8'), process.env);
-const engine = createEngine({ tasks, runtimes, sources: connections.sources, policy });
+const engine = createEngine({ tasks, drivers, sources: connections.sources, policy });
 try {
   await engine.invoke('support/open-ticket', input);
 } finally {

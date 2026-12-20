@@ -14,7 +14,7 @@ const message = (properties: string) =>
 
 const tasks = {
   "tasks/support/open-ticket/task.yaml": `description: Classify a message and open a ticket for it
-runtime: typescript
+driver: typescript
 input:
 ${message("message: { type: string }")}
 output:
@@ -33,7 +33,7 @@ tools:
 }
 `,
   "tasks/support/classify-message/task.yaml": `description: Classify a message using the policy
-runtime: inference
+driver: inference
 model: faux/faux-1
 input:
 ${message("message: { type: string }")}

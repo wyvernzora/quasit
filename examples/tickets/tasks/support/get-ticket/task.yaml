@@ -1,5 +1,5 @@
 description: Read a ticket and its current version.
-runtime: typescript
+driver: typescript
 input:
   type: object
   properties:

@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises";
 
-import { createEngine, inMemoryCatalog, RunError, type TaskRevision, type TaskRuntime } from "@quasit/core";
+import { createEngine, inMemoryCatalog, RunError, type TaskRevision, type TaskDriver } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
 
-const runtime: TaskRuntime = {
+const driver: TaskDriver = {
   versions: [1],
   open: (_, { name }, invocation) =>
     Promise.resolve({
       run(input) {
         if (name === "root") return invocation.call("next", input);
         if (input.mode === "interrupt") process.exit(0);
-        if (input.mode === "fail") throw new Error("private runtime error");
+        if (input.mode === "fail") throw new Error("private driver error");
         return Promise.resolve(input);
       },
       dispose: () => Promise.resolve(),
@@ -21,7 +21,7 @@ const runtime: TaskRuntime = {
 const tasks = JSON.parse(await readFile("source.json", "utf8")) as TaskRevision[];
 const engine = createEngine({
   tasks: inMemoryCatalog(tasks),
-  runtimes: { test: runtime },
+  drivers: { test: driver },
   policy: () => true,
   history: { store: filesystemRunStore() },
 });

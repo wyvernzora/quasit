@@ -1,4 +1,4 @@
-import { type TaskRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
+import { type TaskDriver, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { RuntimeOptions, SessionOptions, Session, Tool } from "./contract.js";
 import { boundedInteger, limitsFor } from "./limits.js";
@@ -18,7 +18,7 @@ function snapshot(tool: Tool): Tool {
 }
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */
-export function createHost(backend: Backend, options: RuntimeOptions): Runtime & TaskRuntime {
+export function createHost(backend: Backend, options: RuntimeOptions): Runtime & TaskDriver {
   const max = boundedInteger("maxSessions", options.maxSessions ?? 8);
   const idle = boundedInteger("idleMs", options.idleMs ?? 300000);
   const ceilings = limitsFor(options.limits ?? {});

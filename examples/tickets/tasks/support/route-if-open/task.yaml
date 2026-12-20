@@ -1,5 +1,5 @@
 description: Apply a queue only if the ticket is open at the supplied version.
-runtime: typescript
+driver: typescript
 input:
   type: object
   properties:

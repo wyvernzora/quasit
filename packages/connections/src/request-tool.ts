@@ -49,5 +49,5 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     if (!result) throw new Error(`Response body exceeded ${String(maxResponseBytes)} bytes for ${contract.name}`);
     return result as JsonObject;
   }
-  return { contract, type: "http", execute };
+  return { contract, driver: "http", execute };
 }

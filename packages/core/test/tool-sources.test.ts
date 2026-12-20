@@ -10,7 +10,7 @@ import {
   type JsonObject,
   type TaskLimits,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
   type ToolBinding,
   type ToolSource,
 } from "@quasit/core";
@@ -27,7 +27,7 @@ const secret = "https://user:hunter2@tickets.example";
 function task(name: string, tools: ToolBinding[] = [], limits: Partial<TaskLimits> = {}): TaskRevision {
   return {
     revision: "v1",
-    manifest: { name, description: name, runtime: "fake", input: schema, output: schema, tools, limits },
+    manifest: { name, description: name, driver: "fake", input: schema, output: schema, tools, limits },
     artifact: { version: 1, payload: {} },
   };
 }
@@ -48,12 +48,12 @@ type Handler = (name: string, invocation: Invocation) => Promise<JsonObject>;
 
 function setup(revisions: TaskRevision[], sources: ToolSource[], run: Handler = () => Promise.resolve({})) {
   const store = inMemoryRunStore();
-  const open = vi.fn<TaskRuntime["open"]>((_, { name }, invocation) =>
+  const open = vi.fn<TaskDriver["open"]>((_, { name }, invocation) =>
     Promise.resolve({ run: () => run(name, invocation), dispose: () => Promise.resolve() }),
   );
   const engine = createEngine({
     tasks: inMemoryCatalog(revisions),
-    runtimes: { fake: { versions: [1], open, close: () => Promise.resolve() } },
+    drivers: { fake: { versions: [1], open, close: () => Promise.resolve() } },
     tools: [host("storage/write")],
     sources,
     policy: () => true,
@@ -178,8 +178,8 @@ it.each([
   ],
   ["a static tool in its namespace", [source("tickets-api", () => Promise.resolve([]))], [host("tickets-api/search")]],
 ])("rejects %s at engine creation", (_, sources, tools) => {
-  const runtimes = { fake: { versions: [1], open: vi.fn(), close: () => Promise.resolve() } };
-  expect(() => createEngine({ tasks: inMemoryCatalog([]), runtimes, tools, sources })).toThrow(
+  const drivers = { fake: { versions: [1], open: vi.fn(), close: () => Promise.resolve() } };
+  expect(() => createEngine({ tasks: inMemoryCatalog([]), drivers, tools, sources })).toThrow(
     expect.objectContaining({ code: codes.invalid }),
   );
 });
@@ -222,8 +222,8 @@ it("compiles only the listed tools that the run binds", async () => {
   await engine.close();
 });
 
-it("records a tool's own type in the trace, and host for a tool without one", async () => {
-  const tickets = source("tickets-api", () => Promise.resolve([host("tickets-api/search", { type: "mcp" })]));
+it("records a host tool's own driver in the trace, and host for a tool without one", async () => {
+  const tickets = source("tickets-api", () => Promise.resolve([host("tickets-api/search", { driver: "mcp" })]));
   const root = task("root", [search, { alias: "write", target: "storage/write" }]);
   const { engine, store } = setup([root], [tickets], async (_, { call }) => {
     await call("search", {});
@@ -233,8 +233,8 @@ it("records a tool's own type in the trace, and host for a tool without one", as
   await engine.close();
   const trace = await store.read(runId);
   expect(trace?.events.filter(event => event.type === "started")).toMatchObject([
-    { name: "root", runtime: "fake" },
-    { name: "tickets-api/search", runtime: "mcp" },
-    { name: "storage/write", runtime: "host" },
+    { name: "root", driver: "fake" },
+    { name: "tickets-api/search", driver: "mcp" },
+    { name: "storage/write", driver: "host" },
   ]);
 });

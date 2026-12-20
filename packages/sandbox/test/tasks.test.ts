@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
 import { codes, createEngine, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 import { task, contract, engineFor, lookup, schema } from "./tasks.js";
 
@@ -18,7 +18,7 @@ test("filesystem tasks receive only bound aliases and explicit schemas override 
   await writeFile(
     join(path, "task.yaml"),
     `
-runtime: typescript
+driver: typescript
 description: Private metadata
 input: ${JSON.stringify(schema)}
 output: ${JSON.stringify(schema)}
@@ -42,7 +42,7 @@ tools: [{ alias: read, target: store/get }]
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValueOnce({ id: "wrong" }).mockResolvedValue({ id: 4 });
   const engine = createEngine({
     tasks: filesystemCatalog(root),
-    runtimes: { typescript: createTypeScriptRuntime() },
+    drivers: { typescript: createTypeScriptDriver() },
     tools: [{ contract, execute }],
     policy: () => true,
   });
@@ -79,8 +79,8 @@ test("identical parallel child calls have independent guests and match replies d
     }`,
     { tools: [lookup], input: schema, output: schema },
   );
-  const runtime = createTypeScriptRuntime();
-  const open = vi.spyOn(runtime, "open");
+  const driver = createTypeScriptDriver();
+  const open = vi.spyOn(driver, "open");
   const first = Promise.withResolvers<JsonObject>();
   const both = Promise.withResolvers<undefined>();
   const seen: JsonObject[] = [];
@@ -104,7 +104,7 @@ test("identical parallel child calls have independent guests and match replies d
       },
       { contract: { ...contract, name: "release-first" }, execute: released },
     ],
-    runtime,
+    driver,
   );
   await expect(engine.invoke("root", { id: 7 })).resolves.toMatchObject({
     output: { replies: [{ id: 1 }, { id: 2 }] },

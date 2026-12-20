@@ -14,7 +14,7 @@ function task(name: string): TaskRevision {
   const tools = name === "root" ? [{ alias: "next", target: "child" }] : [];
   return {
     revision: name + "-v1",
-    manifest: { name, runtime: "test", description: name, input: schema, output: schema, tools },
+    manifest: { name, driver: "test", description: name, input: schema, output: schema, tools },
     artifact: { version: 1, payload: { source: "private code" } },
   };
 }

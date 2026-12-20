@@ -8,7 +8,7 @@ export function taskModels(tasks: ReadonlyMap<string, TaskRevision>, root: strin
     const task = tasks.get(name);
     if (!task) continue;
     const { model } = task.artifact.payload;
-    if (task.manifest.runtime === "inference" && typeof model === "string") models.add(model);
+    if (task.manifest.driver === "inference" && typeof model === "string") models.add(model);
     for (const { target } of task.manifest.tools ?? []) seen.add(target);
   }
   return Array.from(models);

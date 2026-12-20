@@ -1,5 +1,5 @@
 description: Read the current support classification policy.
-runtime: typescript
+driver: typescript
 input:
   type: object
   properties: {}

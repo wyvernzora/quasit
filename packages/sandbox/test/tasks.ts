@@ -8,7 +8,7 @@ import {
   type TaskRevision,
   type HostTool,
 } from "@quasit/core";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 export const lookup = { alias: "read", target: "store/get" };
 export const schema = {
@@ -23,7 +23,7 @@ export function task(name: string, source: string, options: Partial<TaskManifest
   const object = { type: "object" };
   return {
     revision: "v1",
-    manifest: { name, runtime: "typescript", description: name, input: object, output: object, ...options },
+    manifest: { name, driver: "typescript", description: name, input: object, output: object, ...options },
     artifact: { version: 1, payload: { source } },
   };
 }
@@ -31,13 +31,13 @@ export function task(name: string, source: string, options: Partial<TaskManifest
 export function engineFor(
   revisions: TaskRevision[],
   tools: HostTool[] = [],
-  typescript = createTypeScriptRuntime(),
+  typescript = createTypeScriptDriver(),
   limits: Partial<TaskLimits> = {},
 ) {
   const engine = createEngine({
     tasks: inMemoryCatalog(revisions),
     limits,
-    runtimes: { typescript },
+    drivers: { typescript },
     policy: () => true,
     tools,
   });

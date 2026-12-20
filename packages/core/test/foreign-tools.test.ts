@@ -9,7 +9,7 @@ import {
   type JsonObject,
   type TaskManifest,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
 } from "@quasit/core";
 
 const id = { type: "object", properties: { id: { type: "integer" } }, required: ["id"], additionalProperties: false };
@@ -36,7 +36,7 @@ function task(manifest: Partial<TaskManifest> = {}): TaskRevision {
     manifest: {
       name: "root",
       description: "root",
-      runtime: "fake",
+      driver: "fake",
       input: id,
       output: id,
       tools: [lookup],
@@ -46,15 +46,15 @@ function task(manifest: Partial<TaskManifest> = {}): TaskRevision {
   };
 }
 
-function runtime(run: (invocation: Invocation) => Promise<JsonObject>) {
-  const open = vi.fn<TaskRuntime["open"]>((_artifact, _contract, invocation) =>
+function driver(run: (invocation: Invocation) => Promise<JsonObject>) {
+  const open = vi.fn<TaskDriver["open"]>((_artifact, _contract, invocation) =>
     Promise.resolve({ run: () => run(invocation), dispose: () => Promise.resolve() }),
   );
   return { open, versions: [1], close: () => Promise.resolve() };
 }
 
-async function invoke(revision: TaskRevision, tools: HostTool[], fake: TaskRuntime) {
-  const engine = createEngine({ tasks: inMemoryCatalog([revision]), runtimes: { fake }, tools, policy: () => true });
+async function invoke(revision: TaskRevision, tools: HostTool[], fake: TaskDriver) {
+  const engine = createEngine({ tasks: inMemoryCatalog([revision]), drivers: { fake }, tools, policy: () => true });
   try {
     return await engine.invoke("root", { id: 1 });
   } finally {
@@ -67,7 +67,7 @@ it("binds a foreign host tool and validates its arguments and result against the
     .fn<HostTool["execute"]>()
     .mockResolvedValueOnce({ status: "open", note: null })
     .mockResolvedValueOnce({ status: "pending" });
-  const fake = runtime(async ({ call, tools }) => {
+  const fake = driver(async ({ call, tools }) => {
     expect(tools).toEqual([
       { name: "lookup", description: contract.description, input, output, schemaTier: "foreign" },
     ]);
@@ -92,7 +92,7 @@ it("binds a foreign host tool and validates its arguments and result against the
 
 it("keeps manifests and undeclared host tools on the strict subset", async () => {
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({ status: "open" }));
-  const fake = runtime(() => Promise.resolve({ id: 1 }));
+  const fake = driver(() => Promise.resolve({ id: 1 }));
   const foreign = { contract, schemaTier: "foreign" as const, execute };
   const manifest = { input, output, tools: [], schemaTier: "foreign" } as Partial<TaskManifest>;
   await expect(invoke(task(manifest), [], fake)).rejects.toMatchObject({ code: codes.invalid });

@@ -10,7 +10,7 @@ import {
   QuasitError,
   runReader,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
   type HistoryOptions,
   type HostTool,
   type Invocation,
@@ -28,7 +28,7 @@ function task(name: string, target: string): TaskRevision {
     revision: name + "-v1",
     manifest: {
       name,
-      runtime: "test",
+      driver: "test",
       description: name,
       input: schema,
       output: schema,
@@ -47,13 +47,13 @@ function setup(
   execute: HostTool["execute"] = data => Promise.resolve(data),
   dispose: (name: string) => Promise<void> = () => Promise.resolve(),
 ) {
-  const open = vi.fn<TaskRuntime["open"]>((_, contract, invocation) =>
+  const open = vi.fn<TaskDriver["open"]>((_, contract, invocation) =>
     Promise.resolve({ run: data => handle(contract.name, invocation, data), dispose: () => dispose(contract.name) }),
   );
   const write = vi.fn(execute);
   const engine = createEngine({
     tasks: inMemoryCatalog([task("root", "child"), task("child", "write")]),
-    runtimes: { test: { versions: [1], open, close: () => Promise.resolve() } },
+    drivers: { test: { versions: [1], open, close: () => Promise.resolve() } },
     policy: () => true,
     tools: [{ contract: { name: "write", description: "", input: schema, output: schema }, execute: write }],
     history,
@@ -113,11 +113,11 @@ it("records identical calls in dispatch order while preserving reverse completio
   }
   const ids = starts.map(event => event.invocationId);
   expect(starts).toMatchObject([
-    { name: "root", runtime: "test", revision: "root-v1", position: 0 },
+    { name: "root", driver: "test", revision: "root-v1", position: 0 },
     { name: "child", revision: "child-v1", position: 0, parentId: ids[0] },
     { name: "child", revision: "child-v1", position: 1, parentId: ids[0] },
-    { name: "write", runtime: "host", position: 0, parentId: ids[1] },
-    { name: "write", runtime: "host", position: 0, parentId: ids[2] },
+    { name: "write", driver: "host", position: 0, parentId: ids[1] },
+    { name: "write", driver: "host", position: 0, parentId: ids[2] },
   ]);
   replies[1].resolve({ value: 2 });
   await second.promise;
@@ -292,7 +292,7 @@ it("rejects failed admission without dispatch and sanitizes failures before reso
   expect(open).not.toHaveBeenCalled();
   const original = store.append.bind(store);
   store.append = (id, event) =>
-    event.type === "started" && event.runtime === "host"
+    event.type === "started" && event.driver === "host"
       ? Promise.reject(new Error("private store"))
       : original(id, event);
   const blocked = await failure(engine.invoke("root", {}));
@@ -388,7 +388,7 @@ it("retains the execution failure and local usage when the terminal append fails
     const usage = { complete: true, input, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: input } as const;
     invocation.emit({ type: "usage", usage });
     const result = await invocation.call("next", {});
-    if (name === "root") throw new QuasitError(codes.limit, "private runtime");
+    if (name === "root") throw new QuasitError(codes.limit, "private driver");
     return result;
   });
   const error = await failure(engine.invoke("root", {}));

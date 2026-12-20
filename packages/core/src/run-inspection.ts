@@ -8,7 +8,7 @@ export interface InvocationSummary {
   readonly parentId?: string;
   readonly position: number;
   readonly name: string;
-  readonly runtime: string;
+  readonly driver: string;
   readonly revision?: string;
   readonly status: RunOutcome | "unfinished";
   readonly error?: string;

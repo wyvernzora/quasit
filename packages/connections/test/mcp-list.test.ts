@@ -22,11 +22,11 @@ it("lists every page of tools under the connection namespace with the foreign ti
   const { received, url } = await serveMcp(tools, { pageSize: 2 });
   const listed = await connectMcp(url).list(signal());
   expect(
-    listed.map(({ contract, type, schemaTier }) => [
+    listed.map(({ contract, driver, schemaTier }) => [
       contract.name,
       contract.description,
       contract.input,
-      type,
+      driver,
       schemaTier,
     ]),
   ).toEqual([

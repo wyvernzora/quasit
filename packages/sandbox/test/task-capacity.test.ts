@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { codes, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 import { task, contract, engineFor, lookup } from "./tasks.js";
 
@@ -15,8 +15,8 @@ function setup(body: string, reply: JsonObject = {}) {
   const root = task("root", source, { tools: [lookup], limits });
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(reply);
   const host = { contract: { ...contract, input: object, output: object }, execute };
-  const runtime = createTypeScriptRuntime({ cpuMs: 3000, memoryBytes: 32 * mib });
-  return { engine: engineFor([root], [host], runtime, limits), execute };
+  const driver = createTypeScriptDriver({ cpuMs: 3000, memoryBytes: 32 * mib });
+  return { engine: engineFor([root], [host], driver, limits), execute };
 }
 
 test("the 129th call exceeds the sandbox limit even when the invocation allows 200", async () => {
@@ -58,10 +58,10 @@ test("a child starting at zero available slots can use a slot released by its si
   );
   const nested = task("nested", "export default (input, {tools}) => tools.read(input)", { tools: [lookup] });
   const release = Promise.withResolvers<JsonObject>();
-  const runtime = createTypeScriptRuntime();
-  const open = runtime.open.bind(runtime);
+  const driver = createTypeScriptDriver();
+  const open = driver.open.bind(driver);
   const startingSlots: number[] = [];
-  vi.spyOn(runtime, "open").mockImplementation(async (artifact, descriptor, invocation) => {
+  vi.spyOn(driver, "open").mockImplementation(async (artifact, descriptor, invocation) => {
     const execution = await open(artifact, descriptor, invocation);
     if (descriptor.name === "nested") {
       const run = execution.run.bind(execution);
@@ -77,7 +77,7 @@ test("a child starting at zero available slots can use a slot released by its si
   });
   const hold = { contract: { ...contract, name: "hold" }, execute: () => release.promise };
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({ id: 2 });
-  const engine = engineFor([root, nested], [hold, { contract, execute }], runtime, { maxConcurrency: 2 });
+  const engine = engineFor([root, nested], [hold, { contract, execute }], driver, { maxConcurrency: 2 });
   await expect(engine.invoke("root", { id: 1 })).resolves.toMatchObject({ output: { id: 2 } });
   expect(startingSlots).toEqual([0]);
   expect(execute).toHaveBeenCalledOnce();

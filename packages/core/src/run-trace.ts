@@ -26,7 +26,7 @@ interface CallStart {
   position: number;
   name: string;
   revision?: string;
-  runtime: string;
+  driver: string;
   input?: Payload;
 }
 

@@ -28,12 +28,12 @@ export interface TaskLimits {
 }
 
 export interface TaskManifest extends Contract {
-  readonly runtime: string;
+  readonly driver: string;
   readonly tools?: readonly ToolBinding[];
   readonly limits?: Readonly<Partial<TaskLimits>>;
 }
 
-/** Only the runtime registered for this manifest interprets the prepared payload. */
+/** Only the driver registered for this manifest interprets the prepared payload. */
 export interface Artifact {
   readonly version: number;
   readonly payload: JsonObject;

@@ -3,7 +3,7 @@ import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 
 /** A successful open transfers ownership of one execution to the engine. */
-export interface TaskRuntime {
+export interface TaskDriver {
   readonly versions: readonly number[];
   open(artifact: Artifact, contract: Contract, invocation: Invocation): Promise<Execution>;
   close(): Promise<void>;

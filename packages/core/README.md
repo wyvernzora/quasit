@@ -1,6 +1,6 @@
 # @quasit/core
 
-Use `createEngine` with a catalog and one runtime instance per registered kind.
+Use `createEngine` with a catalog and one driver instance per registered kind.
 The host chooses the root task and authorizes access to that entry point. Each run
 pins a catalog snapshot before resolving nested tasks and host operations.
 
@@ -13,7 +13,7 @@ can supply an implementation and limit access to that caller.
 ```ts
 const engine = createEngine({
   tasks,
-  runtimes,
+  drivers,
   tools: [policyReader],
   policy(caller, binding, target) {
     return (
@@ -35,7 +35,7 @@ try {
 
 The policy runs once per declared binding in the reachable graph before any
 execution opens. It must synchronously return `true` to grant access. Omit it
-to deny all tool requests. Each child receives its own grants. A runtime sees
+to deny all tool requests. Each child receives its own grants. A driver sees
 local contracts and calls `invocation.call(alias, input)`. The host operation
 receives only validated arguments and a cancellation signal. Keep credentials
 in the callback and enforce resource restrictions there.
@@ -46,7 +46,7 @@ schemas must match the target structurally, including array order. Cycles,
 missing targets and incompatible bindings fail before the root starts.
 
 Closing the engine stops admission and waits for outstanding work before closing
-its owned runtimes. Pass an abort signal to `invoke` to cancel a run. Runtimes
+its owned drivers. Pass an abort signal to `invoke` to cancel a run. Drivers
 and callbacks must honor cancellation or they can delay cleanup indefinitely.
 
 ## Tool sources
@@ -60,7 +60,7 @@ const tickets: ToolSource = {
   name: 'tickets-api',
   list: (signal) => client.listTools(signal),
 };
-const engine = createEngine({ tasks, runtimes, sources: [tickets], policy });
+const engine = createEngine({ tasks, drivers, sources: [tickets], policy });
 ```
 
 Each run asks a source once, after it opens the run record and before it
@@ -108,7 +108,7 @@ breakdowns count once, even if the harness supplies zero for a missing total.
 
 Pass `{ cancel: true }` to `engine.close` to cancel admitted runs, including
 pending opens. Cancellation rejects the waiting caller promptly. The engine
-still drains outstanding work and disposes late opens before closing runtimes.
+still drains outstanding work and disposes late opens before closing drivers.
 A validated result survives cancellation during cleanup. If cancellation races
 a host operation, `invoke` calls `onUncertainEffect` with its alias and target.
 Reconcile the operation with the host before retrying. The engine never
@@ -125,7 +125,7 @@ const store = inMemoryRunStore();
 const visible = new Set<string>();
 const engine = createEngine({
   tasks,
-  runtimes,
+  drivers,
   history: {
     store,
     canRead: (id) => visible.has(id),

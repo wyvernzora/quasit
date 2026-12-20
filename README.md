@@ -56,7 +56,7 @@ Use the exact `provider/model` IDs supported by Pi. The runtime checks model con
 
 ## Inference tasks
 
-The same `createRuntime()` result implements the engine's `TaskRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed tasks. This example uses the catalog's `support/classify-message` example without any tool grants.
+The same `createRuntime()` result implements the engine's `TaskDriver` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed tasks. This example uses the catalog's `support/classify-message` example without any tool grants.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
@@ -64,7 +64,7 @@ import { createEngine } from '@quasit/core';
 import { createRuntime } from '@quasit/runtime';
 
 const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
-const engine = createEngine({ tasks: filesystemCatalog(), runtimes: { inference } });
+const engine = createEngine({ tasks: filesystemCatalog(), drivers: { inference } });
 try {
   const { output } = await engine.invoke('support/classify-message', {
     message: 'Where is my order?',

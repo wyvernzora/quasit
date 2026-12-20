@@ -6,7 +6,7 @@ import {
   type Context,
 } from "@earendil-works/pi-ai";
 
-import type { RuntimeEvent } from "@quasit/core";
+import type { DriverEvent } from "@quasit/core";
 
 import { codes, SUBMIT } from "../src/index.js";
 
@@ -57,7 +57,7 @@ test("only the granted alias reaches policy and only a clean submission finishes
       return submit();
     },
   ]);
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
     output: answer,
   });

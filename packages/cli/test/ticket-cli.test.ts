@@ -51,7 +51,7 @@ test("inspect a complete offline workflow from new processes without any tasks",
   const root = child(tree.calls, "support/route-ticket");
   const classify = child(root.children, "support/classify-message");
   const lookup = child(classify.children, "support/look-up-policy");
-  expect(child(lookup.children, "fixture/read-policy").runtime).toBe("host");
+  expect(child(lookup.children, "fixture/read-policy").driver).toBe("host");
   expect(classify.retries.map(retry => retry.reason)).toEqual(["validation"]);
   expect(tree.usage).toEqual(classify.usage);
   expect(tree.usage?.complete).toBe(true);

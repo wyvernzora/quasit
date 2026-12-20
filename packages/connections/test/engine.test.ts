@@ -6,7 +6,7 @@ import {
   inMemoryCatalog,
   inMemoryRunStore,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
   type ToolPolicy,
 } from "@quasit/core";
 
@@ -20,7 +20,7 @@ const task: TaskRevision = {
   manifest: {
     name: "support/open-ticket",
     description: "Open a ticket",
-    runtime: "fake",
+    driver: "fake",
     input: schema,
     output: schema,
     tools: [{ alias: "tickets", target: "tickets-api/request" }],
@@ -34,14 +34,14 @@ it("runs a task that calls the request tool and keeps the secret out of the hist
   });
   const config = `tickets-api:\n  type: http\n  baseUrl: ${origin}\n  auth: { header: Authorization, secret: TOKEN }\n`;
   const connections = loadConnections(config, { TOKEN: secret });
-  const open = vi.fn<TaskRuntime["open"]>((_, __, invocation) =>
+  const open = vi.fn<TaskDriver["open"]>((_, __, invocation) =>
     Promise.resolve({ run: () => invocation.call("tickets", call), dispose: () => Promise.resolve() }),
   );
   const store = inMemoryRunStore();
   const policy = vi.fn<ToolPolicy>(() => true);
   const engine = createEngine({
     tasks: inMemoryCatalog([task]),
-    runtimes: { fake: { versions: [1], open, close: () => Promise.resolve() } },
+    drivers: { fake: { versions: [1], open, close: () => Promise.resolve() } },
     sources: connections.sources,
     policy,
     history: { store, capture: () => true },

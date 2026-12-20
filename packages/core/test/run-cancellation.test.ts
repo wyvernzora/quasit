@@ -140,7 +140,7 @@ it("preserves a validated result and completed write if cancellation arrives dur
   expect(write).toHaveBeenCalledOnce();
 });
 
-it("rejects already aborted work without opening a runtime", async () => {
+it("rejects already aborted work without opening a driver", async () => {
   const { engine, open } = fixture(() => Promise.resolve({}));
   await expect(engine.invoke("root", {}, { signal: AbortSignal.abort() })).rejects.toMatchObject({
     code: codes.cancelled,

@@ -5,7 +5,7 @@ import {
   inMemoryCatalog,
   type TaskLimits,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
   type HistoryOptions,
   type HostTool,
   type Invocation,
@@ -19,7 +19,7 @@ function task(name: string, limits: Partial<TaskLimits>, aliases: string[]): Tas
   const tools = aliases.map(alias => ({ alias, target: alias === "write" ? contract.name : alias }));
   return {
     revision: "v1",
-    manifest: { ...contract, name, runtime: "test", tools, limits },
+    manifest: { ...contract, name, driver: "test", tools, limits },
     artifact: { version: 1, payload: {} },
   };
 }
@@ -33,7 +33,7 @@ export function fixture(
   history?: HistoryOptions,
 ) {
   const dispose = vi.fn(() => Promise.resolve());
-  const open = vi.fn<TaskRuntime["open"]>((_, { name }, handle) =>
+  const open = vi.fn<TaskDriver["open"]>((_, { name }, handle) =>
     Promise.resolve({ run: input => run(handle, name, input), dispose }),
   );
   const close = vi.fn(() => Promise.resolve());
@@ -43,7 +43,7 @@ export function fixture(
     tasks,
     limits,
     ...(history && { history }),
-    runtimes: { test: { versions: [1], open, close } },
+    drivers: { test: { versions: [1], open, close } },
     tools: [{ contract, execute: write }],
     policy: () => true,
   });

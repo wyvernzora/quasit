@@ -8,12 +8,12 @@ import { codes } from "@quasit/core";
 import { code, inference, metadata, workspace } from "./workspace.js";
 
 it.each([
-  ["invalid YAML", "runtime: [", /line 1/],
-  ["duplicate key", metadata + "runtime: inference", /unique/],
+  ["invalid YAML", "driver: [", /line 1/],
+  ["duplicate key", metadata + "driver: inference", /unique/],
   ["empty manifest", "", /nonempty/],
   ["non-object", "[]", /object/],
   ["missing description", metadata.replace("Route a ticket", " "), /description/],
-  ["unsupported runtime", metadata.replace("typescript", "shell"), /runtime/],
+  ["unsupported driver", metadata.replace("typescript", "shell"), /driver/],
   ["unknown field", metadata + "tool: []", /\/tool/],
   ["missing schema", metadata.split("output:")[0] ?? "", /output/],
   ["non-object schema", metadata.replace("object", "array"), /input/],

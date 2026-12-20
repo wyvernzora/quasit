@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { codes, type RuntimeEvent } from "@quasit/core";
+import { codes, type DriverEvent } from "@quasit/core";
 
 import { SUBMIT } from "../src/index.js";
 import { createScriptedRuntime } from "../src/scripted.js";
@@ -19,7 +19,7 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
   const engine = engineFor(runtime, [withLookup], [{ contract: reader, execute }]);
 
   async function classify() {
-    const events: RuntimeEvent[] = [];
+    const events: DriverEvent[] = [];
     const result = await engine.invoke("classify", query, { onEvent: event => events.push(event) });
     expect(result.output).toEqual(answer);
     expect(events.filter(event => event.type === "retry").map(event => event.reason)).toEqual(["validation"]);
@@ -43,7 +43,7 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
 test("exhaustion ends the session after a rejected submission", async () => {
   const runtime = await createScriptedRuntime([{ name: SUBMIT, arguments: {} }]);
   const engine = engineFor(runtime);
-  const events: RuntimeEvent[] = [];
+  const events: DriverEvent[] = [];
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
     code: codes.provider,
   });

@@ -8,15 +8,15 @@ export type SchemaTier = "strict" | "foreign";
 
 export interface HostTool {
   readonly contract: Contract;
-  /** What kind of tool this is. A trace shows it where a task shows its runtime. Defaults to "host". */
-  readonly type?: string;
+  /** What runs the tool, such as "mcp". A trace shows it as it shows a task's driver. Defaults to "host". */
+  readonly driver?: string;
   /** Use "foreign" for schemas published by a third-party server. Defaults to "strict". */
   readonly schemaTier?: SchemaTier;
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 }
 
 /** Usage is an incremental report for one local attempt, including failed attempts. */
-export type RuntimeEvent =
+export type DriverEvent =
   { type: "progress"; text: string } | { type: "retry"; reason: string } | { type: "usage"; usage: TokenUsage };
 
 /** Engine-owned handle scoped to one execution. Guests see only the granted tools. */
@@ -30,5 +30,5 @@ export interface Invocation {
   /** Reserve one provider attempt, including retries and context summaries. */
   reserveModelRequest?(): void;
   /** Progress and accounting never supply the invocation result. */
-  emit(event: RuntimeEvent): void;
+  emit(event: DriverEvent): void;
 }

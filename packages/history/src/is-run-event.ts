@@ -83,7 +83,7 @@ export function isRunEvent(event: unknown): event is RunEvent {
     case "started":
       return (
         typeof event.name === "string" &&
-        typeof event.runtime === "string" &&
+        typeof event.driver === "string" &&
         typeof event.position === "number" &&
         Number.isSafeInteger(event.position) &&
         event.position >= 0 &&

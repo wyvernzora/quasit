@@ -9,7 +9,7 @@ import { workspace } from "./workspace.js";
 
 const header = { runId: "run-1", task: "root", startedAt: 1 };
 const call = { at: 2, invocationId: "root" };
-const start = { ...call, type: "started", position: 0, name: "root", runtime: "test" } satisfies RunEvent;
+const start = { ...call, type: "started", position: 0, name: "root", driver: "test" } satisfies RunEvent;
 const finish = { ...call, type: "finished", status: "succeeded" } satisfies RunEvent;
 
 it.each([
@@ -20,7 +20,7 @@ it.each([
   { ...start, name: undefined },
   { ...start, position: undefined },
   { ...start, position: -1 },
-  { ...start, runtime: false },
+  { ...start, driver: false },
   { ...start, input: { redacted: true, value: "hidden" } },
   { ...finish, invocationId: null },
   { ...finish, status: undefined },

@@ -16,7 +16,7 @@ type InvokeChild = (
   trace?: InvocationTrace,
 ) => Promise<JsonObject>;
 
-/** A fresh projection prevents target bindings or executable callbacks reaching the runtime. */
+/** A fresh projection prevents target bindings or executable callbacks reaching the driver. */
 function describe([name, target]: [string, BoundTool]): Invocation["tools"][number] {
   const { description, input, output } = "task" in target ? target.task.manifest : target.tool.contract;
   const foreign = !("task" in target) && target.tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };

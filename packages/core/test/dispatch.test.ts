@@ -8,7 +8,7 @@ import {
   inMemoryCatalog,
   QuasitError,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
   type HostTool,
   type Invocation,
   type JsonObject,
@@ -28,7 +28,7 @@ const input = { id: 42 };
 function task(name: string, tools: ToolBinding[] = [], revision = "v1"): TaskRevision {
   return {
     revision,
-    manifest: { name, description: name, runtime: "fake", tools, ...expected },
+    manifest: { name, description: name, driver: "fake", tools, ...expected },
     artifact: { version: 1, payload: { revision } },
   };
 }
@@ -39,8 +39,8 @@ function host(name: string, execute: HostTool["execute"] = args => Promise.resol
 
 type Handler = (name: string, invocation: Invocation, data: JsonObject, artifact: JsonObject) => Promise<JsonObject>;
 
-function runtime(run: Handler) {
-  const open = vi.fn<TaskRuntime["open"]>((artifact, contract, invocation) =>
+function driver(run: Handler) {
+  const open = vi.fn<TaskDriver["open"]>((artifact, contract, invocation) =>
     Promise.resolve({
       run: data => run(contract.name, invocation, data, artifact.payload),
       dispose: () => Promise.resolve(),
@@ -62,7 +62,7 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
     task("writer", [{ alias: "commit", target: "tickets/write" }]),
   ]);
   let expired: Invocation | undefined;
-  const fake = runtime(async (name, invocation, data) => {
+  const fake = driver(async (name, invocation, data) => {
     const { call, tools } = invocation;
     if (name === "route") {
       expect(tools.map(t => t.name)).toEqual(["classify", "save"]);
@@ -84,7 +84,7 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
   });
   const engine = createEngine({
     tasks,
-    runtimes: { fake },
+    drivers: { fake },
     tools: [host(read.target), writer],
     policy: (caller, binding) => binding.target !== "tickets/write" || caller.manifest.name === "writer",
   });
@@ -97,8 +97,8 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
 it("authorizes each edge, even when the target is already bound to another caller", async () => {
   const root = task("root", [read, { alias: "nested", target: "other" }]);
   const tasks = inMemoryCatalog([root, task("other", [read])]);
-  const fake = runtime(() => Promise.resolve(input));
-  const options = { tasks, runtimes: { fake }, tools: [host(read.target)] };
+  const fake = driver(() => Promise.resolve(input));
+  const options = { tasks, drivers: { fake }, tools: [host(read.target)] };
   for (const engine of [
     createEngine(options),
     createEngine({ ...options, policy: caller => caller.manifest.name === "root" }),
@@ -110,7 +110,7 @@ it("authorizes each edge, even when the target is already bound to another calle
 });
 
 it("preflights missing, ambiguous, cyclic and incompatible bindings before dispatch", async () => {
-  const fake = runtime(() => Promise.resolve(input));
+  const fake = driver(() => Promise.resolve(input));
   const missing = { ...read, target: "missing" };
   const incompatible = { ...read, expected: { input: schema, output: { type: "object" } } };
   const target = task(read.target);
@@ -126,7 +126,7 @@ it("preflights missing, ambiguous, cyclic and incompatible bindings before dispa
     [[task("root", [read]), task(read.target, [{ alias: "back", target: "root" }])], [], codes.invalid],
   ];
   for (const [revisions, tools, code] of cases) {
-    const engine = createEngine({ tasks: inMemoryCatalog(revisions), runtimes: { fake }, tools, policy: () => true });
+    const engine = createEngine({ tasks: inMemoryCatalog(revisions), drivers: { fake }, tools, policy: () => true });
     await expect(engine.invoke("root", input)).rejects.toMatchObject({ code });
     await engine.close();
   }
@@ -138,7 +138,7 @@ it("checks arguments and results and shields host exceptions from the caller", a
     .fn<HostTool["execute"]>()
     .mockResolvedValueOnce({ id: "42" })
     .mockRejectedValueOnce(new Error("private"));
-  const fake = runtime(async (_, { call, tools }) => {
+  const fake = driver(async (_, { call, tools }) => {
     const descriptor = tools[0];
     if (descriptor) descriptor.input.additionalProperties = true;
     await expect(call("lookup", { ...input, extra: true })).rejects.toMatchObject({ code: codes.invalid });
@@ -149,7 +149,7 @@ it("checks arguments and results and shields host exceptions from the caller", a
   });
   const engine = createEngine({
     tasks: inMemoryCatalog([task("root", [read])]),
-    runtimes: { fake },
+    drivers: { fake },
     tools: [host(read.target, execute)],
     policy: () => true,
   });
@@ -161,12 +161,12 @@ it("checks arguments and results and shields host exceptions from the caller", a
 it("swaps a host implementation for a task and pins nested revisions until the next run", async () => {
   const root = task("root", [read]);
   const revisions = [root, task(read.target)];
-  const fake = runtime((name, { call }, data, artifact) => {
+  const fake = driver((name, { call }, data, artifact) => {
     if (name !== "root") return Promise.resolve({ id: artifact.revision === "v1" ? 1 : 2 });
     revisions[1] = task(read.target, [], "v2");
     return call("lookup", data);
   });
-  const engine = createEngine({ tasks: inMemoryCatalog(revisions), runtimes: { fake }, policy: () => true });
+  const engine = createEngine({ tasks: inMemoryCatalog(revisions), drivers: { fake }, policy: () => true });
   expect((await engine.invoke("root", input)).output).toEqual({ id: 1 });
   expect((await engine.invoke("root", input)).output).toEqual({ id: 2 });
   await engine.close();
@@ -174,7 +174,7 @@ it("swaps a host implementation for a task and pins nested revisions until the n
     tasks: inMemoryCatalog([root]),
     tools: [host(read.target)],
     policy: () => true,
-    runtimes: { fake: runtime((_, { call }, data) => call("lookup", data)) },
+    drivers: { fake: driver((_, { call }, data) => call("lookup", data)) },
   });
   expect((await stub.invoke("root", input)).output).toEqual(input);
   await stub.close();
@@ -182,14 +182,14 @@ it("swaps a host implementation for a task and pins nested revisions until the n
 
 it("rejects invalid nested arguments before open and never hands an invalid child result to its caller", async () => {
   const tasks = inMemoryCatalog([task("root", [read]), task(read.target)]);
-  const fake = runtime(async (name, invocation) => {
+  const fake = driver(async (name, invocation) => {
     if (name !== "root") return { id: "invalid" };
     await expect(invocation.call("lookup", {})).rejects.toMatchObject({ code: codes.invalid });
     expect(fake.open).toHaveBeenCalledTimes(1);
     await expect(invocation.call("lookup", input)).rejects.toMatchObject({ code: codes.invalid });
     return input;
   });
-  const engine = createEngine({ tasks, runtimes: { fake }, policy: () => true });
+  const engine = createEngine({ tasks, drivers: { fake }, policy: () => true });
   await engine.invoke("root", input);
   expect(fake.open).toHaveBeenCalledTimes(2);
   await engine.close();
@@ -197,7 +197,7 @@ it("rejects invalid nested arguments before open and never hands an invalid chil
 
 it("revokes and drains unawaited calls before resolving the parent", async () => {
   let pending: Promise<JsonObject> | undefined;
-  const fake = runtime((_, invocation) => {
+  const fake = driver((_, invocation) => {
     pending = invocation.call("lookup", input);
     return Promise.resolve(input);
   });
@@ -211,7 +211,7 @@ it("revokes and drains unawaited calls before resolving the parent", async () =>
   });
   const engine = createEngine({
     tasks: inMemoryCatalog([task("root", [read])]),
-    runtimes: { fake },
+    drivers: { fake },
     tools: [operation],
     policy: () => true,
   });
@@ -226,18 +226,15 @@ it("revokes and drains unawaited calls before resolving the parent", async () =>
   await engine.close();
 });
 
-it("only passes typed failure codes across the child runtime boundary", async () => {
+it("only passes typed failure codes across the child driver boundary", async () => {
   const child = task(read.target);
-  const tasks = inMemoryCatalog([
-    task("root", [read]),
-    { ...child, manifest: { ...child.manifest, runtime: "child" } },
-  ]);
-  const nested = runtime(vi.fn<Handler>().mockRejectedValue("private run detail"));
+  const tasks = inMemoryCatalog([task("root", [read]), { ...child, manifest: { ...child.manifest, driver: "child" } }]);
+  const nested = driver(vi.fn<Handler>().mockRejectedValue("private run detail"));
   nested.open.mockRejectedValueOnce(new Error("private open detail"));
   nested.open.mockRejectedValueOnce(
     new QuasitError(codes.busy, "private reason", { cause: new Error("private cause") }),
   );
-  const fake = runtime(async (_, invocation) => {
+  const fake = driver(async (_, invocation) => {
     for (const code of [codes.internal, codes.busy, codes.internal]) {
       const result = await invocation.call("lookup", input).catch((error: unknown) => error);
       expect(result).toBeInstanceOf(QuasitError);
@@ -246,13 +243,13 @@ it("only passes typed failure codes across the child runtime boundary", async ()
     }
     return input;
   });
-  const engine = createEngine({ tasks, runtimes: { fake, child: nested }, policy: () => true });
+  const engine = createEngine({ tasks, drivers: { fake, child: nested }, policy: () => true });
   expect((await engine.invoke("root", input)).output).toEqual(input);
   await engine.close();
 });
 
-it("keeps policy and runtime descriptors isolated from each other and later runs", async () => {
-  const fake = runtime(async (_, { tools, call }) => {
+it("keeps policy and driver descriptors isolated from each other and later runs", async () => {
+  const fake = driver(async (_, { tools, call }) => {
     const contract = tools[0];
     expect(contract?.input).toEqual(schema);
     if (contract) contract.input.additionalProperties = true;
@@ -260,7 +257,7 @@ it("keeps policy and runtime descriptors isolated from each other and later runs
   });
   const engine = createEngine({
     tasks: inMemoryCatalog([task("root", [read])]),
-    runtimes: { fake },
+    drivers: { fake },
     tools: [host(read.target)],
     policy: (_, __, target) => {
       expect(target.contract.input).toEqual(schema);
@@ -277,7 +274,7 @@ it("cancels a running child and waits for it when the parent returns without awa
   const started = Promise.withResolvers<AbortSignal>();
   const finish = Promise.withResolvers<JsonObject>();
   let pending: Promise<JsonObject> | undefined;
-  const fake = runtime(async (name, invocation) => {
+  const fake = driver(async (name, invocation) => {
     if (name !== "root") {
       started.resolve(invocation.signal);
       return finish.promise;
@@ -288,7 +285,7 @@ it("cancels a running child and waits for it when the parent returns without awa
   });
   const engine = createEngine({
     tasks: inMemoryCatalog([task("root", [read]), task(read.target)]),
-    runtimes: { fake },
+    drivers: { fake },
     policy: () => true,
   });
   const settled = vi.fn();

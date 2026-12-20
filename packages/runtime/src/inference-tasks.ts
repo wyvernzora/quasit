@@ -1,4 +1,4 @@
-import { type Artifact, type TaskRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
+import { type Artifact, type TaskDriver, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { Model, Session, SessionOptions, Tool } from "./contract.js";
 
@@ -23,7 +23,7 @@ function settings({ version, payload }: Artifact, models: readonly Model[]): Ses
 export function inferenceTasks(
   models: readonly Model[],
   createSession: (options: SessionOptions, invocation: Invocation) => Promise<Session>,
-): Pick<TaskRuntime, "versions" | "open"> {
+): Pick<TaskDriver, "versions" | "open"> {
   return {
     versions: [1],
     async open(artifact, contract, invocation) {

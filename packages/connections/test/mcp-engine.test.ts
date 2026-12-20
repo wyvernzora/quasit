@@ -9,7 +9,7 @@ import {
   RunError,
   type JsonObject,
   type TaskRevision,
-  type TaskRuntime,
+  type TaskDriver,
 } from "@quasit/core";
 
 import { serveMcp, text, type McpTool } from "./mcp-server.js";
@@ -31,7 +31,7 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
   manifest: {
     name: "support/check-policy",
     description: "Check the policy for a ticket",
-    runtime: "fake",
+    driver: "fake",
     input: { type: "object" },
     output: { type: "object" },
     tools: [{ alias: "policy", target }],
@@ -42,13 +42,13 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
 function engineFor(url: string, args: JsonObject, target = "policy/lookup") {
   const config = `policy:\n  type: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
   const connections = loadConnections(config, { TOKEN: secret });
-  const open = vi.fn<TaskRuntime["open"]>((artifact, _, invocation) =>
+  const open = vi.fn<TaskDriver["open"]>((artifact, _, invocation) =>
     Promise.resolve({ run: () => invocation.call("policy", artifact.payload), dispose: () => Promise.resolve() }),
   );
   const store = inMemoryRunStore();
   const engine = createEngine({
     tasks: inMemoryCatalog([task(args, target)]),
-    runtimes: { fake: { versions: [1], open, close: () => Promise.resolve() } },
+    drivers: { fake: { versions: [1], open, close: () => Promise.resolve() } },
     sources: connections.sources,
     policy: () => true,
     history: { store, capture: () => true },

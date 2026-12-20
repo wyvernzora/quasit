@@ -1,7 +1,7 @@
 import { filesystemCatalog } from "@quasit/catalog";
-import { createEngine, type TaskRuntime } from "@quasit/core";
+import { createEngine, type TaskDriver } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
-import { createTypeScriptRuntime } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/sandbox";
 
 import { taskModels } from "./task-models.js";
 import { workspaceConnections } from "./workspace-connections.js";
@@ -14,7 +14,7 @@ export interface WorkspaceHost {
   /** Secrets for `connections.yaml` are read from here. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Opens the inference runtime for the models that the run's tasks name. The engine closes it. */
-  readonly inference: (models: readonly string[]) => Promise<TaskRuntime>;
+  readonly inference: (models: readonly string[]) => Promise<TaskDriver>;
 }
 
 /**
@@ -32,7 +32,7 @@ export async function workspaceEngine(host: WorkspaceHost, task: string, { captu
     const inference = models.length ? { inference: await host.inference(models) } : {};
     const engine = createEngine({
       tasks,
-      runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: unbounded }), ...inference },
+      drivers: { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), ...inference },
       sources: connections.sources,
       policy: () => true,
       history: {

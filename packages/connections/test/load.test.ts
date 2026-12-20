@@ -18,7 +18,7 @@ it("loads each HTTP connection as a source with one request tool and no network 
   const { sources, close } = loadConnections(valid, { TICKETS_TOKEN: "Bearer t0ken" });
   expect(sources.map(source => source.name)).toEqual(["tickets-api", "policy_v2"]);
   const listed = await Promise.all(sources.map(source => source.list(AbortSignal.abort())));
-  expect(listed.map(tools => tools.map(tool => [tool.contract.name, tool.type, tool.schemaTier]))).toEqual([
+  expect(listed.map(tools => tools.map(tool => [tool.contract.name, tool.driver, tool.schemaTier]))).toEqual([
     [["tickets-api/request", "http", undefined]],
     [["policy_v2/request", "http", undefined]],
   ]);

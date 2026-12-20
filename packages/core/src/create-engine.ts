@@ -13,10 +13,10 @@ import { RunBudget } from "./run-budget.js";
 import { snapshotJson } from "./snapshot-json.js";
 import { toolRegistry } from "./tool-source.js";
 
-/** Embed one independently drainable engine with an explicit catalog and runtime registry. */
+/** Embed one independently drainable engine with an explicit catalog and driver registry. */
 export function createEngine({
   tasks,
-  runtimes,
+  drivers,
   tools,
   sources,
   policy,
@@ -24,7 +24,7 @@ export function createEngine({
   limits,
   history,
 }: EngineOptions): Engine {
-  const registry = new Map(Object.entries(runtimes));
+  const registry = new Map(Object.entries(drivers));
   const toolset = toolRegistry(tools ?? [], sources ?? []);
   const ceilings = limitsFor(limits);
   const active = new Set<Promise<void>>();
@@ -88,9 +88,9 @@ export function createEngine({
   async function drain() {
     await Promise.all(active);
     const owned = new Set(registry.values());
-    const results = await Promise.allSettled(Array.from(owned, async runtime => runtime.close()));
+    const results = await Promise.allSettled(Array.from(owned, async driver => driver.close()));
     const errors = results.filter(result => result.status === "rejected").map(result => result.reason as unknown);
-    if (errors.length) throw new AggregateError(errors, "Runtime shutdown failed");
+    if (errors.length) throw new AggregateError(errors, "Driver shutdown failed");
   }
 
   return {
