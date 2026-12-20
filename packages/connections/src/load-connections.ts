@@ -1,9 +1,10 @@
 import type { Connection, ConnectionType, Connections } from "./connection.js";
 import { object } from "./fields.js";
 import { httpConnection } from "./http-connection.js";
+import { mcpConnection } from "./mcp-connection.js";
 import { parseYaml } from "./parse-yaml.js";
 
-const types: Readonly<Record<string, ConnectionType>> = { http: httpConnection };
+const types: Readonly<Record<string, ConnectionType>> = { http: httpConnection, mcp: mcpConnection };
 
 /**
  * Load `connections.yaml` source. Secrets are read from `env` now, so a missing one fails here.

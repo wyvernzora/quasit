@@ -10,7 +10,7 @@ schemas.
 
 The [engine](#1-engine), both [runtimes](#2-runtimes),
 a filesystem catalog, a filesystem run store, the inspection CLI and HTTP
-[connections](#3-connections) exist today. MCP and OpenAPI connections,
+and MCP [connections](#3-connections) exist today. OpenAPI connections,
 [triggers](#5-triggers), the server,
 the [database stores](#6-operational-state), [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
@@ -43,7 +43,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | AI Agent with an output parser | Inference task with granted tools and an output schema | Built |
 | Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
-| Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Proposed |
+| Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
 | Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Proposed |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Proposed |
 | Data tables | [Key-value store](#key-value-store) first | Proposed |
@@ -440,9 +440,9 @@ grant filesystem access. Keep ambient Pi discovery disabled.
 
 ## 3. Connections
 
-HTTP connections are built in `packages/connections`. The
+HTTP and MCP connections are built in `packages/connections`. The
 [package documentation](../packages/connections/README.md) describes the
-file format and the `request` tool. MCP and OpenAPI connections and contract
+file format, the `request` tool and MCP tools. OpenAPI connections and contract
 snapshots are proposed. A connection is a host-owned link to an external
 system. It publishes tools into the [flat namespace](#tools-and-contracts)
 under its own name. To the engine a connection is a function that returns host

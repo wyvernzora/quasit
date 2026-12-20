@@ -1,0 +1,99 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { connectMcp, serveMcp, text, type McpTool } from "./mcp-server.js";
+
+const signal = () => AbortSignal.timeout(5000);
+const object = { type: "object" } as const;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function gated() {
+  const started = Promise.withResolvers<boolean>();
+  const release = Promise.withResolvers<boolean>();
+  const cancelled = Promise.withResolvers<boolean>();
+  const tool: McpTool = {
+    definition: { name: "slow", inputSchema: object },
+    call: async (_, context) => {
+      context.mcpReq.signal.addEventListener("abort", () => {
+        cancelled.resolve(true);
+      });
+      started.resolve(true);
+      await Promise.race([release.promise, cancelled.promise]);
+      return text("done");
+    },
+  };
+  return { tool, started, release, cancelled };
+}
+
+async function first(url: string) {
+  const [tool] = await connectMcp(url).list(signal());
+  if (!tool) throw new Error("Expected a tool");
+  return tool;
+}
+
+it("ends a slow call promptly when its signal aborts and the server sees the cancellation and disconnect", async () => {
+  const slow = gated();
+  const { disconnected, url } = await serveMcp([slow.tool]);
+  const tool = await first(url);
+  const controller = new AbortController();
+  const running = tool.execute({}, controller.signal);
+  await slow.started.promise;
+  const aborted = Date.now();
+  controller.abort();
+  await expect(running).rejects.toThrow("Call failed for policy/slow");
+  expect(Date.now() - aborted).toBeLessThan(1000);
+  await expect(slow.cancelled.promise).resolves.toBe(true);
+  await expect(disconnected).resolves.toBe(true);
+});
+
+it("does not cut short a call that outlasts the SDK's default request timeout", async () => {
+  const slow = gated();
+  const { url } = await serveMcp([slow.tool]);
+  const tool = await first(url);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const running = tool.execute({}, new AbortController().signal);
+  await slow.started.promise;
+  await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+  slow.release.resolve(true);
+  await expect(running).resolves.toMatchObject({ content: [{ text: "done" }] });
+});
+
+it("reconnects after the server forgets the session", async () => {
+  const { sessions, url } = await serveMcp([
+    { definition: { name: "ping", inputSchema: object }, call: () => text("pong") },
+  ]);
+  const source = connectMcp(url);
+  await source.list(signal());
+  sessions.clear();
+  await expect(source.list(signal())).rejects.toThrow();
+  const [tool] = await source.list(signal());
+  await expect(tool?.execute({}, signal())).resolves.toMatchObject({ content: [{ text: "pong" }] });
+});
+
+it("reconnects after the server stops and starts again", async () => {
+  const ping: McpTool = { definition: { name: "ping", inputSchema: object }, call: () => text("pong") };
+  const before = await serveMcp([ping]);
+  const source = connectMcp(before.url);
+  const [stale] = await source.list(signal());
+  await before.stop();
+  await expect(stale?.execute({}, signal())).rejects.toThrow("Call failed for policy/ping");
+  await serveMcp([ping], { port: before.port });
+  await expect(stale?.execute({}, signal())).resolves.toMatchObject({ content: [{ text: "pong" }] });
+  await expect(source.list(signal())).resolves.toHaveLength(1);
+});
+
+it("fails a result over the size cap promptly and serves the next call", async () => {
+  const huge = "a".repeat(5 * 1024 * 1024);
+  const tools: McpTool[] = [
+    { definition: { name: "huge", inputSchema: object }, call: () => text(huge) },
+    { definition: { name: "ping", inputSchema: object }, call: () => text("pong") },
+  ];
+  const { url } = await serveMcp(tools);
+  const [big, ping] = await connectMcp(url).list(signal());
+  const begun = Date.now();
+  await expect(big?.execute({}, signal())).rejects.toThrow("Call failed for policy/huge");
+  expect(Date.now() - begun).toBeLessThan(2000);
+  await expect(ping?.execute({}, signal())).resolves.toMatchObject({ content: [{ text: "pong" }] });
+});

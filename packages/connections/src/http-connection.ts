@@ -4,7 +4,7 @@ import type { ConnectionType } from "./connection.js";
 import { fields, text } from "./fields.js";
 import { requestTool, type Credential } from "./request-tool.js";
 
-function baseUrl(value: Json | undefined, path: string) {
+export function baseUrl(value: Json | undefined, path: string) {
   const href = text(value, path);
   const url = URL.parse(href);
   const plain = url && !url.username && !url.password && !href.includes("?") && !href.includes("#");
@@ -23,7 +23,7 @@ function secret(env: Readonly<Record<string, string | undefined>>, variable: str
   return value;
 }
 
-function credential(value: Json, env: Readonly<Record<string, string | undefined>>, name: string, path: string) {
+export function credential(value: Json, env: Readonly<Record<string, string | undefined>>, name: string, path: string) {
   const auth = fields(value, path, ["header", "secret"]);
   const header = text(auth.header, path + "/header");
   if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) || header.toLowerCase() === "content-type")

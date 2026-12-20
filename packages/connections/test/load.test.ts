@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 
 import { loadConnections } from "@quasit/connections";
 
+import { serve } from "./server.js";
+
 const valid = `
 tickets-api:
   type: http
@@ -46,7 +48,20 @@ it.each([
   ],
   ["a multi-segment name", "tickets/api: { type: http, baseUrl: 'https://t.example' }", "/tickets/api"],
   ["a name with a dot", "tickets.api: { type: http, baseUrl: 'https://t.example' }", "/tickets.api"],
-  ["an unknown type", "policy: { type: mcp, url: 'https://policy.example/mcp' }", "/policy/type"],
+  ["an unknown type", "policy: { type: grpc, url: 'https://policy.example/mcp' }", "/policy/type"],
+  [
+    "an unknown MCP key",
+    "policy: { type: mcp, url: 'https://p.example/mcp', baseUrl: 'https://p.example' }",
+    "/policy/baseUrl",
+  ],
+  ["an MCP entry without a URL", "policy: { type: mcp }", "/policy/url"],
+  ["a non-URL MCP endpoint", "policy: { type: mcp, url: policy }", "/policy/url"],
+  ["an MCP endpoint with a fragment", "policy: { type: mcp, url: 'https://p.example/mcp#x' }", "/policy/url"],
+  [
+    "a header the MCP transport sets",
+    "policy: { type: mcp, url: 'https://p.example/mcp', auth: { header: Mcp-Session-Id, secret: A } }",
+    "/policy/auth/header",
+  ],
   ["a missing type", "policy: { baseUrl: 'https://policy.example' }", "/policy/type"],
   ["a non-URL base", "t: { type: http, baseUrl: tickets }", "/t/baseUrl"],
   ["a base with credentials", "t: { type: http, baseUrl: 'https://u:p@t.example' }", "/t/baseUrl"],
@@ -78,4 +93,16 @@ it.each([
   expect(message).toContain("TICKETS_TOKEN");
   expect(message).toContain("tickets-api");
   for (const fragment of ["t0ken", "inherited", "Injected"]) expect(message).not.toContain(fragment);
+});
+
+it("loads an MCP connection without contacting its server and names a missing secret", async () => {
+  const { received, origin } = await serve();
+  const source = `policy:\n  type: mcp\n  url: ${origin}/mcp\n  auth: { header: Authorization, secret: POLICY_TOKEN }\n`;
+  const { sources, close } = loadConnections(source, { POLICY_TOKEN: "Bearer p0licy" });
+  expect(sources.map(source => source.name)).toEqual(["policy"]);
+  await close();
+  expect(received).toEqual([]);
+  expect(() => loadConnections(source, {})).toThrow(
+    "Environment variable POLICY_TOKEN for connection policy is missing or empty",
+  );
 });

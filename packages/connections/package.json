@@ -17,7 +17,11 @@
     "build": "tsc -b"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
     "@quasit/core": "workspace:*",
     "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/server": "2.5.0"
   }
 }
