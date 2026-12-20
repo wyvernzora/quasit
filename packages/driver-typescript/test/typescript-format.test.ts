@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { codes } from "@quasit/core";
+import { typescriptTask } from "@quasit/driver-typescript";
 
 import { code, metadata, workspace } from "./workspace.js";
 
@@ -130,4 +131,5 @@ it("rejects a TypeScript manifest that carries another driver's key", async () =
   await expect(result).rejects.toMatchObject({ code: codes.invalid });
   await expect(result).rejects.toThrow("support/x/task.yaml");
   await expect(result).rejects.toThrow(/model/);
+  expect(typescriptTask.keys ?? []).toEqual([]);
 });
