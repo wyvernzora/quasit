@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
-import { createInferenceDriver, codes } from "@quasit/driver-inference";
+import { codes } from "@quasit/core";
+import { createInferenceDriver } from "@quasit/driver-inference";
 
 test("the workspace exposes the built runtime directly", async () => {
   const require = createRequire(import.meta.url);

@@ -2,7 +2,8 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { TokenUsage } from "@quasit/core";
 
-import { createInferenceDriver, SUBMIT } from "../src/index.js";
+import { openInferenceDriver } from "../src/create-inference-driver.js";
+import { SUBMIT } from "../src/index.js";
 
 import { config, credentials } from "./codex-runtime.js";
 import { answer, classifier, engineFor, meter, output, payload, query } from "./inference-fixture.js";
@@ -51,7 +52,7 @@ test("Codex under the engine dispatches once over SSE while direct jobs retain W
   onTestFinished(() => {
     vi.unstubAllGlobals();
   });
-  const runtime = await createInferenceDriver({ models: [config.model], authPath: store.authPath });
+  const runtime = await openInferenceDriver({ models: [config.model], authPath: store.authPath });
   const inference = meter(runtime, () => steps.push("reserve"));
   const task = { ...classifier, artifact: { version: 1, payload: { ...payload, ...config } } };
   const engine = engineFor(inference, [task]);

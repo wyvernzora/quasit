@@ -3,7 +3,8 @@ import { fauxAssistantMessage as message, fauxText, fauxThinking, fauxToolCall a
 
 import { createEngine, createRunInspector, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
-import { type InferenceDriverOptions, SUBMIT } from "../src/index.js";
+import type { InferenceDriverOptions } from "../src/contract.js";
+import { SUBMIT } from "../src/index.js";
 import { reminder } from "../src/submission.js";
 
 import { setup } from "./fixture.js";

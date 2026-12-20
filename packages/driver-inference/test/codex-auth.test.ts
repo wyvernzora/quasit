@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-import { codes } from "../src/index.js";
+import { codes } from "@quasit/core";
+
 import { createInferenceDriver } from "../src/create-inference-driver.js";
 
 import { access, config, credentials, withRuntime } from "./codex-runtime.js";

@@ -3,7 +3,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type Tool, codes } from "../src/index.js";
+import { codes } from "@quasit/core";
+
+import type { Tool } from "../src/contract.js";
 
 import { config, tool, setup } from "./fixture.js";
 

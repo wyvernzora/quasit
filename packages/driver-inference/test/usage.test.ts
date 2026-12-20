@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type TokenUsage, type Update, SUBMIT } from "../src/index.js";
+import type { TokenUsage } from "@quasit/core";
+
+import { SUBMIT } from "../src/index.js";
+import type { Update } from "../src/result.js";
 
 import { config, outputSchema, setup } from "./fixture.js";
 import { scriptUsage } from "./script-usage.js";

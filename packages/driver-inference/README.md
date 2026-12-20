@@ -104,7 +104,7 @@ to reserve requests, report usage, dispatch granted calls and honor cancellation
 reports up for each invocation and run, as described in
 [Inspect a run](../core/README.md#inspect-a-run).
 
-The package exports `TokenUsage` with the harness's token categories.
+`TokenUsage` from `@quasit/core` has the harness's token categories.
 
 - `input` counts uncached input. Add `cacheRead` and `cacheWrite` for the full input count used by
   the driver's `stats()` counters. `cacheWrite1h` is part of `cacheWrite`.

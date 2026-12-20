@@ -2,7 +2,9 @@ import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 import { parseToolCallArguments } from "@earendil-works/pi-ai/utils/json-parse";
 
-import { codes, SUBMIT } from "../src/index.js";
+import { codes } from "@quasit/core";
+
+import { SUBMIT } from "../src/index.js";
 
 import { config, setup, tool } from "./fixture.js";
 

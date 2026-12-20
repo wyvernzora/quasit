@@ -6,9 +6,9 @@ import {
   type Context,
 } from "@earendil-works/pi-ai";
 
-import type { DriverEvent } from "@quasit/core";
+import { codes, type DriverEvent } from "@quasit/core";
 
-import { codes, SUBMIT } from "../src/index.js";
+import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
 import {

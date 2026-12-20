@@ -1,9 +1,9 @@
-import { type TaskDriver, codes, type Invocation, QuasitError } from "@quasit/core";
+import { codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { InferenceDriverOptions, SessionOptions, Session, Tool } from "./contract.js";
 import { boundedInteger, limitsFor } from "./limits.js";
 import { Metrics } from "./metrics.js";
-import type { Backend, InferenceDriver } from "./runtime.js";
+import type { Backend, SessionRuntime } from "./runtime.js";
 import { bindSession } from "./session.js";
 import { inferenceTasks } from "./inference-tasks.js";
 import { SUBMIT } from "./submission.js";
@@ -18,7 +18,7 @@ function snapshot(tool: Tool): Tool {
 }
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */
-export function createHost(backend: Backend, options: InferenceDriverOptions): InferenceDriver & TaskDriver {
+export function createHost(backend: Backend, options: InferenceDriverOptions): SessionRuntime {
   const max = boundedInteger("maxSessions", options.maxSessions ?? 8);
   const idle = boundedInteger("idleMs", options.idleMs ?? 300000);
   const ceilings = limitsFor(options.limits ?? {});

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { codes } from "../src/index.js";
+import { codes } from "@quasit/core";
 
 import { config, setup } from "./fixture.js";
 

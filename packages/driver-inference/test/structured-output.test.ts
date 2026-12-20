@@ -6,7 +6,10 @@ import {
   getCurrentTools,
 } from "@earendil-works/pi-ai";
 
-import { type Update, codes, SUBMIT } from "../src/index.js";
+import { codes } from "@quasit/core";
+
+import { SUBMIT } from "../src/index.js";
+import type { Update } from "../src/result.js";
 
 import { config, outputSchema, tool, setup } from "./fixture.js";
 

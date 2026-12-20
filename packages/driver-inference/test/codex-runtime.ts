@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 import { vi, onTestFinished } from "vitest";
 
-import { createInferenceDriver, type InferenceDriver } from "../src/index.js";
+import { openInferenceDriver } from "../src/create-inference-driver.js";
+import type { SessionRuntime } from "../src/runtime.js";
 
 import { intercept } from "./codex-provider.js";
 
@@ -36,7 +37,7 @@ interface RefreshBarrier {
 /** Use a new Pi instance and intercept every provider request, including refresh. */
 export async function withRuntime(
   store: ReturnType<typeof credentials>,
-  run: (runtime: InferenceDriver, refresh: RefreshBarrier) => Promise<void>,
+  run: (runtime: SessionRuntime, refresh: RefreshBarrier) => Promise<void>,
 ) {
   const requests: unknown[] = [];
   const refresh = Promise.withResolvers<undefined>();
@@ -44,7 +45,7 @@ export async function withRuntime(
   vi.stubGlobal("WebSocket", undefined);
   vi.stubGlobal("fetch", intercept(requests, refresh.resolve, resume.promise));
   try {
-    const runtime = await createInferenceDriver({ models: [config.model], authPath: store.authPath });
+    const runtime = await openInferenceDriver({ models: [config.model], authPath: store.authPath });
     try {
       await run(runtime, {
         started: refresh.promise,

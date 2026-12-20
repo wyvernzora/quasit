@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { getCurrentTools } from "@earendil-works/pi-ai";
 
-import type { DriverEvent } from "@quasit/core";
+import { codes, type DriverEvent } from "@quasit/core";
 
-import { codes, SUBMIT } from "../src/index.js";
+import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
 import { answer, classifier, engineFor, read, reader, submit, query, withLookup } from "./inference-fixture.js";

@@ -6,9 +6,10 @@ import {
   type Context,
 } from "@earendil-works/pi-ai";
 
-import type { HostTool } from "@quasit/core";
+import { codes, type HostTool } from "@quasit/core";
 
-import { codes, SUBMIT, type Tool } from "../src/index.js";
+import type { Tool } from "../src/contract.js";
+import { SUBMIT } from "../src/index.js";
 
 import { config, setup, tool } from "./fixture.js";
 import { answer, engineFor, lookup, query, reader, submit, withLookup } from "./inference-fixture.js";

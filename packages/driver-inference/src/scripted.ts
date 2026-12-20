@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import { type TaskDriver, codes, type JsonObject, QuasitError } from "@quasit/core";
+import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import type { InferenceDriverOptions } from "./contract.js";
 import { runtimeFor } from "./pi.js";
@@ -40,7 +40,7 @@ function snapshot(steps: readonly Step[]): readonly Step[] {
 export async function createScriptedDriver(
   steps: readonly Step[],
   options?: InferenceDriverOptions,
-): Promise<InferenceDriver & TaskDriver> {
+): Promise<InferenceDriver> {
   const script = snapshot(steps);
   const pi = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),

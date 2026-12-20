@@ -1,7 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type Tool, codes, SUBMIT } from "../src/index.js";
+import { codes } from "@quasit/core";
+
+import type { Tool } from "../src/contract.js";
+import { SUBMIT } from "../src/index.js";
 
 import { config, setup, tool } from "./fixture.js";
 

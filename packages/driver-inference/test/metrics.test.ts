@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message } from "@earendil-works/pi-ai";
 
-import { codes } from "../src/index.js";
+import { codes } from "@quasit/core";
 
 import { config, setup } from "./fixture.js";
 import { scriptUsage } from "./script-usage.js";

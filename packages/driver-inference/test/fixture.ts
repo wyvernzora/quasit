@@ -2,7 +2,7 @@ import { afterEach } from "vitest";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import type { Tool, InferenceDriverOptions } from "../src/index.js";
+import type { Tool, InferenceDriverOptions } from "../src/contract.js";
 import { runtimeFor } from "../src/pi.js";
 
 export const config = { model: "faux/faux-1" };

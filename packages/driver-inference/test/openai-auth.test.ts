@@ -2,7 +2,8 @@ import { expect, test, vi } from "vitest";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import { codes } from "../src/index.js";
+import { codes } from "@quasit/core";
+
 import { runtimeFor } from "../src/pi.js";
 
 function httpError(status: number, code: string) {

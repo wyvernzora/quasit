@@ -1,4 +1,4 @@
-import type { Invocation } from "@quasit/core";
+import type { Invocation, TaskDriver } from "@quasit/core";
 
 import type { Metrics } from "./metrics.js";
 import {
@@ -46,14 +46,18 @@ export interface Backend {
   settle(): Promise<void>;
 }
 
+/** The task driver a host registers with the engine, plus its metrics snapshot. */
+export interface InferenceDriver extends TaskDriver {
+  stats(): Metrics["stats"];
+  /** Stop admission, cancel sessions and wait for cleanup and credential writes. */
+  close(): Promise<void>;
+}
+
 /** Share one provider runtime across isolated in-memory sessions. */
-export interface InferenceDriver {
+export interface SessionRuntime extends InferenceDriver {
   readonly models: readonly Model[];
   /** Run one independent job and close its conversation on every exit. */
   run(input: SessionOptions & Prompt): Promise<Result>;
   /** Retain context across prompts until close, idle expiry or a failed turn. */
   createSession(options: SessionOptions): Promise<Session>;
-  stats(): Metrics["stats"];
-  /** Stop admission, cancel sessions and wait for cleanup and credential writes. */
-  close(): Promise<void>;
 }

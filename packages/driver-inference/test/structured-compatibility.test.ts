@@ -1,7 +1,9 @@
 import { assert, describe, expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, type Context } from "@earendil-works/pi-ai";
 
-import { codes, type JsonObject, SUBMIT } from "../src/index.js";
+import { codes, type JsonObject } from "@quasit/core";
+
+import { SUBMIT } from "../src/index.js";
 
 import { config, setup } from "./fixture.js";
 import classification from "./structured-output/classification.json" with { type: "json" };

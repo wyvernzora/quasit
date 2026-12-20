@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 
-import { codes } from "../src/index.js";
+import { codes } from "@quasit/core";
+
 import type { Backend, Conversation } from "../src/runtime.js";
 import { createHost } from "../src/host.js";
 
