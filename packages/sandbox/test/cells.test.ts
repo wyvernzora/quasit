@@ -140,7 +140,7 @@ test("an invalid nested output and a host failure remain typed without disclosin
   await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.invalid });
   await expect(engine.invoke("root", { id: 1 })).rejects.toMatchObject({
     code: codes.tool,
-    message: "Cell failed: child",
+    message: "Cell invocation failed: tool",
   });
 });
 
