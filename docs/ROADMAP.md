@@ -21,7 +21,8 @@ its agent node is retired with the [archived wire implementation](https://github
 ## 1. Call external systems
 
 - Add `quasit run <task>` to invoke any workspace task with JSON input. Grant the tools
-  that a workspace manifest requests. The manifest is the reviewed request.
+  that a workspace manifest requests. The manifest is the reviewed request. The CLI
+  stands in for the server until phase 3 and gets no other new command.
 - Load [connections](DESIGN.md#3-connections) from the workspace. Build the HTTP
   connection with a base URL and a secret read from the environment. Build the MCP
   connection on the official SDK with live tool listing.
@@ -58,6 +59,8 @@ and release every session.
 - Add `quasit serve`. It loads the workspace and connections, admits concurrent runs and
   drains on shutdown. Package it as a container with separate persistent storage for
   provider credentials.
+- Add an HTTP API that starts a run with JSON input and reads runs and their traces.
+  Bind it to loopback until [access](DESIGN.md#open-questions) is decided.
 - Implement the [trigger source](DESIGN.md#5-triggers) contract. Build the `schedule`
   source on an established cron library. Support task-backed sources that are polled on
   an interval.
@@ -66,6 +69,8 @@ and release every session.
 - Invoke the configured failure task when a run or a poll fails.
 - Review PGlite. Then add Postgres adapters for run history and trigger state, and run
   the existing store contract tests against them.
+- Remove the CLI package and the filesystem run store. Move the ticket example's
+  end-to-end test to the server.
 - Export run outcomes and the runtime's counters as metrics. Keep credentials, payloads
   and item identifiers out of them.
 - Port a polled workflow and its failure notification.
@@ -74,7 +79,8 @@ and release every session.
 leave no run. A run that outlasts its interval causes skipped ticks and no second run.
 Killing the server during a run marks it interrupted after restart, and the source
 redelivers the item. One failed run produces one notification. A restart preserves
-provider sign-in, cursors and history.
+provider sign-in, cursors and history. The ticket example runs through the API and its
+trace reads back with no CLI installed.
 
 ## 4. Keep runtime metadata
 
@@ -121,7 +127,7 @@ tool description appears as a diff when the snapshot is refreshed.
 
 ## 7. Edit in the browser
 
-- Start with a read-only run viewer over the same trace the CLI reads.
+- Start with a read-only run viewer over the server's run API.
 - Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the engine.
 - Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
   and push. Decide whether to refuse a publish while the server is behind the remote.

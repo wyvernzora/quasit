@@ -72,7 +72,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
   tasks, configuration             |
                                    v
   trigger sources ------------> engine ------> run trace, key-value store
-  CLI, web IDE                     |
+  web IDE                          |
                   +----------------+----------------+
                   |                |                |
            TypeScript runtime  inference runtime  connections
@@ -81,12 +81,13 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
                   +--------- engine call -----------+
 ```
 
-The engine stays an embeddable library. Two hosts construct it.
+One host constructs the engine: the Quasit server. It supplies the catalog,
+connections, trigger sources, database stores and the web API. It admits
+concurrent runs and drains on shutdown. A program that needs Quasit calls
+the server.
 
-| Host | What the host supplies | Lifetime |
-| --- | --- | --- |
-| Quasit CLI | Workspace catalog and run store | One command |
-| Quasit server | Catalog, connections, trigger sources, database stores and the web API | Admit concurrent runs and drain on shutdown |
+Until the server exists, the CLI stands in for it and runs one command at a
+time. Remove the CLI once the server can start a run and show its trace.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -96,20 +97,6 @@ calls and owns cleanup. Tasks start with zero ambient authority.
 
 Built in `packages/core`. The [package documentation](../packages/core/README.md)
 describes the API.
-
-### Embedding the library
-
-An embedder can pass an in-memory registry of prebuilt tasks, install just
-one runtime and invoke a task directly. The core requires no daemon, RPC
-round trip, database, editor, provider account or project directory. It
-starts no listeners or background schedules on import. Multiple independent
-engine instances can run in one process. The compiler and the provider SDK
-stay out of the core dependency graph.
-
-Closing an engine stops admission, drains or cancels outstanding work and
-disposes its runtimes. The embedder retains ownership of borrowed database
-pools, credentials and clients. Libraries propagate errors and cancellation
-to the host, which owns process signals and exit codes.
 
 ### Tools and contracts
 
@@ -188,10 +175,10 @@ to make a schema compile.
 ### Execution trace
 
 An operator can open a run, follow its call tree and select any invocation
-to inspect its **Input**, **Output** or **Error**. The CLI and a future web
-IDE read the same trace through the library. The run ID is available on
-both success and failure. Reading a trace never executes a task or contacts
-a model.
+to inspect its **Input**, **Output** or **Error**. The CLI reads this trace
+today. The web IDE will read the same one from the server. The run ID is
+available on both success and failure. Reading a trace never executes a
+task or contacts a model.
 
 ```text
 support/route-ticket                 succeeded    1.24 s
@@ -765,13 +752,11 @@ These observations cover the engine that exists.
 
 | Test | Required observation |
 | --- | --- |
-| Embedding | Execute the same artifact from a CLI and a server. Closing one engine leaves the other engine and borrowed clients usable |
 | Workspace | Load both task kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
 | Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no runtime or provider installed |
 | Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
 | Task registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
 | Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
-| Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the engine |
 | Execution trace | Inspect the ticket run by ID. Verify the input and output of each task, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
 | Parallel calls | Invoke the same task twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
 | History | Restart the host after successful, failed and interrupted runs. Inspect each call tree, including a successful write before a later failure. Confirm redaction, no automatic replay and no credential capture |
@@ -797,6 +782,8 @@ acceptable only during development and evaluation.
   the remote `main` has commits the server has not pulled? Refusing keeps
   a publish from deploying unrelated changes as a side effect.
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
+- **Server API access.** Nothing authenticates the API that starts runs and
+  reads traces. Keep it on loopback until this is decided.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
 - **Failure floods.** A source that stays down fails every poll. Record
@@ -817,6 +804,8 @@ acceptable only during development and evaluation.
 ## Out of scope
 
 - Remote execution, worker pools, gateways and a separate control plane.
+- Embedding the engine in another program, and a command-line interface
+  beside the server.
 - More than one operator: tenants, per-user access to traces and review
   workflows beyond git.
 - A draft store or revision database beside git.
