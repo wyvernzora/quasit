@@ -1,6 +1,7 @@
 import type { CellLimits } from "./cell.js";
 import { Deadline } from "./deadline.js";
 import { codes, QuasitError } from "./errors.js";
+import type { JsonObject } from "./json.js";
 import { limitsFor } from "./limits.js";
 import type { TokenUsage } from "./token-usage.js";
 
@@ -8,7 +9,7 @@ type Meter = "maxBytes" | "maxModelRequests" | "maxTokens" | "maxToolCalls";
 
 /** Each subtree can tighten its own limits. Reservations debit every ancestor synchronously. */
 export class RunBudget {
-  readonly deadline: Deadline;
+  readonly deadline: Deadline<JsonObject>;
   readonly #accounts: RunBudget[];
   #left: CellLimits;
 
@@ -80,6 +81,9 @@ export class RunBudget {
     const { totalTokens, input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, imageOutput } = usage;
     const generated = output ?? (reasoning ?? 0) + (imageOutput ?? 0);
     const tokens = totalTokens ?? (input ?? 0) + generated + (cacheRead ?? 0) + (cacheWrite ?? cacheWrite1h ?? 0);
-    this.charge("maxTokens", tokens);
+    // A cancelled provider can still report its last attempt before it settles.
+    // Charge the deepest live ancestor, without reviving the stopped execution.
+    const live = this.#accounts.findLast(account => !account.deadline.signal.aborted);
+    live?.charge("maxTokens", tokens);
   }
 }

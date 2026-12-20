@@ -10,19 +10,19 @@ function failure(signal: AbortSignal) {
 }
 
 /** Wall time includes synchronous preparation, even when the timer cannot run until later. */
-export class Deadline {
+export class Deadline<T> {
+  readonly #revoked = new AbortController();
+  readonly #cancelled: AbortSignal;
   readonly #controller = new AbortController();
   readonly signal: AbortSignal;
   readonly #started = performance.now();
   #expires = Infinity;
-  #finished = false;
+  #outcome?: { value: T } | { error: QuasitError };
   #timer: NodeJS.Timeout | undefined;
 
   constructor(timeoutMs: number, parent: AbortSignal) {
-    this.signal = AbortSignal.any([parent, this.#controller.signal]);
-    addAbortListener(this.signal, () => {
-      clearTimeout(this.#timer);
-    });
+    this.#cancelled = AbortSignal.any([parent, this.#controller.signal]);
+    this.signal = AbortSignal.any([this.#cancelled, this.#revoked.signal]);
     this.tighten(timeoutMs);
   }
 
@@ -30,7 +30,7 @@ export class Deadline {
     this.#expires = Math.min(this.#expires, this.#started + timeoutMs);
     clearTimeout(this.#timer);
     const arm = () => {
-      if (this.signal.aborted) return;
+      if (this.#cancelled.aborted) return;
       const left = this.remaining();
       if (left === 0) this.expire();
       else this.#timer = setTimeout(arm, Math.min(left, 2147483647));
@@ -55,25 +55,28 @@ export class Deadline {
     if (this.signal.aborted) throw failure(this.signal);
   }
 
-  /** Stop accepting cancellation after the outcome is known. Revoke children before draining. */
-  finish() {
-    if (this.signal.aborted) return;
-    this.#finished = true;
-    this.#controller.abort();
+  /** Revoke handles immediately. Preserve a known outcome if cancellation interrupts cleanup. */
+  finish(outcome: { value: T } | { error: QuasitError }) {
+    if (this.#cancelled.aborted) return;
+    this.#outcome = outcome;
+    this.#revoked.abort();
+    if ("error" in outcome && (outcome.error.code === codes.timeout || outcome.error.code === codes.cancelled))
+      this.#controller.abort();
   }
 
   /** The caller can leave before uncooperative work settles. The engine still tracks cleanup. */
-  async observe<T>(task: Promise<T>) {
-    const stopped = Promise.withResolvers<never>();
+  async observe(task: Promise<T>) {
+    const stopped = Promise.withResolvers<T>();
     const onAbort = () => {
-      // A normal finish also revokes descendant handles, without replacing the result.
-      if (this.#finished) return;
-      stopped.reject(failure(this.signal));
+      if (!this.#outcome) stopped.reject(failure(this.#cancelled));
+      else if ("error" in this.#outcome) stopped.reject(this.#outcome.error);
+      else stopped.resolve(this.#outcome.value);
     };
-    const listener = addAbortListener(this.signal, onAbort);
+    const listener = addAbortListener(this.#cancelled, onAbort);
     try {
       return await Promise.race([task, stopped.promise]);
     } finally {
+      clearTimeout(this.#timer);
       listener[Symbol.dispose]();
     }
   }

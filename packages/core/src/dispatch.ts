@@ -56,20 +56,19 @@ export function dispatcher(
       if (!target.input(input.data)) throw new QuasitError(codes.invalid, "Invalid arguments for " + alias);
       deadline.check();
       let result: JsonObject;
+      const listener = addAbortListener(signal, () => {
+        notify(onUncertainEffect, { alias, target: target.tool.contract.name });
+      });
       try {
-        const listener = addAbortListener(signal, () => {
-          notify(onUncertainEffect, { alias, target: target.tool.contract.name });
-        });
-        try {
-          result = await target.tool.execute(input.data, signal);
-        } finally {
-          listener[Symbol.dispose]();
-        }
+        result = await target.tool.execute(input.data, signal);
+        // A synchronous operation may have delayed the timer past the deadline.
+        deadline.check();
       } catch {
         deadline.check();
         throw new QuasitError(codes.tool, "Tool failed: " + alias);
+      } finally {
+        listener[Symbol.dispose]();
       }
-      deadline.check();
       const output = snapshotJson(result);
       budget.charge("maxBytes", output.bytes);
       if (!target.output(output.data)) throw new QuasitError(codes.invalid, "Invalid result from " + alias);

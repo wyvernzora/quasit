@@ -31,8 +31,6 @@ export function createEngine({ cells, runtimes, tools, policy, onCleanupError, l
     } catch (error) {
       if (error instanceof QuasitError) throw error;
       throw new QuasitError(codes.internal, "Cell invocation failed", { cause: error });
-    } finally {
-      budget.deadline.finish();
     }
   }
 
@@ -57,7 +55,7 @@ export function createEngine({ cells, runtimes, tools, policy, onCleanupError, l
       release();
       throw error;
     }
-    return outcome;
+    return { output: await outcome };
   }
 
   async function drain() {

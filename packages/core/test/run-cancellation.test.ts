@@ -148,3 +148,103 @@ it("rejects already aborted work without opening a runtime", async () => {
   expect(open).not.toHaveBeenCalled();
   await engine.close();
 });
+
+it("propagates child timeout while the engine keeps draining the provider", async () => {
+  vi.useFakeTimers();
+  const provider = Promise.withResolvers<JsonObject>();
+  const entered = Promise.withResolvers<undefined>();
+  const { engine, close } = fixture(
+    (handle, name) => {
+      if (name === "root") return handle.call("child", {});
+      entered.resolve(undefined);
+      return provider.promise;
+    },
+    { timeoutMs: 500 },
+    { timeoutMs: 20 },
+  );
+  const task = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(20);
+  await task;
+  const closing = engine.close();
+  expect(close).not.toHaveBeenCalled();
+  provider.resolve({});
+  await closing;
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it("keeps a known result if the deadline interrupts disposal and still drains on close", async () => {
+  vi.useFakeTimers();
+  const finish = Promise.withResolvers<undefined>();
+  const entered = Promise.withResolvers<undefined>();
+  const { engine, dispose, close } = fixture(() => Promise.resolve({ receipt: 17 }), { timeoutMs: 50 });
+  dispose.mockImplementationOnce(() => {
+    entered.resolve(undefined);
+    return finish.promise;
+  });
+  const task = engine.invoke("root", {});
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(50);
+  await expect(task).resolves.toMatchObject({ output: { receipt: 17 } });
+  const closing = engine.close();
+  expect(close).not.toHaveBeenCalled();
+  finish.resolve(undefined);
+  await closing;
+});
+
+it("charges a timed-out provider's final usage to its live parent while ignoring late progress", async () => {
+  vi.useFakeTimers();
+  const entered = Promise.withResolvers<undefined>();
+  const reported = Promise.withResolvers<undefined>();
+  const attempt = vi.fn();
+  const onEvent = vi.fn();
+  const { engine } = fixture(
+    async (handle, name) => {
+      if (name === "root") {
+        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
+        await reported.promise;
+        handle.reserveModelRequest?.();
+        attempt();
+        return {};
+      }
+      handle.reserveModelRequest?.();
+      entered.resolve(undefined);
+      await new Promise<undefined>(resolve => {
+        handle.signal.addEventListener("abort", () => {
+          resolve(undefined);
+        });
+      });
+      handle.emit({ type: "progress", text: "late" });
+      handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
+      reported.resolve(undefined);
+      return {};
+    },
+    { maxTokens: 10 },
+    { timeoutMs: 20 },
+  );
+  const task = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(20);
+  await task;
+  await engine.close();
+  expect(attempt).not.toHaveBeenCalled();
+  expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: "usage", usage: { complete: false, input: 10 } });
+});
+
+it.each([true, false])("reports a write crossing the deadline before timers run (throw=%s)", async fail => {
+  vi.useFakeTimers();
+  const onUncertainEffect = vi.fn();
+  const { engine, write } = fixture(({ call }) => call("write", {}), { timeoutMs: 50 });
+  write.mockImplementationOnce(() => {
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    if (fail) throw new Error("unknown write result");
+    return Promise.resolve({ receipt: 17 });
+  });
+  try {
+    await expect(engine.invoke("root", {}, { onUncertainEffect })).rejects.toMatchObject({ code: codes.timeout });
+    expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
+  } finally {
+    vi.restoreAllMocks();
+    await engine.close();
+  }
+});

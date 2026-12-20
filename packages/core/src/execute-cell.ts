@@ -15,17 +15,17 @@ export async function executeCell(
   options: InvokeOptions,
   onCleanupError: EngineOptions["onCleanupError"],
   budget: RunBudget,
-): Promise<{ output: JsonObject }> {
+): Promise<JsonObject> {
   const {
     runtime,
     cell: { artifact, manifest },
   } = resolved;
   const { deadline } = budget;
-  const calls = dispatcher(resolved.bindings, budget, options.onUncertainEffect, async (target, args, child) => {
-    const nested = await executeCell(target, args, options, onCleanupError, child);
-    return nested.output;
-  });
+  const calls = dispatcher(resolved.bindings, budget, options.onUncertainEffect, (target, args, child) =>
+    executeCell(target, args, options, onCleanupError, child),
+  );
   let execution: Execution | undefined;
+  let settled = false;
   try {
     budget.charge("maxBytes", input.bytes);
     if (!resolved.input(input.data)) throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
@@ -40,7 +40,7 @@ export async function executeCell(
         budget.reserveModelRequest();
       },
       emit(event) {
-        if (deadline.signal.aborted) return;
+        if (settled || (deadline.signal.aborted && event.type !== "usage")) return;
         if (event.type === "usage") {
           try {
             budget.usage(event.usage);
@@ -64,12 +64,18 @@ export async function executeCell(
     budget.charge("maxBytes", output.bytes);
     if (!resolved.output(output.data)) throw new QuasitError(codes.invalid, "Invalid output for " + name);
     deadline.check();
-    return { output: output.data };
+    deadline.finish({ value: output.data });
+    return output.data;
   } catch (error) {
     deadline.check();
-    throw error;
+    const failure =
+      error instanceof QuasitError
+        ? error
+        : new QuasitError(codes.internal, "Cell invocation failed", { cause: error });
+    deadline.finish({ error: failure });
+    throw failure;
   } finally {
-    deadline.finish();
+    settled = true;
     await calls.drain();
     try {
       await execution?.dispose();
