@@ -1,0 +1,25 @@
+{
+  "name": "@quasit/catalog",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@quasit/core": "workspace:*",
+    "acorn": "8.19.2",
+    "typescript": "6.0.3",
+    "yaml": "2.9.0"
+  }
+}
