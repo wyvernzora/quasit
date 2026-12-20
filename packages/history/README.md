@@ -54,7 +54,9 @@ changing the directory tree during access. File writes are awaited without a pow
 durability guarantee.
 
 Use one store instance for active runs. It serializes appends per run and reports an open
-run as `running`. Only its creator can append. A write failure stops the queue. A fresh
+run as `running`. Only its creator can append. The store rejects invalid headers before
+reserving an ID and validates serialized events before queuing them. Rejected input leaves
+the writer usable. A filesystem write failure stops the queue. A fresh
 instance treats every run without a complete terminal event as `interrupted`, even if
 another process is still writing. There is no cross-process liveness check or resume.
 Reconcile possible external effects before retrying an interrupted operation.

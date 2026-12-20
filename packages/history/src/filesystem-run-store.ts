@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type { RunEvent, RunStore, RunSummary } from "@quasit/core";
 
 import { appendLine, directory, readHeader, reserve, validRunId, withFile } from "./files.js";
-import { parseHeader, readTrace } from "./format.js";
+import { checkedHeader, parseEvent, parseHeader, readTrace } from "./format.js";
 
 interface Writer {
   identity: Stats;
@@ -31,16 +31,17 @@ export function filesystemRunStore(workspace = process.cwd()): RunStore {
   }
 
   return {
-    async create({ runId, cell, startedAt }) {
-      const identity = await reserve(root, { runId, cell, startedAt });
-      writers.set(runId, { identity, tail: Promise.resolve() });
+    async create(input) {
+      const header = checkedHeader(input);
+      const identity = await reserve(root, header);
+      writers.set(header.runId, { identity, tail: Promise.resolve() });
     },
     async append(runId, event) {
       const writer = writers.get(runId);
       if (!writer) throw new Error("Run is missing or sealed");
       // Serialize before yielding to snapshot caller-owned data and preserve submission order.
       const line = JSON.stringify(event) + "\n";
-      const terminal = event.type === "ended";
+      const terminal = parseEvent(line).type === "ended";
       writer.tail = writer.tail.then(async () => {
         if (writers.get(runId) !== writer) throw new Error("Run is sealed");
         try {

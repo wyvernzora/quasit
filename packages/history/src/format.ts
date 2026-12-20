@@ -6,13 +6,24 @@ import { isRunEvent } from "./is-run-event.js";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+/** Snapshot only the header fields shared by the reader and writer. */
+export function checkedHeader({ runId, cell, startedAt }: RunHeader): RunHeader {
+  if (typeof cell !== "string" || !Number.isFinite(startedAt)) throw new Error("Invalid run header");
+  return { runId, cell, startedAt };
+}
+
 /** Check the format and directory identity before disclosing any trace data. */
 export function parseHeader(bytes: Buffer, runId: string): RunHeader {
   const header = JSON.parse(utf8.decode(bytes)) as RunHeader & { version: number };
-  const { version, cell, startedAt } = header;
-  if (version !== 1 || header.runId !== runId || typeof cell !== "string" || !Number.isFinite(startedAt))
-    throw new Error("Invalid run header");
-  return { runId, cell, startedAt };
+  if (header.version !== 1 || header.runId !== runId) throw new Error("Invalid run header");
+  return checkedHeader(header);
+}
+
+/** Decode the same JSON that the writer enqueues or the reader finds on disk. */
+export function parseEvent(line: string): RunEvent {
+  const event: unknown = JSON.parse(line);
+  if (!isRunEvent(event)) throw new Error("Invalid trace event");
+  return event;
 }
 
 /** Listing only needs the last complete record. Scan backwards past any unfinished tail. */
@@ -42,8 +53,7 @@ export async function readTrace(file: FileHandle, events?: RunEvent[]) {
   let offset = 0;
   for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, offset)) {
     if (outcome) throw new Error("Event after terminal outcome");
-    const event: unknown = JSON.parse(utf8.decode(bytes.subarray(offset, end)));
-    if (!isRunEvent(event)) throw new Error("Invalid trace event");
+    const event = parseEvent(utf8.decode(bytes.subarray(offset, end)));
     if (event.type === "ended") outcome = event.status;
     events?.push(event);
     offset = end + 1;
