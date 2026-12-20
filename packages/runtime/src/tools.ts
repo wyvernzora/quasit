@@ -83,8 +83,9 @@ export function createTools(
         signal.throwIfAborted();
         update({ type: "tool", name, status: "finished" });
         return toolResult(text);
-      } catch {
-        budget.fail(new QuasitError(codes.tool, "Tool failed. Its outcome may be unknown."));
+      } catch (error) {
+        const code = turn.invocation && error instanceof QuasitError ? error.code : codes.tool;
+        budget.fail(new QuasitError(code, "Tool failed. Its outcome may be unknown."));
         update({ type: "tool", name, status: "failed" });
         return toolResult("Tool failed", true);
       }

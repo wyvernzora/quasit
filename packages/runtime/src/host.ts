@@ -1,10 +1,11 @@
-import { codes, QuasitError } from "@quasit/core";
+import { type CellRuntime, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { RuntimeOptions, SessionOptions, Session, Tool } from "./contract.js";
 import { boundedInteger, limitsFor } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import type { Backend, Runtime } from "./runtime.js";
 import { bindSession } from "./session.js";
+import { inferenceCells } from "./inference-cells.js";
 import { SUBMIT } from "./submission.js";
 
 function snapshot(tool: Tool): Tool {
@@ -17,7 +18,7 @@ function snapshot(tool: Tool): Tool {
 }
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */
-export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
+export function createHost(backend: Backend, options: RuntimeOptions): Runtime & CellRuntime {
   const max = boundedInteger("maxSessions", options.maxSessions ?? 8);
   const idle = boundedInteger("idleMs", options.idleMs ?? 300000);
   const ceilings = limitsFor(options.limits ?? {});
@@ -28,7 +29,7 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
   let closing = false;
   const closed = Promise.withResolvers<undefined>();
 
-  async function open(options: SessionOptions) {
+  async function open(options: SessionOptions, invocation?: Invocation) {
     if (closing) throw new QuasitError(codes.closed, "Runtime closed");
     if (stats.active >= max) {
       stats.capacityRejections++;
@@ -45,7 +46,7 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
     const tools = (options.tools ?? []).map(snapshot);
     stats.active++;
     try {
-      const conversation = await backend.open({ ...options, tools }, limits);
+      const conversation = await backend.open({ ...options, tools }, limits, invocation);
       const session = bindSession(conversation, tools, metrics, limits, idle, () => sessions.delete(session));
       sessions.add(session);
       stats.opened++;
@@ -56,8 +57,8 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
     }
   }
 
-  async function createSession(options: SessionOptions) {
-    const task = open(options);
+  async function createSession(options: SessionOptions, invocation?: Invocation) {
+    const task = open(options, invocation);
     opening.add(task);
     try {
       const session = await task;
@@ -68,7 +69,7 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
     }
   }
 
-  async function shutdown() {
+  async function shutdown(): Promise<undefined> {
     // Revoke live turns synchronously, even while another conversation is opening.
     for (const session of sessions) void session.close();
     await Promise.allSettled(opening);
@@ -77,9 +78,10 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
   }
 
   return {
+    ...inferenceCells(backend.models, createSession),
     models: structuredClone(backend.models),
     stats: () => structuredClone(stats),
-    createSession,
+    createSession: options => createSession(options),
     async run({ prompt, outputSchema, signal, onUpdate, ...options }) {
       const input = {
         prompt,
@@ -97,9 +99,7 @@ export function createHost(backend: Backend, options: RuntimeOptions): Runtime {
     close() {
       if (!closing) {
         closing = true;
-        void shutdown().then(() => {
-          closed.resolve(undefined);
-        }, closed.reject);
+        void shutdown().then(closed.resolve, closed.reject);
       }
       return closed.promise;
     },

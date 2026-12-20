@@ -1,6 +1,7 @@
 import { lazyStream, type Usage } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { providerAttempt } from "./provider-attempt.js";
 import { isProviderAuthFailure } from "./provider-auth.js";
 import { codexErrors, type ProviderFailure } from "./codex-errors.js";
 import type { Budget } from "./budget.js";
@@ -39,10 +40,13 @@ export function sessionRequests(shared: ModelRuntime) {
       const codex = model.api === "openai-codex-responses";
       turn.checkDeadline();
       budget.checkFailure();
+      const attempt = turn.invocation && providerAttempt(turn.invocation, budget);
       const transform = options?.transformHeaders;
       const request = () =>
         stream(model, context, {
           ...options,
+          // Keep retries in Pi's observable agent and summary loops.
+          ...(attempt && { maxRetries: 0 }),
           ...(codex && codexErrors(options, record)),
           onResponse(response, target) {
             if (!codex) record(response.status === 401 ? "auth" : undefined);
@@ -52,25 +56,26 @@ export function sessionRequests(shared: ModelRuntime) {
             const result = transform ? await transform(headers) : headers;
             // Credential refresh and request preparation can also consume the deadline.
             turn.checkDeadline();
+            attempt?.reserve();
             return result;
           },
         });
-      if (!compacting) {
-        budget.beginRequest();
-        return request();
-      }
+      const summary = compacting;
+      if (summary) budget.requireTurn();
+      else budget.beginRequest();
+      if (!summary && !attempt) return request();
 
-      // Pi consumes only result() for summaries. Observe each attempt before
-      // Pi discards failed attempts or combines multiple successful summaries.
-      budget.requireTurn();
+      // Observe terminal events before Pi combines summaries or discards failed attempts.
       return lazyStream(
         model,
         () => Promise.resolve(request()),
         {
           onEvent(event) {
-            if ("delta" in event && !budget.failure) budget.stream(event.delta);
+            if (summary && "delta" in event && !budget.failure) budget.stream(event.delta);
             if (event.type !== "done" && event.type !== "error") return;
             const message = event.type === "done" ? event.message : event.error;
+            attempt?.report(message.usage);
+            if (!summary) return;
             if (event.type === "error") inspectError(message.errorMessage);
             reportUsage(message.usage);
             budget.endMessage(JSON.stringify(message.content), 0);
