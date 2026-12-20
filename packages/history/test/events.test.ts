@@ -78,3 +78,24 @@ it("preserves explicit nulls, redaction paths and partial usage", async () => {
   await store.append(header.runId, event);
   expect((await store.read(header.runId))?.events).toEqual([retry, event]);
 });
+
+it("keeps a malformed call marker and subsequent terminal failure on disk", async () => {
+  const { store } = await workspace();
+  await store.create(header);
+  const events: RunEvent[] = [
+    start,
+    {
+      ...call,
+      type: "message",
+      message: {
+        role: "assistant",
+        stopReason: "error",
+        content: [{ type: "toolCall", id: "partial", name: "lookup", arguments: {}, malformed: true }],
+      },
+    },
+    { ...finish, status: "failed", error: "provider" },
+    { type: "ended", at: 7, status: "failed", error: "provider" },
+  ];
+  for (const event of events) await store.append(header.runId, event);
+  expect(await store.read(header.runId)).toMatchObject({ status: "failed", events });
+});

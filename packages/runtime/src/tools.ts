@@ -44,10 +44,9 @@ export function createTools(
     batch = message.content.filter(block => block.type === "toolCall");
     // A failed stream can contain partial calls that Pi will never dispatch.
     const interrupted = message.stopReason === "error" || message.stopReason === "aborted";
-    budget.endMessage(JSON.stringify(message.content), interrupted ? 0 : batch.length);
-    if (budget.failure) return;
-    turn.invocation?.recordMessage?.(assistantMessage(message));
-    if (interrupted) return;
+    const fits = budget.endMessage(JSON.stringify(message.content), interrupted ? 0 : batch.length);
+    if (fits) turn.invocation?.recordMessage?.(assistantMessage(message));
+    if (budget.failure || interrupted) return;
     // Pi checks for automatic compaction before session.prompt returns.
     if (batch.length === 0 && message.stopReason === "stop") {
       if (validate) budget.correct("missing");

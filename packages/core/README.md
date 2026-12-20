@@ -183,8 +183,8 @@ a partial tail or a partial usage report. With no reports, usage stays absent.
 
 ### Capture an inference conversation
 
-Enable `history.captureConversation: true` on the engine to record the full
-model-visible thread for each inference invocation. Read it after the run
+Enable `history.captureConversation: true` on the engine to record the
+conversation for each inference invocation. Read it after the run
 using the classifier's invocation ID from the tree.
 
 ```ts
@@ -203,6 +203,10 @@ and `incompleteTail`. Missing conversations return `undefined`.
 This option records full prompts, narration, tool arguments and replies,
 independently of `history.capture`. Keep credentials in host operations and
 out of their replies. All readers authorized for a run can read its messages.
-Pi thinking blocks, signatures and transport diagnostics are excluded.
+The thread preserves original turns across context compaction. See the
+invocation's retries for compaction notices. Pi's synthetic summaries,
+thinking blocks, signatures and transport diagnostics are excluded.
+Malformed tool arguments appear as `{}` with `malformed: true`. Responses
+that exceed the output byte limit are omitted.
 Message usage describes that response. Use the run totals for accounting,
 including retries and compaction, without adding message usage again.

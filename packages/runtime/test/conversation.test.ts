@@ -3,14 +3,14 @@ import { fauxAssistantMessage as message, fauxText, fauxThinking, fauxToolCall a
 
 import { createEngine, createRunInspector, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
-import { SUBMIT } from "../src/index.js";
+import { type RuntimeOptions, SUBMIT } from "../src/index.js";
 import { reminder } from "../src/submission.js";
 
 import { setup } from "./fixture.js";
 import { answer, classifier, reader, submit, task, withLookup } from "./inference-fixture.js";
 
-async function fixture(captureConversation: boolean) {
-  const { provider, runtime } = await setup();
+async function fixture(captureConversation: boolean, limits: RuntimeOptions["limits"] = {}) {
+  const { provider, runtime } = await setup({ limits });
   const store = inMemoryRunStore();
   const engine = createEngine({
     cells: inMemoryCatalog([withLookup]),
@@ -96,4 +96,60 @@ test("an unsuccessful turn retains its actual response without treating it as a 
   const chat = await inspector.conversation(run.runId, tree?.calls[0]?.invocationId ?? "");
   expect(chat?.messages.at(-1)).toMatchObject({ role: "assistant", content: [{ type: "text", text: "last" }] });
   expect(tree?.status).toBe("failed");
+});
+
+test("an interrupted call with partial non-object arguments leaves a readable failure", async () => {
+  const { provider, engine, inspector } = await fixture(true);
+  const partial = call("lookup", {}, { id: "partial" });
+  Reflect.set(partial, "arguments", [1]);
+  provider.setResponses([
+    message([fauxText("Checking"), partial], { stopReason: "error", errorMessage: "bad request" }),
+  ]);
+  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "provider" });
+  for await (const run of inspector.list()) {
+    const root = (await inspector.tree(run.runId))?.calls[0];
+    if (!root) throw new Error("Missing root");
+    expect(root.children).toHaveLength(0);
+    const chat = await inspector.conversation(run.runId, root.invocationId);
+    expect(chat?.status).toBe("failed");
+    expect(chat?.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      stopReason: "error",
+      content: [
+        { type: "text", text: "Checking" },
+        { type: "toolCall", name: "lookup", id: "partial", arguments: {}, malformed: true },
+      ],
+    });
+    return;
+  }
+  throw new Error("Missing run");
+});
+
+test("preserve an over-limit batch as requested calls without dispatching them", async () => {
+  const { provider, engine, store } = await fixture(true, { maxToolCalls: 1 });
+  provider.setResponses([message([call("lookup", { count: 1 }), call("lookup", { count: 2 })])]);
+  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
+  for await (const { runId } of store.list()) {
+    const trace = await store.read(runId);
+    expect(trace?.events.filter(e => e.type === "started")).toHaveLength(1);
+    expect(trace?.events.filter(e => e.type === "message").at(-1)?.message).toMatchObject({
+      role: "assistant",
+      content: [{ arguments: { count: 1 } }, { arguments: { count: 2 } }],
+    });
+    return;
+  }
+  throw new Error("Missing run");
+});
+
+test("a reply beyond the byte ceiling stays out of the conversation", async () => {
+  const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
+  provider.setResponses([message("oversize".repeat(20))]);
+  await expect(engine.invoke("classify", task)).rejects.toMatchObject({ code: "limit" });
+  for await (const { runId } of store.list()) {
+    const trace = await store.read(runId);
+    expect(trace?.status).toBe("failed");
+    expect(JSON.stringify(trace)).not.toContain("oversize");
+    return;
+  }
+  throw new Error("Missing run");
 });
