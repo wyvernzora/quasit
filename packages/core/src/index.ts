@@ -1,3 +1,4 @@
+export { compileForeignSchema } from "./compile-foreign-schema.js";
 export { compileSchema } from "./compile-schema.js";
 export { codes, QuasitError } from "./errors.js";
 export { inMemoryCatalog } from "./in-memory-catalog.js";
@@ -8,7 +9,7 @@ export type { TokenUsage } from "./token-usage.js";
 export type { TaskCatalog } from "./task-catalog.js";
 export type { Artifact, TaskLimits, TaskManifest, TaskRevision, Contract, ToolBinding } from "./task.js";
 export type { TaskRuntime, Execution } from "./task-runtime.js";
-export type { HostTool, Invocation, RuntimeEvent } from "./invocation.js";
+export type { HostTool, Invocation, RuntimeEvent, SchemaTier } from "./invocation.js";
 export type { RunReader, RunStore } from "./run-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";

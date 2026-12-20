@@ -1,7 +1,7 @@
 import type { BoundTask, BoundTool } from "./bind-tools.js";
-import type { Contract } from "./task.js";
 import type { InvokeOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
+import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import { executeHost } from "./execute-host.js";
 import type { InvocationTrace } from "./record-invocation.js";
@@ -17,9 +17,10 @@ type InvokeChild = (
 ) => Promise<JsonObject>;
 
 /** A fresh projection prevents target bindings or executable callbacks reaching the runtime. */
-function describe([name, target]: [string, BoundTool]): Contract {
+function describe([name, target]: [string, BoundTool]): Invocation["tools"][number] {
   const { description, input, output } = "task" in target ? target.task.manifest : target.tool.contract;
-  return structuredClone({ name, description, input, output });
+  const foreign = !("task" in target) && target.tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };
+  return structuredClone({ name, description, input, output, ...foreign });
 }
 
 /** Identity and grants come from the closure. No caller-controlled field selects a principal. */

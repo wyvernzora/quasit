@@ -26,11 +26,11 @@ const keywords = new Set([
   "minProperties",
   "maxProperties",
 ]);
-function invalid(reason: string) {
+export function invalid(reason: string) {
   return new QuasitError(codes.invalid, "Expected a supported object-root JSON Schema. " + reason);
 }
 
-function pointer(key: string) {
+export function pointer(key: string) {
   return key.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 

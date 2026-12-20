@@ -28,10 +28,11 @@ export function inferenceTasks(
     versions: [1],
     async open(artifact, contract, invocation) {
       const options = settings(artifact, models);
-      const tools = invocation.tools.map<Tool>(({ name, description, input }) => ({
+      const tools = invocation.tools.map<Tool>(({ name, description, input, schemaTier }) => ({
         name,
         description,
         inputSchema: input,
+        ...(schemaTier && { schemaTier }),
         execute: args => invocation.call(name, args),
       }));
       const session = await createSession({ ...options, tools }, invocation);

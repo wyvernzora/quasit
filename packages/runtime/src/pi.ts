@@ -1,7 +1,7 @@
 import { ModelRuntime, createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
-import { codes, compileSchema, QuasitError } from "@quasit/core";
+import { codes, compileForeignSchema, compileSchema, QuasitError } from "@quasit/core";
 
 import { type Model, type RuntimeOptions } from "./contract.js";
 import { sessionRequests } from "./requests.js";
@@ -32,7 +32,10 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], op
         const tools = new Map(
           options.tools.map((tool, i) => [
             tool.name,
-            compileSchema(tool.inputSchema, `/tools/${String(i)}/inputSchema`),
+            (tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema)(
+              tool.inputSchema,
+              `/tools/${String(i)}/inputSchema`,
+            ),
           ]),
         );
         if (tools.size !== options.tools.length) throw new QuasitError(codes.invalid, "Duplicate tool name");

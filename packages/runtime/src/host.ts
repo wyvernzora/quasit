@@ -9,12 +9,12 @@ import { inferenceTasks } from "./inference-tasks.js";
 import { SUBMIT } from "./submission.js";
 
 function snapshot(tool: Tool): Tool {
-  const { name, description, inputSchema } = tool;
+  const { name, description, inputSchema, schemaTier } = tool;
   if (typeof name !== "string" || name === SUBMIT || !/^[a-zA-Z0-9_-]{1,64}$/.test(name))
     throw new QuasitError(codes.invalid, "Invalid or reserved tool name");
   if (typeof description !== "string" || description.length > 4096 || typeof tool.execute !== "function")
     throw new QuasitError(codes.invalid, "Invalid tool description or callback");
-  return { name, description, inputSchema: structuredClone(inputSchema), execute: tool.execute.bind(tool) };
+  return { name, description, inputSchema: structuredClone(inputSchema), schemaTier, execute: tool.execute.bind(tool) };
 }
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */

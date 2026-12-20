@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { TaskRevision, Contract, ToolBinding } from "./task.js";
+import { compileForeignSchema } from "./compile-foreign-schema.js";
 import { compileSchema } from "./compile-schema.js";
 import { codes, QuasitError } from "./errors.js";
 import type { HostTool } from "./invocation.js";
@@ -17,14 +18,16 @@ export function hostRegistry(tools: readonly HostTool[]) {
     const contract = structuredClone(tool.contract);
     if (!contract.name || hosts.has(contract.name) || typeof tool.execute !== "function")
       throw new QuasitError(codes.invalid, "Invalid or duplicate host tool: " + contract.name);
-    hosts.set(contract.name, { contract, execute: tool.execute.bind(tool) });
+    const foreign = tool.schemaTier === "foreign" && { schemaTier: tool.schemaTier };
+    hosts.set(contract.name, { contract, ...foreign, execute: tool.execute.bind(tool) });
   }
   return hosts;
 }
 
 function bindHost(tool: HostTool) {
-  const input = compileSchema(tool.contract.input, "/input");
-  const output = compileSchema(tool.contract.output, "/output");
+  const compile = tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema;
+  const input = compile(tool.contract.input, "/input");
+  const output = compile(tool.contract.output, "/output");
   return { tool, input, output };
 }
 

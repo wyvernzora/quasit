@@ -3,8 +3,13 @@ import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
 import type { TokenUsage } from "./token-usage.js";
 
+/** Authored contracts always use the strict subset. Only host code can select the foreign tier. */
+export type SchemaTier = "strict" | "foreign";
+
 export interface HostTool {
   readonly contract: Contract;
+  /** Use "foreign" for schemas published by a third-party server. Defaults to "strict". */
+  readonly schemaTier?: SchemaTier;
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 }
 
@@ -16,7 +21,7 @@ export type RuntimeEvent =
 export interface Invocation {
   readonly signal: AbortSignal;
   readonly limits: Readonly<TaskLimits>;
-  readonly tools: readonly Contract[];
+  readonly tools: readonly (Contract & Pick<HostTool, "schemaTier">)[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
   /** Present only when the engine requested a full conversation. */
   recordMessage?(message: ConversationMessage): void;

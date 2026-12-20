@@ -163,14 +163,78 @@ Use two tiers.
 | Contract | Validation |
 | --- | --- |
 | Authored: tasks and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
-| Foreign: tools published by a connection | Full JSON Schema, with the same size and depth caps |
+| Foreign: tools published by a connection | [Full JSON Schema](../packages/core/src/compile-foreign-schema.ts) with object roots, the same size and depth caps and a bound on reference expansion |
 
 Both tiers validate the original value with type coercion, default insertion
-and property removal disabled. Today every tool goes through the strict
-subset, which rejects keywords such as `$ref`, `anyOf`, `format` and
-`default`. A third-party server's schemas are not ours to restrict, so the
-foreign tier is required before connections work. Never drop a constraint
-to make a schema compile.
+and property removal disabled. Never drop a constraint to make a schema
+compile. A host tool opts into the foreign tier with `schemaTier: "foreign"`.
+Host tools default to the strict subset. Tasks and structured submissions
+cannot opt out.
+
+- **Dialects.** Draft-07 is the default. A root `$schema` can select
+  2020-12. Any other `$schema`, and `$schema` below the root, fails.
+- **References.** A `$ref` must be `#` or a JSON Pointer such as
+  `#/$defs/Name` that names a subschema of the same document. It may use
+  only ASCII letters, digits, `-._~!$&'()*+,;=:@/` and percent-encoded
+  octets, which every URI resolver reads the same way. Nothing is fetched.
+  A reference into an annotation value such as `default`, or to another
+  document, including a well-known meta-schema, fails even where nothing
+  uses it. So do plain-name anchors, relative and absolute URIs, and
+  dynamic references. `$id` fails everywhere, so no reference resolves
+  against a base URI.
+- **Recursion.** A reference that leads back to a subschema containing or
+  applying it fails, whether the cycle steps into a property, an item or
+  nothing at all. Validating a recursive schema can multiply its work at
+  each level of the value, and no deadline can interrupt it.
+- **Unknown keywords.** Each dialect has an explicit list of keywords,
+  independent of the validator's extensions. Anything else fails, such as
+  `nullable`. Keywords the dialect ignores, such as `then` without `if`,
+  also fail where a value is checked against them, though not in a
+  definition that nothing uses. `$async` fails because it would turn
+  validation into a promise. `unevaluatedItems` and
+  `unevaluatedProperties` fail because the validator tracks what was
+  evaluated too loosely: after `contains` every item counts, and inherited
+  names such as `constructor` count as evaluated properties. A `__proto__`
+  key fails in any keyword whose keys are names, such as
+  `patternProperties`, because the validator would skip it.
+- **Numbers.** `multipleOf` is checked in decimal, on the shortest
+  decimal form of each number, so 0.29 is a multiple of 0.01 and
+  2.0000009 is not a multiple of 1, whatever the size of the value.
+- **Uniqueness.** `uniqueItems` fails unless `items` declares exactly one
+  of `string`, `number`, `integer` or `boolean`. Other items are compared
+  pairwise, which takes seconds for a large array. Scalars are compared
+  with a set, because the validator's own index misses a repeated
+  `__proto__`.
+- **Expansion.** Counting each subschema once for every path of references
+  that reaches it, a subschema may expand to at most 10,000. A definition
+  counts where a reference uses it, not where it is declared. Without
+  recursion, this bounds how many subschemas apply to each part of the
+  value. It counts subschemas, not what each costs to check. Hundreds
+  of references to one definition fit. A chain of 12 definitions that each
+  refer twice to the one before fails.
+- **Formats.** `format` is an annotation and is not asserted. 2020-12
+  defines it as an annotation by default and draft-07 leaves assertion
+  optional. Asserting would need another dependency and would still have to
+  reject or ignore each server's custom formats.
+- **Depth.** Each subschema is one level below the schema that contains it,
+  whatever the keyword, such as `properties`, `anyOf`, `items` or `$defs`.
+  References are not followed. The expansion bound covers what they reach.
+- **Validator.** Validation is Ajv's, the validator the MCP SDK uses by
+  default. Where Ajv departs from the JSON Schema specification, so does
+  this tier, apart from the constructs rejected or replaced above.
+- **Evaluation cost.** The caps bound the document, its nesting and its
+  reference expansion. They guard against accidents and are not a defence
+  against a hostile server. Three costs stay unbounded. A `pattern` or
+  `patternProperties` key runs in the backtracking regular-expression
+  engine. The validator keeps the errors of every item that fails a
+  `contains` and every branch that fails an `anyOf`, copying them as it
+  goes, so a failing value can cost time and memory that grow with the
+  square of its size. And a subschema counts once toward the expansion
+  bound whatever it costs, so an `enum` of thousands of entries that
+  references apply thousands of times to each item takes seconds for a
+  small array. All of this happens on the event loop, where no deadline
+  can interrupt it, so a connection's server can stall the engine or
+  exhaust its memory.
 
 ### Execution trace
 
@@ -652,7 +716,10 @@ a reviewed binding.
 
 A connection's contracts come from its server. Choosing the connection is
 the trusted act. Validate against the published schemas and never let them
-grant access.
+grant access. The foreign tier's caps on a published schema's size,
+nesting and reference expansion guard against accidents. They do not stop
+a server that sets out to stall the engine or exhaust its memory, for
+example with a pattern that backtracks.
 
 Treat each task's input, tool results, model-generated
 arguments and submitted values as potentially untrusted data. Never use
@@ -800,6 +867,15 @@ acceptable only during development and evaluation.
   are bundled as plain code? How does an inference task declare its grants?
 - **Cost of a call.** Each TypeScript invocation starts a fresh worker.
   Measure it before recommending tasks as small as an n8n IF node.
+- **Foreign evaluation.** A server's schema can stall the engine or
+  exhaust its memory beyond any deadline: through a `pattern` that
+  backtracks, through the errors the validator collects for a failing
+  value, or through a costly subschema applied many times. Validate in a
+  worker with a deadline and a memory limit, which covers all three, or
+  keep adding rules for each case?
+- **Foreign recursion.** Recursive foreign schemas are rejected, so a tool
+  whose schema describes a tree cannot be bound. Allow them once
+  validation runs somewhere a deadline and a memory limit can stop it?
 
 ## Out of scope
 

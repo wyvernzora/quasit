@@ -1,4 +1,4 @@
-import type { Json, JsonObject } from "@quasit/core";
+import type { Json, JsonObject, SchemaTier } from "@quasit/core";
 
 import type { Limits } from "./limits.js";
 import type { Result, Update } from "./result.js";
@@ -15,6 +15,8 @@ export interface Tool {
   name: string;
   description: string;
   inputSchema: JsonObject;
+  /** Use "foreign" for a schema published by a third-party server. Defaults to "strict". */
+  schemaTier?: SchemaTier | undefined;
   /** Honor cancellation. The signal also fires when the turn ends, including on success. */
   execute: (args: JsonObject, context: { signal: AbortSignal }) => Json | Promise<Json>;
 }
