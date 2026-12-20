@@ -50,6 +50,13 @@ describe("filesystemCatalog", () => {
     expect(second.get("x")?.artifact).toEqual(first.get("x")?.artifact);
   });
 
+  it("gives the format the implementation text unchanged, including a leading byte order mark", async () => {
+    const { catalog, put } = await workspace();
+    await put("x/task.yaml", metadata);
+    await put("x/task.txt", "\uFEFF" + code);
+    expect((await catalog.snapshot()).get("x")?.artifact).toEqual({ version: 1, payload: { source: "\uFEFF" + code } });
+  });
+
   it("keeps declared tool bindings and limits in the manifest", async () => {
     const { catalog, put } = await workspace();
     await put(

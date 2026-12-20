@@ -1,4 +1,4 @@
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, it } from "vitest";
@@ -34,6 +34,54 @@ it.each([
   ["reserved alias", metadata + "tools: [{ alias: submit_response, target: x }]", /reserved/],
   ["invalid expected", metadata + "tools: [{ alias: x, target: a, expected: {} }]", /expected\/input/],
   ["another driver's key", metadata + "tone: x", /tone/],
+  ["scalar manifest", "Route a ticket", /: Expected an object at manifest$/],
+  ["null binding", metadata + "tools: [~]", /Expected an object at \/tools\/0$/],
+  ["blank description", metadata.replace("Route a ticket", "' '"), /Expected nonempty text at \/description$/],
+  ["numeric description", metadata.replace("Route a ticket", "5"), /Expected nonempty text at \/description$/],
+  ["nonfinite in a list", metadata + "tools: [.nan]", /Expected JSON-compatible YAML with finite numbers$/],
+  ["unresolved tag", metadata.replace("Route a ticket", "!!binary Um91dGU="), /Unresolved tag/],
+  [
+    "YAML alias",
+    metadata.replace("input: {", "input: &schema {").replace("output: { type: object }", "output: *schema"),
+    /Alias resolution is disabled$/,
+  ],
+  [
+    "non-text key",
+    metadata.replace("output: { type: object }", "output: { type: object, properties: { ? [a] : { type: string } } }"),
+    /With stringKeys, all keys must be strings/,
+  ],
+  ["inherited driver name", metadata.replace("plain", "constructor"), /Expected plain or note at \/driver$/],
+  [
+    "alias with a space",
+    metadata + "tools: [{ alias: a b, target: x }]",
+    /Invalid or reserved tool alias at \/tools\/0\/alias$/,
+  ],
+  [
+    "alias over 64 characters",
+    metadata + `tools: [{ alias: ${"a".repeat(65)}, target: x }]`,
+    /Invalid or reserved tool alias at \/tools\/0\/alias$/,
+  ],
+  [
+    "numeric revision",
+    metadata + "tools: [{ alias: x, target: a, revision: 5 }]",
+    /Expected nonempty text at \/tools\/0\/revision$/,
+  ],
+  [
+    "unknown expected field",
+    metadata +
+      "tools: [{ alias: x, target: a, expected: { input: { type: object }, output: { type: object }, error: {} } }]",
+    /Unknown field \/tools\/0\/expected\/error$/,
+  ],
+  [
+    "missing expected output",
+    metadata + "tools: [{ alias: x, target: a, expected: { input: { type: object } } }]",
+    /Expected a schema at \/tools\/0\/expected\/output$/,
+  ],
+  [
+    "unsafe integer limit",
+    metadata + "limits: { maxBytes: 9007199254740992 }",
+    /Expected a nonnegative safe integer at \/limits\/maxBytes$/,
+  ],
 ] as const)("rejects %s with manifest context", async (_, source, problem) => {
   const { catalog, put } = await workspace();
   await put("support/x/task.yaml", source);
@@ -57,10 +105,45 @@ it.each([
   ["empty instructions", { "task.yaml": note, "task.note": "  \n" }, /task.note.*nonempty/],
   ["invalid UTF-8", { "task.yaml": note, "task.note": new Uint8Array([255]) }, /task.note.*utf-8/i],
   ["empty text", { "task.yaml": metadata, "task.txt": " " }, /task.txt.*nonempty/],
+  ["a NUL byte", { "task.yaml": metadata, "task.txt": "a\0b" }, /task.txt: Expected nonempty text in task.txt$/],
 ] as const)("rejects %s", async (_, files, error) => {
   const { catalog, put } = await workspace();
   for (const [file, contents] of Object.entries(files)) await put("x/" + file, contents);
   await expect(catalog.snapshot()).rejects.toThrow(error);
+});
+
+it.each([
+  ["manifest", { "task.txt": code }, "task.yaml: Missing manifest"],
+  ["implementation", { "task.yaml": metadata }, "task.txt: Missing implementation for plain"],
+] as const)("reports a missing %s at the task file's path alone", async (_, files, problem) => {
+  const { root, catalog, put } = await workspace();
+  for (const [file, contents] of Object.entries(files)) await put("x/" + file, contents);
+  await expect(catalog.snapshot()).rejects.toMatchObject({
+    code: codes.invalid,
+    message: join(await realpath(root), "tasks/x", problem),
+  });
+});
+
+it("rejects task files placed directly under tasks/", async () => {
+  const { root, catalog, put } = await workspace();
+  await put("task.yaml", metadata + "name: x");
+  await put("task.txt", code);
+  const tasks = join(await realpath(root), "tasks");
+  await expect(catalog.snapshot()).rejects.toMatchObject({
+    code: codes.invalid,
+    message: join(root, "tasks") + ": Place task files in a named directory under " + tasks,
+  });
+});
+
+it("rejects a directory with an invalid name even when its manifest declares a valid one", async () => {
+  const { root, catalog, put } = await workspace();
+  await put("bad name/task.yaml", metadata + "name: good");
+  await put("bad name/task.txt", code);
+  const tasks = join(await realpath(root), "tasks");
+  await expect(catalog.snapshot()).rejects.toMatchObject({
+    code: codes.invalid,
+    message: join(root, "tasks") + ": Invalid name at " + join(tasks, "bad name"),
+  });
 });
 
 it("rejects duplicate logical names across namespaces", async () => {
