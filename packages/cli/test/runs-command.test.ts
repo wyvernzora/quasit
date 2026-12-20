@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { runsCommand } from "@quasit/cli";
-import { runReader, type RunReader, type RunTrace } from "@quasit/core";
+import { createRunInspector, runReader, type RunReader, type RunTrace } from "@quasit/core";
 
 const summary = { runId: "r", cell: "route", startedAt: 1, status: "interrupted" } as const;
 const input = { value: { key: null, visible: null }, redactedPaths: [["key"]] };
@@ -46,6 +46,8 @@ const trace: RunTrace = {
       output: { value: null },
       usage: { complete: false, input: 5 },
     },
+    { type: "message", invocationId: "root", at: 9, message: { role: "user", text: "parent" } },
+    { type: "message", invocationId: "a", at: 9, message: { role: "user", text: "nested" } },
   ],
 };
 
@@ -76,56 +78,14 @@ async function view(...args: string[]): Promise<unknown> {
   return JSON.parse(lines.join(""));
 }
 
-it("prints only summary fields even when the reader lists full traces", async () => {
+it("prints each inspector view as JSON and lists without reading traces", async () => {
   const reader = fixture();
+  const inspector = createRunInspector(reader);
   expect(await run(["runs", "list"], reader)).toEqual({ code: 0, lines: [JSON.stringify(summary)], errors: [] });
   expect(reader.read).not.toHaveBeenCalled();
-});
-
-it("shows interrupted calls in dispatch order, their local counts and the observed total without payloads", async () => {
-  const tree = await view("show", "r");
-  expect(tree).toMatchObject({
-    ...summary,
-    incompleteTail: true,
-    usage: { complete: false, input: 9 },
-    calls: [
-      {
-        invocationId: "root",
-        status: "unfinished",
-        children: [
-          { invocationId: "a", usage: { input: 5 }, revision: "pinned", durationMs: 3 },
-          { invocationId: "b", usage: { input: 4 }, status: "failed", error: "provider" },
-        ],
-      },
-    ],
-  });
-  expect(JSON.stringify(tree)).not.toContain("redacted");
-});
-
-it("selects a single invocation with its attempts, timing, redaction metadata and own outcome", async () => {
-  expect(await view("inspect", "r", "a")).toEqual({
-    runId: "r",
-    runStatus: "interrupted",
-    incompleteTail: true,
-    invocationId: "a",
-    parentId: "root",
-    position: 0,
-    name: "lookup",
-    runtime: "inference",
-    revision: "pinned",
-    startedAt: 4,
-    finishedAt: 7,
-    durationMs: 3,
-    retries: [{ at: 5, reason: "provider" }],
-    usage: { complete: false, input: 5 },
-    status: "succeeded",
-    input,
-    output: { value: null },
-  });
-  const failed = await view("inspect", "r", "b");
-  expect(failed).toMatchObject({ status: "failed", error: "provider", retries: [], input });
-  expect(failed).not.toHaveProperty("output");
-  expect(await view("inspect", "r", "root")).toMatchObject({ input: { redacted: true }, status: "unfinished" });
+  expect(await view("show", "r")).toEqual(await inspector.tree("r"));
+  expect(await view("inspect", "r", "a")).toEqual(await inspector.invocation("r", "a"));
+  expect(await view("chat", "r", "root")).toEqual(await inspector.conversation("r", "root"));
 });
 
 it("gives no evidence of inaccessible runs or private reader errors", async () => {
@@ -163,26 +123,4 @@ it("rejects missing IDs, extra arguments and unrelated commands before reading",
   }
   expect(reader.list).not.toHaveBeenCalled();
   expect(reader.read).not.toHaveBeenCalled();
-});
-
-it("keeps interleaved conversation prefixes separate and marks unfinished calls", async () => {
-  const reader = fixture();
-  const interrupted: RunTrace = {
-    ...trace,
-    events: [
-      ...trace.events,
-      { type: "message", invocationId: "root", at: 9, message: { role: "user", text: "parent" } },
-      { type: "message", invocationId: "a", at: 9, message: { role: "user", text: "nested" } },
-    ],
-  };
-  reader.read.mockResolvedValue(interrupted);
-  const result = await run(["runs", "chat", "r", "root"], reader);
-  expect(JSON.parse(result.lines.join(""))).toEqual({
-    runId: "r",
-    invocationId: "root",
-    runStatus: "interrupted",
-    status: "unfinished",
-    incompleteTail: true,
-    messages: [{ role: "user", text: "parent", at: 9 }],
-  });
 });

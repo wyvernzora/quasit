@@ -173,7 +173,7 @@ it("retains partial failed usage, absence and redacted paths alongside ordinary 
         invocationId: "a",
         status: "failed",
         error: "provider",
-        usage: { complete: false, output: 0 },
+        usage: { complete: false, output: 3 },
       },
       { type: "finished", at: 14, invocationId: "root", status: "cancelled", error: "cancelled", usage },
       { type: "ended", at: 15, status: "cancelled", error: "cancelled" },
@@ -186,9 +186,9 @@ it("retains partial failed usage, absence and redacted paths alongside ordinary 
   expect(await inspector.tree("run")).toMatchObject({
     status: "cancelled",
     error: "cancelled",
-    usage: { ...usage, complete: false },
+    usage: { ...usage, output: usage.output + 3, complete: false },
   });
-  expect((await inspector.invocation("run", "a"))?.usage).toEqual({ complete: false, output: 0 });
+  expect((await inspector.invocation("run", "a"))?.usage).toEqual({ complete: false, output: 3 });
 });
 
 it("supports header-only traces and failures before dispatch", async () => {
@@ -333,5 +333,12 @@ it("retains a pending prompt in the children of an interrupted invocation", asyn
     kind: "invocation",
     status: "unfinished",
     children: [{ kind: "turn", index: 0, messages: [{ role: "user", text: "pending", at: 12 }] }],
+  });
+  expect(await inspector.conversation("run", "a")).toMatchObject({
+    runId: "run",
+    invocationId: "a",
+    runStatus: "interrupted",
+    incompleteTail: true,
+    status: "unfinished",
   });
 });

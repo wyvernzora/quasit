@@ -11,7 +11,6 @@
     }
   },
   "valid": { "category": "unknown", "confidence": null, "note": null },
-  "alternative": { "category": "billing", "confidence": 1, "note": "invoice" },
   "invalid": [
     {
       "name": "missing nullable field",

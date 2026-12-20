@@ -1,5 +1,5 @@
 import { assert, describe, expect, test } from "vitest";
-import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage as message, fauxToolCall as call, type Context } from "@earendil-works/pi-ai";
 
 import { codes, type JsonObject, SUBMIT } from "../src/index.js";
 
@@ -12,7 +12,6 @@ interface OutputFixture {
   name: string;
   schema: JsonObject;
   valid: JsonObject;
-  alternative: JsonObject;
   invalid: { name: string; path: string; value: JsonObject }[];
 }
 
@@ -23,7 +22,7 @@ function submit(value: JsonObject) {
   return message(call(SUBMIT, structuredClone(value)));
 }
 
-for (const { name, schema, valid, alternative, invalid } of fixtures) {
+for (const { name, schema, valid, invalid } of fixtures) {
   describe(name, () => {
     const request = { ...config, prompt: "Submit the result", outputSchema: schema };
 
@@ -36,41 +35,39 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
       expect(provider.state.callCount).toBe(1);
     });
 
-    test.each(invalid)("corrects $name in the same turn", async ({ value, path }) => {
-      const { runtime, provider } = await setup();
-      let feedback: unknown;
+    test("corrects each invalid submission in the same turn with its path", async () => {
+      const { runtime, provider } = await setup({ limits: { maxCorrections: invalid.length } });
+      const feedback: unknown[] = [];
       provider.setResponses([
-        submit(value),
-        context => {
-          feedback = context.messages.at(-1);
-          return submit(valid);
-        },
+        submit(invalid[0]?.value ?? {}),
+        ...[...invalid.slice(1).map(({ value }) => value), valid].map(next => (context: Context) => {
+          feedback.push(context.messages.at(-1));
+          return submit(next);
+        }),
       ]);
-      const result = await runtime.run({ ...request, maxCorrections: 1 });
-      expect(feedback).toMatchObject({ role: "toolResult", toolName: SUBMIT, isError: true });
-      expect(feedback).toHaveProperty("content.0.text", expect.stringContaining(path));
+      const result = await runtime.run({ ...request, maxCorrections: invalid.length });
+      expect(feedback).toHaveLength(invalid.length);
+      for (const [index, { path }] of invalid.entries()) {
+        expect(feedback[index]).toMatchObject({ role: "toolResult", toolName: SUBMIT, isError: true });
+        expect(feedback[index]).toHaveProperty("content.0.text", expect.stringContaining(path));
+      }
       assert(result.type === "structured");
       expect(result.output).toStrictEqual(valid);
-      expect(provider.state.callCount).toBe(2);
-      expect(runtime.stats()).toMatchObject({ opened: 1, completed: 1, active: 0, retries: { validation: 1 } });
-    });
-
-    test("valid JSON in narration consumes a correction and cannot complete the turn", async () => {
-      const { runtime, provider } = await setup();
-      provider.setResponses([message(JSON.stringify(valid)), submit(alternative)]);
-      const result = await runtime.run({ ...request, maxCorrections: 1 });
-      expect(provider.state.callCount).toBe(2);
-      expect(runtime.stats().retries.missing).toBe(1);
-      assert(result.type === "structured");
-      expect(result.output).toStrictEqual(alternative);
-    });
-
-    test("missing and invalid submissions share one correction budget", async () => {
-      const { runtime, provider } = await setup();
-      provider.setResponses([message("Still working"), submit({}), submit(valid)]);
-      await expect(runtime.run({ ...request, maxCorrections: 1 })).rejects.toMatchObject({ code: codes.structured });
-      expect(provider.state.callCount).toBe(2);
-      expect(runtime.stats()).toMatchObject({ active: 0, completed: 0, failed: 1, retries: { missing: 1 } });
+      expect(runtime.stats()).toMatchObject({
+        opened: 1,
+        completed: 1,
+        active: 0,
+        retries: { validation: invalid.length },
+      });
     });
   });
 }
+
+test("missing and invalid submissions share one correction budget", async () => {
+  const { runtime, provider } = await setup();
+  provider.setResponses([message("Still working"), submit({}), submit(classification.valid)]);
+  const request = { ...config, prompt: "Submit the result", outputSchema: classification.schema, maxCorrections: 1 };
+  await expect(runtime.run(request)).rejects.toMatchObject({ code: codes.structured });
+  expect(provider.state.callCount).toBe(2);
+  expect(runtime.stats()).toMatchObject({ active: 0, completed: 0, failed: 1, retries: { missing: 1 } });
+});

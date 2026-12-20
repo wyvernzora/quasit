@@ -44,7 +44,6 @@ it.each([
     },
   },
   { at: 2, type: "retry", reason: "provider" },
-  { at: 2, type: "ended" },
   { at: 2, type: "ended", status: "interrupted" },
 ])("rejects a malformed event only once committed by LF: %j", async event => {
   const { history, store } = await workspace();

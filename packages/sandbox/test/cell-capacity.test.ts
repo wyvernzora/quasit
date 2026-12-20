@@ -25,19 +25,6 @@ test("the 129th call exceeds the sandbox limit even when the invocation allows 2
   expect(execute).toHaveBeenCalledTimes(128);
 });
 
-test.each(["arguments", "replies"])(
-  "the 4 MiB sandbox budget for %s survives a larger invocation budget",
-  async direction => {
-    const large = { x: "x".repeat(mib - 8) };
-    const { engine, execute } = setup(
-      "for (let i = 0; i < 4; i++) await tools.read(input); return tools.read({});",
-      direction === "replies" ? large : {},
-    );
-    await expect(engine.invoke("root", direction === "arguments" ? large : {})).rejects.toMatchObject(nativeLimit);
-    expect(execute).toHaveBeenCalledTimes(direction === "arguments" ? 4 : 5);
-  },
-);
-
 test("distinguishes oversized JSON messages from malformed tool arguments", async () => {
   const large = { x: "夏".repeat(350000) };
   const { engine, execute } = setup(

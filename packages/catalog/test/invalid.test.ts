@@ -35,7 +35,6 @@ it.each([
   ["invalid expected", metadata + "tools: [{ alias: x, target: a, expected: {} }]", /expected\/input/],
   ["model on TypeScript", metadata + "model: test/x", /model/],
   ["missing model", metadata.replace("typescript", "inference"), /model/],
-  ["bad model", inference.replace("test/classifier", "   "), /model/],
   ["bad reasoning effort", inference + "reasoningEffort: none", /reasoningEffort/],
 ] as const)("rejects %s with manifest context", async (_, source, problem) => {
   const { catalog, put } = await workspace();

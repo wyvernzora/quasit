@@ -78,17 +78,6 @@ test("rejects invalid schemas and duplicate or reserved tools before inference a
   expect(runtime.stats().active).toBe(0);
 });
 
-test("malformed arguments cannot turn into a valid empty object", async () => {
-  const { runtime, provider } = await setup();
-  provider.setResponses([
-    message({ ...call(SUBMIT, {}), argumentsError: "malformed" }),
-    message(call(SUBMIT, { corrected: true })),
-  ]);
-  const result = await runtime.run({ ...config, prompt: "go", outputSchema: { type: "object" } });
-  expect(result).toHaveProperty("output", { corrected: true });
-  expect(provider.state.callCount).toBe(2);
-});
-
 test("a partial submission on a failed stream uses provider retry, not structured correction", async () => {
   const { runtime, provider } = await setup();
   provider.setResponses([

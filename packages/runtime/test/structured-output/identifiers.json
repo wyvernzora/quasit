@@ -14,7 +14,6 @@
     }
   },
   "valid": { "batch": "0000abcd", "items": ["item-007", "item-1234567"] },
-  "alternative": { "batch": "1234abcd", "items": ["item-42"] },
   "invalid": [
     {
       "name": "uppercase batch",

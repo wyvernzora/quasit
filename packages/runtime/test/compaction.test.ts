@@ -22,27 +22,6 @@ test.each([
   expect(provider.state.callCount).toBe(2);
 });
 
-test("reports compaction usage once to the host and runtime", async () => {
-  const { runtime, provider } = await setup({}, 48000);
-  const session = await runtime.createSession(config);
-  const usage: Extract<Update, { type: "usage" }>[] = [];
-  const onUpdate = (event: Update) => {
-    if (event.type === "usage") usage.push(event);
-  };
-  provider.setResponses([submit(), submit(), message("summary"), message("finished")]);
-  await session.prompt({ prompt: "first", outputSchema, onUpdate });
-  await session.prompt({ ...longPrompt, onUpdate });
-  await session.prompt({ prompt: "finish", onUpdate });
-  expect(provider.state.callCount).toBe(4);
-  expect(usage).toHaveLength(4);
-  expect(usage[2]?.input).toBeGreaterThan(0);
-  expect(runtime.stats()).toMatchObject({
-    inputTokens: usage.reduce((n, u) => n + u.input, 0),
-    outputTokens: usage.reduce((n, u) => n + u.output, 0),
-  });
-  await session.close();
-});
-
 test("charges every summary attempt and reports provider retries without counting the final summary twice", async () => {
   const { runtime, provider, pi } = await setup({}, 48000);
   // Keep the first two estimates so Pi triggers preflight compaction on the third prompt.

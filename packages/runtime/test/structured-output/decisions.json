@@ -27,7 +27,6 @@
       { "action": "accept", "priority": 0 }
     ]
   },
-  "alternative": { "decisions": [{ "action": "accept", "priority": 1 }] },
   "invalid": [
     {
       "name": "empty list",

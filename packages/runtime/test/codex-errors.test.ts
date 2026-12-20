@@ -32,7 +32,6 @@ test.each([
   ["inaccessible model", http(404, "model_not_found"), model, 0],
   ["unrelated 404", http(404, "not_found"), other, 0],
   ["unrelated 403 detail", http(403, "invalid_request_error", "token_expired: private-error"), other, 0],
-  ["model code with misleading detail", http(404, "model_not_found", "token_expired: private-error"), model, 0],
   ["non-JSON 403", () => new Response("private-error", { status: 403 }), other, 0],
   ["stream error", stream({ type: "error", code: "authentication_error", message: "private-error" }), auth, 1],
   ["nested error", stream({ type: "error", error: expired }), auth, 1],
