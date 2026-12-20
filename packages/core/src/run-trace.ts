@@ -15,7 +15,8 @@ export interface RunSummary extends RunHeader {
 }
 
 /** Absent payloads, redacted values and JSON null remain distinguishable. */
-export type Payload = { redacted: true; value?: never } | { value: Json; redacted?: never };
+export type Payload =
+  { redacted: true; value?: never } | { value: Json; redacted?: never; redactedPaths?: readonly (readonly string[])[] };
 
 interface CallStart {
   type: "started";
@@ -39,7 +40,10 @@ interface CallEnd {
 
 /** Append in supervisor dispatch/completion order, even when timestamps coincide. */
 export type RunEvent = { at: number } & (
-  CallStart | CallEnd | { type: "retry"; invocationId: string; reason: string } | { type: "ended"; status: RunOutcome }
+  | CallStart
+  | CallEnd
+  | { type: "retry"; invocationId: string; reason: string }
+  | { type: "ended"; status: RunOutcome; error?: string }
 );
 
 export interface RunTrace extends RunSummary {

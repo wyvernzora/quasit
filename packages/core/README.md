@@ -80,3 +80,62 @@ A validated result survives cancellation during cleanup. If cancellation races
 a host operation, `invoke` calls `onUncertainEffect` with its alias and target.
 Reconcile the operation with the host before retrying. The supervisor never
 automatically repeats a write.
+
+## Run history
+
+Every invocation returns `{ runId, output }` or throws a `RunError` with `runId`
+and a stable `code`. The error is a fresh `QuasitError` without the original
+message or cause. Recording is optional. Pass a host-owned store to enable it.
+
+```ts
+const store = inMemoryRunStore();
+const visible = new Set<string>();
+const engine = createEngine({
+  cells,
+  runtimes,
+  history: {
+    store,
+    canRead: (id) => visible.has(id),
+    capture: ({ name, direction, path }) =>
+      name === 'classifier' &&
+      direction === 'output' &&
+      path.length === 1 &&
+      path[0] === 'category',
+  },
+});
+
+try {
+  const { runId } = await engine.invoke('classifier', input);
+  visible.add(runId);
+  return await engine.runs.read(runId);
+} finally {
+  await engine.close();
+}
+```
+
+Keep the store private. Give inspectors `engine.runs` or a separate
+`runReader(store, canRead)` for their principal. Listing and lookup require
+explicit permission and work after engine shutdown. Denied runs look absent.
+
+By default, inputs and outputs are recorded as `{ redacted: true }`. A capture
+policy approves field values before persistence, including each enclosing
+object and array. Paths are arrays of keys with decimal strings for indices.
+A denied value becomes `null` with its path in `redactedPaths`. Ordinary nulls
+have no such entry. Missing fields stay absent. Field names remain visible
+when using a policy, so keep sensitive keys and credentials out of captured
+objects. Policy exceptions hide the whole payload. Progress text, rejected
+submissions, artifacts and raw errors stay out of history. Live event and
+cleanup observers are trusted host callbacks and may receive private data.
+
+Match starts, retries and finishes by invocation ID. Position is zero-based
+within the parent. Each finish includes only that invocation's reported usage,
+summed across local attempts. Sum finishes once to obtain the run total.
+An unresolved request records only a failure under `<unresolved>`. A closed
+engine rejects admission without creating a history entry.
+
+The supervisor writes in order per run and awaits the start before dispatch.
+A failed write stops recording and blocks further dispatch for that run.
+Already completed operations keep their outcomes. Check `historyIncomplete`
+on results and errors before relying on history. A store may contain only a
+prefix of the run. Reconcile external effects before retrying. Shutdown waits
+for pending store writes.
