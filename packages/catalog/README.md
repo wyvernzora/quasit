@@ -41,7 +41,20 @@ Names default to the directory relative to `tasks/`, with slash separators. An o
 or binding target starts with an ASCII letter, digit, underscore or hyphen and may also
 contain dots after that. Names and targets never select files.
 
-## TypeScript
+## Task formats
+
+| Field              | Meaning                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `file`             | The implementation file beside `task.yaml`, such as `task.ts`                                    |
+| `keys`             | Optional. The manifest keys the format adds to the common ones                                   |
+| `prepare(options)` | Receives those keys before the file is read and returns a function from its text to the artifact |
+
+A directory that holds the files of two formats fails. An error from `prepare` or from the
+function it returns fails the snapshot. Each driver documents its own format:
+[TypeScript](../driver-typescript/README.md#task-format) and
+[inference](../driver-inference/README.md#task-format).
+
+## Manifest
 
 For example, put the following in `support/route-ticket/task.yaml` under `tasks/`.
 
@@ -68,51 +81,10 @@ limits:
   maxToolCalls: 1
 ```
 
-Place a single, self-contained `task.ts` beside it.
-
-```ts
-interface Input {
-  message: string;
-}
-interface Context {
-  tools: { classify(input: Input): Promise<{ queue: string }> };
-}
-
-export default async function route(input: Input, { tools }: Context) {
-  return tools.classify(input);
-}
-```
-
-`typescriptTask` prepares a version 1 payload of `{ source: string }`. The TypeScript
-compiler strips types and emits ES2022 JavaScript as an ES module. The loader checks module
-syntax and expects a default function or arrow, optionally declared locally first. Runtime
-imports and external re-exports are unsupported. Preparation performs no semantic type
-checking, JSDoc extraction, schema generation or drift detection. Handwritten interfaces are
-independent of the schemas.
-
-## Inference
-
-For `support/classify-message/task.yaml`, use the same explicit input and output schemas with
-these settings. Omit the routing task's tool request.
-
-```yaml
-description: Classify the message by topic
-driver: inference
-model: openai/gpt-4.1
-```
-
-Put reviewed instructions such as “Return the orders queue for order questions and general
-otherwise” in `task.md`. `inferenceTask` checks the settings and prepares a version 1
-payload of `{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is
-preserved verbatim. Use a `provider/model` ID. Optional `reasoningEffort` accepts `off`,
-`minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Model availability and supported
-levels depend on the driver.
-
-## Validation and revisions
-
-Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Both
-drivers require a description and explicit object-root schemas from the
-[core subset](../core/src/compile-schema.ts). Unknown settings fail validation.
+Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Every
+manifest requires a `driver` registered in `formats`, a `description` and explicit object-root
+`input` and `output` schemas from the [core subset](../core/src/compile-schema.ts). Unknown
+settings fail validation, including a key that only another format adds.
 
 - Optional `tools` entries request a target by name. Each alias must be unique, with 1–64
   ASCII letters, digits, underscores or hyphens. `submit_response` is reserved. Add a
@@ -120,6 +92,8 @@ drivers require a description and explicit object-root schemas from the
   schemas. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
+
+## Revisions
 
 Each snapshot scans the workspace afresh. File and validation errors reject the snapshot
 with `QuasitError` and `codes.invalid`. The SHA-256 revision covers both file contents, the

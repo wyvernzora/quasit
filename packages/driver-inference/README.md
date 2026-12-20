@@ -1,0 +1,209 @@
+# @quasit/driver-inference
+
+`createInferenceDriver` returns the task driver for manifests whose `driver` is `inference`. It runs
+each task's reviewed prompt through Pi in the host's Node.js process. Pi stays inside this package.
+The engine, the catalog and the other drivers never import it.
+
+## Register the driver
+
+Register the driver under `inference` in the [engine](../core/README.md) and pass `inferenceTask` to
+the [catalog](../catalog/README.md). This example runs the `support/classify-message` task from
+[the task format](#task-format) below.
+
+```ts
+import { filesystemCatalog } from '@quasit/catalog';
+import { createEngine } from '@quasit/core';
+import { createInferenceDriver, inferenceTask } from '@quasit/driver-inference';
+
+const inference = await createInferenceDriver({ models: ['openai/gpt-4.1'] });
+const tasks = filesystemCatalog({ inference: inferenceTask });
+const engine = createEngine({ tasks, drivers: { inference } });
+try {
+  const { output } = await engine.invoke('support/classify-message', {
+    message: 'Where is my order?',
+  });
+  console.log(output);
+} finally {
+  await engine.close();
+}
+```
+
+Set `OPENAI_API_KEY` for this example, or use [Codex OAuth](#openai-codex-oauth) with the matching
+model ID. A model request uses the provider account's quota.
+
+`models` lists the exact `provider/model` IDs supported by Pi that tasks may use. The driver checks
+model configuration and credential availability at startup and fails with `codes.unavailable` for a
+model without credentials. Provider access is checked during inference. A task whose model is not in
+`models` fails with `codes.unavailable`. The other options are `authPath` for
+[provider sign-in](#openai-codex-oauth) and `maxSessions`, `idleMs` and `limits` for the
+[limits](#limits-and-metrics).
+
+The engine owns the registered driver and closes it when the engine closes. Closing stops new
+sessions, cancels active turns and waits for session cleanup and credential writes. A provider that
+ignores cancellation can delay shutdown.
+
+## Task format
+
+`inferenceTask` reads `task.md` beside the manifest. For example, put the following in
+`support/classify-message/task.yaml` under `tasks/`.
+
+```yaml
+description: Classify the message by topic
+driver: inference
+model: openai/gpt-4.1
+input:
+  type: object
+  properties:
+    message: { type: string }
+  required: [message]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    queue: { type: string, enum: [orders, general] }
+  required: [queue]
+  additionalProperties: false
+```
+
+Put reviewed instructions such as “Return the orders queue for order questions and general
+otherwise” in `task.md`. The [catalog](../catalog/README.md#manifest) describes the common manifest
+keys. The inference format adds two.
+
+| Key               | Meaning                                                               |
+| ----------------- | --------------------------------------------------------------------- |
+| `model`           | A `provider/model` ID                                                 |
+| `reasoningEffort` | Optional. `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
+
+`inferenceTask` checks the settings and prepares a version 1 payload of
+`{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is preserved verbatim.
+Supported reasoning levels depend on the model. A level the model does not support fails the
+invocation with `codes.unavailable`.
+
+The driver reads the model, instructions and reasoning level from that payload and uses the
+manifest's output schema for the submission. Each invocation gets a fresh conversation. The driver
+sends validated input as a JSON user message, keeps instructions in the system prompt and requires a
+validated `submit_response`. Only [granted aliases](../core/README.md#tool-grants) are advertised
+alongside that terminal tool.
+
+## Events and token usage
+
+Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token
+usage. Each dispatched attempt contributes once, including failed requests and compaction. If Pi
+omits any of the five main counts, the event has `complete: false` and includes only the counts Pi
+supplied. Pi sometimes supplies zeros even when a provider omits usage. Those zeros count as
+reported values, so a complete event can contain all zeros. A denied reservation contributes no
+usage. Progress may contain sensitive data.
+
+`invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary
+retries. Calls made through the engine request zero internal retries from providers. Codex uses SSE
+to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other
+providers may perform transport retries that Pi does not expose.
+
+Shared limits across the invocation tree belong to the engine. The driver uses the invocation handle
+to reserve requests, report usage, dispatch granted calls and honor cancellation. The engine adds the
+reports up for each invocation and run, as described in
+[Inspect a run](../core/README.md#inspect-a-run).
+
+The package exports `TokenUsage` with the harness's token categories.
+
+- `input` counts uncached input. Add `cacheRead` and `cacheWrite` for the full input count used by
+  the driver's `stats()` counters. `cacheWrite1h` is part of `cacheWrite`.
+- `output` includes `reasoning` and `imageOutput` when the provider reports those breakdowns.
+- `totalTokens` sums the harness's reported totals directly. Adding the breakdowns again would
+  double-count tokens.
+
+## OpenAI Codex OAuth
+
+Sign in on the host with the intended account. From the repository root after building, use the
+bundled Pi CLI in a dedicated directory outside the checkout. Skip login if you already have a
+writable Pi credential store and pass its absolute path as `authPath` to `createInferenceDriver`.
+
+```sh
+auth_dir="$HOME/.config/quasit"
+mkdir -p -m 700 "$auth_dir"
+pi_ai="$PWD/packages/driver-inference/node_modules/.bin/pi-ai"
+(cd "$auth_dir" && "$pi_ai" login openai-codex)
+export QUASIT_AUTH_PATH="$auth_dir/auth.json"
+```
+
+Pi refreshes expiring credentials on demand. Keep the file and its parent directory writable for
+locking and token rotation. Invocations share the credentials. Each new session starts with an empty
+conversation, including after a restart.
+
+Pass `authPath: process.env.QUASIT_AUTH_PATH` when creating the driver. Before signing in again,
+close every driver using this file so pending refreshes finish before the CLI replaces credentials.
+
+### Optional account smoke test
+
+This command uses the signed-in account's quota and may update its credentials. Choose an exact model
+ID available to your account and a supported reasoning level. The script sends one short prompt in
+the current process.
+
+```sh
+node packages/driver-inference/test/codex-smoke.mjs openai-codex/gpt-6-astra low
+```
+
+Expect `Codex smoke test passed` with the selected model and level. Run it again to check that a
+fresh process can reuse the store. Normal tests use simulated provider responses and temporary
+credentials. They never run this command.
+
+## Limits and metrics
+
+Each driver defaults to eight sessions and five minutes of idle time. Configure `maxSessions`,
+`idleMs` and `limits` in `createInferenceDriver`. Each task invocation holds one session until it is
+disposed. Opening, active and idle sessions count toward capacity. A task invocation at capacity
+fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup
+before releasing capacity.
+
+The limits apply to each invocation's prompt, independently of the engine's shared
+[run budgets](../core/README.md#run-budgets-and-cancellation). For example, `maxOutputBytes` bounds
+one prompt’s buffered content and stays independent of the engine’s shared byte budget.
+
+| Limit            | Default                |
+| ---------------- | ---------------------- |
+| `timeoutMs`      | 1,800,000 (30 minutes) |
+| `maxTurns`       | 64                     |
+| `maxToolCalls`   | 128                    |
+| `maxCorrections` | 2                      |
+| `maxOutputBytes` | 262,144 (256 KiB)      |
+
+Retries and compaction share the prompt deadline. Assistant content, tool results and summaries
+count toward the byte budget. Use the driver's `stats()` for a snapshot of session counts, outcomes,
+retries, usage and provider authentication failures. The host owns metrics export.
+
+Tool inputs and structured results use [a strict draft-07 subset](../core/src/compile-schema.ts) with
+object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required
+fields, additional properties, arrays with a single item schema, enums, constants, numeric and size
+bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. A
+tool declared with `schemaTier: "foreign"` instead uses
+[full JSON Schema](../../docs/DESIGN.md#schema-validation), for schemas published by a third-party
+server. The same size and depth caps apply. References must be JSON Pointers into the same document
+and cannot expand past a fixed bound. Recursive references, `$id`, dynamic references, keywords
+outside the dialect and `uniqueItems` over items without a single scalar type are rejected. These
+caps guard against accidents and are not a defence against a hostile server: a server-supplied
+`pattern` runs in the backtracking regular-expression engine, the validator's bookkeeping for a
+failing value can grow with the square of its size, and the bound on references counts subschemas,
+not what each costs to check, all on the event loop, where no deadline can interrupt them. A
+connection's server can therefore stall the engine or exhaust its memory. Choosing the connection is
+the trusted act. A task's output schema and the schema of a structured submission always use the
+strict subset. Tool names must be unique and `submit_response` is reserved.
+
+The [pinned Pi patch](patches/pi-ai-strict-arguments.patch) requires complete tool arguments to
+parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input
+as an empty object. Recheck the parser tests when upgrading Pi.
+
+Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side
+retention and anything recorded by the host are separate.
+
+### String patterns
+
+Ajv applies `pattern` to strings using
+[ECMAScript regular expressions in Unicode mode](https://ajv.js.org/json-schema.html#pattern). A
+match anywhere in the string is enough. Use anchors to match the entire value. For example,
+`{ "type": "string", "pattern": "^(?:item|order)-[0-9]+$" }` accepts `item-007` and `order-42`.
+
+## Task data
+
+Treat task input, model arguments, tool replies and final answers as potentially untrusted data. Keep
+schema patterns and tool grants independent of task data. Validate consequential decisions
+separately.

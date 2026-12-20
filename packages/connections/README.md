@@ -5,7 +5,9 @@
 `ConnectionDriver` that builds it. [`@quasit/driver-http`](../driver-http/README.md) exports
 `httpConnection` and [`@quasit/driver-mcp`](../driver-mcp/README.md) exports `mcpConnection` for the
 host to register. Drivers read an entry with the exported `fields`, `baseUrl` and `credential`
-helpers. Pass `sources` to `createEngine` as [tool sources](../core/README.md#tool-sources)
+helpers. A driver builds a connection without acquiring anything, such as a socket, timer, file or
+process; the connection acquires what it needs when it is first used. A later entry can fail the
+load, and then no connection is returned or closed. Pass `sources` to `createEngine` as [tool sources](../core/README.md#tool-sources)
 and call `close()` after closing the engine. The host reads the file and chooses the environment.
 
 ```ts
@@ -52,5 +54,6 @@ unregistered drivers and duplicate keys fail the load. Each driver documents its
 The loader reads each secret from `env` and sends its value verbatim as the named header. A missing
 or empty variable fails the load with an error that names the variable and the connection. A value
 that is not printable ASCII without leading or trailing spaces also fails, without quoting it.
-`Content-Type` cannot carry the secret because the [`request` tool](../driver-http/README.md#the-request-tool)
-sets it.
+The shared `credential` helper refuses `Content-Type` as the header for every driver that reads `auth`
+with it, including `http` and `mcp`, because both the [`request` tool](../driver-http/README.md#the-request-tool)
+and the MCP transport set it. [`mcp`](../driver-mcp/README.md) refuses further headers of its own.

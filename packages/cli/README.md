@@ -66,22 +66,22 @@ The thirty minutes cover the whole run, including the parent's own work. Each to
 and each child task counts once against `maxToolCalls`. Each provider attempt counts
 against `maxModelRequests`, and its reported tokens, cached input included, against
 `maxTokens`. Every input and output counts against `maxBytes`. Each inference prompt also
-has the [runtime's limits](../../README.md#limits-and-metrics), such as 64 turns. A
+has the [inference driver's limits](../driver-inference/README.md#limits-and-metrics), such as 64 turns. A
 TypeScript task has one second of CPU time and at most 128 calls per execution. Its wall
 time is bounded only by the run.
 
 ### Use a real model
 
 An inference task names a `provider/model` ID in its manifest. Before the run starts,
-`run` starts the [inference runtime](../../README.md#inference-tasks) with the
+`run` starts the [inference driver](../driver-inference/README.md#register-the-driver) with the
 models of the tasks that the root can reach. It fails if a model has no credentials. A
 run that reaches no inference task needs none. The CLI cannot sign in for you.
 
 - For an API key, export the provider's variable, such as `OPENAI_API_KEY`, before
   running the command.
-- For [Codex OAuth](../../README.md#openai-codex-oauth), sign in once with the bundled
+- For [Codex OAuth](../driver-inference/README.md#openai-codex-oauth), sign in once with the bundled
   Pi CLI and export `QUASIT_AUTH_PATH` with the absolute path of the credential file. The
-  command passes it to the runtime, which refreshes the credentials in place.
+  command passes it to the driver, which refreshes the credentials in place.
 
 A model request uses the provider account's quota.
 
@@ -89,7 +89,7 @@ A model request uses the provider account's quota.
 
 Use `runsCommand` in a host that already has a [RunReader](../core/README.md#inspect-a-run).
 The host selects a reader for the current principal and supplies the arguments
-after the executable name. These handlers don't open a catalog, start a runtime,
+after the executable name. These handlers don't open a catalog, start a driver,
 load credentials or choose a storage location.
 
 ```ts
