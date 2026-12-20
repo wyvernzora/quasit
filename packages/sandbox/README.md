@@ -44,8 +44,13 @@ replay or deterministic scheduling guarantee.
 
 Tool closures capture a private callback and a fixed slot. Each call gets its own reply ID.
 Only JSON text crosses the data boundary. The encoder rejects non-finite numbers, accessors, sparse
-arrays and other non-JSON data. It captures built-ins before evaluating the module. A throwing tool
-rejects in the guest with a generic error to keep host details private.
+arrays and other non-JSON data. It captures built-ins before evaluating the module.
+
+Guest code can catch an encoding error before a call leaves the guest. It can also catch a tool's
+rejection, which carries only the generic message `Tool failed` to keep host details private.
+If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument, an invalid
+tool reply or a bridge traffic limit violation ends the invocation with `bridge`. These failures
+occur outside the guest and cannot be caught there.
 
 ## Bounds and disposal
 

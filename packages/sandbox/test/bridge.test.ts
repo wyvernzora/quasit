@@ -126,3 +126,20 @@ test("malformed tool records fail before guest code runs", async () => {
     await expect(result).rejects.toMatchObject({ code: "invalid" });
   }
 });
+
+test("guest catch handles local encoding errors but cannot recover an invalid host reply", async () => {
+  const read = vi.fn(() => Infinity);
+  const invoke = (arg: string) =>
+    runSandbox({
+      source: `export default async (_, {tools}) => {
+        try { return await tools.read(${arg}); }
+        catch { return "caught"; }
+      }`,
+      input: {},
+      tools: { read },
+    });
+  await expect(invoke("{x: undefined}")).resolves.toBe("caught");
+  expect(read).not.toHaveBeenCalled();
+  await expect(invoke("{}")).rejects.toMatchObject({ code: "bridge" });
+  expect(read).toHaveBeenCalledTimes(1);
+});
