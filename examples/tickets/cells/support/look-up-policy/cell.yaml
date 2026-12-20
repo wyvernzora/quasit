@@ -1,0 +1,15 @@
+description: Read the current support classification policy.
+runtime: typescript
+input:
+  type: object
+  properties: {}
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    policy: { type: string }
+  required: [policy]
+  additionalProperties: false
+tools:
+  - alias: read
+    target: fixture/read-policy

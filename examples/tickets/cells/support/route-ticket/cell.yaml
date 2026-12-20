@@ -1,0 +1,22 @@
+description: Choose a queue and route the ticket if it is still open and unchanged.
+runtime: typescript
+input:
+  type: object
+  properties:
+    id: { type: string }
+  required: [id]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    status: { type: string, enum: [closed, stale, routed] }
+    queue: { type: string, enum: [orders, general, review] }
+  required: [status]
+  additionalProperties: false
+tools:
+  - alias: get
+    target: support/get-ticket
+  - alias: classify
+    target: support/classify-message
+  - alias: route
+    target: support/route-if-open

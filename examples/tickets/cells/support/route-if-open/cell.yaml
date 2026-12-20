@@ -1,0 +1,19 @@
+description: Apply a queue only if the ticket is open at the supplied version.
+runtime: typescript
+input:
+  type: object
+  properties:
+    id: { type: string }
+    version: { type: integer }
+    queue: { type: string, enum: [orders, general, review] }
+  required: [id, version, queue]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    applied: { type: boolean }
+  required: [applied]
+  additionalProperties: false
+tools:
+  - alias: write
+    target: fixture/conditional-route
