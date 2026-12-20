@@ -10,3 +10,5 @@ export type { CellRuntime, Execution } from "./cell-runtime.js";
 export type { HostTool, Invocation, RuntimeEvent } from "./invocation.js";
 export type { RunReader, RunStore } from "./run-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
+export { createEngine } from "./create-engine.js";
+export type { Engine, EngineOptions, InvokeOptions } from "./engine.js";
