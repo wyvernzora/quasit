@@ -34,7 +34,12 @@ model ID. A model request uses the provider account's quota.
 `models` lists the exact `provider/model` IDs supported by Pi that tasks may use. The driver checks
 model configuration and credential availability at startup and fails with `codes.unavailable` for a
 model without credentials. Provider access is checked during inference. A task whose model is not in
-`models` fails with `codes.unavailable`. The other options are `authPath` for
+`models` fails with `codes.unavailable`. An empty list fails with `codes.invalid`.
+
+Omit `models` when the tasks are not known at startup, as in a long-lived host. A task may then name
+any model Pi knows, and the driver checks nothing at startup. A run whose model Pi does not know fails
+with `codes.unavailable`. A run whose model has no credentials fails with `codes.provider` before any
+request is sent. Either failure ends only that run. The other options are `authPath` for
 [provider sign-in](#openai-codex-oauth) and `maxSessions`, `idleMs` and `limits` for the
 [limits](#limits-and-metrics).
 

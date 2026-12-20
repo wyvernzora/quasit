@@ -9,9 +9,14 @@ import { runTurn } from "./turn.js";
 import { createHost } from "./host.js";
 import { resources } from "./resources.js";
 
-export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], options: InferenceDriverOptions = {}) {
+/** Without `allowed`, a task may name any model in Pi's catalog. Credentials are then checked when a run uses it. */
+export function runtimeFor(
+  runtime: ModelRuntime,
+  allowed: readonly string[] | undefined,
+  options: InferenceDriverOptions = {},
+) {
   const catalog = new Map(runtime.getModels().map(model => [model.provider + "/" + model.id, model]));
-  const models: Model[] = allowed.map(id => {
+  const models: Model[] = (allowed ?? Array.from(catalog.keys())).map(id => {
     const model = catalog.get(id);
     if (!model) throw new QuasitError(codes.unavailable, "Unknown configured model: " + id);
     return { id, reasoningEfforts: getSupportedThinkingLevels(model) };
@@ -23,7 +28,13 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], op
       async open(options, limits, invocation) {
         const model = catalog.get(options.model);
         const entry = models.find(m => m.id === options.model);
-        if (!entry || !model) throw new QuasitError(codes.unavailable, "Model unavailable. Choose a configured model.");
+        if (!entry || !model)
+          throw new QuasitError(
+            codes.unavailable,
+            allowed
+              ? "Model unavailable. Choose a configured model."
+              : "Unknown model. Choose a provider/model Pi knows.",
+          );
         if (options.reasoningEffort && !entry.reasoningEfforts.includes(options.reasoningEffort))
           throw new QuasitError(
             codes.unavailable,
