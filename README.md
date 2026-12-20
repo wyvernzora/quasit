@@ -4,6 +4,8 @@ Quasit runs Pi inference in your Node.js process. Pass a prompt, local tool call
 
 [`@quasit/sandbox`](packages/sandbox) runs prepared JavaScript modules in a fresh QuickJS worker with JSON tools and execution limits.
 
+Inspect recorded runs through the [core SDK](packages/core/README.md#inspect-a-run) or the [CLI handlers](packages/cli/README.md) with a host-supplied `RunReader`.
+
 The [design draft](docs/DESIGN.md) describes the proposed supervisor, TypeScript cells and inference cells. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
 
 ## Run a job

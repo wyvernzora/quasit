@@ -1,6 +1,7 @@
 import { codes, QuasitError } from "./errors.js";
 import type { HistoryOptions } from "./history.js";
 import type { RunReader } from "./run-store.js";
+import { runSummary } from "./run-summary.js";
 
 /** Hand this capability to inspection clients. The underlying store is privileged. */
 export function runReader(store?: RunReader, canRead?: HistoryOptions["canRead"]): RunReader {
@@ -15,9 +16,9 @@ export function runReader(store?: RunReader, canRead?: HistoryOptions["canRead"]
     async *list() {
       if (!store || !canRead) return;
       try {
-        for await (const summary of store.list()) {
-          const { runId, cell, startedAt, status } = summary;
-          if (allowed(runId)) yield { runId, cell, startedAt, status };
+        for await (const entry of store.list()) {
+          const summary = runSummary(entry);
+          if (allowed(summary.runId)) yield summary;
         }
       } catch {
         throw new QuasitError(codes.unavailable, "History unavailable");

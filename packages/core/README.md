@@ -150,3 +150,33 @@ disposal, though a cancelled parent cannot receive it. History finishes after
 actual child work and disposal settle. Shutdown waits for that work and all
 pending store writes. Configure timeouts in the store adapter. An unresponsive
 store can delay shutdown indefinitely even after the caller has returned.
+
+## Inspect a run
+
+Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup
+reads a fresh trace. A missing run, denied run or unknown invocation returns
+`undefined`. Reader failures propagate to the caller.
+
+```ts
+import { createRunInspector, type RunReader } from '@quasit/core';
+
+async function inspect(reader: RunReader, runId: string) {
+  const runs = createRunInspector(reader);
+  for await (const summary of runs.list()) console.log(summary);
+  const tree = await runs.tree(runId);
+  const root = tree?.calls[0];
+  if (root) return runs.invocation(runId, root.invocationId);
+}
+```
+
+`tree` nests calls under `children` in dispatch order. A run that failed before
+dispatch can have an empty `calls` array and a run-level error. Select by
+`invocationId` to see just that call's payloads, including redaction metadata.
+Timestamps are Unix milliseconds. Unfinished calls omit the finish time and
+duration. `incompleteTail` preserves the reader's warning about a partial write.
+
+`retries` contains recorded timestamps and reasons. History does not reveal
+an exact count of provider requests or usage per attempt. Node usage covers
+that call alone. Tree usage adds each reported finish once, keeping overlapping
+breakdowns separate. The total is marked incomplete for an unfinished trace,
+a partial tail or a partial usage report. With no reports, usage stays absent.

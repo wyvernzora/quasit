@@ -16,3 +16,5 @@ export type { ToolPolicy, ToolTarget } from "./bind-tools.js";
 export { RunError } from "./run-error.js";
 export { runReader } from "./run-reader.js";
 export type { HistoryOptions } from "./history.js";
+export { createRunInspector, type RunInspector } from "./create-run-inspector.js";
+export type { InvocationDetails, InvocationNode, InvocationSummary, RunTree } from "./run-inspection.js";
