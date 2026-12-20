@@ -8,7 +8,7 @@ import {
   type TaskRevision,
   type HostTool,
 } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 export const lookup = { alias: "read", target: "store/get" };
 export const schema = {

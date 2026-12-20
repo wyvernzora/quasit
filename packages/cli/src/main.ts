@@ -31,7 +31,7 @@ async function main(args: string[]) {
   if (args[0] === "run") {
     const [{ runCommand }, { createRuntime }] = await Promise.all([
       import("./run/run-command.js"),
-      import("@quasit/runtime"),
+      import("@quasit/driver-inference"),
     ]);
     const authPath = process.env.QUASIT_AUTH_PATH;
     const inference = (models: readonly string[]) => createRuntime({ models, ...(authPath && { authPath }) });

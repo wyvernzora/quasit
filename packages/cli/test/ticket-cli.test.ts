@@ -15,7 +15,7 @@ const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 // Fail the inspecting process if it even tries to load an execution dependency.
 const guard = `import {registerHooks} from 'node:module';
 registerHooks({resolve(specifier, context, next) {
-  if (['@quasit/runtime', '@quasit/catalog', '@quasit/sandbox', './demo/ticket-engine.js'].includes(specifier))
+  if (['@quasit/driver-inference', '@quasit/catalog', '@quasit/driver-typescript', './demo/ticket-engine.js'].includes(specifier))
     throw new Error('Inspector loaded execution code');
   return next(specifier, context);
 }});`;

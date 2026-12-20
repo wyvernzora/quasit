@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { codes, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { task, contract, engineFor, lookup } from "./tasks.js";
 

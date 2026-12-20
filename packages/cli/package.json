@@ -20,9 +20,9 @@
     "@quasit/catalog": "workspace:*",
     "@quasit/connections": "workspace:*",
     "@quasit/core": "workspace:*",
-    "@quasit/history": "workspace:*",
-    "@quasit/runtime": "workspace:*",
-    "@quasit/sandbox": "workspace:*"
+    "@quasit/driver-inference": "workspace:*",
+    "@quasit/driver-typescript": "workspace:*",
+    "@quasit/history": "workspace:*"
   },
   "bin": {
     "quasit": "./dist/main.js"

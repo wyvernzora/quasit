@@ -8,7 +8,7 @@ from a tool fails the invocation with `bridge`. The host owns authorization, sch
 concurrency limits across invocations.
 
 ```js
-import { runSandbox } from '@quasit/sandbox';
+import { runSandbox } from '@quasit/driver-typescript';
 
 const result = await runSandbox({
   source: `
@@ -38,7 +38,7 @@ For an in-memory catalog, supply the same version 1 artifact with a payload of
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 import { createEngine } from '@quasit/core';
-import { createTypeScriptDriver, typescriptTask } from '@quasit/sandbox';
+import { createTypeScriptDriver, typescriptTask } from '@quasit/driver-typescript';
 
 const engine = createEngine({
   tasks: filesystemCatalog({ typescript: typescriptTask }),

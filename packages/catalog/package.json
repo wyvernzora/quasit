@@ -21,7 +21,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@quasit/runtime": "workspace:*",
-    "@quasit/sandbox": "workspace:*"
+    "@quasit/driver-inference": "workspace:*",
+    "@quasit/driver-typescript": "workspace:*"
   }
 }

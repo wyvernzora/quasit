@@ -1,5 +1,5 @@
 {
-  "name": "@quasit/runtime",
+  "name": "@quasit/driver-inference",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",

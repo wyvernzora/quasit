@@ -8,7 +8,7 @@
       "path": "../core"
     },
     {
-      "path": "../runtime"
+      "path": "../driver-inference"
     }
   ]
 }

@@ -1,8 +1,8 @@
 # Quasit
 
-Quasit runs Pi inference in your Node.js process. Pass a prompt, local tool callbacks and an optional JSON Schema to [`@quasit/runtime`](packages/runtime). Each job gets a fresh conversation. Only a validated `submit_response` call can finish a structured job.
+Quasit runs Pi inference in your Node.js process. Pass a prompt, local tool callbacks and an optional JSON Schema to [`@quasit/driver-inference`](packages/driver-inference). Each job gets a fresh conversation. Only a validated `submit_response` call can finish a structured job.
 
-[`@quasit/sandbox`](packages/sandbox) runs prepared JavaScript modules in a fresh QuickJS worker with JSON tools and execution limits.
+[`@quasit/driver-typescript`](packages/driver-typescript) runs prepared JavaScript modules in a fresh QuickJS worker with JSON tools and execution limits.
 
 Inspect recorded runs through the [core SDK](packages/core/README.md#inspect-a-run) or the [CLI handlers](packages/cli/README.md) with a host-supplied `RunReader`.
 
@@ -22,7 +22,7 @@ corepack pnpm run build
 Set `OPENAI_API_KEY` for the example below, or use [Codex OAuth](#openai-codex-oauth) with the matching model ID. Run the example with `node --input-type=module` on stdin. It uses the provider account's quota.
 
 ```js
-import { createRuntime } from '@quasit/runtime';
+import { createRuntime } from '@quasit/driver-inference';
 
 const model = 'openai/gpt-4.1';
 const runtime = await createRuntime({ models: [model] });
@@ -61,7 +61,7 @@ The same `createRuntime()` result implements the engine's `TaskDriver` interface
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 import { createEngine } from '@quasit/core';
-import { createRuntime, inferenceTask } from '@quasit/runtime';
+import { createRuntime, inferenceTask } from '@quasit/driver-inference';
 
 const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
 const tasks = filesystemCatalog({ inference: inferenceTask });
@@ -102,7 +102,7 @@ Sign in on the host with the intended account. From the repository root after bu
 ```sh
 auth_dir="$HOME/.config/quasit"
 mkdir -p -m 700 "$auth_dir"
-pi_ai="$PWD/packages/runtime/node_modules/.bin/pi-ai"
+pi_ai="$PWD/packages/driver-inference/node_modules/.bin/pi-ai"
 (cd "$auth_dir" && "$pi_ai" login openai-codex)
 export QUASIT_AUTH_PATH="$auth_dir/auth.json"
 ```
@@ -116,7 +116,7 @@ Pass `authPath: process.env.QUASIT_AUTH_PATH` when creating the runtime. Before 
 This command uses the signed-in account's quota and may update its credentials. Choose an exact model ID available to your account and a supported reasoning level. The example runs one short job in the current process.
 
 ```sh
-node packages/runtime/test/codex-smoke.mjs openai-codex/gpt-6-astra low
+node packages/driver-inference/test/codex-smoke.mjs openai-codex/gpt-6-astra low
 ```
 
 Expect `Codex smoke test passed` with the selected model and level. Run it again to check that a fresh process can reuse the store. Normal tests use simulated provider responses and temporary credentials. They never run this command.
@@ -158,7 +158,7 @@ Retries and compaction share the prompt deadline. Assistant content, tool result
 
 Tool inputs and structured results use [a strict draft-07 subset](packages/core/src/compile-schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. A tool declared with `schemaTier: "foreign"` instead uses [full JSON Schema](docs/DESIGN.md#schema-validation), for schemas published by a third-party server. The same size and depth caps apply. References must be JSON Pointers into the same document and cannot expand past a fixed bound. Recursive references, `$id`, dynamic references, keywords outside the dialect and `uniqueItems` over items without a single scalar type are rejected. These caps guard against accidents and are not a defence against a hostile server: a server-supplied `pattern` runs in the backtracking regular-expression engine, the validator's bookkeeping for a failing value can grow with the square of its size, and the bound on references counts subschemas, not what each costs to check, all on the event loop, where no deadline can interrupt them. A connection's server can therefore stall the engine or exhaust its memory. Choosing the connection is the trusted act. A task's output schema and the schema of a structured submission always use the strict subset. Tool names must be unique and `submit_response` is reserved.
 
-The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
+The [pinned Pi patch](packages/driver-inference/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
 
 Pi uses in-memory settings and sessions with ambient project resources disabled. Provider-side retention and anything recorded by the host are separate.
 
@@ -179,7 +179,7 @@ corepack pnpm run test:retention
 
 The first command builds the workspace, runs Vitest, and checks ESLint and Prettier. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The separate retention test runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
 
-Use `corepack pnpm --filter @quasit/runtime run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
+Use `corepack pnpm --filter @quasit/driver-inference run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 
 ## License
 

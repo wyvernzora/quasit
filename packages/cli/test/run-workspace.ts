@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 
 import type { JsonObject } from "@quasit/core";
-import { createScriptedRuntime } from "@quasit/runtime/scripted";
+import { createScriptedRuntime } from "@quasit/driver-inference/scripted";
 
 import { runCommand } from "../src/run/run-command.js";
 

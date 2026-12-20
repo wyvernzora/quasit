@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
 import { codes, createEngine, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptDriver, typescriptTask } from "@quasit/sandbox";
+import { createTypeScriptDriver, typescriptTask } from "@quasit/driver-typescript";
 
 import { task, contract, engineFor, lookup, schema } from "./tasks.js";
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { runSandbox } from "@quasit/sandbox";
+import { runSandbox } from "@quasit/driver-typescript";
 
 import { executionBudget } from "../src/budget.js";
 

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { runSandbox } from "@quasit/sandbox";
+import { runSandbox } from "@quasit/driver-typescript";
 
 test("ESM top-level await, JSON copies and concurrent calls completing in reverse order", async () => {
   const first = Promise.withResolvers<string>();

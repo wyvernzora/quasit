@@ -146,7 +146,7 @@ limits:
     await put("one/task.yaml", metadata);
     await put("one/task.ts", code);
     const program = `import { filesystemCatalog } from ${JSON.stringify(import.meta.resolve("@quasit/catalog"))};
-      import { typescriptTask } from ${JSON.stringify(import.meta.resolve("@quasit/sandbox"))};
+      import { typescriptTask } from ${JSON.stringify(import.meta.resolve("@quasit/driver-typescript"))};
       console.log([...(await filesystemCatalog({ typescript: typescriptTask }).snapshot()).keys()].join(","));`;
     expect(
       execFileSync(process.execPath, ["--input-type=module", "-e", program], { cwd: root, encoding: "utf8" }).trim(),

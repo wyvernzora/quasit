@@ -7,7 +7,7 @@ test("invalid signals reject without starting workers, leaving timers or crashin
   // drain the subprocess naturally so an unhandled rejection fails this test.
   const script = `
     import { createHook } from "node:async_hooks";
-    import { runSandbox } from "@quasit/sandbox";
+    import { runSandbox } from "@quasit/driver-typescript";
 
     const resources = [];
     createHook({ init(_, type) {

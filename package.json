@@ -17,12 +17,12 @@
     "lint": "eslint . --max-warnings 0",
     "test": "corepack pnpm run build && vitest run",
     "typecheck": "tsc -b --emitDeclarationOnly",
-    "test:retention": "corepack pnpm run build && node --expose-gc packages/runtime/test/retention.mjs"
+    "test:retention": "corepack pnpm run build && node --expose-gc packages/driver-inference/test/retention.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@quasit/core": "workspace:*",
-    "@quasit/runtime": "workspace:*",
+    "@quasit/driver-inference": "workspace:*",
     "@stylistic/eslint-plugin": "5.10.0",
     "@types/node": "24.19.5",
     "eslint": "10.17.0",

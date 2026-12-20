@@ -9,7 +9,7 @@ test("a standalone host can load the built core with only Ajv and its dependenci
     import assert from "node:assert/strict";
     registerHooks({
       resolve(name, context, next) {
-        if (/^(?:@earendil-works\\/|@quasit\\/runtime|typescript|yaml|node:sqlite|node:fs)/.test(name))
+        if (/^(?:@earendil-works\\/|@quasit\\/driver-inference|typescript|yaml|node:sqlite|node:fs)/.test(name))
           throw new Error("Unexpected core dependency " + name);
         return next(name, context);
       }

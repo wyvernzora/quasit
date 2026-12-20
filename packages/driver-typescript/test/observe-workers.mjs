@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import { setImmediate } from 'node:timers/promises';
 
-import { runSandbox } from '@quasit/sandbox';
+import { runSandbox } from '@quasit/driver-typescript';
 
 const live = new Set();
 let created = 0;

@@ -1,7 +1,7 @@
 import { filesystemCatalog } from "@quasit/catalog";
 import { createEngine, type TaskDriver } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
-import { createTypeScriptDriver } from "@quasit/sandbox";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { taskFormats } from "./drivers.js";
 import { taskModels } from "./task-models.js";

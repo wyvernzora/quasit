@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { JsonObject, RunEvent } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
-import { SUBMIT } from "@quasit/runtime";
+import { SUBMIT } from "@quasit/driver-inference";
 
 import { serveMcp, text } from "../../connections/test/mcp-server.js";
 import { secret, serve } from "../../connections/test/server.js";

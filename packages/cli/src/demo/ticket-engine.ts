@@ -1,8 +1,8 @@
 import { filesystemCatalog } from "@quasit/catalog";
 import { createEngine, type HostTool, type RunStore, type ToolPolicy } from "@quasit/core";
-import { SUBMIT } from "@quasit/runtime";
-import { createScriptedRuntime } from "@quasit/runtime/scripted";
-import { createTypeScriptDriver } from "@quasit/sandbox";
+import { SUBMIT } from "@quasit/driver-inference";
+import { createScriptedRuntime } from "@quasit/driver-inference/scripted";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { taskFormats } from "../run/drivers.js";
 

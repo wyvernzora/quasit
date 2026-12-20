@@ -14,13 +14,13 @@
       "path": "../core"
     },
     {
+      "path": "../driver-inference"
+    },
+    {
+      "path": "../driver-typescript"
+    },
+    {
       "path": "../history"
-    },
-    {
-      "path": "../runtime"
-    },
-    {
-      "path": "../sandbox"
     }
   ]
 }

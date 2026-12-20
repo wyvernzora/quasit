@@ -19,13 +19,13 @@
       "path": "./packages/core"
     },
     {
+      "path": "./packages/driver-inference"
+    },
+    {
+      "path": "./packages/driver-typescript"
+    },
+    {
       "path": "./packages/history"
-    },
-    {
-      "path": "./packages/runtime"
-    },
-    {
-      "path": "./packages/sandbox"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { runSandbox } from "@quasit/sandbox";
+import { runSandbox } from "@quasit/driver-typescript";
 
 test("no host globals, randomness or unsupported promise combinators", async () => {
   const result = runSandbox({

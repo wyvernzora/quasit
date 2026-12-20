@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, test, vi } from "vitest";
 
-import { runSandbox } from "@quasit/sandbox";
+import { runSandbox } from "@quasit/driver-typescript";
 
 async function verifyRecovery() {
   await expect(runSandbox({ source: "export default x => x", input: 42 })).resolves.toBe(42);

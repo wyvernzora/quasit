@@ -17,9 +17,9 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:packages/core
-      '@quasit/runtime':
+      '@quasit/driver-inference':
         specifier: workspace:*
-        version: link:packages/runtime
+        version: link:packages/driver-inference
       '@stylistic/eslint-plugin':
         specifier: 5.10.0
         version: 5.10.0(eslint@10.17.0(jiti@2.7.0))
@@ -57,12 +57,12 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
     devDependencies:
-      '@quasit/runtime':
+      '@quasit/driver-inference':
         specifier: workspace:*
-        version: link:../runtime
-      '@quasit/sandbox':
+        version: link:../driver-inference
+      '@quasit/driver-typescript':
         specifier: workspace:*
-        version: link:../sandbox
+        version: link:../driver-typescript
 
   packages/cli:
     dependencies:
@@ -75,15 +75,15 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+      '@quasit/driver-inference':
+        specifier: workspace:*
+        version: link:../driver-inference
+      '@quasit/driver-typescript':
+        specifier: workspace:*
+        version: link:../driver-typescript
       '@quasit/history':
         specifier: workspace:*
         version: link:../history
-      '@quasit/runtime':
-        specifier: workspace:*
-        version: link:../runtime
-      '@quasit/sandbox':
-        specifier: workspace:*
-        version: link:../sandbox
 
   packages/connections:
     dependencies:
@@ -107,13 +107,7 @@ importers:
         specifier: 8.20.0
         version: 8.20.0
 
-  packages/history:
-    dependencies:
-      '@quasit/core':
-        specifier: workspace:*
-        version: link:../core
-
-  packages/runtime:
+  packages/driver-inference:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: 1.10.0
@@ -125,7 +119,7 @@ importers:
         specifier: workspace:*
         version: link:../core
 
-  packages/sandbox:
+  packages/driver-typescript:
     dependencies:
       '@quasit/core':
         specifier: workspace:*
@@ -143,6 +137,12 @@ importers:
       '@quasit/catalog':
         specifier: workspace:*
         version: link:../catalog
+
+  packages/history:
+    dependencies:
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

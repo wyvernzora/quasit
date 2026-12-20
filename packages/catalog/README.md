@@ -6,13 +6,13 @@ take one snapshot per run. The catalog never imports or executes a task.
 
 `formats` maps each driver name a manifest may use to that driver's
 [`TaskFormat`](../core/src/task.ts): its implementation file, its extra manifest keys and how
-the file becomes an artifact. The catalog names no driver itself. `@quasit/sandbox` exports
-`typescriptTask` and `@quasit/runtime` exports `inferenceTask`.
+the file becomes an artifact. The catalog names no driver itself. `@quasit/driver-typescript` exports
+`typescriptTask` and `@quasit/driver-inference` exports `inferenceTask`.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
-import { inferenceTask } from '@quasit/runtime';
-import { typescriptTask } from '@quasit/sandbox';
+import { inferenceTask } from '@quasit/driver-inference';
+import { typescriptTask } from '@quasit/driver-typescript';
 
 const catalog = filesystemCatalog({ typescript: typescriptTask, inference: inferenceTask });
 const tasks = await catalog.snapshot();

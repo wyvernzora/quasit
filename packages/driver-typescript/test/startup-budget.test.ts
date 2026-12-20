@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { runSandbox } from "@quasit/sandbox";
+import { runSandbox } from "@quasit/driver-typescript";
 
 const sample = vi.hoisted(() => vi.fn<(active: number) => void>());
 

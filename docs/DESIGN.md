@@ -405,7 +405,7 @@ calls, and where an inference task declares its grants.
 
 ### Evaluation
 
-Built in `packages/sandbox`. Each invocation evaluates the prepared
+Built in `packages/driver-typescript`. Each invocation evaluates the prepared
 JavaScript in a fresh QuickJS worker with a narrow JSON call bridge. The
 guest receives validated input and functions that call the engine.
 Provider credentials, the host environment, module loading, sockets and
@@ -418,7 +418,7 @@ The sandbox supports `async`, `await`, `Promise.all()` and
 
 ### Inference driver
 
-Built in `packages/runtime`. Share the model client, credential refresh
+Built in `packages/driver-inference`. Share the model client, credential refresh
 and model registry across disposable sessions. Give each session a private
 conversation and only its engine-supplied tools. Keep model selection,
 reasoning effort, provider retries, context compaction and token reporting

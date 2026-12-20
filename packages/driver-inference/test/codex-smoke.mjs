@@ -3,7 +3,7 @@ import console from 'node:console';
 
 import process from 'node:process';
 
-import { createRuntime } from '@quasit/runtime';
+import { createRuntime } from '@quasit/driver-inference';
 
 const { QUASIT_AUTH_PATH: authPath } = process.env;
 const [, , model, reasoningEffort] = process.argv;

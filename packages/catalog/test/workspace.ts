@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
-import { inferenceTask } from "@quasit/runtime";
-import { typescriptTask } from "@quasit/sandbox";
+import { inferenceTask } from "@quasit/driver-inference";
+import { typescriptTask } from "@quasit/driver-typescript";
 
 export const metadata = `description: Route a ticket
 driver: typescript

@@ -46,7 +46,7 @@ support/route-ticket                 TypeScript
     └── fixture/conditional-route    host
 ```
 
-Pi uses a [scripted provider](../../packages/runtime/src/scripted.ts) that calls
+Pi uses a [scripted provider](../../packages/driver-inference/src/scripted.ts) that calls
 `lookup`, submits an invalid category, then corrects it to `order`. This exercises
 real tool dispatch and schema validation. The script always gives the same
 answer. Look for one `validation` retry on the classifier. Its usage includes
