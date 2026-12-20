@@ -1,0 +1,87 @@
+# Prepared JavaScript sandbox
+
+`runSandbox` runs one self-contained ESM source string. Its default export receives a JSON value and a
+frozen context with the supplied tool aliases. A tool takes one JSON object. Both the entry point and
+tools may return JSON synchronously or asynchronously. The host owns authorization, schema validation
+and concurrency limits across invocations.
+
+```js
+import { runSandbox } from '@quasit/sandbox';
+
+const result = await runSandbox({
+  source: `
+    export default async (input, { tools }) => {
+      const values = await Promise.all(input.ids.map(id => tools.read({ id })));
+      return { values };
+    }`,
+  input: { ids: [1, 2] },
+  tools: {
+    read: ({ id }, signal) => {
+      signal.throwIfAborted();
+      return { id };
+    },
+  },
+  limits: { cpuMs: 1000, timeoutMs: 5000, memoryBytes: 16 * 1024 * 1024 },
+});
+```
+
+## Boundary and backend choice
+
+Both [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) and
+[quickjs-wasi](https://github.com/vercel-labs/quickjs-wasi) support ESM, promises, memory limits
+and execution interrupts. We chose the standalone `quickjs-wasi` version already locked for Pi Code
+Mode. It ships the WASM binary directly and runs without Pi's script prelude, tool protocol or
+compiler. Each invocation creates a Node worker with an empty environment and a fresh QuickJS VM.
+The worker loads the packaged WASM. Only guest code runs inside QuickJS.
+
+The guest has no module loader, Node globals, environment, filesystem, process creation, network,
+credentials or console. Dynamic code stays in QuickJS. The bootstrap removes `Math.random`,
+`Promise.race`, `Promise.any` and `Proxy`. Date, performance and weak references are disabled.
+Code can implement its own algorithms with the remaining primitives. This environment makes no
+replay or deterministic scheduling guarantee.
+
+Tool closures capture a private callback and a fixed slot. Each call gets its own reply ID.
+Only JSON text crosses the data boundary. The encoder rejects non-finite numbers, accessors, sparse
+arrays and other non-JSON data. It captures built-ins before evaluating the module. A throwing tool
+rejects in the guest with a generic error to keep host details private.
+
+## Bounds and disposal
+
+The example shows the default limits. All three must be positive integers when specified.
+
+- `cpuMs` bounds active worker time, including synchronous WASM and promise jobs. The parent samples
+  worker event-loop activity at most 10 ms apart under normal scheduling and checks each message.
+  This conservatively charges scheduling delays during execution. Idle waits for tools are excluded.
+- `timeoutMs` measures elapsed time from entry, including startup and tool waits. Host event-loop
+  stalls can delay enforcement of both time limits. Run nonblocking, cancellation-aware tools.
+- `memoryBytes` limits QuickJS allocations, with a maximum setting of 256 MiB. WASM overhead, Node
+  and host tools use additional memory. Worker V8 old space has a separate 64 MiB setting. A worker
+  shares the host process and provides no OS-level memory quota or protection against engine bugs.
+- Source, aliases and individual JSON messages each have a 1 MiB UTF-8 limit. JSON depth is bounded
+  at 64. One invocation can send 128 tool calls, with 4 MiB total arguments and 4 MiB total replies.
+
+Pass an `AbortSignal` as `signal` to cancel. Every exit aborts the tool signal, drops late replies
+and waits for worker termination. Host work that ignores its signal may continue outside the sandbox.
+A completed write cannot be rolled back by terminating the guest. Handle `SandboxError.code` values
+`invalid`, `bridge`, `execution`, `cpu`, `timeout` and `cancelled`. Guest exceptions and allocation
+failures both surface as `execution`.
+
+## Measurements
+
+Five sequential runs per case on arm64 macOS, Node 24.15.0, quickjs-wasi 3.6.2. Durations are
+wall time from invocation through worker exit, including startup. These observations are local
+samples. The [limit tests](test/limits.test.ts) check outcomes and recovery without depending on
+these timings.
+
+| Case                                              | Observed                                            |
+| ------------------------------------------------- | --------------------------------------------------- |
+| Return a number                                   | 27–30 ms                                            |
+| Tight loop with 50 ms active limit                | CPU limit in 66–71 ms                               |
+| Endless `await null` loop with 50 ms active limit | CPU limit in 69–71 ms                               |
+| Allocate a 4 MiB ArrayBuffer with a 1 MiB heap    | Failed in 26–27 ms, succeeded with the default heap |
+| Pending tool with 250 ms deadline                 | Timeout in 255–259 ms                               |
+| Host cancels on first tool call while guest loops | Cancelled in 25–27 ms                               |
+
+[Isolation tests](test/isolation.test.ts) overlap invocations at a shared barrier and verify distinct
+globals, prototypes and callbacks, then start another clean invocation. [Bridge tests](test/bridge.test.ts)
+exercise independent JSON copies, identical calls completing out of order and malformed values.
