@@ -5,6 +5,20 @@ import { filesystemRunStore } from "@quasit/history";
 import { scenarios, ticketFixture } from "./demo/ticket-fixture.js";
 import { runsCommand } from "./runs-command.js";
 
+/** Ctrl+C requests cancellation. The command drains active work before returning. */
+async function cancellable(work: (signal: AbortSignal) => Promise<number>) {
+  const controller = new AbortController();
+  const cancel = () => {
+    controller.abort();
+  };
+  process.on("SIGINT", cancel);
+  try {
+    return await work(controller.signal);
+  } finally {
+    process.off("SIGINT", cancel);
+  }
+}
+
 async function main(args: string[]) {
   const workspace = process.cwd();
   const store = filesystemRunStore(workspace);
@@ -14,33 +28,38 @@ async function main(args: string[]) {
       runReader(store, () => true),
     );
 
+  if (args[0] === "run") {
+    const [{ runCommand }, { createRuntime }] = await Promise.all([
+      import("./run/run-command.js"),
+      import("@quasit/runtime"),
+    ]);
+    const authPath = process.env.QUASIT_AUTH_PATH;
+    const inference = (models: readonly string[]) => createRuntime({ models, ...(authPath && { authPath }) });
+    return cancellable(signal =>
+      runCommand(args, { workspace, env: process.env, stdin: process.stdin, signal, inference }),
+    );
+  }
+
   const id = scenarios.find(name => name === args[1]);
   const captureConversation = args.length === 3 && args[2] === "--chat";
   if (args[0] !== "demo" || (args.length !== 2 && !captureConversation) || !id) {
     console.error(
-      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit runs <list|show|inspect|chat> ...`,
+      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit run <task> [<json> | -] [--chat]\n       quasit runs <list|show|inspect|chat> ...`,
     );
     return 2;
   }
 
-  const controller = new AbortController();
-  const cancel = () => {
-    controller.abort();
-  };
-  process.on("SIGINT", cancel);
-  try {
+  return cancellable(async signal => {
     const { ticketEngine } = await import("./demo/ticket-engine.js");
     const engine = await ticketEngine(workspace, store, ticketFixture(id).tools, { captureConversation });
     try {
-      const result = await engine.invoke("support/route-ticket", { id }, { signal: controller.signal });
+      const result = await engine.invoke("support/route-ticket", { id }, { signal });
       console.log(JSON.stringify(result));
       return 0;
     } finally {
       await engine.close();
     }
-  } finally {
-    process.off("SIGINT", cancel);
-  }
+  });
 }
 
 try {

@@ -18,6 +18,73 @@ active work before exiting.
 Use a trusted, single-operator workspace. Each new process treats an
 unterminated run as interrupted, even when another process is still writing.
 
+## Run a workspace task
+
+```sh
+quasit run support/open-ticket '{"message":"Where is my parcel?"}'
+echo '{"message":"Where is my parcel?"}' | quasit run support/open-ticket -
+quasit run support/open-ticket '{"message":"Where is my parcel?"}' --chat
+```
+
+`run` invokes any task under `tasks/` in the current directory. The input is a JSON
+object given as the next argument, read from stdin with `-`, or `{}` when omitted.
+Output, failures, `--chat` and Ctrl+C behave as for `demo`. Invalid JSON, a value that
+is not an object, stdin over 1 MiB (1,048,576 bytes, the default byte budget for a run,
+which the input alone may not exceed) and malformed arguments exit with status 2 before
+any run. Ctrl+C while the command waits for stdin exits with status 1 before any run. An
+unknown task or an invalid workspace exits with status 1 and a message, without a run ID.
+
+The command loads [`connections.yaml`](../connections/README.md) from the current
+directory when it exists. It reads each secret from the process environment and fails
+with a message that names a missing variable. The run grants every tool binding that a
+workspace manifest requests. The manifest is the reviewed request. A task cannot call a
+tool its manifest does not list.
+
+The trace keeps the full input and output of every call: the root, each child task and
+each connection tool. For an `http` connection that is the method, path, query and body,
+and the status with the response body. For an `mcp` connection it is the arguments and
+the result. With `--chat`, the trace also keeps every message each inference task
+exchanged with its model. The trace never holds request or response headers, so the
+credential stays out, unless a server copies it into a response body. It also omits
+tool listings, provisional model text, error messages, which are recorded only as
+failure codes, and work done between calls. Protect `history/` like the data it holds.
+
+The run uses the engine's default ceilings for the whole call tree. A manifest can lower
+them for its subtree.
+
+| Limit              | Default                |
+| ------------------ | ---------------------- |
+| `timeoutMs`        | 1,800,000 (30 minutes) |
+| `maxDepth`         | 16                     |
+| `maxConcurrency`   | 8                      |
+| `maxToolCalls`     | 128                    |
+| `maxModelRequests` | 64                     |
+| `maxTokens`        | 1,000,000              |
+| `maxBytes`         | 1,048,576 (1 MiB)      |
+
+The thirty minutes cover the whole run, including the parent's own work. Each tool call
+and each child task counts once against `maxToolCalls`. Each provider attempt counts
+against `maxModelRequests`, and its reported tokens, cached input included, against
+`maxTokens`. Every input and output counts against `maxBytes`. Each inference prompt also
+has the [runtime's limits](../../README.md#limits-and-metrics), such as 64 turns. A
+TypeScript task has one second of CPU time and at most 128 calls per execution. Its wall
+time is bounded only by the run.
+
+### Use a real model
+
+An inference task names a `provider/model` ID in its manifest. Before the run starts,
+`run` starts the [inference runtime](../../README.md#inference-tasks) with the
+models of the tasks that the root can reach. It fails if a model has no credentials. A
+run that reaches no inference task needs none. The CLI cannot sign in for you.
+
+- For an API key, export the provider's variable, such as `OPENAI_API_KEY`, before
+  running the command.
+- For [Codex OAuth](../../README.md#openai-codex-oauth), sign in once with the bundled
+  Pi CLI and export `QUASIT_AUTH_PATH` with the absolute path of the credential file. The
+  command passes it to the runtime, which refreshes the credentials in place.
+
+A model request uses the provider account's quota.
+
 ## Embed the inspection commands
 
 Use `runsCommand` in a host that already has a [RunReader](../core/README.md#inspect-a-run).

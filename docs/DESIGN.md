@@ -508,9 +508,9 @@ The workspace is a git repository. Git holds authored content. A
     └── tickets-service/        submodule of the service's repository
 ```
 
-Today the CLI reads `tasks/` and writes `history/<runId>/` under the current
-directory. Loading a task never executes its code. Names and targets never
-select files.
+Today the CLI reads `tasks/` and `connections.yaml` and writes
+`history/<runId>/` under the current directory. Loading a task never executes
+its code. Names and targets never select files.
 
 ### Runs pin a commit
 

@@ -10,13 +10,13 @@ that the next phase has to respect.
 
 ## Starting point
 
-The engine, both runtimes, the filesystem catalog, the filesystem run store and the
-inspection CLI exist. The [ticket example](../examples/tickets) runs a TypeScript parent
-and an inference child from `tasks/` and leaves an inspectable trace in `history/`.
+The engine, both runtimes, the filesystem catalog, the filesystem run store, HTTP and
+MCP connections and the CLI exist. The [ticket example](../examples/tickets) runs a
+TypeScript parent and an inference child from `tasks/` and leaves an inspectable trace in
+`history/`. `quasit run <task>` invokes any workspace task with its connections.
 
-Nothing yet reaches an external system, starts a run without a person or survives as a
-service. The CLI runs only the built-in demo. The earlier plan to keep n8n and replace
-its agent node is retired with the [archived wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+Nothing yet starts a run without a person or survives as a service. The earlier plan to
+keep n8n and replace its agent node is retired with the [archived wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
 
 ## 1. Call external systems
 

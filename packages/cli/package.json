@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@quasit/catalog": "workspace:*",
+    "@quasit/connections": "workspace:*",
     "@quasit/core": "workspace:*",
     "@quasit/history": "workspace:*",
     "@quasit/runtime": "workspace:*",
