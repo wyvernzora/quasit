@@ -35,7 +35,8 @@ export function parseManifest(source: string, directory: string, formats: Readon
     ...(data.tools !== undefined && { tools: bindings(data.tools) }),
     ...(data.limits !== undefined && { limits: limits(data.limits) }),
   };
-  // Only the manifest's own entries; fromEntries defines own properties, so __proto__ never sets the prototype.
-  const options: JsonObject = Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));
+  // Only the manifest's own entries on a null prototype, so an unset key reads undefined and __proto__ stays data.
+  const entries = Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));
+  const options = Object.assign(Object.create(null) as JsonObject, entries);
   return { manifest, format, options };
 }

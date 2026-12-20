@@ -76,8 +76,8 @@ describe("a format whose keys are named like inherited properties", () => {
   it("receives none of them when the manifest sets none", async () => {
     const options = await received("");
     expect(Reflect.ownKeys(options)).toEqual([]);
-    expect(Object.getPrototypeOf(options)).toBe(Object.prototype);
-    for (const key of names) expect(options[key]).toBe(({} as Record<string, unknown>)[key]);
+    expect(Object.getPrototypeOf(options)).toBeNull();
+    for (const key of names) expect(options[key]).toBeUndefined();
   });
 
   it("receives a __proto__ value as an own property that leaves the prototype alone", async () => {
@@ -85,7 +85,7 @@ describe("a format whose keys are named like inherited properties", () => {
     expect(Reflect.ownKeys(options).sort()).toEqual(["__proto__", "tone"]);
     expect(Object.getOwnPropertyDescriptor(options, "__proto__")?.value).toEqual({ undeclared: 1 });
     expect(options.tone).toBe("dry");
-    expect(Object.getPrototypeOf(options)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(options)).toBeNull();
     expect(options.undeclared).toBeUndefined();
   });
 });
