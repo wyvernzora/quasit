@@ -1,7 +1,7 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import { codes, QuasitError } from "@quasit/core";
+import { type CellRuntime, codes, QuasitError } from "@quasit/core";
 
 import type { RuntimeOptions } from "./contract.js";
 import { runtimeFor } from "./pi.js";
@@ -17,7 +17,7 @@ export async function createRuntime({
   models,
   authPath,
   ...options
-}: RuntimeOptions & { models: readonly string[]; authPath?: string }): Promise<Runtime> {
+}: RuntimeOptions & { models: readonly string[]; authPath?: string }): Promise<Runtime & CellRuntime> {
   if (!models.length) throw new QuasitError(codes.invalid, "Configure at least one provider/model");
   const pi = await ModelRuntime.create({
     modelsPath: null,

@@ -1,3 +1,5 @@
+import type { Invocation } from "@quasit/core";
+
 import type { Metrics } from "./metrics.js";
 import {
   type Json,
@@ -13,6 +15,7 @@ import { type Result, type Update } from "./result.js";
 
 /** One prompt and its host-provided controls. All model attempts share the same deadline. */
 export interface Turn {
+  invocation?: Invocation | undefined;
   prompt: string;
   outputSchema?: JsonObject | undefined;
   signal: AbortSignal;
@@ -39,7 +42,7 @@ export type BoundOptions = SessionOptions & { tools: readonly Tool[] };
 
 export interface Backend {
   models: readonly Model[];
-  open(options: BoundOptions, limits: Limits): Promise<Conversation>;
+  open(options: BoundOptions, limits: Limits, invocation?: Invocation): Promise<Conversation>;
   settle(): Promise<void>;
 }
 

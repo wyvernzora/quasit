@@ -15,6 +15,16 @@ function hasCounts(usage: Counters): usage is Required<Pick<Counters, (typeof co
   return counts.every(key => valid(usage[key]));
 }
 
+/** Copy only reported token counters. Cost and other provider fields stay private. */
+export function attemptUsage(raw?: Partial<Usage>): TokenUsage {
+  const counts: Counters = {};
+  for (const key of categories) {
+    const value = raw?.[key];
+    if (valid(value)) counts[key] = value;
+  }
+  return hasCounts(counts) ? { ...counts, complete: true } : { ...counts, complete: false };
+}
+
 /** One accumulator per prompt. Pi reports the total separately from overlapping breakdowns. */
 export function createUsage({ update, partialUsage }: Turn) {
   const totals: Counters = {};

@@ -7,10 +7,9 @@ import { type Model, type RuntimeOptions } from "./contract.js";
 import { sessionRequests } from "./requests.js";
 import { runTurn } from "./turn.js";
 import { createHost } from "./host.js";
-import type { Runtime } from "./runtime.js";
 import { resources } from "./resources.js";
 
-export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], options: RuntimeOptions = {}): Runtime {
+export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], options: RuntimeOptions = {}) {
   const catalog = new Map(runtime.getModels().map(model => [model.provider + "/" + model.id, model]));
   const models: Model[] = allowed.map(id => {
     const model = catalog.get(id);
@@ -21,7 +20,7 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], op
   return createHost(
     {
       models,
-      async open(options, limits) {
+      async open(options, limits, invocation) {
         const model = catalog.get(options.model);
         const entry = models.find(m => m.id === options.model);
         if (!entry || !model) throw new QuasitError(codes.unavailable, "Model unavailable. Choose a configured model.");
@@ -52,7 +51,7 @@ export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], op
           sessionManager: SessionManager.inMemory(),
         });
         return {
-          prompt: turn => runTurn(session, requests, options, limits, tools, turn),
+          prompt: turn => runTurn(session, requests, options, limits, tools, { ...turn, invocation }),
           dispose: () => {
             session.dispose();
           },

@@ -50,6 +50,37 @@ try {
 
 Use the exact `provider/model` IDs supported by Pi. The runtime checks model configuration and credential availability at startup. Inspect `runtime.models` for allowed IDs and reasoning levels. Provider access is checked during inference.
 
+## Inference cells
+
+The same `createRuntime()` result implements the supervisor's `CellRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed cells. This example uses the catalog's `support/classify-message` example without any tool grants.
+
+```ts
+import { filesystemCatalog } from '@quasit/catalog';
+import { createEngine } from '@quasit/core';
+import { createRuntime } from '@quasit/runtime';
+
+const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
+const engine = createEngine({ cells: filesystemCatalog(), runtimes: { inference } });
+try {
+  const { output } = await engine.invoke('support/classify-message', {
+    message: 'Where is my order?',
+  });
+  console.log(output);
+} finally {
+  await engine.close();
+}
+```
+
+Version 1 uses `{ instructions, model, reasoningEffort? }` from the artifact and the input and output schemas from the manifest. Each invocation gets a fresh conversation. The runtime sends validated input as a JSON user message, keeps instructions in the system prompt and requires a validated `submit_response`. Only [granted aliases](packages/core/README.md#tool-grants) are advertised alongside that terminal tool.
+
+Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token usage. Each dispatched attempt contributes once, including failed requests and compaction. If Pi omits any of the five main counts, the event has `complete: false` and includes only the counts Pi supplied. Pi sometimes supplies zeros even when a provider omits usage. Those zeros count as reported values, so a complete event can contain all zeros. A denied reservation contributes no usage.
+
+When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Supervised calls request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
+
+Shared limits across the invocation tree belong to the supervisor. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to cells and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the supervisor’s shared byte budget.
+
+The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the supervisor waits for session cleanup before releasing capacity.
+
 ## Sessions and tools
 
 - `runtime.run()` opens and closes a session for one prompt. To keep context, use `await runtime.createSession({ model, tools })`, then `await session.prompt({ prompt })`. Always `await session.close()` in a `finally` block.
