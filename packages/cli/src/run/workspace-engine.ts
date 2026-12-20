@@ -3,6 +3,7 @@ import { createEngine, type TaskDriver } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
 import { createTypeScriptDriver } from "@quasit/sandbox";
 
+import { taskFormats } from "./drivers.js";
 import { taskModels } from "./task-models.js";
 import { workspaceConnections } from "./workspace-connections.js";
 
@@ -23,7 +24,7 @@ export interface WorkspaceHost {
  */
 export async function workspaceEngine(host: WorkspaceHost, task: string, { captureConversation = false } = {}) {
   const { workspace } = host;
-  const tasks = filesystemCatalog(workspace);
+  const tasks = filesystemCatalog(taskFormats, workspace);
   const snapshot = await tasks.snapshot();
   if (snapshot.get(task)?.manifest.name !== task) throw new Error("Unknown task: " + task);
   const connections = await workspaceConnections(workspace, host.env);

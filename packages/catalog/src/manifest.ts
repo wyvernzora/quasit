@@ -1,6 +1,6 @@
 import { parseDocument } from "yaml";
 
-import type { Json } from "@quasit/core";
+import type { Json, JsonObject, TaskFormat } from "@quasit/core";
 
 import { fields, name, schema, text } from "./fields.js";
 import { bindings, limits } from "./requests.js";
@@ -12,17 +12,20 @@ function json(value: unknown): value is Json {
   return Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every(json);
 }
 
-export function parseManifest(source: string, directory: string) {
+export function parseManifest(source: string, directory: string, formats: Readonly<Record<string, TaskFormat>>) {
   const document = parseDocument(source, { stringKeys: true, schema: "core", resolveKnownTags: false });
   const problem = document.errors[0] ?? document.warnings[0];
   if (problem) throw problem;
   const value: unknown = document.toJS({ maxAliasCount: 0 });
   if (!json(value)) throw new Error("Expected JSON-compatible YAML with finite numbers");
   const common = ["name", "description", "driver", "input", "output", "tools", "limits"];
-  const data = fields(value, "manifest", [...common, "model", "reasoningEffort"]);
+  const names = Object.keys(formats);
+  const data = fields(value, "manifest", [...common, ...names.flatMap(id => formats[id]?.keys ?? [])]);
   const driver = data.driver;
-  if (driver !== "typescript" && driver !== "inference") throw new Error("Expected typescript or inference at /driver");
-  if (driver === "typescript") fields(data, "manifest", common);
+  const format = typeof driver === "string" && Object.hasOwn(formats, driver) ? formats[driver] : undefined;
+  if (typeof driver !== "string" || !format) throw new Error("Expected " + names.join(" or ") + " at /driver");
+  const keys = format.keys ?? [];
+  fields(data, "manifest", [...common, ...keys]);
   const manifest = {
     name: name(data.name === undefined ? directory : data.name, "/name"),
     description: text(data.description, "/description"),
@@ -32,12 +35,7 @@ export function parseManifest(source: string, directory: string) {
     ...(data.tools !== undefined && { tools: bindings(data.tools) }),
     ...(data.limits !== undefined && { limits: limits(data.limits) }),
   };
-  if (driver === "typescript") return { manifest, file: "task.ts" as const };
-  const model = text(data.model, "/model");
-  if (!/^[^/\s]+\/[^/\s]+(?:\/[^/\s]+)*$/.test(model)) throw new Error("Expected provider/model at /model");
-  const reasoningEffort = data.reasoningEffort;
-  const efforts = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-  if (reasoningEffort !== undefined && (typeof reasoningEffort !== "string" || !efforts.includes(reasoningEffort)))
-    throw new Error("Expected one of " + efforts.join(", ") + " at /reasoningEffort");
-  return { manifest, file: "task.md" as const, options: { model, ...(reasoningEffort && { reasoningEffort }) } };
+  // Only the manifest's own entries; fromEntries defines own properties, so __proto__ never sets the prototype.
+  const options: JsonObject = Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));
+  return { manifest, format, options };
 }

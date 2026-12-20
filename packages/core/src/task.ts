@@ -39,6 +39,16 @@ export interface Artifact {
   readonly payload: JsonObject;
 }
 
+/** How one driver's tasks are written on disk. A catalog reads them through it without knowing the driver. */
+export interface TaskFormat {
+  /** The implementation file beside the manifest, such as "task.ts". */
+  readonly file: string;
+  /** Manifest keys this driver adds to the common ones. */
+  readonly keys?: readonly string[];
+  /** Check those keys before the file is read, then turn its text into the artifact the driver opens. */
+  prepare(options: JsonObject): (source: string) => Artifact;
+}
+
 /** Change the revision ID whenever either the manifest or the artifact changes. */
 export interface TaskRevision {
   readonly revision: string;

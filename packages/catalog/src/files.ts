@@ -10,13 +10,15 @@ export interface Directory {
   files: Set<string>;
 }
 
-const markers = ["task.yaml", "task.md", "task.ts"];
-
 async function checkPath(path: string) {
   if ((await realpath(path)) !== path) throw new Error("Unexpected symlink or noncanonical path: " + path);
 }
 
-export async function* directories(directory: string, name = ""): AsyncGenerator<Directory> {
+export async function* directories(
+  directory: string,
+  markers: readonly string[],
+  name = "",
+): AsyncGenerator<Directory> {
   await checkPath(directory);
   const entries = await readdir(directory, { withFileTypes: true });
   const children: string[] = [];
@@ -32,7 +34,7 @@ export async function* directories(directory: string, name = ""): AsyncGenerator
   if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
   if (files.size || (name && !children.length)) yield { directory, name, files };
   for (const child of children.sort()) {
-    yield* directories(join(directory, child), name ? name + "/" + child : child);
+    yield* directories(join(directory, child), markers, name ? name + "/" + child : child);
   }
 }
 

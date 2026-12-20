@@ -30,17 +30,18 @@ const result = await runSandbox({
 ## TypeScript tasks
 
 Register `createTypeScriptDriver()` under `typescript` in the [engine](../core).
-The [filesystem catalog](../catalog) prepares `task.ts` and `task.yaml` on the host.
+Pass `typescriptTask` to the [filesystem catalog](../catalog), which reads `task.yaml` and
+uses it to prepare `task.ts` on the host.
 For an in-memory catalog, supply the same version 1 artifact with a payload of
 `{ source: "export default input => input" }`. The source must already be JavaScript.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 import { createEngine } from '@quasit/core';
-import { createTypeScriptDriver } from '@quasit/sandbox';
+import { createTypeScriptDriver, typescriptTask } from '@quasit/sandbox';
 
 const engine = createEngine({
-  tasks: filesystemCatalog(),
+  tasks: filesystemCatalog({ typescript: typescriptTask }),
   drivers: { typescript: createTypeScriptDriver({ timeoutMs: 3000 }) },
 });
 try {

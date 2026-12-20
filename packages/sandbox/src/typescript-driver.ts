@@ -3,7 +3,7 @@ import { codes, QuasitError, type TaskDriver, type Execution, type JsonObject } 
 import type { SandboxOptions } from "./contract.js";
 import { runTask } from "./run-task.js";
 
-/** Version 1 carries prepared ESM. Only the catalog needs a compiler. */
+/** Version 1 carries ESM that `typescriptTask` compiled at load. Only the task format needs a compiler. */
 export function createTypeScriptDriver(limits: SandboxOptions["limits"] = {}): TaskDriver {
   const ceilings = { ...limits };
   const executions = new Set<Execution>();

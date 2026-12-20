@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
 import { codes, createEngine, type HostTool, type JsonObject } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/sandbox";
+import { createTypeScriptDriver, typescriptTask } from "@quasit/sandbox";
 
 import { task, contract, engineFor, lookup, schema } from "./tasks.js";
 
@@ -41,7 +41,7 @@ tools: [{ alias: read, target: store/get }]
   );
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValueOnce({ id: "wrong" }).mockResolvedValue({ id: 4 });
   const engine = createEngine({
-    tasks: filesystemCatalog(root),
+    tasks: filesystemCatalog({ typescript: typescriptTask }, root),
     drivers: { typescript: createTypeScriptDriver() },
     tools: [{ contract, execute }],
     policy: () => true,

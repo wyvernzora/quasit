@@ -61,10 +61,11 @@ The same `createRuntime()` result implements the engine's `TaskDriver` interface
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 import { createEngine } from '@quasit/core';
-import { createRuntime } from '@quasit/runtime';
+import { createRuntime, inferenceTask } from '@quasit/runtime';
 
 const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
-const engine = createEngine({ tasks: filesystemCatalog(), drivers: { inference } });
+const tasks = filesystemCatalog({ inference: inferenceTask });
+const engine = createEngine({ tasks, drivers: { inference } });
 try {
   const { output } = await engine.invoke('support/classify-message', {
     message: 'Where is my order?',

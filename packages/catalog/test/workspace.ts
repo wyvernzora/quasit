@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
+import { inferenceTask } from "@quasit/runtime";
+import { typescriptTask } from "@quasit/sandbox";
 
 export const metadata = `description: Route a ticket
 driver: typescript
@@ -12,6 +14,7 @@ input: { type: object }
 output: { type: object }
 `;
 export const inference = metadata.replace("typescript", "inference") + "model: test/classifier\n";
+export const formats = { typescript: typescriptTask, inference: inferenceTask };
 export const code = "export default (input: object) => input";
 
 export async function workspace() {
@@ -23,5 +26,5 @@ export async function workspace() {
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, contents);
   }
-  return { root, tasks, put, catalog: filesystemCatalog(root) };
+  return { root, tasks, put, catalog: filesystemCatalog(formats, root) };
 }

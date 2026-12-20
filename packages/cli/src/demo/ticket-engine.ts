@@ -4,6 +4,8 @@ import { SUBMIT } from "@quasit/runtime";
 import { createScriptedRuntime } from "@quasit/runtime/scripted";
 import { createTypeScriptDriver } from "@quasit/sandbox";
 
+import { taskFormats } from "../run/drivers.js";
+
 const grants = [
   ["support/route-ticket", "get", "support/get-ticket"],
   ["support/route-ticket", "classify", "support/classify-message"],
@@ -42,7 +44,7 @@ export async function ticketEngine(
     { maxSessions },
   );
   return createEngine({
-    tasks: filesystemCatalog(workspace),
+    tasks: filesystemCatalog(taskFormats, workspace),
     drivers: { typescript: createTypeScriptDriver({ timeoutMs: 30000 }), inference },
     tools,
     policy,

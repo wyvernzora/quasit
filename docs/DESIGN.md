@@ -325,10 +325,11 @@ recovery.
 
 Today each `tasks/<name>/` contains `task.yaml` and exactly one
 implementation. The [catalog](../packages/catalog/README.md) reads the
-manifest, strips types from a self-contained `task.ts` and never executes
-it. The manifest declares the driver, description, schemas, tool requests
-and limits. Handwritten interfaces guide the author. The engine
-validates against the manifest's schemas even when the interfaces disagree.
+manifest and hands a self-contained `task.ts` to the TypeScript driver's
+task format, which strips types. Neither executes it. The manifest
+declares the driver, description, schemas, tool requests and limits.
+Handwritten interfaces guide the author. The engine validates against
+the manifest's schemas even when the interfaces disagree.
 
 ```ts
 interface Input {
@@ -397,10 +398,10 @@ export default async function routeTicket(input: Input): Promise<Output> {
 ```
 
 The target format needs a whole-program type check and a bundler in the
-catalog, where today there is a single-file transpile. Four details are
-[open](#open-questions): constraints that types cannot express, union types
-and the strict subset, which imports become engine calls, and where an
-inference task declares its grants.
+TypeScript task format, where today there is a single-file transpile.
+Four details are [open](#open-questions): constraints that types cannot
+express, union types and the strict subset, which imports become engine
+calls, and where an inference task declares its grants.
 
 ### Evaluation
 

@@ -1,6 +1,8 @@
 import { parse, type Program } from "acorn";
 import ts from "typescript";
 
+import type { TaskFormat } from "@quasit/core";
+
 function checkModule(program: Program) {
   const functions = new Set<string>();
   let defaultName: string | undefined;
@@ -43,7 +45,7 @@ function checkImports(node: ts.Node) {
   ts.forEachChild(node, checkImports);
 }
 
-export function compile(source: string) {
+function compile(source: string) {
   const result = ts.transpileModule(source, {
     fileName: "task.ts",
     reportDiagnostics: true,
@@ -73,3 +75,9 @@ export function compile(source: string) {
   checkModule(parse(result.outputText, { ecmaVersion: "latest", sourceType: "module" }));
   return result.outputText;
 }
+
+/** A task.ts module, compiled once at load so a syntax or import error never reaches dispatch. */
+export const typescriptTask: TaskFormat = {
+  file: "task.ts",
+  prepare: () => source => ({ version: 1, payload: { source: compile(source) } }),
+};

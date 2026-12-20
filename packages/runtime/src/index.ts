@@ -1,4 +1,5 @@
 export { createRuntime } from "./create-runtime.js";
+export { inferenceTask } from "./inference-format.js";
 export { codes, compileSchema, QuasitError } from "@quasit/core";
 export { SUBMIT } from "./submission.js";
 export type { Runtime } from "./runtime.js";

@@ -7,7 +7,7 @@ export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage 
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
 export type { TaskCatalog } from "./task-catalog.js";
-export type { Artifact, TaskLimits, TaskManifest, TaskRevision, Contract, ToolBinding } from "./task.js";
+export type { Artifact, TaskFormat, TaskLimits, TaskManifest, TaskRevision, Contract, ToolBinding } from "./task.js";
 export type { TaskDriver, Execution } from "./task-driver.js";
 export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation.js";
 export type { RunReader, RunStore } from "./run-store.js";

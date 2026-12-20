@@ -53,15 +53,16 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
-      acorn:
-        specifier: 8.19.2
-        version: 8.19.2
-      typescript:
-        specifier: 6.0.3
-        version: 6.0.3
       yaml:
         specifier: 2.9.0
         version: 2.9.0
+    devDependencies:
+      '@quasit/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@quasit/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
 
   packages/cli:
     dependencies:
@@ -129,9 +130,15 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+      acorn:
+        specifier: 8.19.2
+        version: 8.19.2
       quickjs-wasi:
         specifier: 3.6.2
         version: 3.6.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
     devDependencies:
       '@quasit/catalog':
         specifier: workspace:*

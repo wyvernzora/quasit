@@ -8,7 +8,7 @@ import { filesystemCatalog } from "@quasit/catalog";
 
 import { taskCatalogContract } from "../../../test/contracts/task-catalog.js";
 
-import { code, inference, metadata, workspace } from "./workspace.js";
+import { code, formats, inference, metadata, workspace } from "./workspace.js";
 
 describe("filesystemCatalog", () => {
   taskCatalogContract(async () => {
@@ -112,7 +112,7 @@ limits:
     await put("a/b/task.yaml", inference);
     await put("a/b/task.md", "Second");
     const first = await catalog.snapshot();
-    expect(first).toEqual(await filesystemCatalog(root).snapshot());
+    expect(first).toEqual(await filesystemCatalog(formats, root).snapshot());
     expect(first.get("a")?.artifact).toEqual({
       version: 1,
       payload: { instructions, model: "test/classifier", reasoningEffort: "off" },
@@ -146,7 +146,8 @@ limits:
     await put("one/task.yaml", metadata);
     await put("one/task.ts", code);
     const program = `import { filesystemCatalog } from ${JSON.stringify(import.meta.resolve("@quasit/catalog"))};
-      console.log([...(await filesystemCatalog().snapshot()).keys()].join(","));`;
+      import { typescriptTask } from ${JSON.stringify(import.meta.resolve("@quasit/sandbox"))};
+      console.log([...(await filesystemCatalog({ typescript: typescriptTask }).snapshot()).keys()].join(","));`;
     expect(
       execFileSync(process.execPath, ["--input-type=module", "-e", program], { cwd: root, encoding: "utf8" }).trim(),
     ).toBe("one");

@@ -18,8 +18,10 @@
   },
   "dependencies": {
     "@quasit/core": "workspace:*",
-    "acorn": "8.19.2",
-    "typescript": "6.0.3",
     "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@quasit/runtime": "workspace:*",
+    "@quasit/sandbox": "workspace:*"
   }
 }

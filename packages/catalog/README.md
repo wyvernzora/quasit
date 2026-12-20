@@ -1,13 +1,20 @@
 # @quasit/catalog
 
-`filesystemCatalog(workspace = process.cwd())` returns a
+`filesystemCatalog(formats, workspace = process.cwd())` returns a
 [`TaskCatalog`](../core/src/task-catalog.ts) for `<workspace>/tasks/`. Inject it into a host and
 take one snapshot per run. The catalog never imports or executes a task.
 
+`formats` maps each driver name a manifest may use to that driver's
+[`TaskFormat`](../core/src/task.ts): its implementation file, its extra manifest keys and how
+the file becomes an artifact. The catalog names no driver itself. `@quasit/sandbox` exports
+`typescriptTask` and `@quasit/runtime` exports `inferenceTask`.
+
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
+import { inferenceTask } from '@quasit/runtime';
+import { typescriptTask } from '@quasit/sandbox';
 
-const catalog = filesystemCatalog();
+const catalog = filesystemCatalog({ typescript: typescriptTask, inference: inferenceTask });
 const tasks = await catalog.snapshot();
 const route = tasks.get('support/route-ticket');
 ```
@@ -76,11 +83,12 @@ export default async function route(input: Input, { tools }: Context) {
 }
 ```
 
-The version 1 payload is `{ source: string }`. The TypeScript compiler strips types and
-emits ES2022 JavaScript as an ES module. The loader checks module syntax and expects a
-default function or arrow, optionally declared locally first. Runtime imports and external
-re-exports are unsupported. Preparation performs no semantic type checking, JSDoc extraction,
-schema generation or drift detection. Handwritten interfaces are independent of the schemas.
+`typescriptTask` prepares a version 1 payload of `{ source: string }`. The TypeScript
+compiler strips types and emits ES2022 JavaScript as an ES module. The loader checks module
+syntax and expects a default function or arrow, optionally declared locally first. Runtime
+imports and external re-exports are unsupported. Preparation performs no semantic type
+checking, JSDoc extraction, schema generation or drift detection. Handwritten interfaces are
+independent of the schemas.
 
 ## Inference
 
@@ -94,10 +102,11 @@ model: openai/gpt-4.1
 ```
 
 Put reviewed instructions such as “Return the orders queue for order questions and general
-otherwise” in `task.md`. The version 1 payload is
-`{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is preserved
-verbatim. Use a `provider/model` ID. Optional `reasoningEffort` accepts `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh` or `max`. Model availability and supported levels depend on the driver.
+otherwise” in `task.md`. `inferenceTask` checks the settings and prepares a version 1
+payload of `{ instructions: string, model: string, reasoningEffort?: string }`. Markdown is
+preserved verbatim. Use a `provider/model` ID. Optional `reasoningEffort` accepts `off`,
+`minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Model availability and supported
+levels depend on the driver.
 
 ## Validation and revisions
 
