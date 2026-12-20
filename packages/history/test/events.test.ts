@@ -31,6 +31,18 @@ it.each([
   { ...finish, usage: { complete: false, cacheWrite1h: Number.MAX_SAFE_INTEGER + 1 } },
   { ...finish, output: { value: null, redactedPaths: ["key"] } },
   { ...call, type: "retry" },
+  { ...call, type: "message", message: { role: "user", text: 1 } },
+  { ...call, type: "message", message: { role: "tool", name: "lookup", text: "ok", isError: false } },
+  { ...call, type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "thinking" }] } },
+  {
+    ...call,
+    type: "message",
+    message: {
+      role: "assistant",
+      stopReason: "stop",
+      content: [{ type: "toolCall", id: "id", name: "lookup", arguments: [] }],
+    },
+  },
   { at: 2, type: "retry", reason: "provider" },
   { at: 2, type: "ended" },
   { at: 2, type: "ended", status: "interrupted" },
@@ -65,4 +77,25 @@ it("preserves explicit nulls, redaction paths and partial usage", async () => {
   await store.append(header.runId, retry);
   await store.append(header.runId, event);
   expect((await store.read(header.runId))?.events).toEqual([retry, event]);
+});
+
+it("keeps a malformed call marker and subsequent terminal failure on disk", async () => {
+  const { store } = await workspace();
+  await store.create(header);
+  const events: RunEvent[] = [
+    start,
+    {
+      ...call,
+      type: "message",
+      message: {
+        role: "assistant",
+        stopReason: "error",
+        content: [{ type: "toolCall", id: "partial", name: "lookup", arguments: {}, malformed: true }],
+      },
+    },
+    { ...finish, status: "failed", error: "provider" },
+    { type: "ended", at: 7, status: "failed", error: "provider" },
+  ];
+  for (const event of events) await store.append(header.runId, event);
+  expect(await store.read(header.runId)).toMatchObject({ status: "failed", events });
 });

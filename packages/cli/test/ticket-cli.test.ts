@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
-import type { InvocationNode, RunResult, RunTree } from "@quasit/core";
+import type { Conversation, InvocationNode, RunNode, RunResult, RunTree } from "@quasit/core";
 
 import { ticketWorkspace } from "./ticket-workspace.js";
 
@@ -30,8 +30,8 @@ async function cli(cwd: string, ...args: string[]) {
   return JSON.parse(stdout) as unknown;
 }
 
-function child(calls: readonly InvocationNode[], name: string) {
-  const node = calls.find(call => call.name === name);
+function child(calls: readonly RunNode[], name: string) {
+  const node = calls.find((call): call is InvocationNode => call.kind === "invocation" && call.name === name);
   if (!node) throw new Error("Missing " + name);
   return node;
 }
@@ -108,4 +108,38 @@ export default async function fail(input: Input, context: Context) {
     output: { value: { applied: true } },
   });
   expect(await readFile(join(cwd, "history", runId, "trace.jsonl"), "utf8")).not.toContain("private failure");
+}, 60000);
+
+test("chat can be read after exit and pairs a rejected submission with its correction", async () => {
+  const cwd = await ticketWorkspace();
+  const { runId } = (await cli(cwd, "demo", "open", "--chat")) as RunResult;
+  await rename(join(cwd, "cells"), join(cwd, "offline"));
+  const tree = (await cli(cwd, "runs", "show", runId)) as RunTree;
+  const root = child(tree.calls, "support/route-ticket");
+  const classify = child(root.children, "support/classify-message");
+  const chat = (await cli(cwd, "runs", "chat", runId, classify.invocationId)) as Conversation;
+  expect(chat.messages.map(m => m.role)).toEqual([
+    "system",
+    "user",
+    "assistant",
+    "tool",
+    "assistant",
+    "tool",
+    "assistant",
+    "tool",
+  ]);
+  expect(chat.messages[4]).toMatchObject({
+    content: [{ name: "submit_response", arguments: { category: "invalid" } }],
+  });
+  expect(chat.messages[5]).toMatchObject({ name: "submit_response", isError: true });
+  expect(chat.messages[6]).toMatchObject({ content: [{ name: "submit_response", arguments: { category: "order" } }] });
+  const total = chat.messages.reduce((sum, m) => (m.role === "assistant" ? sum + (m.usage?.totalTokens ?? 0) : sum), 0);
+  expect(tree.usage?.totalTokens).toBe(total);
+  expect(classify.children.map(node => node.kind)).toEqual(["turn", "invocation", "turn", "turn"]);
+  expect(child(classify.children, "support/look-up-policy").position).toBe(0);
+  expect(classify.children.flatMap(node => (node.kind === "turn" ? node.messages : []))).toEqual(chat.messages);
+  await expect(cli(cwd, "runs", "chat", runId, root.invocationId)).rejects.toMatchObject({
+    code: 1,
+    stderr: "Conversation not found\n",
+  });
 }, 60000);

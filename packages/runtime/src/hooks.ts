@@ -2,6 +2,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
 import { codes, QuasitError } from "@quasit/core";
 
+import { toolMessage } from "./conversation.js";
 import { createUsage } from "./usage.js";
 import type { SessionRequests } from "./requests.js";
 import type { Turn } from "./runtime.js";
@@ -59,6 +60,7 @@ export function installHooks(
     if (event.type === "message_end" && event.message.role === "toolResult") {
       // Pi emits this for both successful tools and errors it creates before execute().
       for (const block of event.message.content) budget.count(block.type === "text" ? block.text : block.data);
+      if (active()) turn.invocation?.recordMessage?.(toolMessage(event.message));
     }
   });
   const unsubscribeSession = session.subscribe(event => {

@@ -4,6 +4,7 @@ const usage = [
   "Usage:",
   "  quasit runs list",
   "  quasit runs show <runId>",
+  "  quasit runs chat <runId> <invocationId>",
   "  quasit runs inspect <runId> <invocationId>",
 ].join("\n");
 
@@ -26,6 +27,12 @@ export async function runsCommand(
         if (tree) output.log(JSON.stringify(tree, null, 2));
         else output.error("Run not found");
         return tree ? 0 : 1;
+      }
+      if (command === "chat" && runId && invocationId && args.length === 4) {
+        const conversation = await inspector.conversation(runId, invocationId);
+        if (conversation) output.log(JSON.stringify(conversation, null, 2));
+        else output.error("Conversation not found");
+        return conversation ? 0 : 1;
       }
       if (command === "inspect" && runId && invocationId && args.length === 4) {
         const details = await inspector.invocation(runId, invocationId);

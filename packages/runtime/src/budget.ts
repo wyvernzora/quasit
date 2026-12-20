@@ -53,12 +53,13 @@ export function createBudget(limits: Limits, update: Turn["update"], abort: () =
     return !failure;
   }
 
-  /** Charge the complete serialized content once and check the entire tool batch before dispatch. */
+  /** Check the whole batch before dispatch. Only byte-bounded messages may enter history. */
   function endMessage(content: string, toolCount: number) {
     count(content);
     streamed = 0;
     calls += toolCount;
     if (calls > limits.maxToolCalls) fail(new QuasitError(codes.limit, "Tool call limit exceeded"));
+    return bytes <= limits.maxOutputBytes;
   }
   return {
     fail,

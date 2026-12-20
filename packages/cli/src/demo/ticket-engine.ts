@@ -27,7 +27,12 @@ const policy: ToolPolicy = ({ manifest }, binding, target) =>
 const visible = new Set(["id", "version", "open", "category", "policy", "status", "queue", "applied"]);
 
 /** Run the example through Pi, including a rejected submission and a corrected answer. */
-export async function ticketEngine(workspace: string, store: RunStore, tools: readonly HostTool[], maxSessions = 2) {
+export async function ticketEngine(
+  workspace: string,
+  store: RunStore,
+  tools: readonly HostTool[],
+  { maxSessions = 2, captureConversation = false } = {},
+) {
   const inference = await createScriptedRuntime(
     [
       { name: "lookup", arguments: {} },
@@ -44,6 +49,7 @@ export async function ticketEngine(workspace: string, store: RunStore, tools: re
     limits: { timeoutMs: 30000 },
     history: {
       store,
+      captureConversation,
       canRead: () => true,
       capture: ({ path }) => path.length === 1 && visible.has(path[0] ?? ""),
     },

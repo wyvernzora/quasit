@@ -2,6 +2,7 @@ export { compileSchema } from "./compile-schema.js";
 export { codes, QuasitError } from "./errors.js";
 export { inMemoryCatalog } from "./in-memory-catalog.js";
 export { inMemoryRunStore } from "./in-memory-run-store.js";
+export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage } from "./conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
 export type { CellCatalog } from "./cell-catalog.js";
@@ -17,4 +18,11 @@ export { RunError } from "./run-error.js";
 export { runReader } from "./run-reader.js";
 export type { HistoryOptions } from "./history.js";
 export { createRunInspector, type RunInspector } from "./create-run-inspector.js";
-export type { InvocationDetails, InvocationNode, InvocationSummary, RunTree } from "./run-inspection.js";
+export type {
+  InvocationDetails,
+  InvocationNode,
+  InvocationSummary,
+  RunNode,
+  RunTree,
+  TurnNode,
+} from "./run-inspection.js";

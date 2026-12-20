@@ -1,3 +1,4 @@
+import type { RecordedMessage } from "./conversation.js";
 import type { Payload, RunOutcome, RunSummary } from "./run-trace.js";
 import type { TokenUsage } from "./token-usage.js";
 
@@ -16,7 +17,7 @@ export interface InvocationSummary {
   readonly durationMs?: number;
   /** Retry notices in trace order. A notice does not guarantee another dispatch. */
   readonly retries: readonly { at: number; reason: string }[];
-  /** Local attempt totals, excluding all children. */
+  /** Local attempt totals, including recorded turns and excluding nested invocations. */
   readonly usage?: TokenUsage;
 }
 
@@ -29,9 +30,20 @@ export interface InvocationDetails extends InvocationSummary {
   readonly output?: Payload;
 }
 
-/** Calls appear in dispatch order, regardless of completion order. */
+/** One assistant response with its prompts and tool replies. A prefix may still await a response. */
+export interface TurnNode {
+  readonly kind: "turn";
+  /** Zero-based within the owning invocation, independent of child call positions. */
+  readonly index: number;
+  readonly messages: readonly RecordedMessage[];
+}
+
+/** Each node enters the tree at its first recorded event. */
+export type RunNode = InvocationNode | TurnNode;
+
 export interface InvocationNode extends InvocationSummary {
-  readonly children: readonly InvocationNode[];
+  readonly kind: "invocation";
+  readonly children: readonly RunNode[];
 }
 
 /** A run may fail before any invocation starts. */

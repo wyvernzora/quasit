@@ -15,7 +15,7 @@ const root = "support/route-ticket";
 
 async function setup(id: Scenario, maxSessions = 2, fixture = ticketFixture(id)) {
   const workspace = await ticketWorkspace();
-  const engine = await ticketEngine(workspace, filesystemRunStore(workspace), fixture.tools, maxSessions);
+  const engine = await ticketEngine(workspace, filesystemRunStore(workspace), fixture.tools, { maxSessions });
   onTestFinished(() => engine.close({ cancel: true }));
   return { workspace, engine, fixture, inspector: createRunInspector(engine.runs) };
 }
@@ -37,7 +37,7 @@ test.each([
     const attempts = events.filter(event => event.type === "usage");
     if (id === "closed") {
       expect(attempts).toHaveLength(0);
-      expect(tree?.calls[0]?.children.map(call => call.name)).toEqual(["support/get-ticket"]);
+      expect(tree?.calls[0]?.children).toMatchObject([{ kind: "invocation", name: "support/get-ticket" }]);
       expect(tree?.usage).toBeUndefined();
     } else {
       expect(attempts).toHaveLength(3);

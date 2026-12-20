@@ -15,8 +15,11 @@ async function main(args: string[]) {
     );
 
   const id = scenarios.find(name => name === args[1]);
-  if (args[0] !== "demo" || args.length !== 2 || !id) {
-    console.error(`Usage: quasit demo <${scenarios.join("|")}>\n       quasit runs <list|show|inspect> ...`);
+  const captureConversation = args.length === 3 && args[2] === "--chat";
+  if (args[0] !== "demo" || (args.length !== 2 && !captureConversation) || !id) {
+    console.error(
+      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit runs <list|show|inspect|chat> ...`,
+    );
     return 2;
   }
 
@@ -27,7 +30,7 @@ async function main(args: string[]) {
   process.on("SIGINT", cancel);
   try {
     const { ticketEngine } = await import("./demo/ticket-engine.js");
-    const engine = await ticketEngine(workspace, store, ticketFixture(id).tools);
+    const engine = await ticketEngine(workspace, store, ticketFixture(id).tools, { captureConversation });
     try {
       const result = await engine.invoke("support/route-ticket", { id }, { signal: controller.signal });
       console.log(JSON.stringify(result));

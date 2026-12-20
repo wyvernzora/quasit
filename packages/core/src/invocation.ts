@@ -1,4 +1,5 @@
 import type { CellLimits, Contract } from "./cell.js";
+import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
 import type { TokenUsage } from "./token-usage.js";
 
@@ -17,6 +18,8 @@ export interface Invocation {
   readonly limits: Readonly<CellLimits>;
   readonly tools: readonly Contract[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
+  /** Present only when the supervisor requested a full conversation. */
+  recordMessage?(message: ConversationMessage): void;
   /** Reserve one provider attempt, including retries and context summaries. */
   reserveModelRequest?(): void;
   /** Progress and accounting never supply the invocation result. */

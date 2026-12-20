@@ -246,3 +246,92 @@ it("lists summaries alone and rechecks grants on every lookup, including after a
   expect(await summaries()).toEqual([]);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("reconstructs each thread from its direct turn children in trace order", async () => {
+  const inspector = inspect(
+    [
+      root,
+      { ...child, invocationId: "a" },
+      { type: "message", at: 12, invocationId: "a", message: { role: "system", text: "classify" } },
+      { type: "message", at: 12, invocationId: "a", message: { role: "user", text: "ticket" } },
+      {
+        type: "message",
+        at: 12,
+        invocationId: "a",
+        message: {
+          role: "assistant",
+          stopReason: "toolUse",
+          usage,
+          content: [
+            { type: "text", text: "Checking" },
+            { type: "toolCall", id: "lookup", name: "policy", arguments: {} },
+          ],
+        },
+      },
+      { ...child, invocationId: "b", parentId: "a", at: 12 },
+      { type: "message", at: 12, invocationId: "b", message: { role: "user", text: "nested" } },
+      {
+        type: "message",
+        at: 12,
+        invocationId: "b",
+        message: { role: "assistant", stopReason: "stop", usage, content: [{ type: "text", text: "ok" }] },
+      },
+      { type: "finished", at: 12, invocationId: "b", status: "succeeded", usage },
+      {
+        type: "message",
+        at: 12,
+        invocationId: "a",
+        message: { role: "tool", callId: "lookup", name: "policy", text: "reply", isError: false },
+      },
+      {
+        type: "message",
+        at: 12,
+        invocationId: "a",
+        message: { role: "assistant", stopReason: "stop", usage, content: [{ type: "text", text: "answer" }] },
+      },
+      { type: "finished", at: 12, invocationId: "a", status: "succeeded", usage: { ...usage, totalTokens: 20 } },
+      { type: "finished", at: 12, invocationId: "root", status: "succeeded" },
+      { type: "ended", at: 12, status: "succeeded" },
+    ],
+    "succeeded",
+  );
+  const tree = await inspector.tree("run");
+  const outer = tree?.calls[0]?.children[0];
+  expect(tree?.calls[0]?.kind).toBe("invocation");
+  if (outer?.kind !== "invocation") throw new Error("Expected classifier");
+  expect(outer.children).toMatchObject([
+    {
+      kind: "turn",
+      index: 0,
+      messages: [{ role: "system" }, { role: "user" }, { role: "assistant" }, { role: "tool" }],
+    },
+    {
+      kind: "invocation",
+      invocationId: "b",
+      position: 0,
+      children: [{ kind: "turn", index: 0, messages: [{ text: "nested" }, { role: "assistant" }] }],
+    },
+    { kind: "turn", index: 1, messages: [{ role: "assistant" }] },
+  ]);
+  const messages = outer.children.flatMap(node => (node.kind === "turn" ? node.messages : []));
+  expect(messages).toEqual((await inspector.conversation("run", "a"))?.messages);
+  expect(messages.map(m => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant"]);
+  expect(tree?.usage?.totalTokens).toBe(30);
+});
+
+it("retains a pending prompt in the children of an interrupted invocation", async () => {
+  const inspector = inspect(
+    [
+      root,
+      { ...child, invocationId: "a" },
+      { type: "message", at: 12, invocationId: "a", message: { role: "user", text: "pending" } },
+    ],
+    "interrupted",
+    true,
+  );
+  expect((await inspector.tree("run"))?.calls[0]?.children[0]).toMatchObject({
+    kind: "invocation",
+    status: "unfinished",
+    children: [{ kind: "turn", index: 0, messages: [{ role: "user", text: "pending", at: 12 }] }],
+  });
+});

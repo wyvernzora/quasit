@@ -1,30 +1,40 @@
 import { invocationRecords, summarizeInvocation } from "./invocation-records.js";
 import { addUsage } from "./invocation-usage.js";
+import { invocationNode } from "./invocation-node.js";
 import type { InvocationNode, RunTree } from "./run-inspection.js";
 import type { RunTrace } from "./run-trace.js";
 import type { TokenUsage } from "./token-usage.js";
 
 /** Parents start before their children. Attach in start order without recursively summing subtrees. */
-export function runTree(trace: RunTrace): RunTree {
+export function indexRunTree(trace: RunTrace) {
   const { runId, cell, startedAt, status, incompleteTail, events } = trace;
   const calls: InvocationNode[] = [];
-  const children = new Map<string, InvocationNode[]>();
+  const nodes = new Map<string, ReturnType<typeof invocationNode>>();
+  const records = invocationRecords(events);
   let usage: TokenUsage | undefined;
   let unfinished = false;
 
-  for (const record of invocationRecords(events).values()) {
+  for (const event of events) {
+    if (event.type === "message") {
+      nodes.get(event.invocationId)?.appendMessage({ ...event.message, at: event.at });
+      continue;
+    }
+    if (event.type !== "started") continue;
+    const record = records.get(event.invocationId);
+    if (record?.start !== event) continue;
     const summary = summarizeInvocation(record);
-    const nested: InvocationNode[] = [];
-    const siblings = summary.parentId === undefined ? calls : (children.get(summary.parentId) ?? calls);
-    siblings.push({ ...summary, children: nested });
-    children.set(summary.invocationId, nested);
+    const entry = invocationNode(summary);
+    const parent = summary.parentId === undefined ? undefined : nodes.get(summary.parentId);
+    if (parent) parent.children.push(entry.node);
+    else calls.push(entry.node);
+    nodes.set(summary.invocationId, entry);
     if (!record.finish) unfinished = true;
     if (summary.usage) usage = addUsage(usage, summary.usage);
   }
 
   const end = events.find(event => event.type === "ended");
   if (usage && (!end || incompleteTail || unfinished)) usage.complete = false;
-  return {
+  const tree: RunTree = {
     runId,
     cell,
     startedAt,
@@ -35,4 +45,5 @@ export function runTree(trace: RunTrace): RunTree {
     ...(usage && { usage }),
     calls,
   };
+  return { tree, nodes };
 }

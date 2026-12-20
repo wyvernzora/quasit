@@ -2,6 +2,8 @@ import type { RunStore } from "./run-store.js";
 
 export interface HistoryOptions {
   readonly store: RunStore;
+  /** Persist full model-visible messages independently of input/output field filtering. Off by default. */
+  readonly captureConversation?: boolean;
   /** Grant inspection of one run. Omission denies both lookup and discovery. */
   readonly canRead?: (runId: string) => boolean;
   /** Explicitly allow each field, including its enclosing containers. Omission hides entire payloads. */

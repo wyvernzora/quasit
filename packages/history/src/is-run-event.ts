@@ -37,6 +37,43 @@ function usage(data: unknown) {
   });
 }
 
+function part(data: unknown) {
+  if (!record(data)) return false;
+  if (data.type === "text") return typeof data.text === "string";
+  return (
+    data.type === "toolCall" &&
+    typeof data.id === "string" &&
+    typeof data.name === "string" &&
+    record(data.arguments) &&
+    (data.malformed === undefined || data.malformed === true)
+  );
+}
+
+function message(data: unknown) {
+  if (!record(data)) return false;
+  switch (data.role) {
+    case "system":
+    case "user":
+      return typeof data.text === "string";
+    case "assistant":
+      return (
+        Array.isArray(data.content) &&
+        data.content.every(part) &&
+        typeof data.stopReason === "string" &&
+        usage(data.usage)
+      );
+    case "tool":
+      return (
+        typeof data.text === "string" &&
+        typeof data.callId === "string" &&
+        typeof data.name === "string" &&
+        typeof data.isError === "boolean"
+      );
+    default:
+      return false;
+  }
+}
+
 /** Check the version 1 event envelope and its optional payloads after JSON decoding. */
 export function isRunEvent(event: unknown): event is RunEvent {
   if (!record(event) || !Number.isFinite(event.at)) return false;
@@ -56,6 +93,8 @@ export function isRunEvent(event: unknown): event is RunEvent {
       );
     case "finished":
       return outcome(event.status) && optionalString(event.error) && payload(event.output) && usage(event.usage);
+    case "message":
+      return message(event.message);
     case "retry":
       return typeof event.reason === "string";
     default:

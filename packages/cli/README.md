@@ -43,8 +43,10 @@ quasit runs inspect <runId> <invocationId>
 ```
 
 - `list` streams one JSON summary per line. An empty list prints nothing.
-- `show` prints a JSON tree in dispatch order with invocation IDs, revisions,
-  timing, retries, outcomes and token usage. No payloads appear in this view.
+- `show` prints a JSON tree with invocation IDs, revisions, timing, retries,
+  outcomes and token usage. When conversation capture is enabled, the tree
+  includes the full messages on `kind: "turn"` children alongside
+  `kind: "invocation"` children. Protect this output like the chat itself.
 - `inspect` prints one invocation as JSON, including captured input and output
   or a failure code. Identical calls have separate IDs. Output may contain
   sensitive data. Check `redactedPaths` before interpreting a null value.
@@ -54,3 +56,16 @@ The handler returns 0 on successful inspection, including inspection of a
 failed run, 1 for missing records or unavailable history, and 2 for invalid
 arguments. Denied records look absent. An interrupted run can include
 successful children. An unfinished call has no recorded outcome.
+
+## Inspect a conversation
+
+From `examples/tickets/`, run `quasit demo open --chat` with the
+[local shell function](../../examples/tickets/README.md). Find the invocation
+ID for `support/classify-message` with `quasit runs show <runId>`, then run
+`quasit runs chat <runId> <invocationId>`. It prints the ordered thread as
+JSON, including the rejected submission and the corrected answer. A missing
+conversation returns exit code 1.
+
+The flag enables [full conversation capture](../core/README.md#capture-an-inference-conversation)
+for this run. It includes the actual user message even when the invocation's
+input view hides it. Previously recorded runs cannot recover omitted messages.
