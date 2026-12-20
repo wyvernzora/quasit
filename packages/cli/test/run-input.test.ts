@@ -63,7 +63,7 @@ test("an unknown task fails clearly without a run", async () => {
 
 test("a missing or invalid secret names its variable and never prints a value", async () => {
   const config =
-    "tickets-api:\n  type: http\n  baseUrl: http://127.0.0.1:9\n  auth: { header: Authorization, secret: TOKEN }\n";
+    "tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n  auth: { header: Authorization, secret: TOKEN }\n";
   const workspace = await runWorkspace({ ...echo, "connections.yaml": config });
   const missing = await runIn(workspace, ["echo"], { env: { OTHER: "s3cr3t-other" } });
   expect(missing).toEqual({

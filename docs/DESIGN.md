@@ -454,15 +454,15 @@ operations, so dispatch, grants and tracing need no change.
 ```yaml
 # connections.yaml (sketch)
 tickets-api:
-  type: http
+  driver: http
   baseUrl: https://tickets.internal.example
   auth: { header: Authorization, secret: TICKETS_TOKEN }
 policy:
-  type: mcp
+  driver: mcp
   url: https://policy.internal.example/mcp
 ```
 
-| Type | Tools it publishes | Notes |
+| Driver | Tools it publishes | Notes |
 | --- | --- | --- |
 | `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret. The task never sees it |
 | `mcp` | Each tool the server lists | Use the official MCP SDK |
@@ -476,7 +476,7 @@ policy:
   in an object with a permissive schema. A TypeScript caller sees that
   output untyped.
 - **OpenAPI.** Once a service publishes a specification, its connection
-  entry changes type and the handwritten HTTP wrapper tasks for that
+  entry changes driver and the handwritten HTTP wrapper tasks for that
   service are deleted.
 - **Secrets.** Read static secrets from the host's environment by
   reference. Refreshing third-party OAuth credentials is out of scope.

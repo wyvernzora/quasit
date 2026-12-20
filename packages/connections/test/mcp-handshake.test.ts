@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { loadConnections, mcpConnection } from "@quasit/connections";
 
 import { serveRaw } from "./raw-mcp.js";
 
@@ -21,7 +21,7 @@ async function stalling(count: number) {
     stalled.resolve(true);
     return true;
   });
-  const connections = loadConnections(`policy:\n  type: mcp\n  url: ${server.url}\n`, {});
+  const connections = loadConnections(`policy:\n  driver: mcp\n  url: ${server.url}\n`, {}, { mcp: mcpConnection });
   const [source] = connections.sources;
   if (!source) throw new Error("Expected the policy source");
   return { ...server, connections, source, stalled: stalled.promise };

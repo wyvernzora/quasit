@@ -1,6 +1,6 @@
 import type { Json, JsonObject } from "@quasit/core";
 
-import type { ConnectionType } from "./connection.js";
+import type { ConnectionDriver } from "./connection.js";
 import { fields, text } from "./fields.js";
 import { requestTool, type Credential } from "./request-tool.js";
 
@@ -35,8 +35,8 @@ export function credential(value: Json, env: Readonly<Record<string, string | un
 }
 
 /** An HTTP connection publishes one `<name>/request` tool bound to its base URL. It holds no resources. */
-export const httpConnection: ConnectionType = (name: string, entry: JsonObject, env, path) => {
-  const data = fields(entry, path, ["type", "baseUrl", "auth"]);
+export const httpConnection: ConnectionDriver = (name: string, entry: JsonObject, env, path) => {
+  const data = fields(entry, path, ["driver", "baseUrl", "auth"]);
   const base = baseUrl(data.baseUrl, path + "/baseUrl");
   const auth = data.auth === undefined ? undefined : credential(data.auth, env, name, path + "/auth");
   const tool = requestTool(name, base, auth);

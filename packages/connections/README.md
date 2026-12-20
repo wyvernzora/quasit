@@ -1,16 +1,21 @@
 # @quasit/connections
 
-`loadConnections(source, env)` parses the text of `connections.yaml` and returns
-`{ sources, close }`. Pass `sources` to `createEngine` as [tool sources](../core/README.md#tool-sources)
+`loadConnections(source, env, drivers)` parses the text of `connections.yaml` and returns
+`{ sources, close }`. `drivers` maps each name an entry can give as `driver` to the
+`ConnectionDriver` that builds it. The package exports `httpConnection` and `mcpConnection` for the
+host to register. Pass `sources` to `createEngine` as [tool sources](../core/README.md#tool-sources)
 and call `close()` after closing the engine. The host reads the file and chooses the environment.
 
 ```ts
 import { readFile } from 'node:fs/promises';
 
-import { loadConnections } from '@quasit/connections';
+import { httpConnection, loadConnections, mcpConnection } from '@quasit/connections';
 import { createEngine } from '@quasit/core';
 
-const connections = loadConnections(await readFile('connections.yaml', 'utf8'), process.env);
+const connections = loadConnections(await readFile('connections.yaml', 'utf8'), process.env, {
+  http: httpConnection,
+  mcp: mcpConnection,
+});
 const engine = createEngine({ tasks, drivers, sources: connections.sources, policy });
 try {
   await engine.invoke('support/open-ticket', input);
@@ -27,21 +32,22 @@ digits, underscores and hyphens. An empty file, or one holding only comments, yi
 
 ```yaml
 tickets-api:
-  type: http
+  driver: http
   baseUrl: https://tickets.internal.example/api
   auth: { header: Authorization, secret: TICKETS_TOKEN }
 policy:
-  type: mcp
+  driver: mcp
   url: https://policy.internal.example/mcp
   auth: { header: Authorization, secret: POLICY_TOKEN }
 ```
 
 The file must be JSON-compatible YAML: no aliases, custom tags or non-finite numbers. Unknown keys,
-unknown types and duplicate keys fail the load. The types are `http` and [`mcp`](#mcp-connections).
+unregistered drivers and duplicate keys fail the load. This package provides the `http` and
+[`mcp`](#mcp-connections) drivers.
 
 | Key       | Meaning                                                                                |
 | --------- | -------------------------------------------------------------------------------------- |
-| `type`    | `http`                                                                                 |
+| `driver`  | `http`                                                                                 |
 | `baseUrl` | An `http` or `https` URL without credentials, query or fragment                        |
 | `auth`    | Optional. `header` is the header name. `secret` names the environment variable to send |
 
@@ -136,11 +142,11 @@ An `mcp` connection publishes each tool its server lists, named `<name>/<tool>`,
 `policy/lookup`. It uses the official MCP TypeScript SDK client over Streamable HTTP only, with no
 stdio or SSE fallback. The client declares no sampling, elicitation or roots capability.
 
-| Key    | Meaning                                                                           |
-| ------ | --------------------------------------------------------------------------------- |
-| `type` | `mcp`                                                                             |
-| `url`  | The MCP endpoint. An `http` or `https` URL without credentials, query or fragment |
-| `auth` | Optional. The same shape and secret rules as `http`                               |
+| Key      | Meaning                                                                           |
+| -------- | --------------------------------------------------------------------------------- |
+| `driver` | `mcp`                                                                             |
+| `url`    | The MCP endpoint. An `http` or `https` URL without credentials, query or fragment |
+| `auth`   | Optional. The same shape and secret rules as `http`                               |
 
 The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
 `Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.

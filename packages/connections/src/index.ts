@@ -1,2 +1,4 @@
 export { loadConnections } from "./load-connections.js";
-export type { Connections } from "./connection.js";
+export { httpConnection } from "./http-connection.js";
+export { mcpConnection } from "./mcp-connection.js";
+export type { Connection, ConnectionDriver, Connections } from "./connection.js";

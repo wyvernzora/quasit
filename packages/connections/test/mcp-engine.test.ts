@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { loadConnections, mcpConnection } from "@quasit/connections";
 import {
   codes,
   createEngine,
@@ -40,8 +40,8 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
 });
 
 function engineFor(url: string, args: JsonObject, target = "policy/lookup") {
-  const config = `policy:\n  type: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-  const connections = loadConnections(config, { TOKEN: secret });
+  const config = `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  const connections = loadConnections(config, { TOKEN: secret }, { mcp: mcpConnection });
   const open = vi.fn<TaskDriver["open"]>((artifact, _, invocation) =>
     Promise.resolve({ run: () => invocation.call("policy", artifact.payload), dispose: () => Promise.resolve() }),
   );

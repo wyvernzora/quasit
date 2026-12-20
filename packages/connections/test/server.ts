@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 
 import { onTestFinished } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { loadConnections, httpConnection } from "@quasit/connections";
 export const secret = "Bearer s3cr3t-token-value";
 
 export interface Received {
@@ -41,8 +41,8 @@ export async function serve(handler: Handler = (_, response) => response.end()) 
 
 /** Load one HTTP connection named tickets-api and return its request tool. */
 export async function requestTool(baseUrl: string) {
-  const source = `tickets-api:\n  type: http\n  baseUrl: ${baseUrl}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-  const { sources } = loadConnections(source, { TOKEN: secret });
+  const source = `tickets-api:\n  driver: http\n  baseUrl: ${baseUrl}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  const { sources } = loadConnections(source, { TOKEN: secret }, { http: httpConnection });
   const [tool] = (await sources[0]?.list(AbortSignal.timeout(1000))) ?? [];
   if (!tool) throw new Error("Expected the request tool");
   return tool;

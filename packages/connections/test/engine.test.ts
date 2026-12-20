@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { loadConnections, httpConnection } from "@quasit/connections";
 import {
   createEngine,
   inMemoryCatalog,
@@ -32,8 +32,8 @@ it("runs a task that calls the request tool and keeps the secret out of the hist
   const { received, origin } = await serve((_, response) => {
     response.writeHead(201, { "content-type": "application/json" }).end('{"id":7}');
   });
-  const config = `tickets-api:\n  type: http\n  baseUrl: ${origin}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-  const connections = loadConnections(config, { TOKEN: secret });
+  const config = `tickets-api:\n  driver: http\n  baseUrl: ${origin}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  const connections = loadConnections(config, { TOKEN: secret }, { http: httpConnection });
   const open = vi.fn<TaskDriver["open"]>((_, __, invocation) =>
     Promise.resolve({ run: () => invocation.call("tickets", call), dispose: () => Promise.resolve() }),
   );

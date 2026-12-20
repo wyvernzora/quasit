@@ -1,4 +1,4 @@
-import type { ConnectionType } from "./connection.js";
+import type { ConnectionDriver } from "./connection.js";
 import { fields } from "./fields.js";
 import { baseUrl, credential } from "./http-connection.js";
 import { mcpSession } from "./mcp-session.js";
@@ -15,8 +15,8 @@ const reserved = new Set([
 ]);
 
 /** An MCP connection publishes each tool its server lists. Loading it contacts nothing. */
-export const mcpConnection: ConnectionType = (name, entry, env, path) => {
-  const data = fields(entry, path, ["type", "url", "auth"]);
+export const mcpConnection: ConnectionDriver = (name, entry, env, path) => {
+  const data = fields(entry, path, ["driver", "url", "auth"]);
   const url = baseUrl(data.url, path + "/url");
   const auth = data.auth === undefined ? undefined : credential(data.auth, env, name, path + "/auth");
   if (auth && reserved.has(auth.header.toLowerCase()))

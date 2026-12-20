@@ -75,7 +75,7 @@ test("a parent task classifies through MCP, writes over HTTP and leaves a full t
   const auth = (name: string) => `  auth: { header: Authorization, secret: ${name} }\n`;
   const workspace = await runWorkspace({
     ...tasks,
-    "connections.yaml": `tickets-api:\n  type: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}policy:\n  type: mcp\n  url: ${mcp.url}\n${auth("POLICY_TOKEN")}`,
+    "connections.yaml": `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}policy:\n  driver: mcp\n  url: ${mcp.url}\n${auth("POLICY_TOKEN")}`,
   });
   const env = { TICKETS_TOKEN: secret, POLICY_TOKEN: secret };
   const input = '{"message":"Where is my parcel?"}';
@@ -122,7 +122,7 @@ test("an inference task can bind an MCP tool whose description is longer than a 
   const workspace = await runWorkspace({
     "tasks/support/classify-message/task.yaml": tasks["tasks/support/classify-message/task.yaml"],
     "tasks/support/classify-message/task.md": tasks["tasks/support/classify-message/task.md"],
-    "connections.yaml": `policy:\n  type: mcp\n  url: ${mcp.url}\n`,
+    "connections.yaml": `policy:\n  driver: mcp\n  url: ${mcp.url}\n`,
   });
   const input = '{"message":"Where is my parcel?"}';
   const submit = { name: SUBMIT, arguments: { category: "order" } };

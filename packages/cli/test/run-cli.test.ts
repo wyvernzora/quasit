@@ -22,7 +22,7 @@ tools:
 }
 
 const connection = (url: string) =>
-  `policy:\n  type: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
 
 test("a workspace without connections.yaml runs a task that needs no connection", async () => {
   const workspace = await runWorkspace(echo);
