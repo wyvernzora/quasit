@@ -26,7 +26,15 @@ export function dispatcher(bindings: BoundCell["bindings"], signal: AbortSignal,
     const input = snapshotJson(args);
     checkActive();
     if ("cell" in target) {
-      const result = await invoke(target, input);
+      let result: JsonObject;
+      try {
+        result = await invoke(target, input);
+      } catch (error) {
+        checkActive();
+        // Runtime diagnostics and causes belong to the host, never the calling cell.
+        const code = error instanceof QuasitError ? error.code : codes.internal;
+        throw new QuasitError(code, "Cell failed: " + alias);
+      }
       checkActive();
       return result;
     }

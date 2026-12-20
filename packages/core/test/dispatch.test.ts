@@ -1,9 +1,12 @@
+import { setImmediate } from "node:timers/promises";
+
 import { expect, it, vi } from "vitest";
 
 import {
   codes,
   createEngine,
   inMemoryCatalog,
+  QuasitError,
   type CellRevision,
   type CellRuntime,
   type HostTool,
@@ -198,25 +201,52 @@ it("revokes and drains unawaited calls before resolving the parent", async () =>
     pending = invocation.call("lookup", input);
     return Promise.resolve(input);
   });
-  const finished = vi.fn();
-  const operation = host(
-    read.target,
-    (data, signal) =>
-      new Promise(resolve => {
-        signal.addEventListener("abort", () => {
-          finished();
-          resolve(data);
-        });
-      }),
-  );
+  const revoked = Promise.withResolvers<undefined>();
+  const cleanup = Promise.withResolvers<JsonObject>();
+  const operation = host(read.target, (_, signal) => {
+    signal.addEventListener("abort", () => {
+      revoked.resolve(undefined);
+    });
+    return cleanup.promise;
+  });
   const engine = createEngine({
     cells: inMemoryCatalog([cell("root", [read])]),
     runtimes: { fake },
     tools: [operation],
     policy: () => true,
   });
-  expect(await engine.invoke("root", input)).toEqual({ output: input });
-  expect(finished).toHaveBeenCalledOnce();
+  const finished = vi.fn();
+  const task = engine.invoke("root", input).finally(finished);
+  await revoked.promise;
+  await setImmediate();
+  expect(finished).not.toHaveBeenCalled();
+  cleanup.resolve(input);
+  expect(await task).toEqual({ output: input });
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
+  await engine.close();
+});
+
+it("only passes typed failure codes across the child runtime boundary", async () => {
+  const child = cell(read.target);
+  const cells = inMemoryCatalog([
+    cell("root", [read]),
+    { ...child, manifest: { ...child.manifest, runtime: "child" } },
+  ]);
+  const nested = runtime(vi.fn<Handler>().mockRejectedValue("private run detail"));
+  nested.open.mockRejectedValueOnce(new Error("private open detail"));
+  nested.open.mockRejectedValueOnce(
+    new QuasitError(codes.busy, "private reason", { cause: new Error("private cause") }),
+  );
+  const fake = runtime(async (_, invocation) => {
+    for (const code of [codes.internal, codes.busy, codes.internal]) {
+      const result = await invocation.call("lookup", input).catch((error: unknown) => error);
+      expect(result).toBeInstanceOf(QuasitError);
+      expect(result).toMatchObject({ code, message: "Cell failed: lookup" });
+      expect(result).not.toHaveProperty("cause");
+    }
+    return input;
+  });
+  const engine = createEngine({ cells, runtimes: { fake, child: nested }, policy: () => true });
+  expect(await engine.invoke("root", input)).toEqual({ output: input });
   await engine.close();
 });
