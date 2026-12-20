@@ -1,8 +1,8 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import { codes, QuasitError } from "@quasit/protocol";
-
+import type { RuntimeOptions } from "./contract.js";
+import { codes, QuasitError } from "./errors.js";
 import { runtimeFor } from "./pi.js";
 import type { Runtime } from "./runtime.js";
 
@@ -12,19 +12,20 @@ import type { Runtime } from "./runtime.js";
  *
  * @throws If no model is configured or a requested model is unavailable at startup.
  */
-export async function createRuntime({ models, authPath }: { models: string[]; authPath?: string }): Promise<Runtime> {
+export async function createRuntime({
+  models,
+  authPath,
+  ...options
+}: RuntimeOptions & { models: readonly string[]; authPath?: string }): Promise<Runtime> {
   if (!models.length) throw new QuasitError(codes.invalid, "Configure at least one provider/model");
   const pi = await ModelRuntime.create({
     modelsPath: null,
     ...(authPath ? { authPath } : { credentials: new InMemoryCredentialStore() }),
   });
-  const runtime = runtimeFor(pi, models);
+  const runtime = runtimeFor(pi, models, options);
   const available = new Set(pi.getAvailableSnapshot().map(model => model.provider + "/" + model.id));
   const missing = models.find(id => !available.has(id));
   if (missing)
-    throw new QuasitError(
-      codes.unavailable,
-      `Model ${missing} is unavailable. Check the worker's provider credentials.`,
-    );
+    throw new QuasitError(codes.unavailable, `Model ${missing} is unavailable. Check the provider credentials.`);
   return runtime;
 }

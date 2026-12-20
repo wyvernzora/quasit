@@ -1,12 +1,13 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "noEmit": true, "skipLibCheck": true },
-  "include": ["test/**/*.ts", "packages/*/test/**/*.ts", "integrations/*/test/**/*.ts"],
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["test/**/*.ts", "packages/*/test/**/*.ts"],
   "references": [
-    { "path": "./packages/protocol" },
-    { "path": "./packages/client" },
-    { "path": "./packages/runtime" },
-    { "path": "./packages/worker" },
-    { "path": "./integrations/n8n" }
+    {
+      "path": "./packages/runtime"
+    }
   ]
 }

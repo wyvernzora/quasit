@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { compileSchema as compile, type JsonObject } from "@quasit/protocol";
+import { compileSchema as compile, type JsonObject } from "../src/index.js";
 
 function validator(pattern: string) {
   return compile({

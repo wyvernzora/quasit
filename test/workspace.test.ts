@@ -3,14 +3,10 @@ import { resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
-test.each([
-  ["packages/client", "protocol"],
-  ["packages/runtime", "protocol"],
-  ["packages/worker", "runtime"],
-  ["packages/worker", "protocol"],
-  ["integrations/n8n", "client"],
-])("%s resolves the local %s build", (consumer, dependency) => {
-  const require = createRequire(resolve(consumer, "package.json"));
-  const entry = require.resolve(`@quasit/${dependency}`);
-  expect(entry).toBe(resolve("packages", dependency, "dist/index.js"));
+import { createRuntime, codes } from "@quasit/runtime";
+
+test("the workspace exposes the built runtime directly", async () => {
+  const require = createRequire(import.meta.url);
+  expect(require.resolve("@quasit/runtime")).toBe(resolve("packages/runtime/dist/index.js"));
+  await expect(createRuntime({ models: [] })).rejects.toMatchObject({ code: codes.invalid });
 });

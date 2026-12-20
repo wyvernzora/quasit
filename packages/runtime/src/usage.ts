@@ -1,7 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 
-import type { TokenUsage } from "@quasit/protocol";
-
+import { type TokenUsage } from "./result.js";
 import type { Turn } from "./runtime.js";
 
 const counts = ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const;
@@ -37,8 +36,8 @@ export function createUsage({ update, partialUsage }: Turn) {
       reported = true;
     }
 
-    // A v1 progress event requires both totals. Partial attempts still contribute
-    // known tokens to the worker counters without publishing a guessed value.
+    // A progress event requires both totals. Partial attempts still contribute
+    // known tokens to the runtime counters without publishing a guessed value.
     const { input, cacheRead, cacheWrite, output } = usage;
     if (valid(input) && valid(cacheRead) && valid(cacheWrite) && valid(output)) {
       update({ type: "usage", input: input + cacheRead + cacheWrite, output });

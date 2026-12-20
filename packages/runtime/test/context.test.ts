@@ -1,13 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
-import { SUBMIT } from "@quasit/protocol";
+import { SUBMIT } from "../src/index.js";
 
 import { config, outputSchema, setup, tool } from "./fixture.js";
 
 test("explicit sessions retain context but remove the submission tool on the next plain prompt", async () => {
-  const { client, provider } = await setup();
-  const session = await client.createSession({ ...config, instructions: "Summarize orders." });
+  const { runtime, provider } = await setup();
+  const session = await runtime.createSession({ ...config, instructions: "Summarize orders." });
   const requests: string[] = [];
   provider.setResponses([
     message(call(SUBMIT, { count: 3 })),
@@ -33,8 +33,8 @@ test("explicit sessions retain context but remove the submission tool on the nex
 });
 
 test("compaction waits until the next prompt and restores only the current task loadout", async () => {
-  const { client, server, provider } = await setup({}, 48000);
-  const session = await client.createSession({ ...config, instructions: "Summarize orders." });
+  const { runtime, provider } = await setup({}, 48000);
+  const session = await runtime.createSession({ ...config, instructions: "Summarize orders." });
   const observed: string[] = [];
   const submit = () => message(call(SUBMIT, { count: 5 }));
   provider.setResponses([
@@ -57,14 +57,14 @@ test("compaction waits until the next prompt and restores only the current task 
   expect(observed[1]).toContain("Summarize orders.");
   expect(observed[1]).not.toMatch(/coding|submit_response|AGENTS.md/);
   expect(observed[2]).toContain("Order summary marker");
-  expect(server.stats().retries.compaction).toBeGreaterThan(0);
+  expect(runtime.stats().retries.compaction).toBeGreaterThan(0);
   await session.close();
 });
 
 test("a stale submission on a plain turn rejects the mixed batch and requests a text answer", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   const execute = vi.fn(() => 0);
-  const session = await client.createSession({ ...config, tools: [tool(execute)], maxCorrections: 0 });
+  const session = await runtime.createSession({ ...config, tools: [tool(execute)], maxCorrections: 0 });
   let feedback = "";
   provider.setResponses([
     message(call(SUBMIT, { count: 3 })),
@@ -79,5 +79,27 @@ test("a stale submission on a plain turn rejects the mixed batch and requests a 
   expect(feedback).toContain("Answer in text");
   expect(feedback).not.toContain("Call submit_response alone");
   expect(execute).not.toHaveBeenCalled();
+  await session.close();
+});
+
+test("editing a nested result cannot rewrite a retained conversation", async () => {
+  const { runtime, provider } = await setup();
+  const session = await runtime.createSession(config);
+  let history = "";
+  provider.setResponses([
+    message(call(SUBMIT, { ticket: { status: "original" } })),
+    ctx => {
+      history = JSON.stringify(ctx.messages);
+      return message("second");
+    },
+  ]);
+  const result = await session.prompt({ prompt: "first", outputSchema: { type: "object" } });
+  if (result.type !== "structured") throw new Error("Expected a submission");
+  const ticket = result.output.ticket;
+  if (!ticket || typeof ticket !== "object" || Array.isArray(ticket)) throw new Error("Expected a ticket");
+  ticket.status = "mutated";
+  await session.prompt({ prompt: "second" });
+  expect(history).toContain("original");
+  expect(history).not.toContain("mutated");
   await session.close();
 });

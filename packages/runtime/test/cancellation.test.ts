@@ -3,15 +3,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type Tool } from "@quasit/client";
-import { codes } from "@quasit/protocol";
+import { type Tool, codes } from "../src/index.js";
 
 import { config, tool, setup } from "./fixture.js";
 
-test.each(["cancel", "timeout", "disconnect"])(
+test.each(["cancel", "timeout", "shutdown"])(
   "aborts callback on %s and releases capacity without replay",
   async action => {
-    const { client, provider, server } = await setup({ maxSessions: 1 });
+    const { runtime, provider } = await setup({ maxSessions: 1 });
     const entered = Promise.withResolvers<AbortSignal>();
     const release = Promise.withResolvers<string>();
     const execute = vi.fn<Tool["execute"]>((_, { signal }) => {
@@ -20,7 +19,7 @@ test.each(["cancel", "timeout", "disconnect"])(
     });
     provider.setResponses([message(call("lookup", {})), message("must not run")]);
     const controller = new AbortController();
-    const pending = client.run({
+    const pending = runtime.run({
       ...config,
       tools: [tool(execute)],
       prompt: "go",
@@ -28,15 +27,15 @@ test.each(["cancel", "timeout", "disconnect"])(
       signal: controller.signal,
     });
     const signal = await entered.promise;
-    await expect(client.createSession(config)).rejects.toMatchObject({ code: codes.busy });
+    await expect(runtime.createSession(config)).rejects.toMatchObject({ code: codes.busy });
     if (action === "cancel") controller.abort();
-    if (action === "disconnect") client.close();
-    const code = action === "cancel" ? codes.cancelled : action === "timeout" ? codes.timeout : codes.disconnected;
+    if (action === "shutdown") void runtime.close();
+    const code = action === "timeout" ? codes.timeout : codes.cancelled;
     await expect(pending).rejects.toMatchObject({ code });
     expect(signal.aborted).toBe(true);
     release.resolve("late");
     await vi.waitFor(() => {
-      expect(server.stats().active).toBe(0);
+      expect(runtime.stats().active).toBe(0);
     });
     await delay(10);
     expect(execute).toHaveBeenCalledTimes(1);
@@ -44,8 +43,8 @@ test.each(["cancel", "timeout", "disconnect"])(
   },
 );
 
-test("disconnect propagates to active inference, even before the first model token", async () => {
-  const { client, server, provider } = await setup();
+test("shutdown propagates to active inference, even before the first model token", async () => {
+  const { runtime, provider } = await setup();
   const entered = Promise.withResolvers<AbortSignal>();
   const release = Promise.withResolvers<string>();
   provider.setResponses([
@@ -54,33 +53,36 @@ test("disconnect propagates to active inference, even before the first model tok
       return message(await release.promise);
     },
   ]);
-  const pending = client.run({ ...config, prompt: "begin" });
+  const pending = runtime.run({ ...config, prompt: "begin" });
   const signal = await entered.promise;
-  client.close();
-  await expect(pending).rejects.toMatchObject({ code: codes.disconnected });
+  const shutdown = runtime.close();
+  await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await vi.waitFor(() => {
     expect(signal.aborted).toBe(true);
   });
+  expect(runtime.stats().active).toBe(1);
   release.resolve("late");
-  expect(server.stats().active).toBe(0);
+  await shutdown;
+  expect(runtime.stats().active).toBe(0);
 });
 
 test("the prompt deadline interrupts Pi retry backoff", async () => {
-  const { client, provider, server } = await setup();
+  const { runtime, provider } = await setup();
   provider.setResponses([
     message("", { stopReason: "error", errorMessage: "503 Service Unavailable" }),
     message("late"),
   ]);
-  await expect(client.run({ ...config, prompt: "go", timeoutMs: 250 })).rejects.toMatchObject({
+  await expect(runtime.run({ ...config, prompt: "go", timeoutMs: 250 })).rejects.toMatchObject({
     code: codes.timeout,
   });
-  expect(server.stats()).toMatchObject({ active: 0, retries: { provider: 1 } });
+  await runtime.close();
+  expect(runtime.stats()).toMatchObject({ active: 0, retries: { provider: 1 } });
   expect(provider.state.callCount).toBe(1);
 });
 
 test("elapsed time before the timeout callback runs prevents the first inference request", async () => {
-  const { client, provider } = await setup();
-  const session = await client.createSession({ ...config, timeoutMs: 1000 });
+  const { runtime, provider } = await setup();
+  const session = await runtime.createSession({ ...config, timeoutMs: 1000 });
   provider.setResponses([message("unexpected")]);
   let time = 0;
   const clock = vi.spyOn(performance, "now").mockImplementation(() => (time += 2000));

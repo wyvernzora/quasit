@@ -1,16 +1,11 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
-import {
-  type compileSchema,
-  codes,
-  QuasitError,
-  type Limits,
-  type SessionOptions,
-  type Result,
-} from "@quasit/protocol";
-
+import { type compileSchema } from "./compile-schema.js";
+import { codes, QuasitError } from "./errors.js";
+import { type Limits } from "./limits.js";
+import { type Result } from "./result.js";
 import type { SessionRequests } from "./requests.js";
-import type { Turn } from "./runtime.js";
+import type { Turn, BoundOptions } from "./runtime.js";
 import { createBudget } from "./budget.js";
 import { reminder } from "./submission.js";
 import { createTools } from "./tools.js";
@@ -18,7 +13,7 @@ import { isProviderAuthFailure } from "./provider-auth.js";
 import { installHooks } from "./hooks.js";
 
 function authError() {
-  return new QuasitError(codes.provider, "Provider authentication failed. Check the worker's provider credentials.");
+  return new QuasitError(codes.provider, "Provider authentication failed. Check the provider credentials.");
 }
 
 /**
@@ -28,7 +23,7 @@ function authError() {
 export async function runTurn(
   session: AgentSession,
   requests: SessionRequests,
-  options: SessionOptions,
+  options: BoundOptions,
   limits: Limits,
   validators: Map<string, ReturnType<typeof compileSchema>>,
   turn: Turn,
@@ -45,7 +40,10 @@ export async function runTurn(
     void session.abort();
   });
   const loadout = createTools(options, validators, turn, budget, finish);
-  const instructions = [options.instructions ?? "Complete the requested task.", outputSchema ? reminder : ""]
+  const instructions = [
+    options.instructions ?? "Complete the requested task.",
+    outputSchema !== undefined ? reminder : "",
+  ]
     .join("\n")
     .trim();
   const { cleanup, usage, observer } = installHooks(session, requests, turn, budget, loadout, instructions);
@@ -58,7 +56,7 @@ export async function runTurn(
       signal.throwIfAborted();
       budget.checkFailure();
       const { last, submitted } = loadout;
-      if (submitted) return { type: "structured", output: submitted, ...usage.summary() };
+      if (submitted) return { type: "structured", output: structuredClone(submitted), ...usage.summary() };
       if (last?.stopReason === "error") {
         if (observer.failure === "model")
           throw new QuasitError(
@@ -68,7 +66,7 @@ export async function runTurn(
         if (observer.failure === "auth") throw authError();
       }
       if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
-      if (!outputSchema)
+      if (outputSchema === undefined)
         return {
           type: "text",
           ...usage.summary(),

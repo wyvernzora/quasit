@@ -1,9 +1,9 @@
-import { codes, QuasitError, type Limits } from "@quasit/protocol";
-
+import { codes, QuasitError } from "./errors.js";
+import { type Limits } from "./limits.js";
 import type { Turn } from "./runtime.js";
 
 /**
- * Track one prompt across model requests, client tools and structured corrections.
+ * Track one prompt across model requests, host tools and structured corrections.
  * The first failure determines the error returned after Pi finishes aborting.
  */
 export function createBudget(limits: Limits, update: Turn["update"], abort: () => void) {

@@ -1,11 +1,12 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { compileSchema, codes, QuasitError, SUBMIT, type JsonObject, type SessionOptions } from "@quasit/protocol";
-
-import type { Turn } from "./runtime.js";
+import { compileSchema } from "./compile-schema.js";
+import { codes, QuasitError } from "./errors.js";
+import { type JsonObject } from "./contract.js";
+import type { Turn, BoundOptions } from "./runtime.js";
 import type { Budget } from "./budget.js";
 import { feedback } from "./schema.js";
-import { reminder, submissionError } from "./submission.js";
+import { SUBMIT, reminder, submissionError } from "./submission.js";
 
 const toolResult = (text: string, terminate = false) => ({
   content: [{ type: "text" as const, text }],
@@ -19,21 +20,20 @@ const toolResult = (text: string, terminate = false) => ({
  * submission cannot trigger sibling actions or pass validation through coercion.
  */
 export function createTools(
-  options: SessionOptions,
+  options: BoundOptions,
   validators: Map<string, ReturnType<typeof compileSchema>>,
   turn: Turn,
   budget: Budget,
   finish: () => void,
 ) {
-  const { fail } = budget;
   const { signal, update, outputSchema } = turn;
-  const validate = outputSchema && compileSchema(outputSchema, "/outputSchema");
+  const validate = outputSchema === undefined ? undefined : compileSchema(outputSchema, "/outputSchema");
   const declarations = options.tools.map(({ name, description, inputSchema }) => ({
     name,
     description,
     parameters: inputSchema,
   }));
-  if (outputSchema) declarations.push({ name: SUBMIT, description: reminder, parameters: outputSchema });
+  if (outputSchema !== undefined) declarations.push({ name: SUBMIT, description: reminder, parameters: outputSchema });
   let last: AssistantMessage | undefined;
   let submitted: JsonObject | undefined;
   let batch: ToolCall[] = [];
@@ -78,12 +78,13 @@ export function createTools(
       if (!check?.(call.arguments)) throw new Error(check ? feedback(check) : "Unknown tool");
       update({ type: "tool", name, status: "started" });
       try {
-        const text = JSON.stringify(await turn.call(name, call.arguments));
+        const text: unknown = JSON.stringify(await turn.call(name, call.arguments));
+        if (typeof text !== "string") throw new Error("Expected a JSON tool result");
         signal.throwIfAborted();
         update({ type: "tool", name, status: "finished" });
         return toolResult(text);
       } catch {
-        fail(new QuasitError(codes.tool, "Tool failed. Its outcome may be unknown."));
+        budget.fail(new QuasitError(codes.tool, "Tool failed. Its outcome may be unknown."));
         update({ type: "tool", name, status: "failed" });
         return toolResult("Tool failed", true);
       }

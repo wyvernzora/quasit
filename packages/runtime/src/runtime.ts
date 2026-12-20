@@ -1,34 +1,56 @@
-import type { Json, JsonObject, Limits, Model, Result, SessionOptions, Update } from "@quasit/protocol";
+import type { Metrics } from "./metrics.js";
+import {
+  type Json,
+  type JsonObject,
+  type Model,
+  type SessionOptions,
+  type Tool,
+  type Prompt,
+  type Session,
+} from "./contract.js";
+import { type Limits } from "./limits.js";
+import { type Result, type Update } from "./result.js";
 
-/** One prompt and its worker-provided controls. All model attempts share the same deadline. */
+/** One prompt and its host-provided controls. All model attempts share the same deadline. */
 export interface Turn {
   prompt: string;
   outputSchema?: JsonObject | undefined;
   signal: AbortSignal;
   /** Throw on cancellation or elapsed time, including before a delayed timer has had a chance to fire. */
   checkDeadline: () => void;
-  /** Report a provider credential failure without forwarding its details to the client. */
+  /** Report a provider credential failure without forwarding its details to the host. */
   providerAuthFailure?: () => void;
-  /** Add known tokens when an attempt lacks the fields required for a v1 usage event. */
+  /** Add known tokens when an attempt lacks the fields required for a usage event. */
   partialUsage?: (input: number, output: number) => void;
   /** Publish progress for this turn. Final results travel through the prompt promise. */
   update: (event: Update) => void;
-  /** Invoke a tool on the owning client and await its JSON result. */
+  /** Invoke a tool on the host and await its JSON result. */
   call: (name: string, args: JsonObject) => Promise<Json>;
 }
 
-/** In-memory state for one session. The worker serializes calls to prompt. */
+/** In-memory state for one session. The host serializes calls to prompt. */
 export interface Conversation {
   prompt(turn: Turn): Promise<Result>;
   /** Release the session after the last prompt settles, including any cancellation cleanup. */
   dispose(): void;
 }
 
-/** Worker-wide provider configuration and credentials shared by isolated conversations. */
-export interface Runtime {
+export type BoundOptions = SessionOptions & { tools: readonly Tool[] };
+
+export interface Backend {
   models: readonly Model[];
-  /** Create a conversation with the effective limits selected by the worker. */
-  open(options: SessionOptions, limits: Limits): Promise<Conversation>;
-  /** Wait for outstanding credential writes during worker shutdown. */
+  open(options: BoundOptions, limits: Limits): Promise<Conversation>;
   settle(): Promise<void>;
+}
+
+/** Share one provider runtime across isolated in-memory sessions. */
+export interface Runtime {
+  readonly models: readonly Model[];
+  /** Run one independent task and close its conversation on every exit. */
+  run(input: SessionOptions & Prompt): Promise<Result>;
+  /** Retain context across prompts until close, idle expiry or a failed turn. */
+  createSession(options: SessionOptions): Promise<Session>;
+  stats(): Metrics["stats"];
+  /** Stop admission, cancel sessions and wait for cleanup and credential writes. */
+  close(): Promise<void>;
 }

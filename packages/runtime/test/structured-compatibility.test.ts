@@ -1,8 +1,7 @@
 import { assert, describe, expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { codes, type JsonObject } from "@quasit/client";
-import { SUBMIT } from "@quasit/protocol";
+import { codes, type JsonObject, SUBMIT } from "../src/index.js";
 
 import { config, setup } from "./fixture.js";
 import classification from "./structured-output/classification.json" with { type: "json" };
@@ -29,16 +28,16 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
     const request = { ...config, prompt: "Submit the result", outputSchema: schema };
 
     test("returns the submitted object unchanged without another model request", async () => {
-      const { client, provider } = await setup();
+      const { runtime, provider } = await setup();
       provider.setResponses([submit(valid), message("unexpected continuation")]);
-      const result = await client.run({ ...request, maxCorrections: 0 });
+      const result = await runtime.run({ ...request, maxCorrections: 0 });
       assert(result.type === "structured");
       expect(result.output).toStrictEqual(valid);
       expect(provider.state.callCount).toBe(1);
     });
 
     test.each(invalid)("corrects $name in the same turn", async ({ value, path }) => {
-      const { client, provider, server } = await setup();
+      const { runtime, provider } = await setup();
       let feedback: unknown;
       provider.setResponses([
         submit(value),
@@ -47,31 +46,31 @@ for (const { name, schema, valid, alternative, invalid } of fixtures) {
           return submit(valid);
         },
       ]);
-      const result = await client.run({ ...request, maxCorrections: 1 });
+      const result = await runtime.run({ ...request, maxCorrections: 1 });
       expect(feedback).toMatchObject({ role: "toolResult", toolName: SUBMIT, isError: true });
       expect(feedback).toHaveProperty("content.0.text", expect.stringContaining(path));
       assert(result.type === "structured");
       expect(result.output).toStrictEqual(valid);
       expect(provider.state.callCount).toBe(2);
-      expect(server.stats()).toMatchObject({ opened: 1, completed: 1, active: 0, retries: { validation: 1 } });
+      expect(runtime.stats()).toMatchObject({ opened: 1, completed: 1, active: 0, retries: { validation: 1 } });
     });
 
     test("valid JSON in narration consumes a correction and cannot complete the turn", async () => {
-      const { client, provider, server } = await setup();
+      const { runtime, provider } = await setup();
       provider.setResponses([message(JSON.stringify(valid)), submit(alternative)]);
-      const result = await client.run({ ...request, maxCorrections: 1 });
+      const result = await runtime.run({ ...request, maxCorrections: 1 });
       expect(provider.state.callCount).toBe(2);
-      expect(server.stats().retries.missing).toBe(1);
+      expect(runtime.stats().retries.missing).toBe(1);
       assert(result.type === "structured");
       expect(result.output).toStrictEqual(alternative);
     });
 
     test("missing and invalid submissions share one correction budget", async () => {
-      const { client, provider, server } = await setup();
+      const { runtime, provider } = await setup();
       provider.setResponses([message("Still working"), submit({}), submit(valid)]);
-      await expect(client.run({ ...request, maxCorrections: 1 })).rejects.toMatchObject({ code: codes.structured });
+      await expect(runtime.run({ ...request, maxCorrections: 1 })).rejects.toMatchObject({ code: codes.structured });
       expect(provider.state.callCount).toBe(2);
-      expect(server.stats()).toMatchObject({ active: 0, completed: 0, failed: 1, retries: { missing: 1 } });
+      expect(runtime.stats()).toMatchObject({ active: 0, completed: 0, failed: 1, retries: { missing: 1 } });
     });
   });
 }

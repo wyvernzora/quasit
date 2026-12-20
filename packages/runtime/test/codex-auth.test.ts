@@ -2,11 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-import { codes } from "@quasit/client";
-
+import { codes } from "../src/index.js";
 import { createRuntime } from "../src/create-runtime.js";
 
-import { access, config, credentials, withWorker } from "./codex-worker.js";
+import { access, config, credentials, withRuntime } from "./codex-runtime.js";
 
 const ok = { type: "text", text: "ok" };
 
@@ -23,13 +22,13 @@ function inference(version: string, prompt: string) {
   };
 }
 
-test("concurrent Codex jobs share one refresh and a restarted CLI reuses only the rotated credentials", async () => {
+test("concurrent Codex jobs share one refresh and a fresh runtime reuses only the rotated credentials", async () => {
   const store = credentials();
   store.save("initial");
-  const requests = await withWorker(store, async (client, refresh) => {
-    await expect(client.run({ ...config, prompt: "private-first" })).resolves.toMatchObject(ok);
-    const first = await client.createSession(config);
-    const second = await client.createSession(config);
+  const requests = await withRuntime(store, async (runtime, refresh) => {
+    await expect(runtime.run({ ...config, prompt: "private-first" })).resolves.toMatchObject(ok);
+    const first = await runtime.createSession(config);
+    const second = await runtime.createSession(config);
     store.save("initial", 0);
     const a = first.prompt({ prompt: "private-second" });
     await Promise.race([
@@ -39,9 +38,6 @@ test("concurrent Codex jobs share one refresh and a restarted CLI reuses only th
       }),
     ]);
     const b = second.prompt({ prompt: "private-third" });
-    // RPCs on this socket are dispatched in order. The worker has started both
-    // prompts by the time it replies to this subsequent discovery request.
-    await client.listWorkers();
     refresh.release();
     await expect(Promise.all([a, b])).resolves.toMatchObject([ok, ok]);
     await Promise.all([first.close(), second.close()]);
@@ -64,8 +60,8 @@ test("concurrent Codex jobs share one refresh and a restarted CLI reuses only th
       expires: expect.any(Number) as unknown,
     },
   });
-  const restarted = await withWorker(store, async client => {
-    await expect(client.run({ ...config, prompt: "private-fresh" })).resolves.toMatchObject(ok);
+  const restarted = await withRuntime(store, async runtime => {
+    await expect(runtime.run({ ...config, prompt: "private-fresh" })).resolves.toMatchObject(ok);
   });
   expect(restarted).toEqual([inference("rotated", "private-fresh")]);
   expect(readdirSync(store.root)).toEqual(["auth.json"]);
@@ -75,7 +71,7 @@ test("startup distinguishes missing provider credentials from unknown models", a
   const { authPath } = credentials();
   await expect(createRuntime({ models: [config.model], authPath })).rejects.toMatchObject({
     code: codes.unavailable,
-    message: `Model ${config.model} is unavailable. Check the worker's provider credentials.`,
+    message: `Model ${config.model} is unavailable. Check the provider credentials.`,
   });
   await expect(createRuntime({ models: ["openai-codex/missing"], authPath })).rejects.toMatchObject({
     code: codes.unavailable,
@@ -86,21 +82,21 @@ test("startup distinguishes missing provider credentials from unknown models", a
 test("Codex rejects invalid session choices before inference and recovers after sign-in", async () => {
   const store = credentials();
   store.save("expired", 0, "private-revoked");
-  const requests = await withWorker(store, async client => {
-    await expect(client.createSession({ ...config, model: "openai-codex/unlisted" })).rejects.toMatchObject({
+  const requests = await withRuntime(store, async runtime => {
+    await expect(runtime.createSession({ ...config, model: "openai-codex/unlisted" })).rejects.toMatchObject({
       code: codes.unavailable,
-      message: "Model unavailable. Choose a model from models/list for this worker.",
+      message: "Model unavailable. Choose a configured model.",
     });
-    const levels = (await client.listModels(config.worker))[0]?.reasoningEfforts ?? [];
+    const levels = runtime.models[0]?.reasoningEfforts ?? [];
     expect(levels).toContain("low");
-    await expect(client.createSession({ ...config, reasoningEffort: "off" })).rejects.toMatchObject({
+    await expect(runtime.createSession({ ...config, reasoningEffort: "off" })).rejects.toMatchObject({
       code: codes.unavailable,
       message: "Unsupported reasoning level. Choose from " + levels.join(", "),
     });
     const failed = () =>
-      expect(client.run({ ...config, prompt: "private-task" })).rejects.toMatchObject({
+      expect(runtime.run({ ...config, prompt: "private-task" })).rejects.toMatchObject({
         code: codes.provider,
-        message: "Provider authentication failed. Check the worker's provider credentials.",
+        message: "Provider authentication failed. Check the provider credentials.",
       });
     await failed();
     expect(readFileSync(store.authPath, "utf8")).toContain("private-revoked");
@@ -111,8 +107,8 @@ test("Codex rejects invalid session choices before inference and recovers after 
   expect(requests.length).toBeGreaterThanOrEqual(2);
   for (const request of requests.slice(1)) expect(request).toEqual(inference("rejected", "private-task"));
   store.save("replacement");
-  const recovered = await withWorker(store, async client => {
-    await expect(client.run({ ...config, prompt: "private-recovery" })).resolves.toMatchObject(ok);
+  const recovered = await withRuntime(store, async runtime => {
+    await expect(runtime.run({ ...config, prompt: "private-recovery" })).resolves.toMatchObject(ok);
   });
   expect(recovered).toEqual([inference("replacement", "private-recovery")]);
 }, 20000);

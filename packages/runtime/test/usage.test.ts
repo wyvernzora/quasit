@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import type { TokenUsage, Update } from "@quasit/client";
-import { SUBMIT } from "@quasit/protocol";
+import { type TokenUsage, type Update, SUBMIT } from "../src/index.js";
 
 import { config, outputSchema, setup } from "./fixture.js";
 import { scriptUsage } from "./script-usage.js";
@@ -12,7 +11,7 @@ const first = { input: 10, output: 5, cacheRead: 2, cacheWrite: 3, totalTokens: 
 const second = { input: 7, output: 4, cacheRead: 9, cacheWrite: 1, totalTokens: 21 };
 
 test("run totals preserve token categories through a provider retry and a structured correction", async () => {
-  const { client, provider, pi, server } = await setup();
+  const { runtime, provider, pi } = await setup();
   scriptUsage(
     pi,
     { ...first, reasoning: 2, cacheWrite1h: 1 },
@@ -25,7 +24,7 @@ test("run totals preserve token categories through a provider retry and a struct
     message(call(SUBMIT, { count: 1 })),
   ]);
   const events: Update[] = [];
-  const result = await client.run({ ...config, prompt: "count", outputSchema, onUpdate: event => events.push(event) });
+  const result = await runtime.run({ ...config, prompt: "count", outputSchema, onUpdate: event => events.push(event) });
   const usage: TokenUsage = {
     input: 27,
     output: 14,
@@ -43,11 +42,11 @@ test("run totals preserve token categories through a provider retry and a struct
     { type: "usage", input: 17, output: 4 },
     { type: "usage", input: 15, output: 5 },
   ]);
-  expect(server.stats()).toMatchObject({ inputTokens: 47, outputTokens: 14, retries: { provider: 1, validation: 1 } });
+  expect(runtime.stats()).toMatchObject({ inputTokens: 47, outputTokens: 14, retries: { provider: 1, validation: 1 } });
 });
 
 test("overlapping sessions and successive prompts on one session keep independent counts", async () => {
-  const { client, provider, pi } = await setup();
+  const { runtime, provider, pi } = await setup();
   const started = Promise.withResolvers<boolean>();
   const resume = Promise.withResolvers<string>();
   scriptUsage(pi, first, second, { ...zero, reasoning: 0 });
@@ -59,10 +58,10 @@ test("overlapping sessions and successive prompts on one session keep independen
     message("second"),
     message("zero"),
   ]);
-  const session = await client.createSession(config);
+  const session = await runtime.createSession(config);
   const pending = session.prompt({ prompt: "first" });
   await started.promise;
-  const other = await client.run({ ...config, prompt: "second" });
+  const other = await runtime.run({ ...config, prompt: "second" });
   resume.resolve("first");
   expect(other.usage).toEqual({ ...second, complete: true });
   await expect(pending).resolves.toStrictEqual({ type: "text", text: "first", usage: { ...first, complete: true } });
@@ -72,12 +71,12 @@ test("overlapping sessions and successive prompts on one session keep independen
 });
 
 test("absent usage stays unknown and partial reports keep only known counts", async () => {
-  const { client, provider, pi } = await setup();
+  const { runtime, provider, pi } = await setup();
   scriptUsage(pi, {}, { output: 4 }, {}, second);
   provider.setResponses([message("absent"), message("partial"), message("retry"), message(call(SUBMIT, { count: 1 }))]);
-  const run = () => client.run({ ...config, prompt: "go" });
+  const run = () => runtime.run({ ...config, prompt: "go" });
   await expect(run()).resolves.toStrictEqual({ type: "text", text: "absent" });
   expect((await run()).usage).toStrictEqual({ output: 4, complete: false });
-  const result = await client.run({ ...config, prompt: "count", outputSchema });
+  const result = await runtime.run({ ...config, prompt: "count", outputSchema });
   expect(result.usage).toStrictEqual({ ...second, complete: false });
 });

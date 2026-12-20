@@ -1,3 +1,2 @@
 pnpm-lock.yaml
 docs/DESIGN.md
-packages/protocol/src/wire.generated.ts

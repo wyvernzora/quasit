@@ -2,8 +2,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createAgentSession, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
-import { codes, QuasitError } from "@quasit/protocol";
-
+import { codes, QuasitError } from "../src/index.js";
 import { createBudget } from "../src/budget.js";
 import { installHooks } from "../src/hooks.js";
 import { sessionRequests } from "../src/requests.js";

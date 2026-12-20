@@ -1,12 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { codes } from "@quasit/protocol";
+import { codes } from "../src/index.js";
 
 import { config, tool, setup } from "./fixture.js";
 
 test("enforces model, tool and output ceilings before another request or effect", async () => {
-  const { client, provider, server } = await setup({
+  const { runtime, provider } = await setup({
     limits: { maxTurns: 1, maxToolCalls: 1, maxOutputBytes: 512 },
   });
   const execute = vi.fn(() => 0);
@@ -17,7 +17,7 @@ test("enforces model, tool and output ceilings before another request or effect"
     message("unexpected"),
   ]);
   const run = () =>
-    client.run({
+    runtime.run({
       ...config,
       prompt: "go",
       tools: [tool(execute)],
@@ -30,24 +30,24 @@ test("enforces model, tool and output ceilings before another request or effect"
   await expect(run()).rejects.toMatchObject({ code: codes.limit });
   expect(provider.state.callCount).toBe(3);
   expect(execute).toHaveBeenCalledTimes(1);
-  expect(server.stats().active).toBe(0);
+  expect(runtime.stats().active).toBe(0);
 });
 
 test("charges validation feedback before the next model request", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   const invalid = message(call("lookup", { count: "oops" }));
   const final = message("ok");
   const maxOutputBytes = Buffer.byteLength(JSON.stringify(invalid.content));
   const lookup = { ...tool(() => null), inputSchema: { type: "object", properties: { count: { type: "integer" } } } };
   provider.setResponses([invalid, final]);
-  await expect(client.run({ ...config, prompt: "go", tools: [lookup], maxOutputBytes })).rejects.toMatchObject({
+  await expect(runtime.run({ ...config, prompt: "go", tools: [lookup], maxOutputBytes })).rejects.toMatchObject({
     code: codes.limit,
   });
   expect(provider.state.callCount).toBe(1);
 });
 
 test("counts a successful tool response exactly once", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   const request = message(call("lookup", {}));
   const final = message("ok");
   const output = "result";
@@ -56,9 +56,26 @@ test("counts a successful tool response exactly once", async () => {
   );
   provider.setResponses([request, final]);
   await expect(
-    client.run({ ...config, prompt: "go", tools: [tool(() => output)], maxOutputBytes }),
+    runtime.run({ ...config, prompt: "go", tools: [tool(() => output)], maxOutputBytes }),
   ).resolves.toMatchObject({
     type: "text",
     text: "ok",
   });
+});
+
+test("invalid local requests fail before inference and release capacity", async () => {
+  const { runtime, provider } = await setup({ maxSessions: 1 });
+  const lookup = tool(() => null);
+  for (const options of [
+    { prompt: "" },
+    { instructions: "a".repeat(32769) },
+    { tools: Array.from({ length: 65 }, (_, i) => ({ ...lookup, name: "tool" + String(i) })) },
+    { tools: [{ ...lookup, description: "d".repeat(4097) }] },
+    { maxOutputBytes: 524289 },
+    { timeoutMs: -1 },
+  ]) {
+    await expect(runtime.run({ ...config, prompt: "go", ...options })).rejects.toMatchObject({ code: codes.invalid });
+  }
+  expect(provider.state.callCount).toBe(0);
+  expect(runtime.stats().active).toBe(0);
 });

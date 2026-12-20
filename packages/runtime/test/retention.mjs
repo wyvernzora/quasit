@@ -6,8 +6,6 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { connect, codes } from '@quasit/client';
-import { listen } from '@quasit/worker';
 
 const original = process.cwd();
 const root = mkdtempSync(join(tmpdir(), 'quasit-retention-'));
@@ -38,10 +36,9 @@ try {
   pi.streamSimple = (model, context, options) =>
     stream(model, context, { ...options, cacheRetention: 'none' });
   const model = 'faux/faux-1';
-  const token = 'local-retention-test';
-  const worker = await listen({ runtime: runtimeFor(pi, [model]), token });
+  const { codes } = await import('../dist/errors.js');
+  const runtime = runtimeFor(pi, [model]);
   try {
-    const client = await connect({ port: worker.port, token });
     const samples = [];
     for (let i = 1; i <= 3000; i++) {
       const fail = i % 10 === 0;
@@ -54,8 +51,7 @@ try {
           return fauxAssistantMessage('done');
         },
       ]);
-      const task = client.run({
-        worker: 'general',
+      const task = runtime.run({
         model,
         prompt,
         maxOutputBytes: fail ? 1 : 1024,
@@ -74,7 +70,7 @@ try {
         await setImmediate();
         globalThis.gc();
         const { heapUsed, rss } = process.memoryUsage();
-        const { active, opened, closed } = worker.stats();
+        const { active, opened, closed } = runtime.stats();
         assert.equal(active, 0);
         assert.equal(opened, i);
         assert.equal(closed, i);
@@ -83,14 +79,13 @@ try {
         console.log(new Date().toISOString(), i + '/3000', { active, heapUsed, rss });
       }
     }
-    const stats = worker.stats();
+    const stats = runtime.stats();
     assert.equal(stats.failed, 300);
     assert.equal(stats.completed, 2700);
     // Retaining just the 2000 unique prompts after warmup would use over 16 MB.
     assert.ok(samples.at(-1) - samples[1] < 8 * 1024 * 1024, 'retained heap grew over 8 MiB');
-    client.close();
   } finally {
-    await worker.close();
+    await runtime.close();
   }
 } finally {
   process.chdir(original);

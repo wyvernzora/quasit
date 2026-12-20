@@ -1,60 +1,48 @@
-import { connect as tcpConnect } from "node:net";
-
 import { expect, test, vi } from "vitest";
-import { fauxAssistantMessage as message } from "@earendil-works/pi-ai";
 
-import { connect } from "@quasit/client";
-import { codes, Peer, VERSION } from "@quasit/protocol";
+import { codes } from "../src/index.js";
 
-import { token, config, setup } from "./fixture.js";
+import { config, setup } from "./fixture.js";
 
-test("authenticates before discovery, rejects incompatible versions and isolates sessions by socket", async () => {
-  const { server, client } = await setup();
-  const port = server.port;
-  await expect(connect({ port, token: "wrong" })).rejects.toMatchObject({
-    code: codes.unauthorized,
-  });
-  const peer = new Peer(tcpConnect(port, "127.0.0.1"), {});
-  await expect(peer.call("workers/list", {})).rejects.toMatchObject({ code: codes.unauthorized });
-  await peer.call("initialize", { version: VERSION, token });
-  expect(await client.listWorkers()).toEqual([await client.describeWorker("general")]);
-  expect(await client.listModels("general")).toEqual([{ id: config.model, reasoningEfforts: ["off"] }]);
-  expect(server.stats().opened).toBe(0);
-  await expect(client.createSession({ ...config, reasoningEffort: "high" })).rejects.toMatchObject({
+test("the host offers only configured models and reasoning levels", async () => {
+  const { runtime, provider } = await setup();
+  expect(runtime.models).toEqual([{ id: config.model, reasoningEfforts: ["off"] }]);
+  await expect(runtime.createSession({ ...config, reasoningEffort: "high" })).rejects.toMatchObject({
     code: codes.unavailable,
   });
-  const session = await client.createSession(config);
-  await expect(
-    peer.call("session/prompt", { sessionId: session.id, turnId: "test", prompt: "foreign" }),
-  ).rejects.toMatchObject({ code: codes.closed });
-  await peer.call("session/close", { sessionId: session.id });
-  expect(server.stats().active).toBe(1);
-  await session.close();
-  await session.close();
-  expect(server.stats().active).toBe(0);
+  expect(runtime.stats()).toMatchObject({ active: 0, opened: 0 });
+  expect(provider.state.callCount).toBe(0);
 });
 
 test("an idle session expires and capacity is reused", async () => {
-  const { client, server } = await setup({ idleMs: 30, maxSessions: 1 });
-  const session = await client.createSession(config);
+  const { runtime } = await setup({ idleMs: 30, maxSessions: 1 });
+  const session = await runtime.createSession(config);
   await vi.waitFor(() => {
-    expect(server.stats().expired).toBe(1);
+    expect(runtime.stats().expired).toBe(1);
   });
   await expect(session.prompt({ prompt: "expired" })).rejects.toMatchObject({ code: codes.closed });
-  await (await client.createSession(config)).close();
+  await (await runtime.createSession(config)).close();
 });
 
-test("a v1 client that omits includeUsage receives the original result shape", async () => {
-  const { server, provider } = await setup();
-  const peer = new Peer(tcpConnect(server.port, "127.0.0.1"), {});
-  try {
-    const { capabilities } = await peer.call("initialize", { version: VERSION, token });
-    expect(capabilities).toContain("prompt-usage");
-    const { sessionId } = await peer.call("session/new", { ...config, tools: [] });
-    provider.setResponses([message("done")]);
-    const reply = await peer.call("session/prompt", { sessionId, turnId: "old", prompt: "go" });
-    expect(reply).toStrictEqual({ type: "text", text: "done" });
-  } finally {
-    peer.close();
-  }
+test("pending opens reserve capacity and shutdown disposes them exactly once", async () => {
+  const { runtime } = await setup({ maxSessions: 1 });
+  const opening = runtime.createSession(config);
+  const other = runtime.createSession(config);
+  const closing = runtime.close();
+  await expect(other).rejects.toMatchObject({ code: codes.busy });
+  await expect(opening).rejects.toMatchObject({ code: codes.closed });
+  await Promise.all([closing, runtime.close()]);
+  expect(runtime.stats()).toMatchObject({ active: 0, opened: 1, closed: 1 });
+  await expect(runtime.createSession(config)).rejects.toMatchObject({ code: codes.closed });
+});
+
+test("isolated runtimes own independent sessions and counters", async () => {
+  const a = await setup();
+  const b = await setup();
+  const session = await b.runtime.createSession(config);
+  await a.runtime.close();
+  expect(b.runtime.stats().active).toBe(1);
+  await Promise.all([session.close(), session.close()]);
+  expect(b.runtime.stats()).toMatchObject({ active: 0, closed: 1 });
+  expect(a.runtime.stats().closed).toBe(0);
 });

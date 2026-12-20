@@ -10,7 +10,6 @@ import quasit from './build/eslint/index.mjs';
 export default defineConfig(
   globalIgnores([
     '**/dist/',
-    'packages/protocol/src/wire.generated.ts',
     '**/coverage/',
     '.pnpm-store/',
     '.checkpoint/',
@@ -40,7 +39,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['{packages,integrations}/*/src/**/*.ts'],
+    files: ['packages/*/src/**/*.ts'],
     plugins: { quasit },
     rules: {
       'max-lines': ['error', { max: 100, skipBlankLines: true }],
@@ -50,7 +49,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['{packages,integrations}/*/src/index.ts'],
+    files: ['packages/*/src/index.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',

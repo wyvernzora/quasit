@@ -1,20 +1,19 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type Tool } from "@quasit/client";
-import { codes } from "@quasit/protocol";
+import { type Tool, codes } from "../src/index.js";
 
 import { config, outputSchema, tool, setup } from "./fixture.js";
 
 test("overlapping callbacks stay with B after A closes and C opens", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   const entered = Promise.withResolvers<boolean>();
   const release = Promise.withResolvers<string>();
   const replies: string[] = [];
   const next = () => message(call("lookup", {}));
   const answer = () => message("ok");
-  const a = await client.createSession({ ...config, tools: [tool(() => "A")] });
-  const b = await client.createSession({
+  const a = await runtime.createSession({ ...config, tools: [tool(() => "A")] });
+  const b = await runtime.createSession({
     ...config,
     tools: [
       tool(() => {
@@ -45,7 +44,7 @@ test("overlapping callbacks stay with B after A closes and C opens", async () =>
   await expect(b.prompt({ prompt: "overlap" })).rejects.toMatchObject({ code: codes.busy });
   await a.prompt({ prompt: "A" });
   await a.close();
-  await client.run({ ...config, tools: [tool(() => "C")], prompt: "C" });
+  await runtime.run({ ...config, tools: [tool(() => "C")], prompt: "C" });
   release.resolve("B");
   await pending;
   await b.close();
@@ -54,8 +53,8 @@ test("overlapping callbacks stay with B after A closes and C opens", async () =>
     expect(replies[index]).toContain(JSON.stringify(JSON.stringify(id)));
 });
 
-test("invalid client arguments cannot cause effects, and a failed callback stops sibling actions", async () => {
-  const { client, provider, server } = await setup();
+test("invalid tool arguments cannot cause effects, and a failed callback stops sibling actions", async () => {
+  const { runtime, provider } = await setup();
   const execute = vi.fn<Tool["execute"]>(() => {
     throw new Error("sensitive client detail");
   });
@@ -65,7 +64,7 @@ test("invalid client arguments cannot cause effects, and a failed callback stops
     message("unexpected retry"),
   ]);
   await expect(
-    client.run({
+    runtime.run({
       ...config,
       prompt: "go",
       tools: [{ ...tool(execute), inputSchema: outputSchema }],
@@ -77,15 +76,15 @@ test("invalid client arguments cannot cause effects, and a failed callback stops
   expect(execute).toHaveBeenCalledTimes(1);
   expect(execute.mock.calls[0]?.[0]).toEqual({ count: 1 });
   expect(provider.state.callCount).toBe(2);
-  expect(server.stats().active).toBe(0);
+  expect(runtime.stats().active).toBe(0);
 });
 
-test("a throwing progress listener cannot disconnect another session", async () => {
-  const { client, provider } = await setup();
-  const other = await client.createSession(config);
+test("a throwing progress listener cannot interrupt another session", async () => {
+  const { runtime, provider } = await setup();
+  const other = await runtime.createSession(config);
   provider.setResponses([message("first"), message("second")]);
   await expect(
-    client.run({
+    runtime.run({
       ...config,
       prompt: "first",
       onUpdate: () => {
@@ -101,15 +100,15 @@ test("a throwing progress listener cannot disconnect another session", async () 
 });
 
 test("overlapping opens snapshot tool executors before a caller reuses the list", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   const first = vi.fn(() => "A");
   const second = vi.fn(() => "B");
   const original = tool(first);
   const tools = [original];
-  const openingA = client.createSession({ ...config, tools });
+  const openingA = runtime.createSession({ ...config, tools });
   original.execute = second;
   tools[0] = tool(second);
-  const openingB = client.createSession({ ...config, tools });
+  const openingB = runtime.createSession({ ...config, tools });
   const [a, b] = await Promise.all([openingA, openingB]);
   provider.setResponses([message(call("lookup", {})), message("A"), message(call("lookup", {})), message("B")]);
   await a.prompt({ prompt: "A" });
@@ -120,9 +119,9 @@ test("overlapping opens snapshot tool executors before a caller reuses the list"
   await Promise.all([a.close(), b.close()]);
 });
 
-test("a final progress listener failure releases the explicit session on the worker", async () => {
-  const { client, provider, server } = await setup();
-  const session = await client.createSession(config);
+test("a final progress listener failure releases the explicit session in the runtime", async () => {
+  const { runtime, provider } = await setup();
+  const session = await runtime.createSession(config);
   provider.setResponses([message("done")]);
   await expect(
     session.prompt({
@@ -132,7 +131,46 @@ test("a final progress listener failure releases the explicit session on the wor
       },
     }),
   ).rejects.toMatchObject({ code: codes.internal });
-  expect(server.stats().active).toBe(0);
+  await session.close();
+  expect(runtime.stats().active).toBe(0);
   await expect(session.prompt({ prompt: "again" })).rejects.toMatchObject({ code: codes.closed });
   expect(provider.state.callCount).toBe(1);
+});
+
+test.each([true, false])("the host revokes tool signals when a turn ends (success %s)", async success => {
+  const { runtime, provider } = await setup();
+  const signals: AbortSignal[] = [];
+  const lookup = tool((_, { signal }) => {
+    signals.push(signal);
+    if (!success) throw new Error("failed");
+    return 1;
+  });
+  provider.setResponses([message(call("lookup", {})), message("done")]);
+  const result = runtime.run({ ...config, prompt: "go", tools: [lookup] });
+  if (success) await expect(result).resolves.toMatchObject({ text: "done" });
+  else await expect(result).rejects.toMatchObject({ code: codes.tool });
+  expect(signals.map(s => s.aborted)).toEqual([true]);
+});
+
+test("a missing tool result fails the turn without another model call", async () => {
+  const { runtime, provider } = await setup();
+  provider.setResponses([message(call("lookup", {})), message("unexpected")]);
+  // @ts-expect-error JavaScript callbacks can accidentally omit a return value.
+  const lookup = tool(() => undefined);
+  await expect(runtime.run({ ...config, tools: [lookup], prompt: "go" })).rejects.toMatchObject({ code: codes.tool });
+  expect(provider.state.callCount).toBe(1);
+});
+
+test("closing the session during tool cleanup preserves a completed result", async () => {
+  const { runtime, provider } = await setup();
+  const lookup = tool((_, { signal }) => {
+    signal.addEventListener("abort", () => {
+      void session.close();
+    });
+    return "ok";
+  });
+  const session = await runtime.createSession({ ...config, tools: [lookup] });
+  provider.setResponses([message(call("lookup", {})), message("done")]);
+  await expect(session.prompt({ prompt: "go" })).resolves.toMatchObject({ text: "done" });
+  expect(runtime.stats()).toMatchObject({ completed: 1, closed: 1, active: 0 });
 });

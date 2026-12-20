@@ -1,15 +1,13 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { codes, connect } from "@quasit/client";
-import { listen } from "@quasit/worker";
-
+import { codes } from "../src/index.js";
 import { createRuntime } from "../src/create-runtime.js";
 
-import { config, credentials } from "./codex-worker.js";
+import { config, credentials } from "./codex-runtime.js";
 
 const auth = {
   code: codes.provider,
-  message: "Provider authentication failed. Check the worker's provider credentials.",
+  message: "Provider authentication failed. Check the provider credentials.",
 };
 const model = {
   code: codes.unavailable,
@@ -52,7 +50,7 @@ test.each([
   async (_, response, expected, count, initial?: () => Response) => {
     const store = credentials();
     store.save("initial");
-    const localFetch = globalThis.fetch;
+
     const provider = vi.fn(() => Promise.resolve(response()));
     if (initial) provider.mockResolvedValueOnce(initial());
     vi.stubGlobal("WebSocket", undefined);
@@ -61,15 +59,10 @@ test.each([
       vi.unstubAllGlobals();
     });
     const runtime = await createRuntime({ models: [config.model], authPath: store.authPath });
-    const token = "private-worker";
-    const server = await listen({ runtime, token, metrics: { port: 0 } });
-    onTestFinished(() => server.close());
-    const client = await connect({ port: server.port, token });
-    await expect(client.run({ ...config, prompt: "private-task" })).rejects.toMatchObject(expected);
+    onTestFinished(() => runtime.close());
+
+    await expect(runtime.run({ ...config, prompt: "private-task" })).rejects.toMatchObject(expected);
     expect(provider).toHaveBeenCalled();
-    const scrape = await localFetch("http://127.0.0.1:" + String(server.metricsPort) + "/metrics");
-    const body = await scrape.text();
-    expect(body).toContain("quasit_provider_auth_failures_total " + String(count) + "\n");
-    expect(body).not.toContain("private-");
+    expect(runtime.stats().providerAuthFailures).toBe(count);
   },
 );

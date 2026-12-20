@@ -2,12 +2,8 @@ import { expect, test, vi } from "vitest";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-import { codes, connect } from "@quasit/client";
-import { listen } from "@quasit/worker";
-
+import { codes } from "../src/index.js";
 import { runtimeFor } from "../src/pi.js";
-
-import { token } from "./fixture.js";
 
 function httpError(status: number, code: string) {
   return Response.json({ error: { type: "invalid_request_error", code, message: "private-error" } }, { status });
@@ -29,21 +25,17 @@ test.each([
   const credentials = new InMemoryCredentialStore();
   await credentials.modify("openai", () => Promise.resolve({ type: "api_key", key: "test-key-no-inference" }));
   const pi = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  const server = await listen({ runtime: runtimeFor(pi, [model]), token, metrics: { port: 0 } });
-  const localFetch = globalThis.fetch;
+  const runtime = runtimeFor(pi, [model]);
+
   const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
   try {
-    const client = await connect({ port: server.port, token });
-    await expect(client.run({ worker: "general", model, prompt: "go" })).rejects.toMatchObject({
+    await expect(runtime.run({ model, prompt: "go" })).rejects.toMatchObject({
       code: codes.provider,
     });
     expect(provider).toHaveBeenCalledOnce();
-    const scrape = await localFetch("http://127.0.0.1:" + String(server.metricsPort) + "/metrics");
-    const body = await scrape.text();
-    expect(body).toContain("quasit_provider_auth_failures_total " + String(count) + "\n");
-    expect(body).not.toContain("private-error");
+    expect(runtime.stats().providerAuthFailures).toBe(count);
   } finally {
     provider.mockRestore();
-    await server.close();
+    await runtime.close();
   }
 });

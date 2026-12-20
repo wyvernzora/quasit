@@ -6,13 +6,12 @@ import {
   getCurrentTools,
 } from "@earendil-works/pi-ai";
 
-import { type Update } from "@quasit/client";
-import { codes, SUBMIT } from "@quasit/protocol";
+import { type Update, codes, SUBMIT } from "../src/index.js";
 
 import { config, outputSchema, tool, setup } from "./fixture.js";
 
 test("complete tool batches and raw validation precede effects, only the first valid submission terminates", async () => {
-  const { client, provider, server } = await setup({ limits: { maxCorrections: 6 } });
+  const { runtime, provider } = await setup({ limits: { maxCorrections: 6 } });
   const execute = vi.fn(() => 0);
   const updates: Update[] = [];
   const valid = call(SUBMIT, { count: 1 });
@@ -33,7 +32,7 @@ test("complete tool batches and raw validation precede effects, only the first v
     },
     message("unexpected continuation"),
   ]);
-  const result = await client.run({
+  const result = await runtime.run({
     ...config,
     prompt: "count",
     tools: [tool(execute)],
@@ -46,7 +45,7 @@ test("complete tool batches and raw validation precede effects, only the first v
   expect(feedback[0]).toContain("/count");
   expect(feedback[1]).toContain(SUBMIT);
   expect(updates.some(u => u.type === "text")).toBe(true);
-  expect(server.stats()).toMatchObject({
+  expect(runtime.stats()).toMatchObject({
     active: 0,
     closed: 1,
     retries: { batch: 2, validation: 3, missing: 1 },
@@ -54,10 +53,10 @@ test("complete tool batches and raw validation precede effects, only the first v
 });
 
 test("rejects invalid schemas and duplicate or reserved tools before inference and bounds retries", async () => {
-  const { client, server, provider } = await setup();
+  const { runtime, provider } = await setup();
   const lookup = tool(() => null);
   for (const tools of [[lookup, lookup], [{ ...lookup, name: SUBMIT }]]) {
-    await expect(client.createSession({ ...config, tools })).rejects.toMatchObject({
+    await expect(runtime.createSession({ ...config, tools })).rejects.toMatchObject({
       code: codes.invalid,
     });
   }
@@ -66,39 +65,50 @@ test("rejects invalid schemas and duplicate or reserved tools before inference a
     { type: "object", $ref: "https://example.invalid" },
     { type: "object", properties: { a: { pattern: "x" } } },
   ]) {
-    await expect(client.run({ ...config, prompt: "test", outputSchema: schema })).rejects.toMatchObject({
+    await expect(runtime.run({ ...config, prompt: "test", outputSchema: schema })).rejects.toMatchObject({
       code: codes.invalid,
     });
   }
   expect(provider.state.callCount).toBe(0);
   provider.setResponses([message("missing"), message("missing"), message("unexpected")]);
-  await expect(client.run({ ...config, prompt: "test", outputSchema, maxCorrections: 1 })).rejects.toMatchObject({
+  await expect(runtime.run({ ...config, prompt: "test", outputSchema, maxCorrections: 1 })).rejects.toMatchObject({
     code: codes.structured,
   });
   expect(provider.state.callCount).toBe(2);
-  expect(server.stats().active).toBe(0);
+  expect(runtime.stats().active).toBe(0);
 });
 
 test("malformed arguments cannot turn into a valid empty object", async () => {
-  const { client, provider } = await setup();
+  const { runtime, provider } = await setup();
   provider.setResponses([
     message({ ...call(SUBMIT, {}), argumentsError: "malformed" }),
     message(call(SUBMIT, { corrected: true })),
   ]);
-  const result = await client.run({ ...config, prompt: "go", outputSchema: { type: "object" } });
+  const result = await runtime.run({ ...config, prompt: "go", outputSchema: { type: "object" } });
   expect(result).toHaveProperty("output", { corrected: true });
   expect(provider.state.callCount).toBe(2);
 });
 
 test("a partial submission on a failed stream uses provider retry, not structured correction", async () => {
-  const { client, provider, server } = await setup();
+  const { runtime, provider } = await setup();
   provider.setResponses([
     message(call(SUBMIT, {}), { stopReason: "error", errorMessage: "503 Service Unavailable" }),
     message(call(SUBMIT, { count: 2 })),
   ]);
   await expect(
-    client.run({ ...config, prompt: "count", outputSchema, maxCorrections: 0, maxToolCalls: 1 }),
+    runtime.run({ ...config, prompt: "count", outputSchema, maxCorrections: 0, maxToolCalls: 1 }),
   ).resolves.toHaveProperty("output", { count: 2 });
   expect(provider.state.callCount).toBe(2);
-  expect(server.stats().retries).toMatchObject({ provider: 1, validation: 0 });
+  expect(runtime.stats().retries).toMatchObject({ provider: 1, validation: 0 });
+});
+
+test.each([null, false, 0, ""])("a malformed output schema (%j) cannot fall back to plain text", async value => {
+  const { runtime, provider } = await setup();
+  const execute = vi.fn(() => "unexpected");
+  provider.setResponses([message(call("lookup", {})), message("plain text")]);
+  // @ts-expect-error Exercise the JavaScript API with an invalid value.
+  const task = runtime.run({ ...config, prompt: "go", tools: [tool(execute)], outputSchema: value });
+  await expect(task).rejects.toMatchObject({ code: codes.invalid });
+  expect(provider.state.callCount).toBe(0);
+  expect(execute).not.toHaveBeenCalled();
 });

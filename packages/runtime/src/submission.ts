@@ -1,10 +1,10 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { SUBMIT, type compileSchema } from "@quasit/protocol";
-
+import { type compileSchema } from "./compile-schema.js";
 import type { Budget } from "./budget.js";
 import { feedback } from "./schema.js";
 
+export const SUBMIT = "submit_response";
 export const reminder =
   "Call submit_response alone with your final answer matching its schema. Text cannot complete this task.";
 
