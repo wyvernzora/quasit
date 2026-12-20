@@ -54,13 +54,15 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     const store = await setup();
     const next = { ...header, runId: "run-2" };
     await store.create(header);
-    await store.create(next);
+    // A previous trace also satisfies RunHeader. Never copy its payloads into a new summary.
+    const previous = { ...next, events: [{ input: { value: "private" } }], incompleteTail: true };
+    await store.create(previous);
     await store.append(header.runId, { ...end, status: "failed" });
     const summaries = [];
     for await (const summary of store.list()) summaries.push(summary);
     expect(summaries).toHaveLength(2);
     expect(summaries).toContainEqual({ ...header, status: "failed" });
     expect(summaries).toContainEqual({ ...next, status: "running" });
-    expect((await store.read(next.runId))?.events).toEqual([]);
+    expect(await store.read(next.runId)).toEqual({ ...next, status: "running", events: [] });
   });
 }
