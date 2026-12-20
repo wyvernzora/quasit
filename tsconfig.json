@@ -13,6 +13,9 @@
       "path": "./packages/cli"
     },
     {
+      "path": "./packages/connections"
+    },
+    {
       "path": "./packages/core"
     },
     {

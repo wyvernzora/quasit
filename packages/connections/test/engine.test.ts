@@ -1,0 +1,68 @@
+import { expect, it, vi } from "vitest";
+
+import { loadConnections } from "@quasit/connections";
+import {
+  createEngine,
+  inMemoryCatalog,
+  inMemoryRunStore,
+  type TaskRevision,
+  type TaskRuntime,
+  type ToolPolicy,
+} from "@quasit/core";
+
+import { secret, serve } from "./server.js";
+
+const schema = { type: "object" };
+const call = { method: "POST", path: "/tickets", query: { notify: "yes" }, body: { title: "Late parcel" } };
+
+const task: TaskRevision = {
+  revision: "v1",
+  manifest: {
+    name: "support/open-ticket",
+    description: "Open a ticket",
+    runtime: "fake",
+    input: schema,
+    output: schema,
+    tools: [{ alias: "tickets", target: "tickets-api/request" }],
+  },
+  artifact: { version: 1, payload: {} },
+};
+
+it("runs a task that calls the request tool and keeps the secret out of the history", async () => {
+  const { received, origin } = await serve((_, response) => {
+    response.writeHead(201, { "content-type": "application/json" }).end('{"id":7}');
+  });
+  const config = `tickets-api:\n  type: http\n  baseUrl: ${origin}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  const connections = loadConnections(config, { TOKEN: secret });
+  const open = vi.fn<TaskRuntime["open"]>((_, __, invocation) =>
+    Promise.resolve({ run: () => invocation.call("tickets", call), dispose: () => Promise.resolve() }),
+  );
+  const store = inMemoryRunStore();
+  const policy = vi.fn<ToolPolicy>(() => true);
+  const engine = createEngine({
+    tasks: inMemoryCatalog([task]),
+    runtimes: { fake: { versions: [1], open, close: () => Promise.resolve() } },
+    sources: connections.sources,
+    policy,
+    history: { store, capture: () => true },
+  });
+  try {
+    const { runId, output } = await engine.invoke("support/open-ticket", {});
+    const trace = await store.read(runId);
+    expect(JSON.stringify(trace)).not.toContain("s3cr3t");
+    expect(received).toMatchObject([{ url: "/tickets?notify=yes", headers: { authorization: secret } }]);
+    expect(policy.mock.calls[0]?.[2]).toMatchObject({ kind: "host", contract: { name: "tickets-api/request" } });
+    const tool = trace?.events.find(event => event.type === "started" && event.name === "tickets-api/request");
+    expect(tool).toMatchObject({ input: { value: call } });
+    const id = tool?.type === "started" ? tool.invocationId : undefined;
+    const finished = trace?.events.find(event => event.type === "finished" && event.invocationId === id);
+    expect(finished).toMatchObject({ status: "succeeded", output: { value: { status: 201, json: { id: 7 } } } });
+    expect(output).toEqual({ status: 201, json: { id: 7 } });
+    // The strict tier is the default, so a contract bound under it carries no tier.
+    expect(open.mock.calls[0]?.[2].tools).toEqual([expect.objectContaining({ name: "tickets" })]);
+    expect(open.mock.calls[0]?.[2].tools[0]).not.toHaveProperty("schemaTier");
+  } finally {
+    await engine.close();
+    await connections.close();
+  }
+});

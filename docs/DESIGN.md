@@ -9,8 +9,9 @@ function. A node is anything with a name, a description and input and output
 schemas.
 
 The [engine](#1-engine), both [runtimes](#2-runtimes),
-a filesystem catalog, a filesystem run store and the inspection CLI exist
-today. [Connections](#3-connections), [triggers](#5-triggers), the server,
+a filesystem catalog, a filesystem run store, the inspection CLI and HTTP
+[connections](#3-connections) exist today. MCP and OpenAPI connections,
+[triggers](#5-triggers), the server,
 the [database stores](#6-operational-state), [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
@@ -439,9 +440,12 @@ grant filesystem access. Keep ambient Pi discovery disabled.
 
 ## 3. Connections
 
-Proposed. A connection is a host-owned link to an external system. It
-publishes tools into the [flat namespace](#tools-and-contracts) under its
-own name. To the engine a connection is a function that returns host
+HTTP connections are built in `packages/connections`. The
+[package documentation](../packages/connections/README.md) describes the
+file format and the `request` tool. MCP and OpenAPI connections and contract
+snapshots are proposed. A connection is a host-owned link to an external
+system. It publishes tools into the [flat namespace](#tools-and-contracts)
+under its own name. To the engine a connection is a function that returns host
 operations, so dispatch, grants and tracing need no change.
 
 ```yaml

@@ -81,6 +81,15 @@ importers:
         specifier: workspace:*
         version: link:../sandbox
 
+  packages/connections:
+    dependencies:
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
+
   packages/core:
     dependencies:
       ajv:
