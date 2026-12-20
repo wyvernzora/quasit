@@ -19,5 +19,8 @@
   "dependencies": {
     "@quasit/core": "workspace:*",
     "quickjs-wasi": "3.6.2"
+  },
+  "devDependencies": {
+    "@quasit/catalog": "workspace:*"
   }
 }

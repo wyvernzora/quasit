@@ -87,13 +87,13 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
         if (!active()) return;
         remaining -= Buffer.byteLength(reply.output ?? "");
         if (remaining < 0) {
-          fail("bridge");
+          fail("limit");
           return;
         }
         worker.postMessage(reply);
       },
-      () => {
-        fail("bridge");
+      (error: unknown) => {
+        fail(error instanceof SandboxError && error.code === "limit" ? "limit" : "bridge");
       },
     );
   });

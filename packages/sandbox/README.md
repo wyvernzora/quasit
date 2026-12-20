@@ -27,6 +27,56 @@ const result = await runSandbox({
 });
 ```
 
+## TypeScript cells
+
+Register `createTypeScriptRuntime()` under `typescript` in the [engine](../core).
+The [filesystem catalog](../catalog) prepares `cell.ts` and `cell.yaml` on the host.
+For an in-memory catalog, supply the same version 1 artifact with a payload of
+`{ source: "export default input => input" }`. The source must already be JavaScript.
+
+```ts
+import { filesystemCatalog } from '@quasit/catalog';
+import { createEngine } from '@quasit/core';
+import { createTypeScriptRuntime } from '@quasit/sandbox';
+
+const engine = createEngine({
+  cells: filesystemCatalog(),
+  runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: 3000 }) },
+});
+try {
+  // A cell with no tool requests needs no policy.
+  const { output } = await engine.invoke('echo', { id: 42 });
+  console.log(output);
+} finally {
+  await engine.close();
+}
+```
+
+Each execution runs once in a fresh worker. The guest receives the input and
+`{ tools }` with only approved local aliases. The supervisor validates input, output,
+tool arguments and replies against explicit JSON Schemas. TypeScript annotations
+do not affect validation. Only the supervisor sees the actual targets.
+
+A failed supervisor call stops the cell and preserves its `QuasitError` code on the
+host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovered
+with a guest `catch`. An uncaught guest exception (including calling an absent alias)
+becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
+
+The adapter uses the shorter of the sandbox timeout and the invocation's remaining
+time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
+fixed call and message caps return `limit` even with a larger supervisor budget.
+
+The [supervisor](../core#run-budgets-and-cancellation) counts each input and output
+once against the shared UTF-8 JSON byte budget. It checks depth, calls and available
+slots at dispatch. A child can use a slot that a sibling released after the child
+started. Saturated concurrency returns `busy`. Exhausted depth, call and byte budgets
+return `limit`.
+
+Cancellation releases the waiting caller promptly. The sandbox stops its worker and
+discards late replies. The engine drains dispatched calls before disposal, so a host
+operation that ignores cancellation can delay shutdown. Use `onUncertainEffect` to
+identify an interrupted host operation and reconcile it before retrying.
+
 ## Boundary and backend choice
 
 Both [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) and
@@ -48,9 +98,9 @@ arrays and other non-JSON data. It captures built-ins before evaluating the modu
 
 Guest code can catch an encoding error before a call leaves the guest. It can also catch a tool's
 rejection, which carries only the generic message `Tool failed` to keep host details private.
-If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument, an invalid
-tool reply or a bridge traffic limit violation ends the invocation with `bridge`. These failures
-occur outside the guest and cannot be caught there.
+If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument or an invalid
+tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
+returns `limit`, even when a cell allows a larger budget. The guest cannot catch these failures.
 
 ## Bounds and disposal
 
@@ -75,7 +125,7 @@ awaits `worker.terminate()` before returning or rejecting. Termination stops the
 when the guest is spinning in synchronous code or draining an endless queue of promise jobs. Host
 work that ignores its signal may continue outside the sandbox.
 A completed write cannot be rolled back by terminating the guest. Handle `SandboxError.code` values
-`invalid`, `bridge`, `execution`, `cpu`, `timeout` and `cancelled`. Guest exceptions and allocation
+`invalid`, `bridge`, `limit`, `execution`, `cpu`, `timeout` and `cancelled`. Guest exceptions and allocation
 failures both surface as `execution`.
 
 ## Measurements

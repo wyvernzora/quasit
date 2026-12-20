@@ -92,7 +92,7 @@ test("rejects excessive queued calls and oversized messages", async () => {
     "return tools.send({ text: 'x'.repeat(1048576) });",
   ]) {
     const result = runSandbox({ source: `export default (_, {tools}) => { ${body} }`, input: {}, tools });
-    await expect(result).rejects.toMatchObject({ code: "bridge" });
+    await expect(result).rejects.toMatchObject({ code: "limit" });
   }
 });
 
@@ -115,8 +115,26 @@ test.each(["arguments", "replies"])("enforces the independent 4 MiB total for to
     },
     limits: { cpuMs: 3000, memoryBytes: 32 * 1024 * 1024 },
   });
-  await expect(result).rejects.toMatchObject({ code: "bridge" });
+  await expect(result).rejects.toMatchObject({ code: "limit" });
   expect(calls).toBe(direction === "arguments" ? 4 : 5);
+});
+
+test("single-message capacity failures include source, input, UTF-8 guest output and host replies", async () => {
+  const large = "夏".repeat(350000);
+  const source = "export default (_, {tools}) => tools.read({})";
+  for (const options of [
+    { source: large, input: {} },
+    { source, input: large },
+    { source: "export default () => '夏'.repeat(350000)", input: {} },
+    { source, input: {}, tools: { read: () => large } },
+  ])
+    await expect(runSandbox(options)).rejects.toMatchObject({ code: "limit" });
+});
+
+test("JSON nesting above the fixed depth is a capacity failure", async () => {
+  const source = "export default n => { let value = 0; while (n--) value = [value]; return value; }";
+  await expect(runSandbox({ source, input: 64 })).resolves.toBeInstanceOf(Array);
+  await expect(runSandbox({ source, input: 65 })).rejects.toMatchObject({ code: "limit" });
 });
 
 test("malformed tool records fail before guest code runs", async () => {

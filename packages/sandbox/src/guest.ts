@@ -1,7 +1,7 @@
 import type { JSValueHandle, QuickJS } from "quickjs-wasi";
 
 import { createEncoder } from "./encode.js";
-import type { Job } from "./messages.js";
+import { maxBytes, type Job } from "./messages.js";
 
 // Build the context in the guest realm before evaluating any supplied code.
 // The only native callback stays private to the generated tool closures.
@@ -13,7 +13,7 @@ export function bootstrap(vm: QuickJS, job: Job, call: JSValueHandle) {
       delete Promise.race;
       delete Promise.any;
       delete globalThis.Proxy;
-      const encode = (${createEncoder.toString()})();
+      const encode = (${createEncoder.toString()})(${String(maxBytes)});
       const parse = JSON.parse;
       const tools = Object.create(null);
       const aliases = parse(names);
