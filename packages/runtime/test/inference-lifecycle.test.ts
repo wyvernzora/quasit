@@ -89,6 +89,7 @@ test("cancelling on attempt usage prevents dispatch of the requested action", as
     },
   });
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
+  await engine.close();
   expect(execute).not.toHaveBeenCalled();
   expect(provider.state.callCount).toBe(1);
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });

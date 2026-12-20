@@ -19,11 +19,10 @@ export function providerAttempt(invocation: Invocation, budget: Budget) {
         budget.checkFailure();
       }
     },
-    report(raw: Usage) {
+    report(raw?: Usage) {
       if (!sent) return;
       sent = false;
-      const usage = attemptUsage(raw);
-      if (usage) invocation.emit({ type: "usage", usage });
+      invocation.emit({ type: "usage", usage: attemptUsage(raw) });
     },
   };
 }

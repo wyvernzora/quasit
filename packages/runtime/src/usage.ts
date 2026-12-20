@@ -16,13 +16,12 @@ function hasCounts(usage: Counters): usage is Required<Pick<Counters, (typeof co
 }
 
 /** Copy only reported token counters. Cost and other provider fields stay private. */
-export function attemptUsage(raw?: Partial<Usage>): TokenUsage | undefined {
+export function attemptUsage(raw?: Partial<Usage>): TokenUsage {
   const counts: Counters = {};
   for (const key of categories) {
     const value = raw?.[key];
     if (valid(value)) counts[key] = value;
   }
-  if (!Object.keys(counts).length) return;
   return hasCounts(counts) ? { ...counts, complete: true } : { ...counts, complete: false };
 }
 

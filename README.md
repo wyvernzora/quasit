@@ -73,7 +73,9 @@ try {
 
 Version 1 uses `{ instructions, model, reasoningEffort? }` from the artifact and the input and output schemas from the manifest. Each invocation gets a fresh conversation. The runtime sends validated input as a JSON user message, keeps instructions in the system prompt and requires a validated `submit_response`. Only [granted aliases](packages/core/README.md#tool-grants) are advertised alongside that terminal tool.
 
-Use `invoke`'s `onEvent` for provisional text, retry reasons and incremental token usage. Each reported attempt contributes once, including failed requests and compaction. When provided, `invocation.reserveModelRequest()` runs before each provider attempt. Supervised calls use Pi's agent and summary retry loops with provider-internal retries disabled.
+Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token usage. Each dispatched attempt contributes once, including failed requests and compaction. Missing counts yield `{ complete: false }` so later reports cannot hide gaps. A denied reservation contributes no usage.
+
+When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Supervised calls request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
 
 The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the supervisor waits for session cleanup before releasing capacity.
 

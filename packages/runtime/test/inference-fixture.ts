@@ -52,3 +52,19 @@ export function engineFor(inference: CellRuntime, cells: CellRevision[] = [class
   onTestFinished(() => engine.close());
   return engine;
 }
+
+export function meter(runtime: CellRuntime, reserve: () => void): CellRuntime {
+  return {
+    versions: runtime.versions,
+    close: () => runtime.close(),
+    open(artifact, contract, invocation) {
+      return runtime.open(artifact, contract, {
+        ...invocation,
+        reserveModelRequest() {
+          reserve();
+          invocation.reserveModelRequest?.();
+        },
+      });
+    },
+  };
+}

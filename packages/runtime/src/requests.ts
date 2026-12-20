@@ -47,6 +47,8 @@ export function sessionRequests(shared: ModelRuntime) {
           ...options,
           // Keep retries in Pi's observable agent and summary loops.
           ...(attempt && { maxRetries: 0 }),
+          // Codex can resend a dropped WebSocket request over SSE even with retries disabled.
+          ...(attempt && codex && { transport: "sse" }),
           ...(codex && codexErrors(options, record)),
           onResponse(response, target) {
             if (!codex) record(response.status === 401 ? "auth" : undefined);

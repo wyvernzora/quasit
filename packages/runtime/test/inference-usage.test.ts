@@ -1,29 +1,13 @@
 import { expect, test } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
-import { type CellRuntime, type RuntimeEvent, codes, QuasitError } from "@quasit/core";
+import { type RuntimeEvent, codes, QuasitError } from "@quasit/core";
 
 import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
-import { answer, engineFor, read, reader, submit, task, withLookup } from "./inference-fixture.js";
+import { answer, engineFor, meter, read, reader, submit, task, withLookup } from "./inference-fixture.js";
 import { scriptUsage } from "./script-usage.js";
-
-function meter(runtime: CellRuntime, reserve: () => void): CellRuntime {
-  return {
-    versions: runtime.versions,
-    close: () => runtime.close(),
-    open(artifact, contract, invocation) {
-      return runtime.open(artifact, contract, {
-        ...invocation,
-        reserveModelRequest() {
-          reserve();
-          invocation.reserveModelRequest?.();
-        },
-      });
-    },
-  };
-}
 
 const totals = {
   input: 7,
@@ -121,4 +105,25 @@ test("a refused reservation starts no request and produces no synthetic usage", 
   expect(provider.state.callCount).toBe(0);
   expect(events.filter(event => event.type === "usage")).toHaveLength(0);
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });
+});
+
+test("an unreported attempt stays incomplete when the retry reports full usage", async () => {
+  const { provider, runtime, pi } = await setup();
+  const engine = engineFor(runtime);
+  scriptUsage(pi, {}, totals);
+  provider.setResponses([transient(), submit()]);
+  const events: RuntimeEvent[] = [];
+  await expect(engine.invoke("classify", task, { onEvent: event => events.push(event) })).resolves.toMatchObject({
+    output: answer,
+  });
+  expect(events.filter(event => event.type === "usage").map(event => event.usage)).toStrictEqual([
+    { complete: false },
+    { ...totals, complete: true },
+  ]);
+});
+
+test("streamed narration counts once toward the runtime output limit", async () => {
+  const { provider, runtime } = await setup({ limits: { maxOutputBytes: 1400 } });
+  provider.setResponses([message("x".repeat(1024)), submit()]);
+  await expect(engineFor(runtime).invoke("classify", task)).resolves.toMatchObject({ output: answer });
 });
