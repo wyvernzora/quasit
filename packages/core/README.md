@@ -200,6 +200,15 @@ actual child work and disposal settle. Shutdown waits for that work and all
 pending store writes. Configure timeouts in the store adapter. An unresponsive
 store can delay shutdown indefinitely even after the caller has returned.
 
+A run cut off by a host crash never records an outcome. At start-up, before
+admitting work, the host calls `store.interruptUnfinished()`. It marks every
+such run `interrupted`, seals it and returns its summary at most once, so the
+host can notify about each one. A crash or error after a run is marked but
+before the host acts on the result loses that run's report. If a run cannot be
+loaded, the call rejects and marks nothing. Call it only while no other process
+or store instance holds a writer for an unfinished run. The engine never calls
+it, and readers cannot reach it.
+
 ## Inspect a run
 
 Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup

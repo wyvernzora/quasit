@@ -32,5 +32,14 @@ export function inMemoryRunStore(): RunStore {
       const run = runs.get(runId);
       return Promise.resolve(run && { ...run.summary, events: structuredClone(run.events) });
     },
+    interruptUnfinished() {
+      const marked: RunSummary[] = [];
+      for (const run of runs.values()) {
+        if (run.summary.status !== "running") continue;
+        run.summary = { ...run.summary, status: "interrupted" };
+        marked.push({ ...run.summary });
+      }
+      return Promise.resolve(marked);
+    },
   };
 }

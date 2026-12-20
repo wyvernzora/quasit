@@ -71,3 +71,16 @@ export async function appendLine(root: string, runId: string, expected: Stats, l
     expected.size += Buffer.byteLength(line);
   });
 }
+
+/** Create the empty interruption marker exclusively. Report whether this call created it. */
+export async function markInterrupted(root: string, runId: string) {
+  const path = runDirectory(root, runId);
+  if (!(await directory(root)) || !(await directory(path))) throw new Error("Missing run");
+  try {
+    await writeFile(join(path, "interrupted"), "", { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  }
+}

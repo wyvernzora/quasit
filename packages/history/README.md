@@ -42,6 +42,8 @@ A newline commits the record. The final `ended` event supplies the outcome and s
 `list()` reads headers and the last complete records. `read(id)` returns all complete events
 and sets `incompleteTail: true` if any bytes follow the last newline. Readers validate each
 decoded event and reject malformed complete records, including invalid outcomes.
+`interruptUnfinished()` marks a run without an outcome by creating an empty `interrupted`
+file in its directory, exclusively and without following links. It never rewrites the trace.
 Inspection never changes the files, loads task source or replays work.
 There is no database, automatic rotation or retention limit. Monitor available disk space.
 
@@ -58,5 +60,11 @@ run as `running`. Only its creator can append. The store rejects invalid headers
 reserving an ID and validates serialized events before queuing them. Rejected input leaves
 the writer usable. A filesystem write failure stops the queue. A fresh
 instance treats every run without a complete terminal event as `interrupted`, even if
-another process is still writing. There is no cross-process liveness check or resume.
+another process is still writing. The marker of `interruptUnfinished()` only stops a run from
+being reported again. Readers do not consult it, and a writer held by another instance keeps
+appending. The call seals runs by dropping this instance's writers for them and returns each
+run at most once, the first time it is marked. A crash or error after marking loses that
+run's report. If a run cannot be loaded, the call rejects and marks nothing. Call it only
+when no other process or store instance holds a writer for an unfinished run. There is no
+cross-process liveness check or resume.
 Reconcile possible external effects before retrying an interrupted operation.

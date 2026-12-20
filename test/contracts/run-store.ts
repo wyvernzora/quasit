@@ -65,4 +65,37 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     expect(summaries).toContainEqual({ ...next, status: "running" });
     expect(await store.read(next.runId)).toEqual({ ...next, status: "running", events: [] });
   });
+
+  it("marks unfinished runs interrupted once, seals them and leaves ended runs alone", async () => {
+    const store = await setup();
+    const open = { ...header, runId: "run-2" };
+    const retry = { type: "retry", at: 11, invocationId: "root", reason: "provider" } satisfies RunEvent;
+    await store.create(header);
+    await store.append(header.runId, end);
+    await store.create(open);
+    await store.append(open.runId, retry);
+    expect(await store.interruptUnfinished()).toEqual([{ ...open, status: "interrupted" }]);
+    expect(await store.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [retry] });
+    const summaries = [];
+    for await (const summary of store.list()) summaries.push(summary);
+    expect(summaries).toHaveLength(2);
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    expect(summaries).toContainEqual({ ...header, status: "succeeded" });
+    await expect(store.append(open.runId, end)).rejects.toThrow();
+    expect(await store.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [retry] });
+    expect(await store.interruptUnfinished()).toEqual([]);
+    const later = { ...header, runId: "run-3" };
+    await store.create(later);
+    expect(await store.read(later.runId)).toMatchObject({ status: "running" });
+    expect(await store.interruptUnfinished()).toEqual([{ ...later, status: "interrupted" }]);
+  });
+
+  it("returns every unfinished run from one call", async () => {
+    const store = await setup();
+    const runs = ["run-a", "run-b", "run-c"].map(runId => ({ ...header, runId }));
+    for (const run of runs) await store.create(run);
+    const marked = await store.interruptUnfinished();
+    expect(marked).toHaveLength(runs.length);
+    for (const run of runs) expect(marked).toContainEqual({ ...run, status: "interrupted" });
+  });
 }
