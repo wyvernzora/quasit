@@ -1,6 +1,7 @@
 import { invocationRecords, summarizeInvocation } from "./invocation-records.js";
 import type { InvocationDetails, RunTree } from "./run-inspection.js";
 import type { RunReader } from "./run-store.js";
+import { runSummary } from "./run-summary.js";
 import type { RunSummary } from "./run-trace.js";
 import { runTree } from "./run-tree.js";
 
@@ -14,7 +15,9 @@ export interface RunInspector {
 /** Use the caller's reader on every request so permission changes apply between views. */
 export function createRunInspector(reader: RunReader): RunInspector {
   return {
-    list: () => reader.list(),
+    async *list() {
+      for await (const entry of reader.list()) yield runSummary(entry);
+    },
     async tree(runId) {
       const trace = await reader.read(runId);
       return trace?.runId === runId ? runTree(trace) : undefined;

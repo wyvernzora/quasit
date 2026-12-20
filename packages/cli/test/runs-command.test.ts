@@ -52,7 +52,7 @@ const trace: RunTrace = {
 function fixture() {
   return {
     list: vi.fn(async function* () {
-      yield Promise.resolve(summary);
+      yield Promise.resolve(trace);
     }),
     read: vi.fn((id: string) => Promise.resolve(id === "r" ? trace : undefined)),
   };
@@ -76,7 +76,7 @@ async function view(...args: string[]): Promise<unknown> {
   return JSON.parse(lines.join(""));
 }
 
-it("prints one JSON summary per line without loading any trace", async () => {
+it("prints only summary fields even when the reader lists full traces", async () => {
   const reader = fixture();
   expect(await run(["runs", "list"], reader)).toEqual({ code: 0, lines: [JSON.stringify(summary)], errors: [] });
   expect(reader.read).not.toHaveBeenCalled();

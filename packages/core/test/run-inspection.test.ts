@@ -205,6 +205,24 @@ it("supports header-only traces and failures before dispatch", async () => {
   expect(await inspector.invocation("run", "root")).toBeUndefined();
 });
 
+it("projects only summary fields when a custom reader lists full traces", async () => {
+  const trace: RunTrace = {
+    ...header,
+    status: "interrupted",
+    incompleteTail: true,
+    events: [{ ...root, input: { value: "private" } }],
+  };
+  const inspector = createRunInspector({
+    async *list() {
+      yield Promise.resolve(trace);
+    },
+    read: () => Promise.resolve(trace),
+  });
+  const results = [];
+  for await (const summary of inspector.list()) results.push(summary);
+  expect(results).toStrictEqual([{ ...header, status: "interrupted" }]);
+});
+
 it("lists summaries alone and rechecks grants on every lookup, including after a successful read", async () => {
   const store = inMemoryRunStore();
   await store.create(header);
