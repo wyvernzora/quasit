@@ -5,16 +5,28 @@ import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
-import { inferenceTask } from "@quasit/driver-inference";
-import { typescriptTask } from "@quasit/driver-typescript";
+import type { TaskFormat } from "@quasit/core";
+
+// A format the catalog has never heard of: the file's text becomes the payload unchanged.
+const plainTask: TaskFormat = {
+  file: "task.txt",
+  prepare: () => source => ({ version: 1, payload: { source } }),
+};
+
+/** A second made-up format, with its own file and one extra manifest key, for cases that need two. */
+const noteTask: TaskFormat = {
+  file: "task.note",
+  keys: ["tone"],
+  prepare: options => source => ({ version: 1, payload: { text: source, ...options } }),
+};
 
 export const metadata = `description: Route a ticket
-driver: typescript
+driver: plain
 input: { type: object }
 output: { type: object }
 `;
-export const inference = metadata.replace("typescript", "inference") + "model: test/classifier\n";
-export const formats = { typescript: typescriptTask, inference: inferenceTask };
+export const note = metadata.replace("plain", "note");
+export const formats = { plain: plainTask, note: noteTask };
 export const code = "export default (input: object) => input";
 
 export async function workspace() {

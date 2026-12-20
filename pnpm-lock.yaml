@@ -56,13 +56,6 @@ importers:
       yaml:
         specifier: 2.9.0
         version: 2.9.0
-    devDependencies:
-      '@quasit/driver-inference':
-        specifier: workspace:*
-        version: link:../driver-inference
-      '@quasit/driver-typescript':
-        specifier: workspace:*
-        version: link:../driver-typescript
 
   packages/cli:
     dependencies:
@@ -126,6 +119,10 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@quasit/catalog':
+        specifier: workspace:*
+        version: link:../catalog
 
   packages/driver-mcp:
     dependencies:

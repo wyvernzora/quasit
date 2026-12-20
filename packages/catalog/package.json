@@ -19,9 +19,5 @@
   "dependencies": {
     "@quasit/core": "workspace:*",
     "yaml": "2.9.0"
-  },
-  "devDependencies": {
-    "@quasit/driver-inference": "workspace:*",
-    "@quasit/driver-typescript": "workspace:*"
   }
 }
