@@ -1,5 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import type { TokenUsage } from "@quasit/core";
+
 import { createRuntime, SUBMIT } from "../src/index.js";
 
 import { config, credentials } from "./codex-runtime.js";
@@ -53,7 +55,15 @@ test("supervised Codex dispatches once over SSE while direct jobs retain WebSock
   const inference = meter(runtime, () => steps.push("reserve"));
   const cell = { ...classifier, artifact: { version: 1, payload: { ...payload, ...config } } };
   const engine = engineFor(inference, [cell]);
-  await expect(engine.invoke("classify", task)).resolves.toMatchObject({ output: answer });
+  const usage: TokenUsage[] = [];
+  const result = await engine.invoke("classify", task, {
+    onEvent(event) {
+      if (event.type === "usage") usage.push(event.usage);
+    },
+  });
+  expect(result).toMatchObject({ output: answer });
+  // The SSE fixture omits usage. Pi fills in all five counters with zero.
+  expect(usage).toStrictEqual([{ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, complete: true }]);
   expect(steps).toEqual(["reserve", "SSE"]);
   steps.length = 0;
   await expect(runtime.run({ ...config, prompt: "classify", outputSchema: output })).resolves.toMatchObject({

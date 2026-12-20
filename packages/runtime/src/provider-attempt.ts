@@ -6,10 +6,14 @@ import type { Budget } from "./budget.js";
 import { attemptUsage } from "./usage.js";
 
 /** Pi can synthesize an error message even when request preparation failed before dispatch. */
-export function providerAttempt(invocation: Invocation, budget: Budget) {
+export function providerAttempt(
+  invocation: Pick<Invocation, "signal" | "reserveModelRequest" | "emit">,
+  budget: Budget,
+) {
   let sent = false;
   return {
     reserve() {
+      invocation.signal.throwIfAborted();
       try {
         invocation.reserveModelRequest?.();
         invocation.signal.throwIfAborted();

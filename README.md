@@ -73,9 +73,11 @@ try {
 
 Version 1 uses `{ instructions, model, reasoningEffort? }` from the artifact and the input and output schemas from the manifest. Each invocation gets a fresh conversation. The runtime sends validated input as a JSON user message, keeps instructions in the system prompt and requires a validated `submit_response`. Only [granted aliases](packages/core/README.md#tool-grants) are advertised alongside that terminal tool.
 
-Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token usage. Each dispatched attempt contributes once, including failed requests and compaction. Missing counts yield `{ complete: false }` so later reports cannot hide gaps. A denied reservation contributes no usage.
+Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token usage. Each dispatched attempt contributes once, including failed requests and compaction. If Pi omits any of the five main counts, the event has `complete: false` and includes only the counts Pi supplied. Pi sometimes supplies zeros even when a provider omits usage. Those zeros count as reported values, so a complete event can contain all zeros. A denied reservation contributes no usage.
 
 When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Supervised calls request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
+
+Shared limits across the invocation tree belong to the supervisor. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to cells and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the supervisor’s shared byte budget.
 
 The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the supervisor waits for session cleanup before releasing capacity.
 

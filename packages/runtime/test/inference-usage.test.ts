@@ -1,8 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
 import { type RuntimeEvent, codes, QuasitError } from "@quasit/core";
 
+import { createBudget } from "../src/budget.js";
+import { defaults } from "../src/limits.js";
+import { providerAttempt } from "../src/provider-attempt.js";
 import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
@@ -57,16 +60,19 @@ test("compaction reserves every summary attempt, hides summary text and restores
     [{ contract: reader, execute: () => Promise.resolve({ data: "x".repeat(160000) }) }],
   );
   const tools: string[][] = [];
+  const retryLimits: (number | undefined)[] = [];
   let history = "";
   scriptUsage(pi, totals, { input: 12, output: 2 }, totals, totals);
   provider.setResponses([
     read(),
     transient(),
-    ctx => {
+    (ctx, options) => {
+      retryLimits.push(options?.maxRetries);
       tools.push(getCurrentTools(ctx.messages).map(tool => tool.name));
       return message("summary-marker");
     },
-    ctx => {
+    (ctx, options) => {
+      retryLimits.push(options?.maxRetries);
       tools.push(getCurrentTools(ctx.messages).map(tool => tool.name));
       history = JSON.stringify(ctx.messages);
       return submit();
@@ -78,6 +84,7 @@ test("compaction reserves every summary attempt, hides summary text and restores
   });
   expect(reservations).toEqual([0, 1, 2, 3]);
   expect(tools).toEqual([[], ["lookup", SUBMIT]]);
+  expect(retryLimits).toEqual([0, 0]);
   expect(history).toContain("summary-marker");
   expect(JSON.stringify(events)).not.toContain("summary-marker");
   expect(events.filter(event => event.type === "retry").map(event => event.reason)).toEqual(["compaction", "provider"]);
@@ -126,4 +133,16 @@ test("streamed narration counts once toward the runtime output limit", async () 
   const { provider, runtime } = await setup({ limits: { maxOutputBytes: 1400 } });
   provider.setResponses([message("x".repeat(1024)), submit()]);
   await expect(engineFor(runtime).invoke("classify", task)).resolves.toMatchObject({ output: answer });
+});
+
+test("cancellation before dispatch preserves the abort reason and spends no reservation", () => {
+  const reason = new QuasitError(codes.cancelled, "Cancelled before dispatch");
+  const invocation = { signal: AbortSignal.abort(reason), reserveModelRequest: vi.fn(), emit: vi.fn() };
+  const attempt = providerAttempt(invocation, createBudget(defaults, vi.fn(), vi.fn()));
+  expect(() => {
+    attempt.reserve();
+  }).toThrow(reason);
+  attempt.report();
+  expect(invocation.reserveModelRequest).not.toHaveBeenCalled();
+  expect(invocation.emit).not.toHaveBeenCalled();
 });
