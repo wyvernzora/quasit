@@ -30,14 +30,24 @@ keep n8n and replace its agent node is retired with the [archived wire implement
   under its connection's name.
 - Add the [foreign validation tier](DESIGN.md#schema-validation) for connection
   contracts. Keep the strict subset for authored contracts.
-- Port a structured decision: an inference task with one read-only MCP tool and a
-  TypeScript parent that performs the writes over HTTP. Run it by hand against the real
-  services through a port-forward.
+- Port a structured decision: an inference task with read-only MCP tools and a
+  TypeScript parent that reads over HTTP. Run it by hand against the real services
+  through a port-forward with the write tools withheld, as in the
+  [Replay](#migrate-one-workflow-at-a-time) stage. Writes wait for the Canary stage.
 
 **Exit test** — The ported workflow runs from the CLI and its trace shows the model
 turns, the MCP call and each HTTP request. No secret appears in any captured input.
 A server schema that uses `$ref` or `anyOf` loads. An authored schema that uses them
 still fails before execution. An unreachable server fails the run with a traced error.
+
+**Status** — Passed with writes withheld: a download triage workflow, a TypeScript parent
+that fans out to an inference task, ran from the CLI against the real services. Its trace
+shows the parent, one HTTP request, the MCP calls and both inference calls with their
+usage. The connections carried a credential, and its value appears nowhere in the run's
+history. With one server unreachable the run failed as `unavailable` and left a trace,
+and an authored schema using `$ref` or `anyOf` failed before the task ran. The real
+servers publish schemas without `$ref` or `anyOf`, so that clause of the exit test rests
+on the tests that run an in-process MCP server, not on the live run.
 
 ## 2. Run without a person
 
