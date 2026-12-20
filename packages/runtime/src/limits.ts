@@ -1,4 +1,4 @@
-import { codes, QuasitError } from "./errors.js";
+import { codes, QuasitError } from "@quasit/core";
 
 export const defaults = {
   timeoutMs: 1800000,

@@ -1,8 +1,9 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
+import { codes, QuasitError } from "@quasit/core";
+
 import type { RuntimeOptions } from "./contract.js";
-import { codes, QuasitError } from "./errors.js";
 import { runtimeFor } from "./pi.js";
 import type { Runtime } from "./runtime.js";
 

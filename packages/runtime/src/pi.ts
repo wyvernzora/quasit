@@ -1,8 +1,8 @@
 import { ModelRuntime, createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
-import { compileSchema } from "./compile-schema.js";
-import { codes, QuasitError } from "./errors.js";
+import { codes, compileSchema, QuasitError } from "@quasit/core";
+
 import { type Model, type RuntimeOptions } from "./contract.js";
 import { sessionRequests } from "./requests.js";
 import { runTurn } from "./turn.js";

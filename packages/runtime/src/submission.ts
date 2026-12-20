@@ -1,6 +1,7 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { type compileSchema } from "./compile-schema.js";
+import { type compileSchema } from "@quasit/core";
+
 import type { Budget } from "./budget.js";
 import { feedback } from "./schema.js";
 

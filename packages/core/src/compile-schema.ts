@@ -1,7 +1,7 @@
 import { Ajv, type ValidateFunction } from "ajv";
 
 import { codes, QuasitError } from "./errors.js";
-import type { Json, JsonObject } from "./contract.js";
+import type { Json, JsonObject } from "./json.js";
 
 // Tool and output schemas are trusted workflow configuration.
 const keywords = new Set([

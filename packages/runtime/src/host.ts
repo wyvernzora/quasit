@@ -1,5 +1,6 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import type { RuntimeOptions, SessionOptions, Session, Tool } from "./contract.js";
-import { codes, QuasitError } from "./errors.js";
 import { boundedInteger, limitsFor } from "./limits.js";
 import { Metrics } from "./metrics.js";
 import type { Backend, Runtime } from "./runtime.js";

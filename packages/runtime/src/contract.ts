@@ -1,10 +1,9 @@
+import type { Json, JsonObject } from "@quasit/core";
+
 import type { Limits } from "./limits.js";
 import type { Result, Update } from "./result.js";
 
-export type Json = null | boolean | number | string | Json[] | JsonObject;
-export interface JsonObject {
-  [key: string]: Json;
-}
+export type { Json, JsonObject } from "@quasit/core";
 
 export interface Model {
   readonly id: string;

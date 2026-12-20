@@ -1,4 +1,4 @@
-import { type compileSchema } from "./compile-schema.js";
+import { type compileSchema } from "@quasit/core";
 
 export function feedback(validate: ReturnType<typeof compileSchema>) {
   const error = validate.errors?.[0];

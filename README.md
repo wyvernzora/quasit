@@ -118,7 +118,7 @@ Each runtime defaults to eight sessions and five minutes of idle time between pr
 
 Retries and compaction share the prompt deadline. Assistant content, tool results and summaries count toward the byte budget. Use `runtime.stats()` for a snapshot of session counts, outcomes, retries, usage and provider authentication failures. The host owns metrics export.
 
-Tool inputs and structured results use [a strict draft-07 subset](packages/runtime/src/compile-schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
+Tool inputs and structured results use [a strict draft-07 subset](packages/core/src/compile-schema.ts) with object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required fields, additional properties, arrays with a single item schema, enums, constants, numeric and size bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. Tool names must be unique and `submit_response` is reserved.
 
 The [pinned Pi patch](packages/runtime/patches/pi-ai-strict-arguments.patch) requires complete tool arguments to parse as JSON before schema validation. Pi otherwise repairs invalid escapes and accepts blank input as an empty object. Recheck the parser tests when upgrading Pi.
 

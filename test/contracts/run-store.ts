@@ -1,0 +1,68 @@
+import { expect, it } from "vitest";
+
+import type { RunEvent, RunStore } from "@quasit/core";
+
+const header = { runId: "run-1", cell: "example", startedAt: 10 };
+const end = { at: 12, type: "ended", status: "succeeded" } satisfies RunEvent;
+
+/** Supply a fresh store per test. Adapters may use Vitest cleanup hooks for temporary resources. */
+export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
+  it("creates once, rejects unknown writes and keeps completed runs sealed", async () => {
+    const store = await setup();
+    expect(await store.read(header.runId)).toBeUndefined();
+    await expect(store.append(header.runId, end)).rejects.toThrow();
+    const created = await Promise.allSettled([store.create(header), store.create(header)]);
+    expect(created.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    await store.append(header.runId, end);
+    await expect(store.append(header.runId, end)).rejects.toThrow();
+    await expect(store.create(header)).rejects.toThrow();
+    expect(await store.read(header.runId)).toMatchObject({ ...header, events: [end], status: "succeeded" });
+  });
+
+  it("orders concurrent writes and detaches nested values on both write and read", async () => {
+    const store = await setup();
+    await store.create(header);
+    const data = { value: [1] };
+    const start: RunEvent = {
+      type: "started",
+      at: 11,
+      position: 0,
+      invocationId: "root",
+      name: header.cell,
+      runtime: "test",
+      input: { value: data },
+    };
+    const finish: RunEvent = {
+      type: "finished",
+      at: 11,
+      invocationId: "root",
+      status: "succeeded",
+      output: { value: null },
+    };
+    const expected = structuredClone([start, finish, end]);
+    const writes = [start, finish, end].map(event => store.append(header.runId, event));
+    data.value.push(2);
+    await Promise.all(writes);
+    const trace = await store.read(header.runId);
+    expect(trace?.events).toEqual(expected);
+    const event = trace?.events[0];
+    if (event?.type === "started") Reflect.set(event, "input", { redacted: true });
+    expect((await store.read(header.runId))?.events).toEqual(expected);
+  });
+
+  it("lists run summaries separately from trace payloads", async () => {
+    const store = await setup();
+    const next = { ...header, runId: "run-2" };
+    await store.create(header);
+    // A previous trace also satisfies RunHeader. Never copy its payloads into a new summary.
+    const previous = { ...next, events: [{ input: { value: "private" } }], incompleteTail: true };
+    await store.create(previous);
+    await store.append(header.runId, { ...end, status: "failed" });
+    const summaries = [];
+    for await (const summary of store.list()) summaries.push(summary);
+    expect(summaries).toHaveLength(2);
+    expect(summaries).toContainEqual({ ...header, status: "failed" });
+    expect(summaries).toContainEqual({ ...next, status: "running" });
+    expect(await store.read(next.runId)).toEqual({ ...next, status: "running", events: [] });
+  });
+}
