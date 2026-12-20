@@ -167,6 +167,12 @@ respond({ runId }); // A client can read the running run now.
 void result.then(record, record);
 ```
 
+Pass `record: false` to `invoke` or `start` to run one call without a run
+record, for example a frequent poll that usually finds nothing. Nothing
+reaches the store for that run or its nested calls, and `historyIncomplete`
+is never set. The returned run ID then names no stored run. Limits, the tool
+policy and cancellation apply as usual.
+
 By default, inputs and outputs are recorded as `{ redacted: true }`. A capture
 policy approves field values before persistence, including each enclosing
 object and array. Paths are arrays of keys with decimal strings for indices.

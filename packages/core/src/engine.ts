@@ -25,6 +25,8 @@ export interface EngineOptions {
 
 export interface InvokeOptions {
   readonly revision?: string;
+  /** `false` runs this call without a run record. Limits, tool policy and cancellation apply unchanged. */
+  readonly record?: boolean;
   readonly signal?: AbortSignal;
   /** Cancellation raced a live host operation. Reconcile its effect before retrying. */
   readonly onUncertainEffect?: (operation: { alias: string; target: string }) => unknown;

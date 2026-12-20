@@ -17,7 +17,20 @@ export class RunWriter {
     return !!this.history && (!this.finished || this.failed);
   }
 
-  constructor(readonly history?: HistoryOptions) {}
+  #history: HistoryOptions | undefined;
+
+  get history() {
+    return this.#history;
+  }
+
+  constructor(history?: HistoryOptions) {
+    this.#history = history;
+  }
+
+  /** Turn recording off for this run. Call before the first write. */
+  unrecord() {
+    this.#history = undefined;
+  }
 
   private enqueue(write: () => Promise<void>) {
     this.tail = this.tail.then(async () => {

@@ -73,14 +73,14 @@ export function createEngine({
     const { runId } = writer;
     const admitted = Promise.withResolvers<undefined>();
     const result = (async (): Promise<RunResult> => {
-      // Reserve admission before calling any host code, including the catalog.
+      // Reserve admission before calling any host code, including the catalog and option getters.
       const release = admission.reserve();
       if (!release) throw new RunError(codes.closed, runId, false);
       let tracked = false;
       try {
         const request = { ...options };
-        const signal = request.signal ? AbortSignal.any([request.signal, admission.signal]) : admission.signal;
-        const budget = new RunBudget(ceilings, signal);
+        if (request.record === false) writer.unrecord();
+        const budget = new RunBudget(ceilings, admission.link(request.signal));
         const running = run(name, input, request, budget, writer, admitted);
         void running.then(release, release);
         tracked = true;
@@ -99,6 +99,6 @@ export function createEngine({
     start,
     invoke: async (name, input, options) => (await start(name, input, options)).result,
     runs: runReader(history?.store, history?.canRead),
-    close: options => admission.close(options?.cancel),
+    close: options => admission.close(options),
   };
 }

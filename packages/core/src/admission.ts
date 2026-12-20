@@ -20,9 +20,15 @@ export class Admission {
     };
   }
 
-  close(cancel = false) {
+  /** Combine a caller's signal with engine shutdown. */
+  link(signal?: AbortSignal) {
+    return signal ? AbortSignal.any([signal, this.signal]) : this.signal;
+  }
+
+  /** Stop admission before reading `options`, whose getters may try to start another run. */
+  close(options?: { cancel?: boolean }) {
     this.#closing ??= this.#drain();
-    if (cancel) this.#shutdown.abort();
+    if (options?.cancel) this.#shutdown.abort();
     return this.#closing;
   }
 
