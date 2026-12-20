@@ -17,6 +17,13 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@quasit/core": "workspace:*"
+    "@quasit/catalog": "workspace:*",
+    "@quasit/core": "workspace:*",
+    "@quasit/history": "workspace:*",
+    "@quasit/runtime": "workspace:*",
+    "@quasit/sandbox": "workspace:*"
+  },
+  "bin": {
+    "quasit": "./dist/main.js"
   }
 }

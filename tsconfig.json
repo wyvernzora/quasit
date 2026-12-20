@@ -4,7 +4,7 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["test/**/*.ts", "packages/*/test/**/*.ts"],
+  "include": ["examples/**/*.ts", "test/**/*.ts", "packages/*/test/**/*.ts"],
   "references": [
     {
       "path": "./packages/catalog"

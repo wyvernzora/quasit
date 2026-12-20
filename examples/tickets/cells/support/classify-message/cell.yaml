@@ -1,0 +1,18 @@
+description: Classify a customer message using the support policy.
+runtime: inference
+model: faux/faux-1
+input:
+  type: object
+  properties:
+    message: { type: string }
+  required: [message]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    category: { type: string, enum: [order, general, uncertain] }
+  required: [category]
+  additionalProperties: false
+tools:
+  - alias: lookup
+    target: support/look-up-policy

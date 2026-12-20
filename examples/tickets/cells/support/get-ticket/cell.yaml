@@ -1,0 +1,21 @@
+description: Read a ticket and its current version.
+runtime: typescript
+input:
+  type: object
+  properties:
+    id: { type: string }
+  required: [id]
+  additionalProperties: false
+output:
+  type: object
+  properties:
+    id: { type: string }
+    version: { type: integer }
+    open: { type: boolean }
+    message: { type: string }
+    orderRef: { type: string }
+  required: [id, version, open, message, orderRef]
+  additionalProperties: false
+tools:
+  - alias: read
+    target: fixture/get-ticket
