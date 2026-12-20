@@ -29,12 +29,12 @@ async function main(args: string[]) {
     );
 
   if (args[0] === "run") {
-    const [{ runCommand }, { createRuntime }] = await Promise.all([
+    const [{ runCommand }, { createInferenceDriver }] = await Promise.all([
       import("./run/run-command.js"),
       import("@quasit/driver-inference"),
     ]);
     const authPath = process.env.QUASIT_AUTH_PATH;
-    const inference = (models: readonly string[]) => createRuntime({ models, ...(authPath && { authPath }) });
+    const inference = (models: readonly string[]) => createInferenceDriver({ models, ...(authPath && { authPath }) });
     return cancellable(signal =>
       runCommand(args, { workspace, env: process.env, stdin: process.stdin, signal, inference }),
     );

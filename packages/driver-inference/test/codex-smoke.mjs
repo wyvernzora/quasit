@@ -3,14 +3,14 @@ import console from 'node:console';
 
 import process from 'node:process';
 
-import { createRuntime } from '@quasit/driver-inference';
+import { createInferenceDriver } from '@quasit/driver-inference';
 
 const { QUASIT_AUTH_PATH: authPath } = process.env;
 const [, , model, reasoningEffort] = process.argv;
 if (!authPath || !model?.startsWith('openai-codex/') || !reasoningEffort)
   throw new Error('Set QUASIT_AUTH_PATH and pass an openai-codex/model ID and reasoning level.');
 
-const runtime = await createRuntime({ models: [model], authPath });
+const runtime = await createInferenceDriver({ models: [model], authPath });
 try {
   const [entry] = runtime.models;
   if (!entry.reasoningEfforts.includes(reasoningEffort))

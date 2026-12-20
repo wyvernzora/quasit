@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { codes } from "../src/index.js";
-import { createRuntime } from "../src/create-runtime.js";
+import { createInferenceDriver } from "../src/create-inference-driver.js";
 
 import { access, config, credentials, withRuntime } from "./codex-runtime.js";
 
@@ -69,11 +69,11 @@ test("concurrent Codex jobs share one refresh and a fresh runtime reuses only th
 
 test("startup distinguishes missing provider credentials from unknown models", async () => {
   const { authPath } = credentials();
-  await expect(createRuntime({ models: [config.model], authPath })).rejects.toMatchObject({
+  await expect(createInferenceDriver({ models: [config.model], authPath })).rejects.toMatchObject({
     code: codes.unavailable,
     message: `Model ${config.model} is unavailable. Check the provider credentials.`,
   });
-  await expect(createRuntime({ models: ["openai-codex/missing"], authPath })).rejects.toMatchObject({
+  await expect(createInferenceDriver({ models: ["openai-codex/missing"], authPath })).rejects.toMatchObject({
     code: codes.unavailable,
     message: "Unknown configured model: openai-codex/missing",
   });

@@ -47,7 +47,7 @@ export interface Backend {
 }
 
 /** Share one provider runtime across isolated in-memory sessions. */
-export interface Runtime {
+export interface InferenceDriver {
   readonly models: readonly Model[];
   /** Run one independent job and close its conversation on every exit. */
   run(input: SessionOptions & Prompt): Promise<Result>;

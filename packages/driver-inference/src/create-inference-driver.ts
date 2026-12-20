@@ -3,9 +3,9 @@ import { InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
 import { type TaskDriver, codes, QuasitError } from "@quasit/core";
 
-import type { RuntimeOptions } from "./contract.js";
+import type { InferenceDriverOptions } from "./contract.js";
 import { runtimeFor } from "./pi.js";
-import type { Runtime } from "./runtime.js";
+import type { InferenceDriver } from "./runtime.js";
 
 /**
  * Initialize Pi with an allowlist of provider/model IDs. With authPath, Pi can
@@ -13,11 +13,11 @@ import type { Runtime } from "./runtime.js";
  *
  * @throws If no model is configured or a requested model is unavailable at startup.
  */
-export async function createRuntime({
+export async function createInferenceDriver({
   models,
   authPath,
   ...options
-}: RuntimeOptions & { models: readonly string[]; authPath?: string }): Promise<Runtime & TaskDriver> {
+}: InferenceDriverOptions & { models: readonly string[]; authPath?: string }): Promise<InferenceDriver & TaskDriver> {
   if (!models.length) throw new QuasitError(codes.invalid, "Configure at least one provider/model");
   const pi = await ModelRuntime.create({
     modelsPath: null,

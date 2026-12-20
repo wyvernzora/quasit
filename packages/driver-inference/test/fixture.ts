@@ -2,7 +2,7 @@ import { afterEach } from "vitest";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 
-import type { Tool, RuntimeOptions } from "../src/index.js";
+import type { Tool, InferenceDriverOptions } from "../src/index.js";
 import { runtimeFor } from "../src/pi.js";
 
 export const config = { model: "faux/faux-1" };
@@ -17,7 +17,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close();
 });
 
-export async function setup(overrides: RuntimeOptions = {}, contextWindow = 128000) {
+export async function setup(overrides: InferenceDriverOptions = {}, contextWindow = 128000) {
   const credentials = new InMemoryCredentialStore();
   const pi = await ModelRuntime.create({
     credentials,

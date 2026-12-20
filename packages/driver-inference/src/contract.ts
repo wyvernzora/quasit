@@ -42,7 +42,7 @@ export interface Session {
   close(): Promise<void>;
 }
 
-export interface RuntimeOptions {
+export interface InferenceDriverOptions {
   maxSessions?: number;
   idleMs?: number;
   limits?: Partial<Limits>;

@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { codes, type DriverEvent } from "@quasit/core";
 
 import { SUBMIT } from "../src/index.js";
-import { createScriptedRuntime } from "../src/scripted.js";
+import { createScriptedDriver } from "../src/scripted.js";
 
 import { answer, engineFor, lookup, reader, query, withLookup } from "./inference-fixture.js";
 
@@ -13,7 +13,7 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
     { name: SUBMIT, arguments: { category: "invalid" } },
     { name: SUBMIT, arguments: { ...answer } },
   ];
-  const runtime = await createScriptedRuntime(steps);
+  const runtime = await createScriptedDriver(steps);
   steps.length = 0;
   const execute = vi.fn(() => Promise.resolve({}));
   const engine = engineFor(runtime, [withLookup], [{ contract: reader, execute }]);
@@ -41,7 +41,7 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
 });
 
 test("exhaustion ends the session after a rejected submission", async () => {
-  const runtime = await createScriptedRuntime([{ name: SUBMIT, arguments: {} }]);
+  const runtime = await createScriptedDriver([{ name: SUBMIT, arguments: {} }]);
   const engine = engineFor(runtime);
   const events: DriverEvent[] = [];
   await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
@@ -53,6 +53,6 @@ test("exhaustion ends the session after a rejected submission", async () => {
 
 test("reject empty scripts, unnamed calls and malformed arguments before opening a session", async () => {
   for (const steps of [[], [{ name: " ", arguments: {} }], [{ name: SUBMIT, arguments: { count: NaN } }]]) {
-    await expect(createScriptedRuntime(steps)).rejects.toMatchObject({ code: codes.invalid });
+    await expect(createScriptedDriver(steps)).rejects.toMatchObject({ code: codes.invalid });
   }
 });

@@ -5,9 +5,9 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall, InMemoryCredentialSto
 
 import { type TaskDriver, codes, type JsonObject, QuasitError } from "@quasit/core";
 
-import type { RuntimeOptions } from "./contract.js";
+import type { InferenceDriverOptions } from "./contract.js";
 import { runtimeFor } from "./pi.js";
-import type { Runtime } from "./runtime.js";
+import type { InferenceDriver } from "./runtime.js";
 
 interface Step {
   name: string;
@@ -37,10 +37,10 @@ function snapshot(steps: readonly Step[]): readonly Step[] {
  * Use short scripts that fit the context window. Compaction can drop earlier steps.
  * Include submit_response in the script to exercise structured output validation.
  */
-export async function createScriptedRuntime(
+export async function createScriptedDriver(
   steps: readonly Step[],
-  options?: RuntimeOptions,
-): Promise<Runtime & TaskDriver> {
+  options?: InferenceDriverOptions,
+): Promise<InferenceDriver & TaskDriver> {
   const script = snapshot(steps);
   const pi = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),

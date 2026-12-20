@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes } from "../src/index.js";
-import { createRuntime } from "../src/create-runtime.js";
+import { createInferenceDriver } from "../src/create-inference-driver.js";
 
 import { config, credentials } from "./codex-runtime.js";
 
@@ -57,7 +57,7 @@ test.each([
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
-    const runtime = await createRuntime({ models: [config.model], authPath: store.authPath });
+    const runtime = await createInferenceDriver({ models: [config.model], authPath: store.authPath });
     onTestFinished(() => runtime.close());
 
     await expect(runtime.run({ ...config, prompt: "private-task" })).rejects.toMatchObject(expected);

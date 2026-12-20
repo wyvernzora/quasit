@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 
 import type { JsonObject } from "@quasit/core";
-import { createScriptedRuntime } from "@quasit/driver-inference/scripted";
+import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 
 import { runCommand } from "../src/run/run-command.js";
 
@@ -51,7 +51,7 @@ export async function runIn(workspace: string, args: string[], { env = {}, stdin
     output: { log: (line: string) => lines.push(line), error: (line: string) => errors.push(line) },
     inference: names => {
       models.push([...names]);
-      return createScriptedRuntime(steps ?? []);
+      return createScriptedDriver(steps ?? []);
     },
   });
   return { code, lines, errors, models };

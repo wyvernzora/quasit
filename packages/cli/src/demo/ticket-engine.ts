@@ -1,7 +1,7 @@
 import { filesystemCatalog } from "@quasit/catalog";
 import { createEngine, type HostTool, type RunStore, type ToolPolicy } from "@quasit/core";
 import { SUBMIT } from "@quasit/driver-inference";
-import { createScriptedRuntime } from "@quasit/driver-inference/scripted";
+import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { taskFormats } from "../run/drivers.js";
@@ -35,7 +35,7 @@ export async function ticketEngine(
   tools: readonly HostTool[],
   { maxSessions = 2, captureConversation = false } = {},
 ) {
-  const inference = await createScriptedRuntime(
+  const inference = await createScriptedDriver(
     [
       { name: "lookup", arguments: {} },
       { name: SUBMIT, arguments: { category: "invalid" } },

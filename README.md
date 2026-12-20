@@ -22,10 +22,10 @@ corepack pnpm run build
 Set `OPENAI_API_KEY` for the example below, or use [Codex OAuth](#openai-codex-oauth) with the matching model ID. Run the example with `node --input-type=module` on stdin. It uses the provider account's quota.
 
 ```js
-import { createRuntime } from '@quasit/driver-inference';
+import { createInferenceDriver } from '@quasit/driver-inference';
 
 const model = 'openai/gpt-4.1';
-const runtime = await createRuntime({ models: [model] });
+const runtime = await createInferenceDriver({ models: [model] });
 try {
   const result = await runtime.run({
     model,
@@ -56,14 +56,14 @@ Use the exact `provider/model` IDs supported by Pi. The runtime checks model con
 
 ## Inference tasks
 
-The same `createRuntime()` result implements the engine's `TaskDriver` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed tasks. This example uses the catalog's `support/classify-message` example without any tool grants.
+The same `createInferenceDriver()` result implements the engine's `TaskDriver` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed tasks. This example uses the catalog's `support/classify-message` example without any tool grants.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
 import { createEngine } from '@quasit/core';
-import { createRuntime, inferenceTask } from '@quasit/driver-inference';
+import { createInferenceDriver, inferenceTask } from '@quasit/driver-inference';
 
-const inference = await createRuntime({ models: ['openai/gpt-4.1'] });
+const inference = await createInferenceDriver({ models: ['openai/gpt-4.1'] });
 const tasks = filesystemCatalog({ inference: inferenceTask });
 const engine = createEngine({ tasks, drivers: { inference } });
 try {
@@ -82,7 +82,7 @@ Use the `onEvent` option of `invoke` for provisional text, retry reasons and inc
 
 When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Calls made through the engine request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
 
-Shared limits across the invocation tree belong to the engine. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to tasks and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the engine’s shared byte budget.
+Shared limits across the invocation tree belong to the engine. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createInferenceDriver` apply independently to tasks and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the engine’s shared byte budget.
 
 The engine owns the registered runtime. Direct calls and nested tasks share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup before releasing capacity.
 
@@ -97,7 +97,7 @@ Pass an `AbortSignal` as `signal` to a run or prompt. Handle `QuasitError.code` 
 
 ## OpenAI Codex OAuth
 
-Sign in on the host with the intended account. From the repository root after building, use the bundled Pi CLI in a dedicated directory outside the checkout. Skip login if you already have a writable Pi credential store and pass its absolute path as `authPath` to `createRuntime`.
+Sign in on the host with the intended account. From the repository root after building, use the bundled Pi CLI in a dedicated directory outside the checkout. Skip login if you already have a writable Pi credential store and pass its absolute path as `authPath` to `createInferenceDriver`.
 
 ```sh
 auth_dir="$HOME/.config/quasit"
@@ -144,7 +144,7 @@ The host supplies trusted instructions, tool declarations, callbacks, schemas an
 
 ## Limits and metrics
 
-Each runtime defaults to eight sessions and five minutes of idle time between prompts. Configure `maxSessions`, `idleMs` and `limits` in `createRuntime`. A session can lower individual limits. Opening, active and idle sessions count toward capacity. Excess requests fail with `codes.busy`.
+Each runtime defaults to eight sessions and five minutes of idle time between prompts. Configure `maxSessions`, `idleMs` and `limits` in `createInferenceDriver`. A session can lower individual limits. Opening, active and idle sessions count toward capacity. Excess requests fail with `codes.busy`.
 
 | Limit            | Default                |
 | ---------------- | ---------------------- |

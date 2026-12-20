@@ -3,13 +3,13 @@ import { fauxAssistantMessage as message, fauxText, fauxThinking, fauxToolCall a
 
 import { createEngine, createRunInspector, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
-import { type RuntimeOptions, SUBMIT } from "../src/index.js";
+import { type InferenceDriverOptions, SUBMIT } from "../src/index.js";
 import { reminder } from "../src/submission.js";
 
 import { setup } from "./fixture.js";
 import { answer, classifier, reader, submit, query, withLookup } from "./inference-fixture.js";
 
-async function fixture(captureConversation: boolean, limits: RuntimeOptions["limits"] = {}) {
+async function fixture(captureConversation: boolean, limits: InferenceDriverOptions["limits"] = {}) {
   const { provider, runtime } = await setup({ limits });
   const store = inMemoryRunStore();
   const engine = createEngine({

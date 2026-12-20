@@ -3,13 +3,13 @@ import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
 import { codes, compileForeignSchema, compileSchema, QuasitError } from "@quasit/core";
 
-import { type Model, type RuntimeOptions } from "./contract.js";
+import { type Model, type InferenceDriverOptions } from "./contract.js";
 import { sessionRequests } from "./requests.js";
 import { runTurn } from "./turn.js";
 import { createHost } from "./host.js";
 import { resources } from "./resources.js";
 
-export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], options: RuntimeOptions = {}) {
+export function runtimeFor(runtime: ModelRuntime, allowed: readonly string[], options: InferenceDriverOptions = {}) {
   const catalog = new Map(runtime.getModels().map(model => [model.provider + "/" + model.id, model]));
   const models: Model[] = allowed.map(id => {
     const model = catalog.get(id);
