@@ -8,7 +8,6 @@ import {
   inMemoryCatalog,
   inMemoryRunStore,
   QuasitError,
-  RunError,
   runReader,
   type CellRevision,
   type CellRuntime,
@@ -17,9 +16,10 @@ import {
   type Invocation,
   type JsonObject,
   type RunEvent,
-  type RunResult,
   type RunStore,
 } from "@quasit/core";
+
+import { failure } from "./run-failure.js";
 
 const schema = { type: "object" };
 
@@ -65,16 +65,6 @@ async function collect<T>(items: AsyncIterable<T>) {
   const values = [];
   for await (const item of items) values.push(item);
   return values;
-}
-
-async function failure(task: Promise<RunResult>) {
-  try {
-    await task;
-  } catch (error) {
-    if (error instanceof RunError) return error;
-    throw error;
-  }
-  throw new Error("Expected a failed run");
 }
 
 it("records identical calls in dispatch order while preserving reverse completion and input/output snapshots", async () => {

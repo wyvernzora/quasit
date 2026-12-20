@@ -37,7 +37,6 @@ export async function recordInvocation(
       ? { name: target.cell.manifest.name, runtime: target.cell.manifest.runtime, revision: target.cell.revision }
       : { name: target.tool.contract.name, runtime: "host" };
   const { name } = identity;
-  writer.create(name);
   writer.append({
     type: "started",
     at: Date.now(),

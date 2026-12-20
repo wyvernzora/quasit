@@ -32,22 +32,26 @@ export function createEngine({
   async function run(name: string, input: JsonObject, request: InvokeOptions, budget: RunBudget, writer: RunWriter) {
     try {
       budget.deadline.check();
-      const data = snapshotJson(input);
+      const { data, bytes } = snapshotJson(input);
       const snapshot = await cells.snapshot();
       budget.deadline.check();
       const resolve = (id: string, revision?: string) => resolveCell(snapshot, registry, id, revision);
       const root = resolve(name, request.revision);
+      writer.create(root.cell.manifest.name);
       budget.tighten(root.cell.manifest.limits);
-      budget.charge("maxBytes", data.bytes);
-      const output = await recordInvocation(writer, root, data.data, trace => {
+      budget.charge("maxBytes", bytes);
+      const output = await recordInvocation(writer, root, data, trace => {
         budget.deadline.check();
         const resolved = bindTools(root, { cells: snapshot, hosts, resolve, policy });
-        return executeCell(resolved, data.data, request, onCleanupError, budget, trace);
+        return executeCell(resolved, data, request, onCleanupError, budget, trace);
       });
       await writer.end("succeeded");
       return output;
     } catch (error) {
       const code = failureCode(error);
+      // Pin preflight failures too, before an interruptible history flush.
+      if (!budget.deadline.signal.aborted)
+        budget.deadline.finish({ error: new RunError(code, writer.runId, writer.historyIncomplete) });
       await writer.end(code === codes.cancelled ? "cancelled" : "failed", code);
       throw error;
     }

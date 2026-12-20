@@ -6,6 +6,7 @@ import {
   type CellLimits,
   type CellRevision,
   type CellRuntime,
+  type HistoryOptions,
   type HostTool,
   type Invocation,
   type JsonObject,
@@ -25,7 +26,12 @@ function cell(name: string, limits: Partial<CellLimits>, aliases: string[]): Cel
 
 type Handler = (handle: Invocation, name: string, input: JsonObject) => Promise<JsonObject>;
 
-export function fixture(run: Handler, limits: Partial<CellLimits> = {}, child: Partial<CellLimits> = {}) {
+export function fixture(
+  run: Handler,
+  limits: Partial<CellLimits> = {},
+  child: Partial<CellLimits> = {},
+  history?: HistoryOptions,
+) {
   const dispose = vi.fn(() => Promise.resolve());
   const open = vi.fn<CellRuntime["open"]>((_, { name }, handle) =>
     Promise.resolve({ run: input => run(handle, name, input), dispose }),
@@ -36,6 +42,7 @@ export function fixture(run: Handler, limits: Partial<CellLimits> = {}, child: P
   const engine = createEngine({
     cells,
     limits,
+    ...(history && { history }),
     runtimes: { test: { versions: [1], open, close } },
     tools: [{ contract, execute: write }],
     policy: () => true,

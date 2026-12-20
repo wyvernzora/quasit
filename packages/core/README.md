@@ -115,7 +115,8 @@ try {
 
 Keep the store private. Give inspectors `engine.runs` or a separate
 `runReader(store, canRead)` for their principal. Listing and lookup require
-explicit permission and work after engine shutdown. Denied runs look absent.
+explicit permission and work after engine shutdown. Lookup checks permission
+again after the load. Denied runs look absent.
 
 By default, inputs and outputs are recorded as `{ redacted: true }`. A capture
 policy approves field values before persistence, including each enclosing
@@ -129,7 +130,10 @@ cleanup observers are trusted host callbacks and may receive private data.
 
 Match starts, retries and finishes by invocation ID. Position is zero-based
 within the parent. Each finish includes only that invocation's reported usage,
-summed across local attempts. Sum finishes once to obtain the run total.
+summed across local attempts, including the report that exceeded a quota and
+any final reports during disposal. Sum finishes once to obtain the run total.
+Inputs must fit the remaining byte budget before the field policy runs. A
+rejected input never expands a shared subtree to capture its individual paths.
 An unresolved request records only a failure under `<unresolved>`. A closed
 engine rejects admission without creating a history entry.
 
@@ -137,5 +141,12 @@ The supervisor writes in order per run and awaits the start before dispatch.
 A failed write stops recording and blocks further dispatch for that run.
 Already completed operations keep their outcomes. Check `historyIncomplete`
 on results and errors before relying on history. A store may contain only a
-prefix of the run. Reconcile external effects before retrying. Shutdown waits
-for pending store writes.
+prefix of the run. Reconcile external effects before retrying.
+
+Cancellation or timeout can release the caller before history is complete.
+In this case `historyIncomplete` is true even if the supervisor already has a
+validated output. The recorded child outcome survives cancellation during
+disposal, though a cancelled parent cannot receive it. History finishes after
+actual child work and disposal settle. Shutdown waits for that work and all
+pending store writes. Configure timeouts in the store adapter. An unresponsive
+store can delay shutdown indefinitely even after the caller has returned.

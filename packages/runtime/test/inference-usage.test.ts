@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, getCurrentTools } from "@earendil-works/pi-ai";
 
-import { type RuntimeEvent, codes, QuasitError } from "@quasit/core";
+import { type RuntimeEvent, codes, QuasitError, createEngine, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
 import { createBudget } from "../src/budget.js";
 import { defaults } from "../src/limits.js";
@@ -9,7 +9,7 @@ import { providerAttempt } from "../src/provider-attempt.js";
 import { SUBMIT } from "../src/index.js";
 
 import { setup } from "./fixture.js";
-import { answer, engineFor, meter, read, reader, submit, task, withLookup } from "./inference-fixture.js";
+import { answer, classifier, engineFor, meter, read, reader, submit, task, withLookup } from "./inference-fixture.js";
 import { scriptUsage } from "./script-usage.js";
 
 const totals = {
@@ -48,6 +48,33 @@ test("reserve before each retry and correction and forward categorized increment
   ]);
   expect(events.filter(event => event.type === "retry").map(event => event.reason)).toEqual(["provider", "validation"]);
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 2 });
+});
+
+test("history folds the inference adapter's attempt deltas once across a rejected submission", async () => {
+  const { provider, runtime, pi } = await setup();
+  const store = inMemoryRunStore();
+  const engine = createEngine({
+    cells: inMemoryCatalog([classifier]),
+    runtimes: { inference: runtime },
+    history: { store, capture: () => true },
+  });
+  scriptUsage(pi, { output: 4 }, totals);
+  provider.setResponses([message(call(SUBMIT, { category: "invalid" })), submit()]);
+  try {
+    const { runId, output } = await engine.invoke("classify", task);
+    expect(output).toEqual(answer);
+    const trace = await store.read(runId);
+    expect(trace?.events).toMatchObject([
+      { type: "started", name: "classify" },
+      { type: "retry", reason: "validation" },
+      { type: "finished", output: { value: answer }, usage: { ...totals, output: 9, complete: false } },
+      { type: "ended", status: "succeeded" },
+    ]);
+    expect(JSON.stringify(trace)).not.toContain("invalid");
+    expect(provider.state.callCount).toBe(2);
+  } finally {
+    await engine.close();
+  }
 });
 
 test("compaction reserves every summary attempt, hides summary text and restores the cell tools", async () => {
