@@ -22,7 +22,7 @@ its agent node is retired with the [archived wire implementation](https://github
 
 - Add `quasit run <task>` to invoke any workspace task with JSON input. Grant the tools
   that a workspace manifest requests. The manifest is the reviewed request. The CLI
-  stands in for the server until phase 3 and gets no other new command.
+  stands in for the server until phase 2 and gets no other new command.
 - Load [connections](DESIGN.md#3-connections) from the workspace. Build the HTTP
   connection with a base URL and a secret read from the environment. Build the MCP
   connection on the official SDK with live tool listing.
@@ -39,22 +39,9 @@ turns, the MCP call and each HTTP request. No secret appears in any captured inp
 A server schema that uses `$ref` or `anyOf` loads. An authored schema that uses them
 still fails before execution. An unreachable server fails the run with a traced error.
 
-## 2. Let capacity wait
+## 2. Run without a person
 
-- Replace the tree-wide `maxConcurrency` count with a limit on the direct children one
-  invocation may have in flight.
-- Queue calls beyond the limit in the engine. Queue inference sessions the same way
-  across runs. A queued call holds nothing and waits within its caller's deadline.
-- Update the tests and package documentation that expect a saturated call to fail with
-  `busy`.
-
-**Exit test** — `Promise.all()` over fifty children completes with at most the limit in
-flight. Children of a full fan-out can still make their own calls. A call still queued
-at the deadline fails with a timeout and holds no slot. Cancelling a run empties its
-queue. Inference tasks that saturate the session pool with waiting parents time out
-and release every session.
-
-## 3. Run without a person
+No workflow can leave n8n before this phase. Nothing else starts a run unattended.
 
 - Add `quasit serve`. It loads the workspace and connections, admits concurrent runs and
   drains on shutdown. Package it as a container with separate persistent storage for
@@ -81,6 +68,24 @@ Killing the server during a run marks it interrupted after restart, and the sour
 redelivers the item. One failed run produces one notification. A restart preserves
 provider sign-in, cursors and history. The ticket example runs through the API and its
 trace reads back with no CLI installed.
+
+## 3. Let capacity wait
+
+Do this before porting the first workflow that fans out. Until then a saturated call
+fails with `busy`.
+
+- Replace the tree-wide `maxConcurrency` count with a limit on the direct children one
+  invocation may have in flight.
+- Queue calls beyond the limit in the engine. Queue inference sessions the same way
+  across runs. A queued call holds nothing and waits within its caller's deadline.
+- Update the tests and package documentation that expect a saturated call to fail with
+  `busy`.
+
+**Exit test** — `Promise.all()` over fifty children completes with at most the limit in
+flight. Children of a full fan-out can still make their own calls. A call still queued
+at the deadline fails with a timeout and holds no slot. Cancelling a run empties its
+queue. Inference tasks that saturate the session pool with waiting parents time out
+and release every session.
 
 ## 4. Keep runtime metadata
 
