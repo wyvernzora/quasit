@@ -27,6 +27,53 @@ const result = await runSandbox({
 });
 ```
 
+## TypeScript cells
+
+Register `createTypeScriptRuntime()` under `typescript` in the [engine](../core).
+The [filesystem catalog](../catalog) prepares `cell.ts` and `cell.yaml` on the host.
+For an in-memory catalog, supply the same version 1 artifact with a payload of
+`{ source: "export default input => input" }`. The source must already be JavaScript.
+
+```ts
+import { filesystemCatalog } from '@quasit/catalog';
+import { createEngine } from '@quasit/core';
+import { createTypeScriptRuntime } from '@quasit/sandbox';
+
+const engine = createEngine({
+  cells: filesystemCatalog(),
+  runtimes: { typescript: createTypeScriptRuntime({ timeoutMs: 3000 }) },
+});
+try {
+  // A cell with no tool requests needs no policy.
+  const { output } = await engine.invoke('echo', { id: 42 });
+  console.log(output);
+} finally {
+  await engine.close();
+}
+```
+
+Each execution runs once in a fresh worker. The guest receives the input and
+`{ tools }` with only approved local aliases. The supervisor validates input, output,
+tool arguments and replies against explicit JSON Schemas. TypeScript annotations
+do not affect validation. Only the supervisor sees the actual targets.
+
+A failed supervisor call stops the cell and preserves its `QuasitError` code on the
+host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovered
+with a guest `catch`. An uncaught guest exception (including calling an absent alias)
+becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
+
+The factory accepts the sandbox limits below. The earlier of the sandbox and
+invocation deadlines wins, including an immediate `timeout` for zero. CPU exhaustion
+returns `limit`. Each invocation counts the UTF-8 JSON bytes of input, tool arguments,
+tool replies and output against `maxBytes`. It reserves calls before dispatch against
+`maxToolCalls` and `maxConcurrency`. Zero remaining depth prevents outgoing calls.
+Exhausted concurrency returns `busy`. The call, depth and byte limits return `limit`.
+Sharing budgets across descendants requires supervisor accounting.
+
+Cancellation or disposal stops the worker and discards late replies. The engine
+drains dispatched calls, so a host operation that ignores cancellation can still
+delay completion.
+
 ## Boundary and backend choice
 
 Both [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten) and

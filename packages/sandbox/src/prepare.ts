@@ -4,6 +4,7 @@ import { SandboxError } from "./error.js";
 import { maxBytes, type Job } from "./messages.js";
 
 const encode = createEncoder();
+export const defaultTimeoutMs = 5000;
 
 export function serialize(value: unknown): string {
   try {
@@ -41,6 +42,6 @@ export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptio
     job,
     tools: entries.map(([, tool]) => tool),
     cpuMs: limit(limits.cpuMs ?? 1000),
-    timeoutMs: limit(limits.timeoutMs ?? 5000),
+    timeoutMs: limit(limits.timeoutMs ?? defaultTimeoutMs),
   };
 }

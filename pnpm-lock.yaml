@@ -89,6 +89,10 @@ importers:
       quickjs-wasi:
         specifier: 3.6.2
         version: 3.6.2
+    devDependencies:
+      '@quasit/catalog':
+        specifier: workspace:*
+        version: link:../catalog
 
 packages:
 
