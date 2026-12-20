@@ -16,6 +16,8 @@ export interface Invocation {
   readonly limits: Readonly<CellLimits>;
   readonly tools: readonly Contract[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
+  /** Reserve one provider attempt, including retries and context summaries. */
+  reserveModelRequest?(): void;
   /** Progress and accounting never supply the invocation result. */
   emit(event: RuntimeEvent): void;
 }

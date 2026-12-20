@@ -1,30 +1,40 @@
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
 
-/** A reference on the current path is cyclic. Shared, completed subtrees need only one pass. */
-function check(value: unknown, seen: Map<object, "active" | "checked">): void {
-  if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) return;
-  if (typeof value !== "object" || seen.get(value) === "active") throw new TypeError();
-  if (seen.has(value)) return;
-  seen.set(value, "active");
+function literal(value: unknown) {
+  return Buffer.byteLength(JSON.stringify(value));
+}
+
+/** Count compact JSON bytes without expanding repeated references. Null marks the active path. */
+function measure(value: unknown, seen: Map<object, number | null>): number {
+  if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value))
+    return literal(value);
+  if (typeof value !== "object") throw new TypeError();
+  const previous = seen.get(value);
+  if (previous === null) throw new TypeError();
+  if (previous !== undefined) return previous;
+  seen.set(value, null);
+  const keys = Object.keys(value);
+  let bytes = 2 + Math.max(0, keys.length - 1);
   if (Array.isArray(value)) {
-    // Structured clone preserves named properties that JSON serialization would silently omit.
-    if (Object.keys(value).length !== value.length) throw new TypeError();
-    for (const child of value) check(child, seen);
+    if (keys.length !== value.length) throw new TypeError();
+    for (const child of value) bytes += measure(child, seen);
   } else {
     const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw new TypeError();
-    for (const child of Object.values(value)) check(child, seen);
+    for (const [key, child] of Object.entries(value)) bytes += literal(key) + 1 + measure(child, seen);
   }
-  seen.set(value, "checked");
+  seen.set(value, bytes);
+  return bytes;
 }
 
-export function snapshotJson(value: JsonObject): JsonObject {
+export function snapshotJson(value: JsonObject) {
   try {
-    const copy = structuredClone(value);
-    check(copy, new Map());
-    return copy;
+    const data = structuredClone(value);
+    return { data, bytes: measure(data, new Map()) };
   } catch {
     throw new QuasitError(codes.invalid, "Expected JSON data");
   }
 }
+
+export type Snapshot = ReturnType<typeof snapshotJson>;

@@ -1,0 +1,85 @@
+import type { CellLimits } from "./cell.js";
+import { Deadline } from "./deadline.js";
+import { codes, QuasitError } from "./errors.js";
+import { limitsFor } from "./limits.js";
+import type { TokenUsage } from "./token-usage.js";
+
+type Meter = "maxBytes" | "maxModelRequests" | "maxTokens" | "maxToolCalls";
+
+/** Each subtree can tighten its own limits. Reservations debit every ancestor synchronously. */
+export class RunBudget {
+  readonly deadline: Deadline;
+  readonly #accounts: RunBudget[];
+  #left: CellLimits;
+
+  constructor(limits: CellLimits, signal: AbortSignal, parent?: RunBudget) {
+    this.#left = { ...limits };
+    this.deadline = new Deadline(limits.timeoutMs, signal);
+    this.#accounts = [...(parent ? parent.#accounts : []), this];
+  }
+
+  tighten(limits?: Partial<CellLimits>) {
+    this.#left = limitsFor(limits, this.#left);
+    this.deadline.tighten(this.#left.timeoutMs);
+  }
+
+  remaining() {
+    const left = { ...this.#left };
+    for (const account of this.#accounts) {
+      account.deadline.check();
+      left.timeoutMs = Math.min(left.timeoutMs, account.deadline.remaining());
+      for (const key of ["maxConcurrency", "maxBytes", "maxToolCalls", "maxTokens", "maxModelRequests"] as const)
+        left[key] = Math.min(left[key], account.#left[key]);
+    }
+    return left;
+  }
+
+  child(limits?: Partial<CellLimits>) {
+    const left = this.remaining();
+    left.maxDepth--;
+    // Active siblings can release their slots. Consult the live ancestor count in remaining().
+    left.maxConcurrency = Number.MAX_SAFE_INTEGER;
+    return new RunBudget(limitsFor(limits, left), this.deadline.signal, this);
+  }
+
+  reserveCall() {
+    const left = this.remaining();
+    if (!left.maxDepth) throw new QuasitError(codes.limit, "Call depth exhausted");
+    if (!left.maxConcurrency) throw new QuasitError(codes.busy, "Concurrent call capacity exhausted");
+    if (!left.maxToolCalls) throw new QuasitError(codes.limit, "Tool call budget exhausted");
+    this.charge("maxToolCalls", 1);
+    for (const account of this.#accounts) account.#left.maxConcurrency--;
+    return () => {
+      for (const account of this.#accounts) account.#left.maxConcurrency++;
+    };
+  }
+
+  charge(key: Meter, amount: number) {
+    for (const account of this.#accounts) account.deadline.check();
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      this.deadline.exhaust(key);
+      this.deadline.check();
+    }
+    for (const account of this.#accounts) {
+      if (amount > account.#left[key]) account.deadline.exhaust(key);
+      account.#left[key] -= amount;
+    }
+    this.deadline.check();
+  }
+
+  reserveModelRequest() {
+    this.deadline.check();
+    for (const account of this.#accounts) {
+      if (!account.#left.maxModelRequests) account.deadline.exhaust("maxModelRequests");
+      if (!account.#left.maxTokens) account.deadline.exhaust("maxTokens");
+    }
+    this.charge("maxModelRequests", 1);
+  }
+
+  usage(usage: TokenUsage) {
+    const { totalTokens, input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, imageOutput } = usage;
+    const generated = output ?? (reasoning ?? 0) + (imageOutput ?? 0);
+    const tokens = totalTokens ?? (input ?? 0) + generated + (cacheRead ?? 0) + (cacheWrite ?? cacheWrite1h ?? 0);
+    this.charge("maxTokens", tokens);
+  }
+}

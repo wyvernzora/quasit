@@ -1,0 +1,150 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { codes, type Execution, type Invocation, type JsonObject } from "@quasit/core";
+
+import { fixture } from "./budget-fixture.js";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("reports an uncertain write once, rejects late output and revokes every handle", async () => {
+  const entered = Promise.withResolvers<AbortSignal>();
+  const reply = Promise.withResolvers<JsonObject>();
+  const controller = new AbortController();
+  const onUncertainEffect = vi.fn(() => {
+    throw new Error("observer");
+  });
+  const handles: Invocation[] = [];
+  const { engine, write, dispose } = fixture((handle, name) => {
+    handles.push(handle);
+    return handle.call(name === "root" ? "child" : "write", {});
+  });
+  write.mockImplementationOnce((_, signal) => {
+    entered.resolve(signal);
+    return reply.promise;
+  });
+  const task = engine.invoke("root", {}, { signal: controller.signal, onUncertainEffect });
+  const signal = await entered.promise;
+  controller.abort("private");
+  await expect(task).rejects.toMatchObject({ code: codes.cancelled, message: "Invocation cancelled" });
+  expect(signal.aborted).toBe(true);
+  expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
+  for (const handle of handles) {
+    expect(handle.signal.aborted).toBe(true);
+    await expect(handle.call("write", {})).rejects.toMatchObject({ code: codes.tool });
+  }
+  const closing = engine.close();
+  reply.resolve({ done: true });
+  await closing;
+  expect(dispose).toHaveBeenCalledTimes(2);
+  expect(write).toHaveBeenCalledOnce();
+});
+
+it("rejects a timed out provider promptly but drains its late reply before closing", async () => {
+  vi.useFakeTimers();
+  const provider = Promise.withResolvers<JsonObject>();
+  const entered = Promise.withResolvers<Invocation>();
+  const { engine, close, dispose } = fixture(
+    handle => {
+      handle.reserveModelRequest?.();
+      entered.resolve(handle);
+      return provider.promise;
+    },
+    { timeoutMs: 50 },
+  );
+  const task = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  const handle = await entered.promise;
+  await vi.advanceTimersByTimeAsync(50);
+  await task;
+  expect(handle.signal.aborted).toBe(true);
+  const closing = engine.close();
+  expect(close).not.toHaveBeenCalled();
+  expect(dispose).not.toHaveBeenCalled();
+  provider.resolve({ late: true });
+  await closing;
+  expect(dispose).toHaveBeenCalledBefore(close);
+});
+
+it("a shorter child timeout wakes the parent but holds the slot until cleanup", async () => {
+  vi.useFakeTimers();
+  const entered = Promise.withResolvers<Invocation>();
+  const provider = Promise.withResolvers<JsonObject>();
+  const resumed = Promise.withResolvers<undefined>();
+  const { engine, write } = fixture(
+    async (handle, name) => {
+      if (name === "child") {
+        entered.resolve(handle);
+        return provider.promise;
+      }
+      await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
+      await expect(handle.call("write", {})).rejects.toMatchObject({ code: codes.busy });
+      resumed.resolve(undefined);
+      return { recovered: true };
+    },
+    { maxConcurrency: 1, timeoutMs: 500 },
+    { timeoutMs: 20 },
+  );
+  const task = engine.invoke("root", {});
+  const handle = await entered.promise;
+  expect(handle.limits.timeoutMs).toBe(20);
+  await vi.advanceTimersByTimeAsync(20);
+  await resumed.promise;
+  provider.resolve({});
+  await expect(task).resolves.toMatchObject({ output: { recovered: true } });
+  expect(write).not.toHaveBeenCalled();
+  await engine.close();
+});
+
+it("can cancel a draining engine while open is pending and disposes the late execution", async () => {
+  const entered = Promise.withResolvers<AbortSignal>();
+  const opening = Promise.withResolvers<Execution>();
+  const run = vi.fn(() => Promise.resolve({}));
+  const dispose = vi.fn(() => Promise.resolve());
+  const { engine, open, close } = fixture(run);
+  open.mockImplementationOnce((_, __, handle) => {
+    entered.resolve(handle.signal);
+    return opening.promise;
+  });
+  const task = engine.invoke("root", {});
+  const signal = await entered.promise;
+  const closing = engine.close();
+  expect(signal.aborted).toBe(false);
+  expect(engine.close({ cancel: true })).toBe(closing);
+  await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+  expect(signal.aborted).toBe(true);
+  expect(close).not.toHaveBeenCalled();
+  opening.resolve({ run, dispose });
+  await closing;
+  expect(run).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledBefore(close);
+});
+
+it("preserves a validated result and completed write if cancellation arrives during disposal", async () => {
+  const entered = Promise.withResolvers<undefined>();
+  const finish = Promise.withResolvers<undefined>();
+  const onUncertainEffect = vi.fn();
+  const { engine, dispose, write } = fixture(({ call }) => call("write", { done: true }));
+  dispose.mockImplementationOnce(() => {
+    entered.resolve(undefined);
+    return finish.promise;
+  });
+  const task = engine.invoke("root", {}, { onUncertainEffect });
+  await entered.promise;
+  const closing = engine.close({ cancel: true });
+  finish.resolve(undefined);
+  await expect(task).resolves.toMatchObject({ output: { done: true } });
+  await closing;
+  expect(onUncertainEffect).not.toHaveBeenCalled();
+  expect(write).toHaveBeenCalledOnce();
+});
+
+it("rejects already aborted work without opening a runtime", async () => {
+  const { engine, open } = fixture(() => Promise.resolve({}));
+  await expect(engine.invoke("root", {}, { signal: AbortSignal.abort() })).rejects.toMatchObject({
+    code: codes.cancelled,
+  });
+  expect(open).not.toHaveBeenCalled();
+  await engine.close();
+});
