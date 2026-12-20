@@ -13,7 +13,7 @@ export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation
 export type { RunReader, RunStore } from "./run-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
-export type { Engine, EngineOptions, InvokeOptions, RunResult } from "./engine.js";
+export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
 export type { ToolPolicy, ToolTarget } from "./bind-tools.js";
 export type { ToolSource } from "./tool-source.js";
 export { RunError } from "./run-error.js";

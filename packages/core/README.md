@@ -151,6 +151,22 @@ Keep the store private. Give inspectors `engine.runs` or a separate
 explicit permission and work after engine shutdown. Lookup checks permission
 again after the load. Denied runs look absent.
 
+A long-lived host can learn the run ID before the run finishes. `start`
+resolves once the task is resolved and, with history, the run's header is
+stored, so a permitted reader already sees the run as `running`. A run that
+ends before that point, for example an unknown task, a closed engine or a
+failed header write, rejects `start` with the `RunError` that `invoke` would
+throw. `result` then settles exactly like `invoke`. The engine observes its
+rejection, so a host may drop it. `close` drains and cancels started runs
+like invoked ones.
+
+```ts
+const { runId, result } = await engine.start('classifier', input);
+visible.add(runId);
+respond({ runId }); // A client can read the running run now.
+void result.then(record, record);
+```
+
 By default, inputs and outputs are recorded as `{ redacted: true }`. A capture
 policy approves field values before persistence, including each enclosing
 object and array. Paths are arrays of keys with decimal strings for indices.

@@ -37,9 +37,21 @@ export interface RunResult {
   readonly historyIncomplete?: true;
 }
 
+export interface RunHandle {
+  readonly runId: string;
+  /** Settles like `invoke`. The engine already observes a rejection, so a host may drop it. */
+  readonly result: Promise<RunResult>;
+}
+
 export interface Engine {
   readonly runs: RunReader;
+  /** Settle with the finished run. Equivalent to awaiting `result` from `start`. */
   invoke(name: string, input: JsonObject, options?: InvokeOptions): Promise<RunResult>;
+  /**
+   * Resolve once the run is admitted: its task is resolved and, with history, its header is stored, so a
+   * permitted reader sees it as running. A run that ends before then rejects with the `RunError` `invoke` gives.
+   */
+  start(name: string, input: JsonObject, options?: InvokeOptions): Promise<RunHandle>;
   /** Stop admission immediately, drain admitted work and close each owned driver once. */
   close(options?: { cancel?: boolean }): Promise<void>;
 }
