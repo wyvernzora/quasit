@@ -56,6 +56,9 @@ No workflow can leave n8n before this phase. Nothing else starts a run unattende
 - Add `quasit serve`. It loads the workspace and connections, admits concurrent runs and
   drains on shutdown. Package it as a container with separate persistent storage for
   provider credentials.
+- Decide where a workspace states its [run limits](DESIGN.md#open-questions) and let the
+  server raise the engine's defaults from there. The defaults do not fit a long agent run
+  or a wide fan-out, a manifest can only lower them and `quasit run` cannot raise them.
 - Add an HTTP API that starts a run with JSON input and reads runs and their traces.
   Bind it to loopback until [access](DESIGN.md#open-questions) is decided.
 - Implement the [trigger source](DESIGN.md#5-triggers) contract. Build the `schedule`

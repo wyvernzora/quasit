@@ -886,6 +886,10 @@ acceptable only during development and evaluation.
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
 - **Server API access.** Nothing authenticates the API that starts runs and
   reads traces. Keep it on loopback until this is decided.
+- **Workspace limits.** The engine's default ceilings do not fit a long
+  agent run or a wide fan-out, and a manifest can only lower them for its
+  entire subtree. Where does a workspace state higher ceilings: in the
+  configuration the server loads, per task, or per trigger?
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
 - **Failure floods.** A source that stays down fails every poll. Record
