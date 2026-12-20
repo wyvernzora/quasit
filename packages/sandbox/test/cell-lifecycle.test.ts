@@ -39,12 +39,17 @@ test("cancellation revokes nested calls, drains a late reply and leaves the next
     .mockResolvedValue(input);
   const engine = engineFor([root, nested], [{ contract, execute }]);
   const controller = new AbortController();
-  const task = engine.invoke("root", input, { signal: controller.signal });
+  const onUncertainEffect = vi.fn();
+  const task = engine.invoke("root", input, { signal: controller.signal, onUncertainEffect });
   const signal = await entered.promise;
-  controller.abort();
-  expect(signal.aborted).toBe(true);
-  late.resolve({ id: 99 });
-  await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+  try {
+    controller.abort();
+    await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+    expect(signal.aborted).toBe(true);
+    expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith(lookup);
+  } finally {
+    late.resolve({ id: 99 });
+  }
   expect(execute).toHaveBeenCalledTimes(1);
   await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
   expect(execute.mock.calls.map(([args]) => args)).toEqual([input, input, input]);
@@ -63,6 +68,37 @@ test("a successful return revokes an unawaited call before its reply can trigger
   const engine = engineFor([root], [{ contract, execute }]);
   await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
   expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
+});
+
+test("engine cancellation releases the caller but drains the host before disposal and runtime close", async () => {
+  const runtime = createTypeScriptRuntime();
+  const close = vi.spyOn(runtime, "close");
+  const entered = Promise.withResolvers<undefined>();
+  const late = Promise.withResolvers<JsonObject>();
+  const execute = vi.fn<HostTool["execute"]>(() => {
+    entered.resolve(undefined);
+    return late.promise;
+  });
+  const root = cell("root", read, { tools: [lookup] });
+  const engine = engineFor([root], [{ contract, execute }], runtime);
+  const open = vi.spyOn(runtime, "open");
+  const task = engine.invoke("root", input);
+  await entered.promise;
+  const opened = open.mock.results[0];
+  if (opened?.type !== "return") throw new Error("Missing execution");
+  const dispose = vi.spyOn(await opened.value, "dispose");
+  const closing = engine.close({ cancel: true });
+  try {
+    await expect(task).rejects.toMatchObject({ code: codes.cancelled });
+    expect(dispose).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    late.resolve(input);
+    await closing;
+  }
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledBefore(close);
+  expect(execute).toHaveBeenCalledOnce();
 });
 
 test("shutdown stops a running worker, and disposed executions cannot be reused", async () => {

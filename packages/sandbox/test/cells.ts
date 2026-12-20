@@ -1,6 +1,13 @@
 import { onTestFinished } from "vitest";
 
-import { createEngine, inMemoryCatalog, type CellManifest, type CellRevision, type HostTool } from "@quasit/core";
+import {
+  createEngine,
+  inMemoryCatalog,
+  type CellLimits,
+  type CellManifest,
+  type CellRevision,
+  type HostTool,
+} from "@quasit/core";
 import { createTypeScriptRuntime } from "@quasit/sandbox";
 
 export const lookup = { alias: "read", target: "store/get" };
@@ -21,9 +28,15 @@ export function cell(name: string, source: string, options: Partial<CellManifest
   };
 }
 
-export function engineFor(revisions: CellRevision[], tools: HostTool[] = [], typescript = createTypeScriptRuntime()) {
+export function engineFor(
+  revisions: CellRevision[],
+  tools: HostTool[] = [],
+  typescript = createTypeScriptRuntime(),
+  limits: Partial<CellLimits> = {},
+) {
   const engine = createEngine({
     cells: inMemoryCatalog(revisions),
+    limits,
     runtimes: { typescript },
     policy: () => true,
     tools,

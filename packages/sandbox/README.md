@@ -62,17 +62,20 @@ host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovere
 with a guest `catch`. An uncaught guest exception (including calling an absent alias)
 becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
 
-The factory accepts the sandbox limits below. The earlier of the sandbox and
-invocation deadlines wins, including an immediate `timeout` for zero. CPU exhaustion
-returns `limit`. Each invocation counts the UTF-8 JSON bytes of input, tool arguments,
-tool replies and output against `maxBytes`. It reserves calls before dispatch against
-`maxToolCalls` and `maxConcurrency`. Zero remaining depth prevents outgoing calls.
-Exhausted concurrency returns `busy`. The call, depth and byte limits return `limit`.
-Sharing budgets across descendants requires supervisor accounting.
+The adapter uses the shorter of the sandbox timeout and the invocation's remaining
+time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
+fixed call and message caps return `limit` even with a larger supervisor budget.
 
-Cancellation or disposal stops the worker and discards late replies. The engine
-drains dispatched calls, so a host operation that ignores cancellation can still
-delay completion.
+The [supervisor](../core#run-budgets-and-cancellation) counts each input and output
+once against the shared UTF-8 JSON byte budget. It checks depth, calls and available
+slots at dispatch. A child can use a slot that a sibling released after the child
+started. Saturated concurrency returns `busy`. Exhausted depth, call and byte budgets
+return `limit`.
+
+Cancellation releases the waiting caller promptly. The sandbox stops its worker and
+discards late replies. The engine drains dispatched calls before disposal, so a host
+operation that ignores cancellation can delay shutdown. Use `onUncertainEffect` to
+identify an interrupted host operation and reconcile it before retrying.
 
 ## Boundary and backend choice
 
