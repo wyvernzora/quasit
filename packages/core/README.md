@@ -169,9 +169,16 @@ async function inspect(reader: RunReader, runId: string) {
 }
 ```
 
-`tree` nests calls under `children` in dispatch order. A run that failed before
-dispatch can have an empty `calls` array and a run-level error. Select by
-`invocationId` to see just that call's payloads, including redaction metadata.
+`tree.calls` contains root invocations. Each invocation's `children` is a
+list of `RunNode` values in trace order. Check `kind` before traversing a
+child. An `invocation` has its own children and a zero-based dispatch
+`position` among calls. A `turn` contains captured messages and a zero-based
+`index` among that invocation's turns. The array order interleaves both.
+Runs without conversation capture contain only invocations.
+
+A run that failed before dispatch can have an empty `calls` array and a
+run-level error. Select by `invocationId` to see a call's input and output
+with redaction metadata.
 Timestamps are Unix milliseconds. Unfinished calls omit the finish time and
 duration. `incompleteTail` preserves the reader's warning about a partial write.
 
@@ -190,6 +197,18 @@ using the classifier's invocation ID from the tree.
 ```ts
 const chat = await createRunInspector(engine.runs).conversation(runId, invocationId);
 for (const message of chat?.messages ?? []) console.log(message);
+```
+
+If you already have the classifier's tree node, its direct children contain
+the same thread. Each turn groups the prompts leading up to one assistant
+response with that response and any tool replies. An interrupted run can end
+with just a prompt. Dispatched calls are separate invocation siblings.
+Nested inference cells have their own threads.
+
+```ts
+const messages = classifier.children.flatMap((child) =>
+  child.kind === 'turn' ? child.messages : [],
+);
 ```
 
 Messages follow trace order. The system instructions and user input are

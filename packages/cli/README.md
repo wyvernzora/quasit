@@ -43,8 +43,10 @@ quasit runs inspect <runId> <invocationId>
 ```
 
 - `list` streams one JSON summary per line. An empty list prints nothing.
-- `show` prints a JSON tree in dispatch order with invocation IDs, revisions,
-  timing, retries, outcomes and token usage. No payloads appear in this view.
+- `show` prints a JSON tree with invocation IDs, revisions, timing, retries,
+  outcomes and token usage. When conversation capture is enabled, the tree
+  includes the full messages on `kind: "turn"` children alongside
+  `kind: "invocation"` children. Protect this output like the chat itself.
 - `inspect` prints one invocation as JSON, including captured input and output
   or a failure code. Identical calls have separate IDs. Output may contain
   sensitive data. Check `redactedPaths` before interpreting a null value.

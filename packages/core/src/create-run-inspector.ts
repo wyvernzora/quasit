@@ -4,7 +4,7 @@ import type { InvocationDetails, RunTree } from "./run-inspection.js";
 import type { RunReader } from "./run-store.js";
 import { runSummary } from "./run-summary.js";
 import type { RunSummary } from "./run-trace.js";
-import { runTree } from "./run-tree.js";
+import { indexRunTree } from "./run-tree.js";
 
 /** Read-only inspection. Missing and inaccessible runs both return undefined. */
 export interface RunInspector {
@@ -22,20 +22,16 @@ export function createRunInspector(reader: RunReader): RunInspector {
     },
     async tree(runId) {
       const trace = await reader.read(runId);
-      return trace?.runId === runId ? runTree(trace) : undefined;
+      return trace?.runId === runId ? indexRunTree(trace).tree : undefined;
     },
     async conversation(runId, invocationId) {
       const trace = await reader.read(runId);
       if (trace?.runId !== runId) return undefined;
-      const record = invocationRecords(trace.events).get(invocationId);
-      if (!record) return undefined;
-      const messages: Conversation["messages"] = [];
-      for (const event of trace.events) {
-        if (event.type === "message" && event.invocationId === invocationId)
-          messages.push({ ...event.message, at: event.at });
-      }
+      const entry = indexRunTree(trace).nodes.get(invocationId);
+      if (!entry) return undefined;
+      const { status, error, children } = entry.node;
+      const messages = children.flatMap(child => (child.kind === "turn" ? child.messages : []));
       if (!messages.length) return undefined;
-      const { status, error } = summarizeInvocation(record);
       return {
         runId,
         invocationId,

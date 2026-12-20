@@ -37,7 +37,7 @@ test.each([
     const attempts = events.filter(event => event.type === "usage");
     if (id === "closed") {
       expect(attempts).toHaveLength(0);
-      expect(tree?.calls[0]?.children.map(call => call.name)).toEqual(["support/get-ticket"]);
+      expect(tree?.calls[0]?.children).toMatchObject([{ kind: "invocation", name: "support/get-ticket" }]);
       expect(tree?.usage).toBeUndefined();
     } else {
       expect(attempts).toHaveLength(3);

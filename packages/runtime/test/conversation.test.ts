@@ -69,9 +69,18 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
   expect(messages?.[7]).toMatchObject({ content: [{ name: SUBMIT, arguments: answer }] });
   expect(messages?.[8]).toMatchObject({ name: SUBMIT, text: "Accepted", isError: false });
   expect(JSON.stringify(await store.read(runId))).not.toMatch(/internal block|provider signature/);
-  expect(JSON.stringify(tree)).not.toContain("Checking policy");
+  expect(root.children.map(child => child.kind)).toEqual(["turn", "invocation", "invocation", "turn", "turn"]);
+  const turns = root.children.filter(child => child.kind === "turn");
+  expect(turns.map(turn => turn.messages.map(m => m.role))).toEqual([
+    ["system", "user", "assistant", "tool", "tool"],
+    ["assistant"],
+    ["user", "assistant", "tool"],
+  ]);
+  expect(turns.flatMap(turn => turn.messages)).toEqual(messages);
   expect(JSON.stringify(await inspector.invocation(runId, root.invocationId))).not.toContain("Checking policy");
-  expect(await inspector.conversation(runId, root.children[0]?.invocationId ?? "")).toBeUndefined();
+  const lookup = root.children.find(child => child.kind === "invocation");
+  if (!lookup) throw new Error("Missing tool");
+  expect(await inspector.conversation(runId, lookup.invocationId)).toBeUndefined();
   expect(provider.state.callCount).toBe(3);
 });
 
@@ -109,7 +118,7 @@ test("an interrupted call with partial non-object arguments leaves a readable fa
   for await (const run of inspector.list()) {
     const root = (await inspector.tree(run.runId))?.calls[0];
     if (!root) throw new Error("Missing root");
-    expect(root.children).toHaveLength(0);
+    expect(root.children.map(child => child.kind)).toEqual(["turn"]);
     const chat = await inspector.conversation(run.runId, root.invocationId);
     expect(chat?.status).toBe("failed");
     expect(chat?.messages.at(-1)).toMatchObject({

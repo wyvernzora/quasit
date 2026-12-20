@@ -13,6 +13,8 @@ export type ConversationMessage =
   | { role: "assistant"; content: AssistantPart[]; stopReason: string; usage?: TokenUsage }
   | { role: "tool"; callId: string; name: string; text: string; isError: boolean };
 
+export type RecordedMessage = ConversationMessage & { at: number };
+
 export interface Conversation {
   runId: string;
   invocationId: string;
@@ -21,5 +23,5 @@ export interface Conversation {
   error?: string;
   incompleteTail?: boolean;
   /** Trace order, including partial conversations from interrupted invocations. */
-  messages: (ConversationMessage & { at: number })[];
+  messages: RecordedMessage[];
 }
