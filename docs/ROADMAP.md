@@ -1,0 +1,214 @@
+# Replacing n8n with Quasit
+
+**Goal** — Run every workflow that n8n runs today as code in Quasit, then retire n8n.
+The [design](DESIGN.md) describes each mechanism. This file orders the work and states
+the evidence that ends each phase.
+
+Each phase exists because a workflow that runs in n8n today needs it. Port one real
+workflow at the end of a phase before starting the next. The port exposes constraints
+that the next phase has to respect.
+
+## Starting point
+
+The engine, both runtimes, the filesystem catalog, the filesystem run store and the
+inspection CLI exist. The [ticket example](../examples/tickets) runs a TypeScript parent
+and an inference child from `cells/` and leaves an inspectable trace in `history/`.
+
+Nothing yet reaches an external system, starts a run without a person or survives as a
+service. The CLI runs only the built-in demo. The earlier plan to keep n8n and replace
+its agent node is retired with the [archived wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+
+## 1. Call external systems
+
+- Add `quasit run <cell>` to invoke any workspace cell with JSON input. Grant the tools
+  that a workspace manifest requests. The manifest is the reviewed request.
+- Load [connections](DESIGN.md#3-connections) from the workspace. Build the HTTP
+  connection with a base URL and a secret read from the environment. Build the MCP
+  connection on the official SDK with live tool listing.
+- Wrap an MCP result that has no output schema in an object. Mount every published tool
+  under its connection's name.
+- Add the [foreign validation tier](DESIGN.md#schema-validation) for connection
+  contracts. Keep the strict subset for authored contracts.
+- Port a structured decision: an inference cell with one read-only MCP tool and a
+  TypeScript parent that performs the writes over HTTP. Run it by hand against the real
+  services through a port-forward.
+
+**Exit test** — The ported workflow runs from the CLI and its trace shows the model
+turns, the MCP call and each HTTP request. No secret appears in any captured input.
+A server schema that uses `$ref` or `anyOf` loads. An authored schema that uses them
+still fails before execution. An unreachable server fails the run with a traced error.
+
+## 2. Let capacity wait
+
+- Replace the tree-wide `maxConcurrency` count with a limit on the direct children one
+  invocation may have in flight.
+- Queue calls beyond the limit in the supervisor. Queue inference sessions the same way
+  across runs. A queued call holds nothing and waits within its caller's deadline.
+- Update the tests and package documentation that expect a saturated call to fail with
+  `busy`.
+
+**Exit test** — `Promise.all()` over fifty children completes with at most the limit in
+flight. Children of a full fan-out can still make their own calls. A call still queued
+at the deadline fails with a timeout and holds no slot. Cancelling a run empties its
+queue. Inference cells that saturate the session pool with waiting parents time out
+and release every session.
+
+## 3. Run without a person
+
+- Add `quasit serve`. It loads the workspace and connections, admits concurrent runs and
+  drains on shutdown. Package it as a container with separate persistent storage for
+  provider credentials.
+- Implement the [trigger source](DESIGN.md#5-triggers) contract. Build the `schedule`
+  source on an established cron library. Support cell-backed sources that are polled on
+  an interval.
+- Start one run per poll that returns items and no run for an empty poll. Skip a tick
+  while the previous run from the same trigger is active. Store each cursor.
+- Invoke the configured failure cell when a run or a poll fails.
+- Review PGlite. Then add Postgres adapters for run history and trigger state, and run
+  the existing store contract tests against them.
+- Export run outcomes and the runtime's counters as metrics. Keep credentials, payloads
+  and item identifiers out of them.
+- Port a polled workflow and its failure notification.
+
+**Exit test** — A scheduled workflow and a polled workflow run unattended. Empty polls
+leave no run. A run that outlasts its interval causes skipped ticks and no second run.
+Killing the server during a run marks it interrupted after restart, and the source
+redelivers the item. One failed run produces one notification. A restart preserves
+provider sign-in, cursors and history.
+
+## 4. Keep runtime metadata
+
+- Add the builtin [key-value store](DESIGN.md#key-value-store): get, set with an
+  optional time-to-live, delete and list by prefix. Scope each binding to a namespace.
+- Port the workflows that keep cooldown timestamps, dedupe markers and notes in n8n
+  data tables, including the agent tools that read and write notes.
+
+**Exit test** — A key with a time-to-live is gone after it expires. A binding cannot read
+another namespace. An agent saves a note and lists notes by identifier through granted
+tools only. The store offers no operation that can serve as a lock.
+
+## 5. Version the workspace with git
+
+- Add a catalog that reads cells from the object store at a commit. Record the commit
+  hash on every run.
+- Give the server its own `main`. Add a manual pull that fast-forwards it. Refuse any
+  update that is not a fast-forward.
+- Mount [external cells](DESIGN.md#external-cells) from a submodule subdirectory under a
+  namespace. Deny a bundle's cells any binding outside that namespace unless the
+  workspace grants it.
+
+**Exit test** — A run that starts before a pull finishes on its original commit. After
+`main` moves, an old run still resolves its source at the recorded hash. A rewritten
+`main` is refused and reported. A submodule bump changes the mounted cells only after
+the pull. A bundle cell that requests a tool outside its namespace fails at binding.
+
+## 6. Write cells as single files
+
+- Treat an import of another cell as a supervised call and check it against the callee's
+  signature. Derive input and output schemas from the function's types. Keep
+  preparation static.
+- Resolve the [open details](DESIGN.md#open-questions) first: constraints that types
+  cannot express, union types, which imports are calls and where an inference cell
+  declares its grants.
+- Commit a contract snapshot for each connection so imported connection tools carry
+  types.
+- Convert the example and every ported workflow. Remove the two-file format.
+
+**Exit test** — Passing the wrong shape to an imported cell is a type error. A result
+that violates the derived schema is rejected at runtime. Loading a workspace executes
+no cell code. The type check passes with every external server unreachable. A changed
+tool description appears as a diff when the snapshot is refreshed.
+
+## 7. Edit in the browser
+
+- Start with a read-only run viewer over the same trace the CLI reads.
+- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the supervisor.
+- Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
+  and push. Decide whether to refuse a publish while the server is behind the remote.
+- Expire a merged draft together with the traces of its test runs.
+- Show, on publish, the files in the workflow's dependency closure that differ from
+  `main`.
+
+**Exit test** — Pin a read and mock a write through nested calls, then rerun with zero
+external effects. A missing pin fails the call. A publish adds exactly one commit to
+`main`. A conflicting publish is refused and changes nothing. A merged draft and its
+traces are removed together. An unpublished draft survives.
+
+## Migrate one workflow at a time
+
+Inventory **published** workflows separately from drafts, including workflows outside
+the automation API's visibility. Record each trigger, its settings, the model and
+reasoning choice, the timeout and every caller. Port a workflow once the phase it
+depends on has passed its exit test.
+
+List the tools each agent actually calls. An agent harness can supply search or file
+access that no node declares. An inference cell starts with none, so each such tool
+needs a connection or a decision to drop it. Review any prompt that names the old tool
+bridge or asks for raw JSON. Preserve the business rules while aligning final-answer
+instructions with `submit_response`.
+
+Only one system owns a trigger source at a time.
+
+| Stage  | What runs                                                                      | Evidence required to advance                                                                                                    |
+| ------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Replay | Inputs recorded from n8n executions, run by hand with the write tools withheld | Decisions and intended actions match the recorded outcomes, including the cases that take no action                             |
+| Canary | Unpublish the n8n workflow. Enable the Quasit trigger with a small batch size  | No invalid success, lost item or duplicate action. Agree on acceptable decision quality, latency and token use before expanding |
+| Retire | Raise the batch size. Port the remaining callers and manually invoked paths    | Rehearse the rollback. Confirm that nothing still calls the n8n workflow before removing its credentials                        |
+
+For rollback, disable the Quasit trigger and republish the n8n workflow. Reconcile any
+in-flight or uncertain writes against the destination before deciding whether an item
+can be retried. Keep n8n installed through the observation period.
+
+## Follow-ups
+
+These wait until a workflow needs them or the migration is complete.
+
+- **Retention** — Failed-run and all-run policies, configurable caps and automatic
+  rotation ([#51](https://github.com/wyvernzora/quasit/issues/51),
+  [#52](https://github.com/wyvernzora/quasit/issues/52),
+  [#53](https://github.com/wyvernzora/quasit/issues/53)). Required before unbounded
+  history becomes a problem in deployment.
+- **OpenAPI connections** — Add the `openapi` connection through UTCP once a service
+  publishes a specification. Delete that service's handwritten HTTP wrapper cells.
+- **Webhook source** — Add when a workflow needs to start from an inbound request.
+- **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
+- **Per-key exclusion** — Revisit if two workflows that touch the same entity collide
+  in practice.
+- **Evaluation** — Score live model decisions against reviewed cases, separately from
+  deterministic tests and contract validation.
+
+### Monitor provider sign-in health
+
+Tracked in [#16](https://github.com/wyvernzora/quasit/issues/16). Start with OpenAI
+Codex OAuth. Pi stores an access token expiry and can refresh the token automatically.
+That timestamp cannot predict when an operator will need to sign in again.
+
+- Export `quasit_provider_access_token_expires_at_seconds{provider}` as a Unix
+  timestamp when known. Omit it for API keys and unknown lifetimes. Only report
+  a separate sign-in deadline if the provider supplies one explicitly.
+- Track refresh failures, the last successful refresh and whether the provider
+  requires a new login. Distinguish temporary outages from rejected credentials.
+  Scraping metrics must never initiate a refresh or inference request.
+- Document alert examples for repeated refresh failures near expiry and for
+  required sign-in. A routine token rollover should produce no notification.
+- Test with a fake clock and simulated refresh success, transient failure,
+  revoked credentials and recovery. Expose no tokens, account IDs or raw errors.
+
+### Sign in to providers from the web UI
+
+Tracked in [#17](https://github.com/wyvernzora/quasit/issues/17). An operator should be
+able to sign in for the first time or recover from an expired login using only a browser.
+
+- Show configured providers, their sign-in status and a sign-in action. Reuse
+  the health information above when available.
+- Start with Pi's OpenAI Codex device flow. Show the verification link and
+  short-lived user code, then report success, denial, cancellation or expiry.
+  Allow a fresh attempt without restarting the server.
+- Keep the page reachable when provider credentials are missing or
+  expired. Enable affected models once sign-in succeeds. Preserve working
+  credentials if a replacement attempt fails.
+- Keep provider tokens on the server and codes out of logs.
+
+**Exit test** — From a fresh installation with persistent credential storage,
+sign in through the browser, run a job and restart the server. Verify the
+next job succeeds and an expired login can be renewed without shell access.

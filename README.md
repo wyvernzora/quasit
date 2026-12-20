@@ -6,7 +6,9 @@ Quasit runs Pi inference in your Node.js process. Pass a prompt, local tool call
 
 Inspect recorded runs through the [core SDK](packages/core/README.md#inspect-a-run) or the [CLI handlers](packages/cli/README.md) with a host-supplied `RunReader`.
 
-The [design draft](docs/DESIGN.md) describes the proposed supervisor, TypeScript cells and inference cells. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+The [design draft](docs/DESIGN.md) describes the engine and the proposed connections, triggers, git versioning and web IDE. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+
+The [roadmap](docs/ROADMAP.md) orders the work to replace n8n and the checks for migrating workflows.
 
 ## Run a job
 

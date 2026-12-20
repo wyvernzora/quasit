@@ -3,208 +3,163 @@
 > You summon a quasit to do your dirty work. You don't trust the quasit
 > not to eat your face.
 
-**Design draft.** The MVP runs on one host. Today an application can
-[embed the Pi inference runtime](../README.md), supply tools as local
-functions and receive a validated result. The general supervisor and
-TypeScript runtime are the next steps. The web IDE, control plane and
-durable execution are later proposals.
+**Design draft.** Quasit is a single-host workflow automation system in the
+shape of n8n, with code in place of the canvas. A workflow is a TypeScript
+function. A node is anything with a name, a description and input and output
+schemas.
+
+The [supervisor](#1-supervisor-and-cell-engine), both [runtimes](#2-runtimes),
+a filesystem catalog, a filesystem run store and the inspection CLI exist
+today. [Connections](#3-connections), [triggers](#5-triggers), the server,
+the [database stores](#6-operational-state), [git versioning](#4-workspace-and-versioning)
+and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
+them. Verify implementation status in the source.
 
 The previous [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1)
 includes the standalone worker, client SDK, protocol and n8n integration.
-Remote execution, worker pools and gateways are outside the MVP.
+Remote execution, worker pools and gateways are [out of scope](#out-of-scope).
 
-Start with the [architecture](#architecture) and [embedding example](#embedding-the-library).
-For the authoring experience, see [the ticket example](#source-contract),
-[drafts and fixtures](#control-plane-and-authoring) and
-[acceptance criteria](#implementation-sequence-and-acceptance).
+## Goal
 
-## The problem
+Replace an n8n instance that one person operates. Remove two of its costs.
 
-Most of a workflow can run as ordinary code. A small part may need judgment.
-For example, a support system can look up an order, check eligibility and
-route a ticket using explicit rules. It may need a model to interpret an
-ambiguous message. Giving that model the credentials to change the order
-would grant it authority it never needs.
+- A new node needs a packaged custom extension. Define nodes in code instead.
+- Data moves between nodes through expressions and templates. Write
+  ordinary code instead.
 
-An author should be able to write the workflow in TypeScript, attach a
-function that supplies judgment, try it against pinned data and inspect every
-call. An operator needs to know which code ran, what it could access, what it
-changed and what can safely be retried.
+Keep two of its strengths.
 
-Carry three guarantees from the inference runtime into the general engine.
-Each invocation owns disposable state. Callers receive a typed outcome
-separate from progress and earlier attempts. The supervisor bounds work,
-including nested calls, and reports uncertainty when cancellation races
-an external action.
+- Workflows start on a schedule or from a trigger.
+- Every run leaves a trace of what each step received and returned.
 
-## Architecture
+Giving up the graph also gives up drag and drop. The editing surface is code.
 
-Build three independently testable parts.
+| n8n | Quasit | Status |
+| --- | --- | --- |
+| Workflow | TypeScript cell that calls other cells | Built |
+| Node, custom node | Cell, or a tool published by a [connection](#3-connections) | Cells built |
+| Expressions, item linking | Plain TypeScript | Built |
+| AI Agent with an output parser | Inference cell with granted tools and an output schema | Built |
+| Execute Workflow | Call the other cell | Built |
+| Execution history | [Run trace](#execution-trace), including model turns | Built |
+| Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Proposed |
+| Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Proposed |
+| Error workflow | [On-failure hook](#failures) that invokes a cell | Proposed |
+| Data tables | [Key-value store](#key-value-store) first | Proposed |
+| Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
+| Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
+| Draft and published versions | [Draft branches and `main`](#drafts-and-publishing) | Proposed |
 
-1. [Supervisor and cell engine](#1-supervisor-and-cell-engine) — runs cells
-   with pluggable runtimes and tools. It can run with just a test runtime.
-2. [TypeScript runtime](#2-typescript-runtime) — compiles a single source
-   file and evaluates its JavaScript in a fresh sandbox.
-3. [Inference runtime](#3-inference-runtime) — drives a model to a validated
-   result using only the tools supplied by the supervisor.
-
-A **cell** defines an operation. An **invocation** runs a particular revision
-of that operation. A **tool** is a named capability to call a cell or a
-host-supplied operation. A **workflow** is a cell that composes other cells.
-Ship the supervisor as an **embeddable library**. A CLI, an existing application
-and an automation server can each construct the same engine and choose the
-runtimes and tools they need. The host owns scheduling, storage and any user interface.
-
-```text
-  Web IDE / Git -> optional control plane -> automation server
-                                                  |
-  CLI / business application ---------------------+
-                                                  |
-                                embedded supervisor -> events
-                                   /            \
-                     TypeScript runtime        Inference runtime
-                     isolated JS context       local Pi session
-                                   \            /
-                                  supervisor.call
-                                         |
-                               bound cells and tools
-```
-
-The **host** establishes caller identity and policy, supplies artifacts and
-bindings, and decides where events go. A server can use a **control plane**
-to manage these across deployments. The **supervisor** checks the caller's
-authority, admits the run, enforces bindings, dispatches calls and owns
-cleanup. Cells start with zero ambient authority.
+## Concepts
 
 | Concept | What it represents |
 | --- | --- |
-| Resource | A scoped handle to an external system, such as a particular table or authenticated HTTP operation |
-| Skill | Versioned instructions and optional reference material for an inference cell |
-| Trigger | A rule that starts a root invocation with a validated input |
+| Cell | An operation with a contract. Its implementation is TypeScript or an inference prompt |
+| Tool | Anything callable through a contract. A cell is one example |
+| Contract | A name, a description, an input schema and an output schema |
+| Connection | A host-owned link to an external system that publishes tools |
+| Workflow | A cell that composes other tools |
+| Trigger source | A tool that returns the items a workflow should process |
+| Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
-| Session | Disposable runtime state for an invocation, such as a conversation or a scratch filesystem |
+| Session | Disposable runtime state for an invocation, such as a conversation |
+| Workspace | The git repository that holds cells and configuration |
+
+## Architecture
+
+```text
+  git workspace ---> catalog ------+
+  cells, configuration             |
+                                   v
+  trigger sources ----------> supervisor ----> run trace, key-value store
+  CLI, web IDE                     |
+                  +----------------+----------------+
+                  |                |                |
+           TypeScript runtime  inference runtime  connections
+           isolated JS context local Pi session   HTTP, MCP
+                  |                |                |
+                  +------- supervisor.call ---------+
+```
+
+The supervisor stays an embeddable library. Two hosts construct it.
+
+| Host | What the host supplies | Lifetime |
+| --- | --- | --- |
+| Quasit CLI | Workspace catalog and run store | One command |
+| Quasit server | Catalog, connections, trigger sources, database stores and the web API | Admit concurrent runs and drain on shutdown |
+
+The **host** supplies artifacts, bindings and policy and decides where
+events go. The **supervisor** admits the run, enforces bindings, dispatches
+calls and owns cleanup. Cells start with zero ambient authority.
 
 ## 1. Supervisor and cell engine
+
+Built in `packages/core`. The [package documentation](../packages/core/README.md)
+describes the API.
 
 ### Embedding the library
 
 An embedder can pass an in-memory registry of prebuilt cells, install just
 one runtime and invoke a cell directly. The core requires no daemon, RPC
 round trip, database, editor, provider account or project directory. It
-starts no listeners or background schedules on import. Allow multiple
-independent engine instances in one process. Keep the compiler and the
-provider SDK out of the core dependency graph.
-
-```ts
-// Proposed API. The CLI supplies the compiled cell and its allowed reader.
-async function runBuildCheck(input: BuildInput, signal: AbortSignal) {
-  const engine = createEngine({
-    runtimes: { typescript: createTypeScriptRuntime() },
-    cells: [checkBuild],
-    tools: { readManifest: manifestReader },
-    policy: buildPolicy,
-  });
-
-  try {
-    const result = await engine.invoke(checkBuild, input, { signal });
-    return result.output;
-  } finally {
-    await engine.close();
-  }
-}
-```
-
-The example runs inside the CLI's async entry point. The CLI can supply a
-reader scoped to one build manifest without giving the cell general access
-to the checkout. Registration makes an operation available for binding.
-The cell receives only the subset its contract requests and policy permits.
-
-| Host | What the host supplies | Lifetime |
-| --- | --- | --- |
-| Build tool or CLI | Local artifacts, scoped file operations or fixtures, exit status mapping | One command, no persisted state required |
-| Business application | Its authenticated principal, tenant-scoped operations and application policy | Reuse an engine across requests with fresh per-invocation grants |
-| Automation server | Authentication, registry, admission policy, scheduling, persistence and event consumers | Admit concurrent runs, drain on shutdown and recover eligible work |
-
-Keep the invocation path identical across hosts. The supervisor calls
-registered runtimes and host tools directly. An application can expose
-its own API around this library. It owns authentication and authorization
-at that boundary. Embedded native plugins run with host privileges.
+starts no listeners or background schedules on import. Multiple independent
+engine instances can run in one process. The compiler and the provider SDK
+stay out of the core dependency graph.
 
 Closing an engine stops admission, drains or cancels outstanding work and
 disposes its runtimes. The embedder retains ownership of borrowed database
 pools, credentials and clients. Libraries propagate errors and cancellation
 to the host, which owns process signals and exit codes.
 
-### Extension points
+### Tools and contracts
 
-Keep the engine independent of Pi, the TypeScript compiler, any particular
-sandbox and the transport. It owns the invocation lifecycle and a registry
-of trusted runtime implementations. Each runtime implements the same small
-interface. Each tool binding pairs a contract with a dispatcher known only
-to the supervisor. The following sketch describes the host interfaces.
+Everything callable shares one contract.
 
 ```ts
 interface Contract {
-  name: string;
-  description: string;
-  input: JsonSchema;
-  output: JsonSchema;
-}
-
-interface HostTool {
-  contract: Contract;
-  execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
-}
-
-interface Invocation {
-  signal: AbortSignal;
-  limits: Readonly<Limits>;
-  tools: readonly Contract[];
-  call(name: string, input: JsonObject): Promise<JsonObject>;
-  emit(event: Progress | Usage): void;
-}
-
-interface CellRuntime {
-  open(artifact: Artifact, contract: Contract, invocation: Invocation): Promise<Execution>;
-  close(): Promise<void>;
-}
-
-interface Execution {
-  run(input: JsonObject): Promise<JsonObject>;
-  dispose(): Promise<void>;
+  readonly name: string;
+  readonly description: string;
+  readonly input: JsonObject;
+  readonly output: JsonObject;
 }
 ```
 
-Resolve the runtime by its registered kind and supported artifact version
-before starting work. The manifest carries the contract and requested
-capabilities. Only the selected runtime interprets the implementation
-artifact. The host can install a new runtime without changing the dispatcher.
-Cell source cannot register runtime plugins.
+A target name identifies exactly one tool in a flat namespace. The caller
+never learns whether the target is a catalog cell or a host operation.
+Three sources fill the namespace.
 
-Resolve tool names once per invocation. A binding can target another cell
-or a `HostTool`, such as a scoped API client, SDK callback or test stub.
-Changing the binding leaves the caller unchanged. Only the supervisor
-holds the target and grants. Runtimes adapt the tool list and call
-interface to their guests. A runtime can also serve a cell with no tools.
-Protect progress and accounting channels from guest code and keep them
-separate from the return value.
+- The catalog supplies cells.
+- Each [connection](#3-connections) supplies the tools it publishes, under
+  the connection's name.
+- The host supplies builtins such as the [key-value store](#key-value-store)
+  and the schedule [trigger source](#5-triggers).
+
+A cell requests each tool by a local alias and a target name. The host's
+policy decides which requests to grant. Resolve the entire reachable graph
+before any execution opens. Cycles, missing targets and incompatible
+bindings fail before the root starts.
+
+The engine stays independent of Pi, the TypeScript compiler, any particular
+sandbox and the transport. Each runtime implements the same small interface
+in [`cell-runtime.ts`](../packages/core/src/cell-runtime.ts). A host
+operation implements `HostTool` in [`invocation.ts`](../packages/core/src/invocation.ts).
+Cell source cannot register runtimes or host operations.
 
 ### Calling a cell
 
-All four caller and callee combinations use the same dispatcher. A TypeScript
-caller sees a typed async function. An inference caller sees a tool name,
+All caller and callee combinations use the same dispatcher. A TypeScript
+caller sees an async function. An inference caller sees a tool name,
 description and argument schema. A callee receives validated input regardless
 of who called it. Each invocation returns one validated result or a typed
 failure, with progress and usage carried separately.
 
-1. Bind the root invocation to its caller and deployment. Validate input,
-   reserve capacity and allocate a fresh runtime context.
+1. Open a run record and validate input before allocating runtime capacity.
 2. Resolve each call against the active invocation's tool bindings. Derive
    identity from the supervisor's handle. Never accept an argument that
    selects a caller, session, credential or arbitrary cell revision.
 3. Authorize the call, charge its budget and validate arguments before
    dispatch. For a cell, create an isolated child with its own approved
-   grants. For a host tool, call its bound executor with an abort signal.
+   grants. For a host operation, call its executor with an abort signal.
 4. Validate the return value before exposing it to the parent.
    Record the outcome, release the child's resources and propagate failure
    or cancellation to the waiting caller.
@@ -214,63 +169,112 @@ failure. A failed open must release any partially acquired resources.
 Do not discard a known outcome or rerun a successful operation because
 cleanup failed. Report cleanup failures separately.
 
+### Schema validation
+
+Use two tiers.
+
+| Contract | Validation |
+| --- | --- |
+| Authored: cells and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
+| Foreign: tools published by a connection | Full JSON Schema, with the same size and depth caps |
+
+Both tiers validate the original value with type coercion, default insertion
+and property removal disabled. Today every tool goes through the strict
+subset, which rejects keywords such as `$ref`, `anyOf`, `format` and
+`default`. A third-party server's schemas are not ours to restrict, so the
+foreign tier is required before connections work. Never drop a constraint
+to make a schema compile.
+
+### Execution trace
+
+An operator can open a run, follow its call tree and select any invocation
+to inspect its **Input**, **Output** or **Error**. The CLI and a future web
+IDE read the same trace through the library. The run ID is available on
+both success and failure. Reading a trace never executes a cell or contacts
+a model.
+
+```text
+support/route-ticket                 succeeded    1.24 s
+├─ support/get-ticket                succeeded      18 ms
+├─ support/classify-message          succeeded    1.19 s
+│  └─ support/look-up-policy         succeeded      12 ms
+└─ support/route-if-open             succeeded      21 ms
+
+support/classify-message   ·   inference   ·   attempt 1
+Input    { "message": "Where is my parcel?" }
+Output   { "category": "order" }
+```
+
+The trace has one entry per call. Plain TypeScript between calls leaves no
+entry of its own. To see a step, make it a cell. This is the analogue of an
+n8n node, and the author chooses the granularity.
+
+The supervisor records the root and each child cell or host operation as a
+separate invocation. Each has a stable ID, parent ID and position in the
+parent's dispatch order. Two identical calls in a loop or `Promise.all()`
+stay distinguishable even when they finish in reverse order. Retries group
+under the invocation and each attempt stays inspectable.
+
+Capture the input at entry and the validated output at completion, before
+the caller can mutate it. On failure, show the error at the failing call
+and preserve completed siblings. Distinguish missing output from a returned
+JSON `null` or a redacted value. Show the pinned revision, runtime, status,
+timing and reported token usage alongside the payloads. Keep progress and
+rejected model submissions out of the final output. Conversation capture
+for inference cells is opt-in per engine.
+
 ### Authority and budgets
 
 Permission to invoke a named operation is distinct from permission to use
-its underlying resource. A caller can send a notification through a deployed
-cell without receiving the service credential. Review the cell's allowed
-callers and constrain the destination and arguments inside that operation.
-Children do not inherit their parent's workspace, credentials or tool list.
-For ad hoc delegation, a parent can pass only a subset of its own grants.
-Privileged operations require an explicit, separately authorized binding.
+its underlying resource. A caller can send a notification through a cell
+without receiving the service credential. Children do not inherit their
+parent's credentials or tool list.
 
-Bound elapsed time, active children, call depth, tool calls, memory, scratch
-space, model requests, tokens and bytes. Reserve shared capacity before
-dispatch so concurrent children cannot each spend the parent's remaining
-budget. Count calls from shells and generated code too. Reject cycles or
-bound recursion explicitly. If an inference child needs a slot and all slots
-are occupied, fail promptly with `busy` so the parent can unwind. On expiry or
-cancellation, revoke outstanding handles, stop descendants, reject late
-replies and reclaim the workspace.
-Release execution capacity when the underlying work has actually stopped.
+Bound elapsed time, call depth, tool calls, model requests, tokens and
+bytes. A manifest can lower the limits for its entire subtree. Reservations
+debit every ancestor, so concurrent children cannot each spend the parent's
+remaining budget. Reject cycles. On expiry or cancellation, revoke
+outstanding handles, stop descendants, reject late replies and release
+execution capacity when the underlying work has actually stopped.
 
-### Session tools and working files
+### Capacity
 
-The MVP uses JSON inputs and results. If later cells need files or shell
-commands, supply them through optional bindings with a shared view of the
-session filesystem.
+Today a saturated call fails at once with `busy`, in two places.
 
-| Virtual path | Access and lifetime |
-| --- | --- |
-| `/skills` | Selected, immutable skill revision and references |
-| `/input` | Read-only input snapshot |
-| `/results` | Tool-managed data scoped to the session |
-| `/workspace`, `/output` | Bounded private scratch files, discarded on disposal |
+- `maxConcurrency` (default 8) counts every active call below the root,
+  at all depths. A fan-out of nested calls shares those eight slots.
+- The inference runtime admits eight sessions across all runs.
 
-Make `read`, `write` and `bash` use the same filesystem and grants. A virtual
-shell such as `just-bash` could support pipelines and JSON queries over large
-tool responses. A tool can return a path, size and record count so the model
-can inspect a small subset. Account for intermediate data even when only the
-summary enters model context. Export a file only through an explicit binding.
-The cell still has to return a value matching its output contract.
+`Promise.all()` over twenty items therefore rejects twelve of them.
+Replace rejection with waiting.
 
-Keep shell networking off by default. Route custom commands and approved
-HTTP, MCP or UTCP operations through the same supervisor checks. Distinguish
-URL policies from raw network ranges and enforce policy at connection time,
-including redirects. A native shell would require OS-enforced filesystem,
-network and process isolation for all descendants. A session ID and working
-directory alone cannot provide that. Defer native execution until that
-boundary is tested.
+- Limit how many direct children one invocation may have in flight.
+  A parent's own slot no longer counts against its children.
+- Queue calls beyond the limit in the supervisor. A queued call holds
+  nothing and waits within its caller's deadline.
+- Queue inference sessions the same way across runs.
 
-## 2. TypeScript runtime
+Plain `Promise.all()` over a long list then runs in bounded batches with no
+helper and no number for the author to choose. Waiting is bounded by the
+deadline, so saturation surfaces as a timeout. Inference cells that call
+inference cells can fill the session pool with waiting parents. Keep that
+nesting shallow until it has a test.
 
-### Source contract
+Per-key mutual exclusion, such as one run per series, is
+[deferred](#open-questions). Offer no lock tools. A sandboxed cell can be
+killed before it releases a lock, which leaves a time-to-live as the only
+recovery.
 
-Keep the input and output **interfaces in the same source file** as the
-implementation. Read the contract from the default export's first parameter
-and promised return type. The names `Input` and `Output` are conventional.
-The second parameter is the generated, invocation-specific `Context`. It
-never appears in the caller's input.
+## 2. Runtimes
+
+### TypeScript source contract
+
+Today each `cells/<name>/` contains `cell.yaml` and exactly one
+implementation. The [catalog](../packages/catalog/README.md) reads the
+manifest, strips types from a self-contained `cell.ts` and never executes
+it. The manifest declares the runtime, description, schemas, tool requests
+and limits. Handwritten interfaces guide the author. The supervisor
+validates against the manifest's schemas even when the interfaces disagree.
 
 ```ts
 interface Input {
@@ -284,16 +288,22 @@ interface Output {
   routed: boolean;
 }
 
-/**
- * Route an open ticket to an eligible queue.
- *
- * @cell support/route-ticket
- * @tool support/get-ticket
- * @tool support/classify-message
- * @tool support/route-if-open
- * @timeout 30s
- * @memory 64MiB
- */
+interface Context {
+  tools: {
+    getTicket(input: { id: string }): Promise<{
+      id: string;
+      version: number;
+      open: boolean;
+      queue: Output["queue"];
+      orderId?: string;
+    }>;
+    classifyMessage(input: { message: string }): Promise<{
+      category: "order" | "general" | "uncertain";
+    }>;
+    routeIfOpen(input: { id: string; version: number; queue: Output["queue"] }): Promise<Output>;
+  };
+}
+
 export default async function routeTicket(
   input: Input,
   { tools }: Context,
@@ -310,143 +320,330 @@ export default async function routeTicket(
 }
 ```
 
-Use JSDoc for the description, repeated `@tool`, `@resource` and `@network`
-requests, and limits. Standard TypeScript accepts these annotations on a
-standalone function. Parse the syntax tree and resolve types without loading
-or executing the module. Treat unknown directives, ambiguous tool aliases,
-missing dependencies and unsupported types as diagnostics at the source.
-An editor form edits these same declarations so it cannot drift from the code.
+This format states every type twice and is temporary. The target is one
+ordinary TypeScript file.
 
-Generate object-root JSON Schema from the interfaces, including nested
-interfaces, arrays, literal enums, optional properties, nullability, property
-descriptions and supported constraints such as `@minimum` and `@pattern`.
-Omission and explicit null have different meanings. Reject types without a
-faithful representation, including unconstrained `any`, functions and
-recursive references outside the supported schema subset. Use the same
-strict Ajv validation at every runtime boundary.
+- Imports declare dependencies. Importing another cell and calling it is a
+  supervised call, checked against the callee's real signature. The
+  handwritten `Context` goes away.
+- The input and output schemas come from the function's declared types.
+- Preparation stays static. Loading a cell still never executes it.
 
-Generate `Context` from the declared bindings. In the example, the
-`support/get-ticket` contract supplies the argument and return types of
-`tools.getTicket`. Expose only bound names. Check the implementation against
-those declarations and recheck callers when a contract changes. Keep the
-source revision, dependencies and build artifact digests together.
+```ts
+// Sketch of the target format.
+import getTicket from "../get-ticket/cell";
+import routeIfOpen from "../route-if-open/cell";
+
+/** Choose a queue and route the ticket if it is still open. */
+export default async function routeTicket(input: Input): Promise<Output> {
+  const ticket = await getTicket({ id: input.ticketId });
+  if (!ticket.open) return { queue: ticket.queue, routed: false };
+  return routeIfOpen({ id: ticket.id, version: ticket.version, queue: "general" });
+}
+```
+
+The target format needs a whole-program type check and a bundler in the
+catalog, where today there is a single-file transpile. Four details are
+[open](#open-questions): constraints that types cannot express, union types
+and the strict subset, which imports become supervised calls, and where an
+inference cell declares its grants.
 
 ### Evaluation
 
-Compile ahead of time and evaluate the resulting JavaScript in a fresh
-sandbox with a narrow JSON call bridge. Remove metadata from emitted code.
-The guest receives validated input and generated functions that call the
-supervisor. Keep provider credentials, host environment, unrestricted module
-loading, raw sockets and process creation outside the guest.
+Built in `packages/sandbox`. Each invocation evaluates the prepared
+JavaScript in a fresh QuickJS worker with a narrow JSON call bridge. The
+guest receives validated input and functions that call the supervisor.
+Provider credentials, the host environment, module loading, sockets and
+process creation stay outside the guest. HTTP and storage reach a cell only
+as supervisor-bound tools, so their calls appear in the same trace.
 
-Evaluate QuickJS compiled to WebAssembly behind the runtime interface.
-Pi's Code Mode sandbox is one candidate for a feasibility test. Keep Pi
-dependencies in `packages/runtime` and allow an independent TypeScript
-backend. Keep optional model-written Code Mode scripts under the
-invoking cell's grants. It cannot publish cells or change policy. Measure
-CPU, memory, termination and cross-session isolation before choosing the
-backend. A sandbox can run in a separate credential-free process on
-the same host.
+The sandbox supports `async`, `await`, `Promise.all()` and
+`Promise.allSettled()`. It removes `Math.random()`, `Promise.race()` and
+`Promise.any()`.
 
-## 3. Inference runtime
+### Inference runtime
 
-Share the inference engine, credential refresh and model registry across
-disposable sessions. Give each session a private conversation and only its
-supervisor-supplied tools. The first adapter can reuse the Pi integration in
-`packages/runtime`. Keep model selection, reasoning effort, provider retries,
-context compaction and token reporting in this adapter.
+Built in `packages/runtime`. Share the inference engine, credential refresh
+and model registry across disposable sessions. Give each session a private
+conversation and only its supervisor-supplied tools. Keep model selection,
+reasoning effort, provider retries, context compaction and token reporting
+in this adapter. Keep Pi inside this package.
 
 Serialize validated input as task data. Advertise bound tools using their
 descriptions and input schemas, forward calls to the supervisor and expose
 validated replies to the model. Use the cell's output schema for the
-[structured submission](#structured-output) protocol. That terminal operation
-belongs to the runtime. It cannot invoke another cell. Stream progress
-separately and carry model usage across attempts without changing the output.
+[structured submission](#structured-output) protocol. That terminal
+operation belongs to the runtime. It cannot invoke another cell.
 
-An inference cell publishes the same contract. Its author can use an
-instruction editor with explicit schemas. The on-disk format is open.
-For example, `support/classify-message` takes a message string in an object
-and returns an object with a `category` of `order`, `general` or `uncertain`.
-Its instructions explain how to handle ambiguous language. It can consult
-a read-only `support/look-up-policy` cell and has no binding to route a ticket.
+An inference cell publishes the same contract as a TypeScript cell. Its
+`cell.md` contains the reviewed prompt. For example,
+`support/classify-message` takes a message and returns a `category` of
+`order`, `general` or `uncertain`. It can consult a read-only
+`support/look-up-policy` cell and has no binding to route a ticket.
 
-For the MVP, the host supplies reviewed instructions directly. Later it
-can load Git-versioned `SKILL.md` files and references read-only. Pin each
-skill revision and expose only its own references. Keep task input distinct
-from trusted instructions. Skill text cannot enable tools, execute bundled
-scripts or grant filesystem access. Keep ambient Pi discovery disabled.
+An inference cell starts with zero tools. Agent harnesses often supply web
+search or file access without a declaration. Here each of those must be a
+granted tool. Skill text cannot enable tools, execute bundled scripts or
+grant filesystem access. Keep ambient Pi discovery disabled.
 
-### Example execution
+## 3. Connections
 
-In the ticket example, a closed ticket needs no inference. For an open
-ticket the classifier can call a TypeScript policy lookup. The parent checks
-the order reference and chooses the queue. Only `route-if-open` can write.
-It checks the ticket version and open state at the destination so a stale
-recommendation cannot overwrite a later decision.
+Proposed. A connection is a host-owned link to an external system. It
+publishes tools into the [flat namespace](#tools-and-contracts) under its
+own name. To the engine a connection is a function that returns host
+operations, so dispatch, grants and tracing need no change.
 
-```text
-route-ticket                    TypeScript
-  get-ticket                    TypeScript -> ticket read
-  classify-message              inference
-    look-up-policy              TypeScript -> policy read
-  route-if-open                 TypeScript -> conditional ticket write
+```yaml
+# connections.yaml (sketch)
+tickets-api:
+  type: http
+  baseUrl: https://tickets.internal.example
+  auth: { header: Authorization, secret: TICKETS_TOKEN }
+policy:
+  type: mcp
+  url: https://policy.internal.example/mcp
 ```
 
-The host creates one Pi runtime and reuses it across classifications. The
-inference adapter starts a fresh conversation for each classification and
-registers a local callback for the policy lookup. That function calls
-`invocation.call`, so the same supervisor checks the binding, deadline,
-arguments and result as for any other child. A policy credential stays in
-the bound host operation. The model receives only the lookup result.
+| Type | Tools it publishes | Notes |
+| --- | --- | --- |
+| `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret. The cell never sees it |
+| `mcp` | Each tool the server lists | Use the official MCP SDK |
+| `openapi` | One tool per operation in the service's specification | Later, through UTCP, when a service publishes a specification |
 
-## Control plane and authoring
+- **HTTP.** A cell over an HTTP connection is the equivalent of a
+  preconfigured HTTP Request node saved as a custom node. Bind the
+  connection to a base URL. If the cell supplied the credential itself,
+  the credential would land in captured trace inputs.
+- **MCP.** Tools that declare no output schema return their result wrapped
+  in an object with a permissive schema. A TypeScript caller sees that
+  output untyped.
+- **OpenAPI.** Once a service publishes a specification, its connection
+  entry changes type and the handwritten HTTP wrapper cells for that
+  service are deleted.
+- **Secrets.** Read static secrets from the host's environment by
+  reference. Refreshing third-party OAuth credentials is out of scope.
+- **Discovery.** Ask the server for its tools when a run starts. A tool
+  description is effectively part of an agent's prompt, so a server change
+  can alter behaviour with no workspace change. When TypeScript cells
+  import connection tools with types, commit a snapshot of each
+  connection's contracts to the workspace. Type checking then works
+  offline, runs pin the contract and a server change appears as a diff.
 
-### Build and deployment
+## 4. Workspace and versioning
 
-| Produced from source | Consumer |
+Proposed, apart from the filesystem layout.
+
+### Layout
+
+The workspace is a git repository. Git holds authored content. A
+[database](#6-operational-state) holds operational state.
+
+```text
+<workspace>/
+├── connections.yaml
+├── cells/
+│   └── support/
+│       ├── route-ticket/
+│       │   ├── cell.yaml
+│       │   └── cell.ts
+│       └── classify-message/
+│           ├── cell.yaml
+│           └── cell.md
+└── vendor/
+    └── tickets-service/        submodule of the service's repository
+```
+
+Today the CLI reads `cells/` and writes `history/<runId>/` under the current
+directory. Loading a cell never executes its code. Names and targets never
+select files.
+
+### Runs pin a commit
+
+Every run executes a commit and records its hash. A catalog reads cells
+from the object store at that commit and caches by hash, since commits are
+immutable. Execution needs no working tree. The hash identifies the code
+for the whole dependency closure, so an old trace stays readable for as
+long as its commit is reachable. The per-cell revision ID remains the
+content hash of the manifest and prepared artifact.
+
+### Drafts and publishing
+
+A draft is a branch cut from `main` for one change. Publishing is a
+squash-merge into `main`. This is the pull-request flow, so the web IDE and
+a git client are two front ends to one mechanism.
+
+- **Save.** Each save in the web IDE is a commit on the draft branch. The
+  server pushes the branch so the same draft can continue from a laptop.
+- **Test.** A run from the IDE executes the draft's head commit. Triggers
+  never read a draft branch.
+- **Publish.** From the IDE, the server squash-merges and pushes. From
+  GitHub, merge a pull request. Either way `main` gains one commit.
+- **Deploy.** Triggers run the server's local `main`. A pull fast-forwards
+  it to the remote. Pull by hand at first. The pull is the gate where a
+  later check, such as an automated audit, would sit.
+- **Conflicts.** The server never merges by hand. If the squash conflicts,
+  refuse the publish and resolve it with git.
+- **History.** Never rewrite `main`. Refuse a non-fast-forward update and
+  treat it as an incident, because published runs point at its commits.
+- **Access.** The server holds a deploy key that can push to `main`.
+- **Expiry.** A draft is merged when its cells no longer differ from
+  `main`. Delete a merged draft branch and the traces of its test runs
+  together, some time after publishing. A trace without its commit no
+  longer makes sense. Keep an unpublished draft until someone deletes it.
+
+Changing a cell changes it for every workflow that calls it, as with any
+shared function.
+
+### External cells
+
+A service can own the cells that wrap it. A bundle uses the same source
+layout as `cells/`. The service keeps it in its own repository, where the
+cells change together with the API they call.
+
+- Add the service's repository to the workspace as a submodule. A submodule
+  mounts a whole repository, so a workspace entry maps one of its
+  subdirectories to a namespace.
+- A bundle's cells may bind only to tools in their own namespace unless
+  the workspace grants more.
+- A version bump is an ordinary commit that passes through the same pull
+  gate. One deployed hash still identifies everything a run executed.
+
+```yaml
+# mounts.yaml (sketch)
+tickets: vendor/tickets-service/integrations/quasit/cells
+```
+
+## 5. Triggers
+
+Proposed. A trigger source is a tool with one fixed shape.
+
+| | Content |
 | --- | --- |
-| Manifest with description, runtime, schema references, requested capabilities and limits | Control plane and supervisor |
-| Input and output JSON Schemas | SDK, validators, model tools, forms and fixtures |
-| Generated TypeScript declarations and invocation stubs | Local IDE, browser editor, tests and callers |
-| Compiled JavaScript or inference instructions and referenced assets | Runtime |
+| Input | The trigger's settings and an optional cursor |
+| Output | A list of items and an optional next cursor |
 
-Deployment binds logical names to concrete revisions, resources, provider
-profiles and policy. The manifest requests access. The operator determines
-which grants can be issued and may lower limits. Fail deployment on missing
-required grants or incompatible contracts. Store secret references outside
-source and artifacts. Pin the resolved revisions for a run, including any
-draft overrides, while allowing the supervisor to revoke access immediately.
+- **Cell-backed sources.** Any cell with this shape, such as one that
+  claims work from a queue under a lease. A sandboxed cell answers a
+  request and exits, so a cell-backed source is always polled.
+- **Builtin sources.** The host implements `schedule` natively behind the
+  same contract. A webhook source can follow when a workflow needs one.
 
-### Web IDE, local editing and scratch cells
+Declare triggers with the workflow, so publishing a workflow publishes its
+triggers. A workflow can have several. Check the source's item schema
+against the workflow's input schema at bind time. A manual run needs no
+trigger, because any cell can be invoked by hand.
 
-Use the same compiler, declarations and fixture runner in the browser, local
-editor and CI. An embedded editor such as Monaco can show the available
-cells, complete `@tool` references, explain permissions and update `Context`
-as bindings change. A schema-driven form supplies sample input. Show source
-diagnostics, the validated output and a trace of child calls, attempts,
-timing and usage. The dependency graph describes what could run. The
-execution tree shows what actually ran.
+```yaml
+# In the workflow's manifest (sketch)
+triggers:
+  - source: support/claim-tickets
+    every: 1m
+    with: { leaseSeconds: 600, limit: 5 }
+  - source: schedule
+    with: { cron: "0 * * * *" }
+```
 
-Start a scratch cell from an empty editor or a permitted execution result.
-Attach tools, pin inputs, run, inspect and promote a useful experiment to a
-named cell. A scratch cell has its own authority and never inherits a
-production run's credentials. The IDE can propose a schema from sample data
-for the author to review before compilation.
+### What the host does
 
-Keep autosaved drafts separate from published revisions. Every test run
-takes a snapshot, so typing during a run cannot change its behavior.
-Managed projects can publish an immutable revision directly and export to
-Git. Git-backed projects use a branch and review process, with the merged
-source authoritative for publication. A deployment selects a revision.
-Rolling back a deployment changes future runs and preserves in-flight ones.
+- Poll each source on its interval and store its cursor.
+- Start **one run** for a poll that returns items, with the whole list as
+  input. The workflow decides how to split the work. Splitting a list in
+  code is one line. Collecting separate runs back together is not possible
+  without extra plumbing.
+- Start no run for a poll that returns nothing.
+- Skip a tick while the previous run from the same trigger is still
+  active. A workflow can opt into overlap.
+
+Acknowledgement belongs to the workflow. With a lease-based source, the
+workflow's own writes complete the item and an expired lease redelivers it
+after a crash. The platform adds no acknowledgement protocol and no
+durable resume.
+
+### Fanning out
+
+- Call a child cell per item. Each call appears in the run's trace.
+- Use `Promise.allSettled()` and throw afterwards if any item failed.
+  With `Promise.all()`, the first failure fails the parent and the
+  supervisor cancels the other items in flight.
+- All items share the run's budget. Set the batch size in the source's
+  settings so the batch fits the deadline.
+
+### Failures
+
+The host invokes a configured cell when a run or a poll fails, with the
+run ID, the workflow name and the error code. Record every failed poll.
+How to avoid one notification per minute while a source is down is
+[open](#open-questions).
+
+## 6. Operational state
+
+Proposed, apart from the run store interfaces.
+
+### Stores
+
+Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts)
+has in-memory and filesystem adapters today. Trigger cursors and the
+key-value store get the same treatment.
+
+Write one SQL adapter per store, for Postgres. Development and tests use
+PGlite, an embedded Postgres that runs in process, pending a review of the
+library. Two SQL dialects would let differences in listing, retention and
+JSON columns surface only in production.
+
+Only the supervisor writes history. Inspection needs just a `RunReader`.
+The supervisor assigns run and invocation IDs, orders events, redacts
+payloads and applies retention policy. The store owns serialization,
+atomic creation and ordered persistence.
+
+### Key-value store
+
+A builtin set of tools for runtime metadata: get, set with an optional
+time-to-live, delete and list by key prefix. It covers cooldowns, dedupe
+markers and notes keyed by an identifier. Scope each binding to a
+namespace. Leave out set-if-absent so the store is not used to build
+locks. Typed data tables can follow if a workflow needs queries.
+
+### Run history and retention
+
+The supervisor owns one record per root run, including the entire tree of
+child invocations. Cells and runtimes cannot edit history or opt out of it.
+Redact sensitive fields before storage and mark omitted data explicitly.
+Keep credentials, live Pi sessions and sandbox memory out of history.
+
+After a crash, mark unfinished runs as interrupted and leave their effects
+for reconciliation. A redacted trace may omit values needed to reconstruct
+execution and must never serve as an automatic replay cache.
+
+| Stage | Retention policy |
+| --- | --- |
+| Now | Retain all runs across restarts. No cap or automatic rotation |
+| Deployment | Default to retaining failed runs. Allow operators to retain all runs instead. Both modes support configurable caps and automatic rotation |
+
+Decide retention after the root finishes. A failed run must still show
+successful children, especially writes that completed before the failure.
+Rotate the oldest eligible completed runs as units. Protect active runs.
+If protected records alone fill the configured capacity, report the
+condition and stop admitting new work until space is available. Traces of
+draft test runs [expire with their draft](#drafts-and-publishing).
+
+## 7. Web IDE
+
+Proposed, and last in the build order. The IDE edits draft branches in the
+workspace, so everything written in it is sandboxed cell code. Nothing
+authored in a browser runs with host privileges.
+
+The loop to support is the one n8n offers on its canvas: run one step, see
+its output, pin data and write the next step against real values. Show
+source diagnostics, a schema-driven form for sample input and the
+supervisor's [execution trace](#execution-trace). On publish, list the
+files in the workflow's dependency closure that differ from `main`.
 
 ### Trying a workflow
 
-For the ticket example, pin a ticket read, run the classifier live and mock
-the write. Then pin the classification, edit the routing policy and rerun
-without contacting a provider. Save the inputs, replies and expected calls
-as a regression fixture. The supervisor applies test bindings throughout
-the invocation tree, including calls made by nested agents.
+Pin a read, run a classifier live and mock a write. Then pin the
+classification, edit the routing code and rerun without contacting a
+provider. The supervisor applies test bindings throughout the invocation
+tree, including calls made by nested agents.
 
 | Binding | Behavior |
 | --- | --- |
@@ -454,110 +651,27 @@ the invocation tree, including calls made by nested agents.
 | Pinned | Match the target revision, arguments and call occurrence to a captured result |
 | Mock / stub | Supply a fixed response or a temporary sandboxed implementation |
 | Fail / disabled | Simulate an error or reject unexpected use of a capability |
-| Redirect | Bind a compatible alternate revision, including a draft |
 
 Validate substitute outputs too. A missing fixture must fail a pinned call
 without falling through to live execution. Default consequential operations
-to disabled in experiments. Require explicit authorization to enable them.
-Keep test overrides out of published deployments. Apply access controls,
-redaction and retention to recorded data separately from operational metrics.
-
-## What belongs in the platform
-
-Prefer the smallest mechanism that provides the required behavior.
-
-| Need | Mechanism | Examples |
-| --- | --- | --- |
-| Local control flow or data transformation | TypeScript | Branches, loops, `map`, `filter`, `Set`, `Promise.all` |
-| Reusable pure computation | Tested library bundled at build time | CSV parsing, grouping, bounded parallel map |
-| Coordination with execution state | Supervisor operation | Cancellation, progress, controlled clock, durable wait |
-| External authority | Scoped resource binding | HTTP client, table, storage prefix, approved SQL operation |
-| Reusable operation with its own contract | Cell | Send a Slack message, classify text, look up an order |
-| Starting work | Trigger bound to a cell revision | Manual run, cron, webhook, event or poll |
-
-Do not schedule a separate job for every filter or join. Ordinary promises
-can coordinate independent calls within one invocation. The supervisor
-still enforces admission limits. A promise alone provides no checkpoint.
-
-Build a small catalog of ordinary, inspectable cells over trusted resource
-adapters. A Slack cell can post to an approved channel without seeing the
-bot token. An HTTP adapter can attach credentials and enforce destination
-policy. Share these bindings with command tools. Avoid giving the guest
-a general secret reader. Keep domain policy in application cells.
-
-An automation server can provide typed data tables with a browser editor,
-generated row types and scoped read or write operations. Separate durable
-business state from disposable conversations, fixtures and execution history.
-Persist notes or evaluation timestamps explicitly rather than relying on
-session memory. A polling cell can implement a source-specific cursor or
-lease protocol. A trigger supplies the identity and validated input for a
-new run. Deduplication and acknowledgements depend on the source contract.
-
-## Determinism and recovery
-
-Allow a host to run entirely in memory. For durable workflows, evaluate an
-existing orchestration backend behind a host adapter before building a
-scheduler or journal. Keep its persistence requirements out of both runtimes.
-
-Pin code, runtime and binding revisions. Use a supervisor-provided clock,
-randomness and timers in replayable code. Disable or virtualize ambient
-sources of nondeterminism. Record completed calls, including inference,
-along with their validated outcomes and stable call identities. Preserve
-ordering where concurrent completions affect control flow. Replaying a
-matching call returns its recorded result without spending tokens or
-repeating a write. Stop on a mismatch. If scratch state affects replay,
-restore it from a checkpoint or reconstruct it from recorded operations.
-
-An interrupted write may have reached its destination before the journal
-recorded success. Use an idempotency key or check the destination before
-retrying. For example, reconcile the ticket version and routing action
-before repeating `route-if-open`. Report an unknown outcome when the host
-cannot establish what happened. Never promise exactly-once external effects.
-
-## Implementation sequence and acceptance
-
-1. Exercise the embedded engine in a CLI and a long-lived application with
-   a fake runtime, in-memory tools and no provider or database.
-2. Implement the TypeScript compiler and sandbox and adapt the existing
-   inference runtime independently. Prove they compose through one interface.
-3. Run the ticket example on one host with a scripted provider, fixture
-   reads and a simulated write. Require no worker endpoint, gateway, database
-   or browser. This is the MVP acceptance boundary.
-
-The IDE, publication, triggers, persistent tables and durable execution
-can follow independently. Their acceptance tests are listed separately.
-
-| Test | Required observation |
-| --- | --- |
-| Embedding | Execute the same artifact from a CLI and a server. Closing one engine leaves the other engine and borrowed clients usable |
-| Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
-| Compiler | Extract interfaces and annotations without executing module code. Reject unsupported types and unbound tool references during the build |
-| Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
-| Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the supervisor and a saturated runtime rejects a nested call promptly |
-| Authority | The classifier cannot route tickets, impersonate another session or grant itself new tools. A legitimate scoped writer can act |
-| Sandbox | An isolated TypeScript cell has no ambient filesystem, process, credential or network access |
-| Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
-
-### Later host features
-
-| Test | Required observation |
-| --- | --- |
-| Experimentation | Rerun pinned reads and mock writes through nested calls. Assert zero external effects and fail on a fixture mismatch |
-| Publication | Edit a draft and deploy another revision during a run. Its code, tools, schemas and skills remain pinned |
-| Recovery | Interrupt after classification and during a write. Reuse the recorded decision and reconcile the write before retrying |
-| Evaluation | Score live model decisions against reviewed cases separately from deterministic fixture tests and contract validation |
+to disabled in a draft run. Keep test bindings out of `main`.
 
 ## Trust boundary
 
-The embedding application supplies trusted model choices, instructions,
-tool definitions, executable callbacks, schemas and limits. Treat schemas
-as code, including string patterns. Selecting a tool or schema from task
-data must resolve to a reviewed binding.
+The operator supplies trusted model choices, instructions, cells,
+connections, schemas and limits. Treat authored schemas as code, including
+string patterns. Selecting a tool or schema from task data must resolve to
+a reviewed binding.
 
-Treat each task prompt and its input, tool results, model-generated arguments
-and submitted values as potentially untrusted data. Never use them to define
-schemas or grant permissions. Validate tool arguments and structured results
-against the configured schemas. The host must authorize each action.
+A connection's contracts come from its server. Choosing the connection is
+the trusted act. Validate against the published schemas and never let them
+grant access.
+
+Treat each task prompt and its input, tool results, model-generated
+arguments and submitted values as potentially untrusted data. Never use
+them to define schemas or grant permissions. Validate tool arguments and
+structured results against the configured schemas. The host must authorize
+each action.
 
 ## Structured output
 
@@ -643,3 +757,70 @@ in the runtime integration. Keep this a release gate.
 Also test the harness with a long non-coding task. Inspect the assembled prompt,
 compaction summaries and filesystem writes. Confirm that no coding instructions,
 ambient tools or persistent session files appear during recovery.
+
+## Acceptance
+
+The [roadmap](ROADMAP.md) carries an exit test for each proposed phase.
+These observations cover the engine that exists.
+
+| Test | Required observation |
+| --- | --- |
+| Embedding | Execute the same artifact from a CLI and a server. Closing one engine leaves the other engine and borrowed clients usable |
+| Workspace | Load both cell kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
+| Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no runtime or provider installed |
+| Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
+| Cell registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
+| Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
+| Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the supervisor |
+| Execution trace | Inspect the ticket run by ID. Verify the input and output of each cell, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
+| Parallel calls | Invoke the same cell twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
+| History | Restart the host after successful, failed and interrupted runs. Inspect each call tree, including a successful write before a later failure. Confirm redaction, no automatic replay and no credential capture |
+| Authority | The classifier cannot route tickets, impersonate another session or grant itself new tools. A legitimate scoped writer can act |
+| Sandbox | An isolated TypeScript cell has no ambient filesystem, process, credential or network access |
+| Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
+
+Tests that expect a saturated call to fail with `busy` change when
+[capacity](#capacity) starts to wait.
+
+Deployment requires all three retention checks. Unbounded retention is
+acceptable only during development and evaluation.
+
+| Test | Required observation |
+| --- | --- |
+| Retention modes | The default keeps failed runs with their complete call trees. Switching to all runs also keeps successes |
+| Configurable caps | Set a low limit in each mode. Verify the store enforces it across restarts and reports when protected records prevent admission |
+| Automatic rotation | Exceed the limit and verify that the oldest eligible runs and their owned payloads are removed together. Active runs survive |
+
+## Open questions
+
+- **Publishing while behind.** Should the web IDE refuse a publish while
+  the remote `main` has commits the server has not pulled? Refusing keeps
+  a publish from deploying unrelated changes as a side effect.
+- **Embedded Postgres.** PGlite needs a review before anything depends on it.
+- **Ambient agent tools.** Which search and file tools do existing agents
+  rely on, and which connection supplies each?
+- **Failure floods.** A source that stays down fails every poll. Record
+  each failure and notify on a change of state?
+- **Per-key exclusion.** Skipping overlapping ticks covers a workflow that
+  outlasts its interval. Two workflows that touch the same entity can still
+  collide, and the external system remains the guard. Revisit if that
+  proves insufficient. A key held by the supervisor for the length of one
+  call needs no time-to-live.
+- **Types to schemas.** Constraints such as `pattern` and `minimum` have no
+  TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
+  strict subset rejects.
+- **Imports as calls.** Which imports become supervised calls and which
+  are bundled as plain code? How does an inference cell declare its grants?
+- **Cost of a call.** Each TypeScript invocation starts a fresh worker.
+  Measure it before recommending cells as small as an n8n IF node.
+
+## Out of scope
+
+- Remote execution, worker pools, gateways and a separate control plane.
+- More than one operator: tenants, per-user access to traces and review
+  workflows beyond git.
+- A draft store or revision database beside git.
+- Durable execution: waiting, resuming, replaying and approval gates.
+  Recovery is redelivery by the trigger source.
+- Refreshing third-party OAuth credentials.
+- Files and shell commands inside a cell. Inputs and results are JSON.
