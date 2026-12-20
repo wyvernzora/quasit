@@ -26,7 +26,17 @@ it.each([
     "unique",
   ],
   ["a YAML alias", "a: &x { driver: echo, baseUrl: 'https://t.example' }\nb: *x", "Alias"],
-  ["a non-mapping file", "- tickets-api", "Expected an object at /"],
+  ["a non-mapping file", "- tickets-api", /^Expected an object at \/$/],
+  ["an empty entry", "policy:", "Expected an object at /policy"],
+  ["a scalar entry", "policy: echo", "Expected an object at /policy"],
+  ["a list entry", "policy: [echo]", "Expected an object at /policy"],
+  ["an unresolved tag", "policy: !!binary ZWNobw==", "Unresolved tag"],
+  [
+    "a non-finite number",
+    "policy: { driver: echo, tools: [.inf] }",
+    "Expected JSON-compatible YAML with finite numbers",
+  ],
+  ["a key that is not text", "policy: { driver: echo, ? [a] : x }", "With stringKeys, all keys must be strings"],
 ])("rejects %s", (_, source, problem) => {
   expect(() => loadConnections(source, { A: "x" }, drivers)).toThrow(problem);
 });

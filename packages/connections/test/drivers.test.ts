@@ -25,9 +25,16 @@ it.each([
   ["an unregistered driver", "policy: { driver: grpc, url: 'https://p.example/mcp' }"],
   ["a driver that is not text", "policy: { driver: 7, url: 'https://p.example/mcp' }"],
   ["no driver", "policy: { url: 'https://p.example/mcp' }"],
+  ["an inherited property name", "policy: { driver: toString }"],
 ])("names the registered drivers in order for %s", (_, source) => {
   expect(() => loadConnections(source, {}, { quiet: quietDriver, echo: echoDriver })).toThrow(
     new Error("Expected quiet or echo at /policy/driver"),
+  );
+});
+
+it("does not match a numeric driver to a driver registered under the same digits", () => {
+  expect(() => loadConnections("policy: { driver: 7 }", {}, { 7: echoDriver })).toThrow(
+    new Error("Expected 7 at /policy/driver"),
   );
 });
 
