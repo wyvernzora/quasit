@@ -114,20 +114,20 @@ it("preflights missing, ambiguous, cyclic and incompatible bindings before dispa
   const missing = { ...read, target: "missing" };
   const incompatible = { ...read, expected: { input: schema, output: { type: "object" } } };
   const target = cell(read.target);
-  const cases: [CellRevision[], HostTool[]][] = [
-    [[cell("root", [missing])], []],
-    [[cell("root", [read]), target], [host(read.target)]],
-    [[cell("root", [read, read]), target], []],
-    [[cell("root", [{ ...read, alias: "submit_response" }]), target], []],
-    [[cell("root", [{ ...read, revision: "old" }]), target], []],
-    [[cell("root", [{ ...read, revision: "v1" }])], [host(read.target)]],
-    [[cell("root", [incompatible]), target], []],
-    [[cell("root", [incompatible])], [host(read.target)]],
-    [[cell("root", [read]), cell(read.target, [{ alias: "back", target: "root" }])], []],
+  const cases: [CellRevision[], HostTool[], QuasitError["code"]][] = [
+    [[cell("root", [missing])], [], codes.unavailable],
+    [[cell("root", [read]), target], [host(read.target)], codes.unavailable],
+    [[cell("root", [read, read]), target], [], codes.invalid],
+    [[cell("root", [{ ...read, alias: "submit_response" }]), target], [], codes.invalid],
+    [[cell("root", [{ ...read, revision: "old" }]), target], [], codes.invalid],
+    [[cell("root", [{ ...read, revision: "v1" }])], [host(read.target)], codes.invalid],
+    [[cell("root", [incompatible]), target], [], codes.invalid],
+    [[cell("root", [incompatible])], [host(read.target)], codes.invalid],
+    [[cell("root", [read]), cell(read.target, [{ alias: "back", target: "root" }])], [], codes.invalid],
   ];
-  for (const [revisions, tools] of cases) {
+  for (const [revisions, tools, code] of cases) {
     const engine = createEngine({ cells: inMemoryCatalog(revisions), runtimes: { fake }, tools, policy: () => true });
-    await expect(engine.invoke("root", input)).rejects.toThrow();
+    await expect(engine.invoke("root", input)).rejects.toMatchObject({ code });
     await engine.close();
   }
   expect(fake.open).not.toHaveBeenCalled();
@@ -248,5 +248,57 @@ it("only passes typed failure codes across the child runtime boundary", async ()
   });
   const engine = createEngine({ cells, runtimes: { fake, child: nested }, policy: () => true });
   expect(await engine.invoke("root", input)).toEqual({ output: input });
+  await engine.close();
+});
+
+it("keeps policy and runtime descriptors isolated from each other and later runs", async () => {
+  const fake = runtime(async (_, { tools, call }) => {
+    const contract = tools[0];
+    expect(contract?.input).toEqual(schema);
+    if (contract) contract.input.additionalProperties = true;
+    return call("lookup", input);
+  });
+  const engine = createEngine({
+    cells: inMemoryCatalog([cell("root", [read])]),
+    runtimes: { fake },
+    tools: [host(read.target)],
+    policy: (_, __, target) => {
+      expect(target.contract.input).toEqual(schema);
+      target.contract.input.type = "string";
+      return true;
+    },
+  });
+  await engine.invoke("root", input);
+  await engine.invoke("root", input);
+  await engine.close();
+});
+
+it("cancels a running child and waits for it when the parent returns without awaiting its call", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const finish = Promise.withResolvers<JsonObject>();
+  let pending: Promise<JsonObject> | undefined;
+  const fake = runtime(async (name, invocation) => {
+    if (name !== "root") {
+      started.resolve(invocation.signal);
+      return finish.promise;
+    }
+    pending = invocation.call("lookup", input);
+    await started.promise;
+    return input;
+  });
+  const engine = createEngine({
+    cells: inMemoryCatalog([cell("root", [read]), cell(read.target)]),
+    runtimes: { fake },
+    policy: () => true,
+  });
+  const settled = vi.fn();
+  const task = engine.invoke("root", input).finally(settled);
+  const childSignal = await started.promise;
+  await setImmediate();
+  expect(childSignal.aborted).toBe(true);
+  expect(settled).not.toHaveBeenCalled();
+  finish.resolve(input);
+  expect(await task).toEqual({ output: input });
+  await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await engine.close();
 });
