@@ -1,6 +1,7 @@
 // This factory also runs inside QuickJS. Capture intrinsics before loading the
 // module. Read data descriptors only, so getters and toJSON never run.
-export function createEncoder() {
+export function createEncoder(maxBytes: number) {
+  const exceeded = new RangeError();
   const { ownKeys, getPrototypeOf, getOwnPropertyDescriptor } = Reflect;
   const { hasOwn, prototype } = Object;
   const decimal = String;
@@ -14,7 +15,7 @@ export function createEncoder() {
   return (input: unknown) => {
     let text = "";
     function visit(value: unknown, depth: number) {
-      if (depth > 64 || text.length > 1048576) invalid();
+      if (depth > 64 || text.length > maxBytes) throw exceeded;
       if (value === null || typeof value === "string" || typeof value === "boolean" || isFinite(value)) {
         text += stringify(value);
         return;
@@ -39,7 +40,13 @@ export function createEncoder() {
       }
       text += array ? "]" : "}";
     }
-    visit(input, 0);
-    return text;
+    try {
+      visit(input, 0);
+      return text;
+    } catch (error) {
+      // Only the private marker denotes exhaustion. Invalid JSON still throws.
+      if (error !== exceeded) throw error;
+      return undefined;
+    }
   };
 }

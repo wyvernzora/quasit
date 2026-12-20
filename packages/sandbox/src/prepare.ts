@@ -3,17 +3,18 @@ import { createEncoder } from "./encode.js";
 import { SandboxError } from "./error.js";
 import { maxBytes, type Job } from "./messages.js";
 
-const encode = createEncoder();
+const encode = createEncoder(maxBytes);
 export const defaultTimeoutMs = 5000;
 
 export function serialize(value: unknown): string {
+  let text: string | undefined;
   try {
-    const text = encode(value);
-    if (Buffer.byteLength(text) <= maxBytes) return text;
+    text = encode(value);
   } catch {
-    // Do not forward host exceptions.
+    throw new SandboxError("invalid");
   }
-  throw new SandboxError("invalid");
+  if (text === undefined || Buffer.byteLength(text) > maxBytes) throw new SandboxError("limit");
+  return text;
 }
 
 function limit(n: number, maximum = 2147483647) {
@@ -28,7 +29,8 @@ function isRecord(value: unknown) {
 }
 
 export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptions) {
-  if (typeof source !== "string" || Buffer.byteLength(source) > maxBytes) throw new SandboxError("invalid");
+  if (typeof source !== "string") throw new SandboxError("invalid");
+  if (Buffer.byteLength(source) > maxBytes) throw new SandboxError("limit");
   if (!isRecord(tools)) throw new SandboxError("invalid");
   const entries = Object.entries(tools);
   if (entries.some(([name, tool]) => !name.trim() || typeof tool !== "function")) throw new SandboxError("invalid");

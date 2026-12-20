@@ -8,6 +8,7 @@ import { runSandbox } from "./run.js";
 const failures = {
   invalid: codes.invalid,
   bridge: codes.invalid,
+  limit: codes.limit,
   execution: codes.internal,
   cpu: codes.limit,
   timeout: codes.timeout,

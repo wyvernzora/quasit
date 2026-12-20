@@ -32,16 +32,16 @@ export function bridge(vm: QuickJS, port: MessagePort) {
   const call = vm.newFunction("call", (slot, data) => {
     if (failed) return vm.undefined;
     const id = next++;
-    const input = readMessage(data);
-    if (input !== undefined) remaining -= Buffer.byteLength(input);
-    if (id >= maxCalls || input === undefined || remaining < 0) {
+    const message = readMessage(data);
+    if ("failure" in message || id >= maxCalls || message.bytes > remaining) {
       failed = true;
-      port.postMessage({ failure: "bridge" } satisfies Report);
+      port.postMessage("failure" in message ? message : ({ failure: "limit" } satisfies Report));
       return vm.undefined;
     }
+    remaining -= message.bytes;
     const promise = vm.newPromise();
     pending.set(id, promise);
-    port.postMessage({ id, slot: slot.toNumber(), input } satisfies Report);
+    port.postMessage({ id, slot: slot.toNumber(), input: message.text } satisfies Report);
     return promise.handle;
   });
   return { call, deliver };

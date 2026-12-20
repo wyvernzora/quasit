@@ -33,8 +33,8 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
   vm.executePendingJobs();
   const output = await settled;
   if ("error" in output) return { failure: "execution" };
-  const resultText = readMessage(output.value);
-  return resultText === undefined ? { failure: "bridge" } : { result: resultText };
+  const message = readMessage(output.value);
+  return "failure" in message ? message : { result: message.text };
 }
 
 if (parentPort) {

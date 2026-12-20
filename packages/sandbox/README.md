@@ -95,9 +95,9 @@ arrays and other non-JSON data. It captures built-ins before evaluating the modu
 
 Guest code can catch an encoding error before a call leaves the guest. It can also catch a tool's
 rejection, which carries only the generic message `Tool failed` to keep host details private.
-If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument, an invalid
-tool reply or a bridge traffic limit violation ends the invocation with `bridge`. These failures
-occur outside the guest and cannot be caught there.
+If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument or an invalid
+tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
+returns `limit`, even when a cell allows a larger budget. The guest cannot catch these failures.
 
 ## Bounds and disposal
 
@@ -122,7 +122,7 @@ awaits `worker.terminate()` before returning or rejecting. Termination stops the
 when the guest is spinning in synchronous code or draining an endless queue of promise jobs. Host
 work that ignores its signal may continue outside the sandbox.
 A completed write cannot be rolled back by terminating the guest. Handle `SandboxError.code` values
-`invalid`, `bridge`, `execution`, `cpu`, `timeout` and `cancelled`. Guest exceptions and allocation
+`invalid`, `bridge`, `limit`, `execution`, `cpu`, `timeout` and `cancelled`. Guest exceptions and allocation
 failures both surface as `execution`.
 
 ## Measurements

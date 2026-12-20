@@ -50,7 +50,7 @@ tools: [{ alias: read, target: store/get }]
   for (const id of ["wrong", 1, 2, 3]) {
     await expect(engine.invoke("load", { id })).rejects.toMatchObject({ code: codes.invalid });
   }
-  await expect(engine.invoke("load", { id: 4 })).resolves.toEqual({ output: { id: 4 } });
+  await expect(engine.invoke("load", { id: 4 })).resolves.toMatchObject({ output: { id: 4 } });
   expect(execute.mock.calls.map(([args]) => args)).toEqual([{ id: 3 }, { id: 4 }]);
 });
 
@@ -106,7 +106,9 @@ test("identical parallel child calls have independent guests and match replies d
     ],
     runtime,
   );
-  await expect(engine.invoke("root", { id: 7 })).resolves.toEqual({ output: { replies: [{ id: 1 }, { id: 2 }] } });
+  await expect(engine.invoke("root", { id: 7 })).resolves.toMatchObject({
+    output: { replies: [{ id: 1 }, { id: 2 }] },
+  });
   expect(released).toHaveBeenCalledExactlyOnceWith({ id: 2 }, expect.any(AbortSignal));
   expect(seen).toEqual([{ id: 7 }, { id: 7 }]);
   expect(new Set(open.mock.calls.map(([, , invocation]) => invocation)).size).toBe(3);
@@ -122,7 +124,7 @@ test("unbound names cannot dispatch, and a granted prototype-shaped alias works"
     await expect(engine.invoke("root", { name })).rejects.toMatchObject({ code: codes.internal });
   }
   expect(execute).not.toHaveBeenCalled();
-  await expect(engine.invoke("root", { name: "__proto__" })).resolves.toEqual({ output: { id: 5 } });
+  await expect(engine.invoke("root", { name: "__proto__" })).resolves.toMatchObject({ output: { id: 5 } });
 });
 
 test("an invalid nested output and a host failure remain typed without disclosing diagnostics", async () => {

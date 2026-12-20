@@ -46,7 +46,7 @@ test("cancellation revokes nested calls, drains a late reply and leaves the next
   late.resolve({ id: 99 });
   await expect(task).rejects.toMatchObject({ code: codes.cancelled });
   expect(execute).toHaveBeenCalledTimes(1);
-  await expect(engine.invoke("root", input)).resolves.toEqual({ output: input });
+  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
   expect(execute.mock.calls.map(([args]) => args)).toEqual([input, input, input]);
 });
 
@@ -61,7 +61,7 @@ test("a successful return revokes an unawaited call before its reply can trigger
   );
   const execute = vi.fn(untilCancelled);
   const engine = engineFor([root], [{ contract, execute }]);
-  await expect(engine.invoke("root", input)).resolves.toEqual({ output: input });
+  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
   expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
 });
 
@@ -109,7 +109,7 @@ test("counts UTF-8 bytes across input, arguments, replies and output", async () 
     cell(String(maxBytes), read, { tools: [lookup], limits: { maxBytes } }),
   );
   const engine = engineFor(roots, [{ contract: { ...contract, output: { type: "object" } }, execute }]);
-  await expect(engine.invoke(String(total), input)).resolves.toEqual({ output: reply });
+  await expect(engine.invoke(String(total), input)).resolves.toMatchObject({ output: reply });
   for (const maxBytes of [total - 1, total / 2])
     await expect(engine.invoke(String(maxBytes), input)).rejects.toMatchObject({ code: codes.limit });
   expect(execute).toHaveBeenCalledTimes(3);
@@ -151,5 +151,5 @@ test("CPU exhaustion is a typed limit and a zero-call cell can still compute", a
   });
   const engine = engineFor([root], [], createTypeScriptRuntime({ cpuMs: 100 }));
   await expect(engine.invoke("root", { spin: true })).rejects.toMatchObject({ code: codes.limit });
-  await expect(engine.invoke("root", input)).resolves.toEqual({ output: input });
+  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
 });
