@@ -190,10 +190,11 @@ it("rejects named array properties on either side of the runtime boundary", asyn
 
 it("accepts shared JSON subtrees without treating repeated references as cycles", async () => {
   const simple = cell();
-  const engine = host(
-    fake(() => Promise.resolve({ count: 1 })),
-    [{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }],
-  );
+  const engine = createEngine({
+    runtimes: { fake: fake(() => Promise.resolve({ count: 1 })) },
+    cells: inMemoryCatalog([{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }]),
+    limits: { maxBytes: 32 * 1024 * 1024 },
+  });
   let shared: JsonObject = { count: 1 };
   for (let i = 0; i < 20; i++) shared = { a: shared, b: shared };
   expect(await engine.invoke("counter", shared)).toEqual({ output: { count: 1 } });
