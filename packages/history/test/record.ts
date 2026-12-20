@@ -30,6 +30,6 @@ await engine.invoke("root", { mode: "success", secret: "private input" });
 await engine.invoke("root", { mode: "fail" }).catch((error: unknown) => {
   if (!(error instanceof RunError)) throw error;
 });
-// Exit inside the child, after both starts are persisted, without draining the supervisor.
+// Exit inside the child, after both starts are persisted, without draining the engine.
 await engine.invoke("root", { mode: "interrupt" });
 throw new Error("Expected process interruption");

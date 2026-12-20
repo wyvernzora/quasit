@@ -56,7 +56,7 @@ Use the exact `provider/model` IDs supported by Pi. The runtime checks model con
 
 ## Inference cells
 
-The same `createRuntime()` result implements the supervisor's `CellRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed cells. This example uses the catalog's `support/classify-message` example without any tool grants.
+The same `createRuntime()` result implements the engine's `CellRuntime` interface. Register it under `inference` with a [catalog](packages/catalog/README.md#inference) of reviewed cells. This example uses the catalog's `support/classify-message` example without any tool grants.
 
 ```ts
 import { filesystemCatalog } from '@quasit/catalog';
@@ -79,11 +79,11 @@ Version 1 uses `{ instructions, model, reasoningEffort? }` from the artifact and
 
 Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token usage. Each dispatched attempt contributes once, including failed requests and compaction. If Pi omits any of the five main counts, the event has `complete: false` and includes only the counts Pi supplied. Pi sometimes supplies zeros even when a provider omits usage. Those zeros count as reported values, so a complete event can contain all zeros. A denied reservation contributes no usage.
 
-When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Supervised calls request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
+When provided, `invocation.reserveModelRequest()` runs before each Pi provider call, including agent and summary retries. Calls made through the engine request zero internal retries from providers. Codex uses SSE to prevent a WebSocket failure from triggering a second dispatch under one reservation. Other providers may perform transport retries that Pi does not expose. Direct jobs retain their existing transport settings.
 
-Shared limits across the invocation tree belong to the supervisor. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to cells and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the supervisor’s shared byte budget.
+Shared limits across the invocation tree belong to the engine. The adapter uses the invocation handle to reserve requests, report usage, dispatch granted calls and honor cancellation. The [per-prompt limits](#limits-and-metrics) configured in `createRuntime` apply independently to cells and direct jobs. For example, `maxOutputBytes` bounds one prompt’s buffered content and stays independent of the engine’s shared byte budget.
 
-The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the supervisor waits for session cleanup before releasing capacity.
+The engine owns the registered runtime. Direct calls and nested cells share its session limit. A nested call at capacity fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup before releasing capacity.
 
 ## Sessions and tools
 

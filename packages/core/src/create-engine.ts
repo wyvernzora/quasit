@@ -12,7 +12,7 @@ import { resolveCell } from "./resolve-cell.js";
 import { RunBudget } from "./run-budget.js";
 import { snapshotJson } from "./snapshot-json.js";
 
-/** Embed one independently drainable supervisor with an explicit catalog and runtime registry. */
+/** Embed one independently drainable engine with an explicit catalog and runtime registry. */
 export function createEngine({
   cells,
   runtimes,

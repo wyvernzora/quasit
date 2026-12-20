@@ -4,7 +4,7 @@ import { codes, QuasitError } from "./errors.js";
 
 class Stop extends QuasitError {}
 
-/** Only supervisor failures cross this boundary. Host-supplied abort reasons can be private. */
+/** Only engine failures cross this boundary. Host-supplied abort reasons can be private. */
 function failure(signal: AbortSignal) {
   return signal.reason instanceof Stop ? signal.reason : new Stop(codes.cancelled, "Invocation cancelled");
 }

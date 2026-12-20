@@ -69,7 +69,7 @@ All limits are nonnegative safe integers. Calls reserve capacity synchronously.
 A saturated call fails with `busy` so a parent never waits for its own slot.
 Adapters must reserve each provider attempt with `invocation.reserveModelRequest?.()`
 and emit usage deltas as they arrive. Usage is retrospective. Concurrent attempts
-can exceed a token allowance before the provider reports it. The supervisor charges
+can exceed a token allowance before the provider reports it. The engine charges
 the larger of the reported total and the known category sum. Overlapping
 breakdowns count once, even if the harness supplies zero for a missing total.
 
@@ -78,7 +78,7 @@ pending opens. Cancellation rejects the waiting caller promptly. The engine
 still drains outstanding work and disposes late opens before closing runtimes.
 A validated result survives cancellation during cleanup. If cancellation races
 a host operation, `invoke` calls `onUncertainEffect` with its alias and target.
-Reconcile the operation with the host before retrying. The supervisor never
+Reconcile the operation with the host before retrying. The engine never
 automatically repeats a write.
 
 ## Run history
@@ -137,14 +137,14 @@ rejected input never expands a shared subtree to capture its individual paths.
 An unresolved request records only a failure under `<unresolved>`. A closed
 engine rejects admission without creating a history entry.
 
-The supervisor writes in order per run and awaits the start before dispatch.
+The engine writes in order per run and awaits the start before dispatch.
 A failed write stops recording and blocks further dispatch for that run.
 Already completed operations keep their outcomes. Check `historyIncomplete`
 on results and errors before relying on history. A store may contain only a
 prefix of the run. Reconcile external effects before retrying.
 
 Cancellation or timeout can release the caller before history is complete.
-In this case `historyIncomplete` is true even if the supervisor already has a
+In this case `historyIncomplete` is true even if the engine already has a
 validated output. The recorded child outcome survives cancellation during
 disposal, though a cancelled parent cannot receive it. History finishes after
 actual child work and disposal settle. Shutdown waits for that work and all

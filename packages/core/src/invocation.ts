@@ -12,13 +12,13 @@ export interface HostTool {
 export type RuntimeEvent =
   { type: "progress"; text: string } | { type: "retry"; reason: string } | { type: "usage"; usage: TokenUsage };
 
-/** Supervisor-owned handle scoped to one execution. Guests see only the granted tools. */
+/** Engine-owned handle scoped to one execution. Guests see only the granted tools. */
 export interface Invocation {
   readonly signal: AbortSignal;
   readonly limits: Readonly<CellLimits>;
   readonly tools: readonly Contract[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
-  /** Present only when the supervisor requested a full conversation. */
+  /** Present only when the engine requested a full conversation. */
   recordMessage?(message: ConversationMessage): void;
   /** Reserve one provider attempt, including retries and context summaries. */
   reserveModelRequest?(): void;

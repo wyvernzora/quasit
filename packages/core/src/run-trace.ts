@@ -39,7 +39,7 @@ interface CallEnd {
   usage?: TokenUsage;
 }
 
-/** Append in supervisor dispatch/completion order, even when timestamps coincide. */
+/** Append in engine dispatch/completion order, even when timestamps coincide. */
 export type RunEvent = { at: number } & (
   | CallStart
   | CallEnd

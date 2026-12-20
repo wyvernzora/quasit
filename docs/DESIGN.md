@@ -8,7 +8,7 @@ shape of n8n, with code in place of the canvas. A workflow is a TypeScript
 function. A node is anything with a name, a description and input and output
 schemas.
 
-The [supervisor](#1-supervisor-and-cell-engine), both [runtimes](#2-runtimes),
+The [engine](#1-engine), both [runtimes](#2-runtimes),
 a filesystem catalog, a filesystem run store and the inspection CLI exist
 today. [Connections](#3-connections), [triggers](#5-triggers), the server,
 the [database stores](#6-operational-state), [git versioning](#4-workspace-and-versioning)
@@ -71,17 +71,17 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
   git workspace ---> catalog ------+
   cells, configuration             |
                                    v
-  trigger sources ----------> supervisor ----> run trace, key-value store
+  trigger sources ------------> engine ------> run trace, key-value store
   CLI, web IDE                     |
                   +----------------+----------------+
                   |                |                |
            TypeScript runtime  inference runtime  connections
            isolated JS context local Pi session   HTTP, MCP
                   |                |                |
-                  +------- supervisor.call ---------+
+                  +--------- engine call -----------+
 ```
 
-The supervisor stays an embeddable library. Two hosts construct it.
+The engine stays an embeddable library. Two hosts construct it.
 
 | Host | What the host supplies | Lifetime |
 | --- | --- | --- |
@@ -89,10 +89,10 @@ The supervisor stays an embeddable library. Two hosts construct it.
 | Quasit server | Catalog, connections, trigger sources, database stores and the web API | Admit concurrent runs and drain on shutdown |
 
 The **host** supplies artifacts, bindings and policy and decides where
-events go. The **supervisor** admits the run, enforces bindings, dispatches
+events go. The **engine** admits the run, enforces bindings, dispatches
 calls and owns cleanup. Cells start with zero ambient authority.
 
-## 1. Supervisor and cell engine
+## 1. Engine
 
 Built in `packages/core`. The [package documentation](../packages/core/README.md)
 describes the API.
@@ -155,7 +155,7 @@ failure, with progress and usage carried separately.
 
 1. Open a run record and validate input before allocating runtime capacity.
 2. Resolve each call against the active invocation's tool bindings. Derive
-   identity from the supervisor's handle. Never accept an argument that
+   identity from the engine's handle. Never accept an argument that
    selects a caller, session, credential or arbitrary cell revision.
 3. Authorize the call, charge its budget and validate arguments before
    dispatch. For a cell, create an isolated child with its own approved
@@ -209,7 +209,7 @@ The trace has one entry per call. Plain TypeScript between calls leaves no
 entry of its own. To see a step, make it a cell. This is the analogue of an
 n8n node, and the author chooses the granularity.
 
-The supervisor records the root and each child cell or host operation as a
+The engine records the root and each child cell or host operation as a
 separate invocation. Each has a stable ID, parent ID and position in the
 parent's dispatch order. Two identical calls in a loop or `Promise.all()`
 stay distinguishable even when they finish in reverse order. Retries group
@@ -250,7 +250,7 @@ Replace rejection with waiting.
 
 - Limit how many direct children one invocation may have in flight.
   A parent's own slot no longer counts against its children.
-- Queue calls beyond the limit in the supervisor. A queued call holds
+- Queue calls beyond the limit in the engine. A queued call holds
   nothing and waits within its caller's deadline.
 - Queue inference sessions the same way across runs.
 
@@ -273,7 +273,7 @@ Today each `cells/<name>/` contains `cell.yaml` and exactly one
 implementation. The [catalog](../packages/catalog/README.md) reads the
 manifest, strips types from a self-contained `cell.ts` and never executes
 it. The manifest declares the runtime, description, schemas, tool requests
-and limits. Handwritten interfaces guide the author. The supervisor
+and limits. Handwritten interfaces guide the author. The engine
 validates against the manifest's schemas even when the interfaces disagree.
 
 ```ts
@@ -324,8 +324,8 @@ This format states every type twice and is temporary. The target is one
 ordinary TypeScript file.
 
 - Imports declare dependencies. Importing another cell and calling it is a
-  supervised call, checked against the callee's real signature. The
-  handwritten `Context` goes away.
+  call through the engine, checked against the callee's real signature.
+  The handwritten `Context` goes away.
 - The input and output schemas come from the function's declared types.
 - Preparation stays static. Loading a cell still never executes it.
 
@@ -345,17 +345,17 @@ export default async function routeTicket(input: Input): Promise<Output> {
 The target format needs a whole-program type check and a bundler in the
 catalog, where today there is a single-file transpile. Four details are
 [open](#open-questions): constraints that types cannot express, union types
-and the strict subset, which imports become supervised calls, and where an
+and the strict subset, which imports become engine calls, and where an
 inference cell declares its grants.
 
 ### Evaluation
 
 Built in `packages/sandbox`. Each invocation evaluates the prepared
 JavaScript in a fresh QuickJS worker with a narrow JSON call bridge. The
-guest receives validated input and functions that call the supervisor.
+guest receives validated input and functions that call the engine.
 Provider credentials, the host environment, module loading, sockets and
 process creation stay outside the guest. HTTP and storage reach a cell only
-as supervisor-bound tools, so their calls appear in the same trace.
+as engine-bound tools, so their calls appear in the same trace.
 
 The sandbox supports `async`, `await`, `Promise.all()` and
 `Promise.allSettled()`. It removes `Math.random()`, `Promise.race()` and
@@ -363,14 +363,14 @@ The sandbox supports `async`, `await`, `Promise.all()` and
 
 ### Inference runtime
 
-Built in `packages/runtime`. Share the inference engine, credential refresh
+Built in `packages/runtime`. Share the model client, credential refresh
 and model registry across disposable sessions. Give each session a private
-conversation and only its supervisor-supplied tools. Keep model selection,
+conversation and only its engine-supplied tools. Keep model selection,
 reasoning effort, provider retries, context compaction and token reporting
 in this adapter. Keep Pi inside this package.
 
 Serialize validated input as task data. Advertise bound tools using their
-descriptions and input schemas, forward calls to the supervisor and expose
+descriptions and input schemas, forward calls to the engine and expose
 validated replies to the model. Use the cell's output schema for the
 [structured submission](#structured-output) protocol. That terminal
 operation belongs to the runtime. It cannot invoke another cell.
@@ -564,7 +564,7 @@ durable resume.
 - Call a child cell per item. Each call appears in the run's trace.
 - Use `Promise.allSettled()` and throw afterwards if any item failed.
   With `Promise.all()`, the first failure fails the parent and the
-  supervisor cancels the other items in flight.
+  engine cancels the other items in flight.
 - All items share the run's budget. Set the batch size in the source's
   settings so the batch fits the deadline.
 
@@ -590,8 +590,8 @@ PGlite, an embedded Postgres that runs in process, pending a review of the
 library. Two SQL dialects would let differences in listing, retention and
 JSON columns surface only in production.
 
-Only the supervisor writes history. Inspection needs just a `RunReader`.
-The supervisor assigns run and invocation IDs, orders events, redacts
+Only the engine writes history. Inspection needs just a `RunReader`.
+The engine assigns run and invocation IDs, orders events, redacts
 payloads and applies retention policy. The store owns serialization,
 atomic creation and ordered persistence.
 
@@ -605,7 +605,7 @@ locks. Typed data tables can follow if a workflow needs queries.
 
 ### Run history and retention
 
-The supervisor owns one record per root run, including the entire tree of
+The engine owns one record per root run, including the entire tree of
 child invocations. Cells and runtimes cannot edit history or opt out of it.
 Redact sensitive fields before storage and mark omitted data explicitly.
 Keep credentials, live Pi sessions and sandbox memory out of history.
@@ -635,14 +635,14 @@ authored in a browser runs with host privileges.
 The loop to support is the one n8n offers on its canvas: run one step, see
 its output, pin data and write the next step against real values. Show
 source diagnostics, a schema-driven form for sample input and the
-supervisor's [execution trace](#execution-trace). On publish, list the
+engine's [execution trace](#execution-trace). On publish, list the
 files in the workflow's dependency closure that differ from `main`.
 
 ### Trying a workflow
 
 Pin a read, run a classifier live and mock a write. Then pin the
 classification, edit the routing code and rerun without contacting a
-provider. The supervisor applies test bindings throughout the invocation
+provider. The engine applies test bindings throughout the invocation
 tree, including calls made by nested agents.
 
 | Binding | Behavior |
@@ -771,7 +771,7 @@ These observations cover the engine that exists.
 | Replaceability | Swap a runtime or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
 | Cell registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
 | Composition | Exercise all four runtime pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
-| Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the supervisor |
+| Same host | Run the ticket fixture with no listening sockets. Verify the policy call reaches the engine |
 | Execution trace | Inspect the ticket run by ID. Verify the input and output of each cell, including the nested policy lookup. Inspect a failed attempt and its successful retry separately. Reading the trace makes zero tool or model calls |
 | Parallel calls | Invoke the same cell twice with identical input and complete the calls in reverse order. Each result stays attached to its own invocation even if the parent later edits the returned object |
 | History | Restart the host after successful, failed and interrupted runs. Inspect each call tree, including a successful write before a later failure. Confirm redaction, no automatic replay and no credential capture |
@@ -804,12 +804,12 @@ acceptable only during development and evaluation.
 - **Per-key exclusion.** Skipping overlapping ticks covers a workflow that
   outlasts its interval. Two workflows that touch the same entity can still
   collide, and the external system remains the guard. Revisit if that
-  proves insufficient. A key held by the supervisor for the length of one
+  proves insufficient. A key held by the engine for the length of one
   call needs no time-to-live.
 - **Types to schemas.** Constraints such as `pattern` and `minimum` have no
   TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
   strict subset rejects.
-- **Imports as calls.** Which imports become supervised calls and which
+- **Imports as calls.** Which imports become engine calls and which
   are bundled as plain code? How does an inference cell declare its grants?
 - **Cost of a call.** Each TypeScript invocation starts a fresh worker.
   Measure it before recommending cells as small as an n8n IF node.

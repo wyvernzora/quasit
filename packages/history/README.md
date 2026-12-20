@@ -23,7 +23,7 @@ for await (const summary of reader.list()) console.log(summary);
 ```
 
 The store is privileged. Give inspectors a [policy-scoped reader](../core/README.md#run-history).
-The supervisor applies the capture policy before writing. The adapter records the events it
+The engine applies the capture policy before writing. The adapter records the events it
 receives verbatim, so protect captured data and keep credentials outside the workspace.
 
 ## Files and recovery

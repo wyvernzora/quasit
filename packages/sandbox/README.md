@@ -53,20 +53,20 @@ try {
 ```
 
 Each execution runs once in a fresh worker. The guest receives the input and
-`{ tools }` with only approved local aliases. The supervisor validates input, output,
+`{ tools }` with only approved local aliases. The engine validates input, output,
 tool arguments and replies against explicit JSON Schemas. TypeScript annotations
-do not affect validation. Only the supervisor sees the actual targets.
+do not affect validation. Only the engine sees the actual targets.
 
-A failed supervisor call stops the cell and preserves its `QuasitError` code on the
+A failed engine call stops the cell and preserves its `QuasitError` code on the
 host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovered
 with a guest `catch`. An uncaught guest exception (including calling an absent alias)
 becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
 
 The adapter uses the shorter of the sandbox timeout and the invocation's remaining
 time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
-fixed call and message caps return `limit` even with a larger supervisor budget.
+fixed call and message caps return `limit` even with a larger engine budget.
 
-The [supervisor](../core#run-budgets-and-cancellation) counts each input and output
+The [engine](../core#run-budgets-and-cancellation) counts each input and output
 once against the shared UTF-8 JSON byte budget. It checks depth, calls and available
 slots at dispatch. A child can use a slot that a sibling released after the child
 started. Saturated concurrency returns `busy`. Exhausted depth, call and byte budgets

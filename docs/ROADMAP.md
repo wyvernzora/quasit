@@ -42,7 +42,7 @@ still fails before execution. An unreachable server fails the run with a traced 
 
 - Replace the tree-wide `maxConcurrency` count with a limit on the direct children one
   invocation may have in flight.
-- Queue calls beyond the limit in the supervisor. Queue inference sessions the same way
+- Queue calls beyond the limit in the engine. Queue inference sessions the same way
   across runs. A queued call holds nothing and waits within its caller's deadline.
 - Update the tests and package documentation that expect a saturated call to fail with
   `busy`.
@@ -104,7 +104,7 @@ the pull. A bundle cell that requests a tool outside its namespace fails at bind
 
 ## 6. Write cells as single files
 
-- Treat an import of another cell as a supervised call and check it against the callee's
+- Treat an import of another cell as a call through the engine and check it against the callee's
   signature. Derive input and output schemas from the function's types. Keep
   preparation static.
 - Resolve the [open details](DESIGN.md#open-questions) first: constraints that types
@@ -122,7 +122,7 @@ tool description appears as a diff when the snapshot is refreshed.
 ## 7. Edit in the browser
 
 - Start with a read-only run viewer over the same trace the CLI reads.
-- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the supervisor.
+- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the engine.
 - Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
   and push. Decide whether to refuse a publish while the server is behind the remote.
 - Expire a merged draft together with the traces of its test runs.

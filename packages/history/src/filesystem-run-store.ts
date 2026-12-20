@@ -12,7 +12,7 @@ interface Writer {
   tail: Promise<void>;
 }
 
-/** Store redacted supervisor events under workspace/history. Only the creating instance may append. */
+/** Store redacted engine events under workspace/history. Only the creating instance may append. */
 export function filesystemRunStore(workspace = process.cwd()): RunStore {
   const root = resolve(workspace, "history");
   const writers = new Map<string, Writer>();

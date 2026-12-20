@@ -24,7 +24,7 @@ function submission() {
   });
 }
 
-test("supervised Codex dispatches once over SSE while direct jobs retain WebSocket fallback", async () => {
+test("Codex under the engine dispatches once over SSE while direct jobs retain WebSocket fallback", async () => {
   const store = credentials();
   store.save("initial");
   const steps: string[] = [];

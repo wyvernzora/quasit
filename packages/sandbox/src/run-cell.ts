@@ -38,7 +38,7 @@ export async function runCell(
       try {
         return await invocation.call(name, args);
       } catch (error) {
-        // Supervisor failures are terminal. Preserve the code outside QuickJS,
+        // Engine failures are terminal. Preserve the code outside QuickJS,
         // even when the guest catches or abandons its promise.
         if (!active.aborted) lifetime.abort(failure(error));
         throw error;
