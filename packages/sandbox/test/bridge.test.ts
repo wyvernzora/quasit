@@ -1,0 +1,128 @@
+import { expect, test, vi } from "vitest";
+
+import { runSandbox } from "@quasit/sandbox";
+
+test("ESM top-level await, JSON copies and concurrent calls completing in reverse order", async () => {
+  const first = Promise.withResolvers<string>();
+  const input = { nested: [null, false, 2, "a\u0000b"], value: 1 };
+  const seen: number[] = [];
+  const result = runSandbox({
+    source: `
+      const two = await Promise.resolve(2);
+      export default async (input, {tools}) => {
+        input.value = two;
+        const replies = await Promise.all([tools.read(input), tools.read(input)]);
+        return { input, replies };
+      }`,
+    input,
+    tools: {
+      read(args) {
+        seen.push(Number(args.value));
+        args.value = 3;
+        if (seen.length === 1) return first.promise;
+        return "second";
+      },
+    },
+  });
+  await vi.waitFor(() => {
+    expect(seen).toEqual([2, 2]);
+  });
+  first.resolve("first");
+  await expect(result).resolves.toEqual({ input: { ...input, value: 2 }, replies: ["first", "second"] });
+  expect(input.value).toBe(1);
+});
+
+test("only the supplied aliases are visible and host exceptions stay private", async () => {
+  const result = runSandbox({
+    source: `export default async (_, { tools }) => {
+      try { await tools.fail({}); }
+      catch (e) { return [Object.keys(tools), Object.getPrototypeOf(tools), e.message, e.stack]; }
+    }`,
+    input: {},
+    tools: {
+      fail() {
+        throw new Error("host secret");
+      },
+    },
+  });
+  await expect(result).resolves.toEqual([["fail"], null, "Tool failed", expect.not.stringContaining("host secret")]);
+});
+
+test("JSON intrinsics are captured before module evaluation", async () => {
+  const result = runSandbox({
+    source: `
+      JSON.parse = JSON.stringify = () => "fake";
+      Object.prototype.toJSON = () => "fake";
+      export default (input, {tools}) => tools.echo(input)`,
+    input: { ["__proto__"]: ["real"] },
+    tools: { echo: args => args },
+  });
+  await expect(result).resolves.toEqual({ ["__proto__"]: ["real"] });
+});
+
+test.each(["undefined", "NaN", "1n", "new Map()", "[,1]", "{ get a(){ return 2; } }", "{ x: () => 1 }"])(
+  "rejects non-JSON guest output %s",
+  async expression => {
+    const result = runSandbox({ source: `export default () => (${expression})`, input: {} });
+    await expect(result).rejects.toMatchObject({ code: "execution" });
+  },
+);
+
+test("invalid tool arguments and replies cannot cross the bridge", async () => {
+  const read = vi.fn(() => ({ amount: Infinity }));
+  for (const [arg, code] of [
+    ["[]", "bridge"],
+    ["{x: undefined}", "execution"],
+    ["{}", "bridge"],
+  ] as const) {
+    const result = runSandbox({
+      source: `export default (_, {tools}) => tools.read(${arg})`,
+      input: {},
+      tools: { read },
+    });
+    await expect(result).rejects.toMatchObject({ code });
+  }
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test("rejects excessive queued calls and oversized messages", async () => {
+  const tools = { send: () => null };
+  for (const body of [
+    "for (let i = 0; i < 129; i++) tools.send({}); return true;",
+    "return tools.send({ text: 'x'.repeat(1048576) });",
+  ]) {
+    const result = runSandbox({ source: `export default (_, {tools}) => { ${body} }`, input: {}, tools });
+    await expect(result).rejects.toMatchObject({ code: "bridge" });
+  }
+});
+
+test.each(["arguments", "replies"])("enforces the independent 4 MiB total for tool %s", async direction => {
+  // Each full message is exactly 1 MiB, including its JSON framing.
+  const payload = "x".repeat(1024 * 1024 - 2);
+  let calls = 0;
+  const result = runSandbox({
+    source: `export default async (direction, {tools}) => {
+      const large = {x: "x".repeat(1024 * 1024 - 8)};
+      for (let i = 0; i < 4; i++) await tools.send(direction === "arguments" ? large : {});
+      return tools.send({});
+    }`,
+    input: direction,
+    tools: {
+      send() {
+        calls++;
+        return direction === "replies" ? payload : null;
+      },
+    },
+    limits: { cpuMs: 3000, memoryBytes: 32 * 1024 * 1024 },
+  });
+  await expect(result).rejects.toMatchObject({ code: "bridge" });
+  expect(calls).toBe(direction === "arguments" ? 4 : 5);
+});
+
+test("malformed tool records fail before guest code runs", async () => {
+  for (const tools of [null, [], { bad: 1 }, { " ": () => true }]) {
+    // @ts-expect-error Exercise JavaScript callers outside the declared contract.
+    const result = runSandbox({ source: "export default () => 1", input: {}, tools });
+    await expect(result).rejects.toMatchObject({ code: "invalid" });
+  }
+});
