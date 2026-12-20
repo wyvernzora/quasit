@@ -1,0 +1,48 @@
+import type { Json } from "./json.js";
+import type { TokenUsage } from "./token-usage.js";
+
+/** Timestamps are milliseconds since the Unix epoch. */
+export interface RunHeader {
+  readonly runId: string;
+  readonly cell: string;
+  readonly startedAt: number;
+}
+
+export type RunOutcome = "succeeded" | "failed" | "cancelled";
+
+export interface RunSummary extends RunHeader {
+  readonly status: RunOutcome | "running" | "interrupted";
+}
+
+/** Absent payloads, redacted values and JSON null remain distinguishable. */
+export type Payload = { redacted: true } | { value: Json };
+
+interface CallStart {
+  type: "started";
+  invocationId: string;
+  parentId?: string;
+  position: number;
+  name: string;
+  revision?: string;
+  runtime: string;
+  input?: Payload;
+}
+
+interface CallEnd {
+  type: "finished";
+  invocationId: string;
+  status: RunOutcome;
+  output?: Payload;
+  error?: string;
+  usage?: TokenUsage;
+}
+
+/** Append in supervisor dispatch/completion order, even when timestamps coincide. */
+export type RunEvent = { at: number } & (
+  CallStart | CallEnd | { type: "retry"; invocationId: string; reason: string } | { type: "ended"; status: RunOutcome }
+);
+
+export interface RunTrace extends RunSummary {
+  readonly events: readonly RunEvent[];
+  readonly incompleteTail?: boolean;
+}

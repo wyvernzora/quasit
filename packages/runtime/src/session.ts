@@ -1,7 +1,8 @@
 import { addAbortListener } from "node:events";
 
+import { codes, QuasitError } from "@quasit/core";
+
 import type { Session, Tool, Prompt } from "./contract.js";
-import { codes, QuasitError } from "./errors.js";
 import type { Limits } from "./limits.js";
 import type { Metrics } from "./metrics.js";
 import { runPrompt } from "./prompt.js";

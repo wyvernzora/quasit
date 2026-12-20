@@ -1,4 +1,5 @@
-import { codes, QuasitError } from "./errors.js";
+import { codes, QuasitError } from "@quasit/core";
+
 import { type Limits } from "./limits.js";
 import type { Turn } from "./runtime.js";
 

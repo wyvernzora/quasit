@@ -1,7 +1,7 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
-import { type compileSchema } from "./compile-schema.js";
-import { codes, QuasitError } from "./errors.js";
+import { codes, type compileSchema, QuasitError } from "@quasit/core";
+
 import { type Limits } from "./limits.js";
 import { type Result } from "./result.js";
 import type { SessionRequests } from "./requests.js";

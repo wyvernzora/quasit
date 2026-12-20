@@ -1,7 +1,7 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { compileSchema } from "./compile-schema.js";
-import { codes, QuasitError } from "./errors.js";
+import { codes, compileSchema, QuasitError } from "@quasit/core";
+
 import { type JsonObject } from "./contract.js";
 import type { Turn, BoundOptions } from "./runtime.js";
 import type { Budget } from "./budget.js";

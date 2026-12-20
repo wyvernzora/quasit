@@ -1,0 +1,21 @@
+import type { CellLimits, Contract } from "./cell.js";
+import type { JsonObject } from "./json.js";
+import type { TokenUsage } from "./token-usage.js";
+
+export interface HostTool {
+  readonly contract: Contract;
+  execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
+}
+
+export type RuntimeEvent =
+  { type: "progress"; text: string } | { type: "retry"; reason: string } | { type: "usage"; usage: TokenUsage };
+
+/** Supervisor-owned handle scoped to one execution. Guests see only the granted tools. */
+export interface Invocation {
+  readonly signal: AbortSignal;
+  readonly limits: Readonly<CellLimits>;
+  readonly tools: readonly Contract[];
+  call(alias: string, input: JsonObject): Promise<JsonObject>;
+  /** Progress and accounting never supply the invocation result. */
+  emit(event: RuntimeEvent): void;
+}

@@ -14,6 +14,9 @@ importers:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.17.0(jiti@2.7.0))
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:packages/core
       '@quasit/runtime':
         specifier: workspace:*
         version: link:packages/runtime
@@ -45,6 +48,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.0))
 
+  packages/core:
+    dependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   packages/runtime:
     dependencies:
       '@earendil-works/pi-ai':
@@ -53,9 +62,9 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.10.0
         version: 1.10.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@3.25.76)
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 
