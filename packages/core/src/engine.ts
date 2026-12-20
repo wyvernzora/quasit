@@ -2,10 +2,13 @@ import type { CellLimits } from "./cell.js";
 import type { ToolPolicy } from "./bind-tools.js";
 import type { CellCatalog } from "./cell-catalog.js";
 import type { CellRuntime } from "./cell-runtime.js";
+import type { HistoryOptions } from "./history.js";
+import type { RunReader } from "./run-store.js";
 import type { HostTool, RuntimeEvent } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 
 export interface EngineOptions {
+  readonly history?: HistoryOptions;
   readonly cells: CellCatalog;
   readonly limits?: Readonly<Partial<CellLimits>>;
   readonly tools?: readonly HostTool[];
@@ -25,8 +28,15 @@ export interface InvokeOptions {
   readonly onEvent?: (event: RuntimeEvent) => unknown;
 }
 
+export interface RunResult {
+  readonly runId: string;
+  readonly output: JsonObject;
+  readonly historyIncomplete?: true;
+}
+
 export interface Engine {
-  invoke(name: string, input: JsonObject, options?: InvokeOptions): Promise<{ output: JsonObject }>;
+  readonly runs: RunReader;
+  invoke(name: string, input: JsonObject, options?: InvokeOptions): Promise<RunResult>;
   /** Stop admission immediately, drain admitted work and close each owned runtime once. */
   close(options?: { cancel?: boolean }): Promise<void>;
 }

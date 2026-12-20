@@ -7,28 +7,33 @@ import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import { notify } from "./notify.js";
 import type { RunBudget } from "./run-budget.js";
-import { snapshotJson, type Snapshot } from "./snapshot-json.js";
+import type { InvocationTrace } from "./record-invocation.js";
+import { snapshotJson } from "./snapshot-json.js";
 
 export async function executeCell(
   resolved: BoundCell,
-  input: Snapshot,
+  input: JsonObject,
   options: InvokeOptions,
   onCleanupError: EngineOptions["onCleanupError"],
   budget: RunBudget,
+  trace?: InvocationTrace,
 ): Promise<JsonObject> {
   const {
     runtime,
     cell: { artifact, manifest },
   } = resolved;
   const { deadline } = budget;
-  const calls = dispatcher(resolved.bindings, budget, options.onUncertainEffect, (target, args, child) =>
-    executeCell(target, args, options, onCleanupError, child),
+  const calls = dispatcher(
+    resolved.bindings,
+    budget,
+    options.onUncertainEffect,
+    (target, args, child, nested) => executeCell(target, args, options, onCleanupError, child, nested),
+    trace,
   );
   let execution: Execution | undefined;
   let disposed = false;
   try {
-    budget.charge("maxBytes", input.bytes);
-    if (!resolved.input(input.data)) throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
+    if (!resolved.input(input)) throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
     const invocation: Invocation = {
       signal: deadline.signal,
       get limits() {
@@ -41,11 +46,12 @@ export async function executeCell(
       },
       emit(event) {
         if (disposed || (deadline.signal.aborted && event.type !== "usage")) return;
+        trace?.emit(event);
         if (event.type === "usage") {
           try {
             budget.usage(event.usage);
           } finally {
-            notify(options.onEvent, event);
+            notify(options.onEvent, { type: "usage", usage: { ...event.usage } });
           }
           return;
         }
@@ -58,7 +64,7 @@ export async function executeCell(
     const contract = { name, description, input: inputSchema, output: outputSchema };
     execution = await runtime.open(artifact, contract, invocation);
     deadline.check();
-    const result = await execution.run(input.data);
+    const result = await execution.run(input);
     deadline.check();
     const output = snapshotJson(result);
     budget.charge("maxBytes", output.bytes);

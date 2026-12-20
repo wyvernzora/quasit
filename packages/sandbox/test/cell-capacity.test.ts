@@ -7,7 +7,7 @@ import { cell, contract, engineFor, lookup } from "./cells.js";
 
 const mib = 1024 * 1024;
 const limits = { maxToolCalls: 200, maxBytes: 16 * mib };
-const nativeLimit = { code: codes.limit, message: "Sandbox failure: limit" };
+const nativeLimit = { code: codes.limit, message: "Cell invocation failed: limit" };
 const object = { type: "object" };
 
 function setup(body: string, reply: JsonObject = {}) {

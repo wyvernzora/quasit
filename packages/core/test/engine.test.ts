@@ -45,8 +45,8 @@ it("pins the requested cell and input before yielding to the host", async () => 
   const first = engine.invoke("counter", input, { revision: "v1" });
   cells[0] = cell("v2");
   input.count = 2;
-  expect(await first).toEqual({ output: { count: 1 } });
-  expect(await engine.invoke("counter", input)).toEqual({ output: { count: 2 } });
+  expect((await first).output).toEqual({ count: 1 });
+  expect((await engine.invoke("counter", input)).output).toEqual({ count: 2 });
   expect(runtime.open.mock.calls.map(([artifact]) => artifact.payload.revision)).toEqual(["v1", "v2"]);
   await engine.close();
 });
@@ -81,7 +81,7 @@ it("isolates diagnostics and preserves a validated result when disposal fails", 
   });
   const onCleanupError = vi.fn(() => Promise.reject(new Error("observer failed")));
   const engine = createEngine({ cells: inMemoryCatalog([cell()]), runtimes: { fake: runtime }, onCleanupError });
-  expect(await engine.invoke("counter", { count: 1 })).toEqual({ output: { count: 3 } });
+  expect((await engine.invoke("counter", { count: 1 })).output).toEqual({ count: 3 });
   expect(runtime.dispose).toHaveBeenCalledTimes(1);
   expect(onCleanupError).toHaveBeenCalledWith(cleanup);
   await engine.close();
@@ -115,7 +115,9 @@ it("keeps typed open and execution failures and disposes only successfully opene
   const engine = host(runtime);
   await expect(engine.invoke("counter", { count: 1 })).rejects.toMatchObject({ code: codes.internal });
   expect(runtime.dispose).not.toHaveBeenCalled();
-  await expect(engine.invoke("counter", { count: 1 })).rejects.toBe(failure);
+  await expect(engine.invoke("counter", { count: 1 })).rejects.toMatchObject({
+    code: failure.code,
+  });
   expect(runtime.dispose).toHaveBeenCalledTimes(1);
   await engine.close();
 });
@@ -133,13 +135,13 @@ it("drains an admitted run while another engine uses a replacement runtime and t
   expect(cli.close()).toBe(closed);
   await expect(cli.invoke("counter", { count: 1 })).rejects.toMatchObject({ code: codes.closed });
   expect(one.close).not.toHaveBeenCalled();
-  expect(await app.invoke("counter", { count: 2 })).toEqual({ output: { count: 42 } });
+  expect((await app.invoke("counter", { count: 2 })).output).toEqual({ count: 42 });
   pending.resolve({ count: 3 });
-  expect(await task).toEqual({ output: { count: 3 } });
+  expect((await task).output).toEqual({ count: 3 });
   await closed;
   expect(one.close).toHaveBeenCalledTimes(1);
   expect(two.close).not.toHaveBeenCalled();
-  expect(await app.invoke("counter", { count: 4 })).toEqual({ output: { count: 42 } });
+  expect((await app.invoke("counter", { count: 4 })).output).toEqual({ count: 42 });
   await app.close();
   expect(borrowed.close).not.toHaveBeenCalled();
 });
@@ -197,6 +199,6 @@ it("accepts shared JSON subtrees without treating repeated references as cycles"
   });
   let shared: JsonObject = { count: 1 };
   for (let i = 0; i < 20; i++) shared = { a: shared, b: shared };
-  expect(await engine.invoke("counter", shared)).toEqual({ output: { count: 1 } });
+  expect((await engine.invoke("counter", shared)).output).toEqual({ count: 1 });
   await engine.close();
 });

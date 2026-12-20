@@ -1,15 +1,27 @@
 import { bindTools, hostRegistry } from "./bind-tools.js";
-import type { Engine, EngineOptions, InvokeOptions } from "./engine.js";
-import { codes, QuasitError } from "./errors.js";
+import type { Engine, EngineOptions, InvokeOptions, RunResult } from "./engine.js";
+import { codes } from "./errors.js";
 import { executeCell } from "./execute-cell.js";
 import type { JsonObject } from "./json.js";
 import { limitsFor } from "./limits.js";
+import { recordInvocation } from "./record-invocation.js";
+import { runReader } from "./run-reader.js";
+import { RunWriter } from "./run-writer.js";
+import { failureCode, RunError } from "./run-error.js";
 import { resolveCell } from "./resolve-cell.js";
 import { RunBudget } from "./run-budget.js";
 import { snapshotJson } from "./snapshot-json.js";
 
 /** Embed one independently drainable supervisor with an explicit catalog and runtime registry. */
-export function createEngine({ cells, runtimes, tools, policy, onCleanupError, limits }: EngineOptions): Engine {
+export function createEngine({
+  cells,
+  runtimes,
+  tools,
+  policy,
+  onCleanupError,
+  limits,
+  history,
+}: EngineOptions): Engine {
   const registry = new Map(Object.entries(runtimes));
   const hosts = hostRegistry(tools ?? []);
   const ceilings = limitsFor(limits);
@@ -17,25 +29,38 @@ export function createEngine({ cells, runtimes, tools, policy, onCleanupError, l
   const shutdown = new AbortController();
   let closing: Promise<void> | undefined;
 
-  async function run(name: string, input: JsonObject, request: InvokeOptions, budget: RunBudget) {
+  async function run(name: string, input: JsonObject, request: InvokeOptions, budget: RunBudget, writer: RunWriter) {
     try {
       budget.deadline.check();
-      const data = snapshotJson(input);
+      const { data, bytes } = snapshotJson(input);
       const snapshot = await cells.snapshot();
       budget.deadline.check();
       const resolve = (id: string, revision?: string) => resolveCell(snapshot, registry, id, revision);
       const root = resolve(name, request.revision);
+      writer.create(root.cell.manifest.name);
       budget.tighten(root.cell.manifest.limits);
-      const resolved = bindTools(root, { cells: snapshot, hosts, resolve, policy });
-      return await executeCell(resolved, data, request, onCleanupError, budget);
+      budget.charge("maxBytes", bytes);
+      const output = await recordInvocation(writer, root, data, trace => {
+        budget.deadline.check();
+        const resolved = bindTools(root, { cells: snapshot, hosts, resolve, policy });
+        return executeCell(resolved, data, request, onCleanupError, budget, trace);
+      });
+      await writer.end("succeeded");
+      return output;
     } catch (error) {
-      if (error instanceof QuasitError) throw error;
-      throw new QuasitError(codes.internal, "Cell invocation failed", { cause: error });
+      const code = failureCode(error);
+      // Pin preflight failures too, before an interruptible history flush.
+      if (!budget.deadline.signal.aborted)
+        budget.deadline.finish({ error: new RunError(code, writer.runId, writer.historyIncomplete) });
+      await writer.end(code === codes.cancelled ? "cancelled" : "failed", code);
+      throw error;
     }
   }
 
-  async function invoke(name: string, input: JsonObject, options: InvokeOptions = {}) {
-    if (closing) throw new QuasitError(codes.closed, "Engine closed");
+  async function invoke(name: string, input: JsonObject, options: InvokeOptions = {}): Promise<RunResult> {
+    const writer = new RunWriter(history);
+    const { runId } = writer;
+    if (closing) throw new RunError(codes.closed, runId, false);
     // Reserve admission before calling any host code, including the catalog.
     const done = Promise.withResolvers<undefined>();
     active.add(done.promise);
@@ -43,19 +68,20 @@ export function createEngine({ cells, runtimes, tools, policy, onCleanupError, l
       active.delete(done.promise);
       done.resolve(undefined);
     };
-    let outcome;
+    let tracked = false;
     try {
       const request = { ...options };
       const signal = request.signal ? AbortSignal.any([request.signal, shutdown.signal]) : shutdown.signal;
       const budget = new RunBudget(ceilings, signal);
-      const task = run(name, input, request, budget);
+      const task = run(name, input, request, budget, writer);
       void task.then(release, release);
-      outcome = budget.deadline.observe(task);
+      tracked = true;
+      const output = await budget.deadline.observe(task);
+      return writer.historyIncomplete ? { runId, output, historyIncomplete: true } : { runId, output };
     } catch (error) {
-      release();
-      throw error;
+      if (!tracked) release();
+      throw new RunError(failureCode(error), runId, writer.historyIncomplete);
     }
-    return { output: await outcome };
   }
 
   async function drain() {
@@ -68,6 +94,7 @@ export function createEngine({ cells, runtimes, tools, policy, onCleanupError, l
 
   return {
     invoke,
+    runs: runReader(history?.store, history?.canRead),
     close(options) {
       closing ??= drain();
       if (options?.cancel) shutdown.abort();

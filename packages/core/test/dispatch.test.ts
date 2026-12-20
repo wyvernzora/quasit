@@ -88,7 +88,7 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
     tools: [host(read.target), writer],
     policy: (caller, binding) => binding.target !== "tickets/write" || caller.manifest.name === "writer",
   });
-  expect(await engine.invoke("route", input)).toEqual({ output: input });
+  expect((await engine.invoke("route", input)).output).toEqual(input);
   expect(write).toHaveBeenCalledExactlyOnceWith(input, expect.any(AbortSignal));
   expect(fake.open).toHaveBeenCalledTimes(3);
   await engine.close();
@@ -167,8 +167,8 @@ it("swaps a host implementation for a cell and pins nested revisions until the n
     return call("lookup", data);
   });
   const engine = createEngine({ cells: inMemoryCatalog(revisions), runtimes: { fake }, policy: () => true });
-  expect(await engine.invoke("root", input)).toEqual({ output: { id: 1 } });
-  expect(await engine.invoke("root", input)).toEqual({ output: { id: 2 } });
+  expect((await engine.invoke("root", input)).output).toEqual({ id: 1 });
+  expect((await engine.invoke("root", input)).output).toEqual({ id: 2 });
   await engine.close();
   const stub = createEngine({
     cells: inMemoryCatalog([root]),
@@ -176,7 +176,7 @@ it("swaps a host implementation for a cell and pins nested revisions until the n
     policy: () => true,
     runtimes: { fake: runtime((_, { call }, data) => call("lookup", data)) },
   });
-  expect(await stub.invoke("root", input)).toEqual({ output: input });
+  expect((await stub.invoke("root", input)).output).toEqual(input);
   await stub.close();
 });
 
@@ -221,7 +221,7 @@ it("revokes and drains unawaited calls before resolving the parent", async () =>
   await setImmediate();
   expect(finished).not.toHaveBeenCalled();
   cleanup.resolve(input);
-  expect(await task).toEqual({ output: input });
+  expect((await task).output).toEqual(input);
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await engine.close();
 });
@@ -247,7 +247,7 @@ it("only passes typed failure codes across the child runtime boundary", async ()
     return input;
   });
   const engine = createEngine({ cells, runtimes: { fake, child: nested }, policy: () => true });
-  expect(await engine.invoke("root", input)).toEqual({ output: input });
+  expect((await engine.invoke("root", input)).output).toEqual(input);
   await engine.close();
 });
 
@@ -298,7 +298,7 @@ it("cancels a running child and waits for it when the parent returns without awa
   expect(childSignal.aborted).toBe(true);
   expect(settled).not.toHaveBeenCalled();
   finish.resolve(input);
-  expect(await task).toEqual({ output: input });
+  expect((await task).output).toEqual(input);
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   await engine.close();
 });

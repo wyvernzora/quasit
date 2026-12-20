@@ -7,6 +7,7 @@ export interface HostTool {
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 }
 
+/** Usage is an incremental report for one local attempt, including failed attempts. */
 export type RuntimeEvent =
   { type: "progress"; text: string } | { type: "retry"; reason: string } | { type: "usage"; usage: TokenUsage };
 
