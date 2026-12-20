@@ -19,7 +19,8 @@ export class QuasitError extends Error {
   constructor(
     readonly code: (typeof codes)[keyof typeof codes],
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
   }
 }

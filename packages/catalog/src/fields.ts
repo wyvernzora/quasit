@@ -1,0 +1,27 @@
+import { compileSchema, type Json, type JsonObject } from "@quasit/core";
+
+export function fields(value: Json | undefined, path: string, allowed: string[]): JsonObject {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object at " + path);
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw new Error("Unknown field " + path + "/" + key);
+  }
+  return value;
+}
+
+export function text(value: Json | undefined, path: string) {
+  if (typeof value !== "string" || !value.trim()) throw new Error("Expected nonempty text at " + path);
+  return value;
+}
+
+export function name(value: Json | undefined, path: string) {
+  const id = text(value, path);
+  if (id.split("/").some(part => !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part)))
+    throw new Error("Invalid name at " + path);
+  return id;
+}
+
+export function schema(value: Json | undefined, path: string) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected a schema at " + path);
+  compileSchema(value, path);
+  return value;
+}

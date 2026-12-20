@@ -1,0 +1,50 @@
+import type { CellLimits, Json, ToolBinding } from "@quasit/core";
+
+import { fields, name, schema, text } from "./fields.js";
+
+export function bindings(value: Json): ToolBinding[] {
+  if (!Array.isArray(value)) throw new Error("Expected an array at /tools");
+  const aliases = new Set<string>();
+  return value.map((item: Json, index) => {
+    const path = "/tools/" + String(index);
+    const data = fields(item, path, ["alias", "target", "revision", "expected"]);
+    const alias = text(data.alias, path + "/alias");
+    if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias))
+      throw new Error("Invalid or reserved tool alias at " + path + "/alias");
+    if (aliases.has(alias)) throw new Error("Duplicate tool alias: " + alias);
+    aliases.add(alias);
+    const target = name(data.target, path + "/target");
+    const binding = {
+      alias,
+      target,
+      ...(data.revision !== undefined && { revision: text(data.revision, path + "/revision") }),
+    };
+    if (data.expected === undefined) return binding;
+    const expected = fields(data.expected, path + "/expected", ["input", "output"]);
+    const input = schema(expected.input, path + "/expected/input");
+    const output = schema(expected.output, path + "/expected/output");
+    return { ...binding, expected: { input, output } };
+  });
+}
+
+export function limits(value: Json): Partial<CellLimits> {
+  const keys = [
+    "timeoutMs",
+    "maxDepth",
+    "maxConcurrency",
+    "maxToolCalls",
+    "maxModelRequests",
+    "maxTokens",
+    "maxBytes",
+  ] satisfies (keyof CellLimits)[];
+  const data = fields(value, "/limits", keys);
+  const result: Partial<CellLimits> = {};
+  for (const key of keys) {
+    const amount = data[key];
+    if (amount === undefined) continue;
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0)
+      throw new Error("Expected a nonnegative safe integer at /limits/" + key);
+    result[key] = amount;
+  }
+  return result;
+}
