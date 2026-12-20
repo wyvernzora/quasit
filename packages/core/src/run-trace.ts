@@ -15,7 +15,7 @@ export interface RunSummary extends RunHeader {
 }
 
 /** Absent payloads, redacted values and JSON null remain distinguishable. */
-export type Payload = { redacted: true } | { value: Json };
+export type Payload = { redacted: true; value?: never } | { value: Json; redacted?: never };
 
 interface CallStart {
   type: "started";
