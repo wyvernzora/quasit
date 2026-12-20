@@ -52,6 +52,7 @@ export function dispatcher(
         let result: JsonObject;
         try {
           const scope = budget.child(target.cell.manifest.limits);
+          // Trace through disposal. Only delivery to the parent races the deadline.
           const work = runChild(target, input, scope).finally(release);
           delegated = true;
           void track(work);

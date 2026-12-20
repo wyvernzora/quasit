@@ -45,9 +45,10 @@ function setup(
   history: HistoryOptions,
   handle: Handler = forward,
   execute: HostTool["execute"] = data => Promise.resolve(data),
+  dispose: (name: string) => Promise<void> = () => Promise.resolve(),
 ) {
   const open = vi.fn<CellRuntime["open"]>((_, contract, invocation) =>
-    Promise.resolve({ run: data => handle(contract.name, invocation, data), dispose: () => Promise.resolve() }),
+    Promise.resolve({ run: data => handle(contract.name, invocation, data), dispose: () => dispose(contract.name) }),
   );
   const write = vi.fn(execute);
   const engine = createEngine({
@@ -411,5 +412,70 @@ it("retains the execution failure and local usage when the terminal append fails
     { status: "failed", error: "limit", usage: { input: 2, totalTokens: 2, complete: true } },
   ]);
   expect(write).toHaveBeenCalledTimes(1);
+  await engine.close();
+});
+
+it.each(["succeeded", "failed"] as const)(
+  "keeps a %s child outcome when the parent is cancelled during child disposal",
+  async status => {
+    const store = inMemoryRunStore();
+    const controller = new AbortController();
+    const disposing = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
+    const receipt = { receipt: "written" };
+    let delivery: Promise<JsonObject> | undefined;
+    const { engine, write } = setup(
+      { store, capture: () => true },
+      async (name, invocation) => {
+        if (name === "root") {
+          delivery = invocation.call("next", {});
+          return delivery;
+        }
+        const result = await invocation.call("next", {});
+        if (status === "failed") throw new QuasitError(codes.provider, "private failure");
+        return result;
+      },
+      () => Promise.resolve(receipt),
+      async name => {
+        if (name !== "child") return;
+        disposing.resolve(undefined);
+        await release.promise;
+      },
+    );
+    const task = failure(engine.invoke("root", {}, { signal: controller.signal }));
+    await disposing.promise;
+    controller.abort();
+    const error = await task;
+    expect(error).toMatchObject({ code: codes.cancelled, historyIncomplete: true });
+    await expect(delivery).rejects.toMatchObject({ code: codes.cancelled });
+    const closing = engine.close();
+    expect((await store.read(error.runId))?.status).toBe("running");
+    release.resolve(undefined);
+    await closing;
+    const trace = await store.read(error.runId);
+    const finishes = trace?.events.filter(event => event.type === "finished");
+    expect(finishes).toMatchObject([
+      { status: "succeeded", output: { value: receipt } },
+      status === "failed" ? { status, error: codes.provider } : { status, output: { value: receipt } },
+      { status: "cancelled", error: codes.cancelled },
+    ]);
+    expect(write).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("returns no trace when the read grant is revoked during an asynchronous load", async () => {
+  const store = inMemoryRunStore();
+  const { engine } = setup({ store, capture: () => true });
+  const { runId } = await engine.invoke("root", { data: "private" });
+  const trace = await store.read(runId);
+  const load = Promise.withResolvers<typeof trace>();
+  const read = vi.spyOn(store, "read").mockReturnValueOnce(load.promise);
+  let granted = true;
+  const reader = runReader(store, () => granted);
+  const pending = reader.read(runId);
+  expect(read).toHaveBeenCalledWith(runId);
+  granted = false;
+  load.resolve(trace);
+  expect(await pending).toBeUndefined();
   await engine.close();
 });

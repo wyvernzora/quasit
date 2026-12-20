@@ -27,8 +27,9 @@ export function runReader(store?: RunReader, canRead?: HistoryOptions["canRead"]
       if (!store || !allowed(runId)) return undefined;
       try {
         const trace = await store.read(runId);
-        return trace?.runId === runId ? trace : undefined;
+        return trace?.runId === runId && allowed(runId) ? trace : undefined;
       } catch {
+        if (!allowed(runId)) return undefined;
         throw new QuasitError(codes.unavailable, "History unavailable");
       }
     },
