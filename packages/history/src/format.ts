@@ -2,6 +2,8 @@ import type { FileHandle } from "node:fs/promises";
 
 import type { RunEvent, RunHeader, RunOutcome } from "@quasit/core";
 
+import { isRunEvent } from "./is-run-event.js";
+
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Check the format and directory identity before disclosing any trace data. */
@@ -40,13 +42,9 @@ export async function readTrace(file: FileHandle, events?: RunEvent[]) {
   let offset = 0;
   for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, offset)) {
     if (outcome) throw new Error("Event after terminal outcome");
-    const event = JSON.parse(utf8.decode(bytes.subarray(offset, end))) as RunEvent;
-    if (!Number.isFinite(event.at) || !["started", "retry", "finished", "ended"].includes(event.type))
-      throw new Error("Invalid trace event");
-    if (event.type === "ended") {
-      if (!["succeeded", "failed", "cancelled"].includes(event.status)) throw new Error("Invalid run outcome");
-      outcome = event.status;
-    }
+    const event: unknown = JSON.parse(utf8.decode(bytes.subarray(offset, end)));
+    if (!isRunEvent(event)) throw new Error("Invalid trace event");
+    if (event.type === "ended") outcome = event.status;
     events?.push(event);
     offset = end + 1;
   }

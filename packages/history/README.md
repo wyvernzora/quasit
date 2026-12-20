@@ -36,8 +36,9 @@ before publication can leave a reserved directory that readers skip and writers 
 The trace contains one UTF-8 JSON event per line, in submission order, including nested calls.
 A newline commits the record. The final `ended` event supplies the outcome and seals the run.
 `list()` reads headers and the last complete records. `read(id)` returns all complete events
-and sets `incompleteTail: true` if any bytes follow the last newline. Malformed complete JSON
-raises a read error. Inspection never changes the files, loads cell source or replays work.
+and sets `incompleteTail: true` if any bytes follow the last newline. Readers validate each
+decoded event and reject malformed complete records, including invalid outcomes.
+Inspection never changes the files, loads cell source or replays work.
 There is no database, automatic rotation or retention limit. Monitor available disk space.
 
 ## Operating assumptions

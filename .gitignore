@@ -12,3 +12,6 @@ coverage/
 .reviews/
 .claude/
 /history/
+**/history/*/run.json
+**/history/*/run.tmp
+**/history/*/trace.jsonl
