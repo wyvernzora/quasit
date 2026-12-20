@@ -13,14 +13,9 @@ import { prepare } from "./prepare.js";
 export async function runSandbox(options: SandboxOptions): Promise<Json> {
   const started = performance.now();
   const { signal } = options;
+  if (signal !== undefined && !(signal instanceof AbortSignal)) throw new SandboxError("invalid");
   if (signal?.aborted) throw new SandboxError("cancelled");
   const { job, tools, cpuMs, timeoutMs } = prepare(options);
-  const worker = new Worker(new URL("./worker.js", import.meta.url), {
-    workerData: job,
-    env: {},
-    execArgv: [],
-    resourceLimits: { maxOldGenerationSizeMb: 64 },
-  });
   const controller = new AbortController();
   const { promise, resolve, reject } = Promise.withResolvers<Json>();
   let remaining = maxToolBytes;
@@ -29,6 +24,27 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
     reject(new SandboxError(code));
     controller.abort();
   }
+
+  // Registration can throw. Acquire the listener first and release it even
+  // if worker construction fails.
+  await using resources = new AsyncDisposableStack();
+  if (signal) {
+    resources.use(
+      addAbortListener(signal, () => {
+        fail("cancelled");
+      }),
+    );
+  }
+  const worker = new Worker(new URL("./worker.js", import.meta.url), {
+    workerData: job,
+    env: {},
+    execArgv: [],
+    resourceLimits: { maxOldGenerationSizeMb: 64 },
+  });
+
+  resources.defer(async () => {
+    await worker.terminate();
+  });
 
   // Active worker time includes synchronous WASM and microtask drains, but
   // excludes time idle awaiting a host reply. Check again at each crossing.
@@ -40,12 +56,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
     return !controller.signal.aborted;
   }
 
-  const timer = setInterval(active, Math.min(10, cpuMs, timeoutMs));
-  const listener =
-    signal &&
-    addAbortListener(signal, () => {
-      fail("cancelled");
-    });
+  resources.use(setInterval(active, Math.min(10, cpuMs, timeoutMs)));
   worker.once("error", () => {
     fail("execution");
   });
@@ -82,11 +93,5 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
       },
     );
   });
-  try {
-    return await promise;
-  } finally {
-    clearInterval(timer);
-    listener?.[Symbol.dispose]();
-    await worker.terminate();
-  }
+  return await promise;
 }
