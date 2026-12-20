@@ -1,10 +1,29 @@
 # @quasit/cli
 
+## Run from a workspace
+
+Build with `corepack pnpm run build` at the repository root. Run
+`node ../../packages/cli/dist/main.js demo open` from `examples/tickets/`.
+The [ticket walkthrough](../../examples/tickets/README.md) shows the other
+fixtures and how to inspect the result. The executable is named `quasit`
+when installed.
+
+`demo` reads `cells/` under the current directory and prints a JSON object
+with `runId` and `output`. A failed invocation prints a sanitized error code
+and run ID to stderr and exits with status 1. If `historyIncomplete` is true,
+some events may be missing. Ctrl+C requests cancellation. The host drains
+active work before exiting.
+
+`runs` reads only the current directory's [history](../history/README.md).
+Use a trusted, single-operator workspace. Each new process treats an
+unterminated run as interrupted, even when another process is still writing.
+
+## Embed the inspection commands
+
 Use `runsCommand` in a host that already has a [RunReader](../core/README.md#inspect-a-run).
 The host selects a reader for the current principal and supplies the arguments
 after the executable name. These handlers don't open a catalog, start a runtime,
-load credentials or choose a storage location. The standalone executable and
-default filesystem reader are deferred to [#50](https://github.com/wyvernzora/quasit/issues/50).
+load credentials or choose a storage location.
 
 ```ts
 import { runsCommand } from '@quasit/cli';

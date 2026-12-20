@@ -65,9 +65,21 @@ importers:
 
   packages/cli:
     dependencies:
+      '@quasit/catalog':
+        specifier: workspace:*
+        version: link:../catalog
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+      '@quasit/history':
+        specifier: workspace:*
+        version: link:../history
+      '@quasit/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@quasit/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
 
   packages/core:
     dependencies:
