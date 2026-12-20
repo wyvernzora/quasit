@@ -8,25 +8,19 @@
       "path": "../catalog"
     },
     {
-      "path": "../connections"
-    },
-    {
       "path": "../core"
     },
     {
-      "path": "../driver-http"
-    },
-    {
       "path": "../driver-inference"
-    },
-    {
-      "path": "../driver-mcp"
     },
     {
       "path": "../driver-typescript"
     },
     {
       "path": "../history"
+    },
+    {
+      "path": "../server"
     }
   ]
 }

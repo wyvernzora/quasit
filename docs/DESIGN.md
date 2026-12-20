@@ -88,8 +88,9 @@ connections, trigger sources, database stores and the web API. It admits
 concurrent runs and drains on shutdown. A program that needs Quasit calls
 the server.
 
-Until the server exists, the CLI stands in for it and runs one command at a
-time. Remove the CLI once the server can start a run and show its trace.
+Until the server can start a run from outside its process, the CLI stands
+in for it and runs one command at a time. Remove the CLI once the server
+can start a run and show its trace.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -286,9 +287,11 @@ without receiving the service credential. Children do not inherit their
 parent's credentials or tool list.
 
 Bound elapsed time, call depth, tool calls, model requests, tokens and
-bytes. A manifest can lower the limits for its entire subtree. Reservations
-debit every ancestor, so concurrent children cannot each spend the parent's
-remaining budget. Reject cycles. On expiry or cancellation, revoke
+bytes. A workspace states its ceilings, higher than the defaults if needed,
+in the `quasit.yaml` that the server loads at start-up. A manifest can lower
+the limits for its entire subtree. Reservations debit every ancestor, so
+concurrent children cannot each spend the parent's remaining budget.
+Reject cycles. On expiry or cancellation, revoke
 outstanding handles, stop descendants, reject late replies and release
 execution capacity when the underlying work has actually stopped.
 
@@ -886,10 +889,6 @@ acceptable only during development and evaluation.
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
 - **Server API access.** Nothing authenticates the API that starts runs and
   reads traces. Keep it on loopback until this is decided.
-- **Workspace limits.** The engine's default ceilings do not fit a long
-  agent run or a wide fan-out, and a manifest can only lower them for its
-  entire subtree. Where does a workspace state higher ceilings: in the
-  configuration the server loads, per task, or per trigger?
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
 - **Failure floods.** A source that stays down fails every poll. Record

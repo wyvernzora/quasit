@@ -172,6 +172,9 @@ one prompt’s buffered content and stays independent of the engine’s shared b
 | `maxCorrections` | 2                      |
 | `maxOutputBytes` | 262,144 (256 KiB)      |
 
+`inferenceLimits` exports these defaults as a frozen object, for a host that derives its own ceilings
+from them.
+
 Retries and compaction share the prompt deadline. Assistant content, tool results and summaries
 count toward the byte budget. Use the driver's `stats()` for a snapshot of session counts, outcomes,
 retries, usage and provider authentication failures. The host owns metrics export.

@@ -1,13 +1,14 @@
 import { codes, QuasitError } from "@quasit/core";
 
-export const defaults = {
+/** The per-prompt ceilings a host gets when it sets none. Frozen because the package exports it. */
+export const defaults = Object.freeze({
   timeoutMs: 1800000,
   maxTurns: 64,
   maxToolCalls: 128,
   maxCorrections: 2,
   maxOutputBytes: 262144,
-};
-export type Limits = typeof defaults;
+});
+export type Limits = { -readonly [K in keyof typeof defaults]: number };
 
 export function boundedInteger(name: string, value: number) {
   if (
@@ -21,7 +22,7 @@ export function boundedInteger(name: string, value: number) {
 
 /** Sessions can lower the host's per-prompt ceilings. */
 export function limitsFor(options: Partial<Limits>, ceilings?: Limits): Limits {
-  const limits = { ...defaults };
+  const limits: Limits = { ...defaults };
   for (const key of Object.keys(defaults) as (keyof Limits)[]) {
     const max = ceilings?.[key];
     const value = boundedInteger(key, options[key] ?? max ?? defaults[key]);

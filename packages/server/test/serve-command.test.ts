@@ -1,0 +1,296 @@
+import { relative } from "node:path";
+
+import { expect, test, vi } from "vitest";
+
+import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
+
+import type { Server } from "../src/open-server.js";
+import { serveCommand } from "../src/serve-command.js";
+
+import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+
+const opened = vi.hoisted(() => ({
+  server: Promise.withResolvers<Server>(),
+  /** Replaces the opened server as the command sees it. */
+  wrap: undefined as ((server: Server) => Server) | undefined,
+}));
+const connections = vi.hoisted(() => ({ closed: 0 }));
+
+vi.mock("../src/open-server.js", async original => {
+  const actual = await original<typeof import("../src/open-server.js")>();
+  return {
+    ...actual,
+    async openServer(...args: Parameters<typeof actual.openServer>) {
+      const server = await actual.openServer(...args);
+      opened.server.resolve(server);
+      return opened.wrap ? opened.wrap(server) : server;
+    },
+  };
+});
+
+vi.mock("@quasit/connections", async original => {
+  const actual = await original<typeof import("@quasit/connections")>();
+  return {
+    ...actual,
+    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
+      const loaded = actual.loadConnections(...args);
+      return {
+        ...loaded,
+        close() {
+          connections.closed++;
+          return loaded.close();
+        },
+      };
+    },
+  };
+});
+
+const hold = { "tasks/hold/task.yaml": inference("fake/hold"), "tasks/hold/task.md": "Wait.\n" };
+
+/** Signals delivered by the test instead of the operating system. */
+function signals() {
+  const listeners = new Map<string, (() => void)[]>();
+  return {
+    on(signal: string, listener: () => void) {
+      listeners.set(signal, [...(listeners.get(signal) ?? []), listener]);
+    },
+    off(signal: string, listener: () => void) {
+      listeners.set(
+        signal,
+        (listeners.get(signal) ?? []).filter(entry => entry !== listener),
+      );
+    },
+    send(signal: string) {
+      for (const listener of listeners.get(signal) ?? []) listener();
+    },
+    count: () => Array.from(listeners.values()).flat().length,
+  };
+}
+
+interface Overrides {
+  inference?: () => Promise<TaskDriver>;
+  log?: (line: string) => void;
+}
+
+function start(args: string[], env: Record<string, string> = {}, overrides: Overrides = {}) {
+  opened.server = Promise.withResolvers<Server>();
+  opened.wrap = undefined;
+  connections.closed = 0;
+  const lines: string[] = [];
+  const errors: string[] = [];
+  const fake = fakeInference();
+  const source = signals();
+  const code = serveCommand(args, {
+    env,
+    signals: source,
+    inference: overrides.inference ?? (() => Promise.resolve(fake.driver)),
+    output: { log: overrides.log ?? ((line: string) => lines.push(line)), error: (line: string) => errors.push(line) },
+  });
+  const events = () => lines.map(line => JSON.parse(line) as Record<string, unknown>);
+  return { code, lines, errors, fake, source, events };
+}
+
+/** Start one held run on the serving engine. */
+async function held(serving: ReturnType<typeof start>): Promise<RunHandle> {
+  const { engine } = await opened.server.promise;
+  const handle = await engine.start("hold", {});
+  await serving.fake.holding(1);
+  return handle;
+}
+
+test("serve reports ready and the first signal drains admitted work before it exits", async () => {
+  const workspace = await serverWorkspace(hold);
+  const serving = start(["serve", "--workspace", workspace]);
+  const run = await held(serving);
+  expect(serving.events()).toEqual([{ level: "info", msg: "ready", workspace, tasks: 1 }]);
+  expect(serving.source.count()).toBe(2);
+  serving.source.send("SIGTERM");
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(serving.events().at(-1)).toEqual({ level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 });
+  serving.fake.release();
+  await expect(run.result).resolves.toMatchObject({ output: {} });
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events().at(-1)).toEqual({ level: "info", msg: "stopped" });
+  expect(serving.source.count()).toBe(0);
+});
+
+test("a second signal cancels what is still running", async () => {
+  const workspace = await serverWorkspace(hold);
+  const serving = start(["serve", "--workspace", workspace, "--grace-seconds", "600"]);
+  const run = await held(serving);
+  serving.source.send("SIGINT");
+  serving.source.send("SIGTERM");
+  await expect(run.result).rejects.toMatchObject({ code: codes.cancelled });
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "cancelling", "stopped"]);
+  expect(serving.source.count()).toBe(0);
+});
+
+test("a grace of zero cancels at the first signal", async () => {
+  const workspace = await serverWorkspace(hold);
+  const serving = start(["serve", "--grace-seconds", "0", "--workspace", workspace]);
+  const run = await held(serving);
+  serving.source.send("SIGTERM");
+  await expect(run.result).rejects.toMatchObject({ code: codes.cancelled });
+  await expect(serving.code).resolves.toBe(0);
+});
+
+test("a signal during start-up stops the server once it is ready", async () => {
+  const workspace = await serverWorkspace(echo);
+  const serving = start(["serve", "--workspace", workspace]);
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
+});
+
+test("a start-up failure exits 1 with a message that quotes no secret", async () => {
+  const workspace = await serverWorkspace({
+    ...echo,
+    "connections.yaml": [
+      "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: API_KEY } }",
+      "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: BAD_KEY } }",
+    ].join("\n"),
+  });
+  const env = { API_KEY: "private-api-key", BAD_KEY: "private\nbad-key" };
+  const serving = start(["serve", "--workspace", workspace], env);
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events()).toEqual([
+    {
+      level: "error",
+      msg: "start-up failed",
+      workspace,
+      error: "connections.yaml: Environment variable BAD_KEY for connection bad is not a valid header value",
+    },
+  ]);
+  for (const value of ["private-api-key", "bad-key"]) expect(serving.lines.join("\n")).not.toContain(value);
+  expect(serving.source.count()).toBe(0);
+});
+
+test.each(["quasit.yaml", "connections.yaml"])(
+  "the start-up failure for invalid YAML in %s quotes no value",
+  async file => {
+    const workspace = await serverWorkspace({ ...echo, [file]: "key: FAKE_SECRET\nkey: x\n" });
+    const serving = start(["serve", "--workspace", workspace]);
+    await expect(serving.code).resolves.toBe(1);
+    expect(serving.events()).toEqual([
+      {
+        level: "error",
+        msg: "start-up failed",
+        workspace,
+        error: file + ": Invalid YAML (DUPLICATE_KEY) at line 2, column 1",
+      },
+    ]);
+    expect(serving.lines.join("\n")).not.toContain("FAKE_SECRET");
+  },
+);
+
+const secret = "private-env-value";
+
+test.each([
+  ["a foreign error", new Error("boom " + secret), "The inference driver could not be opened"],
+  ["a QuasitError", new QuasitError(codes.unavailable, "No credentials for openai"), "No credentials for openai"],
+  [
+    "a filesystem error",
+    Object.assign(new Error("ENOENT: no such file or directory, open '/" + secret + "'"), { code: "ENOENT" }),
+    "The inference driver could not be opened (ENOENT)",
+  ],
+])("an inference opener that rejects with %s logs only what this codebase wrote", async (_, failure, text) => {
+  const workspace = await serverWorkspace(echo);
+  const serving = start(
+    ["serve", "--workspace", workspace],
+    { SECRET: secret },
+    { inference: () => Promise.reject(failure) },
+  );
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events()).toEqual([{ level: "error", msg: "start-up failed", workspace, error: text }]);
+  expect(serving.lines.join("\n")).not.toContain(secret);
+});
+
+test("a quasit.yaml that cannot be read is logged by its stage and code", async () => {
+  const workspace = await serverWorkspace({ ...echo, "quasit.yaml/placeholder": "" });
+  const serving = start(["serve", "--workspace", workspace]);
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events()).toEqual([
+    { level: "error", msg: "start-up failed", workspace, error: "quasit.yaml could not be read (EISDIR)" },
+  ]);
+});
+
+test("a driver that fails to close is logged by its stage without its message", async () => {
+  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const fake = fakeInference();
+  const driver = { ...fake.driver, close: () => Promise.reject(new Error("boom " + secret)) };
+  const serving = start(["serve", "--workspace", workspace], {}, { inference: () => Promise.resolve(driver) });
+  await opened.server.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events().at(-1)).toEqual({
+    level: "error",
+    msg: "shutdown failed",
+    error: "The engine did not close",
+  });
+  expect(serving.lines.join("\n")).not.toContain(secret);
+  expect(connections.closed).toBe(1);
+});
+
+test("a relative workspace is resolved against the working directory", async () => {
+  const workspace = await serverWorkspace(echo);
+  const serving = start(["serve", "--workspace", relative(process.cwd(), workspace)]);
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1 });
+});
+
+test("a log that cannot be written changes nothing and the server still drains and closes once", async () => {
+  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const log = () => {
+    throw new Error("write EPIPE");
+  };
+  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  const run = await held(serving);
+  serving.source.send("SIGTERM");
+  serving.fake.release();
+  await expect(run.result).resolves.toMatchObject({ output: {} });
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.fake.closed).toBe(1);
+  expect(connections.closed).toBe(1);
+  expect(serving.source.count()).toBe(0);
+});
+
+test("an unexpected failure after start-up closes the server before the command settles", async () => {
+  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const failure = new Error("Unexpected");
+  const serving = start(["serve", "--workspace", workspace]);
+  opened.wrap = server => ({
+    ...server,
+    get tasks(): number {
+      throw failure;
+    },
+  });
+  await expect(serving.code).rejects.toBe(failure);
+  expect(serving.fake.closed).toBe(1);
+  expect(connections.closed).toBe(1);
+  expect(serving.source.count()).toBe(0);
+});
+
+test.each([
+  [[]],
+  [["serve"]],
+  [["serve", "--workspace"]],
+  [["serve", "--workspace", ""]],
+  [["serve", "--grace-seconds", "5"]],
+  [["serve", "--workspace", "w", "--workspace", "v"]],
+  [["serve", "--workspace", "w", "--verbose", "1"]],
+  [["serve", "--workspace", "w", "--grace-seconds", "-1"]],
+  [["serve", "--workspace", "w", "--grace-seconds", "1.5"]],
+  [["serve", "--workspace", "w", "--grace-seconds", "soon"]],
+  [["serve", "--workspace", "w", "--grace-seconds", "2147484"]],
+  [["serve", "w"]],
+  [["serve", "--workspace", "--grace-seconds"]],
+  [["serve", "--grace-seconds", "5", "--workspace", "--verbose"]],
+])("usage errors exit 2: %j", async args => {
+  const serving = start(args);
+  await expect(serving.code).resolves.toBe(2);
+  expect(serving.errors).toEqual(["Usage: quasit serve --workspace <path> [--grace-seconds <n>]"]);
+  expect(serving.lines).toEqual([]);
+  expect(serving.source.count()).toBe(0);
+});

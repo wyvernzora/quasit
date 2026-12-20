@@ -41,7 +41,8 @@ quasit runs show <runId>
 | [`@quasit/driver-http`](packages/driver-http/README.md)             | Connection driver that publishes one HTTP `request` tool                    |
 | [`@quasit/driver-mcp`](packages/driver-mcp/README.md)               | Connection driver that publishes the tools an MCP server lists              |
 | [`@quasit/history`](packages/history/README.md)                     | Run store that writes traces under `history/`                               |
-| [`@quasit/cli`](packages/cli/README.md)                             | The `quasit` command: run a workspace task and inspect recorded runs        |
+| [`@quasit/server`](packages/server/README.md)                       | The long-lived host that holds one engine for a workspace                   |
+| [`@quasit/cli`](packages/cli/README.md)                             | The `quasit` command: run a task, serve a workspace, inspect recorded runs  |
 
 ## Development
 

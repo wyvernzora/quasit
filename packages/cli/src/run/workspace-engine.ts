@@ -2,10 +2,9 @@ import { filesystemCatalog } from "@quasit/catalog";
 import { createEngine, type TaskDriver } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
+import { taskFormats, workspaceConnections } from "@quasit/server";
 
-import { taskFormats } from "./drivers.js";
 import { taskModels } from "./task-models.js";
-import { workspaceConnections } from "./workspace-connections.js";
 
 /** The longest timer Node accepts. The run's deadline ends a TypeScript task well before it. */
 const unbounded = 2147483647;

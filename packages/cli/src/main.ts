@@ -40,11 +40,26 @@ async function main(args: string[]) {
     );
   }
 
+  if (args[0] === "serve") {
+    const [{ serveCommand }, { createInferenceDriver }] = await Promise.all([
+      import("@quasit/server"),
+      import("@quasit/driver-inference"),
+    ]);
+    const authPath = process.env.QUASIT_AUTH_PATH;
+    // A reader that goes away fails later writes. The command drops those lines and keeps draining.
+    process.stdout.on("error", () => undefined);
+    return serveCommand(args, {
+      env: process.env,
+      signals: process,
+      inference: options => createInferenceDriver({ ...options, ...(authPath && { authPath }) }),
+    });
+  }
+
   const id = scenarios.find(name => name === args[1]);
   const captureConversation = args.length === 3 && args[2] === "--chat";
   if (args[0] !== "demo" || (args.length !== 2 && !captureConversation) || !id) {
     console.error(
-      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit run <task> [<json> | -] [--chat]\n       quasit runs <list|show|inspect|chat> ...`,
+      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit run <task> [<json> | -] [--chat]\n       quasit runs <list|show|inspect|chat> ...\n       quasit serve --workspace <path> [--grace-seconds <n>]`,
     );
     return 2;
   }

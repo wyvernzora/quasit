@@ -62,27 +62,21 @@ importers:
       '@quasit/catalog':
         specifier: workspace:*
         version: link:../catalog
-      '@quasit/connections':
-        specifier: workspace:*
-        version: link:../connections
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
-      '@quasit/driver-http':
-        specifier: workspace:*
-        version: link:../driver-http
       '@quasit/driver-inference':
         specifier: workspace:*
         version: link:../driver-inference
-      '@quasit/driver-mcp':
-        specifier: workspace:*
-        version: link:../driver-mcp
       '@quasit/driver-typescript':
         specifier: workspace:*
         version: link:../driver-typescript
       '@quasit/history':
         specifier: workspace:*
         version: link:../history
+      '@quasit/server':
+        specifier: workspace:*
+        version: link:../server
 
   packages/connections:
     dependencies:
@@ -164,6 +158,36 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/server:
+    dependencies:
+      '@quasit/catalog':
+        specifier: workspace:*
+        version: link:../catalog
+      '@quasit/connections':
+        specifier: workspace:*
+        version: link:../connections
+      '@quasit/core':
+        specifier: workspace:*
+        version: link:../core
+      '@quasit/driver-http':
+        specifier: workspace:*
+        version: link:../driver-http
+      '@quasit/driver-inference':
+        specifier: workspace:*
+        version: link:../driver-inference
+      '@quasit/driver-mcp':
+        specifier: workspace:*
+        version: link:../driver-mcp
+      '@quasit/driver-typescript':
+        specifier: workspace:*
+        version: link:../driver-typescript
+      '@quasit/history':
+        specifier: workspace:*
+        version: link:../history
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
 packages:
 
