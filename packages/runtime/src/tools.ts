@@ -5,6 +5,7 @@ import { codes, compileSchema, QuasitError } from "@quasit/core";
 import { type JsonObject } from "./contract.js";
 import type { Turn, BoundOptions } from "./runtime.js";
 import type { Budget } from "./budget.js";
+import { assistantMessage } from "./conversation.js";
 import { feedback } from "./schema.js";
 import { SUBMIT, reminder, submissionError } from "./submission.js";
 
@@ -14,11 +15,7 @@ const toolResult = (text: string, terminate = false) => ({
   terminate,
 });
 
-/**
- * Pair model-visible tool declarations with sequential executors for one turn.
- * Inspect the original assistant message before Pi dispatches any call so a rejected
- * submission cannot trigger sibling actions or pass validation through coercion.
- */
+/** Reject invalid submissions before Pi can dispatch sibling actions or coerce arguments. */
 export function createTools(
   options: BoundOptions,
   validators: Map<string, ReturnType<typeof compileSchema>>,
@@ -48,7 +45,9 @@ export function createTools(
     // A failed stream can contain partial calls that Pi will never dispatch.
     const interrupted = message.stopReason === "error" || message.stopReason === "aborted";
     budget.endMessage(JSON.stringify(message.content), interrupted ? 0 : batch.length);
-    if (budget.failure || interrupted) return;
+    if (budget.failure) return;
+    turn.invocation?.recordMessage?.(assistantMessage(message));
+    if (interrupted) return;
     // Pi checks for automatic compaction before session.prompt returns.
     if (batch.length === 0 && message.stopReason === "stop") {
       if (validate) budget.correct("missing");

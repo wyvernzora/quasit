@@ -48,10 +48,12 @@ export async function runTurn(
     .trim();
   const { cleanup, usage, observer } = installHooks(session, requests, turn, budget, loadout, instructions);
   try {
+    turn.invocation?.recordMessage?.({ role: "system", text: instructions });
     let prompt = turn.prompt;
     for (;;) {
       turn.checkDeadline();
       budget.requireTurn();
+      turn.invocation?.recordMessage?.({ role: "user", text: prompt });
       await session.prompt(prompt, { expandPromptTemplates: false });
       signal.throwIfAborted();
       budget.checkFailure();

@@ -1,3 +1,4 @@
+import type { Conversation } from "./conversation.js";
 import { invocationRecords, summarizeInvocation } from "./invocation-records.js";
 import type { InvocationDetails, RunTree } from "./run-inspection.js";
 import type { RunReader } from "./run-store.js";
@@ -8,6 +9,7 @@ import { runTree } from "./run-tree.js";
 /** Read-only inspection. Missing and inaccessible runs both return undefined. */
 export interface RunInspector {
   list(): AsyncIterable<RunSummary>;
+  conversation(runId: string, invocationId: string): Promise<Conversation | undefined>;
   tree(runId: string): Promise<RunTree | undefined>;
   invocation(runId: string, invocationId: string): Promise<InvocationDetails | undefined>;
 }
@@ -21,6 +23,28 @@ export function createRunInspector(reader: RunReader): RunInspector {
     async tree(runId) {
       const trace = await reader.read(runId);
       return trace?.runId === runId ? runTree(trace) : undefined;
+    },
+    async conversation(runId, invocationId) {
+      const trace = await reader.read(runId);
+      if (trace?.runId !== runId) return undefined;
+      const record = invocationRecords(trace.events).get(invocationId);
+      if (!record) return undefined;
+      const messages: Conversation["messages"] = [];
+      for (const event of trace.events) {
+        if (event.type === "message" && event.invocationId === invocationId)
+          messages.push({ ...event.message, at: event.at });
+      }
+      if (!messages.length) return undefined;
+      const { status, error } = summarizeInvocation(record);
+      return {
+        runId,
+        invocationId,
+        status,
+        runStatus: trace.status,
+        ...(error !== undefined && { error }),
+        ...(trace.incompleteTail && { incompleteTail: true }),
+        messages,
+      };
     },
     async invocation(runId, invocationId) {
       const trace = await reader.read(runId);

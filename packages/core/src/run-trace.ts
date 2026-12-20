@@ -1,3 +1,4 @@
+import type { ConversationMessage } from "./conversation.js";
 import type { Json } from "./json.js";
 import type { TokenUsage } from "./token-usage.js";
 
@@ -42,6 +43,7 @@ interface CallEnd {
 export type RunEvent = { at: number } & (
   | CallStart
   | CallEnd
+  | { type: "message"; invocationId: string; message: ConversationMessage }
   | { type: "retry"; invocationId: string; reason: string }
   | { type: "ended"; status: RunOutcome; error?: string }
 );

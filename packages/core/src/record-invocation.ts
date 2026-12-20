@@ -5,6 +5,7 @@ import { capturePayload } from "./capture-payload.js";
 import { codes } from "./errors.js";
 import type { RuntimeEvent } from "./invocation.js";
 import { addUsage } from "./invocation-usage.js";
+import type { ConversationMessage } from "./conversation.js";
 import type { JsonObject } from "./json.js";
 import type { resolveCell } from "./resolve-cell.js";
 import { failureCode } from "./run-error.js";
@@ -16,6 +17,7 @@ const retryReasons = new Set(["provider", "validation", "missing", "batch", "com
 type Work = (trace?: InvocationTrace) => Promise<JsonObject>;
 
 export interface InvocationTrace {
+  recordMessage?(message: ConversationMessage): void;
   emit(event: RuntimeEvent): void;
   child(target: BoundTool, input: JsonObject, work: Work): Promise<JsonObject>;
 }
@@ -51,6 +53,11 @@ export async function recordInvocation(
   let next = 0;
   let usage: TokenUsage | undefined;
   const trace: InvocationTrace = {
+    ...(writer.history.captureConversation === true && {
+      recordMessage(message: ConversationMessage) {
+        writer.append({ type: "message", invocationId, at: Date.now(), message: structuredClone(message) });
+      },
+    }),
     child: (child, args, run) => recordInvocation(writer, child, args, run, next++, invocationId),
     emit(event) {
       if (event.type === "retry") {

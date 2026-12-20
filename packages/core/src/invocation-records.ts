@@ -20,7 +20,7 @@ export function invocationRecords(events: readonly RunEvent[]) {
     const record = records.get(invocationId);
     if (!record) continue;
     if (event.type === "retry") record.retries.push({ at: event.at, reason: event.reason });
-    else record.finish = event;
+    else if (event.type === "finished") record.finish = event;
   }
   return records;
 }

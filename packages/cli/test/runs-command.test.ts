@@ -132,6 +132,7 @@ it("gives no evidence of inaccessible runs or private reader errors", async () =
   const reader = fixture();
   const denied = runReader(reader);
   expect(await run(["runs", "list"], denied)).toEqual({ code: 0, lines: [], errors: [] });
+  expect(await run(["runs", "chat", "r", "a"], denied)).toEqual(await run(["runs", "chat", "missing", "a"]));
   expect(await run(["runs", "show", "r"], denied)).toEqual(await run(["runs", "show", "missing"]));
   expect(await run(["runs", "inspect", "r", "a"], denied)).toEqual(await run(["runs", "inspect", "missing", "a"]));
   expect(reader.read).not.toHaveBeenCalled();
@@ -150,6 +151,7 @@ it("rejects missing IDs, extra arguments and unrelated commands before reading",
     [],
     ["runs", "show"],
     ["runs", "inspect", "r"],
+    ["runs", "chat", "r"],
     ["runs", "inspect", "", "a"],
     ["runs", "list", "x"],
     ["run", "r"],
@@ -161,4 +163,26 @@ it("rejects missing IDs, extra arguments and unrelated commands before reading",
   }
   expect(reader.list).not.toHaveBeenCalled();
   expect(reader.read).not.toHaveBeenCalled();
+});
+
+it("keeps interleaved conversation prefixes separate and marks unfinished calls", async () => {
+  const reader = fixture();
+  const interrupted: RunTrace = {
+    ...trace,
+    events: [
+      ...trace.events,
+      { type: "message", invocationId: "root", at: 9, message: { role: "user", text: "parent" } },
+      { type: "message", invocationId: "a", at: 9, message: { role: "user", text: "nested" } },
+    ],
+  };
+  reader.read.mockResolvedValue(interrupted);
+  const result = await run(["runs", "chat", "r", "root"], reader);
+  expect(JSON.parse(result.lines.join(""))).toEqual({
+    runId: "r",
+    invocationId: "root",
+    runStatus: "interrupted",
+    status: "unfinished",
+    incompleteTail: true,
+    messages: [{ role: "user", text: "parent", at: 9 }],
+  });
 });

@@ -31,6 +31,18 @@ it.each([
   { ...finish, usage: { complete: false, cacheWrite1h: Number.MAX_SAFE_INTEGER + 1 } },
   { ...finish, output: { value: null, redactedPaths: ["key"] } },
   { ...call, type: "retry" },
+  { ...call, type: "message", message: { role: "user", text: 1 } },
+  { ...call, type: "message", message: { role: "tool", name: "lookup", text: "ok", isError: false } },
+  { ...call, type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "thinking" }] } },
+  {
+    ...call,
+    type: "message",
+    message: {
+      role: "assistant",
+      stopReason: "stop",
+      content: [{ type: "toolCall", id: "id", name: "lookup", arguments: [] }],
+    },
+  },
   { at: 2, type: "retry", reason: "provider" },
   { at: 2, type: "ended" },
   { at: 2, type: "ended", status: "interrupted" },

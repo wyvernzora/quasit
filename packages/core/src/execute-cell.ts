@@ -41,6 +41,11 @@ export async function executeCell(
       },
       tools: calls.tools,
       call: calls.call,
+      ...(trace?.recordMessage && {
+        recordMessage(message) {
+          if (!disposed && !deadline.signal.aborted) trace.recordMessage?.(message);
+        },
+      }),
       reserveModelRequest: () => {
         budget.reserveModelRequest();
       },

@@ -124,8 +124,8 @@ object and array. Paths are arrays of keys with decimal strings for indices.
 A denied value becomes `null` with its path in `redactedPaths`. Ordinary nulls
 have no such entry. Missing fields stay absent. Field names remain visible
 when using a policy, so keep sensitive keys and credentials out of captured
-objects. Policy exceptions hide the whole payload. Progress text, rejected
-submissions, artifacts and raw errors stay out of history. Live event and
+objects. Policy exceptions hide the whole payload. By default, narration and rejected
+submissions stay out of history. Live event and
 cleanup observers are trusted host callbacks and may receive private data.
 
 Match starts, retries and finishes by invocation ID. Position is zero-based
@@ -175,8 +175,34 @@ dispatch can have an empty `calls` array and a run-level error. Select by
 Timestamps are Unix milliseconds. Unfinished calls omit the finish time and
 duration. `incompleteTail` preserves the reader's warning about a partial write.
 
-`retries` contains recorded timestamps and reasons. History does not reveal
-an exact count of provider requests or usage per attempt. Node usage covers
+`retries` contains recorded timestamps and reasons. These notices alone
+do not establish how many requests reached the provider. Node usage covers
 that call alone. Tree usage adds each reported finish once, keeping overlapping
 breakdowns separate. The total is marked incomplete for an unfinished trace,
 a partial tail or a partial usage report. With no reports, usage stays absent.
+
+### Capture an inference conversation
+
+Enable `history.captureConversation: true` on the engine to record the full
+model-visible thread for each inference invocation. Read it after the run
+using the classifier's invocation ID from the tree.
+
+```ts
+const chat = await createRunInspector(engine.runs).conversation(runId, invocationId);
+for (const message of chat?.messages ?? []) console.log(message);
+```
+
+Messages follow trace order. The system instructions and user input are
+followed by assistant turns with ordered text and tool calls. Match each
+tool reply's `callId` to the request's `id` in the corresponding turn.
+A rejected submission, validation feedback and a later correction are
+separate messages. Only the validated invocation output is authoritative.
+A request can lack a reply if execution stops. Check the invocation status
+and `incompleteTail`. Missing conversations return `undefined`.
+
+This option records full prompts, narration, tool arguments and replies,
+independently of `history.capture`. Keep credentials in host operations and
+out of their replies. All readers authorized for a run can read its messages.
+Pi thinking blocks, signatures and transport diagnostics are excluded.
+Message usage describes that response. Use the run totals for accounting,
+including retries and compaction, without adding message usage again.

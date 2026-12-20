@@ -15,7 +15,7 @@ const root = "support/route-ticket";
 
 async function setup(id: Scenario, maxSessions = 2, fixture = ticketFixture(id)) {
   const workspace = await ticketWorkspace();
-  const engine = await ticketEngine(workspace, filesystemRunStore(workspace), fixture.tools, maxSessions);
+  const engine = await ticketEngine(workspace, filesystemRunStore(workspace), fixture.tools, { maxSessions });
   onTestFinished(() => engine.close({ cancel: true }));
   return { workspace, engine, fixture, inspector: createRunInspector(engine.runs) };
 }

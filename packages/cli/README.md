@@ -54,3 +54,16 @@ The handler returns 0 on successful inspection, including inspection of a
 failed run, 1 for missing records or unavailable history, and 2 for invalid
 arguments. Denied records look absent. An interrupted run can include
 successful children. An unfinished call has no recorded outcome.
+
+## Inspect a conversation
+
+From `examples/tickets/`, run `quasit demo open --chat` with the
+[local shell function](../../examples/tickets/README.md). Find the invocation
+ID for `support/classify-message` with `quasit runs show <runId>`, then run
+`quasit runs chat <runId> <invocationId>`. It prints the ordered thread as
+JSON, including the rejected submission and the corrected answer. A missing
+conversation returns exit code 1.
+
+The flag enables [full conversation capture](../core/README.md#capture-an-inference-conversation)
+for this run. It includes the actual user message even when the invocation's
+input view hides it. Previously recorded runs cannot recover omitted messages.

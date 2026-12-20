@@ -2,6 +2,7 @@ export { compileSchema } from "./compile-schema.js";
 export { codes, QuasitError } from "./errors.js";
 export { inMemoryCatalog } from "./in-memory-catalog.js";
 export { inMemoryRunStore } from "./in-memory-run-store.js";
+export type { AssistantPart, Conversation, ConversationMessage } from "./conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
 export type { CellCatalog } from "./cell-catalog.js";
