@@ -58,7 +58,7 @@ No workflow can leave n8n before this phase. Nothing else starts a run unattende
   the existing store contract tests against them.
 - Remove the CLI package and the filesystem run store. Move the ticket example's
   end-to-end test to the server.
-- Export run outcomes and the runtime's counters as metrics. Keep credentials, payloads
+- Export run outcomes and the inference driver's counters as metrics. Keep credentials, payloads
   and item identifiers out of them.
 - Port a polled workflow and its failure notification.
 

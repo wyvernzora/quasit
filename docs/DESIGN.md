@@ -59,6 +59,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Tool | Anything callable through a contract. A task is one example |
 | Contract | A name, a description, an input schema and an output schema |
 | Connection | A host-owned link to an external system that publishes tools |
+| Driver | What runs a tool: `typescript`, `inference`, `http`, `mcp` or the host itself |
 | Workflow | A task that composes other tools |
 | Trigger source | A tool that returns the items a workflow should process |
 | Invocation | One call of a particular revision of a tool |
@@ -320,6 +321,30 @@ killed before it releases a lock, which leaves a time-to-live as the only
 recovery.
 
 ## 2. Drivers
+
+A driver is what runs a tool, and a trace names it on every call. There are
+two kinds. They differ in where a tool's definition comes from.
+
+| | Task driver | Connection driver |
+| --- | --- | --- |
+| Builtin | `typescript`, `inference` | `http`, `mcp` |
+| The tool is defined by | The workspace, in a task directory | The external system, or the driver itself |
+| The driver is given | The manifest and one implementation file | One entry of `connections.yaml` |
+| Tools per instance | One | Many |
+| Can be granted other tools | Yes, through the manifest | No. It is a leaf |
+
+To the engine a call to either kind is input in and output out. A manifest,
+a `connections.yaml` entry and a trace all name a driver with the same key,
+`driver`, and the names share one namespace.
+
+The host registers drivers. A task driver supplies a `TaskFormat` and a
+`TaskDriver`. The format tells the catalog the implementation file's name,
+the manifest keys the driver adds and how the file becomes an artifact. The
+driver opens an execution for the engine. A connection driver is a function
+from an entry to a connection. The engine, the catalog and the connection
+loader name no driver, so adding one means writing a package named
+`driver-<name>` and listing it where the host builds the engine. A workspace
+cannot register a driver, because a driver runs outside the sandbox.
 
 ### TypeScript source contract
 
@@ -746,7 +771,7 @@ outcomes as distinct result types. Keep assistant progress separate in both mode
 1. Validate the supplied JSON Schema before inference. Reject unsupported schema
    features explicitly. Start with object roots and bounded, local schemas.
    Reserve the name `submit_response` and reject conflicting tool definitions.
-2. Register a turn-local runtime tool named `submit_response`. Use the supplied
+2. Register a turn-local driver tool named `submit_response`. Use the supplied
    schema for its arguments. Instruct the model to invoke it alone as its final
    action. No host callback is needed.
 3. Inspect the complete tool batch before dispatch. Reject a batch containing
@@ -789,14 +814,14 @@ management and supply our own tools and instructions.
   in-memory settings, `noTools: "builtin"` and a controlled resource loader.
   Disable ambient extensions, repository instructions, skills, prompt templates
   and MCP discovery. Supply a task-appropriate system prompt.
-- Share provider configuration and credential refresh within a runtime. Persist
+- Share provider configuration and credential refresh within a driver. Persist
   only the provider state required to sign in after a restart. Keep credentials
   out of tool arguments, session metadata and telemetry.
-- Register only the host tools for this session and the runtime submission
+- Register only the host tools for this session and the driver's submission
   tool for structured turns. With neither, the model has zero tools. Start
   with sequential tool dispatch within each session. Preserve concurrency
   between sessions.
-- Enforce runtime limits on active sessions, idle lifetime, elapsed time, model
+- Enforce driver limits on active sessions, idle lifetime, elapsed time, model
   turns, tool calls and buffered output. A session can request tighter limits.
   Inference retries and compaction consume the same deadline.
 - On cancellation, deadline or shutdown, reject the prompt promptly and
@@ -816,7 +841,7 @@ checks termination across a whole batch, and Pi's
 can coerce inputs. Prove that the pinned SDK exposes the original arguments
 and complete batch before side effects. A callback that sees only normalized
 arguments cannot enforce the contract above. If necessary, intercept earlier
-in the runtime integration. Keep this a release gate.
+in the driver's Pi integration. Keep this a release gate.
 
 Also test the harness with a long non-coding job. Inspect the assembled prompt,
 compaction summaries and filesystem writes. Confirm that no coding instructions,
