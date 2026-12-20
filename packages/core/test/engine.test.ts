@@ -172,3 +172,30 @@ it("rejects non-JSON payloads even inside fields that a schema leaves unconstrai
   expect(runtime.open).not.toHaveBeenCalled();
   await engine.close();
 });
+
+it("rejects named array properties on either side of the runtime boundary", async () => {
+  const simple = cell();
+  const loose = { type: "object" };
+  const items = Object.assign([1], { extra: new Date() });
+  const runtime = fake(() => Promise.resolve({ items }));
+  const engine = host(runtime, [{ ...simple, manifest: { ...simple.manifest, input: loose, output: loose } }]);
+  const cyclic = [1];
+  Object.assign(cyclic, { hidden: cyclic });
+  await expect(engine.invoke("counter", { items: cyclic })).rejects.toMatchObject({ code: codes.invalid });
+  expect(runtime.open).not.toHaveBeenCalled();
+  await expect(engine.invoke("counter", { items: [1] })).rejects.toMatchObject({ code: codes.invalid });
+  expect(runtime.dispose).toHaveBeenCalledTimes(1);
+  await engine.close();
+});
+
+it("accepts shared JSON subtrees without treating repeated references as cycles", async () => {
+  const simple = cell();
+  const engine = host(
+    fake(() => Promise.resolve({ count: 1 })),
+    [{ ...simple, manifest: { ...simple.manifest, input: { type: "object" } } }],
+  );
+  let shared: JsonObject = { count: 1 };
+  for (let i = 0; i < 20; i++) shared = { a: shared, b: shared };
+  expect(await engine.invoke("counter", shared)).toEqual({ output: { count: 1 } });
+  await engine.close();
+});
