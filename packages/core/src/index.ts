@@ -15,6 +15,7 @@ export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } f
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunResult } from "./engine.js";
 export type { ToolPolicy, ToolTarget } from "./bind-tools.js";
+export type { ToolSource } from "./tool-source.js";
 export { RunError } from "./run-error.js";
 export { runReader } from "./run-reader.js";
 export type { HistoryOptions } from "./history.js";

@@ -6,12 +6,15 @@ import type { HistoryOptions } from "./history.js";
 import type { RunReader } from "./run-store.js";
 import type { HostTool, RuntimeEvent } from "./invocation.js";
 import type { JsonObject } from "./json.js";
+import type { ToolSource } from "./tool-source.js";
 
 export interface EngineOptions {
   readonly history?: HistoryOptions;
   readonly tasks: TaskCatalog;
   readonly limits?: Readonly<Partial<TaskLimits>>;
   readonly tools?: readonly HostTool[];
+  /** Asked once per run that names one of their tools. The host owns each source's lifetime. */
+  readonly sources?: readonly ToolSource[];
   /** Without a policy, only tasks requesting no tools can run. */
   readonly policy?: ToolPolicy;
   /** The engine owns its runtime instances. Borrowed clients remain the embedder's responsibility. */

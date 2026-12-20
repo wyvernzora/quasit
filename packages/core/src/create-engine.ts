@@ -1,4 +1,4 @@
-import { bindTools, hostRegistry } from "./bind-tools.js";
+import { bindRun } from "./discover-tools.js";
 import type { Engine, EngineOptions, InvokeOptions, RunResult } from "./engine.js";
 import { codes } from "./errors.js";
 import { executeTask } from "./execute-task.js";
@@ -11,19 +11,21 @@ import { failureCode, RunError } from "./run-error.js";
 import { resolveTask } from "./resolve-task.js";
 import { RunBudget } from "./run-budget.js";
 import { snapshotJson } from "./snapshot-json.js";
+import { toolRegistry } from "./tool-source.js";
 
 /** Embed one independently drainable engine with an explicit catalog and runtime registry. */
 export function createEngine({
   tasks,
   runtimes,
   tools,
+  sources,
   policy,
   onCleanupError,
   limits,
   history,
 }: EngineOptions): Engine {
   const registry = new Map(Object.entries(runtimes));
-  const hosts = hostRegistry(tools ?? []);
+  const toolset = toolRegistry(tools ?? [], sources ?? []);
   const ceilings = limitsFor(limits);
   const active = new Set<Promise<void>>();
   const shutdown = new AbortController();
@@ -40,9 +42,8 @@ export function createEngine({
       writer.create(root.task.manifest.name);
       budget.tighten(root.task.manifest.limits);
       budget.charge("maxBytes", bytes);
-      const output = await recordInvocation(writer, root, data, trace => {
-        budget.deadline.check();
-        const resolved = bindTools(root, { tasks: snapshot, hosts, resolve, policy });
+      const output = await recordInvocation(writer, root, data, async trace => {
+        const resolved = await bindRun(root, { tasks: snapshot, ...toolset, resolve, policy }, budget.deadline);
         return executeTask(resolved, data, request, onCleanupError, budget, trace);
       });
       await writer.end("succeeded");

@@ -24,11 +24,17 @@ export function hostRegistry(tools: readonly HostTool[]) {
   return hosts;
 }
 
-function bindHost(tool: HostTool) {
+/** A contract that a source listed is the source's fault. Its error can carry server text, so only the name shows. */
+function bindHost(tool: HostTool, source: string | undefined) {
   const compile = tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema;
-  const input = compile(tool.contract.input, "/input");
-  const output = compile(tool.contract.output, "/output");
-  return { tool, input, output };
+  try {
+    const input = compile(tool.contract.input, "/input");
+    const output = compile(tool.contract.output, "/output");
+    return { tool, input, output };
+  } catch (error) {
+    if (source === undefined) throw error;
+    throw new QuasitError(codes.unavailable, "Tool source unavailable: " + source);
+  }
 }
 
 export type BoundTask = ReturnType<typeof resolveTask> & { bindings: ReadonlyMap<string, BoundTool> };
@@ -46,6 +52,8 @@ interface RunBindings {
   hosts: ReadonlyMap<string, HostTool>;
   resolve(name: string): ReturnType<typeof resolveTask>;
   policy: ToolPolicy | undefined;
+  /** The source that listed a host tool for this run, if any. */
+  origin?(name: string): string | undefined;
 }
 
 /** Resolve the entire reachable graph before opening any execution, including unused branches. */
@@ -72,7 +80,7 @@ export function bindTools(root: ReturnType<typeof resolveTask>, run: RunBindings
       if (!compatible(binding, descriptor)) throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
       if (run.policy?.(task, binding, structuredClone(descriptor)) !== true)
         throw new QuasitError(codes.tool, "Tool not granted: " + alias);
-      const bound = cache.get(target) ?? (host ? bindHost(host) : visit(run.resolve(target)));
+      const bound = cache.get(target) ?? (host ? bindHost(host, run.origin?.(target)) : visit(run.resolve(target)));
       cache.set(target, bound);
       bindings.set(alias, bound);
     }

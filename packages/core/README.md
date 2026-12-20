@@ -49,6 +49,39 @@ Closing the engine stops admission and waits for outstanding work before closing
 its owned runtimes. Pass an abort signal to `invoke` to cancel a run. Runtimes
 and callbacks must honor cancellation or they can delay cleanup indefinitely.
 
+## Tool sources
+
+Pass `sources` to `createEngine` for tools that an external server publishes.
+Each source has a name of one path segment and a `list(signal)` method. Its
+tools must be named `<source name>/<tool>`, such as `tickets-api/search`.
+
+```ts
+const tickets: ToolSource = {
+  name: 'tickets-api',
+  list: (signal) => client.listTools(signal),
+};
+const engine = createEngine({ tasks, runtimes, sources: [tickets], policy });
+```
+
+Each run asks a source once, after it opens the run record and before it
+binds tools, so a server change applies to the next run. Only sources whose
+namespace the reachable graph names are asked, including branches that may
+never run. Sources are asked concurrently with a signal that aborts on
+cancellation or the deadline. The listed tools exist for that run only and
+bind like static `tools`, through the same policy and compatibility checks.
+A listed tool can select the foreign schema tier.
+
+A source that rejects, lists an invalid or duplicate tool, or lists a tool
+outside its namespace fails the run with `unavailable`. So does a listed tool
+that the run binds whose contract does not compile. Only bound tools are
+compiled, and a static tool whose contract does not compile still fails the
+run with `invalid`. A source that does
+not answer before the deadline fails it with `timeout`. Neither the error nor
+the history includes the source's own error. Asking a source does not
+count as a tool call. An empty, multi-segment or duplicate source name, or a
+static tool inside a source's namespace, fails `createEngine`. The host owns
+each source and closes it after the engine.
+
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.
