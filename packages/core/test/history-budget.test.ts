@@ -155,3 +155,42 @@ it("waits for timed-out child cleanup and its last usage before finishing a reco
   expect(JSON.stringify(trace)).not.toContain("late");
   expect(dispose).toHaveBeenCalledTimes(2);
 });
+
+it.each(["root", "child"])("isolates an early %s receipt from history while disposal is pending", async target => {
+  vi.useFakeTimers();
+  const store = inMemoryRunStore();
+  const controller = new AbortController();
+  const disposing = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const received = Promise.withResolvers<JsonObject>();
+  const { engine, dispose } = fixture(
+    async (handle, name) => {
+      if (name === target) return { receipt: { id: 17 } };
+      received.resolve(await handle.call("child", {}));
+      return { done: true };
+    },
+    { timeoutMs: 500, maxBytes: 64 },
+    { timeoutMs: 20 },
+    { store, capture: () => true },
+  );
+  dispose.mockImplementationOnce(() => {
+    disposing.resolve(undefined);
+    return release.promise;
+  });
+  const task = engine.invoke("root", {}, { signal: controller.signal });
+  await disposing.promise;
+  if (target === "root") controller.abort();
+  else await vi.advanceTimersByTimeAsync(20);
+  const output = target === "root" ? (await task).output : await received.promise;
+  expect(output).toEqual({ receipt: { id: 17 } });
+  const receipt = output.receipt;
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) throw new Error("Missing receipt");
+  receipt.id = 99;
+  receipt.extra = "x".repeat(128);
+  release.resolve(undefined);
+  const { runId } = await task;
+  await engine.close();
+  const trace = await store.read(runId);
+  const finish = trace?.events.find(event => event.type === "finished");
+  expect(finish?.output).toEqual({ value: { receipt: { id: 17 } } });
+});

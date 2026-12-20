@@ -73,7 +73,8 @@ export class Deadline<T> {
     const onAbort = () => {
       if (!this.#outcome) stopped.reject(failure(this.#cancelled));
       else if ("error" in this.#outcome) stopped.reject(this.#outcome.error);
-      else stopped.resolve(this.#outcome.value);
+      // History still needs the validated snapshot after disposal. Deliver a detached copy on early exit.
+      else stopped.resolve(structuredClone(this.#outcome.value));
     };
     const listener = addAbortListener(this.#cancelled, onAbort);
     try {
