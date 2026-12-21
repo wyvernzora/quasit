@@ -18,7 +18,7 @@ import {
 } from "@quasit/core";
 import type { LogEntry } from "@quasit/server";
 
-import { failureNotifier } from "../src/failure-notifier.js";
+import { failureNotifier, serverNotifier } from "../src/failure-notifier.js";
 import { startScheduler } from "../src/scheduler.js";
 
 import { notices, notifying, recorded } from "./failure-workspace.js";
@@ -388,7 +388,7 @@ test("a run that fails after close was called logs notification failed and start
   expect(await notices(t.server)).toEqual([]);
 });
 
-test("stop waits for a notification until its run is admitted, has finished and has stopped", async () => {
+test("stopping the scheduler and draining the notifier waits for a notification until its run has stopped", async () => {
   clocks("2027-01-01T00:00:30.000Z");
   const admitted = Promise.withResolvers<RunHandle>();
   const result = Promise.withResolvers<RunResult>();
@@ -402,13 +402,18 @@ test("stop waits for a notification until its run is admitted, has finished and 
   const schedule = new Cron("* * * * *", { mode: "5-part", fixedTimeRule: "no-wildcard", timezone: "UTC" });
   const trigger = { id: "flow#0", workflow: "flow", overlap: false, schedule };
   const entries: LogEntry[] = [];
-  const scheduler = startScheduler(engine, [trigger], inMemoryTriggerStore(), entry => entries.push(entry), {
-    task: "ops/notify",
-  });
+  const log = (entry: LogEntry) => {
+    entries.push(entry);
+  };
+  const notifier = serverNotifier(engine, "ops/notify", log);
+  const scheduler = startScheduler(engine, [trigger], inMemoryTriggerStore(), log, notifier);
   await vi.advanceTimersByTimeAsync(30000);
   expect(start.mock.calls.map(([task]) => task)).toEqual(["flow", "ops/notify"]);
   let stopped = false;
-  const stopping = scheduler.stop().then(() => (stopped = true));
+  const stopping = scheduler
+    .stop()
+    .then(() => notifier.drain())
+    .then(() => (stopped = true));
   const turns = async () => {
     for (let turn = 0; turn < 5; turn++) await setImmediate();
   };

@@ -1,5 +1,6 @@
 import { type Engine, RunError, type RunHandle } from "@quasit/core";
 
+import { pendingWork } from "./pending-work.js";
 import { code } from "./trigger-poll.js";
 import type { LogEntry } from "./trigger-run.js";
 
@@ -15,6 +16,11 @@ export interface Notifier {
   send(notice: Notice): void;
   /** Send `run failed` once if the run ends with any error, including a timeout or a cancellation. */
   watch(workflow: string, handle: RunHandle): void;
+}
+
+export interface ServerNotifier extends Notifier {
+  /** Resolves once every notification already started has been delivered or has failed, and its run has stopped. */
+  drain(): Promise<void>;
 }
 
 /** The run, the trigger, or both, that a notice is about. */
@@ -68,4 +74,14 @@ export function failureNotifier(
       track(handle.result.then(() => undefined, failed));
     },
   };
+}
+
+/** The one notifier of a server, for every run it starts, which keeps the notifications that shutdown waits for. */
+export function serverNotifier(
+  engine: Engine,
+  task: string | undefined,
+  log: (entry: LogEntry) => void,
+): ServerNotifier {
+  const pending = pendingWork();
+  return { ...failureNotifier(engine, task, log, pending.track), drain: pending.drain };
 }
