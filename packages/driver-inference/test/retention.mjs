@@ -36,7 +36,7 @@ try {
   pi.streamSimple = (model, context, options) =>
     stream(model, context, { ...options, cacheRetention: 'none' });
   const model = 'faux/faux-1';
-  const { codes } = await import('../dist/index.js');
+  const { codes } = await import('@quasit/core');
   const runtime = runtimeFor(pi, [model]);
   try {
     const samples = [];
