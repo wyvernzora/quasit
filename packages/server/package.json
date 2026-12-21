@@ -17,6 +17,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
+    "@hono/node-server": "2.1.13",
     "@quasit/catalog": "workspace:*",
     "@quasit/connections": "workspace:*",
     "@quasit/core": "workspace:*",
@@ -26,6 +27,7 @@
     "@quasit/driver-typescript": "workspace:*",
     "@quasit/history": "workspace:*",
     "croner": "11.1.0",
+    "hono": "4.13.27",
     "yaml": "2.9.0"
   }
 }

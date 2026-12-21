@@ -1,0 +1,359 @@
+import { expect, test, vi } from "vitest";
+
+import {
+  codes,
+  type Engine,
+  inMemoryRunStore,
+  QuasitError,
+  RunError,
+  type RunHandle,
+  type RunReader,
+  runReader,
+  type TaskCatalog,
+} from "@quasit/core";
+
+import { apiApp } from "../src/api-app.js";
+
+const secret = "planted-secret-7f3a";
+
+/** The body as JSON, or as the text itself when it is not JSON, so that an assertion shows what came back. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+interface Stubs {
+  start?: (task: string, input: object) => Promise<RunHandle>;
+  tasks?: () => Promise<ReadonlyMap<string, unknown>>;
+  reader?: RunReader;
+  ready?: boolean;
+}
+
+/** The API's app over stubs: an engine whose runs succeed, a catalog holding `echo` and an empty history. */
+function stubApp(stubs: Stubs = {}) {
+  const handle = { runId: "r1", result: Promise.resolve({ runId: "r1", output: {} }), settled: Promise.resolve() };
+  const start = vi.fn(stubs.start ?? (() => Promise.resolve(handle)));
+  const snapshot = stubs.tasks ?? (() => Promise.resolve(new Map([["echo", {}]])));
+  const app = apiApp(
+    {
+      engine: { start } as unknown as Engine,
+      tasks: { snapshot } as unknown as TaskCatalog,
+      reader: stubs.reader ?? runReader(inMemoryRunStore(), () => true),
+      notifier: { send: vi.fn(), watch: vi.fn() },
+      log: vi.fn(),
+      track: () => undefined,
+      maxBytes: 64,
+    },
+    () => stubs.ready ?? true,
+  );
+  /** One request from a loopback page. `headers` override the defaults, and an undefined value removes one. */
+  const ask = async (
+    method: string,
+    path: string,
+    body?: string | Uint8Array | ReadableStream,
+    headers: Record<string, string | undefined> = {},
+  ) => {
+    const sent = new Headers({ host: "localhost:8080", "content-type": "application/json" });
+    for (const [name, value] of Object.entries(headers)) {
+      if (value === undefined) sent.delete(name);
+      else sent.set(name, value);
+    }
+    // A stream is sent without a length, as a chunked upload is.
+    const stream = body instanceof ReadableStream && { duplex: "half" as const };
+    const response = await app.request(path, { method, headers: sent, ...(body !== undefined && { body }), ...stream });
+    const text = await response.text();
+    return {
+      status: response.status,
+      headers: response.headers,
+      text,
+      json: parsed(text),
+    };
+  };
+  return { ask, start };
+}
+
+const post = (body: string) => ["POST", "/runs", body] as const;
+
+test("every answer is JSON, is never cached and carries no Access-Control header", async () => {
+  const { ask } = stubApp();
+  const answers = await Promise.all([
+    ask(...post('{"task":"echo"}')),
+    ask("GET", "/runs"),
+    ask(...post("[]")),
+    ask("GET", "/runs", undefined, { host: "evil.example" }),
+    ask("GET", "/nowhere"),
+    ask("DELETE", "/runs"),
+    ask(...post('{"task":"echo","input":{"pad":"' + "x".repeat(64) + '"}}')),
+    ask("POST", "/runs", '{"task":"echo"}', { "content-type": "text/plain" }),
+    ask("OPTIONS", "/runs", undefined, { origin: "http://evil.example", "access-control-request-method": "POST" }),
+  ]);
+  expect(answers.map(answer => answer.status)).toEqual([202, 200, 400, 403, 404, 405, 413, 415, 405]);
+  for (const { headers, json } of answers) {
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("content-type")).toMatch(/^application\/json/);
+    expect([...headers.keys()].filter(name => name.startsWith("access-control-"))).toEqual([]);
+    expect(json).toBeTypeOf("object");
+  }
+});
+
+test.each([
+  undefined,
+  "",
+  "evil.example",
+  "evil.example:8080",
+  "localhost.evil.example",
+  "localhost@evil.example",
+  "[::2]",
+])("the app on its own refuses a Host of %j with 403 forbidden", async host => {
+  const { ask, start } = stubApp();
+  const got = await ask("POST", "/runs", '{"task":"echo"}', { host });
+  expect({ status: got.status, json: got.json }).toEqual({ status: 403, json: { code: "forbidden" } });
+  expect(start).not.toHaveBeenCalled();
+});
+
+test.each(["localhost", "LOCALHOST:8080", "127.0.0.1", "127.0.0.1:1", "[::1]", "[::1]:9"])(
+  "a Host of %j is served",
+  async host => {
+    expect((await stubApp().ask("GET", "/runs", undefined, { host })).status).toBe(200);
+  },
+);
+
+test("every request is answered 503 unavailable until start-up has completed, a foreign Host still 403", async () => {
+  const { ask, start } = stubApp({ ready: false });
+  for (const [method, path] of [
+    ["GET", "/runs"],
+    ["GET", "/runs/r1"],
+    ["POST", "/runs"],
+  ] as const)
+    expect((await ask(method, path, method === "POST" ? '{"task":"echo"}' : undefined)).json).toEqual({
+      code: "unavailable",
+    });
+  expect((await ask("GET", "/runs")).status).toBe(503);
+  expect((await ask("GET", "/runs", undefined, { host: "evil.example" })).status).toBe(403);
+  expect(start).not.toHaveBeenCalled();
+});
+
+test.each([
+  undefined,
+  "text/plain",
+  "application/x-www-form-urlencoded",
+  "multipart/form-data; boundary=x",
+  "application/jsonx",
+  "application/vnd.api+json",
+  "json",
+  "application/json-patch+json",
+])("a POST of media type %j is refused with 415", async type => {
+  const { ask, start } = stubApp();
+  // Bytes, because a string body would be given a media type of its own.
+  const got = await ask("POST", "/runs", new TextEncoder().encode('{"task":"echo"}'), { "content-type": type });
+  expect({ status: got.status, json: got.json }).toEqual({ status: 415, json: { code: "unsupported_media_type" } });
+  expect(start).not.toHaveBeenCalled();
+});
+
+test.each(["application/json", "Application/JSON; charset=utf-8"])("a POST of media type %j is read", async type => {
+  expect((await stubApp().ask("POST", "/runs", '{"task":"echo"}', { "content-type": type })).status).toBe(202);
+});
+
+test.each([
+  "",
+  "[]",
+  '"echo"',
+  "null",
+  "1",
+  "{}",
+  '{"task":1}',
+  '{"task":null}',
+  '{"task":"echo","extra":1}',
+  '{"task":"echo","__proto__":{}}',
+  '{"task":"echo","input":[]}',
+  '{"task":"echo","input":null}',
+  '{"task":"echo","input":"x"}',
+  '{"task":"echo"',
+])("the body %j is refused with 400 invalid", async body => {
+  const { ask, start } = stubApp();
+  const got = await ask(...post(body));
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect(start).not.toHaveBeenCalled();
+});
+
+test("a run is started with its input, which defaults to an empty object, and answered 202 with its ID", async () => {
+  const { ask, start } = stubApp();
+  expect((await ask(...post('{"task":"echo"}'))).json).toEqual({ runId: "r1" });
+  const got = await ask(...post('{"task":"echo","input":{"a":[1]}}'));
+  expect({ status: got.status, json: got.json }).toEqual({ status: 202, json: { runId: "r1" } });
+  expect(start.mock.calls).toEqual([
+    ["echo", {}],
+    ["echo", { a: [1] }],
+  ]);
+});
+
+test("a task the catalog does not hold is answered 404 not_found and never reaches the engine", async () => {
+  const { ask, start } = stubApp();
+  const got = await ask(...post('{"task":"missing"}'));
+  expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
+  expect(start).not.toHaveBeenCalled();
+});
+
+test.each([
+  [codes.busy, 503, { code: codes.busy, runId: "r9" }],
+  [codes.closed, 503, { code: codes.closed }],
+  [codes.unavailable, 503, { code: codes.unavailable, runId: "r9" }],
+  [codes.limit, 413, { code: codes.limit, runId: "r9" }],
+  [codes.invalid, 400, { code: codes.invalid, runId: "r9" }],
+  [codes.timeout, 504, { code: codes.timeout, runId: "r9" }],
+  [codes.cancelled, 500, { code: codes.internal, runId: "r9" }],
+  [codes.internal, 500, { code: codes.internal, runId: "r9" }],
+] as const)("an engine that refuses the run with %s is answered %i", async (code, status, json) => {
+  const { ask } = stubApp({ start: () => Promise.reject(new RunError(code, "r9", false)) });
+  const got = await ask(...post('{"task":"echo"}'));
+  expect({ status: got.status, json: got.json }).toEqual({ status, json });
+});
+
+test("a refusal that is not a Quasit error is answered 500 internal and quotes nothing", async () => {
+  const { ask } = stubApp({ start: () => Promise.reject(new Error(secret)) });
+  const got = await ask(...post('{"task":"echo"}'));
+  expect({ status: got.status, text: got.text }).toEqual({ status: 500, text: JSON.stringify({ code: "internal" }) });
+});
+
+test("a body over the byte ceiling is answered 413 limit, with or without a Content-Length", async () => {
+  const { ask, start } = stubApp();
+  const body = '{"task":"echo"}' + " ".repeat(64);
+  const sized = await ask(...post(body), { "content-length": String(Buffer.byteLength(body)) });
+  const stream = new Blob([body]).stream();
+  const response = await stubApp().ask("POST", "/runs", stream, { "content-length": undefined });
+  expect([sized.status, sized.json, response.status, response.json]).toEqual([
+    413,
+    { code: "limit" },
+    413,
+    { code: "limit" },
+  ]);
+  expect(start).not.toHaveBeenCalled();
+  expect((await ask(...post('{"task":"echo"}' + " ".repeat(49)))).status).toBe(202);
+});
+
+test.each(["0", "501", "-1", "1.5", "abc", "", "01", "1e2", " 5"])(
+  "GET /runs?limit=%j is refused with 400",
+  async limit => {
+    const got = await stubApp().ask("GET", "/runs?limit=" + encodeURIComponent(limit));
+    expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  },
+);
+
+test("GET /runs lists summaries newest first, 50 by default and at most the limit", async () => {
+  const store = inMemoryRunStore();
+  // Created out of order, so the order of the answer comes from the start times.
+  for (const index of Array.from({ length: 600 }, (_, i) => (i * 7) % 600))
+    await store.create({ runId: `run-${String(index)}`, task: "echo", startedAt: 1000 + index });
+  const { ask } = stubApp({ reader: runReader(store, () => true) });
+  const ids = async (query: string) =>
+    ((await ask("GET", "/runs" + query)).json as { runs: { runId: string }[] }).runs.map(run => run.runId);
+  const newest = (count: number) => Array.from({ length: count }, (_, i) => `run-${String(599 - i)}`);
+  expect(await ids("")).toEqual(newest(50));
+  expect(await ids("?limit=1")).toEqual(newest(1));
+  expect(await ids("?limit=500")).toEqual(newest(500));
+  expect((await ask("GET", "/runs?limit=1")).json).toEqual({
+    runs: [{ runId: "run-599", task: "echo", startedAt: 1599, status: "running" }],
+  });
+});
+
+test("GET /runs/<runId> answers the summary and the events as the reader returns them, or 404", async () => {
+  const store = inMemoryRunStore();
+  await store.create({ runId: "r1", task: "echo", startedAt: 5 });
+  await store.append("r1", { type: "ended", at: 6, status: "failed", error: codes.tool });
+  const reader = runReader(store, () => true);
+  const { ask } = stubApp({ reader });
+  const trace = await reader.read("r1");
+  expect((await ask("GET", "/runs/r1")).json).toEqual({
+    run: { runId: "r1", task: "echo", startedAt: 5, status: "failed" },
+    events: trace?.events,
+  });
+  for (const path of ["/runs/r2", "/runs/..%2Fr1", "/runs/%20"]) {
+    const got = await ask("GET", path);
+    expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
+  }
+});
+
+test("GET /runs/<runId> keeps the reader's warning about a partial write", async () => {
+  const trace = {
+    runId: "r1",
+    task: "echo",
+    startedAt: 5,
+    status: "running",
+    events: [],
+    incompleteTail: true,
+  } as const;
+  const reader: RunReader = {
+    list: () => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error()) }) }),
+    read: () => Promise.resolve(trace),
+  };
+  expect((await stubApp({ reader }).ask("GET", "/runs/r1")).json).toEqual({
+    run: { runId: "r1", task: "echo", startedAt: 5, status: "running" },
+    events: [],
+    incompleteTail: true,
+  });
+});
+
+test("HEAD answers with the headers GET would send and no body", async () => {
+  const got = await stubApp().ask("HEAD", "/runs");
+  expect([got.status, got.text, got.headers.get("cache-control"), got.headers.get("content-type")]).toEqual([
+    200,
+    "",
+    "no-store",
+    "application/json",
+  ]);
+});
+
+test.each(["/", "/run", "/runs/", "/runs/r1/events", "/healthz"])("GET %s is answered 404 not_found", async path => {
+  const got = await stubApp().ask("GET", path);
+  expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
+});
+
+test.each([
+  ["DELETE", "/runs", "GET, HEAD, POST"],
+  ["PUT", "/runs", "GET, HEAD, POST"],
+  ["OPTIONS", "/runs", "GET, HEAD, POST"],
+  ["POST", "/runs/r1", "GET, HEAD"],
+  ["DELETE", "/runs/r1", "GET, HEAD"],
+])("%s %s is answered 405 with Allow: %s", async (method, path, allow) => {
+  const { ask, start } = stubApp();
+  const got = await ask(method, path, method === "POST" ? '{"task":"echo"}' : undefined);
+  expect({ status: got.status, json: got.json, allow: got.headers.get("allow") }).toEqual({
+    status: 405,
+    json: { code: "method_not_allowed" },
+    allow,
+  });
+  expect(start).not.toHaveBeenCalled();
+});
+
+test("a failing history read is answered by its code, and any other exception as 500 internal alone", async () => {
+  const failing = (error: Error): RunReader => ({
+    list: () => ({
+      [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(error) }),
+    }),
+    read: () => Promise.reject(error),
+  });
+  const unavailable = stubApp({ reader: failing(new QuasitError(codes.unavailable, secret)) });
+  const broken = stubApp({ reader: failing(new Error(secret)) });
+  const answers = await Promise.all([
+    unavailable.ask("GET", "/runs"),
+    unavailable.ask("GET", "/runs/r1"),
+    broken.ask("GET", "/runs"),
+    broken.ask("GET", "/runs/r1"),
+  ]);
+  expect(answers.map(({ status, text }) => [status, text])).toEqual([
+    [503, JSON.stringify({ code: "unavailable" })],
+    [503, JSON.stringify({ code: "unavailable" })],
+    [500, JSON.stringify({ code: "internal" })],
+    [500, JSON.stringify({ code: "internal" })],
+  ]);
+});
+
+test("a catalog that cannot be read for the task check leaves the answer to the engine", async () => {
+  const { ask, start } = stubApp({ tasks: () => Promise.reject(new Error(secret)) });
+  const got = await ask(...post('{"task":"echo"}'));
+  expect({ status: got.status, json: got.json }).toEqual({ status: 202, json: { runId: "r1" } });
+  expect(start).toHaveBeenCalledWith("echo", {});
+});

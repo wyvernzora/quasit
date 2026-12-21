@@ -9,6 +9,11 @@ export interface ServerHost {
   readonly state?: string;
   /** Answer `/healthz` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
   readonly healthPort?: number;
+  /**
+   * Serve the HTTP API on this port of 127.0.0.1 only, because it is unauthenticated and starts runs. 0 picks a free
+   * port. Without it, nothing listens.
+   */
+  readonly apiPort?: number;
   /** Secrets for `connections.yaml` are read from here. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
@@ -30,10 +35,12 @@ export interface Server {
   readonly triggers: number;
   /** The port the health check listens on, or undefined without one. */
   readonly healthPort: number | undefined;
+  /** The port the HTTP API listens on, or undefined without one. */
+  readonly apiPort: number | undefined;
   /**
-   * Close the health check first, so that a probe fails while the server drains. Then stop admission at once, give
-   * admitted runs `graceMs` to finish, cancel the rest, wait for them, then close the connections. Every call returns
-   * the same promise. A later call can only shorten the grace.
+   * Close the health check and the API first, so that a probe fails and no run is asked for while the server drains.
+   * Then stop admission at once, give admitted runs `graceMs` to finish, cancel the rest, wait for them, then close the
+   * connections. Every call returns the same promise. A later call can only shorten the grace.
    */
   close(options: { graceMs: number }): Promise<void>;
 }

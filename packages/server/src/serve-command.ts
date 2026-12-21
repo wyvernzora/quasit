@@ -5,7 +5,10 @@ import { describe } from "./stages.js";
 
 type Signal = "SIGTERM" | "SIGINT";
 
-export interface ServeHost extends Omit<ServerHost, "workspace" | "state" | "healthPort" | "triggers" | "log"> {
+export interface ServeHost extends Omit<
+  ServerHost,
+  "workspace" | "state" | "healthPort" | "apiPort" | "triggers" | "log"
+> {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
     on(signal: Signal, listener: () => void): unknown;
@@ -74,9 +77,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
       return 1;
     }
     try {
-      // Without a health check, `healthPort` is undefined and so left out of the line.
-      const { tasks, triggers, healthPort } = server;
-      write({ level: "info", msg: "ready", workspace, tasks, triggers, healthPort });
+      // A listener that is not asked for has an undefined port, which is left out of the line.
+      const { tasks, triggers, healthPort, apiPort } = server;
+      write({ level: "info", msg: "ready", workspace, tasks, triggers, healthPort, apiPort });
       react(server);
       await stop.promise;
       try {

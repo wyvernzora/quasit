@@ -88,9 +88,9 @@ connections, trigger sources, database stores and the web API. It admits
 concurrent runs and drains on shutdown. A program that needs Quasit calls
 the server.
 
-Until the server can start a run from outside its process, the CLI stands
-in for it and runs one command at a time. Remove the CLI once the server
-can start a run and show its trace.
+The server starts a run from outside its process through an HTTP API on
+loopback and reads its trace back. The CLI still runs one command at a time
+beside it, until the [roadmap](ROADMAP.md) removes it.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -670,9 +670,9 @@ durable resume.
 
 ### Failures
 
-The host runs the task that `quasit.yaml` names as `onFailure` when a
-triggered run fails, when a triggered run is refused and when a source
-starts failing, and at start-up for each run that a previous process left
+The host runs the task that `quasit.yaml` names as `onFailure` when a run
+that a trigger or the API started fails, when a triggered run is refused,
+when a source starts failing, and at start-up for each run that a previous process left
 unfinished. Its input names the event, the workflow, the run, the
 trigger or both, the source of a failing source, and the error code of
 every event but an interrupted run, and holds no message or payload. Every failed

@@ -2,13 +2,13 @@
 
 The long-lived host for one workspace. It holds one [engine](../core/README.md) for the whole process
 instead of one per command, and it registers the task and connection drivers that every host uses.
-[Triggers](#triggers) start runs on the engine it holds. It has no API yet: nothing starts a run from
-outside the process.
+[Triggers](#triggers) start runs on the engine it holds, and the [HTTP API](#http-api) starts runs
+from outside the process and reads them back.
 
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>]
+quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 ```
 
 `--workspace` is required. `--state` names the directory under which the server writes run
@@ -16,7 +16,8 @@ history, as `history/`, and defaults to the workspace. The directory must exist;
 `history/` in it on the first run. The server writes nothing else under the workspace, so with
 `--state` elsewhere the workspace can be read-only. `quasit runs` reads `history/` under the current
 directory, so run it from the state directory. `--grace-seconds` is a whole number of seconds and
-defaults to 25. `--health-port` turns on the [health check](#health-check). An unknown flag, a repeated flag, a bad value or a value that starts with `--`
+defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
+[HTTP API](#http-api). An unknown flag, a repeated flag, a bad value or a value that starts with `--`
 prints the usage line to stderr and exits with status 2.
 
 The command writes one JSON object per line to stdout. At start-up it prints
@@ -125,6 +126,106 @@ The listener opens after the inference driver and the engine and before the unfi
 fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
 and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
 open connections are dropped, so an idle keep-alive or half-sent request cannot hold the process.
+
+## HTTP API
+
+With `--api-port <n>`, a port from 0 to 65535, the server answers HTTP on that port of `127.0.0.1`,
+and the `ready` line carries the port it listens on as `apiPort`. Port 0 picks a free one. Without
+the flag nothing listens and the line has no `apiPort`.
+
+```sh
+quasit serve --workspace my-workspace --api-port 8081
+curl -sS -H 'Content-Type: application/json' \
+  -d '{"task":"echo","input":{"hello":"world"}}' http://127.0.0.1:8081/runs
+# {"runId":"3490d2f2-6c7a-4116-8a16-81db37a9ba68"}
+curl -sS http://127.0.0.1:8081/runs/3490d2f2-6c7a-4116-8a16-81db37a9ba68
+```
+
+The API listens on the loopback interface only, and no flag or option widens it. It authenticates
+nobody and it starts runs: whoever reaches the port can run any task in the workspace with any input
+and read every trace in `history/`.
+
+A web page in a browser on the same machine can also reach a loopback port, so every request
+passes two checks before anything else:
+
+- The `Host` header must name `localhost`, `127.0.0.1` or `[::1]`, with any port or none. Any other
+  `Host` gets `403` `forbidden`, and a request without `Host` never reaches the API and gets `400`.
+  A page whose own name was made to resolve to `127.0.0.1` sends that name, so DNS rebinding reaches
+  nothing.
+- A `POST` must have the media type `application/json`; parameters such as `charset` are allowed.
+  Anything else, including no `Content-Type`, gets `415` `unsupported_media_type`. `curl -d` sends
+  `application/x-www-form-urlencoded` unless told otherwise. A browser sends a cross-origin JSON
+  `POST` only after a CORS preflight, and the API answers no preflight and sends no
+  `Access-Control-*` header, so the browser never sends the request.
+
+Every response the API writes carries `Cache-Control: no-store` and a JSON body. `HEAD` answers
+with the headers `GET` would send and no body. A failure's body is `{ "code": "<code>" }`, with `"runId"` when the
+engine gave the failed start a run ID. It never carries a message from a task, a connection, a
+library or the engine.
+
+`POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
+to `{}`, and no other key is allowed. Once the engine has admitted the run, the API answers `202`
+with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
+The body is read only up to the byte ceiling of a run, `limits.maxBytes` from `quasit.yaml` or else
+the engine's default of 1,048,576 bytes, counted while it is read, so a chunked body without a
+`Content-Length` is cut off too. A client that is still sending a larger body may see its connection
+reset instead of the `413`.
+
+`GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
+status }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer from 1 to 500
+and defaults to 50. Each request reads every summary in `history/`.
+
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status }, "events": [...] }`, with
+the trace events exactly as the [run history](../core/README.md#run-history) records them, and
+`"incompleteTail": true` when the reader found a partial write at the end. `status` is `running`
+until the run has finished. A read only reads `history/`: it never calls a task, a tool or a model.
+
+| Status | Code                     | When                                                                                                                                                   |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `200`  |                          | A list or a run                                                                                                                                        |
+| `202`  |                          | A run was started                                                                                                                                      |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, `limit` is out of range, or the engine refuses to start the run with `invalid`                       |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                   |
+| `404`  | `not_found`              | No such path, no task of that name in the workspace, or no such run in `history/`                                                                      |
+| `405`  | `method_not_allowed`     | Another method on `/runs` or `/runs/<runId>`; `Allow` lists the methods                                                                                |
+| `413`  | `limit`                  | The body is over the byte ceiling, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
+| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                         |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, or `history/` cannot be read                                                  |
+| `503`  | `busy`, `closed`         | The engine refuses the run with that code                                                                                                              |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                     |
+
+A request that does not reach the API, for example one whose `Host` cannot be parsed or an
+HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
+as for the [health check](#health-check), including an HTTP/1.1 request without `Host`, which gets
+`400` with no body.
+
+The task name is checked against the workspace before the engine sees it, so an unknown task leaves
+nothing in `history/`. The `404` is decided on a snapshot of the tasks taken just before the start,
+so a task removed in between is answered as the engine's refusal, `503` `unavailable`, with a
+recorded failed run. When the tasks cannot be read, as while a broken task file is in place, the
+check is skipped and the engine answers, with a recorded failed run as for a triggered run.
+
+A run the engine refuses to start is still recorded as failed in `history/`, where it can appear a
+moment after the answer, and the body names it as `runId`. There are two exceptions. A closing
+engine admits and records nothing, and its `closed` answer names no run. And when the refusal is
+that history itself could not be written, the body still carries the `runId` the engine chose, but
+no run is stored under it. A run whose input the task's schema rejects is admitted: it is
+answered `202` and then fails.
+
+A run started through the API is logged like a triggered run but without `trigger`: `run started`
+with its `runId` and `task`, and `run finished` with the `runId`, the `task` and an `outcome` of
+`succeeded` or the failure code, at `level: "error"` for a failure. The input is never logged. When
+`onFailure` is set, a failed run is reported as [`run failed`](#failure-notification), unless it is
+a run of the failure task itself.
+
+The listener opens together with the health check, after the inference driver and the engine and
+before the unfinished runs are marked, so a port that cannot be bound fails start-up with
+`The API port could not be opened (EADDRINUSE)` and leaves no run marked and nothing open. Until
+start-up has completed, every request gets `503` `unavailable`. At shutdown the listener closes
+first, together with the health check and before admission stops, and drops every open connection,
+including one whose request is still being answered. A run it already started is drained like any
+other admitted run.
 
 ## Triggers
 
@@ -266,8 +367,8 @@ exactly one of these objects, with no error message, payload, item, cursor or se
 { "event": "run interrupted", "workflow": "<task>", "runId": "<run ID>" }
 ```
 
-- `run failed`: a run that a trigger started ends with any error, including `timeout` and
-  `cancelled`. Each run notifies once, when its result is known.
+- `run failed`: a run that a trigger or the [HTTP API](#http-api) started ends with any error,
+  including `timeout` and `cancelled`. Each run notifies once, when its result is known.
 - `run refused`: the engine does not admit a run that a trigger asked for. `runId` is present when the
   refusal carries one. Only the change to refusing notifies: after the first refusal, a trigger
   notifies again only once one of its runs has been admitted, because a polled trigger asks for the
@@ -288,7 +389,7 @@ that run as interrupted and reports it, while the run goes on, records its outco
 result as usual.
 
 Nothing about the failure task's own workflow is reported, whether its run was started by a
-notification or by a trigger declared on it, so a failing failure task produces log lines and no
+notification, by a trigger declared on it or through the API, so a failing failure task produces log lines and no
 further run. Each notification logs `notification sent` at `level: "info"` or `notification failed`
 at `level: "error"`, with the `event`, the `runId` and `trigger` it is about where it has them, the
 failure task's own run as `notificationRunId` when there is one and, for a failure, the `error`
@@ -341,7 +442,8 @@ for [`quasit run`](../cli/README.md#use-a-real-model). `quasit run` does not rea
 
 ## Shutdown
 
-The first `SIGTERM` or `SIGINT` stops every trigger and admission at once. Runs already admitted get
+The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every trigger and
+admission at once. Runs already admitted, including those the API started, get
 the grace period to finish. Then the server cancels what is left, waits for it to stop and closes
 the connections. A second signal cancels the remaining runs at once. A poll still in flight is
 cancelled at once, because every run is refused from then on: its source's signal aborts, it is
@@ -367,19 +469,21 @@ before it installs its handlers, ends the process with the default action; nothi
 The server keeps the CLI host's single-operator assumptions. It grants every tool binding that a
 workspace manifest requests, keeps the full input and output of every call in `history/` and lets
 every run be read. Use a trusted workspace and protect `history/` under the state directory like the
-data it holds.
+data it holds. The [HTTP API](#http-api) extends the same trust to every process on the machine that
+can reach its port.
 
 ## Embed the host
 
-`openServer({ workspace, state, healthPort, env, inference, triggers, log })` opens the same host in
-a program. The optional `state` is the directory for `history/` and defaults to the workspace. The
-optional `healthPort` opens the [health check](#health-check).
+`openServer({ workspace, state, healthPort, apiPort, env, inference, triggers, log })` opens the same
+host in a program. The optional `state` is the directory for `history/` and defaults to the
+workspace. The optional `healthPort` opens the [health check](#health-check) and the optional
+`apiPort` the [HTTP API](#http-api), on `127.0.0.1` only.
 `inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
 and the engine closes it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
-The optional `log` receives each trigger and notification event as an object. An exception it throws, or a promise it
+The optional `log` receives each trigger, notification and API run event as an object. An exception it throws, or a promise it
 returns that rejects, is ignored.
-The result has the `engine`, the start-up task and trigger counts, `healthPort` and
+The result has the `engine`, the start-up task and trigger counts, `healthPort`, `apiPort` and
 `close({ graceMs })`, which stops the triggers and drains as described above. Each call returns the
 same promise, and a later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the CLI shares.

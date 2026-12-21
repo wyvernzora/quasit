@@ -1,0 +1,56 @@
+import { MIMEType } from "node:util";
+
+import { Hono } from "hono";
+
+import { codes } from "@quasit/core";
+
+import { fail, failure } from "./api-failure.js";
+import { type RunRoutes, runRoutes } from "./api-runs.js";
+
+/** The only hostnames a `Host` header may name, so that a page whose name resolves to this machine is refused. */
+const loopbackNames = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function hostname(host: string | undefined) {
+  try {
+    return host === undefined ? undefined : new URL("http://" + host).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+function essence(type: string | undefined) {
+  try {
+    return type === undefined ? undefined : new MIMEType(type).essence;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The API's routes behind its checks. A foreign `Host` is refused first, then every request until `ready()`, then a
+ * `POST` that is not `application/json`, which no browser sends across origins without a preflight that is never
+ * answered. Every response is JSON, is not cached and carries no message from a task, the engine or a library.
+ */
+export function apiApp(routes: RunRoutes, ready: () => boolean) {
+  const app = new Hono();
+  app.use(async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    if (!loopbackNames.has(hostname(c.req.header("host")) ?? "")) return fail(c, "forbidden");
+    if (!ready()) return fail(c, codes.unavailable);
+    if (c.req.method === "POST" && essence(c.req.header("content-type")) !== "application/json")
+      return fail(c, "unsupported_media_type");
+    await next();
+  });
+  runRoutes(app, routes);
+  for (const [path, allow] of [
+    ["/runs", "GET, HEAD, POST"],
+    ["/runs/:runId", "GET, HEAD"],
+  ] as const)
+    app.all(path, c => {
+      c.header("Allow", allow);
+      return fail(c, "method_not_allowed");
+    });
+  app.notFound(c => fail(c, "not_found"));
+  app.onError((error, c) => failure(c, error));
+  return app;
+}
