@@ -5,8 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import type { RunSummary } from "@quasit/core";
-import { filesystemRunStore } from "@quasit/history";
+import { inMemoryRunStore, type RunStore, type RunSummary } from "@quasit/core";
 
 import { openServer } from "../src/open-server.js";
 import { describe } from "../src/stages.js";
@@ -25,14 +24,16 @@ const mocks = vi.hoisted(() => ({
   /** When set, `connections.yaml` loads one source, `vault`, whose listing rejects with this error. */
   failing: undefined as Error | undefined,
   closed: 0,
+  /** The one run store of the test, which every server it opens keeps history in. */
+  shared: undefined as RunStore | undefined,
 }));
 
-vi.mock("@quasit/history", async original => {
-  const actual = await original<typeof import("@quasit/history")>();
+vi.mock("@quasit/core", async original => {
+  const actual = await original<typeof import("@quasit/core")>();
   return {
     ...actual,
-    filesystemRunStore(...args: Parameters<typeof actual.filesystemRunStore>) {
-      const store = actual.filesystemRunStore(...args);
+    inMemoryRunStore() {
+      const store = (mocks.shared ??= actual.inMemoryRunStore());
       return {
         ...store,
         async *list() {
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.failing = undefined;
   mocks.listing = undefined;
   mocks.closed = 0;
+  mocks.shared = undefined;
 });
 
 /** Record every server that starts listening, so a test can find a listener by its port. */
@@ -143,7 +145,13 @@ test("every request is answered 503 until the unfinished runs are marked, then t
   const listening = listeners();
   const workspace = await serverWorkspace(echo);
   const fake = fakeInference();
-  const opening = openServer({ workspace, env: {}, apiPort: 0, inference: () => Promise.resolve(fake.driver) });
+  const opening = openServer({
+    workspace,
+    memory: true,
+    env: {},
+    apiPort: 0,
+    inference: () => Promise.resolve(fake.driver),
+  });
   while (listening.servers().filter(server => server.listening).length === 0) await sleep(5);
   const [api] = listening.servers();
   const port = (api?.address() as { port: number }).port;
@@ -169,17 +177,24 @@ test("an API port in use fails start-up by its stage, closes what was opened and
   await once(taken, "listening");
   const { port } = taken.address() as { port: number };
   const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
-  await filesystemRunStore(workspace).create({ runId: "left-1", task: "echo", startedAt: 1 });
+  await inMemoryRunStore().create({ runId: "left-1", task: "echo", startedAt: 1 });
   const listening = listeners();
   const fake = fakeInference();
-  const host = { workspace, env: {}, healthPort: 0, apiPort: port, inference: () => Promise.resolve(fake.driver) };
+  const host = {
+    workspace,
+    memory: true,
+    env: {},
+    healthPort: 0,
+    apiPort: port,
+    inference: () => Promise.resolve(fake.driver),
+  };
   const failure: unknown = await openServer(host).catch((error: unknown) => error);
   expect(describe(failure, "")).toBe("The API port could not be opened (EADDRINUSE)");
   // The health check, which had opened, and the API, which could not.
   expect(listening.calls()).toEqual([[0], [port, "127.0.0.1"]]);
   expect(listening.servers().map(server => server.listening)).toEqual([false, false]);
   expect([fake.closed, mocks.closed]).toEqual([1, 1]);
-  const left = await filesystemRunStore(workspace).interruptUnfinished();
+  const left = await inMemoryRunStore().interruptUnfinished();
   expect(left.map(run => run.runId)).toEqual(["left-1"]);
 });
 

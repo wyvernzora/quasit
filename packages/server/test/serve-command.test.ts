@@ -1,13 +1,12 @@
 import { once } from "node:events";
 import { readdir } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join, relative } from "node:path";
+import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
-import { filesystemRunStore } from "@quasit/history";
 
 import type { Server } from "../src/server-host.js";
 import { parse } from "../src/serve-arguments.js";
@@ -107,10 +106,10 @@ async function held(serving: ReturnType<typeof start>): Promise<RunHandle> {
 
 test("serve reports ready and the first signal drains admitted work before it exits", async () => {
   const workspace = await serverWorkspace(hold);
-  const serving = start(["serve", "--workspace", workspace]);
+  const serving = start(["serve", "--workspace", workspace, "--memory"]);
   const run = await held(serving);
   expect(serving.events()).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files" },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory" },
   ]);
   expect(serving.source.count()).toBe(2);
   serving.source.send("SIGTERM");
@@ -125,7 +124,7 @@ test("serve reports ready and the first signal drains admitted work before it ex
 
 test("a second signal cancels what is still running", async () => {
   const workspace = await serverWorkspace(hold);
-  const serving = start(["serve", "--workspace", workspace, "--grace-seconds", "600"]);
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--grace-seconds", "600"]);
   const run = await held(serving);
   serving.source.send("SIGINT");
   serving.source.send("SIGTERM");
@@ -137,7 +136,7 @@ test("a second signal cancels what is still running", async () => {
 
 test("a grace of zero cancels at the first signal", async () => {
   const workspace = await serverWorkspace(hold);
-  const serving = start(["serve", "--grace-seconds", "0", "--workspace", workspace]);
+  const serving = start(["serve", "--grace-seconds", "0", "--memory", "--workspace", workspace]);
   const run = await held(serving);
   serving.source.send("SIGTERM");
   await expect(run.result).rejects.toMatchObject({ code: codes.cancelled });
@@ -146,7 +145,7 @@ test("a grace of zero cancels at the first signal", async () => {
 
 test("a signal during start-up stops the server once it is ready", async () => {
   const workspace = await serverWorkspace(echo);
-  const serving = start(["serve", "--workspace", workspace]);
+  const serving = start(["serve", "--workspace", workspace, "--memory"]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
@@ -170,7 +169,7 @@ test("a signal during start-up stops the server before any trigger polls", async
     },
   };
   const serving = start(
-    ["serve", "--workspace", workspace],
+    ["serve", "--workspace", workspace, "--memory"],
     {},
     {
       inference() {
@@ -193,7 +192,7 @@ test("a start-up failure exits 1 with a message that quotes no secret", async ()
     ].join("\n"),
   });
   const env = { API_KEY: "private-api-key", BAD_KEY: "private\nbad-key" };
-  const serving = start(["serve", "--workspace", workspace], env);
+  const serving = start(["serve", "--workspace", workspace, "--memory"], env);
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([
     {
@@ -211,7 +210,7 @@ test.each(["quasit.yaml", "connections.yaml"])(
   "the start-up failure for invalid YAML in %s quotes no value",
   async file => {
     const workspace = await serverWorkspace({ ...echo, [file]: "key: FAKE_SECRET\nkey: x\n" });
-    const serving = start(["serve", "--workspace", workspace]);
+    const serving = start(["serve", "--workspace", workspace, "--memory"]);
     await expect(serving.code).resolves.toBe(1);
     expect(serving.events()).toEqual([
       {
@@ -238,7 +237,7 @@ test.each([
 ])("an inference opener that rejects with %s logs only what this codebase wrote", async (_, failure, text) => {
   const workspace = await serverWorkspace(echo);
   const serving = start(
-    ["serve", "--workspace", workspace],
+    ["serve", "--workspace", workspace, "--memory"],
     { SECRET: secret },
     { inference: () => Promise.reject(failure) },
   );
@@ -249,7 +248,7 @@ test.each([
 
 test("a quasit.yaml that cannot be read is logged by its stage and code", async () => {
   const workspace = await serverWorkspace({ ...echo, "quasit.yaml/placeholder": "" });
-  const serving = start(["serve", "--workspace", workspace]);
+  const serving = start(["serve", "--workspace", workspace, "--memory"]);
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([
     { level: "error", msg: "start-up failed", workspace, error: "quasit.yaml could not be read (EISDIR)" },
@@ -260,7 +259,11 @@ test("a driver that fails to close is logged by its stage without its message", 
   const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
   const fake = fakeInference();
   const driver = { ...fake.driver, close: () => Promise.reject(new Error("boom " + secret)) };
-  const serving = start(["serve", "--workspace", workspace], {}, { inference: () => Promise.resolve(driver) });
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory"],
+    {},
+    { inference: () => Promise.resolve(driver) },
+  );
   await opened.server.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(1);
@@ -282,12 +285,12 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
     lines.push(line);
     if (line.includes("poll failed")) failed.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
   await failed.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1, history: "files" },
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1, history: "memory" },
     { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
@@ -308,16 +311,17 @@ test("notifications are JSON lines without a payload", async () => {
     lines.push(line);
     if (line.includes("notification sent")) sent.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
   await sent.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const notified: string[] = [];
-  for await (const run of filesystemRunStore(workspace).list()) if (run.task === "notify") notified.push(run.runId);
+  const { engine } = await opened.server.promise;
+  for await (const run of engine.runs.list()) if (run.task === "notify") notified.push(run.runId);
   expect(notified).toHaveLength(1);
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1, history: "files" },
+    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1, history: "memory" },
     { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     {
       level: "info",
@@ -349,7 +353,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
     if (line.includes("ready")) ready.resolve(undefined);
     if (line.includes("run finished")) finished.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
   await ready.promise;
   await vi.advanceTimersByTimeAsync(30000);
   await finished.promise;
@@ -358,7 +362,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const runId = events[1]?.runId;
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2, history: "files" },
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2, history: "memory" },
     { level: "info", msg: "run started", trigger: "flow#schedule", runId },
     { level: "info", msg: "run finished", trigger: "flow#schedule", runId, outcome: "succeeded" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
@@ -369,7 +373,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
 
 test("a relative workspace is resolved against the working directory", async () => {
   const workspace = await serverWorkspace(echo);
-  const serving = start(["serve", "--workspace", relative(process.cwd(), workspace)]);
+  const serving = start(["serve", "--workspace", relative(process.cwd(), workspace), "--memory"]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(serving.events()[0]).toEqual({
@@ -378,7 +382,7 @@ test("a relative workspace is resolved against the working directory", async () 
     workspace,
     tasks: 1,
     triggers: 0,
-    history: "files",
+    history: "memory",
   });
 });
 
@@ -390,12 +394,12 @@ test("with --health-port the ready line carries the port, which answers until sh
     lines.push(line);
     ready.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace, "--health-port", "0"], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--health-port", "0"], {}, { log });
   await ready.promise;
   const { healthPort } = await opened.server.promise;
   expect(healthPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files", healthPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", healthPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(healthPort)}/healthz`, { headers: { connection: "close" } });
   expect(await answer.text()).toBe("ok\n");
@@ -411,12 +415,12 @@ test("with --api-port the ready line carries the port, which answers until shutd
     lines.push(line);
     ready.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace, "--api-port", "0"], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--api-port", "0"], {}, { log });
   await ready.promise;
   const { apiPort } = await opened.server.promise;
   expect(apiPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files", apiPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", apiPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } });
   expect(await answer.json()).toEqual({ runs: [] });
@@ -441,7 +445,7 @@ test("a health port in use fails start-up by its stage and closes the engine, it
   await once(taken, "listening");
   const { port } = taken.address() as { port: number };
   const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
-  const serving = start(["serve", "--workspace", workspace, "--health-port", String(port)]);
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--health-port", String(port)]);
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([
     { level: "error", msg: "start-up failed", workspace, error: "The health port could not be opened (EADDRINUSE)" },
@@ -454,11 +458,10 @@ test("a health port in use fails start-up by its stage and closes the engine, it
 /** Every path under the directory, relative to it. */
 const tree = (path: string) => readdir(path, { recursive: true }).then(entries => entries.sort());
 
-test("--state keeps run history under that directory and writes nothing under the workspace", async () => {
+test("--memory keeps run history in memory and writes nothing under the workspace", async () => {
   const workspace = await serverWorkspace(echo);
-  const state = await serverWorkspace({});
   const before = await tree(workspace);
-  const serving = start(["serve", "--workspace", workspace, "--state", relative(process.cwd(), state)]);
+  const serving = start(["serve", "--memory", "--workspace", workspace]);
   const { engine } = await opened.server.promise;
   const { runId } = await engine.invoke("echo", { ok: true });
   serving.source.send("SIGTERM");
@@ -469,28 +472,46 @@ test("--state keeps run history under that directory and writes nothing under th
     workspace,
     tasks: 1,
     triggers: 0,
-    history: "files",
+    history: "memory",
   });
+  expect((await engine.runs.read(runId))?.status).toBe("succeeded");
   expect(await tree(workspace)).toEqual(before);
-  expect(await tree(state)).toEqual([
-    "history",
-    join("history", runId),
-    ...["run.json", "trace.jsonl"].map(file => join("history", runId, file)),
-  ]);
-  expect((await filesystemRunStore(state).read(runId))?.status).toBe("succeeded");
 });
 
-test("without --state run history is written under the workspace", async () => {
-  const workspace = await serverWorkspace(echo);
-  const serving = start(["serve", "--workspace", workspace]);
-  const { engine } = await opened.server.promise;
-  const { runId } = await engine.invoke("echo", {});
-  serving.source.send("SIGTERM");
-  await expect(serving.code).resolves.toBe(0);
-  expect(await tree(join(workspace, "history"))).toEqual([
-    runId,
-    ...["run.json", "trace.jsonl"].map(file => join(runId, file)),
-  ]);
+test.each([
+  [
+    "neither DATABASE_URL nor --memory",
+    [],
+    {},
+    "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
+  ],
+  [
+    "an empty DATABASE_URL and no --memory",
+    [],
+    { DATABASE_URL: "" },
+    "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
+  ],
+  [
+    "both DATABASE_URL and --memory",
+    ["--memory"],
+    { DATABASE_URL: "postgres://planted-user:planted-password@127.0.0.1:1/planted-database" },
+    "DATABASE_URL and --memory both choose where run history is kept: give one",
+  ],
+])("a start with %s fails with exit 1 before it opens anything", async (_, flags, env, error) => {
+  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  let drivers = 0;
+  const serving = start(["serve", "--workspace", workspace, ...flags], env, {
+    inference: () => {
+      drivers++;
+      return Promise.resolve(fakeInference().driver);
+    },
+  });
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events()).toEqual([{ level: "error", msg: "start-up failed", workspace, error }]);
+  expect(serving.errors).toEqual([]);
+  expect({ drivers, connections: connections.closed }).toEqual({ drivers: 0, connections: 0 });
+  expect(serving.lines.join("\n")).not.toContain("planted");
+  expect(serving.source.count()).toBe(0);
 });
 
 test("a log that cannot be written changes nothing and the server still drains and closes once", async () => {
@@ -498,7 +519,7 @@ test("a log that cannot be written changes nothing and the server still drains a
   const log = () => {
     throw new Error("write EPIPE");
   };
-  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
   const run = await held(serving);
   serving.source.send("SIGTERM");
   serving.fake.release();
@@ -515,7 +536,7 @@ test("a log that rejects leaves no unhandled rejection and the server still drai
   try {
     const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
     const log = () => Promise.reject(new Error("write EPIPE"));
-    const serving = start(["serve", "--workspace", workspace], {}, { log });
+    const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
     const run = await held(serving);
     serving.source.send("SIGTERM");
     serving.fake.release();
@@ -533,7 +554,7 @@ test("a log that rejects leaves no unhandled rejection and the server still drai
 test("an unexpected failure after start-up closes the server before the command settles", async () => {
   const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
   const failure = new Error("Unexpected");
-  const serving = start(["serve", "--workspace", workspace]);
+  const serving = start(["serve", "--workspace", workspace, "--memory"]);
   opened.wrap = server => ({
     ...server,
     get tasks(): number {
@@ -561,12 +582,13 @@ test.each([
   [["serve", "w"]],
   [["serve", "--workspace", "--grace-seconds"]],
   [["serve", "--grace-seconds", "5", "--workspace", "--verbose"]],
-  [["serve", "--workspace", "w", "--state"]],
-  [["serve", "--workspace", "w", "--state", ""]],
-  [["serve", "--state", "s"]],
-  [["serve", "--workspace", "w", "--state", "s", "--state", "t"]],
-  [["serve", "--workspace", "w", "--state", "--grace-seconds"]],
-  [["serve", "--state", "--workspace", "--workspace", "w"]],
+  [["serve", "--workspace", "w", "--state", "s"]],
+  [["serve", "--memory"]],
+  [["serve", "--workspace", "w", "--memory", "--memory"]],
+  [["serve", "--workspace", "w", "--memory", "yes"]],
+  [["serve", "--workspace", "--memory"]],
+  [["serve", "--memory", "--workspace"]],
+  [["serve", "--workspace", "w", "--memory=true"]],
   [["serve", "--workspace", "w", "--health-port"]],
   [["serve", "--workspace", "w", "--health-port", ""]],
   [["serve", "--workspace", "w", "--health-port", "-1"]],
@@ -584,7 +606,7 @@ test.each([
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
+    "Usage: quasit serve --workspace <path> [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);

@@ -26,9 +26,6 @@
       "path": "../driver-typescript"
     },
     {
-      "path": "../history"
-    },
-    {
       "path": "../store-postgres"
     }
   ]

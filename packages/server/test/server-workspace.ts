@@ -84,7 +84,12 @@ export function fakeInference() {
 
 /** Open a server over the workspace with the fake inference driver. It is closed when the test finishes. */
 export async function serve(workspace: string, fake = fakeInference(), env: Record<string, string> = {}) {
-  const server: Server = await openServer({ workspace, env, inference: () => Promise.resolve(fake.driver) });
+  const server: Server = await openServer({
+    workspace,
+    memory: true,
+    env,
+    inference: () => Promise.resolve(fake.driver),
+  });
   onTestFinished(() => server.close({ graceMs: 0 }));
   return { server, fake };
 }

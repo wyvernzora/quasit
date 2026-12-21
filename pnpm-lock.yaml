@@ -185,9 +185,6 @@ importers:
       '@quasit/driver-typescript':
         specifier: workspace:*
         version: link:../driver-typescript
-      '@quasit/history':
-        specifier: workspace:*
-        version: link:../history
       '@quasit/store-postgres':
         specifier: workspace:*
         version: link:../store-postgres

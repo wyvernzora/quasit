@@ -1,13 +1,24 @@
-import { inMemoryTriggerStore, type RunStore, type TriggerStore } from "@quasit/core";
-import { filesystemRunStore } from "@quasit/history";
+import {
+  codes,
+  inMemoryRunStore,
+  inMemoryTriggerStore,
+  QuasitError,
+  type RunStore,
+  type TriggerStore,
+} from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
 import type { ServerHost } from "./server-host.js";
 import { stage } from "./stages.js";
 
+/** Where run history is kept, as the ready line names it. */
+export type History = "postgres" | "memory";
+
+/** Where start-up keeps history: in memory, or in the database that `url` names. The URL is a secret. */
+export type HistoryChoice = { readonly history: "memory" } | { readonly history: "postgres"; readonly url: string };
+
 export interface ServerStores {
-  /** Where run history is kept, as the ready line names it. */
-  readonly history: "postgres" | "files";
+  readonly history: History;
   readonly runs: RunStore;
   readonly triggers: TriggerStore;
   /** Resolves if the database's lock connection is lost before `close()`. Never resolves without one, never rejects. */
@@ -17,25 +28,40 @@ export interface ServerStores {
 }
 
 /**
- * With `DATABASE_URL` in the host's environment, keep run history and trigger state in that Postgres database and write
- * nothing under the state directory. Otherwise keep history under the state directory and trigger state in memory. A
- * trigger store the host passes is used either way. The URL is a secret: no failure here quotes it.
+ * A non-empty `DATABASE_URL` keeps history in Postgres and `memory` keeps it in memory. A start with neither or with
+ * both is refused, so the server never keeps history somewhere its operator did not choose. `env` is read here only, so
+ * a later change to it cannot change the choice.
  */
-export async function openStores(host: ServerHost): Promise<ServerStores> {
+export function historyOf(host: ServerHost): HistoryChoice {
   const url = host.env.DATABASE_URL;
-  if (!url)
+  if (url && host.memory)
+    throw new QuasitError(codes.invalid, "DATABASE_URL and --memory both choose where run history is kept: give one");
+  if (!url && !host.memory)
+    throw new QuasitError(
+      codes.invalid,
+      "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
+    );
+  return url ? { history: "postgres", url } : { history: "memory" };
+}
+
+/**
+ * Open the stores that `historyOf` chose, for both run history and trigger state. A trigger store the host passes is
+ * used either way. No failure here quotes the URL.
+ */
+export async function openStores(choice: HistoryChoice, triggers: TriggerStore | undefined): Promise<ServerStores> {
+  if (choice.history === "memory")
     return {
-      history: "files",
-      runs: filesystemRunStore(host.state ?? host.workspace),
-      triggers: host.triggers ?? inMemoryTriggerStore(),
+      history: "memory",
+      runs: inMemoryRunStore(),
+      triggers: triggers ?? inMemoryTriggerStore(),
       lost: new Promise<void>(() => undefined),
       close: () => Promise.resolve(),
     };
-  const db = await stage("The database could not be opened", () => openPostgres(url));
+  const db = await stage("The database could not be opened", () => openPostgres(choice.url));
   return {
     history: "postgres",
     runs: db.runs,
-    triggers: host.triggers ?? db.triggers,
+    triggers: triggers ?? db.triggers,
     lost: db.lost,
     close: () => db.close(),
   };

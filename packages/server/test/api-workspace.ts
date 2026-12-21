@@ -15,6 +15,7 @@ export async function apiServer(files: Record<string, string> = echo, driver?: T
   const entries: LogEntry[] = [];
   const server = await openServer({
     workspace,
+    memory: true,
     env: {},
     apiPort: 0,
     inference: () => Promise.resolve(driver ?? fake.driver),

@@ -10,7 +10,7 @@ import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
 import type { Server, ServerHost } from "./server-host.js";
-import { openStores } from "./server-stores.js";
+import { historyOf, openStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { collectTriggers } from "./triggers.js";
 import { workspaceConfig } from "./workspace-config.js";
@@ -19,8 +19,9 @@ import { workspaceConnections } from "./workspace-connections.js";
 /** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
 const defaultMaxBytes = 1048576;
 
-/** Open the host for one workspace: its engine, health check, API and triggers. */
+/** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
+  const choice = historyOf(host);
   const { workspace } = host;
   const config = await stage("quasit.yaml could not be read", () => workspaceConfig(workspace));
   const tasks = filesystemCatalog(taskFormats, workspace);
@@ -31,7 +32,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const connections = await stage("connections.yaml could not be read", () =>
     workspaceConnections(workspace, host.env),
   );
-  const stores = await openStores(host).catch(async (error: unknown) => {
+  const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {
     await connections.close();
     throw error;
   });

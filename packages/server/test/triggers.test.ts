@@ -15,12 +15,12 @@ const history = vi.hoisted(() => ({
   onCreate: undefined as (() => void) | undefined,
 }));
 
-vi.mock("@quasit/history", async original => {
-  const actual = await original<typeof import("@quasit/history")>();
+vi.mock("@quasit/core", async original => {
+  const actual = await original<typeof import("@quasit/core")>();
   return {
     ...actual,
-    filesystemRunStore(...args: Parameters<typeof actual.filesystemRunStore>) {
-      const store = actual.filesystemRunStore(...args);
+    inMemoryRunStore() {
+      const store = actual.inMemoryRunStore();
       return {
         ...store,
         create(header: Parameters<typeof store.create>[0]) {

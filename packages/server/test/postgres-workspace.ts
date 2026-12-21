@@ -26,11 +26,10 @@ export function countingFiles(every: number) {
 }
 
 /** Open a server on the database, closed when the test finishes. `seen(msg)` counts the log entries of that `msg`. */
-export async function databaseServer(workspace: string, url: string, state?: string) {
+export async function databaseServer(workspace: string, url: string) {
   const entries: LogEntry[] = [];
   const server: Server = await openServer({
     workspace,
-    ...(state !== undefined && { state }),
     env: { DATABASE_URL: url },
     inference: () => Promise.resolve(fakeInference().driver),
     log: entry => entries.push(entry),
