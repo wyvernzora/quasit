@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+
+import type { RunEvent } from "@quasit/core";
+import { openPostgres } from "@quasit/store-postgres";
+
+import { limits, withPostgres } from "./database.js";
+
+withPostgres("reopening the database", url => {
+  it("keeps history and trigger state across close and a new open", async () => {
+    const ended = { runId: "ended", task: "example", startedAt: 1 };
+    const open = { runId: "open", task: "example", startedAt: 2 };
+    const retry = { type: "retry", at: 2, invocationId: "root", reason: "provider" } satisfies RunEvent;
+    const end = { type: "ended", at: 3, status: "succeeded" } satisfies RunEvent;
+    const root = {
+      type: "started",
+      at: 2,
+      invocationId: "root",
+      position: 0,
+      name: "example",
+      driver: "typescript",
+    } satisfies RunEvent;
+    const child = { ...root, at: 3, invocationId: "child", parentId: "root", name: "child" } satisfies RunEvent;
+    const state = { cursor: { after: "x" }, polledAt: 4 };
+
+    const before = await openPostgres(url(), limits);
+    await before.runs.create(ended);
+    await before.runs.append(ended.runId, retry);
+    await before.runs.append(ended.runId, end);
+    await before.runs.create(open);
+    await before.runs.append(open.runId, root);
+    await before.runs.append(open.runId, child);
+    await before.triggers.set("flow#schedule", state);
+    await before.close();
+
+    const after = await openPostgres(url(), limits);
+    try {
+      expect(await after.runs.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [retry, end] });
+      expect(await after.runs.read(open.runId)).toEqual({ ...open, status: "running", events: [root, child] });
+      expect(await after.triggers.get("flow#schedule")).toEqual(state);
+      expect(await after.runs.interruptUnfinished()).toEqual([{ ...open, status: "interrupted" }]);
+      // An interrupted run reads back with every event it had, the root's before its child's.
+      expect(await after.runs.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [root, child] });
+      const summaries = [];
+      for await (const summary of after.runs.list()) summaries.push(summary);
+      expect(summaries).toEqual([
+        { ...open, status: "interrupted" },
+        { ...ended, status: "succeeded" },
+      ]);
+    } finally {
+      await after.close();
+    }
+  });
+});

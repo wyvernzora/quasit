@@ -1,0 +1,146 @@
+# @quasit/store-postgres
+
+`openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts) and a
+[TriggerStore](../core/src/trigger-store.ts) on a Postgres server. It uses `pg` and was tested
+against Postgres 19.
+
+```ts
+import { createEngine } from '@quasit/core';
+import { openPostgres } from '@quasit/store-postgres';
+
+const db = await openPostgres(process.env.DATABASE_URL ?? '');
+void db.lost.then(() => stop('lost the database lock'));
+await db.runs.interruptUnfinished();
+const engine = createEngine({ tasks, drivers, history: { store: db.runs, canRead } });
+try {
+  // Serve runs. Keep trigger state in db.triggers.
+} finally {
+  await engine.close();
+  await db.close();
+}
+```
+
+Treat the connection string as a secret. No error the stores throw contains it, nor the host,
+user, database, statement or values that `pg` reports. Each failure is a `QuasitError` with a
+fixed message: `invalid` for a duplicate run or an append to a run that is unknown, ended or
+interrupted, and `unavailable` for anything the database or the connection did. A run ID, task
+name or trigger ID that is not well-formed Unicode or holds a NUL is refused with `invalid` before
+any query, because `pg` would send a lone surrogate as U+FFFD, so that two IDs named one row, and
+Postgres refuses a NUL in text. The original error is kept as `cause`, which can name the host,
+user, database and values, so do not log causes where those must not appear.
+
+## One server per database
+
+`openPostgres` first opens one connection and takes a session-level advisory lock with
+`pg_try_advisory_lock` on a fixed key. If another session holds it, the call rejects with
+`unavailable` and opens nothing else. Marking unfinished runs as interrupted assumes that no other
+writer exists, so run one Quasit server per database. Connect to Postgres directly or through a
+pooler in session mode. A session-level advisory lock does not work through a pooler in
+transaction mode, which hands each transaction whichever server connection is free, so two Quasit
+servers can both obtain it. With the lock held, it checks that the database's encoding is UTF8,
+because text in any other encoding cannot hold every string, and otherwise rejects with `invalid`
+and `The database encoding is not UTF8`, releasing the lock and leaving nothing open. Then it
+applies the schema on that connection and opens a `pg` Pool for the stores.
+
+`lost` resolves if the lock connection ends or fails for any reason other than `close()`, for
+example a server restart or a terminated session. The lock is gone and another server may take
+it, so stop admitting work and exit when it resolves. It never rejects. `close()` ends the pool,
+then releases the lock by ending its connection. It is idempotent and never resolves `lost`. It
+waits until the socket of every connection has closed, which `pg` does not do for the pool's, and
+gives them one second in all. A peer that has stopped answering, such as a relay that keeps the
+TCP connection open but forwards nothing, keeps a socket open, so after that second `close()`
+destroys every socket still open and settles, leaving none behind.
+
+A server whose host dies or is cut off cannot close its connection, so the database keeps its
+lock until it notices the dead peer. On the lock session it therefore sets `tcp_keepalives_idle`
+to 30 seconds, `tcp_keepalives_interval` to 10 seconds, `tcp_keepalives_count` to 3 and
+`tcp_user_timeout` to 60 seconds: the database probes the idle session after 30 seconds and drops
+it after three unanswered probes, or once data it sent has gone unacknowledged for 60 seconds. The
+lock of a dead server is released about a minute after it went silent, instead of the more than
+two hours of the Linux defaults, and until then a replacement server is refused as above.
+Postgres ignores these settings on a session that connects over a Unix-domain socket.
+
+The lock connection itself uses TCP keep-alive after 10 seconds idle, followed by the 10 probes one
+second apart that Node sets, so a live server notices a silent network partition and resolves
+`lost` after about 20 seconds. A session that ends cleanly, as when the database restarts or the
+session is terminated, is noticed at once. Until a silent loss is noticed, the stores still write
+through the pool. If the database has released the lock sooner, as when it ended the session
+during the partition, another server can take the lock and write too, for up to about those 20
+seconds.
+
+## Timeouts
+
+| Option                | Default, ms | Effect                                                                          |
+| --------------------- | ----------: | ------------------------------------------------------------------------------- |
+| `connectionTimeoutMs` |       5,000 | How long to wait for a new connection                                           |
+| `statementTimeoutMs`  |       5,000 | `statement_timeout` and `idle_in_transaction_session_timeout` for every session |
+
+`pg`'s client-side `query_timeout` is one second longer than the statement timeout, so a server
+that stops answering cannot hold a caller forever. The server's own timeout normally fires first.
+
+Parameters in the connection string take precedence over what the store sets, because `pg` gives
+them priority. So `statement_timeout` in the URL replaces the statement timeout, and `0` disables
+it, while `query_timeout` replaces the client-side bound, and `0` there makes every query fail at
+once.
+
+A write that fails with the client-side timeout, or because its connection failed, may still be
+applied by the database later: the statement was already sent, and the client giving up does not
+cancel it. So a run or an event reported as failed may be present in history, and a trigger state
+whose `set` failed may be stored after a newer `set` that succeeded, bringing back an older cursor.
+A trigger source must therefore tolerate seeing items again.
+
+## Schema
+
+`applySchema(db)` creates three tables with idempotent statements: `quasit_runs` (run ID, task,
+start time, outcome, an interrupted flag and an event count), `quasit_run_events` (one row per
+event, keyed by run ID and sequence number) and `quasit_trigger_states` (one row per trigger ID).
+Events and trigger states are stored as `JSON.stringify` text, not `jsonb`, which would reject a
+NUL character inside a string, reorder keys and normalise numbers. JSON has no negative zero, so
+`-0` reads back as `0`. There is no migration runner: the first change to an existing table will
+need one. Concurrent `applySchema` calls can fail, which the lock prevents.
+
+`postgresRunStore(db)`, `postgresTriggerStore(db)` and `applySchema(db)` take any `Queryable`,
+such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
+set no timeouts.
+
+## Behaviour
+
+Every write is one statement. An append increments the run's event count and inserts the event
+in the same statement, only while the run has no outcome and is not interrupted, so a sealed run
+rejects it atomically. The row lock that statement takes orders appends from every connection.
+Within one store instance, appends to one run wait for the previous one, so calls that are not
+awaited are stored in the order they were made. A failed append fails the appends queued behind
+it, so the trace has no gap.
+
+`interruptUnfinished()` marks every unfinished run in one `UPDATE`, so two instances calling it
+at once each return a different set of runs. The run store that `openPostgres` returns sends that
+`UPDATE` on the lock connection, not through the pool: once the lock session is gone, another
+server may hold the lock and have runs in progress, so the call then fails with `unavailable` and
+marks nothing, with the message `Lost the database lock` when the loss has been noticed.
+`postgresRunStore(db)` sends it through `db`. Unlike the filesystem store, a run without an
+outcome reads as `running` until it is marked. `list()` yields summaries newest first, by start
+time and then by run ID descending. The contract leaves the order open. `set` on the trigger store
+replaces the whole state. Within one store instance, `set` calls for one trigger wait for the
+previous one, so of calls that are not awaited the last one made is kept when none of them fails.
+A failed `set` does not fail the ones queued behind it, since each of them replaces the whole state
+anyway.
+
+## Tests
+
+The normal check runs the tests that need no server: both contract suites and the other store
+tests against PGlite, an embedded Postgres in WebAssembly, and the tests of the write queues
+against a fake `Queryable`. PGlite is a development dependency only and never a store for real
+data: it serves one session in single-user mode, runs with fsync off, and does not lock its data
+directory, so a second instance can open and write the same files. Its `pg` adapter also breaks
+a `pg` Pool after any failed query, so the tests use a `pg` Client.
+
+The other tests need a real server. Set `QUASIT_TEST_DATABASE_URL` to an admin URL, and each test
+file creates its own database with a random name and drops it afterwards. Without the variable
+those tests are skipped and say so in their names. With `QUASIT_REQUIRE_POSTGRES=1` and no
+variable they fail instead, so CI cannot skip them silently.
+
+```sh
+docker run -d --name quasit-pg-test -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:55432:5432 postgres:19
+QUASIT_TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:55432/postgres corepack pnpm run check
+docker rm -f quasit-pg-test
+```

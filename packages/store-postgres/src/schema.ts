@@ -1,0 +1,32 @@
+import type { Queryable } from "./queryable.js";
+
+/**
+ * Events and trigger states are JSON text, not jsonb, which would reject a NUL character in a string,
+ * reorder keys and normalise numbers. Every statement is idempotent. There is no migration runner yet.
+ */
+const schema = `
+CREATE TABLE IF NOT EXISTS quasit_runs (
+  run_id text PRIMARY KEY,
+  task text NOT NULL,
+  started_at double precision NOT NULL,
+  outcome text CHECK (outcome IN ('succeeded', 'failed', 'cancelled')),
+  interrupted boolean NOT NULL DEFAULT false,
+  events integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS quasit_runs_newest ON quasit_runs (started_at DESC, run_id DESC);
+CREATE TABLE IF NOT EXISTS quasit_run_events (
+  run_id text NOT NULL REFERENCES quasit_runs ON DELETE CASCADE,
+  seq integer NOT NULL,
+  event text NOT NULL,
+  PRIMARY KEY (run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS quasit_trigger_states (
+  trigger_id text PRIMARY KEY,
+  state text NOT NULL
+);
+`;
+
+/** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */
+export async function applySchema(db: Queryable) {
+  await db.query(schema);
+}
