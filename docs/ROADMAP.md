@@ -198,6 +198,11 @@ These wait until a workflow needs them or the migration is complete.
 - **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
 - **Per-key exclusion** — Revisit if two workflows that touch the same entity collide
   in practice.
+- **Catchable call failures** — Let a TypeScript task catch the failure of a task or
+  tool it calls with an ordinary `try`/`catch` and carry on. Today a failed engine call
+  stops the calling task, so the `Promise.allSettled()` fan-out that the
+  [design](DESIGN.md#fanning-out) recommends does not work yet. An uncaught failure
+  must still fail the caller with the callee's error code.
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
 
