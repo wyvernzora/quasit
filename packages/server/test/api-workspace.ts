@@ -8,15 +8,18 @@ import { type LogEntry, openServer, type Server } from "@quasit/server";
 
 import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
 
-/** Open a server with the API on a free port and the fake inference driver, closed when the test finishes. */
-export async function apiServer(files: Record<string, string> = echo, driver?: TaskDriver) {
+/**
+ * Open a server with the API on a free port and the fake inference driver, or the driver given, with the environment
+ * given. It is closed when the test finishes.
+ */
+export async function apiServer(files: Record<string, string> = echo, driver?: TaskDriver, env = {}) {
   const workspace = await serverWorkspace(files);
   const fake = fakeInference();
   const entries: LogEntry[] = [];
   const server = await openServer({
     workspace,
     memory: true,
-    env: {},
+    env,
     apiPort: 0,
     inference: () => Promise.resolve(driver ?? fake.driver),
     log: entry => entries.push(entry),
