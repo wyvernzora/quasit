@@ -10,9 +10,6 @@
       "path": "./packages/catalog"
     },
     {
-      "path": "./packages/cli"
-    },
-    {
       "path": "./packages/connections"
     },
     {

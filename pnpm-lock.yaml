@@ -57,27 +57,6 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
-  packages/cli:
-    dependencies:
-      '@quasit/catalog':
-        specifier: workspace:*
-        version: link:../catalog
-      '@quasit/core':
-        specifier: workspace:*
-        version: link:../core
-      '@quasit/driver-inference':
-        specifier: workspace:*
-        version: link:../driver-inference
-      '@quasit/driver-typescript':
-        specifier: workspace:*
-        version: link:../driver-typescript
-      '@quasit/history':
-        specifier: workspace:*
-        version: link:../history
-      '@quasit/server':
-        specifier: workspace:*
-        version: link:../server
-
   packages/connections:
     dependencies:
       '@quasit/core':
