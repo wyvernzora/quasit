@@ -61,6 +61,10 @@ interface Options {
   readonly log?: (entry: LogEntry) => unknown;
   /** Open the server over this workspace instead of a new one holding the files. */
   readonly workspace?: string;
+  /** Open the health port on a free port. */
+  readonly healthPort?: boolean;
+  /** The environment, for the secrets that `connections.yaml` names. */
+  readonly env?: Record<string, string>;
 }
 
 export async function triggerServer(files: Record<string, string>, options: Options = {}) {
@@ -112,7 +116,8 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   const server = await openServer({
     workspace,
     memory: true,
-    env: {},
+    env: options.env ?? {},
+    ...(options.healthPort && { healthPort: 0 }),
     inference: () => Promise.resolve(driver),
     triggers: store,
     log,

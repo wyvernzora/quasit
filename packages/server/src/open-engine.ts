@@ -14,7 +14,8 @@ export const unbounded = 2147483647;
 /**
  * Open the inference driver and hold one engine over the workspace. Every binding a manifest requests is granted, and
  * every captured field is kept, because a single operator owns the workspace and its history. If the driver cannot be
- * opened, the connections and then the stores are closed before the failure is rethrown.
+ * opened, the connections and then the stores are closed before the failure is rethrown. The driver is returned too, so
+ * the server can read its `stats()`.
  */
 export async function openEngine(
   host: ServerHost,
@@ -22,12 +23,12 @@ export async function openEngine(
   tasks: TaskCatalog,
   connections: Connections,
   stores: ServerStores,
-): Promise<Engine> {
+): Promise<{ engine: Engine; inference: Awaited<ReturnType<ServerHost["inference"]>> }> {
   try {
     const inference = await stage("The inference driver could not be opened", () =>
       host.inference(inferenceOptions(config)),
     );
-    return createEngine({
+    const engine = createEngine({
       tasks,
       drivers: { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference },
       sources: connections.sources,
@@ -40,6 +41,7 @@ export async function openEngine(
         capture: () => true,
       },
     });
+    return { engine, inference };
   } catch (error) {
     await connections.close();
     await stores.close().catch(() => undefined);

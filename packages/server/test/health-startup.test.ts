@@ -40,7 +40,7 @@ async function probe(port: number, method = "GET", path = "/healthz") {
   return { status: response.status, cache: response.headers.get("cache-control"), body: await response.text() };
 }
 
-test("/healthz answers 503 until start-up has completed, then 200", async () => {
+test("/healthz and /metrics answer 503 until start-up has completed, then 200", async () => {
   const marking = Promise.withResolvers<undefined>();
   mocks.marking = marking.promise;
   const listen = vi.spyOn(NetServer.prototype, "listen");
@@ -61,12 +61,18 @@ test("/healthz answers 503 until start-up has completed, then 200", async () => 
   const { port } = listening()?.address() as { port: number };
   expect(await probe(port)).toEqual({ status: 503, cache: "no-store", body: "" });
   expect(await probe(port, "HEAD")).toEqual({ status: 503, cache: "no-store", body: "" });
+  expect(await probe(port, "GET", "/metrics")).toEqual({ status: 503, cache: "no-store", body: "" });
+  expect(await probe(port, "HEAD", "/metrics")).toEqual({ status: 503, cache: "no-store", body: "" });
   // Paths and methods are answered as after start-up, so only the readiness differs.
   expect((await probe(port, "GET", "/")).status).toBe(404);
   expect((await probe(port, "POST")).status).toBe(405);
+  expect((await probe(port, "POST", "/metrics")).status).toBe(405);
   marking.resolve(undefined);
   const server = await opening;
   onTestFinished(() => server.close({ graceMs: 0 }));
   expect(server.healthPort).toBe(port);
   expect(await probe(port)).toEqual({ status: 200, cache: "no-store", body: "ok\n" });
+  const metrics = await probe(port, "GET", "/metrics");
+  expect([metrics.status, metrics.cache]).toEqual([200, "no-store"]);
+  expect(metrics.body).toContain("# TYPE quasit_runs_total counter");
 });

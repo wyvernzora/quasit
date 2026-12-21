@@ -84,7 +84,8 @@ trace reads back with no CLI installed.
 **Status** — In progress. The server and its container image, the HTTP API, task-backed
 and scheduled triggers, failure notification and the Postgres stores exist. The CLI
 package and the filesystem run store are removed, and the ticket example's end-to-end
-test runs through the server. Metrics do not exist yet.
+test runs through the server. The server exports run, trigger poll and inference
+driver metrics on its health port.
 
 ## 3. Let capacity wait
 

@@ -2,6 +2,7 @@ import type { Engine, TriggerStore } from "@quasit/core";
 
 import { failureNotifier, type Notifier } from "./failure-notifier.js";
 import { pendingWork } from "./pending-work.js";
+import type { PollOutcome } from "./server-metrics.js";
 import type { LogEntry, TickContext } from "./trigger-run.js";
 import { startSchedule } from "./trigger-schedule.js";
 import { triggerTick } from "./trigger-tick.js";
@@ -34,7 +35,8 @@ function startPolling(trigger: PolledTrigger, context: TickContext) {
 
 /**
  * Start every trigger: a polled one as above, a schedule at the times its expression names. Their failures are reported
- * through `notifier`, which the host shares with every other run it starts. Without one, nothing is reported.
+ * through `notifier`, which the host shares with every other run it starts. Without one, nothing is reported. Each tick
+ * of a polled trigger is counted through `poll`.
  */
 export function startScheduler(
   engine: Engine,
@@ -42,6 +44,7 @@ export function startScheduler(
   store: TriggerStore,
   log: (entry: LogEntry) => void,
   notifier?: Notifier,
+  poll: (trigger: string, outcome: PollOutcome) => void = () => undefined,
 ): Scheduler {
   const pending = pendingWork();
   // Every run is refused once the server closes, so a poll still in flight could only claim items that cannot run.
@@ -54,6 +57,7 @@ export function startScheduler(
     track,
     signal: shutdown.signal,
     notifier: notifier ?? failureNotifier(engine, undefined, log, track),
+    poll,
   };
   const stops = triggers.map(trigger =>
     "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context),

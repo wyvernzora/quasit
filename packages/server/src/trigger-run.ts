@@ -1,6 +1,7 @@
 import { type Engine, type Json, RunError, type RunHandle, type TriggerStore } from "@quasit/core";
 
 import type { Notifier } from "./failure-notifier.js";
+import type { PollOutcome } from "./server-metrics.js";
 import { code } from "./trigger-poll.js";
 
 /** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
@@ -16,6 +17,8 @@ export interface TickContext {
   /** Aborts at shutdown, which cancels the polls in flight. */
   readonly signal: AbortSignal;
   readonly notifier: Notifier;
+  /** Counts each tick of a polled trigger once, by what it did. */
+  readonly poll: (trigger: string, outcome: PollOutcome) => void;
 }
 
 /**

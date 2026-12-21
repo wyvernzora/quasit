@@ -1,10 +1,12 @@
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+import type { Registry } from "@prometheus-io/client";
 
 export interface HealthCheck {
   /** Start listening. Rejects with the bind failure, such as `EADDRINUSE`, and then nothing listens. */
   listen(): Promise<void>;
-  /** Answer `200` from now on. Until then `/healthz` is answered `503`, because start-up has not completed. */
+  /** Answer from now on. Until then `/healthz` and `/metrics` are answered `503`, because start-up has not completed. */
   open(): void;
   /** The port it listens on, or undefined when it does not listen. */
   readonly port: number | undefined;
@@ -18,19 +20,28 @@ function reply(response: ServerResponse, status: number, headers: Record<string,
 }
 
 /**
- * Answer `/healthz` on `port` on every interface, because a container's probe comes from outside its loopback. Without
- * a port nothing listens. It answers `503` with no body until `open()` and then the constant `ok`, so a response says
- * nothing about the workspace, its tasks, its runs or the version.
+ * Answer `/healthz` and `/metrics` on `port` on every interface, because a container's probe comes from outside its
+ * loopback. Without a port nothing listens. Both answer `503` with no body until `open()`. Then `/healthz` answers the
+ * constant `ok`, which says nothing about the workspace, its tasks, its runs or the version, and `/metrics` the
+ * exposition of `registry`, which a scrape only reads.
  */
-export function healthCheck(port: number | undefined): HealthCheck {
+export function healthCheck(port: number | undefined, registry: Registry): HealthCheck {
   let ready = false;
+  async function answer(request: IncomingMessage, response: ServerResponse) {
+    const { url, method } = request;
+    if (url !== "/healthz" && url !== "/metrics") reply(response, 404);
+    else if (method !== "GET" && method !== "HEAD") reply(response, 405, { Allow: "GET, HEAD" });
+    else if (!ready) reply(response, 503);
+    else if (url === "/healthz") reply(response, 200, { "Content-Type": "text/plain; charset=utf-8" }, "ok\n");
+    else reply(response, 200, { "Content-Type": registry.contentType }, await registry.metrics());
+  }
   const server = createServer((request, response) => {
     // The body is never read. A request that declares one ends its connection instead of being drained.
     if (request.headers["content-length"] || request.headers["transfer-encoding"]) response.shouldKeepAlive = false;
-    if (request.url !== "/healthz") reply(response, 404);
-    else if (request.method !== "GET" && request.method !== "HEAD") reply(response, 405, { Allow: "GET, HEAD" });
-    else if (!ready) reply(response, 503);
-    else reply(response, 200, { "Content-Type": "text/plain; charset=utf-8" }, "ok\n");
+    // Only collecting the metrics can fail, and that is before anything is written.
+    answer(request, response).catch(() => {
+      reply(response, 500);
+    });
   });
   // Without this listener Node sends `100 Continue` first, which invites the body that is never read.
   server.on("checkContinue", (request, response) => server.emit("request", request, response));

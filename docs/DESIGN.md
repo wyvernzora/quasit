@@ -9,9 +9,9 @@ function. A node is anything with a name, a description and input and output
 schemas.
 
 The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
-HTTP and MCP [connections](#3-connections), the server with its HTTP API,
-task-backed and scheduled [triggers](#5-triggers), and Postgres and in-memory
-[run and trigger stores](#6-operational-state) exist today. OpenAPI
+HTTP and MCP [connections](#3-connections), the server with its HTTP API and
+Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
+Postgres and in-memory [run and trigger stores](#6-operational-state) exist today. OpenAPI
 connections, the key-value store, [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.

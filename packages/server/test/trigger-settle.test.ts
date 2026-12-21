@@ -4,6 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes, type JsonObject } from "@quasit/core";
 
+import { sample, scrape } from "./metrics-workspace.js";
 import { fakeTask, itemsOutput, triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 /** Fake the run deadlines too, so a 300 ms timeout passes without real waiting. */
@@ -16,6 +17,14 @@ function fakeClocks() {
 
 const limited = "limits: { timeoutMs: 300 }\n";
 const flow = "[{ source: claim, every: 1 }]";
+
+/** The trigger's poll counts on the health port, by outcome, with undefined for an outcome it has no sample of. */
+async function polls(port: number | undefined) {
+  const { text } = await scrape(port ?? 0);
+  const count = (outcome: string) => sample(text, "quasit_trigger_polls_total", { trigger: "flow#claim", outcome });
+  const [items, failed, polling, running] = ["items", "failed", "skipped_polling", "skipped_running"].map(count);
+  return { items, failed, skipped_polling: polling, skipped_running: running };
+}
 
 /** Let an execution that was just released finish winding down, without advancing the clocks. */
 async function windDown() {
@@ -30,6 +39,7 @@ test("a poll that times out holds its trigger until the source execution has sto
     "tasks/claim/task.yaml": fakeTask("claim", { output: itemsOutput, extra: limited }),
   };
   const t = await triggerServer(files, {
+    healthPort: true,
     handlers: { claim: () => (t.calls("claim") === 1 ? held.promise : { items: [] }) },
   });
   // Registered after the server's own cleanup, so it runs first and the server can close.
@@ -51,6 +61,12 @@ test("a poll that times out holds its trigger until the source execution has sto
     { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
   ]);
   expect(t.calls("claim")).toBe(1);
+  expect(await polls(t.server.healthPort)).toStrictEqual({
+    items: undefined,
+    failed: 1,
+    skipped_polling: 2,
+    skipped_running: undefined,
+  });
   held.resolve({ items: ["late"] });
   await windDown();
   await vi.advanceTimersByTimeAsync(1000);
@@ -64,6 +80,7 @@ test("a run that times out holds its trigger until the workflow execution has st
   const files = triggerFiles({ flow });
   files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + limited;
   const t = await triggerServer(files, {
+    healthPort: true,
     handlers: {
       claim: () => ({ items: [t.calls("claim")] }),
       flow: () => (t.calls("flow") === 1 ? held.promise : {}),
@@ -87,6 +104,12 @@ test("a run that times out holds its trigger until the workflow execution has st
     { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
   ]);
   expect(t.calls("claim")).toBe(1);
+  expect(await polls(t.server.healthPort)).toStrictEqual({
+    items: 1,
+    failed: undefined,
+    skipped_polling: undefined,
+    skipped_running: 2,
+  });
   expect(t.calls("flow")).toBe(1);
   held.resolve({});
   // The run is recorded, so its execution ends with a history write that takes real I/O.
