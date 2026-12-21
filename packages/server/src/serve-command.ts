@@ -1,3 +1,4 @@
+import { jsonLines } from "./json-lines.js";
 import { openServer } from "./open-server.js";
 import { parse, usage } from "./serve-arguments.js";
 import type { Server, ServerHost } from "./server-host.js";
@@ -27,15 +28,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     return 2;
   }
   const { workspace, graceSeconds, ...settings } = options;
-  // A host may pass an asynchronous writer, whose promise can reject.
-  const print: (line: string) => unknown = log;
-  const write = (entry: Record<string, unknown>) => {
-    try {
-      void Promise.resolve(print(JSON.stringify(entry))).catch(() => undefined);
-    } catch {
-      // A line that cannot be written is dropped. It must not change what the server does.
-    }
-  };
+  const write = jsonLines(log);
   const stop = Promise.withResolvers<undefined>();
   const received: Signal[] = [];
   let handled = 0;
@@ -78,18 +71,24 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     }
     try {
       // A listener that is not asked for has an undefined port, which is left out of the line.
-      const { tasks, triggers, healthPort, apiPort } = server;
-      write({ level: "info", msg: "ready", workspace, tasks, triggers, healthPort, apiPort });
+      const { tasks, triggers, history, healthPort, apiPort } = server;
+      write({ level: "info", msg: "ready", workspace, tasks, triggers, history, healthPort, apiPort });
+      // The server has logged the loss and is closing without grace. Exit non-zero, so a supervisor restarts it.
+      const database = { lost: false };
+      void server.lost.then(() => {
+        database.lost = true;
+        stop.resolve(undefined);
+      });
       react(server);
       await stop.promise;
       try {
-        await server.close({ graceMs: graceSeconds * 1000 });
+        await server.close({ graceMs: database.lost ? 0 : graceSeconds * 1000 });
       } catch (failure) {
         write({ level: "error", msg: "shutdown failed", error: describe(failure, "The server did not stop cleanly") });
         return 1;
       }
       write({ level: "info", msg: "stopped" });
-      return 0;
+      return database.lost ? 1 : 0;
     } finally {
       // After a drain this returns the settled shutdown. After an unexpected failure it cancels what is running.
       await server.close({ graceMs: 0 }).catch(() => undefined);

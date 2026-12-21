@@ -11,18 +11,22 @@ from outside the process and reads them back.
 quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 ```
 
-`--workspace` is required. `--state` names the directory under which the server writes run
-history, as `history/`, and defaults to the workspace. The directory must exist; the server creates
+`--workspace` is required. `--state` names the directory under which the server writes run history,
+as `history/`, and defaults to the workspace. The directory must exist; the server creates
 `history/` in it on the first run. The server writes nothing else under the workspace, so with
 `--state` elsewhere the workspace can be read-only. `quasit runs` reads `history/` under the current
-directory, so run it from the state directory. `--grace-seconds` is a whole number of seconds and
-defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
-[HTTP API](#http-api). An unknown flag, a repeated flag, a bad value or a value that starts with `--`
-prints the usage line to stderr and exits with status 2.
+directory, so run it from the state directory. With [`DATABASE_URL`](#database) set, history goes to
+the database instead and the server writes nothing under `--state` or the workspace.
+`--grace-seconds` is a whole number of seconds and defaults to 25. `--health-port` turns on the
+[health check](#health-check) and `--api-port` the [HTTP API](#http-api). An unknown flag, a
+repeated flag, a bad value or a value that starts with `--` prints the usage line to stderr and
+exits with status 2.
 
 The command writes one JSON object per line to stdout. At start-up it prints
-`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0}`, where `tasks` counts
-the tasks found at start-up and `triggers` the triggers they declare. A start-up failure prints a
+`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"files"}`,
+where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
+says where run history is kept: `files` under the state directory, or `postgres` in the
+[database](#database). A start-up failure prints a
 `level: "error"` line and exits with status 1. The line carries a message only when Quasit wrote it,
 such as a field path in `connections.yaml`, the workflow and index of a trigger that does not fit
 its source, or the workflow and indexes of two triggers that share an [ID](#triggers). Any other
@@ -67,6 +71,10 @@ working directory is `/state`, so the following lists the recorded runs, and `ru
 docker run --rm --volume quasit-state:/state example/quasit-server runs list
 ```
 
+With [`DATABASE_URL`](#database), pass it with `--env` like the secrets below. History then goes to
+the database and nothing is written to `/state`. `quasit runs` reads only files, so read runs
+through the [HTTP API](#http-api) instead.
+
 Pass each environment variable that `connections.yaml` names under `secret` with `--env` or
 `--env-file`, and a provider's API key, such as `OPENAI_API_KEY`, the same way. `QUASIT_AUTH_PATH`
 is set to `/credentials/auth.json`. The image provides no way to sign in to a provider. For
@@ -101,6 +109,68 @@ read-only, history on a named volume and `--read-only` for the root filesystem w
 `/tmp`, so any write outside the three mounts would fail the run. That check makes no model
 request, so it does not show that one writes no temporary file: keep the tmpfs at `/tmp` shown
 above.
+
+## Database
+
+When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
+history and trigger state in that database through
+[`@quasit/store-postgres`](../store-postgres/README.md), tested against Postgres 19. It writes
+nothing under `--state` or the workspace, the ready line says `"history":"postgres"`, and trigger
+cursors survive a restart. Wherever this README speaks of `history/`, read the database. Without
+the variable, or with it empty, history is kept as files under `--state` and trigger state in
+memory, as described elsewhere here.
+
+The connection string is a secret, like the variables that `connections.yaml` names. No log line,
+start-up message or API response quotes it or anything the database or `pg` reports: a database
+that cannot be reached or refuses the login fails start-up with `Could not open the database`, and
+a failed query is answered or logged by its code only.
+
+The database is opened before the engine, after the workspace files have been read. At start-up
+the server applies the schema, three tables whose statements are idempotent, so an empty database
+needs no preparation; the role needs the right to create tables in it. The database must use the
+UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
+fails, the database is closed with everything else, and the server exits with status 1.
+
+Run one server per database. Start-up takes a session-level advisory lock on a dedicated
+connection, and a second server on the same database fails start-up with
+`Another server is using the database` and exits with status 1, without opening anything else or
+disturbing the first. A server that dies without closing its connection keeps the lock until the
+database notices: the lock session tells Postgres to drop a silent peer after about a minute, and
+until then a replacement is refused in the same way, so let the supervisor retry. Connect to
+Postgres directly or through a pooler in session mode: through a pooler in transaction mode, the
+session-level lock does not work, and two servers can both obtain it.
+
+If the lock connection is lost while the server runs, for example because the database restarted
+or the session was terminated, another server may take the lock, so this one can no longer assume
+it is the only writer. It logs `{"level":"error","msg":"database lost"}` once, stops at once as for
+a second signal, cancelling what is running, prints `stopped` and exits with status 1, so that a
+supervisor restarts it. A connection that ends cleanly is noticed at once. A silent network
+partition is noticed after about 20 seconds of failed keep-alive probes. Until then the server
+still writes through its other connections, so if the database released the lock sooner, as when
+it ended the session during the partition, another server can be writing too for up to about
+those 20 seconds.
+
+Start-up marks unfinished runs as interrupted as its last step, on the lock connection. If that
+connection was lost earlier in start-up, for example while the inference driver was opening, the
+marking fails and marks nothing, so a server that has taken the lock meanwhile keeps its runs.
+Start-up then fails with `Lost the database lock`, or with `Database request failed` if the
+connection went silent instead, and the server exits with status 1 without printing `ready`,
+starting a trigger or answering an API request with anything but `503`.
+
+A database that fails while the lock connection survives is not fatal. Each statement is bounded
+by a 5-second statement timeout, which the client backs with its own a second later, and a new
+connection by a 5-second connection timeout. Parameters in `DATABASE_URL` take precedence, so
+`statement_timeout` or `query_timeout` there changes these bounds or, with `0`, breaks them, as
+the [store](../store-postgres/README.md#timeouts) describes. A write that fails with the
+client's timeout may still be applied by the database later, since giving up does not cancel a
+statement already sent: a run or event reported as failed may be in history, and an older trigger
+cursor can be stored after a newer one, so a source must tolerate seeing items again. A run whose
+history cannot be written fails or is refused as with any history store, `GET /runs` answers
+`503` `unavailable`, and a trigger whose state cannot be read or written logs `poll failed` with
+`internal` and ticks again at its next interval.
+
+At shutdown the database closes last, after the engine has drained and the connections have
+closed, so cancelled runs and notifications record their outcomes.
 
 ## Health check
 
@@ -259,12 +329,14 @@ The engine validates the workflow's input when each run starts, and a mismatch f
 A trigger's ID is `<workflow>#<key>`, where the key is the trigger's `id` when it has one and
 otherwise its source: the two triggers above are `<workflow>#support/claim-tickets` and
 `<workflow>#backlog`, and a schedule without an `id` is `<workflow>#schedule`. The ID names the
-trigger in log lines and failure notices, and trigger state is stored under it. Changing a trigger's
-`id`, or its source when it has no `id`, therefore starts that trigger again with no cursor, while
-reordering a workflow's triggers or adding one changes nothing for the others. Two triggers of one
-workflow with the same key cannot be told apart, so start-up fails, naming the workflow and the
-indexes of both, when two of them share a source and neither has an `id`, when two have the same
-`id`, or when an `id` equals the source of another trigger of the workflow. Give one of them an `id`.
+trigger in log lines and failure notices, and trigger state is stored under it. Changing a
+trigger's `id`, or its source when it has no `id`, therefore starts that trigger with no cursor
+when the new ID was never used. With a [database](#database), state stored under the old ID is
+kept, so changing back to an earlier ID resumes the cursor stored under it. Reordering a
+workflow's triggers or adding one changes nothing for the others. Two triggers of one workflow
+with the same key cannot be told apart, so start-up fails, naming the workflow and the indexes of
+both, when two of them share a source and neither has an `id`, when two have the same `id`, or
+when an `id` equals the source of another trigger of the workflow. Give one of them an `id`.
 
 The paragraphs from here to [Schedules](#schedules) are about triggers on a source task. A
 schedule is not polled and has no cursor. Each trigger on a source task ticks once at start-up and
@@ -289,7 +361,8 @@ Otherwise a tick does this:
    starts nothing.
 
 A trigger store that fails to read or write ends the tick as a failed poll with `internal`, and no
-run starts. A store that never answers holds its tick, and with it the shutdown.
+run starts. A store that never answers holds its tick, and with it the shutdown. The
+[database](#database)'s store gives up after its statement timeout instead.
 
 The cursor is stored before the run starts. A run that the engine refuses before it starts, for
 example because the server is closing, the workflow was removed or its input is over a byte limit,
@@ -298,9 +371,10 @@ admitted and then fails, for any reason including a busy driver or an input that
 schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
 redeliver items after a crash. A source must therefore make unfinished items discoverable again by
 itself, for example through a lease that expires. A source that relies on its cursor alone can skip
-a batch. Trigger state lives in memory for now, so a restart loses every cursor and the next poll
-starts without one. Triggers are read once at start-up, from the same catalog snapshot as the task
-count, so changing a trigger needs a restart. Task code is still read live for every poll and run.
+a batch. Without a [database](#database), trigger state lives in memory, so a restart loses every
+cursor and the next poll starts without one. With one, the next poll continues from the stored
+cursor. Triggers are read once at start-up, from the same catalog snapshot as the task count, so
+changing a trigger needs a restart. Task code is still read live for every poll and run.
 
 Each trigger event is one JSON line with the [trigger's ID](#triggers) as `trigger`:
 `poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
@@ -458,18 +532,19 @@ for [`quasit run`](../cli/README.md#use-a-real-model). `quasit run` does not rea
 ## Shutdown
 
 The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every trigger and
-admission at once. Runs already admitted, including those the API started, get
-the grace period to finish. Then the server cancels what is left, waits for it to stop and closes
-the connections. A second signal cancels the remaining runs at once. A poll still in flight is
-cancelled at once, because every run is refused from then on: its source's signal aborts, it is
-logged as `poll cancelled` and the trigger's state is left as it was. Shutdown still waits for the
-source's execution to stop. A poll that had already returned items when shutdown began has its run
-refused with `closed`, which is logged as `run refused`, gives the previous cursor back and does
-not fail the shutdown. Shutdown waits for failure task runs the way it waits for triggered runs.
-The command prints a `stopping` line, a `cancelling` line for a second
-signal and `stopped` at the end, then exits with status 0. It exits with status 1 after a
-`shutdown failed` line if a driver fails to shut down. A line that cannot be
-written, for example after the reader of stdout has gone, is dropped and the drain goes on.
+admission at once. Runs already admitted, including those the API started, get the grace period to
+finish. Then the server cancels what is left, waits for it to stop and closes the connections. A
+second signal cancels the remaining runs at once. A poll still in flight is cancelled at once,
+because every run is refused from then on: its source's signal aborts, it is logged as `poll
+cancelled` and the trigger's state is left as it was. Shutdown still waits for the source's
+execution to stop. A poll that had already returned items when shutdown began has its run refused
+with `closed`, which is logged as `run refused`, gives the previous cursor back and does not fail
+the shutdown. Shutdown waits for failure task runs the way it waits for triggered runs. The command
+prints a `stopping` line, a `cancelling` line for a second signal and `stopped` at the end, then
+exits with status 0. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
+down, and after `stopped` when the [database](#database) was lost. With a database, it closes last.
+A line that cannot be written, for example after the reader of stdout has gone, is dropped and the
+drain goes on.
 
 The server waits for cancelled work to stop. A run whose driver ignores cancellation keeps `close`,
 and the process, waiting indefinitely, and so does a trigger whose state store never answers. The supervisor's kill is the backstop, and history then
@@ -483,22 +558,24 @@ before it installs its handlers, ends the process with the default action; nothi
 
 The server keeps the CLI host's single-operator assumptions. It grants every tool binding that a
 workspace manifest requests, keeps the full input and output of every call in `history/` and lets
-every run be read. Use a trusted workspace and protect `history/` under the state directory like the
-data it holds. The [HTTP API](#http-api) extends the same trust to every process on the machine that
-can reach its port.
+every run be read. Use a trusted workspace and protect `history/` under the state directory, or the
+[database](#database), like the data it holds. The [HTTP API](#http-api) extends the same trust to
+every process on the machine that can reach its port.
 
 ## Embed the host
 
-`openServer({ workspace, state, healthPort, apiPort, env, inference, triggers, log })` opens the same
-host in a program. The optional `state` is the directory for `history/` and defaults to the
-workspace. The optional `healthPort` opens the [health check](#health-check) and the optional
-`apiPort` the [HTTP API](#http-api), on `127.0.0.1` only.
-`inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
-and the engine closes it. The optional `triggers` is the
-[`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
-The optional `log` receives each trigger, notification and API run event as an object. An exception it throws, or a promise it
-returns that rejects, is ignored.
-The result has the `engine`, the start-up task and trigger counts, `healthPort`, `apiPort` and
-`close({ graceMs })`, which stops the triggers and drains as described above. Each call returns the
-same promise, and a later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
+`openServer({ workspace, state, healthPort, apiPort, env, inference, triggers, log })` opens the
+same host in a program. The optional `state` is the directory for `history/` and defaults to the
+workspace. `env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
+optional `healthPort` opens the [health check](#health-check) and the optional `apiPort` the [HTTP
+API](#http-api), on `127.0.0.1` only. `inference` receives the inference driver options derived from
+`quasit.yaml`, opens the driver once, and the engine closes it. The optional `triggers` is the
+[`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
+or without one to a store in memory. The optional `log` receives each trigger, notification and API
+run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
+rejects, is ignored. The result has the `engine`, the start-up task and trigger counts, `history`
+(`postgres` or `files`), `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost
+database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
+which stops the triggers and drains as described above. Each call returns the same promise, and a
+later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the CLI shares.

@@ -9,10 +9,11 @@ function. A node is anything with a name, a description and input and output
 schemas.
 
 The [engine](#1-engine), both [drivers](#2-drivers),
-a filesystem catalog, a filesystem run store, the inspection CLI and HTTP
+a filesystem catalog, a filesystem run store, Postgres
+[run and trigger stores](#6-operational-state), the inspection CLI and HTTP
 and MCP [connections](#3-connections) exist today. OpenAPI connections,
-[triggers](#5-triggers), the server,
-the [database stores](#6-operational-state), [git versioning](#4-workspace-and-versioning)
+[triggers](#5-triggers), the server, the key-value store,
+[git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
 
@@ -695,18 +696,22 @@ tick. A failure of the failure task itself is only logged.
 
 ## 6. Operational state
 
-Proposed, apart from the run store interfaces.
+Proposed, apart from the run and trigger stores.
 
 ### Stores
 
 Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts)
-has in-memory and filesystem adapters today. Trigger cursors and the
-key-value store get the same treatment.
+has in-memory, filesystem and Postgres adapters today, and
+[`TriggerStore`](../packages/core/src/trigger-store.ts) in-memory and
+Postgres adapters. The server uses the Postgres pair when `DATABASE_URL` is
+set, and otherwise the filesystem run store and trigger state in memory.
+The key-value store gets the same treatment.
 
-Write one SQL adapter per store, for Postgres. Development and tests use
-PGlite, an embedded Postgres that runs in process, pending a review of the
-library. Two SQL dialects would let differences in listing, retention and
-JSON columns surface only in production.
+Write one SQL adapter per store, for Postgres. The store contract tests also
+run on PGlite, an embedded Postgres that runs in process, which is a
+development dependency only. The other database tests run against a real
+Postgres server. Two SQL dialects would let differences in listing,
+retention and JSON columns surface only in production.
 
 Only the engine writes history. Inspection needs just a `RunReader`.
 The engine assigns run and invocation IDs, orders events, redacts

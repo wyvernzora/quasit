@@ -27,6 +27,9 @@
     },
     {
       "path": "../history"
+    },
+    {
+      "path": "../store-postgres"
     }
   ]
 }
