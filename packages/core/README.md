@@ -85,21 +85,28 @@ each source and closes it after the engine.
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.
-A manifest can lower them for its entire subtree. Each read of
-`invocation.limits` returns a snapshot of remaining capacity.
+A manifest can lower them for its entire subtree, except `maxConcurrency`,
+which each invocation takes from its own manifest under the engine's ceiling.
+Each read of `invocation.limits` returns a snapshot of remaining capacity
+and the invocation's own `maxConcurrency`.
 
 | Limit              |   Default | Accounting                                                       |
 | ------------------ | --------: | ---------------------------------------------------------------- |
 | `timeoutMs`        | 1,800,000 | Elapsed time from admission, including preparation               |
 | `maxDepth`         |        16 | Tool edges from the root, including host operations              |
-| `maxConcurrency`   |         8 | Active calls below the root, including nested calls and cleanup  |
+| `maxConcurrency`   |         8 | One invocation's task and host calls in flight, through cleanup  |
 | `maxToolCalls`     |       128 | Task and host calls admitted for dispatch                        |
 | `maxModelRequests` |        64 | Provider attempts, including retries and summaries               |
 | `maxTokens`        | 1,000,000 | Reported usage per attempt                                       |
 | `maxBytes`         | 1,048,576 | Compact UTF-8 JSON for each input and output, plus progress text |
 
 All limits are nonnegative safe integers. Calls reserve capacity synchronously.
-A saturated call fails with `busy` so a parent never waits for its own slot.
+A call past `maxConcurrency` waits for a slot, first in, first out. It starts
+no work while it waits, and its callee's own timeout starts when it leaves the
+queue. If the caller stops first, the call never runs. It fails with `timeout`
+or `limit` when the caller ran out of time or budget, and with `cancelled`
+otherwise, even when the caller returns or throws a failure of its own. A limit
+of zero fails every call with `limit`.
 Adapters must reserve each provider attempt with `invocation.reserveModelRequest?.()`
 and emit usage deltas as they arrive. Usage is retrospective. Concurrent attempts
 can exceed a token allowance before the provider reports it. The engine charges

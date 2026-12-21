@@ -78,8 +78,9 @@ it("a shorter child timeout wakes the parent but holds the slot until cleanup", 
         return provider.promise;
       }
       await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
-      await expect(handle.call("write", {})).rejects.toMatchObject({ code: codes.busy });
+      const waiting = handle.call("write", {});
       resumed.resolve(undefined);
+      await waiting;
       return { recovered: true };
     },
     { maxConcurrency: 1, timeoutMs: 500 },
@@ -90,9 +91,11 @@ it("a shorter child timeout wakes the parent but holds the slot until cleanup", 
   expect(handle.limits.timeoutMs).toBe(20);
   await vi.advanceTimersByTimeAsync(20);
   await resumed.promise;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(write).not.toHaveBeenCalled();
   provider.resolve({});
   await expect(running).resolves.toMatchObject({ output: { recovered: true } });
-  expect(write).not.toHaveBeenCalled();
+  expect(write).toHaveBeenCalledOnce();
   await engine.close();
 });
 

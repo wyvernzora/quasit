@@ -6,7 +6,10 @@ import { codes, type Json, type JsonObject, QuasitError, type TaskLimits } from 
 import { parseYaml } from "./parse-yaml.js";
 
 export interface WorkspaceConfig {
-  /** Ceilings for every run. A manifest can only lower them for its subtree. */
+  /**
+   * Ceilings for every run. A manifest can only lower them for its subtree, except `maxConcurrency`, which it sets
+   * for its own invocation alone.
+   */
   readonly limits: Readonly<Partial<TaskLimits>>;
   readonly captureConversation: boolean;
   /** The inference driver's cap on concurrent sessions for the whole process. Unset keeps the driver's default. */

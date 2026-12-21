@@ -127,7 +127,7 @@ test.each([
   [{ timeoutMs: 0 }, codes.timeout],
   [{ maxToolCalls: 0 }, codes.limit],
   [{ maxDepth: 0 }, codes.limit],
-  [{ maxConcurrency: 0 }, codes.busy],
+  [{ maxConcurrency: 0 }, codes.limit],
   [{ maxBytes: 0 }, codes.limit],
   [{ maxBytes: 15 }, codes.limit],
 ] as const)("applies %o before any dispatch", async (limits, code) => {
@@ -159,15 +159,11 @@ test("reserves a call before concurrent dispatch and prevents recovery from a de
   }`;
   const execute = vi.fn(untilCancelled);
   const engine = engineFor(
-    [
-      task("count", request, { tools: [lookup], limits: { maxToolCalls: 1 } }),
-      task("parallel", request, { tools: [lookup], limits: { maxConcurrency: 1 } }),
-    ],
+    [task("count", request, { tools: [lookup], limits: { maxToolCalls: 1 } })],
     [{ contract, execute }],
   );
   await expect(engine.invoke("count", input)).rejects.toMatchObject({ code: codes.limit });
-  await expect(engine.invoke("parallel", input)).rejects.toMatchObject({ code: codes.busy });
-  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenCalledOnce();
 });
 
 test.each([

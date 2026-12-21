@@ -31,6 +31,8 @@ export function fixture(
   limits: Partial<TaskLimits> = {},
   child: Partial<TaskLimits> = {},
   history?: HistoryOptions,
+  root: Partial<TaskLimits> = {},
+  grandchild: Partial<TaskLimits> = {},
 ) {
   const dispose = vi.fn(() => Promise.resolve());
   const open = vi.fn<TaskDriver["open"]>((_, { name }, handle) =>
@@ -38,7 +40,11 @@ export function fixture(
   );
   const close = vi.fn(() => Promise.resolve());
   const write = vi.fn<HostTool["execute"]>(input => Promise.resolve(input));
-  const tasks = inMemoryCatalog([task("root", {}, ["child", "write"]), task("child", child, ["write"])]);
+  const tasks = inMemoryCatalog([
+    task("root", root, ["child", "write"]),
+    task("child", child, ["write", "grandchild"]),
+    task("grandchild", grandchild, []),
+  ]);
   const engine = createEngine({
     tasks,
     limits,
