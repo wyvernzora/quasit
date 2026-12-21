@@ -30,5 +30,8 @@
     "croner": "11.1.0",
     "hono": "4.13.27",
     "yaml": "2.9.0"
+  },
+  "bin": {
+    "quasit": "./dist/main.js"
   }
 }

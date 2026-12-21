@@ -4,12 +4,15 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { echo, runWorkspace } from "./run-workspace.js";
+import { echo, serverWorkspace } from "./server-workspace.js";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
+const usage =
+  "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+
 test("quasit serve stays up until SIGTERM and then exits 0", async () => {
-  const workspace = await runWorkspace(echo);
+  const workspace = await serverWorkspace(echo);
   const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
     env: { HOME: workspace },
     stdio: ["ignore", "pipe", "pipe"],
@@ -39,7 +42,7 @@ test("quasit serve stays up until SIGTERM and then exits 0", async () => {
 }, 30000);
 
 test("quasit serve drains and exits 0 when its stdout reader goes away", async () => {
-  const workspace = await runWorkspace(echo);
+  const workspace = await serverWorkspace(echo);
   const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
     env: { HOME: workspace },
     stdio: ["ignore", "pipe", "pipe"],
@@ -58,3 +61,17 @@ test("quasit serve drains and exits 0 when its stdout reader goes away", async (
   expect(stderr).toBe("");
   expect(code).toBe(0);
 }, 5000);
+
+test.each([[[]], [["run", "echo"]], [["runs", "list"]], [["demo", "open"]], [["serve"]]])(
+  "quasit %j prints the usage and exits 2",
+  async args => {
+    const child = spawn(process.execPath, [main, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    const [code] = (await once(child, "exit")) as [number | null];
+    expect({ code, stdout, stderr }).toEqual({ code: 2, stdout: "", stderr: usage + "\n" });
+  },
+  10000,
+);
