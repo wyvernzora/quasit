@@ -162,6 +162,7 @@ exactly one of these objects, with no error message, payload, item, cursor or se
 { "event": "run failed", "workflow": "<task>", "runId": "<run ID>", "code": "<error code>" }
 { "event": "run refused", "workflow": "<task>", "trigger": "<trigger ID>", "runId": "<run ID>", "code": "<error code>" }
 { "event": "source failing", "workflow": "<task>", "trigger": "<trigger ID>", "source": "<source task>", "code": "<error code>" }
+{ "event": "run interrupted", "workflow": "<task>", "runId": "<run ID>" }
 ```
 
 - `run failed`: a run that a trigger started ends with any error, including `timeout` and
@@ -174,6 +175,16 @@ exactly one of these objects, with no error message, payload, item, cursor or se
   before. A source that stays down notifies once, and the first failure after a successful poll
   notifies again. A poll that shutdown cancels changes nothing. A poll that fails with `cancelled`
   for any other reason is a failed poll like any other.
+- `run interrupted`: a run in `history/` has no outcome at start-up, because the process that ran it
+  ended without recording one, for example when it was killed. Before any trigger starts and before
+  the engine admits work, the server marks each such run as interrupted and starts one notification
+  for it. Start-up fails, naming this stage, if the runs cannot be marked. A run is marked once, so
+  a later start does not report it again, and a server that stops after marking a run and before
+  its notification has run loses that report.
+
+Do not start the server on a workspace while a `quasit run` is in flight there. The server marks
+that run as interrupted and reports it, while the run goes on, records its outcome and prints its
+result as usual.
 
 Nothing about the failure task's own workflow is reported, whether its run was started by a
 notification or by a trigger declared on it, so a failing failure task produces log lines and no
@@ -244,7 +255,9 @@ written, for example after the reader of stdout has gone, is dropped and the dra
 
 The server waits for cancelled work to stop. A run whose driver ignores cancellation keeps `close`,
 and the process, waiting indefinitely, and so does a trigger whose state store never answers. The supervisor's kill is the backstop, and history then
-shows the run as interrupted. Set the supervisor's kill timeout above `--grace-seconds`, with room
+shows the run as interrupted. The next start marks it, and reports it as `run interrupted` when
+`onFailure` is set and the run is not one of the failure task's own.
+Set the supervisor's kill timeout above `--grace-seconds`, with room
 for cancellation and the history flush. A signal that arrives while the command is still loading,
 before it installs its handlers, ends the process with the default action; nothing is open yet.
 

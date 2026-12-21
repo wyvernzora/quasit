@@ -49,6 +49,11 @@ credential stays out, unless a server copies it into a response body. It also om
 tool listings, provisional model text, error messages, which are recorded only as
 failure codes, and work done between calls. Protect `history/` like the data it holds.
 
+Do not start `quasit serve` on a workspace while a `quasit run` is in flight there. The
+server marks the run as interrupted at start-up and reports it to its failure task, while
+the run itself goes on, records its outcome and prints its result as usual, so the report
+is false.
+
 The run uses the engine's default ceilings for the whole call tree. A manifest can lower
 them for its subtree.
 

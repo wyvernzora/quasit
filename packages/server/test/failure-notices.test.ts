@@ -16,30 +16,17 @@ import {
   type RunResult,
   type TriggerStore,
 } from "@quasit/core";
-import type { LogEntry, Server } from "@quasit/server";
+import type { LogEntry } from "@quasit/server";
 
 import { failureNotifier } from "../src/failure-notifier.js";
 import { startScheduler } from "../src/scheduler.js";
 
+import { notices, notifying, recorded } from "./failure-workspace.js";
 import { clocks, scheduled, scheduleServer } from "./schedule-workspace.js";
 import { put } from "./server-workspace.js";
 import { fakeTask, fakeTimers, gate, triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 const minute = 60000;
-
-/** The failure task `ops/notify`, run by the fake driver as model `notify`, and the `quasit.yaml` that names it. */
-function notifying(
-  files: Record<string, string>,
-  onFailure = "ops/notify",
-  input = "{ type: object }",
-): Record<string, string> {
-  return {
-    ...files,
-    "tasks/ops/notify/task.yaml": fakeTask("notify", { input }),
-    "tasks/ops/notify/task.md": "Notify.\n",
-    "quasit.yaml": `onFailure: ${onFailure}\n`,
-  };
-}
 
 const every = (extra = "") => notifying(triggerFiles({ flow: `[{ source: claim, every: 60${extra} }]` }));
 
@@ -56,21 +43,6 @@ function fail(code: QuasitError["code"], message = "Failed") {
     throw new QuasitError(code, message);
   };
 }
-
-/** Every recorded run of the task, read back from the run store, with its status and the input it was started with. */
-async function recorded(server: Server, task: string) {
-  const runs: { runId: string; status: string; input: unknown }[] = [];
-  for await (const summary of server.engine.runs.list()) {
-    if (summary.task !== task) continue;
-    const trace = await server.engine.runs.read(summary.runId);
-    const first = trace?.events[0];
-    const input = first?.type === "started" ? first.input?.value : undefined;
-    runs.push({ runId: summary.runId, status: summary.status, input });
-  }
-  return runs;
-}
-
-const notices = async (server: Server) => (await recorded(server, "ops/notify")).map(run => run.input);
 
 test("a failed triggered run starts one run of the failure task with exactly the documented input", async () => {
   fakeTimers();

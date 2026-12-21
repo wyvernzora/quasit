@@ -1,4 +1,4 @@
-import type { Engine, TriggerStore } from "@quasit/core";
+import type { Engine, RunSummary, TriggerStore } from "@quasit/core";
 
 import { failureNotifier } from "./failure-notifier.js";
 import type { LogEntry, TickContext } from "./trigger-run.js";
@@ -10,6 +10,8 @@ import type { PolledTrigger, ServerTrigger } from "./triggers.js";
 export interface Failures {
   /** The workspace's `onFailure` task. */
   readonly task?: string | undefined;
+  /** The runs that start-up marked as interrupted. Each is reported before any trigger starts. */
+  readonly interrupted?: readonly RunSummary[];
 }
 
 export interface Scheduler {
@@ -63,6 +65,8 @@ export function startScheduler(
     void work.then(() => pending.delete(work));
   };
   const notifier = failureNotifier(engine, failures.task, log, track);
+  for (const { task, runId } of failures.interrupted ?? [])
+    notifier.send({ event: "run interrupted", workflow: task, runId });
   const context = { engine, store, log, track, signal: shutdown.signal, notifier };
   const stops = triggers.map(trigger =>
     "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context),

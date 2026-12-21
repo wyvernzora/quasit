@@ -1,5 +1,5 @@
 import { filesystemCatalog } from "@quasit/catalog";
-import { codes, createEngine, type Engine, inMemoryTriggerStore, QuasitError } from "@quasit/core";
+import { codes, createEngine, type Engine, inMemoryTriggerStore, QuasitError, type RunSummary } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 import { filesystemRunStore } from "@quasit/history";
 
@@ -30,6 +30,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const connections = await stage("connections.yaml could not be read", () =>
     workspaceConnections(workspace, host.env),
   );
+  const store = filesystemRunStore(workspace);
   let engine: Engine;
   try {
     const inference = await stage("The inference driver could not be opened", () =>
@@ -42,7 +43,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
       policy: () => true,
       limits: config.limits,
       history: {
-        store: filesystemRunStore(workspace),
+        store,
         captureConversation: config.captureConversation,
         canRead: () => true,
         capture: () => true,
@@ -52,8 +53,18 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await connections.close();
     throw error;
   }
+  // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
+  let interrupted: readonly RunSummary[];
+  try {
+    interrupted = await stage("Unfinished runs could not be marked", () => store.interruptUnfinished());
+  } catch (error) {
+    await engine.close().catch(() => undefined);
+    await connections.close();
+    throw error;
+  }
   const scheduler = startScheduler(engine, triggers, host.triggers ?? inMemoryTriggerStore(), host.log ?? (() => 0), {
     task: config.onFailure,
+    interrupted,
   });
   const timers = new Set<NodeJS.Timeout>();
   const cancel = () => {

@@ -59,10 +59,12 @@ interface Options {
   readonly closeDriver?: () => Promise<void>;
   /** Called after each entry is recorded. What it returns is handed back to the server. */
   readonly log?: (entry: LogEntry) => unknown;
+  /** Open the server over this workspace instead of a new one holding the files. */
+  readonly workspace?: string;
 }
 
 export async function triggerServer(files: Record<string, string>, options: Options = {}) {
-  const workspace = await serverWorkspace(files);
+  const workspace = options.workspace ?? (await serverWorkspace(files));
   const handlers = { ...options.handlers };
   const inputs: Record<string, JsonObject[]> = {};
   const entries: LogEntry[] = [];

@@ -672,8 +672,10 @@ durable resume.
 
 The host runs the task that `quasit.yaml` names as `onFailure` when a
 triggered run fails, when a triggered run is refused and when a source
-starts failing. Its input names the event, the workflow, the run or the
-trigger, and the error code, and holds no message or payload. Every failed
+starts failing, and at start-up for each run that a previous process left
+unfinished. Its input names the event, the workflow, the run, the
+trigger or both, the source of a failing source, and the error code of
+every event but an interrupted run, and holds no message or payload. Every failed
 poll is recorded, but only a change of state notifies: a source that stays
 down notifies once, and so does a trigger whose batch is refused on every
 tick. A failure of the failure task itself is only logged.
@@ -713,9 +715,12 @@ child invocations. Tasks and drivers cannot edit history or opt out of it.
 Redact sensitive fields before storage and mark omitted data explicitly.
 Keep credentials, live Pi sessions and sandbox memory out of history.
 
-After a crash, mark unfinished runs as interrupted and leave their effects
-for reconciliation. A redacted trace may omit values needed to reconstruct
-execution and must never serve as an automatic replay cache.
+After a crash, the server's next start marks unfinished runs as
+interrupted and leaves their effects for reconciliation. When `onFailure`
+is set, it reports each one at most once to the [failure task](#failures),
+apart from runs of the failure task itself.
+A redacted trace may omit values needed to reconstruct execution and must
+never serve as an automatic replay cache.
 
 | Stage | Retention policy |
 | --- | --- |

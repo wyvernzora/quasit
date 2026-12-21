@@ -7,7 +7,8 @@ import type { LogEntry } from "./trigger-run.js";
 export type Notice =
   | { event: "run failed"; workflow: string; runId: string; code: string }
   | { event: "run refused"; workflow: string; trigger: string; runId?: string; code: string }
-  | { event: "source failing"; workflow: string; trigger: string; source: string; code: string };
+  | { event: "source failing"; workflow: string; trigger: string; source: string; code: string }
+  | { event: "run interrupted"; workflow: string; runId: string };
 
 export interface Notifier {
   /** Start one run of the failure task with the notice, unless none is configured or the notice is about that task. */
