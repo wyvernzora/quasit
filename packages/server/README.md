@@ -24,9 +24,10 @@ The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0}`, where `tasks` counts
 the tasks found at start-up and `triggers` the triggers they declare. A start-up failure prints a
 `level: "error"` line and exits with status 1. The line carries a message only when Quasit wrote it,
-such as a field path in `connections.yaml`, or the workflow and index of a trigger that does not fit
-its source. Any other failure, for example from the inference driver or the filesystem, is named by
-its stage and its error code, such as `EACCES`. A message quotes no value from the workspace files
+such as a field path in `connections.yaml`, the workflow and index of a trigger that does not fit
+its source, or the workflow and indexes of two triggers that share an [ID](#triggers). Any other
+failure, for example from the inference driver or the filesystem, is named by its stage and its
+error code, such as `EACCES`. A message quotes no value from the workspace files
 except names: keys, connection names, task names and the environment variable named under `secret`,
 so never put a secret where a name belongs.
 
@@ -240,6 +241,10 @@ triggers:
     every: 60 # seconds
     with: { leaseSeconds: 600 }
     overlap: false
+  - id: backlog
+    source: support/claim-tickets
+    every: 3600
+    with: { leaseSeconds: 600, queue: backlog }
 ```
 
 A source task has a fixed shape. Its input is `{ settings, cursor? }`, where `settings` is the
@@ -250,6 +255,16 @@ does not exist, when its output schema does not declare `properties.items` with 
 the workflow's input schema does not declare `properties.items`, or when the trigger has no `every`.
 The check goes no further.
 The engine validates the workflow's input when each run starts, and a mismatch fails that run.
+
+A trigger's ID is `<workflow>#<key>`, where the key is the trigger's `id` when it has one and
+otherwise its source: the two triggers above are `<workflow>#support/claim-tickets` and
+`<workflow>#backlog`, and a schedule without an `id` is `<workflow>#schedule`. The ID names the
+trigger in log lines and failure notices, and trigger state is stored under it. Changing a trigger's
+`id`, or its source when it has no `id`, therefore starts that trigger again with no cursor, while
+reordering a workflow's triggers or adding one changes nothing for the others. Two triggers of one
+workflow with the same key cannot be told apart, so start-up fails, naming the workflow and the
+indexes of both, when two of them share a source and neither has an `id`, when two have the same
+`id`, or when an `id` equals the source of another trigger of the workflow. Give one of them an `id`.
 
 The paragraphs from here to [Schedules](#schedules) are about triggers on a source task. A
 schedule is not polled and has no cursor. Each trigger on a source task ticks once at start-up and
@@ -287,7 +302,7 @@ a batch. Trigger state lives in memory for now, so a restart loses every cursor 
 starts without one. Triggers are read once at start-up, from the same catalog snapshot as the task
 count, so changing a trigger needs a restart. Task code is still read live for every poll and run.
 
-Each trigger event is one JSON line with the trigger's ID, `<workflow>#<index>`, as `trigger`:
+Each trigger event is one JSON line with the [trigger's ID](#triggers) as `trigger`:
 `poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
 `runId` and an `outcome` of `succeeded` or the failure code, `run refused` with the `runId` and
 `error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`

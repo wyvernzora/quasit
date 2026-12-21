@@ -41,14 +41,14 @@ test("a poll that times out holds its trigger until the source execution has sto
   await t.until(() => t.calls("claim") === 1);
   await vi.advanceTimersByTimeAsync(300);
   await t.until(() => t.count("poll failed") === 1);
-  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#0", error: codes.timeout }]);
+  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.timeout }]);
   await vi.advanceTimersByTimeAsync(700);
   await t.until(() => t.count("tick skipped") === 1);
   await vi.advanceTimersByTimeAsync(1000);
   await t.until(() => t.count("tick skipped") === 2);
   expect(t.entries.slice(1)).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "polling" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "polling" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
   ]);
   expect(t.calls("claim")).toBe(1);
   held.resolve({ items: ["late"] });
@@ -83,8 +83,8 @@ test("a run that times out holds its trigger until the workflow execution has st
   await vi.advanceTimersByTimeAsync(1000);
   await t.until(() => t.count("tick skipped") === 2);
   expect(t.entries.filter(entry => entry.msg === "tick skipped")).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
   ]);
   expect(t.calls("claim")).toBe(1);
   expect(t.calls("flow")).toBe(1);

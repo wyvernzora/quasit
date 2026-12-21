@@ -632,6 +632,19 @@ compare the item schema with the workflow's input. The engine validates
 the input when each run starts, and a mismatch fails that run. A manual
 run needs no trigger, because any task can be invoked by hand.
 
+A trigger's ID is `<workflow>#<key>`, where the key is the trigger's
+optional `id` and otherwise its source, so the triggers below are
+`<workflow>#support/claim-tickets` and `<workflow>#schedule`. The host
+stores a trigger's cursor and last poll under its ID and names the
+trigger by it in logs and failure notices. Reordering a workflow's
+triggers changes nothing, while changing a trigger's `id`, or its source
+when it has no `id`, starts it with no cursor when the new ID was never
+used. Where trigger state outlives a restart, state stored under the
+old ID is kept, so changing back to an earlier ID resumes the cursor
+stored under it. Start-up fails when two triggers of one workflow have
+the same key, so two triggers on one source need an `id` on at least one
+of them.
+
 ```yaml
 # In the workflow's manifest
 triggers:

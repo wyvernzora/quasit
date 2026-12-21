@@ -16,7 +16,7 @@ test("stop waits for a run that a schedule asked for and the engine has not admi
   const start = vi.fn(() => admitted.promise);
   const engine = { start } as unknown as Engine;
   const schedule = new Cron("* * * * *", { mode: "5-part", fixedTimeRule: "no-wildcard", timezone: "UTC" });
-  const trigger = { id: "flow#0", workflow: "flow", overlap: false, schedule };
+  const trigger = { id: "flow#schedule", workflow: "flow", overlap: false, schedule };
   const scheduler = startScheduler(engine, [trigger], inMemoryTriggerStore(), () => 0);
   await vi.advanceTimersByTimeAsync(30000);
   expect(start).toHaveBeenCalledTimes(1);

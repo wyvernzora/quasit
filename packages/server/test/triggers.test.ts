@@ -83,8 +83,8 @@ test("a poll of three items starts one recorded run with all three, and the poll
   expect(stored).toBe(1);
   const runId = String(t.entries[0]?.runId);
   expect(t.entries).toEqual([
-    { level: "info", msg: "run started", trigger: "flow#0", runId },
-    { level: "info", msg: "run finished", trigger: "flow#0", runId, outcome: "succeeded" },
+    { level: "info", msg: "run started", trigger: "flow#claim", runId },
+    { level: "info", msg: "run finished", trigger: "flow#claim", runId, outcome: "succeeded" },
   ]);
   expect(t.inputs.flow).toEqual([{ items }]);
   expect(history.creates).toEqual(["flow"]);
@@ -105,8 +105,8 @@ test("a run that outlasts two intervals skips both ticks without polling, and th
     await t.until(() => t.count("tick skipped") === skipped);
   }
   expect(t.entries.filter(entry => entry.msg === "tick skipped")).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
   ]);
   expect(t.calls("claim")).toBe(1);
   expect(t.gets()).toBe(1);
@@ -160,8 +160,8 @@ test.each([false, true])("a poll that outlasts its interval is never doubled, wi
     await t.until(() => t.count("tick skipped") === skipped);
   }
   expect(t.entries).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "polling" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "polling" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
   ]);
   expect(t.gets()).toBe(1);
   poll.release({ items: [] });
@@ -186,7 +186,7 @@ test("each poll gets the cursor stored last, and a poll without a cursor keeps t
     { settings, cursor: { page: 3 } },
   ]);
   expect(Object.keys(t.inputs.claim?.[0] ?? {})).toEqual(["settings"]);
-  expect(await t.states.get("flow#0")).toEqual({ cursor: { page: 3 }, polledAt: Date.now() });
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: { page: 3 }, polledAt: Date.now() });
 });
 
 test("a null cursor replaces the stored one and reaches the next poll as null", async () => {
@@ -198,7 +198,7 @@ test("a null cursor replaces the stored one and reaches the next poll as null", 
     await t.until(() => t.sets.length === tick);
   }
   expect(t.inputs.claim).toEqual([{ settings: {} }, { settings: {}, cursor: "c1" }, { settings: {}, cursor: null }]);
-  expect(await t.states.get("flow#0")).toEqual({ cursor: null, polledAt: Date.now() });
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: null, polledAt: Date.now() });
 });
 
 test.each([
@@ -217,12 +217,12 @@ test.each([
   await t.until(() => t.sets.length === 1);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("poll failed") === 1);
-  expect(await t.states.get("flow#0")).toEqual({ cursor: "c1", polledAt: Date.now(), error: code });
-  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#0", error: code }]);
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: "c1", polledAt: Date.now(), error: code });
+  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#claim", error: code }]);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.sets.length === 3);
   expect(t.inputs.claim?.[2]).toEqual({ settings: {}, cursor: "c1" });
-  expect(await t.states.get("flow#0")).toEqual({ cursor: "c1", polledAt: Date.now() });
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: "c1", polledAt: Date.now() });
   expect(t.calls("flow")).toBe(0);
   expect(history.creates).toEqual([]);
 });
@@ -235,7 +235,7 @@ test("a run that fails logs its code and frees the trigger for the next tick", a
   const t = await triggerServer(every(), { handlers: { claim: () => ({ items: [1] }), flow } });
   await t.until(() => t.count("run finished") === 1);
   const runId = String(t.entries[0]?.runId);
-  expect(t.entries[1]).toEqual({ level: "error", msg: "run finished", trigger: "flow#0", runId, outcome: "tool" });
+  expect(t.entries[1]).toEqual({ level: "error", msg: "run finished", trigger: "flow#claim", runId, outcome: "tool" });
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("run finished") === 2);
   expect(t.entries.at(-1)).toMatchObject({ msg: "run finished", outcome: "succeeded" });
@@ -256,7 +256,7 @@ test("a run refused after the workflow is deleted gives back the cursor, so ever
     await t.until(() => t.sets.length === 1 + 2 * refused);
   }
   expect(t.inputs.claim?.map(input => input.cursor)).toEqual([undefined, "c1", "c1", "c1"]);
-  expect(await t.states.get("flow#0")).toEqual({ cursor: "c1", polledAt: Date.now() });
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: "c1", polledAt: Date.now() });
   expect(t.entries.slice(2).map(entry => [entry.msg, entry.error])).toEqual([
     ["run refused", codes.unavailable],
     ["run refused", codes.unavailable],
@@ -272,7 +272,7 @@ test("a run refused after the first ever poll leaves no cursor in trigger state"
   });
   await t.until(() => t.sets.length === 2);
   expect(t.entries).toMatchObject([{ msg: "run refused", error: codes.limit }]);
-  expect(Object.keys((await t.states.get("flow#0")) ?? {})).toEqual(["polledAt"]);
+  expect(Object.keys((await t.states.get("flow#claim")) ?? {})).toEqual(["polledAt"]);
 });
 
 test("an admitted run that fails keeps the cursor its poll returned", async () => {
@@ -284,7 +284,7 @@ test("an admitted run that fails keeps the cursor its poll returned", async () =
   const t = await triggerServer(every(), { handlers: { claim, flow } });
   await t.until(() => t.count("run finished") === 1);
   expect(t.entries[1]).toMatchObject({ msg: "run finished", outcome: codes.tool });
-  expect(await t.states.get("flow#0")).toEqual({ cursor: "c1", polledAt: Date.now() });
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: "c1", polledAt: Date.now() });
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.calls("claim") === 2);
   expect(t.inputs.claim?.[1]).toEqual({ settings: {}, cursor: "c1" });
@@ -312,7 +312,7 @@ test("a cursor that cannot be given back ends the tick as a failed poll, and the
   await t.until(() => t.count("poll failed") === 1);
   expect(t.entries).toMatchObject([
     { msg: "run refused", error: codes.limit },
-    { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.internal },
+    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.internal },
   ]);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.calls("claim") === 2);
@@ -327,7 +327,7 @@ test("the first tick is at start, the next one interval later, and none after cl
   expect(t.gets()).toBe(0);
   await t.until(() => t.sets.length === 1);
   expect(t.gets()).toBe(1);
-  expect(await t.states.get("flow#0")).toEqual({ polledAt: start });
+  expect(await t.states.get("flow#claim")).toEqual({ polledAt: start });
   await vi.advanceTimersByTimeAsync(minute - 1);
   expect(t.gets()).toBe(1);
   await vi.advanceTimersByTimeAsync(1);
@@ -362,8 +362,8 @@ test("a poll in flight at close is cancelled even if its source ignores the abor
   expect(closed).toBe(false);
   late.resolve({ items: ["a"], cursor: "c1" });
   await expect(closing).resolves.toBe(true);
-  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", trigger: "flow#0" }]);
-  expect(await t.states.get("flow#0")).toBeUndefined();
+  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", trigger: "flow#claim" }]);
+  expect(await t.states.get("flow#claim")).toBeUndefined();
   expect(t.calls("flow")).toBe(0);
   expect(history.creates).toEqual([]);
 });
@@ -384,8 +384,8 @@ test("close aborts a cooperative source's signal, and the cancelled poll records
   expect(signals[1]?.aborted).toBe(false);
   await t.server.close({ graceMs: minute });
   expect(signals[1]?.aborted).toBe(true);
-  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", trigger: "flow#0" }]);
-  expect(await t.states.get("flow#0")).toEqual({ cursor: "c1", polledAt });
+  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", trigger: "flow#claim" }]);
+  expect(await t.states.get("flow#claim")).toEqual({ cursor: "c1", polledAt });
 });
 
 test("close waits until a tick in flight has written its state and logged its outcome", async () => {
@@ -411,7 +411,7 @@ test("close waits until a tick in flight has written its state and logged its ou
   await closing;
   expect(t.entries.map(entry => entry.msg)).toEqual(["run refused"]);
   expect(t.entries[0]).toMatchObject({ error: codes.closed });
-  expect(Object.keys((await states.get("flow#0")) ?? {})).toEqual(["polledAt"]);
+  expect(Object.keys((await states.get("flow#claim")) ?? {})).toEqual(["polledAt"]);
 });
 
 test("close resolves only after a run that ends during shutdown has logged its outcome", async () => {
@@ -445,7 +445,7 @@ test("no tick polls while shutdown waits for a run in flight", async () => {
 test("triggers on one workflow and on two workflows keep separate state and schedules", async () => {
   fakeTimers();
   const files = triggerFiles({
-    flow: "[{ source: claim, every: 60, with: { name: a } }, { source: claim, every: 90, with: { name: b } }]",
+    flow: "[{ source: claim, every: 60, with: { name: a } }, { id: slow, source: claim, every: 90, with: { name: b } }]",
     other: "[{ source: claim, every: 60, with: { name: c } }]",
   });
   const polls: Record<string, number> = {};
@@ -467,9 +467,9 @@ test("triggers on one workflow and on two workflows keep separate state and sche
     await t.until(() => t.sets.length === total);
   }
   expect(polls).toEqual({ a: 4, b: 3, c: 4 });
-  expect(await t.states.get("flow#0")).toMatchObject({ cursor: "a4" });
-  expect(await t.states.get("flow#1")).toMatchObject({ cursor: "b3" });
-  expect(await t.states.get("other#0")).toMatchObject({ cursor: "c4" });
+  expect(await t.states.get("flow#claim")).toMatchObject({ cursor: "a4" });
+  expect(await t.states.get("flow#slow")).toMatchObject({ cursor: "b3" });
+  expect(await t.states.get("other#claim")).toMatchObject({ cursor: "c4" });
   const cursors = (name: string) =>
     t.inputs.claim?.filter(input => (input.settings as JsonObject).name === name).map(input => input.cursor);
   expect(cursors("b")).toEqual([undefined, "b1", "b2"]);

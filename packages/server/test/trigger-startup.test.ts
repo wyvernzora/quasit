@@ -6,7 +6,7 @@ import { codes, inMemoryTriggerStore, QuasitError, type TriggerStore } from "@qu
 import { openServer } from "@quasit/server";
 
 import { fakeInference, serverWorkspace } from "./server-workspace.js";
-import { fakeTask, fakeTimers, gate, triggerFiles, triggerServer } from "./trigger-workspace.js";
+import { fakeTask, fakeTimers, gate, itemsOutput, triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 const flow = "[{ source: claim, every: 60 }]";
 
@@ -52,8 +52,43 @@ test.each([
   expect(open).not.toHaveBeenCalled();
 });
 
+const minutely = 'with: { cron: "* * * * *" }';
+
+test.each([
+  [
+    "two triggers on one source without an id",
+    "[{ source: claim, every: 60 }, { id: fast, source: claim, every: 5 }, { source: claim, every: 9 }]",
+    "Triggers 0 and 2 of flow: Both have the ID flow#claim; give one of them an id",
+  ],
+  [
+    "two schedules without an id",
+    `[{ source: schedule, ${minutely} }, { source: schedule, ${minutely} }]`,
+    "Triggers 0 and 1 of flow: Both have the ID flow#schedule; give one of them an id",
+  ],
+  [
+    "two triggers with one id",
+    `[{ id: main, source: claim, every: 60 }, { id: main, source: schedule, ${minutely} }]`,
+    "Triggers 0 and 1 of flow: Both have the ID flow#main; give one of them an id",
+  ],
+  [
+    "an id that is another trigger's source",
+    `[{ source: claim, every: 60 }, { id: claim, source: schedule, ${minutely} }]`,
+    "Triggers 0 and 1 of flow: Both have the ID flow#claim; give one of them an id",
+  ],
+])("start-up fails for %s, naming the workflow and both indexes", async (_, triggers, message) => {
+  const workspace = await serverWorkspace(triggerFiles({ flow: triggers, other: flow }));
+  const open = vi.fn(() => Promise.resolve(fakeInference().driver));
+  const opened = openServer({ workspace, env: {}, inference: open });
+  await expect(opened).rejects.toBeInstanceOf(QuasitError);
+  await expect(opened).rejects.toMatchObject({ code: codes.invalid, message });
+  expect(open).not.toHaveBeenCalled();
+});
+
 test("a workspace with valid triggers counts them at start-up", async () => {
-  const files = triggerFiles({ flow: "[{ source: claim, every: 60 }, { source: claim, every: 5 }]", other: flow });
+  const files = triggerFiles({
+    flow: "[{ source: claim, every: 60 }, { id: fast, source: claim, every: 5 }]",
+    other: flow,
+  });
   const t = await triggerServer(files, { handlers: { claim: () => ({ items: [] }) } });
   expect(t.server.triggers).toBe(3);
   expect(t.server.tasks).toBe(3);
@@ -65,10 +100,33 @@ test("a host-supplied store keeps the cursor across a restart", async () => {
   const first = await triggerServer(files, { store, handlers: { claim: () => ({ items: [], cursor: "c1" }) } });
   await first.until(() => first.sets.length === 1);
   await first.server.close({ graceMs: 0 });
-  expect(await store.get("flow#0")).toMatchObject({ cursor: "c1" });
+  expect(await store.get("flow#claim")).toMatchObject({ cursor: "c1" });
   const second = await triggerServer(files, { store, handlers: { claim: () => ({ items: [] }) } });
   await second.until(() => second.sets.length === 1);
   expect(second.inputs.claim).toEqual([{ settings: {}, cursor: "c1" }]);
+});
+
+test("reordering a workflow's triggers keeps each trigger's own cursor across a restart", async () => {
+  const store = inMemoryTriggerStore();
+  const sources = (triggers: string) => ({
+    ...triggerFiles({ flow: triggers }),
+    "tasks/feed/task.yaml": fakeTask("feed", { output: itemsOutput }),
+    "tasks/feed/task.md": "Feed.\n",
+  });
+  const handlers = { claim: () => ({ items: [], cursor: "claimed" }), feed: () => ({ items: [], cursor: "fed" }) };
+  const first = await triggerServer(sources("[{ source: claim, every: 60 }, { source: feed, every: 60 }]"), {
+    store,
+    handlers,
+  });
+  await first.until(() => first.sets.length === 2);
+  await first.server.close({ graceMs: 0 });
+  const second = await triggerServer(sources("[{ source: feed, every: 60 }, { source: claim, every: 60 }]"), {
+    store,
+    handlers,
+  });
+  await second.until(() => second.sets.length === 2);
+  expect(second.inputs.claim).toEqual([{ settings: {}, cursor: "claimed" }]);
+  expect(second.inputs.feed).toEqual([{ settings: {}, cursor: "fed" }]);
 });
 
 test("no log line holds an item, a cursor, a setting, an output or an error message", async () => {
@@ -146,9 +204,9 @@ test("a store that fails to read ends the tick as a failed poll before the sourc
   };
   const t = await triggerServer(triggerFiles({ flow }), { store, handlers: { claim: () => ({ items: [1] }) } });
   await t.until(() => t.count("poll failed") === 1);
-  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#0", error: codes.internal }]);
+  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.internal }]);
   expect(t.calls("claim")).toBe(0);
-  expect(await states.get("flow#0")).toBeUndefined();
+  expect(await states.get("flow#claim")).toBeUndefined();
 });
 
 test("a store that fails ends the tick as a failed poll that starts no run, and the next tick polls", async () => {
@@ -164,7 +222,7 @@ test("a store that fails ends the tick as a failed poll that starts no run, and 
   };
   const t = await triggerServer(triggerFiles({ flow }), { store, handlers: { claim: () => ({ items: [1] }) } });
   await t.until(() => t.count("poll failed") === 1);
-  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#0", error: codes.internal }]);
+  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.internal }]);
   expect(t.calls("flow")).toBe(0);
   await vi.advanceTimersByTimeAsync(60000);
   await t.until(() => t.count("run finished") === 1);

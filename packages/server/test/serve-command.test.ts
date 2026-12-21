@@ -286,7 +286,7 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
   await expect(serving.code).resolves.toBe(0);
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1 },
-    { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.invalid },
+    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
@@ -316,12 +316,12 @@ test("notifications are JSON lines without a payload", async () => {
   expect(notified).toHaveLength(1);
   expect(events).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1 },
-    { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.invalid },
+    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     {
       level: "info",
       msg: "notification sent",
       event: "source failing",
-      trigger: "flow#0",
+      trigger: "flow#claim",
       notificationRunId: notified[0],
     },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
@@ -337,7 +337,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
   });
   const flow =
     '[{ source: schedule, with: { cron: "0-59 * * * *", timezone: Asia/Kolkata } }, ' +
-    '{ source: schedule, with: { cron: "@hourly" } }]';
+    '{ id: top-of-hour, source: schedule, with: { cron: "@hourly" } }]';
   const workspace = await serverWorkspace(triggerFiles({ flow }));
   const lines: string[] = [];
   const ready = Promise.withResolvers<undefined>();
@@ -357,8 +357,8 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
   const runId = events[1]?.runId;
   expect(events).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2 },
-    { level: "info", msg: "run started", trigger: "flow#0", runId },
-    { level: "info", msg: "run finished", trigger: "flow#0", runId, outcome: "succeeded" },
+    { level: "info", msg: "run started", trigger: "flow#schedule", runId },
+    { level: "info", msg: "run finished", trigger: "flow#schedule", runId, outcome: "succeeded" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
