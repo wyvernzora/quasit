@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 import { SUBMIT } from "@quasit/driver-inference";
@@ -12,6 +12,9 @@ const script = [
   ...Array.from({ length: 70 }, () => ({ name: "lookup", arguments: {} })),
   { name: SUBMIT, arguments: {} },
 ];
+
+// Each of the 70 calls starts a task worker, which takes several seconds in all on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const files = {
   ...echo,
