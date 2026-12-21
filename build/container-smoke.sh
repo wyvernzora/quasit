@@ -87,6 +87,14 @@ within() {
 
 healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ]; }
 exited() { [ "$(docker inspect -f '{{.State.Status}}' "$1")" = exited ]; }
+# /healthz answers 503 until start-up has completed, so a server whose start-up fails never reports
+# healthy. Waiting for either reports that failure as soon as the container exits.
+started() { healthy "$1" || exited "$1"; }
+# Wait up to $2 seconds for the container $1 to report healthy, and fail at once if it exits first.
+wait_healthy() {
+  within "$2" started "$1" || fail "$1 did not report healthy within $2 s"
+  healthy "$1" || fail "$1 exited before it reported healthy"
+}
 logged() { docker logs "$1" 2>/dev/null | jq -e --slurp "any(.[]; $2)"; }
 # Every reader below consumes its whole input. Under pipefail, a reader that stops early, such as
 # `head` or `grep -q`, can kill the writer with SIGPIPE and fail a pipeline whose answer was right.
@@ -111,7 +119,7 @@ empty=$(workspace empty)
 chmod -R a+rX "$empty"
 start memory --network none -v "$empty:/workspace:ro" "$image" \
   serve --workspace /workspace --memory --health-port 8080 --api-port 8081
-within 60 healthy "$server" || fail "the container did not report healthy within 60 s"
+wait_healthy "$server" 60
 ready "$server" '.level == "info" and .msg == "ready" and .workspace == "/workspace" and .tasks == 0 and
   .history == "memory" and .healthPort == 8080 and .apiPort == 8081' >/dev/null ||
   fail "the first line is not the ready line as JSON with history memory and both ports"
@@ -176,6 +184,7 @@ chmod -R a+rX "$polled"
 chmod -R a-w "$polled"
 start first --network "$net" -p 127.0.0.1::8080 -e DATABASE_URL="$url" -v "$polled:/workspace:ro" "$image"
 first=$server
+wait_healthy "$first" 60
 within 30 logged "$first" '.msg == "run finished" and .outcome == "succeeded"' ||
   fail "no run finished with outcome succeeded within 30 s"
 ready "$first" '.msg == "ready" and .history == "postgres" and .triggers == 1' >/dev/null ||
@@ -185,7 +194,6 @@ run_id=$(docker logs "$first" 2>/dev/null | jq -r --slurp \
 read=$(api "$first" "/runs/$run_id") || fail "GET /runs/$run_id failed inside the container"
 echo "$read" | jq -e --arg id "$run_id" '.run.runId == $id and .run.task == "flow" and .run.status == "succeeded"' \
   >/dev/null || fail "GET /runs/$run_id answered $read"
-within 60 healthy "$first" || fail "the server on the database did not report healthy within 60 s"
 address=$(docker port "$first" 8080/tcp | awk 'NR == 1')
 status=$(curl -sS --max-time 5 -o "$tmp/healthz" -w '%{http_code}' "http://$address/healthz") ||
   fail "GET /healthz through $address got no answer"
@@ -226,7 +234,7 @@ modes=$(docker run --rm --network none -v "$credentials:/credentials" --entrypoi
 [ "$modes" = "/credentials node 700" ] || fail "a fresh volume is '$modes', not owned by node with mode 700"
 start credentials --network none -v "$empty:/workspace:ro" -v "$credentials:/credentials" "$image" \
   serve --workspace /workspace --memory --health-port 8080
-within 30 healthy "$server" || fail "the server on an empty credentials volume did not report healthy within 30 s"
+wait_healthy "$server" 30
 auth=$(docker exec "$server" printenv QUASIT_AUTH_PATH)
 [ "$auth" = /credentials/auth.json ] || fail "QUASIT_AUTH_PATH is '$auth', not /credentials/auth.json"
 docker stop -t 30 "$server" >/dev/null
@@ -245,6 +253,7 @@ docker stop -t 30 "$first" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$first")" = 0 ] || fail "the first server did not exit with 0"
 start restarted --read-only --network "$net" -e DATABASE_URL="$url" -v "$polled:/workspace:ro" \
   -v "$credentials:/credentials" "$image"
+wait_healthy "$server" 60
 within 30 logged "$server" '.msg == "run finished" and .outcome == "succeeded"' ||
   fail "no run finished with outcome succeeded within 30 s on a read-only root filesystem"
 listed=$(api "$server" "/runs?limit=500") || fail "GET /runs failed inside the restarted container"

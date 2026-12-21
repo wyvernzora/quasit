@@ -102,8 +102,9 @@ the history flush. Docker's default of 10 seconds is below the default grace of 
 `terminationGracePeriodSeconds: 35` in Kubernetes.
 
 Port 8080 is the [health check](#health-check). It listens on all interfaces of the container, and
-it serves only the constant `ok`. The image's `HEALTHCHECK` asks it every second during the first
-30 seconds until the container first reports healthy, then every 30 seconds. A command that drops
+it serves only the constant `ok`, once start-up has completed. The image's `HEALTHCHECK` asks it
+every second during the first 30 seconds until the container first reports healthy, then every 30
+seconds, so the container reports healthy only once start-up has completed. A command that drops
 `--health-port 8080` also needs `--no-healthcheck`.
 Publish the port only where a probe from outside needs it.
 
@@ -158,7 +159,7 @@ connection was lost earlier in start-up, for example while the inference driver 
 marking fails and marks nothing, so a server that has taken the lock meanwhile keeps its runs.
 Start-up then fails with `Lost the database lock`, or with `Database request failed` if the
 connection went silent instead, and the server exits with status 1 without printing `ready`,
-starting a trigger or answering an API request with anything but `503`.
+starting a trigger or answering an API request or a health probe with anything but `503`.
 
 A database that fails while the lock connection survives is not fatal. Each statement is bounded
 by a 5-second statement timeout, which the client backs with its own a second later, and a new
@@ -181,14 +182,15 @@ With `--health-port <n>`, a port from 0 to 65535, the server answers HTTP on tha
 `ready` line carries the port it listens on as `healthPort`. Port 0 picks a free one. Without the
 flag nothing listens and the line has no `healthPort`.
 
-`GET /healthz` and `HEAD /healthz` answer `200` with the body `ok` and a newline, as `text/plain`.
-Any other path answers `404`, and any other method on `/healthz` answers `405` with
-`Allow: GET, HEAD`. Every response the listener writes carries `Cache-Control: no-store`. The
-server never reads a request body: a request that declares one, including one that sends
-`Expect: 100-continue`, gets its answer without a `100 Continue` and has its connection closed
-afterwards. Node answers some requests itself, without that header: a request it cannot parse gets
-`400`, or `431` when its headers are too large, an HTTP/1.1 request without `Host` gets `400`, and
-an `Expect` other than `100-continue` gets `417`.
+`GET /healthz` and `HEAD /healthz` answer `200` with the body `ok` and a newline, as `text/plain`,
+once start-up has completed. Until then they answer `503` with no body, as the [API](#http-api)
+does. Any other path answers `404`, and any other method on `/healthz` answers `405` with
+`Allow: GET, HEAD`, during start-up too. Every response the listener writes carries
+`Cache-Control: no-store`. The server never reads a request body: a request that declares one,
+including one that sends `Expect: 100-continue`, gets its answer without a `100 Continue` and has
+its connection closed afterwards. Node answers some requests itself, without that header: a
+request it cannot parse gets `400`, or `431` when its headers are too large, an HTTP/1.1 request
+without `Host` gets `400`, and an `Expect` other than `100-continue` gets `417`.
 
 The port listens on all interfaces, because a container's health probe arrives from outside the
 container's loopback. It serves only that constant: nothing about the workspace, its tasks, its
@@ -196,8 +198,9 @@ runs or the version is ever in a response. A `200` means the server has started 
 down. It does not mean that a provider, a connection or a trigger source works.
 
 The listener opens after the inference driver and the engine and before the unfinished runs are
-[marked](#failure-notification), so a port that cannot be bound, for example because it is in use,
-fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
+[marked](#failure-notification). It answers `200` only once they are marked and the triggers have
+started, just before the `ready` line. A port that cannot be bound, for example because it is in
+use, fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
 and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
 open connections are dropped, so an idle keep-alive or half-sent request cannot hold the process.
 
