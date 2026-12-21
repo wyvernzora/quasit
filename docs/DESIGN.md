@@ -44,7 +44,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
-| Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Proposed |
+| Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Task-backed sources built |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Proposed |
 | Data tables | [Key-value store](#key-value-store) first | Proposed |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
@@ -604,12 +604,13 @@ tickets: vendor/tickets-service/integrations/quasit/tasks
 
 ## 5. Triggers
 
-Proposed. A trigger source is a tool with one fixed shape.
+Task-backed sources are implemented in the server. The rest is proposed.
+A trigger source is a tool with one fixed shape.
 
 | | Content |
 | --- | --- |
-| Input | The trigger's settings and an optional cursor |
-| Output | A list of items and an optional next cursor |
+| Input | `{ settings, cursor? }`: the trigger's settings and the cursor stored after the last poll, absent before the first |
+| Output | `{ items: [...], cursor? }`: a list of items and an optional next cursor |
 
 - **Task-backed sources.** Any task with this shape, such as one that
   claims work from a queue under a lease. A sandboxed task answers a
@@ -618,15 +619,18 @@ Proposed. A trigger source is a tool with one fixed shape.
   same contract. A webhook source can follow when a workflow needs one.
 
 Declare triggers with the workflow, so publishing a workflow publishes its
-triggers. A workflow can have several. Check the source's item schema
-against the workflow's input schema at bind time. A manual run needs no
-trigger, because any task can be invoked by hand.
+triggers. A workflow can have several. At start-up the host checks only
+the structure: the source exists, its output schema declares an `items`
+array and the workflow's input schema declares `items`. It does not
+compare the item schema with the workflow's input. The engine validates
+the input when each run starts, and a mismatch fails that run. A manual
+run needs no trigger, because any task can be invoked by hand.
 
 ```yaml
 # In the workflow's manifest (sketch)
 triggers:
   - source: support/claim-tickets
-    every: 1m
+    every: 60 # seconds
     with: { leaseSeconds: 600, limit: 5 }
   - source: schedule
     with: { cron: "0 * * * *" }

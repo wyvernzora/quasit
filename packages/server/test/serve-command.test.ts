@@ -1,13 +1,15 @@
 import { relative } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { expect, test, vi } from "vitest";
 
 import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
 
-import type { Server } from "../src/open-server.js";
+import type { Server } from "../src/server-host.js";
 import { serveCommand } from "../src/serve-command.js";
 
 import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { triggerFiles } from "./trigger-workspace.js";
 
 const opened = vi.hoisted(() => ({
   server: Promise.withResolvers<Server>(),
@@ -69,7 +71,7 @@ function signals() {
 
 interface Overrides {
   inference?: () => Promise<TaskDriver>;
-  log?: (line: string) => void;
+  log?: (line: string) => unknown;
 }
 
 function start(args: string[], env: Record<string, string> = {}, overrides: Overrides = {}) {
@@ -102,7 +104,7 @@ test("serve reports ready and the first signal drains admitted work before it ex
   const workspace = await serverWorkspace(hold);
   const serving = start(["serve", "--workspace", workspace]);
   const run = await held(serving);
-  expect(serving.events()).toEqual([{ level: "info", msg: "ready", workspace, tasks: 1 }]);
+  expect(serving.events()).toEqual([{ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 }]);
   expect(serving.source.count()).toBe(2);
   serving.source.send("SIGTERM");
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -140,6 +142,38 @@ test("a signal during start-up stops the server once it is ready", async () => {
   const serving = start(["serve", "--workspace", workspace]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
+  expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
+});
+
+test("a signal during start-up stops the server before any trigger polls", async () => {
+  const workspace = await serverWorkspace(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
+  const fake = fakeInference();
+  const claims: string[] = [];
+  const driver: TaskDriver = {
+    ...fake.driver,
+    open(artifact, contract, invocation) {
+      if (artifact.payload.model !== "fake/claim") return fake.driver.open(artifact, contract, invocation);
+      return Promise.resolve({
+        run() {
+          claims.push("a");
+          return Promise.resolve({ items: ["a"] });
+        },
+        dispose: () => Promise.resolve(),
+      });
+    },
+  };
+  const serving = start(
+    ["serve", "--workspace", workspace],
+    {},
+    {
+      inference() {
+        serving.source.send("SIGTERM");
+        return Promise.resolve(driver);
+      },
+    },
+  );
+  await expect(serving.code).resolves.toBe(0);
+  expect(claims).toEqual([]);
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
 });
 
@@ -232,12 +266,33 @@ test("a driver that fails to close is logged by its stage without its message", 
   expect(connections.closed).toBe(1);
 });
 
+test("the ready line counts the triggers and trigger events are JSON lines", async () => {
+  // The fake driver answers the source with `{}`, so every poll fails for want of an items array.
+  const workspace = await serverWorkspace(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
+  const lines: string[] = [];
+  const failed = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    if (line.includes("poll failed")) failed.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  await failed.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1 },
+    { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.invalid },
+    { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
+    { level: "info", msg: "stopped" },
+  ]);
+});
+
 test("a relative workspace is resolved against the working directory", async () => {
   const workspace = await serverWorkspace(echo);
   const serving = start(["serve", "--workspace", relative(process.cwd(), workspace)]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
-  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1 });
+  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
 });
 
 test("a log that cannot be written changes nothing and the server still drains and closes once", async () => {
@@ -254,6 +309,27 @@ test("a log that cannot be written changes nothing and the server still drains a
   expect(serving.fake.closed).toBe(1);
   expect(connections.closed).toBe(1);
   expect(serving.source.count()).toBe(0);
+});
+
+test("a log that rejects leaves no unhandled rejection and the server still drains and closes once", async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+    const log = () => Promise.reject(new Error("write EPIPE"));
+    const serving = start(["serve", "--workspace", workspace], {}, { log });
+    const run = await held(serving);
+    serving.source.send("SIGTERM");
+    serving.fake.release();
+    await expect(run.result).resolves.toMatchObject({ output: {} });
+    await expect(serving.code).resolves.toBe(0);
+    await setImmediate();
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(serving.fake.closed).toBe(1);
+    expect(connections.closed).toBe(1);
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
 });
 
 test("an unexpected failure after start-up closes the server before the command settles", async () => {

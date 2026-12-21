@@ -1,9 +1,10 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { codes } from "@quasit/core";
+import { codes, inMemoryTriggerStore, type TriggerStore } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
 import { echo, fakeInference, inference, put, serve, serverWorkspace } from "./server-workspace.js";
+import { triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 const connections = vi.hoisted(() => ({ closed: 0 }));
 
@@ -105,6 +106,46 @@ test("an admitted run may use all of a grace longer than one second", async () =
   fake.release();
   await expect(run.result).resolves.toMatchObject({ output: {} });
   await closing;
+});
+
+test("close waits for trigger work when the engine fails to close, and still rejects with that failure", async () => {
+  const blocked = Promise.withResolvers<undefined>();
+  const written = Promise.withResolvers<undefined>();
+  const states = inMemoryTriggerStore();
+  const store: TriggerStore = {
+    get: id => states.get(id),
+    async set(id, state) {
+      blocked.resolve(undefined);
+      await written.promise;
+      await states.set(id, state);
+    },
+  };
+  const failure = new Error("Driver failed");
+  const files = { ...triggerFiles({ flow: "[{ source: claim, every: 60 }]" }), "connections.yaml": "" };
+  const t = await triggerServer(files, {
+    store,
+    closeDriver: () => Promise.reject(failure),
+    handlers: { claim: () => ({ items: ["a"] }) },
+  });
+  await blocked.promise;
+  connections.closed = 0;
+  let settled = false;
+  const closing = t.server.close({ graceMs: 0 });
+  closing.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  // The engine has failed to close by now, while the store write is still held.
+  await t.server.engine.close().catch(() => undefined);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(settled).toBe(false);
+  expect(t.entries).toEqual([]);
+  expect(connections.closed).toBe(0);
+  written.resolve(undefined);
+  await expect(closing).rejects.toBeInstanceOf(AggregateError);
+  await expect(closing).rejects.toMatchObject({ errors: [failure] });
+  expect(t.entries.map(entry => entry.msg)).toEqual(["run refused"]);
+  expect(connections.closed).toBe(1);
 });
 
 test("an inference opener that rejects fails start-up and closes the connections", async () => {

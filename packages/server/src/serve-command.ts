@@ -1,10 +1,11 @@
-import { openServer, type Server, type ServerHost } from "./open-server.js";
+import { openServer } from "./open-server.js";
 import { parse, usage } from "./serve-arguments.js";
+import type { Server, ServerHost } from "./server-host.js";
 import { describe } from "./stages.js";
 
 type Signal = "SIGTERM" | "SIGINT";
 
-export interface ServeHost extends Omit<ServerHost, "workspace"> {
+export interface ServeHost extends Omit<ServerHost, "workspace" | "triggers" | "log"> {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
     on(signal: Signal, listener: () => void): unknown;
@@ -23,9 +24,11 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     return 2;
   }
   const { workspace, graceSeconds } = options;
+  // A host may pass an asynchronous writer, whose promise can reject.
+  const print: (line: string) => unknown = log;
   const write = (entry: Record<string, unknown>) => {
     try {
-      log(JSON.stringify(entry));
+      void Promise.resolve(print(JSON.stringify(entry))).catch(() => undefined);
     } catch {
       // A line that cannot be written is dropped. It must not change what the server does.
     }
@@ -60,7 +63,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   const hold = setInterval(() => undefined, 1 << 30);
   try {
     try {
-      server = await openServer({ workspace, env: host.env, inference: host.inference });
+      server = await openServer({ workspace, env: host.env, inference: host.inference, log: write });
     } catch (failure) {
       write({
         level: "error",
@@ -71,7 +74,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
       return 1;
     }
     try {
-      write({ level: "info", msg: "ready", workspace, tasks: server.tasks });
+      write({ level: "info", msg: "ready", workspace, tasks: server.tasks, triggers: server.triggers });
       react(server);
       await stop.promise;
       try {

@@ -1,9 +1,9 @@
 # @quasit/server
 
 The long-lived host for one workspace. It holds one [engine](../core/README.md) for the whole process
-instead of one per command, and it registers the task and connection drivers that every host uses. It
-has no API yet: nothing starts a run from outside the process. Triggers and an HTTP API will start
-runs on the engine it holds.
+instead of one per command, and it registers the task and connection drivers that every host uses.
+[Triggers](#triggers) start runs on the engine it holds. It has no API yet: nothing starts a run from
+outside the process.
 
 ## Run the server
 
@@ -16,13 +16,78 @@ unknown flag, a repeated flag, a bad value or a value that starts with `--` prin
 stderr and exits with status 2.
 
 The command writes one JSON object per line to stdout. At start-up it prints
-`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1}`, where `tasks` counts the tasks
-found at start-up. A start-up failure prints a `level: "error"` line and exits with status 1. The
-line carries a message only when Quasit wrote it, such as a field path in `connections.yaml`. Any
-other failure, for example from the inference driver or the filesystem, is named by its stage and
-its error code, such as `EACCES`. A message quotes no value from the workspace files except names:
-keys, connection names and the environment variable named under `secret`, so never put a secret
-where a name belongs.
+`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0}`, where `tasks` counts
+the tasks found at start-up and `triggers` the triggers they declare. A start-up failure prints a
+`level: "error"` line and exits with status 1. The line carries a message only when Quasit wrote it,
+such as a field path in `connections.yaml`, or the workflow and index of a trigger that does not fit
+its source. Any other failure, for example from the inference driver or the filesystem, is named by
+its stage and its error code, such as `EACCES`. A message quotes no value from the workspace files
+except names: keys, connection names, task names and the environment variable named under `secret`,
+so never put a secret where a name belongs.
+
+## Triggers
+
+A task can declare triggers in its manifest. The server then polls each trigger's source task and
+starts one run of the declaring task, the workflow, for each poll that returns items.
+
+```yaml
+triggers:
+  - source: support/claim-tickets
+    every: 60 # seconds
+    with: { leaseSeconds: 600 }
+    overlap: false
+```
+
+A source is a task with a fixed shape. Its input is `{ settings, cursor? }`, where `settings` is the
+trigger's `with` and `cursor` is what the source returned last; the first poll has no `cursor` key.
+Its output is `{ items: [...], cursor? }`. The workflow's run receives `{ items }`, the whole list
+from one poll. Start-up fails, naming the workflow and the index of the trigger, when the source
+does not exist, when its output schema does not declare `properties.items` with `type: array`, or
+when the workflow's input schema does not declare `properties.items`. The check goes no further.
+The engine validates the workflow's input when each run starts, and a mismatch fails that run.
+
+Each trigger ticks once at start-up and then every `every` seconds, measured between tick starts.
+The first tick runs just after the server has opened, so a signal received during start-up stops
+the server before any poll. Triggers with the same interval tick together. Missed ticks are not
+replayed. A tick is skipped while the trigger's previous poll, or the start of the run it found
+items for, is still in flight. Unless the trigger sets `overlap: true`, a tick is also skipped while
+a run the trigger started is still active, and it does not poll, because a poll would claim items
+that cannot run yet. A poll or a run holds its trigger until its execution has stopped, not just
+until its result is known: after a timeout, `poll failed` or `run finished` is logged at once, but
+the trigger keeps skipping while a driver that ignores cancellation is still running. A poll or run
+that never stops keeps its trigger skipping until the server restarts.
+Otherwise a tick does this:
+
+1. It invokes the source with the stored cursor and without a run record, so polls leave nothing in
+   `history/`.
+2. It stores the trigger's state as soon as the poll returns: the cursor the poll returned, or the
+   previous one if it returned none, and the time of the poll. A poll that fails, or whose output has
+   no `items` array (`invalid`), keeps the previous cursor and records its error code.
+3. If the poll returned items, it starts one recorded run of the workflow with them. An empty poll
+   starts nothing.
+
+A trigger store that fails to read or write ends the tick as a failed poll with `internal`, and no
+run starts. A store that never answers holds its tick, and with it the shutdown.
+
+The cursor is stored before the run starts. A run that the engine refuses before it starts, for
+example because the server is closing, the workflow was removed or its input is over a byte limit,
+gets the previous cursor back, so the next poll is asked for the same items again. A run that was
+admitted and then fails, for any reason including a busy driver or an input that the workflow's
+schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
+redeliver items after a crash. A source must therefore make unfinished items discoverable again by
+itself, for example through a lease that expires. A source that relies on its cursor alone can skip
+a batch. Trigger state lives in memory for now, so a restart loses every cursor and the next poll
+starts without one. Triggers are read once at start-up, from the same catalog snapshot as the task
+count, so changing a trigger needs a restart. Task code is still read live for every poll and run.
+
+Each trigger event is one JSON line with the trigger's ID, `<workflow>#<index>`, as `trigger`:
+`poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
+`runId` and an `outcome` of `succeeded` or the failure code, `run refused` with the `runId` and
+`error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`
+or `running`, and `poll cancelled` when shutdown cancels a poll in flight. Failures are logged at
+`level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`. No line holds
+a payload, an item, a cursor or a setting. Nothing notifies anyone of a failure yet: a failed poll
+is logged and recorded in the trigger's state, and a failed run is logged and kept in `history/`.
 
 ## Workspace configuration
 
@@ -69,15 +134,20 @@ for [`quasit run`](../cli/README.md#use-a-real-model). `quasit run` does not rea
 
 ## Shutdown
 
-The first `SIGTERM` or `SIGINT` stops admission at once. Runs already admitted get the grace period
-to finish. Then the server cancels what is left, waits for it to stop and closes the connections. A
-second signal cancels the remaining runs at once. The command prints a `stopping` line, a
-`cancelling` line for a second signal and `stopped` at the end, then exits with status 0. It exits
-with status 1 after a `shutdown failed` line if a driver fails to shut down. A line that cannot be
+The first `SIGTERM` or `SIGINT` stops every trigger and admission at once. Runs already admitted get
+the grace period to finish. Then the server cancels what is left, waits for it to stop and closes
+the connections. A second signal cancels the remaining runs at once. A poll still in flight is
+cancelled at once, because every run is refused from then on: its source's signal aborts, it is
+logged as `poll cancelled` and the trigger's state is left as it was. Shutdown still waits for the
+source's execution to stop. A poll that had already returned items when shutdown began has its run
+refused with `closed`, which is logged as `run refused`, gives the previous cursor back and does
+not fail the shutdown. The command prints a `stopping` line, a `cancelling` line for a second
+signal and `stopped` at the end, then exits with status 0. It exits with status 1 after a
+`shutdown failed` line if a driver fails to shut down. A line that cannot be
 written, for example after the reader of stdout has gone, is dropped and the drain goes on.
 
 The server waits for cancelled work to stop. A run whose driver ignores cancellation keeps `close`,
-and the process, waiting indefinitely. The supervisor's kill is the backstop, and history then
+and the process, waiting indefinitely, and so does a trigger whose state store never answers. The supervisor's kill is the backstop, and history then
 shows the run as interrupted. Set the supervisor's kill timeout above `--grace-seconds`, with room
 for cancellation and the history flush. A signal that arrives while the command is still loading,
 before it installs its handlers, ends the process with the default action; nothing is open yet.
@@ -90,9 +160,13 @@ every run be read. Use a trusted workspace and protect `history/` like the data 
 
 ## Embed the host
 
-`openServer({ workspace, env, inference })` opens the same host in a program. `inference` receives
-the inference driver options derived from `quasit.yaml`, opens the driver once, and the engine
-closes it. The result has the `engine`, the start-up task count and `close({ graceMs })`, which
-drains as described above. Each call returns the same promise, and a later call can only shorten
-the grace. `serveCommand` is the command above. `taskFormats`, `connectionDrivers` and
-`workspaceConnections` are the driver registrations the CLI shares.
+`openServer({ workspace, env, inference, triggers, log })` opens the same host in a program.
+`inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
+and the engine closes it. The optional `triggers` is the
+[`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
+The optional `log` receives each trigger event as an object. An exception it throws, or a promise it
+returns that rejects, is ignored.
+The result has the `engine`, the start-up task and trigger counts and `close({ graceMs })`, which
+stops the triggers and drains as described above. Each call returns the same promise, and a later
+call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
+`connectionDrivers` and `workspaceConnections` are the driver registrations the CLI shares.
