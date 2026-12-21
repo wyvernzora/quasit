@@ -40,12 +40,19 @@ captureConversation: true
 | --------------------- | ---------------------------------------------------------------------------------------------------- |
 | `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer          |
 | `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false` |
+| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8       |
 
 Each limit given replaces the engine's [default ceiling](../cli/README.md#run-a-workspace-task) for
 every run, higher or lower. A manifest can still only lower it for its subtree. The inference driver
 has its own per-prompt ceilings of 30 minutes, 64 model requests and 128 tool calls. When the file
 sets `timeoutMs`, `maxModelRequests` or `maxToolCalls`, the server raises the matching driver ceiling
 to that value, up to 2147483647, and never lowers it, so the engine's limit is the one that applies.
+
+Every inference task holds one session while it runs, and a task that finds all of them in use fails
+with `busy`. One run stays within the default with the default `maxConcurrency` of 8, but several
+runs share the cap. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at
+the same time.
+
 The file accepts the same JSON-compatible YAML as `connections.yaml`: no aliases, custom tags or
 duplicate keys. An unknown key or a wrong type fails start-up with a message that names
 `quasit.yaml` and the key path. A YAML error names its code, line and column instead.

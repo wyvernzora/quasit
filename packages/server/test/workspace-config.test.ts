@@ -25,6 +25,11 @@ test.each([
   ],
   ["a null limit", "limits: { maxDepth: }\n", "Expected a nonnegative safe integer at /limits/maxDepth"],
   ["a string capture flag", "captureConversation: yes\n", "Expected a boolean at /captureConversation"],
+  ["zero sessions", "maxSessions: 0\n", "Expected an integer from 1 to 2147483647 at /maxSessions"],
+  ["fractional sessions", "maxSessions: 1.5\n", "Expected an integer from 1 to 2147483647 at /maxSessions"],
+  ["too many sessions", "maxSessions: 2147483648\n", "Expected an integer from 1 to 2147483647 at /maxSessions"],
+  ["a string session cap", 'maxSessions: "8"\n', "Expected an integer from 1 to 2147483647 at /maxSessions"],
+  ["a null session cap", "maxSessions:\n", "Expected an integer from 1 to 2147483647 at /maxSessions"],
   ["a null capture flag", "captureConversation:\n", "Expected a boolean at /captureConversation"],
   ["a duplicate key", "limits:\n  maxDepth: 2\n  maxDepth: 3\n", "Invalid YAML (DUPLICATE_KEY) at line 3, column 3"],
   ["an alias", "limits: &l { maxDepth: 2 }\ncaptureConversation: *l\n", "Alias resolution is disabled"],
@@ -103,6 +108,12 @@ test.each([
     "a limit above the driver's maximum",
     "limits: { maxModelRequests: 9007199254740991 }\n",
     { limits: { maxTurns: 2147483647 } },
+  ],
+  ["one session", "maxSessions: 1\n", { maxSessions: 1 }],
+  [
+    "the largest session cap and a limit",
+    "maxSessions: 2147483647\nlimits: { maxToolCalls: 200 }\n",
+    { limits: { maxToolCalls: 200 }, maxSessions: 2147483647 },
   ],
 ])("with %s the inference driver receives the matching ceilings", async (_, source, options) => {
   const workspace = await serverWorkspace(source === undefined ? files : { ...files, "quasit.yaml": source });

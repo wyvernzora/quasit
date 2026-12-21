@@ -15,12 +15,16 @@ const ceilings = [
 /**
  * Raise the inference driver's ceilings to the limits the workspace sets, so the engine's run budget is the one that
  * binds, including when it is lower than the driver's defaults. A limit the workspace leaves unset is not passed.
+ * `maxSessions` passes through as given.
  */
-export function inferenceOptions({ limits }: WorkspaceConfig): InferenceDriverOptions {
+export function inferenceOptions({ limits, maxSessions }: WorkspaceConfig): InferenceDriverOptions {
   const raised: NonNullable<InferenceDriverOptions["limits"]> = {};
   for (const [engine, driver] of ceilings) {
     const value = limits[engine];
     if (value !== undefined) raised[driver] = Math.min(Math.max(inferenceLimits[driver], value), maximum);
   }
-  return Object.keys(raised).length ? { limits: raised } : {};
+  return {
+    ...(Object.keys(raised).length && { limits: raised }),
+    ...(maxSessions !== undefined && { maxSessions }),
+  };
 }

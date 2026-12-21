@@ -9,6 +9,8 @@ export interface WorkspaceConfig {
   /** Ceilings for every run. A manifest can only lower them for its subtree. */
   readonly limits: Readonly<Partial<TaskLimits>>;
   readonly captureConversation: boolean;
+  /** The inference driver's cap on concurrent sessions for the whole process. Unset keeps the driver's default. */
+  readonly maxSessions?: number;
 }
 
 const limitKeys = [
@@ -69,10 +71,20 @@ function limits(value: Json | undefined): Partial<TaskLimits> {
 function parseConfig(source: string): WorkspaceConfig {
   const value = parseYaml(source);
   if (value === null) return { limits: {}, captureConversation: false };
-  const data = fields(value, "/", ["limits", "captureConversation"]);
+  const data = fields(value, "/", ["limits", "captureConversation", "maxSessions"]);
   const capture = data.captureConversation === undefined ? false : data.captureConversation;
   if (typeof capture !== "boolean") throw new Error("Expected a boolean at /captureConversation");
-  return { limits: data.limits === undefined ? {} : limits(data.limits), captureConversation: capture };
+  const { maxSessions } = data;
+  if (
+    maxSessions !== undefined &&
+    (typeof maxSessions !== "number" || !Number.isInteger(maxSessions) || maxSessions < 1 || maxSessions > 2147483647)
+  )
+    throw new Error("Expected an integer from 1 to 2147483647 at /maxSessions");
+  return {
+    limits: data.limits === undefined ? {} : limits(data.limits),
+    captureConversation: capture,
+    ...(maxSessions !== undefined && { maxSessions }),
+  };
 }
 
 /** Load `quasit.yaml` from the workspace root. A workspace without one, or with an empty one, uses the defaults. */
