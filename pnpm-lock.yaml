@@ -132,12 +132,6 @@ importers:
         specifier: workspace:*
         version: link:../catalog
 
-  packages/history:
-    dependencies:
-      '@quasit/core':
-        specifier: workspace:*
-        version: link:../core
-
   packages/server:
     dependencies:
       '@hono/node-server':

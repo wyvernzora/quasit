@@ -28,9 +28,6 @@
       "path": "./packages/driver-typescript"
     },
     {
-      "path": "./packages/history"
-    },
-    {
       "path": "./packages/server"
     },
     {
