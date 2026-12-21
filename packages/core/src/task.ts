@@ -27,10 +27,21 @@ export interface TaskLimits {
   maxBytes: number;
 }
 
+/** Poll the `source` task every `every` seconds and start the declaring task with the items a poll returns. */
+export interface Trigger {
+  readonly source: string;
+  readonly every: number;
+  /** The settings passed to every poll. */
+  readonly with: JsonObject;
+  /** Poll while a run this trigger started is still active. */
+  readonly overlap: boolean;
+}
+
 export interface TaskManifest extends Contract {
   readonly driver: string;
   readonly tools?: readonly ToolBinding[];
   readonly limits?: Readonly<Partial<TaskLimits>>;
+  readonly triggers?: readonly Trigger[];
 }
 
 /** Only the driver registered for this manifest interprets the prepared payload. */

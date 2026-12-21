@@ -94,6 +94,50 @@ limits:
     expect(manifest?.limits).toEqual({ timeoutMs: 500, maxToolCalls: 4, maxTokens: 0 });
   });
 
+  it("keeps declared triggers in the manifest with their defaults applied", async () => {
+    const { catalog, put } = await workspace();
+    await put(
+      "x/task.yaml",
+      metadata +
+        `
+triggers:
+  - source: support/claim-tickets
+    every: 60
+    with: { leaseSeconds: 600, filter: { queue: [a, b] } }
+    overlap: true
+  - source: poll
+    every: 2147483
+  - source: poll
+    every: 1
+    with: {}
+    overlap: false
+`,
+    );
+    await put("x/task.txt", code);
+    const manifest = (await catalog.snapshot()).get("x")?.manifest;
+    expect(manifest?.triggers).toEqual([
+      {
+        source: "support/claim-tickets",
+        every: 60,
+        with: { leaseSeconds: 600, filter: { queue: ["a", "b"] } },
+        overlap: true,
+      },
+      { source: "poll", every: 2147483, with: {}, overlap: false },
+      { source: "poll", every: 1, with: {}, overlap: false },
+    ]);
+  });
+
+  it("accepts an empty trigger list and leaves triggers out when the manifest has none", async () => {
+    const { catalog, put } = await workspace();
+    await put("x/task.yaml", metadata + "triggers: []\n");
+    await put("x/task.txt", code);
+    await put("y/task.yaml", metadata);
+    await put("y/task.txt", code);
+    const tasks = await catalog.snapshot();
+    expect(tasks.get("x")?.manifest.triggers).toEqual([]);
+    expect(tasks.get("y")?.manifest).not.toHaveProperty("triggers");
+  });
+
   it("defaults to tasks under the working directory in a fresh host", async () => {
     const { root, put } = await workspace();
     await put("one/task.yaml", metadata);

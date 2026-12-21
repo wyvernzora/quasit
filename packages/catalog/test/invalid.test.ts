@@ -86,6 +86,89 @@ it.each([
     metadata + "limits: { maxBytes: 9007199254740992 }",
     /Expected a nonnegative safe integer at \/limits\/maxBytes$/,
   ],
+  ["triggers that are not a list", metadata + "triggers: { source: x, every: 1 }", /Expected an array at \/triggers$/],
+  ["a null trigger", metadata + "triggers: [~]", /Expected an object at \/triggers\/0$/],
+  ["a scalar trigger", metadata + "triggers: [x]", /Expected an object at \/triggers\/0$/],
+  [
+    "an unknown trigger field",
+    metadata + "triggers: [{ source: x, every: 1, cron: '* * * * *' }]",
+    /Unknown field \/triggers\/0\/cron$/,
+  ],
+  [
+    "a missing trigger source",
+    metadata + "triggers: [{ every: 1 }]",
+    /Expected nonempty text at \/triggers\/0\/source$/,
+  ],
+  [
+    "a numeric trigger source",
+    metadata + "triggers: [{ source: 5, every: 1 }]",
+    /Expected nonempty text at \/triggers\/0\/source$/,
+  ],
+  [
+    "an escaping trigger source",
+    metadata + "triggers: [{ source: ../x, every: 1 }]",
+    /Invalid name at \/triggers\/0\/source$/,
+  ],
+  [
+    "a missing interval",
+    metadata + "triggers: [{ source: x }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "an interval of zero",
+    metadata + "triggers: [{ source: x, every: 0 }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "a fractional interval",
+    metadata + "triggers: [{ source: x, every: 1.5 }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "an interval too long for a timer",
+    metadata + "triggers: [{ source: x, every: 2147484 }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "an interval with a unit",
+    metadata + "triggers: [{ source: x, every: 1m }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "a quoted interval",
+    metadata + 'triggers: [{ source: x, every: "60" }]',
+    /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
+  ],
+  [
+    "settings that are a list",
+    metadata + "triggers: [{ source: x, every: 1, with: [1] }]",
+    /Expected an object at \/triggers\/0\/with$/,
+  ],
+  [
+    "null settings",
+    metadata + "triggers: [{ source: x, every: 1, with: ~ }]",
+    /Expected an object at \/triggers\/0\/with$/,
+  ],
+  [
+    "settings that are text",
+    metadata + "triggers: [{ source: x, every: 1, with: abc }]",
+    /Expected an object at \/triggers\/0\/with$/,
+  ],
+  [
+    "a text overlap flag",
+    metadata + "triggers: [{ source: x, every: 1, overlap: yes }]",
+    /Expected a boolean at \/triggers\/0\/overlap$/,
+  ],
+  [
+    "a null overlap flag",
+    metadata + "triggers: [{ source: x, every: 1, overlap: ~ }]",
+    /Expected a boolean at \/triggers\/0\/overlap$/,
+  ],
+  [
+    "an invalid second trigger",
+    metadata + "triggers: [{ source: x, every: 1 }, { source: y, every: -1 }]",
+    /Expected an integer from 1 to 2147483 at \/triggers\/1\/every$/,
+  ],
 ] as const)("rejects %s with manifest context", async (_, source, problem) => {
   const { catalog, put } = await workspace();
   await put("support/x/task.yaml", source);

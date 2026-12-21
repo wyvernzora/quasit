@@ -3,7 +3,7 @@ import { parseDocument, type YAMLError } from "yaml";
 import type { Json, JsonObject, TaskFormat } from "@quasit/core";
 
 import { fields, name, schema, text } from "./fields.js";
-import { bindings, limits } from "./requests.js";
+import { bindings, limits, triggers } from "./requests.js";
 
 /** Name the problem by its code and position. The library's message quotes the offending lines. */
 function invalid({ code, linePos }: YAMLError) {
@@ -24,7 +24,7 @@ export function parseManifest(source: string, directory: string, formats: Readon
   if (problem) throw invalid(problem);
   const value: unknown = document.toJS({ maxAliasCount: 0 });
   if (!json(value)) throw new Error("Expected JSON-compatible YAML with finite numbers");
-  const common = ["name", "description", "driver", "input", "output", "tools", "limits"];
+  const common = ["name", "description", "driver", "input", "output", "tools", "limits", "triggers"];
   const names = Object.keys(formats);
   const data = fields(value, "manifest", [...common, ...names.flatMap(id => formats[id]?.keys ?? [])]);
   const driver = data.driver;
@@ -40,6 +40,7 @@ export function parseManifest(source: string, directory: string, formats: Readon
     output: schema(data.output, "/output"),
     ...(data.tools !== undefined && { tools: bindings(data.tools) }),
     ...(data.limits !== undefined && { limits: limits(data.limits) }),
+    ...(data.triggers !== undefined && { triggers: triggers(data.triggers) }),
   };
   // Only the manifest's own entries on a null prototype, so an unset key reads undefined and __proto__ stays data.
   const entries = Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));

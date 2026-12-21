@@ -1,4 +1,4 @@
-import type { TaskLimits, Json, ToolBinding } from "@quasit/core";
+import type { TaskLimits, Json, ToolBinding, Trigger } from "@quasit/core";
 
 import { fields, name, schema, text } from "./fields.js";
 
@@ -47,4 +47,25 @@ export function limits(value: Json): Partial<TaskLimits> {
     result[key] = amount;
   }
   return result;
+}
+
+/** The longest interval in whole seconds that a Node timer can wait. */
+const maxEvery = 2147483;
+
+export function triggers(value: Json): Trigger[] {
+  if (!Array.isArray(value)) throw new Error("Expected an array at /triggers");
+  return value.map((item: Json, index) => {
+    const path = "/triggers/" + String(index);
+    const data = fields(item, path, ["source", "every", "with", "overlap"]);
+    const source = name(data.source, path + "/source");
+    const { every } = data;
+    if (typeof every !== "number" || !Number.isInteger(every) || every < 1 || every > maxEvery)
+      throw new Error("Expected an integer from 1 to " + String(maxEvery) + " at " + path + "/every");
+    const settings = data.with === undefined ? {} : data.with;
+    if (!settings || typeof settings !== "object" || Array.isArray(settings))
+      throw new Error("Expected an object at " + path + "/with");
+    const overlap = data.overlap === undefined ? false : data.overlap;
+    if (typeof overlap !== "boolean") throw new Error("Expected a boolean at " + path + "/overlap");
+    return { source, every, with: settings, overlap };
+  });
 }

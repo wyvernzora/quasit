@@ -59,26 +59,36 @@ function it returns fails the snapshot. Each driver documents its own format:
 For example, put the following in `support/route-ticket/task.yaml` under `tasks/`.
 
 ```yaml
-description: Choose a queue for a ticket
+description: Choose a queue for each claimed ticket
 driver: typescript
 input:
   type: object
   properties:
-    message: { type: string }
-  required: [message]
+    items:
+      type: array
+      items:
+        type: object
+        properties:
+          message: { type: string }
+        required: [message]
+  required: [items]
   additionalProperties: false
 output:
   type: object
   properties:
-    queue: { type: string }
-  required: [queue]
+    queues: { type: array, items: { type: string } }
+  required: [queues]
   additionalProperties: false
 tools:
   - alias: classify
     target: support/classify-message
 limits:
   timeoutMs: 10000
-  maxToolCalls: 1
+  maxToolCalls: 10
+triggers:
+  - source: support/claim-tickets
+    every: 60
+    with: { leaseSeconds: 600, limit: 10 }
 ```
 
 Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Every
@@ -92,6 +102,10 @@ settings fail validation, including a key that only another format adds.
   schemas. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
+- Optional `triggers` entries name a `source` task, like a tool target, and require `every`, a
+  whole number of seconds from 1 to 2147483. `with` is an optional mapping of settings, default
+  `{}`, and `overlap` an optional boolean, default `false`. The manifest carries both defaults.
+  The catalog checks only the shape. The host resolves the sources and polls them.
 
 ## Revisions
 
