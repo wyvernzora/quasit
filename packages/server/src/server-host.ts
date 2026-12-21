@@ -1,5 +1,5 @@
 import type { Engine, TaskDriver, TriggerStore } from "@quasit/core";
-import type { InferenceDriverOptions } from "@quasit/driver-inference";
+import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inference";
 
 import type { LogEntry } from "./trigger-run.js";
 
@@ -10,7 +10,7 @@ export interface ServerHost {
    * non-empty `DATABASE_URL` in `env` must be given: start-up refuses neither and both.
    */
   readonly memory?: boolean;
-  /** Answer `/healthz` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
+  /** Answer `/healthz` and `/metrics` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
   readonly healthPort?: number;
   /**
    * Serve the HTTP API on this port of 127.0.0.1 only, because it is unauthenticated and starts runs. 0 picks a free
@@ -24,9 +24,9 @@ export interface ServerHost {
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
    * Opens the inference driver once, for every model a task may name, with the options derived from `quasit.yaml`.
-   * The engine closes it.
+   * The engine closes it. When the driver has `stats`, as the inference driver does, `/metrics` reads it at each scrape.
    */
-  readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver>;
+  readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver & { stats?: InferenceDriver["stats"] }>;
   /**
    * Each trigger's cursor and last poll, by trigger ID. Defaults to the database's store with `DATABASE_URL`, and with
    * `memory` to a store that the process loses when it ends.

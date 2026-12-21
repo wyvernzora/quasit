@@ -200,6 +200,16 @@ status=$(curl -sS --max-time 5 -o "$tmp/healthz" -w '%{http_code}' "http://$addr
 [ "$status" = 200 ] || fail "GET /healthz answered status $status, not 200"
 printf 'ok\n' | cmp -s - "$tmp/healthz" || fail "GET /healthz answered '$(cat "$tmp/healthz")', not exactly ok and a newline"
 pass "on Postgres a polled trigger ran as $run_id, which the API reads back, and /healthz answers on $address"
+# The run is counted on /metrics, which shares the health port, under its task name and outcome,
+# and the exposition does not quote the run's ID. The sample must be exactly that series and one
+# positive integer, with no timestamp, so that NaN or a value of 0 never passes.
+status=$(curl -sS --max-time 5 -o "$tmp/metrics" -w '%{http_code}' "http://$address/metrics") ||
+  fail "GET /metrics through $address got no answer"
+[ "$status" = 200 ] || fail "GET /metrics answered status $status, not 200"
+awk '/^quasit_runs_total\{task="flow",outcome="succeeded"\} [1-9][0-9]*$/ { found = 1 } END { exit !found }' \
+  "$tmp/metrics" || fail "GET /metrics counts no succeeded run of flow: $(grep quasit_runs_total "$tmp/metrics")"
+grep -F "$run_id" "$tmp/metrics" >/dev/null && fail "GET /metrics quotes the run ID $run_id"
+pass "/metrics on $address counts the succeeded runs of flow and quotes no run ID"
 # The API refuses connections on the container's address on this run's network, while the same
 # request to 127.0.0.1 is answered. Inspect fails when the container is not on the network.
 own=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$first") ||

@@ -246,6 +246,27 @@ test.each([
   expect(serving.lines.join("\n")).not.toContain(secret);
 });
 
+test("a driver whose stats cannot be read fails start-up by its stage and is closed", async () => {
+  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const fake = fakeInference();
+  const driver = Object.defineProperty({ ...fake.driver }, "stats", {
+    get() {
+      throw new QuasitError(codes.internal, "planted-stats-" + secret);
+    },
+  });
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory"],
+    {},
+    { inference: () => Promise.resolve(driver) },
+  );
+  await expect(serving.code).resolves.toBe(1);
+  expect({ driver: fake.closed, connections: connections.closed }).toEqual({ driver: 1, connections: 1 });
+  expect(serving.events()).toEqual([
+    { level: "error", msg: "start-up failed", workspace, error: "The metrics could not be set up" },
+  ]);
+  expect(serving.lines.join("\n")).not.toContain(secret);
+});
+
 test("a quasit.yaml that cannot be read is logged by its stage and code", async () => {
   const workspace = await serverWorkspace({ ...echo, "quasit.yaml/placeholder": "" });
   const serving = start(["serve", "--workspace", workspace, "--memory"]);

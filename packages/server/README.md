@@ -101,12 +101,14 @@ the history flush. Docker's default of 10 seconds is below the default grace of 
 `--stop-timeout 35` with `docker run`, `stop_grace_period: 35s` in Compose or
 `terminationGracePeriodSeconds: 35` in Kubernetes.
 
-Port 8080 is the [health check](#health-check). It listens on all interfaces of the container, and
-it serves only the constant `ok`, once start-up has completed. The image's `HEALTHCHECK` asks it
+Port 8080 is the [health check](#health-check) and [metrics](#metrics). It listens on all
+interfaces of the container, and once start-up has completed it serves the constant `ok` and the
+metrics. The image's `HEALTHCHECK` asks it
 every second during the first 30 seconds until the container first reports healthy, then every 30
 seconds, so the container reports healthy only once start-up has completed. A command that drops
 `--health-port 8080` also needs `--no-healthcheck`.
-Publish the port only where a probe from outside needs it.
+Publish the port only where a probe or a scraper from outside needs it, because whoever reaches it
+can read the task names and trigger IDs in the metrics.
 
 `build/container-smoke.sh <image>` checks an image with Docker, `curl` and `jq` and no model
 provider. It starts the server with `--memory` and with no storage option, then on a Postgres
@@ -193,8 +195,9 @@ request it cannot parse gets `400`, or `431` when its headers are too large, an 
 without `Host` gets `400`, and an `Expect` other than `100-continue` gets `417`.
 
 The port listens on all interfaces, because a container's health probe arrives from outside the
-container's loopback. It serves only that constant: nothing about the workspace, its tasks, its
-runs or the version is ever in a response. A `200` means the server has started and is not shutting
+container's loopback. `/healthz` serves only that constant: nothing about the workspace, its tasks,
+its runs or the version is ever in its response. The same port serves [`/metrics`](#metrics). A
+`200` from `/healthz` means the server has started and is not shutting
 down. It does not mean that a provider, a connection or a trigger source works.
 
 The listener opens after the inference driver and the engine and before the unfinished runs are
@@ -203,6 +206,68 @@ started, just before the `ready` line. A port that cannot be bound, for example 
 use, fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
 and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
 open connections are dropped, so an idle keep-alive or half-sent request cannot hold the process.
+
+## Metrics
+
+With `--health-port`, `GET /metrics` and `HEAD /metrics` on the same port answer the metrics in the
+Prometheus text format, version 0.0.4, as `text/plain; version=0.0.4; charset=utf-8`, through
+[`@prometheus-io/client`](https://github.com/prometheus/client_js). There is no flag and no port of
+their own: without `--health-port` nothing serves them. As for `/healthz`, they answer `503` with no
+body until start-up has completed, any other method gets `405` with `Allow: GET, HEAD`, every
+response carries `Cache-Control: no-store`, and any other path, including `/metrics/` or one with a
+query, gets `404`.
+
+| Metric                                       | Type      | Labels               | Counts                                                                     |
+| -------------------------------------------- | --------- | -------------------- | -------------------------------------------------------------------------- |
+| `quasit_runs_total`                          | counter   | `task`, `outcome`    | Runs the server started that have finished                                 |
+| `quasit_run_duration_seconds`                | histogram | `task`               | Seconds from asking for each of those runs to its result                   |
+| `quasit_run_refusals_total`                  | counter   | `code`               | Starts the engine refused, by error code                                   |
+| `quasit_trigger_polls_total`                 | counter   | `trigger`, `outcome` | Ticks of triggers on a source task                                         |
+| `quasit_inference_sessions_active`           | gauge     |                      | Inference sessions that are opening, active or idle                        |
+| `quasit_inference_sessions_opened_total`     | counter   |                      | Inference sessions opened                                                  |
+| `quasit_inference_prompts_completed_total`   | counter   |                      | Inference prompts that succeeded                                           |
+| `quasit_inference_prompts_failed_total`      | counter   |                      | Inference prompts that failed, including those cancelled or timed out      |
+| `quasit_inference_prompts_cancelled_total`   | counter   |                      | Inference prompts cancelled or timed out, which are also counted as failed |
+| `quasit_inference_capacity_rejections_total` | counter   |                      | Inference sessions refused because all were in use                         |
+| `quasit_inference_prompt_seconds_total`      | counter   |                      | Seconds spent in inference prompts, summed                                 |
+
+A run counts once its result is known, whoever started it: a trigger, the [API](#http-api) or a
+[failure notification](#failure-notification). `outcome` is `succeeded`, `failed` or `cancelled`,
+as history records it, so a timeout is `failed`. A poll of a trigger's source runs without a run
+record and is not a run, and neither is a task that a run calls. A run that a program embedding the
+server starts on its `engine` is not counted. A start the engine refuses is counted in
+`quasit_run_refusals_total` by its code, such as `limit`, `timeout` or `unavailable`, and
+not in `quasit_runs_total`, even when history records it as a failed run and the answer names it
+by `runId`. That counter has no `task` label, and `POST /runs` with a task the workspace does not
+have is answered `404` before the engine sees it. When the tasks cannot be read, that check is
+skipped and the engine answers, as the [API](#http-api) describes, and its refusal is counted only
+by its code. Either way a name a client sends never becomes a label.
+The histogram's buckets are 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800 and 3600
+seconds.
+
+Each tick of a trigger on a source task is counted under the [trigger's ID](#triggers) with one
+`outcome`: `items` when the poll returned items, whether or not their run was admitted, `empty`
+when it returned none, `failed` for a failed poll or trigger store, `cancelled` when shutdown
+cancelled it, and `skipped_polling` or `skipped_running` for a skipped tick. A
+[schedule](#schedules) is not polled, so it has no samples here.
+
+Only [shutdown](#shutdown) refuses a start as `closed` and cancels a run or a poll, and by then the
+listener that serves `/metrics` has closed, so a scrape never shows a `closed` refusal or a
+`cancelled` run or poll.
+
+The `quasit_inference_` metrics copy the inference driver's
+[`stats()`](../driver-inference/README.md#limits-and-metrics) at each scrape, counted since the
+driver opened at start-up. The `prompts` counters count each prompt once. A scrape only reads counters in memory: it
+starts no run, no session and no model request, refreshes no credential and sends no database
+query.
+
+Label values are only task names and trigger IDs from the workspace, the outcomes above and Quasit
+error codes, so their number is bounded by the workspace's tasks and triggers. The metrics never
+hold a payload, an item, a cursor, an item identifier, a run ID, a secret, a connection setting, a
+URL or an error message. Task names and trigger IDs are visible to whoever can reach the health
+port, which listens on every interface, so firewall or leave unpublished a port whose names should
+stay private. Each server counts on a registry of its own, from zero at start-up; no process
+metrics are exported.
 
 ## HTTP API
 
@@ -573,9 +638,10 @@ every process on the machine that can reach its port.
 same host in a program. `memory: true` keeps history and trigger state in memory, and exactly one of
 it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 `env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
-optional `healthPort` opens the [health check](#health-check) and the optional `apiPort` the [HTTP
-API](#http-api), on `127.0.0.1` only. `inference` receives the inference driver options derived from
-`quasit.yaml`, opens the driver once, and the engine closes it. The optional `triggers` is the
+optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
+optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
+inference driver options derived from `quasit.yaml`, opens the driver once, and the engine closes
+it; when the driver has `stats()`, the metrics read it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that

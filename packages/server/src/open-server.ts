@@ -10,6 +10,7 @@ import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
 import type { Server, ServerHost } from "./server-host.js";
+import { measured } from "./server-metrics.js";
 import { historyOf, openStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { collectTriggers } from "./triggers.js";
@@ -36,13 +37,25 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await connections.close();
     throw error;
   });
-  const engine = await openEngine(host, config, tasks, connections, stores);
+  const { engine, inference } = await openEngine(host, config, tasks, connections, stores);
+  /** Close what start-up has opened, before its failure is rethrown. */
+  async function release(...listeners: readonly { close(): Promise<void> }[]) {
+    await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
+    await connections.close();
+    await stores.close().catch(() => undefined);
+  }
+  const { metrics, counted } = await stage("The metrics could not be set up", () => measured(engine, inference)).catch(
+    async (error: unknown) => {
+      await release();
+      throw error;
+    },
+  );
   const log = logSink(host.log ?? (() => 0));
-  const notifier = serverNotifier(engine, config.onFailure, log);
-  const health = healthCheck(host.healthPort);
+  const notifier = serverNotifier(counted, config.onFailure, log);
+  const health = healthCheck(host.healthPort, metrics.registry);
   const reader = runReader(stores.runs, () => true);
   const maxBytes = config.limits.maxBytes ?? defaultMaxBytes;
-  const api = apiListener(host.apiPort, { engine, tasks, reader, notifier, log, maxBytes });
+  const api = apiListener(host.apiPort, { engine: counted, tasks, reader, notifier, log, maxBytes });
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {
@@ -50,14 +63,12 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await stage("The API port could not be opened", () => api.listen());
     interrupted = await stage("Unfinished runs could not be marked", () => stores.runs.interruptUnfinished());
   } catch (error) {
-    await Promise.all([health.close(), api.close(), engine.close().catch(() => undefined)]);
-    await connections.close();
-    await stores.close().catch(() => undefined);
+    await release(health, api);
     throw error;
   }
   // Reported before any trigger starts.
   for (const { task, runId } of interrupted) notifier.send({ event: "run interrupted", workflow: task, runId });
-  const scheduler = startScheduler(engine, triggers, stores.triggers, log, notifier);
+  const scheduler = startScheduler(counted, triggers, stores.triggers, log, notifier, metrics.poll);
   health.open();
   api.open();
   const close = serverClose({ health, api, scheduler, engine, notifier, connections, stores });
