@@ -81,11 +81,18 @@ redelivers the item. One failed run produces one notification. A restart preserv
 provider sign-in, cursors and history. The ticket example runs through the API and its
 trace reads back with no CLI installed.
 
-**Status** — In progress. The server and its container image, the HTTP API, task-backed
-and scheduled triggers, failure notification and the Postgres stores exist. The CLI
-package and the filesystem run store are removed, and the ticket example's end-to-end
-test runs through the server. The server exports run, trigger poll and inference
-driver metrics on its health port.
+**Status** — Passed with writes withheld. The server ran from its container image with a
+read-only root, run history and trigger state in Postgres 19, against the real services.
+A scheduled workflow and a polled download triage workflow, a TypeScript parent that calls
+an inference task, ran unattended, and their traces read back through the API. Ten empty
+polls left no run. With a five-second interval and a run of about thirteen seconds, the
+ticks in between were skipped and no second run started. A server killed during a run left
+that run interrupted after the restart and sent one notification. The source then returned
+the same item, which ran to the end. The restart kept the provider sign-in, the trigger's
+cursor and the earlier runs, and a second server on the same database was refused. The
+metrics matched the runs and polls and held no item or run identifier. One notification
+for a failed run, and the ticket example through the API with no CLI installed, rest on
+the test suite and not on the live run.
 
 ## 3. Let capacity wait
 
