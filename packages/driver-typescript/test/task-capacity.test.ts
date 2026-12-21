@@ -42,7 +42,7 @@ test("distinguishes oversized JSON messages from malformed tool arguments", asyn
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
-test("a child starting at zero available slots can use a slot released by its sibling", async () => {
+test("a child of a saturated parent can call while its sibling holds the parent's last slot", async () => {
   const root = task(
     "root",
     `export default async (input, {tools}) => {
@@ -58,27 +58,35 @@ test("a child starting at zero available slots can use a slot released by its si
   );
   const nested = task("nested", "export default (input, {tools}) => tools.read(input)", { tools: [lookup] });
   const release = Promise.withResolvers<JsonObject>();
-  const driver = createTypeScriptDriver();
-  const open = driver.open.bind(driver);
-  const startingSlots: number[] = [];
-  vi.spyOn(driver, "open").mockImplementation(async (artifact, descriptor, invocation) => {
-    const execution = await open(artifact, descriptor, invocation);
-    if (descriptor.name === "nested") {
-      const run = execution.run.bind(execution);
-      vi.spyOn(execution, "run").mockImplementation(input => {
-        startingSlots.push(invocation.limits.maxConcurrency);
-        const running = run(input);
-        // Let the sibling finish after the child enters run, before the worker calls read.
-        release.resolve(input);
-        return running;
-      });
-    }
-    return execution;
-  });
   const hold = { contract: { ...contract, name: "hold" }, execute: () => release.promise };
-  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({ id: 2 });
-  const engine = engineFor([root, nested], [hold, { contract, execute }], driver, { maxConcurrency: 2 });
+  // The sibling finishes only after the child's own call has run.
+  const execute = vi.fn<HostTool["execute"]>(input => {
+    release.resolve(input);
+    return Promise.resolve({ id: 2 });
+  });
+  const engine = engineFor([root, nested], [hold, { contract, execute }], createTypeScriptDriver(), {
+    maxConcurrency: 2,
+  });
   await expect(engine.invoke("root", { id: 1 })).resolves.toMatchObject({ output: { id: 2 } });
-  expect(startingSlots).toEqual([0]);
   expect(execute).toHaveBeenCalledOnce();
+});
+
+test("calls past the concurrency limit wait for a slot instead of failing", async () => {
+  const source = `export default async (input, {tools}) => {
+    await Promise.all([tools.read(input), tools.read(input), tools.read(input)]);
+    return input;
+  }`;
+  let active = 0;
+  let peak = 0;
+  const execute = vi.fn<HostTool["execute"]>(async input => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    active--;
+    return input;
+  });
+  const root = task("root", source, { tools: [lookup], limits: { maxConcurrency: 1 } });
+  const engine = engineFor([root], [{ contract, execute }]);
+  await expect(engine.invoke("root", { id: 1 })).resolves.toMatchObject({ output: { id: 1 } });
+  expect(execute).toHaveBeenCalledTimes(3);
+  expect(peak).toBe(1);
 });

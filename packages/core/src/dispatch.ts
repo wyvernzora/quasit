@@ -1,4 +1,5 @@
 import type { BoundTask, BoundTool } from "./bind-tools.js";
+import { CallSlots } from "./call-slots.js";
 import type { InvokeOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
 import type { Invocation } from "./invocation.js";
@@ -34,6 +35,7 @@ export function dispatcher(
   const pending = new Set<Promise<JsonObject>>();
   const { deadline } = budget;
   const { signal } = deadline;
+  const slots = new CallSlots(budget.maxConcurrency, deadline);
 
   async function runChild(target: BoundTask, input: Snapshot, scope: RunBudget) {
     scope.charge("maxBytes", input.bytes);
@@ -44,10 +46,12 @@ export function dispatcher(
   async function dispatch(alias: string, args: JsonObject) {
     const target = bindings.get(alias);
     if (!target || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
-    const release = budget.reserveCall();
+    budget.reserveCall();
+    const input = snapshotJson(args);
+    // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
+    const release = slots.take() ?? (await slots.wait());
     let delegated = false;
     try {
-      const input = snapshotJson(args);
       deadline.check();
       if ("task" in target) {
         let result: JsonObject;

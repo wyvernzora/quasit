@@ -11,12 +11,19 @@ type Meter = "maxBytes" | "maxModelRequests" | "maxTokens" | "maxToolCalls";
 export class RunBudget {
   readonly deadline: Deadline<JsonObject>;
   readonly #accounts: RunBudget[];
+  readonly #ceiling: number;
   #left: TaskLimits;
 
   constructor(limits: TaskLimits, signal: AbortSignal, parent?: RunBudget) {
     this.#left = { ...limits };
     this.deadline = new Deadline(limits.timeoutMs, parent?.deadline ?? signal);
     this.#accounts = [...(parent ? parent.#accounts : []), this];
+    this.#ceiling = parent ? parent.#ceiling : limits.maxConcurrency;
+  }
+
+  /** Calls this invocation may have in flight at once. */
+  get maxConcurrency() {
+    return this.#left.maxConcurrency;
   }
 
   tighten(limits?: Partial<TaskLimits>) {
@@ -29,7 +36,7 @@ export class RunBudget {
     for (const account of this.#accounts) {
       account.deadline.check();
       left.timeoutMs = Math.min(left.timeoutMs, account.deadline.remaining());
-      for (const key of ["maxConcurrency", "maxBytes", "maxToolCalls", "maxTokens", "maxModelRequests"] as const)
+      for (const key of ["maxBytes", "maxToolCalls", "maxTokens", "maxModelRequests"] as const)
         left[key] = Math.min(left[key], account.#left[key]);
     }
     return left;
@@ -38,21 +45,18 @@ export class RunBudget {
   child(limits?: Partial<TaskLimits>) {
     const left = this.remaining();
     left.maxDepth--;
-    // Active siblings can release their slots. Consult the live ancestor count in remaining().
-    left.maxConcurrency = Number.MAX_SAFE_INTEGER;
+    // Concurrency bounds one invocation's own calls. Only the engine's ceiling caps a child's manifest.
+    left.maxConcurrency = this.#ceiling;
     return new RunBudget(limitsFor(limits, left), this.deadline.signal, this);
   }
 
   reserveCall() {
     const left = this.remaining();
     if (!left.maxDepth) throw new QuasitError(codes.limit, "Call depth exhausted");
-    if (!left.maxConcurrency) throw new QuasitError(codes.busy, "Concurrent call capacity exhausted");
+    // A call with no slot to wait for could only wait until the deadline.
+    if (!left.maxConcurrency) throw new QuasitError(codes.limit, "Concurrent calls not allowed");
     if (!left.maxToolCalls) throw new QuasitError(codes.limit, "Tool call budget exhausted");
     this.charge("maxToolCalls", 1);
-    for (const account of this.#accounts) account.#left.maxConcurrency--;
-    return () => {
-      for (const account of this.#accounts) account.#left.maxConcurrency++;
-    };
   }
 
   charge(key: Meter, amount: number) {

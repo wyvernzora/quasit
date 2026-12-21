@@ -22,7 +22,6 @@ it("reserves the last call once across siblings and resets capacity for a new ru
 
 it.each([
   [{ maxDepth: 1 }, codes.limit],
-  [{ maxConcurrency: 1 }, codes.busy],
   [{ maxToolCalls: 1 }, codes.limit],
 ] as const)("rejects nested work promptly with %j", async (limits, code) => {
   const { engine, write } = fixture(({ call }, name) => call(name === "root" ? "child" : "write", {}), limits);
@@ -39,10 +38,12 @@ it("keeps the slot through disposal and returns it to the caller afterwards", as
       if (name === "child") return {};
       const child = call("child", {});
       await disposing.promise;
-      await expect(call("write", {})).rejects.toMatchObject({ code: codes.busy });
+      const waiting = call("write", {});
+      await new Promise(resolve => setImmediate(resolve));
+      expect(write).not.toHaveBeenCalled();
       finish.resolve(undefined);
       await child;
-      return call("write", {});
+      return waiting;
     },
     { maxConcurrency: 1 },
   );
@@ -59,7 +60,7 @@ it("honors tighter subtree limits without exhausting siblings", async () => {
   const { engine, write } = fixture(
     async ({ call, limits }, name) => {
       if (name === "child") {
-        expect(limits).toMatchObject({ maxDepth: 1, maxConcurrency: 1, maxToolCalls: 0, maxModelRequests: 2 });
+        expect(limits).toMatchObject({ maxDepth: 1, maxConcurrency: 2, maxToolCalls: 0, maxModelRequests: 2 });
         return call("write", {});
       }
       await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
@@ -158,27 +159,26 @@ it("does not spend a parent request when the child cannot reserve it", async () 
   await engine.close();
 });
 
-it("can use a sibling's slot after the sibling finishes", async () => {
-  const first = Promise.withResolvers<undefined>();
+it("a child of a saturated parent makes its own calls up to its own limit", async () => {
+  const entered = Promise.withResolvers<undefined>();
+  let active = 0;
   const { engine, write } = fixture(
-    async (handle, name, input) => {
-      if (name === "root") {
-        const a = handle.call("child", { first: true });
-        const b = handle.call("child", {});
-        await a;
-        first.resolve(undefined);
-        return b;
-      }
-      if (input.first) return {};
-      expect(handle.limits.maxConcurrency).toBe(0);
-      await first.promise;
-      expect(handle.limits.maxConcurrency).toBe(1);
-      return handle.call("write", {});
+    async ({ call, limits }, name) => {
+      if (name === "root") return Promise.all([call("child", {}), call("child", {})]).then(() => ({}));
+      expect(limits.maxConcurrency).toBe(2);
+      await Promise.all([call("write", {}), call("write", {})]);
+      return {};
     },
-    { maxConcurrency: 2 },
+    { maxConcurrency: 2, timeoutMs: 1000 },
   );
-  await engine.invoke("root", {});
-  expect(write).toHaveBeenCalledOnce();
+  // Each write holds until both children have both of theirs in flight.
+  write.mockImplementation(async input => {
+    if (++active === 4) entered.resolve(undefined);
+    await entered.promise;
+    return input;
+  });
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+  expect(write).toHaveBeenCalledTimes(4);
   await engine.close();
 });
 

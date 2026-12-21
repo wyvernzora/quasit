@@ -68,10 +68,10 @@ time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sand
 fixed call and message caps return `limit` even with a larger engine budget.
 
 The [engine](../core#run-budgets-and-cancellation) counts each input and output
-once against the shared UTF-8 JSON byte budget. It checks depth, calls and available
-slots at dispatch. A child can use a slot that a sibling released after the child
-started. Saturated concurrency returns `busy`. Exhausted depth, call and byte budgets
-return `limit`.
+once against the shared UTF-8 JSON byte budget. It checks depth and calls at dispatch.
+A call past the invocation's `maxConcurrency` waits for a slot, so `Promise.all()` over a
+long list runs at most that many at once. Exhausted depth, call and byte budgets return
+`limit`.
 
 Cancellation releases the waiting caller promptly. The sandbox stops its worker and
 discards late replies. The engine drains dispatched calls before disposal, so a host
