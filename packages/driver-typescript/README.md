@@ -58,10 +58,45 @@ Each execution runs once in a fresh worker. The guest receives the input and
 tool arguments and replies against explicit JSON Schemas. TypeScript annotations
 do not affect validation. Only the engine sees the actual targets.
 
-A failed engine call stops the task and preserves its `QuasitError` code on the
-host. Unlike a standalone `runSandbox` callback rejection, it cannot be recovered
-with a guest `catch`. An uncaught guest exception (including calling an absent alias)
-becomes `internal`. Invalid bridge data or a non-object result becomes `invalid`.
+### Failed calls
+
+A failed call rejects in the task with an `Error` whose message is `Tool failed` and
+whose `code` is the engine's failure code for that call, one of the `codes` that
+`@quasit/core` exports, such as `timeout`, `invalid`, `tool` or `limit`. No text
+from the callee or the tool reaches the guest. The task can catch the rejection with
+`try`/`catch`, `.catch()` or `Promise.allSettled()` and carry on.
+
+```ts
+export default async function route(input: Input, { tools }: Context) {
+  try {
+    return await tools.classify(input);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'timeout') return { queue: 'triage' };
+    throw error;
+  }
+}
+```
+
+A failure the task lets escape, uncaught, rethrown or through `Promise.all()`, fails
+the task with that call's code. The code comes from the host's own record of the call,
+so a copy of the error, or any other value with a `code`, fails as `internal` like any
+other uncaught exception, including calling an absent alias. A promise carrying a failed
+call's rejection that nobody handles, such as a call whose `await` was forgotten, also
+fails the task with that call's code. Each promise counts on its own, so after
+`p.then(x => x)` and `p.catch(() => {})` the task still fails, because the promise from
+`.then` rejects unhandled. If several are unhandled, the call that failed first wins.
+The sandbox looks only after it has run every job the guest queued, so a handler that
+such work attaches even after the task returned counts, as in Node, which looks once its
+microtask queue has drained. Invalid bridge data or a non-object result becomes
+`invalid`.
+
+The task cannot catch its own end. When its own deadline passes, its run is cancelled
+or it exhausts a budget it is charged against, such as `maxBytes`, the sandbox stops
+before the failure can reach the guest, and the task fails with it.
+
+A caught failure does not mean the call had no effect. A call that writes, for example
+one that timed out, may have taken effect anyway, so its outcome is unknown. Check
+before you retry it.
 
 The adapter uses the shorter of the sandbox timeout and the invocation's remaining
 time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
@@ -71,7 +106,7 @@ The [engine](../core#run-budgets-and-cancellation) counts each input and output
 once against the shared UTF-8 JSON byte budget. It checks depth and calls at dispatch.
 A call past the invocation's `maxConcurrency` waits for a slot, so `Promise.all()` over a
 long list runs at most that many at once. Exhausted depth, call and byte budgets return
-`limit`.
+`limit`. A call refused for depth or call count rejects in the task, which can catch it.
 
 Cancellation releases the waiting caller promptly. The sandbox stops its worker and
 discards late replies. The engine drains dispatched calls before disposal, so a host
@@ -128,9 +163,11 @@ Only JSON text crosses the data boundary. The encoder rejects non-finite numbers
 arrays and other non-JSON data. It captures built-ins before evaluating the module.
 
 Guest code can catch an encoding error before a call leaves the guest. It can also catch a tool's
-rejection, which carries only the generic message `Tool failed` to keep host details private.
-If the entry point rejects, the invocation fails with `execution`. A non-object JSON argument or an invalid
-tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
+rejection, which carries only the generic message `Tool failed` and a `code` to keep host details
+private: the code of a `QuasitError` the tool threw, otherwise `tool`. If the entry point rejects
+with such a rejection, or returns while one is unhandled, `runSandbox` rejects with the error the
+tool threw. If it rejects with anything else, the invocation fails with `execution`. A non-object
+JSON argument or an invalid tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
 returns `limit`, even when a task allows a larger budget. The guest cannot catch these failures.
 
 ## Bounds and disposal

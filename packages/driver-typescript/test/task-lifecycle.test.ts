@@ -151,7 +151,7 @@ test("counts UTF-8 bytes across input, arguments, replies and output", async () 
   expect(execute).toHaveBeenCalledTimes(3);
 });
 
-test("reserves a call before concurrent dispatch and prevents recovery from a denied call", async () => {
+test("reserves a call before concurrent dispatch and lets the task catch a denied call", async () => {
   const request = `export default async (input, {tools}) => {
     try { await Promise.all([tools.read(input), tools.read(input)]); }
     catch { return input; }
@@ -162,7 +162,7 @@ test("reserves a call before concurrent dispatch and prevents recovery from a de
     [task("count", request, { tools: [lookup], limits: { maxToolCalls: 1 } })],
     [{ contract, execute }],
   );
-  await expect(engine.invoke("count", input)).rejects.toMatchObject({ code: codes.limit });
+  await expect(engine.invoke("count", input)).resolves.toMatchObject({ output: input });
   expect(execute).toHaveBeenCalledOnce();
 });
 

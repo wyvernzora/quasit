@@ -5,18 +5,23 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import { EvalFlags, Intrinsics, QuickJS } from "quickjs-wasi";
 
 import { bridge } from "./bridge.js";
+import { callFailures } from "./call-failures.js";
 import { bootstrap } from "./guest.js";
 import { readMessage, type Job, type Report } from "./messages.js";
 
 async function execute(port: MessagePort, job: Job): Promise<Report> {
+  const failures = callFailures();
   using vm = await QuickJS.create({
     wasm: readFileSync(new URL(import.meta.resolve("quickjs-wasi/quickjs.wasm"))),
     memoryLimit: job.memoryBytes,
     timezoneOffset: 0,
     intrinsics: Intrinsics.ALL & ~(Intrinsics.DATE | Intrinsics.PERFORMANCE | Intrinsics.WEAK_REF),
     wasi: () => ({ fd_write: () => 8 }),
+    onUnhandledRejection: failures.track,
   });
-  const channel = bridge(vm, port);
+  // Release the failure objects before the VM.
+  using failed = failures;
+  const channel = bridge(vm, port, failed);
   using call = channel.call;
   using run = bootstrap(vm, job, call);
   // The first parent message acknowledges that guest accounting is armed.
@@ -32,6 +37,9 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
   const settled = vm.resolvePromise(result);
   vm.executePendingJobs();
   const output = await settled;
+  // Only a failure object the bridge created names a call. Any other rejection is the task's own.
+  const culprit = "error" in output ? failed.callOf(output.error) : failed.firstUnobserved();
+  if (culprit !== undefined) return { failed: culprit };
   if ("error" in output) return { failure: "execution" };
   const message = readMessage(output.value);
   return "failure" in message ? message : { result: message.text };
