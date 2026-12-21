@@ -109,7 +109,9 @@ test("serve reports ready and the first signal drains admitted work before it ex
   const workspace = await serverWorkspace(hold);
   const serving = start(["serve", "--workspace", workspace]);
   const run = await held(serving);
-  expect(serving.events()).toEqual([{ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 }]);
+  expect(serving.events()).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files" },
+  ]);
   expect(serving.source.count()).toBe(2);
   serving.source.send("SIGTERM");
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -285,7 +287,7 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1 },
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1, history: "files" },
     { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
@@ -315,7 +317,7 @@ test("notifications are JSON lines without a payload", async () => {
   for await (const run of filesystemRunStore(workspace).list()) if (run.task === "notify") notified.push(run.runId);
   expect(notified).toHaveLength(1);
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1 },
+    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1, history: "files" },
     { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
     {
       level: "info",
@@ -356,7 +358,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const runId = events[1]?.runId;
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2 },
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2, history: "files" },
     { level: "info", msg: "run started", trigger: "flow#schedule", runId },
     { level: "info", msg: "run finished", trigger: "flow#schedule", runId, outcome: "succeeded" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
@@ -370,7 +372,14 @@ test("a relative workspace is resolved against the working directory", async () 
   const serving = start(["serve", "--workspace", relative(process.cwd(), workspace)]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
-  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
+  expect(serving.events()[0]).toEqual({
+    level: "info",
+    msg: "ready",
+    workspace,
+    tasks: 1,
+    triggers: 0,
+    history: "files",
+  });
 });
 
 test("with --health-port the ready line carries the port, which answers until shutdown", async () => {
@@ -386,7 +395,7 @@ test("with --health-port the ready line carries the port, which answers until sh
   const { healthPort } = await opened.server.promise;
   expect(healthPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, healthPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files", healthPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(healthPort)}/healthz`, { headers: { connection: "close" } });
   expect(await answer.text()).toBe("ok\n");
@@ -407,7 +416,7 @@ test("with --api-port the ready line carries the port, which answers until shutd
   const { apiPort } = await opened.server.promise;
   expect(apiPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, apiPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files", apiPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } });
   expect(await answer.json()).toEqual({ runs: [] });
@@ -454,7 +463,14 @@ test("--state keeps run history under that directory and writes nothing under th
   const { runId } = await engine.invoke("echo", { ok: true });
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
-  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
+  expect(serving.events()[0]).toEqual({
+    level: "info",
+    msg: "ready",
+    workspace,
+    tasks: 1,
+    triggers: 0,
+    history: "files",
+  });
   expect(await tree(workspace)).toEqual(before);
   expect(await tree(state)).toEqual([
     "history",

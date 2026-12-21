@@ -1,0 +1,57 @@
+import type { Connections } from "@quasit/connections";
+import type { Engine } from "@quasit/core";
+
+import type { ApiListener } from "./api-listener.js";
+import type { ServerNotifier } from "./failure-notifier.js";
+import type { HealthCheck } from "./health-check.js";
+import { unbounded } from "./open-engine.js";
+import type { Scheduler } from "./scheduler.js";
+import type { ServerStores } from "./server-stores.js";
+import { stage } from "./stages.js";
+
+/** What an open server holds, in the order shutdown releases it. */
+export interface Opened {
+  readonly health: HealthCheck;
+  readonly api: ApiListener;
+  readonly scheduler: Scheduler;
+  readonly engine: Engine;
+  readonly notifier: ServerNotifier;
+  readonly connections: Connections;
+  readonly stores: ServerStores;
+}
+
+/** The server's `close`: every call returns the same shutdown, and a later call can only shorten the grace. */
+export function serverClose({ health, api, scheduler, engine, notifier, connections, stores }: Opened) {
+  const timers = new Set<NodeJS.Timeout>();
+  const cancel = () => {
+    void engine.close({ cancel: true }).catch(() => undefined);
+  };
+  let closing: Promise<void> | undefined;
+  let drained = false;
+  async function shutdown() {
+    // Both listeners close before admission stops, so a request is refused rather than answered `closed`.
+    const ticks = Promise.all([health.close(), api.close(), scheduler.stop()]);
+    try {
+      await stage("The engine did not close", () => engine.close());
+    } finally {
+      // Trigger work can outlast a failed engine close. It ends before the connections close, whatever the engine did.
+      await ticks;
+      await Promise.all([api.drain(), notifier.drain()]);
+      drained = true;
+      for (const timer of timers) clearTimeout(timer);
+      try {
+        await stage("The connections did not close", () => connections.close());
+      } finally {
+        // Last, so every run and notification has recorded its outcome.
+        await stage("The database did not close", () => stores.close());
+      }
+    }
+  }
+  return ({ graceMs }: { graceMs: number }) => {
+    closing ??= shutdown();
+    if (drained) return closing;
+    if (graceMs > 0) timers.add(setTimeout(cancel, Math.min(graceMs, unbounded)));
+    else cancel();
+    return closing;
+  };
+}
