@@ -50,8 +50,8 @@ test("nothing runs at start-up, and the first run starts at the next matching mi
   ]);
   const runId = String(t.entries[0]?.runId);
   expect(t.entries).toEqual([
-    { level: "info", msg: "run started", trigger: "flow#0", runId },
-    { level: "info", msg: "run finished", trigger: "flow#0", runId, outcome: "succeeded" },
+    { level: "info", msg: "run started", trigger: "flow#schedule", runId },
+    { level: "info", msg: "run finished", trigger: "flow#schedule", runId, outcome: "succeeded" },
   ]);
   const input = { items: [{ scheduledAt: "2027-01-01T00:02:00.000Z" }] };
   expect(t.inputs.flow).toEqual([input]);
@@ -102,8 +102,8 @@ test("a time is skipped while a run is active, also after its timeout until the 
   expect(t.entries.at(-1)).toMatchObject({ level: "error", msg: "run finished", outcome: codes.timeout });
   await vi.advanceTimersByTimeAsync(30000);
   expect(t.entries.filter(entry => entry.msg === "tick skipped")).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#schedule", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#schedule", reason: "running" },
   ]);
   expect(t.times()).toEqual(["2027-01-01T00:01:00.000Z"]);
   held.resolve({});
@@ -186,7 +186,7 @@ test("a refused run leaves the trigger firing at the next matching time", async 
   await vi.advanceTimersByTimeAsync(30000);
   await t.settle();
   expect(t.entries).toMatchObject([
-    { level: "error", msg: "run refused", trigger: "flow#0", error: codes.unavailable },
+    { level: "error", msg: "run refused", trigger: "flow#schedule", error: codes.unavailable },
   ]);
   await put(t.workspace, files);
   await vi.advanceTimersByTimeAsync(minute);
@@ -256,8 +256,8 @@ test("a schedule trigger and a polled trigger on one workflow keep separate skip
   await vi.advanceTimersByTimeAsync(minute);
   const skipped = t.entries.filter(entry => entry.msg === "tick skipped");
   expect(skipped).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#1", reason: "running" },
-    { level: "info", msg: "tick skipped", trigger: "flow#0", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
+    { level: "info", msg: "tick skipped", trigger: "flow#schedule", reason: "running" },
   ]);
   expect(t.inputs.flow).toEqual([{ items: ["polled"] }, { items: [{ scheduledAt: "2027-01-01T00:01:00.000Z" }] }]);
   expect(t.calls("claim")).toBe(1);
