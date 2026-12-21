@@ -5,8 +5,8 @@ import { expect, it } from "vitest";
 
 import { asAdmin, withPostgres } from "../../store-postgres/test/database.js";
 
-import { runWorkspace } from "./run-workspace.js";
 import { serveProcess } from "./serve-process.js";
+import { serverWorkspace } from "./server-workspace.js";
 
 const object = "{ type: object }";
 const items = "{ type: object, properties: { items: { type: array } }, required: [items] }";
@@ -42,7 +42,7 @@ async function interruptions(database: string) {
 
 withPostgres("quasit serve killed on a database", (url, database) => {
   it("leaves a run that the next server marks interrupted and reports once", async () => {
-    const workspace = await runWorkspace(files);
+    const workspace = await serverWorkspace(files);
     const env = { DATABASE_URL: url() };
     const first = serveProcess(workspace, env);
     const [ready, { runId }] = await Promise.all([first.next("ready"), first.next("run started")]);
@@ -73,7 +73,7 @@ withPostgres("quasit serve killed on a database", (url, database) => {
 
 withPostgres("a second quasit serve on a database", (url, database) => {
   it("fails start-up with the lock message, quotes no secret and leaves the first serving", async () => {
-    const workspace = await runWorkspace(files);
+    const workspace = await serverWorkspace(files);
     const env = { DATABASE_URL: url() };
     const first = serveProcess(workspace, env);
     const { runId } = await first.next("run started");
@@ -99,7 +99,7 @@ withPostgres("a second quasit serve on a database", (url, database) => {
 
 withPostgres("quasit serve losing its database lock", (url, database) => {
   it("logs the loss, cancels its run and exits non-zero", async () => {
-    const workspace = await runWorkspace(files);
+    const workspace = await serverWorkspace(files);
     const first = serveProcess(workspace, { DATABASE_URL: url() });
     const { runId } = await first.next("run started");
     const lost = first.next("database lost");
