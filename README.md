@@ -52,10 +52,9 @@ Give each source file one responsibility. Keep package entry points to named re-
 
 ```sh
 corepack pnpm run check
-corepack pnpm run test:retention
 ```
 
-The first command builds the workspace, runs Vitest, and checks ESLint and Prettier. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The separate retention test runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
+The command builds the workspace, runs Vitest and the retention test, and checks ESLint and Prettier. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The retention test runs in its own process (`corepack pnpm run test:retention`). It runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
 
 Use `corepack pnpm --filter @quasit/driver-inference run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 
