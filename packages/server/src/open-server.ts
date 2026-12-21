@@ -1,5 +1,5 @@
 import { filesystemCatalog } from "@quasit/catalog";
-import { createEngine, type Engine, inMemoryTriggerStore } from "@quasit/core";
+import { codes, createEngine, type Engine, inMemoryTriggerStore, QuasitError } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 import { filesystemRunStore } from "@quasit/history";
 
@@ -25,6 +25,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const tasks = filesystemCatalog(taskFormats, workspace);
   const snapshot = await stage("The tasks could not be read", () => tasks.snapshot());
   const triggers = collectTriggers(snapshot);
+  if (config.onFailure !== undefined && !snapshot.has(config.onFailure))
+    throw new QuasitError(codes.invalid, `quasit.yaml: No task named ${config.onFailure} at /onFailure`);
   const connections = await stage("connections.yaml could not be read", () =>
     workspaceConnections(workspace, host.env),
   );
@@ -50,7 +52,9 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await connections.close();
     throw error;
   }
-  const scheduler = startScheduler(engine, triggers, host.triggers ?? inMemoryTriggerStore(), host.log ?? (() => 0));
+  const scheduler = startScheduler(engine, triggers, host.triggers ?? inMemoryTriggerStore(), host.log ?? (() => 0), {
+    task: config.onFailure,
+  });
   const timers = new Set<NodeJS.Timeout>();
   const cancel = () => {
     void engine.close({ cancel: true }).catch(() => undefined);

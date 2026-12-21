@@ -12,22 +12,39 @@ import type { PolledTrigger } from "./triggers.js";
  */
 export function triggerTick(trigger: PolledTrigger, context: TickContext) {
   const { id } = trigger;
-  const { engine, store, log, track, signal } = context;
+  const { engine, store, log, track, signal, notifier } = context;
   const runs = triggerRuns(id, trigger.workflow, context);
   let polling = false;
+  // A function, because the signal can abort during any await of a tick.
+  const closing = () => signal.aborted;
   async function tick() {
-    const previous = (await store.get(id))?.cursor;
+    const before = await store.get(id);
+    // Shutdown began during the read. The closed engine would refuse the poll, which is no failure of the source.
+    if (closing()) {
+      log({ level: "info", msg: "poll cancelled", trigger: id });
+      return;
+    }
+    const previous = before?.cursor;
     const { polled, settled } = await pollSource(engine, trigger, previous, signal);
     try {
       const polledAt = Date.now();
       // Shutdown cancelled the poll. That is no failure of the source, so its state is left as it was.
-      if ("error" in polled && polled.error === codes.cancelled && signal.aborted) {
+      if ("error" in polled && polled.error === codes.cancelled && closing()) {
         log({ level: "info", msg: "poll cancelled", trigger: id });
         return;
       }
       if ("error" in polled) {
         await store.set(id, { ...(previous !== undefined && { cursor: previous }), polledAt, error: polled.error });
         log({ level: "error", msg: "poll failed", trigger: id, error: polled.error });
+        // Only the change to failing is notified, so a source that stays down notifies once.
+        if (before?.error === undefined)
+          notifier.send({
+            event: "source failing",
+            workflow: trigger.workflow,
+            trigger: id,
+            source: trigger.source,
+            code: polled.error,
+          });
         return;
       }
       // Store the cursor before the run starts, so the next poll continues after these items whatever an admitted run

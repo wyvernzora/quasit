@@ -45,7 +45,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
 | Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Task-backed sources built |
-| Error workflow | [On-failure hook](#failures) that invokes a task | Proposed |
+| Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Proposed |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
@@ -604,8 +604,8 @@ tickets: vendor/tickets-service/integrations/quasit/tasks
 
 ## 5. Triggers
 
-Task-backed sources and the builtin `schedule` source are implemented in
-the server. The rest is proposed.
+Task-backed sources, the builtin `schedule` source and failure
+notification are implemented in the server. The rest is proposed.
 A task-backed trigger source is a tool with one fixed shape. A schedule is
 not polled and has no cursor.
 
@@ -670,10 +670,13 @@ durable resume.
 
 ### Failures
 
-The host invokes a configured task when a run or a poll fails, with the
-run ID, the workflow name and the error code. Record every failed poll.
-How to avoid one notification per minute while a source is down is
-[open](#open-questions).
+The host runs the task that `quasit.yaml` names as `onFailure` when a
+triggered run fails, when a triggered run is refused and when a source
+starts failing. Its input names the event, the workflow, the run or the
+trigger, and the error code, and holds no message or payload. Every failed
+poll is recorded, but only a change of state notifies: a source that stays
+down notifies once, and so does a trigger whose batch is refused on every
+tick. A failure of the failure task itself is only logged.
 
 ## 6. Operational state
 
@@ -902,8 +905,6 @@ acceptable only during development and evaluation.
   reads traces. Keep it on loopback until this is decided.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
-- **Failure floods.** A source that stays down fails every poll. Record
-  each failure and notify on a change of state?
 - **Per-key exclusion.** Skipping overlapping ticks covers a workflow that
   outlasts its interval. Two workflows that touch the same entity can still
   collide, and the external system remains the guard. Revisit if that

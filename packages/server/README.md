@@ -91,8 +91,8 @@ Each trigger event is one JSON line with the trigger's ID, `<workflow>#<index>`,
 `error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`
 or `running`, and `poll cancelled` when shutdown cancels a poll in flight. Failures are logged at
 `level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`. No line holds
-a payload, an item, a cursor or a setting. Nothing notifies anyone of a failure yet: a failed poll
-is logged and recorded in the trigger's state, and a failed run is logged and kept in `history/`.
+a payload, an item, a cursor or a setting. A failed poll is also recorded in the trigger's state, and
+a failed run is kept in `history/`. A [failure task](#failure-notification) can report both.
 
 ### Schedules
 
@@ -144,6 +144,45 @@ times that exist: none in the skipped hour, and on both passes through the repea
 gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
 so `30 23 * * *` does not run that day.
 
+## Failure notification
+
+```yaml
+# quasit.yaml
+onFailure: ops/notify-failure
+```
+
+`onFailure` names a task in the workspace, the failure task. Start-up fails with a message that names
+`/onFailure` when the value is not a task name or no task of that name exists at start-up. Without
+`onFailure` the server reports nothing and logs only the lines described above.
+
+The server reports a failure by starting one ordinary recorded run of the failure task. Its input is
+exactly one of these objects, with no error message, payload, item, cursor or setting:
+
+```text
+{ "event": "run failed", "workflow": "<task>", "runId": "<run ID>", "code": "<error code>" }
+{ "event": "run refused", "workflow": "<task>", "trigger": "<trigger ID>", "runId": "<run ID>", "code": "<error code>" }
+{ "event": "source failing", "workflow": "<task>", "trigger": "<trigger ID>", "source": "<source task>", "code": "<error code>" }
+```
+
+- `run failed`: a run that a trigger started ends with any error, including `timeout` and
+  `cancelled`. Each run notifies once, when its result is known.
+- `run refused`: the engine does not admit a run that a trigger asked for. `runId` is present when the
+  refusal carries one. Only the change to refusing notifies: after the first refusal, a trigger
+  notifies again only once one of its runs has been admitted, because a polled trigger asks for the
+  same batch on every tick.
+- `source failing`: a poll fails while the trigger's stored state holds no error from the poll
+  before. A source that stays down notifies once, and the first failure after a successful poll
+  notifies again. A poll that shutdown cancels changes nothing. A poll that fails with `cancelled`
+  for any other reason is a failed poll like any other.
+
+Nothing about the failure task's own workflow is reported, whether its run was started by a
+notification or by a trigger declared on it, so a failing failure task produces log lines and no
+further run. Each notification logs `notification sent` at `level: "info"` or `notification failed`
+at `level: "error"`, with the `event`, the `runId` and `trigger` it is about where it has them, the
+failure task's own run as `notificationRunId` when there is one and, for a failure, the `error`
+code. Nothing retries a notification. A run that fails after shutdown has begun cannot notify,
+because the engine admits nothing, and the attempt logs `notification failed` with `closed`.
+
 ## Workspace configuration
 
 The server reads an optional `quasit.yaml` at the workspace root. Without the file, or with an empty
@@ -161,6 +200,7 @@ captureConversation: true
 | `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer          |
 | `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false` |
 | `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8       |
+| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                  |
 
 Each limit given replaces the engine's [default ceiling](../cli/README.md#run-a-workspace-task) for
 every run, higher or lower. A manifest can still only lower it for its subtree. The inference driver
@@ -196,7 +236,8 @@ cancelled at once, because every run is refused from then on: its source's signa
 logged as `poll cancelled` and the trigger's state is left as it was. Shutdown still waits for the
 source's execution to stop. A poll that had already returned items when shutdown began has its run
 refused with `closed`, which is logged as `run refused`, gives the previous cursor back and does
-not fail the shutdown. The command prints a `stopping` line, a `cancelling` line for a second
+not fail the shutdown. Shutdown waits for failure task runs the way it waits for triggered runs.
+The command prints a `stopping` line, a `cancelling` line for a second
 signal and `stopped` at the end, then exits with status 0. It exits with status 1 after a
 `shutdown failed` line if a driver fails to shut down. A line that cannot be
 written, for example after the reader of stdout has gone, is dropped and the drain goes on.
@@ -219,7 +260,7 @@ every run be read. Use a trusted workspace and protect `history/` like the data 
 `inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
 and the engine closes it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
-The optional `log` receives each trigger event as an object. An exception it throws, or a promise it
+The optional `log` receives each trigger and notification event as an object. An exception it throws, or a promise it
 returns that rejects, is ignored.
 The result has the `engine`, the start-up task and trigger counts and `close({ graceMs })`, which
 stops the triggers and drains as described above. Each call returns the same promise, and a later

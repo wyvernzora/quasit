@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
+import { filesystemRunStore } from "@quasit/history";
 
 import type { Server } from "../src/server-host.js";
 import { serveCommand } from "../src/serve-command.js";
@@ -282,6 +283,43 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1 },
     { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.invalid },
+    { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
+    { level: "info", msg: "stopped" },
+  ]);
+});
+
+test("notifications are JSON lines without a payload", async () => {
+  // The fake driver answers the source with `{}`, so the poll fails and the failure task runs with the notice.
+  const workspace = await serverWorkspace({
+    ...triggerFiles({ flow: "[{ source: claim, every: 60 }]" }),
+    "tasks/notify/task.yaml": inference("fake/now"),
+    "tasks/notify/task.md": "Notify.\n",
+    "quasit.yaml": "onFailure: notify\n",
+  });
+  const lines: string[] = [];
+  const sent = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    if (line.includes("notification sent")) sent.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  await sent.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
+  const notified: string[] = [];
+  for await (const run of filesystemRunStore(workspace).list()) if (run.task === "notify") notified.push(run.runId);
+  expect(notified).toHaveLength(1);
+  expect(events).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1 },
+    { level: "error", msg: "poll failed", trigger: "flow#0", error: codes.invalid },
+    {
+      level: "info",
+      msg: "notification sent",
+      event: "source failing",
+      trigger: "flow#0",
+      notificationRunId: notified[0],
+    },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);

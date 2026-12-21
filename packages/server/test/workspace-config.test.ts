@@ -45,6 +45,30 @@ test.each([
 });
 
 test.each([
+  ["a path that leaves the tasks", "onFailure: ../big\n", "No task named ../big at /onFailure"],
+  ["an empty part", "onFailure: ops//notify\n", "No task named ops//notify at /onFailure"],
+  ["an empty name", 'onFailure: ""\n', "No task named  at /onFailure"],
+  ["a part with a space", "onFailure: ops/send notice\n", "No task named ops/send notice at /onFailure"],
+  ["a number", "onFailure: 5\n", "Expected a task name at /onFailure"],
+  ["a list", "onFailure: [big]\n", "Expected a task name at /onFailure"],
+  ["a null", "onFailure:\n", "Expected a task name at /onFailure"],
+  ["a task that does not exist", "onFailure: ops/notify\n", "No task named ops/notify at /onFailure"],
+  ["an unknown key beside it", "onFailure: big\nonSuccess: big\n", "Unknown field /onSuccess"],
+])("start-up fails for an onFailure with %s, naming the key", async (_, source, message) => {
+  const workspace = await serverWorkspace({ ...files, "quasit.yaml": source });
+  const open = vi.fn(() => Promise.resolve(fakeInference().driver));
+  const opened = openServer({ workspace, env: {}, inference: open });
+  await expect(opened).rejects.toMatchObject({ code: codes.invalid, message: "quasit.yaml: " + message });
+  expect(open).not.toHaveBeenCalled();
+});
+
+test("an onFailure that names a task in the workspace opens the server", async () => {
+  const workspace = await serverWorkspace({ ...files, "quasit.yaml": "onFailure: big\n" });
+  const { server } = await serve(workspace);
+  expect(server.tasks).toBe(1);
+});
+
+test.each([
   ["a duplicate key", "key: FAKE_SECRET\nkey: x\n", "Invalid YAML (DUPLICATE_KEY) at line 2, column 1"],
   ["an unresolved tag", "key: !secret FAKE_SECRET\n", "Invalid YAML (TAG_RESOLVE_FAILED) at line 1, column 6"],
   ["an unclosed flow mapping", "key: { a: FAKE_SECRET\n", "Invalid YAML (BAD_INDENT) at line 2, column 1"],
