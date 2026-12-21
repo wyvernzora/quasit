@@ -28,7 +28,9 @@ so never put a secret where a name belongs.
 ## Triggers
 
 A task can declare triggers in its manifest. The server then polls each trigger's source task and
-starts one run of the declaring task, the workflow, for each poll that returns items.
+starts one run of the declaring task, the workflow, for each poll that returns items. The source
+`schedule` is built in and starts runs at the times a cron expression names instead; see
+[Schedules](#schedules).
 
 ```yaml
 triggers:
@@ -38,15 +40,18 @@ triggers:
     overlap: false
 ```
 
-A source is a task with a fixed shape. Its input is `{ settings, cursor? }`, where `settings` is the
+A source task has a fixed shape. Its input is `{ settings, cursor? }`, where `settings` is the
 trigger's `with` and `cursor` is what the source returned last; the first poll has no `cursor` key.
 Its output is `{ items: [...], cursor? }`. The workflow's run receives `{ items }`, the whole list
 from one poll. Start-up fails, naming the workflow and the index of the trigger, when the source
-does not exist, when its output schema does not declare `properties.items` with `type: array`, or
-when the workflow's input schema does not declare `properties.items`. The check goes no further.
+does not exist, when its output schema does not declare `properties.items` with `type: array`, when
+the workflow's input schema does not declare `properties.items`, or when the trigger has no `every`.
+The check goes no further.
 The engine validates the workflow's input when each run starts, and a mismatch fails that run.
 
-Each trigger ticks once at start-up and then every `every` seconds, measured between tick starts.
+The paragraphs from here to [Schedules](#schedules) are about triggers on a source task. A
+schedule is not polled and has no cursor. Each trigger on a source task ticks once at start-up and
+then every `every` seconds, measured between tick starts.
 The first tick runs just after the server has opened, so a signal received during start-up stops
 the server before any poll. Triggers with the same interval tick together. Missed ticks are not
 replayed. A tick is skipped while the trigger's previous poll, or the start of the run it found
@@ -88,6 +93,56 @@ or `running`, and `poll cancelled` when shutdown cancels a poll in flight. Failu
 `level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`. No line holds
 a payload, an item, a cursor or a setting. Nothing notifies anyone of a failure yet: a failed poll
 is logged and recorded in the trigger's state, and a failed run is logged and kept in `history/`.
+
+### Schedules
+
+```yaml
+triggers:
+  - source: schedule
+    with: { cron: '0 * * * *', timezone: America/Los_Angeles }
+    overlap: false
+```
+
+The source `schedule` always means this builtin source, even when the workspace has a task named
+`schedule`. At each time the expression matches, the server starts one run of the workflow with
+`{ items: [{ scheduledAt }] }`, where `scheduledAt` is that time as an ISO 8601 string in UTC, such
+as `"2027-01-01T08:00:00.000Z"`. It is the time the expression names, not the moment the timer
+woke. The workflow's input schema must declare `items`, as for any trigger. A schedule trigger has
+no `every`, no cursor and no trigger state.
+
+A schedule does not fire at start-up: the first run is at the first matching time after the server
+starts. Times missed while the process was stalled are not replayed. The trigger fires once, for the
+latest of them, and then waits for the next time. A time that falls while a run the trigger started
+is still active is skipped and logged as `tick skipped` with reason `running`, unless `overlap` is
+true, and it is not made up later. The skip is decided when the timer wakes: if the server was
+stalled past a time and the run ended meanwhile, the run for the latest due time starts. As for a
+polled trigger, a run stays active until its execution has stopped. A refused run is logged as
+`run refused` and the trigger fires again at the next time. The trigger logs `run started`,
+`run finished`, `run refused` and `tick skipped` with its ID, never with its expression or zone.
+
+`with` takes `cron`, which is required, and `timezone`, and no other key. `timezone` is a zone name
+the runtime knows, such as `Europe/Stockholm`, and defaults to `UTC` whatever the zone of the
+machine. `cron` is five fields, minute, hour, day of month, month and day of week, or one of the
+nicknames `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`.
+Start-up fails, naming the workflow and the index, for `every`, for any other key, for an unknown or
+empty zone, for an expression with another number of fields or with a `:`, for one that the cron
+library rejects and for one that never matches, such as `0 0 31 2 *`. The fields take numbers,
+ranges, lists, steps, `*`, and month and day names. When both the day of month and the day of week
+are restricted, a day that matches either one runs, as in Vixie cron, and a `+` before the day of
+week, as in `0 9 1 * +MON`, requires both instead. `L` (last), `W` (nearest weekday) and `#` (nth
+weekday of the month) are accepted too, as in `0 9 L * *`, `0 9 15W * *` and `0 9 * * MON#1`.
+
+Changes to daylight saving time follow Vixie cron. An expression whose minute and hour fields hold
+no `*` and no step, such as `30 2 * * *` or `30 2,14 * * *`, runs a time that the clocks skip at the
+first minute after the gap, on the same day: in `America/New_York` on 14 March 2027 both run at
+03:00 local time instead of 02:30. When the expression also names that first minute, the two are
+one run: `0 2,3 * * *` runs once that night, at 03:00. A time that happens twice when the clocks go
+back runs once, at its first occurrence: `30 1 * * *` runs at 01:30 EDT on 7 November 2027 and not
+again at 01:30 EST.
+An expression with `*` or a step in its minute or hour field, such as `*/20 * * * *`, runs at the
+times that exist: none in the skipped hour, and on both passes through the repeated hour. Where a
+gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
+so `30 23 * * *` does not run that day.
 
 ## Workspace configuration
 

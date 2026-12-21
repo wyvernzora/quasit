@@ -1,7 +1,7 @@
 import type { Engine, TaskDriver, TriggerStore } from "@quasit/core";
 import type { InferenceDriverOptions } from "@quasit/driver-inference";
 
-import type { LogEntry } from "./trigger-tick.js";
+import type { LogEntry } from "./trigger-run.js";
 
 export interface ServerHost {
   readonly workspace: string;

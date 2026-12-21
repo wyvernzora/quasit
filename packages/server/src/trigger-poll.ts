@@ -1,6 +1,6 @@
 import { codes, type Engine, type Json, QuasitError } from "@quasit/core";
 
-import type { ServerTrigger } from "./triggers.js";
+import type { PolledTrigger } from "./triggers.js";
 
 /** The items and next cursor of one poll, or the code it failed with. */
 export type Polled = { items: Json[]; cursor?: Json } | { error: string };
@@ -15,7 +15,7 @@ export function code(error: unknown) {
  */
 export async function pollSource(
   engine: Engine,
-  trigger: ServerTrigger,
+  trigger: PolledTrigger,
   cursor: Json | undefined,
   signal: AbortSignal,
 ) {

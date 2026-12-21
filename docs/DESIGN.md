@@ -604,8 +604,10 @@ tickets: vendor/tickets-service/integrations/quasit/tasks
 
 ## 5. Triggers
 
-Task-backed sources are implemented in the server. The rest is proposed.
-A trigger source is a tool with one fixed shape.
+Task-backed sources and the builtin `schedule` source are implemented in
+the server. The rest is proposed.
+A task-backed trigger source is a tool with one fixed shape. A schedule is
+not polled and has no cursor.
 
 | | Content |
 | --- | --- |
@@ -615,30 +617,35 @@ A trigger source is a tool with one fixed shape.
 - **Task-backed sources.** Any task with this shape, such as one that
   claims work from a queue under a lease. A sandboxed task answers a
   request and exits, so a task-backed source is always polled.
-- **Builtin sources.** The host implements `schedule` natively behind the
-  same contract. A webhook source can follow when a workflow needs one.
+- **Builtin sources.** The host implements `schedule` natively. At each
+  time a five-field cron expression names, in an optional time zone that
+  defaults to UTC, it starts one run with `{ items: [{ scheduledAt }] }`.
+  The source `schedule` always means the builtin one. A webhook source can
+  follow when a workflow needs one.
 
 Declare triggers with the workflow, so publishing a workflow publishes its
 triggers. A workflow can have several. At start-up the host checks only
-the structure: the source exists, its output schema declares an `items`
-array and the workflow's input schema declares `items`. It does not
+the structure: a source task exists and its output schema declares an
+`items` array, a schedule's settings are valid, and the workflow's input
+schema declares `items`. It does not
 compare the item schema with the workflow's input. The engine validates
 the input when each run starts, and a mismatch fails that run. A manual
 run needs no trigger, because any task can be invoked by hand.
 
 ```yaml
-# In the workflow's manifest (sketch)
+# In the workflow's manifest
 triggers:
   - source: support/claim-tickets
-    every: 60 # seconds
+    every: 60 # seconds, required for a task source
     with: { leaseSeconds: 600, limit: 5 }
-  - source: schedule
-    with: { cron: "0 * * * *" }
+  - source: schedule # no every
+    with: { cron: "0 * * * *", timezone: Europe/Stockholm }
 ```
 
 ### What the host does
 
-- Poll each source on its interval and store its cursor.
+- Poll each task-backed source on its interval and store its cursor. A
+  schedule instead starts one run at each time its expression names.
 - Start **one run** for a poll that returns items, with the whole list as
   input. The workflow decides how to split the work. Splitting a list in
   code is one line. Collecting separate runs back together is not possible

@@ -1,21 +1,8 @@
-import { codes, type Engine, type Json, RunError, type RunHandle, type TriggerStore } from "@quasit/core";
+import { codes } from "@quasit/core";
 
-import { code, pollSource } from "./trigger-poll.js";
-import type { ServerTrigger } from "./triggers.js";
-
-/** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
-export type LogEntry = Readonly<Record<string, string | number>>;
-
-export interface TickContext {
-  readonly engine: Engine;
-  readonly store: TriggerStore;
-  /** Never throws. */
-  readonly log: (entry: LogEntry) => void;
-  /** Keeps a promise that never rejects until it settles, so shutdown can wait for it. */
-  readonly track: (work: Promise<void>) => void;
-  /** Aborts at shutdown, which cancels the polls in flight. */
-  readonly signal: AbortSignal;
-}
+import { pollSource } from "./trigger-poll.js";
+import { type TickContext, triggerRuns } from "./trigger-run.js";
+import type { PolledTrigger } from "./triggers.js";
 
 /**
  * Return the tick for one trigger. A tick is skipped while the trigger's previous poll is in flight, and, unless the
@@ -23,38 +10,11 @@ export interface TickContext {
  * timeout settled its result. Otherwise it polls with the stored cursor, stores the new state and starts one run of the
  * workflow when the poll returned items.
  */
-export function triggerTick(trigger: ServerTrigger, { engine, store, log, track, signal }: TickContext) {
+export function triggerTick(trigger: PolledTrigger, context: TickContext) {
   const { id } = trigger;
+  const { engine, store, log, track, signal } = context;
+  const runs = triggerRuns(id, trigger.workflow, context);
   let polling = false;
-  let running = 0;
-  /** Start one run with the items. Resolves with whether the engine admitted it. */
-  async function launch(items: Json[]) {
-    let handle: RunHandle;
-    try {
-      handle = await engine.start(trigger.workflow, { items });
-    } catch (error) {
-      const runId = error instanceof RunError ? { runId: error.runId } : {};
-      log({ level: "error", msg: "run refused", trigger: id, ...runId, error: code(error) });
-      return false;
-    }
-    const { runId } = handle;
-    running++;
-    log({ level: "info", msg: "run started", trigger: id, runId });
-    // The run holds the trigger until its execution has stopped. The outcome is logged as soon as it is known.
-    track(
-      handle.settled.then(() => {
-        running--;
-      }),
-    );
-    const finished = handle.result.then(() => "succeeded", code);
-    track(
-      finished.then(outcome => {
-        const level = outcome === "succeeded" ? "info" : "error";
-        log({ level, msg: "run finished", trigger: id, runId, outcome });
-      }),
-    );
-    return true;
-  }
   async function tick() {
     const previous = (await store.get(id))?.cursor;
     const { polled, settled } = await pollSource(engine, trigger, previous, signal);
@@ -74,7 +34,7 @@ export function triggerTick(trigger: ServerTrigger, { engine, store, log, track,
       // does. A refused run never started, so the previous cursor goes back and the next poll can return them again.
       const cursor = polled.cursor !== undefined ? polled.cursor : previous;
       await store.set(id, { ...(cursor !== undefined && { cursor }), polledAt });
-      if (polled.items.length && !(await launch(polled.items)))
+      if (polled.items.length && !(await runs.launch(polled.items)))
         await store.set(id, { ...(previous !== undefined && { cursor: previous }), polledAt });
     } finally {
       // The poll holds the trigger until the source's execution has stopped.
@@ -82,7 +42,7 @@ export function triggerTick(trigger: ServerTrigger, { engine, store, log, track,
     }
   }
   return () => {
-    if (polling || (!trigger.overlap && running)) {
+    if (polling || (!trigger.overlap && runs.active())) {
       log({ level: "info", msg: "tick skipped", trigger: id, reason: polling ? "polling" : "running" });
       return;
     }

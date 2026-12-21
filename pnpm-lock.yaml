@@ -185,6 +185,9 @@ importers:
       '@quasit/history':
         specifier: workspace:*
         version: link:../history
+      croner:
+        specifier: 11.1.0
+        version: 11.1.0
       yaml:
         specifier: 2.9.0
         version: 2.9.0
@@ -888,6 +891,10 @@ packages:
   comment-parser@1.4.11:
     resolution: {integrity: sha512-bZMt5Mw4GgsMmnOZ5mHsHzyexC5JgzDbyMk5P0/RMqVPbK9sL+qOQyTGO95xCWQ8VhUzCbTdKkgcgGuofaVjuw==}
     engines: {node: '>= 12.0.0'}
+
+  croner@11.1.0:
+    resolution: {integrity: sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==}
+    engines: {node: '>=18.0'}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -2484,6 +2491,8 @@ snapshots:
   chalk@6.0.0: {}
 
   comment-parser@1.4.11: {}
+
+  croner@11.1.0: {}
 
   cross-spawn@7.1.2:
     dependencies:

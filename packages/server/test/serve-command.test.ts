@@ -1,7 +1,7 @@
 import { relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
 
@@ -285,6 +285,42 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
+});
+
+test("the ready line counts schedule triggers, whose events are JSON lines without the expression or zone", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  vi.setSystemTime(new Date("2027-01-01T00:00:30.000Z"));
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const flow =
+    '[{ source: schedule, with: { cron: "0-59 * * * *", timezone: Asia/Kolkata } }, ' +
+    '{ source: schedule, with: { cron: "@hourly" } }]';
+  const workspace = await serverWorkspace(triggerFiles({ flow }));
+  const lines: string[] = [];
+  const ready = Promise.withResolvers<undefined>();
+  const finished = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    if (line.includes("ready")) ready.resolve(undefined);
+    if (line.includes("run finished")) finished.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace], {}, { log });
+  await ready.promise;
+  await vi.advanceTimersByTimeAsync(30000);
+  await finished.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
+  const runId = events[1]?.runId;
+  expect(events).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2 },
+    { level: "info", msg: "run started", trigger: "flow#0", runId },
+    { level: "info", msg: "run finished", trigger: "flow#0", runId, outcome: "succeeded" },
+    { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
+    { level: "info", msg: "stopped" },
+  ]);
+  for (const setting of ["0-59", "Asia", "Kolkata", "hourly"]) expect(lines.join("\n")).not.toContain(setting);
 });
 
 test("a relative workspace is resolved against the working directory", async () => {

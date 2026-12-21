@@ -1,7 +1,9 @@
 import type { Engine, TriggerStore } from "@quasit/core";
 
-import { type LogEntry, triggerTick } from "./trigger-tick.js";
-import type { ServerTrigger } from "./triggers.js";
+import type { LogEntry, TickContext } from "./trigger-run.js";
+import { startSchedule } from "./trigger-schedule.js";
+import { triggerTick } from "./trigger-tick.js";
+import type { PolledTrigger, ServerTrigger } from "./triggers.js";
 
 export interface Scheduler {
   /**
@@ -12,10 +14,23 @@ export interface Scheduler {
 }
 
 /**
- * Poll each trigger at start and then every interval, measured between tick starts. Missed ticks are not replayed. The
- * first tick waits for a zero-delay timer, so a caller that stops the scheduler in the turn that started it polls
- * nothing.
+ * Poll at start and then every interval, measured between tick starts. Missed ticks are not replayed. The first tick
+ * waits for a zero-delay timer, so a caller that stops the scheduler in the turn that started it polls nothing.
  */
+function startPolling(trigger: PolledTrigger, context: TickContext) {
+  const tick = triggerTick(trigger, context);
+  let interval: NodeJS.Timeout | undefined;
+  const start = setTimeout(() => {
+    tick();
+    interval = setInterval(tick, trigger.everyMs);
+  }, 0);
+  return () => {
+    clearTimeout(start);
+    clearInterval(interval);
+  };
+}
+
+/** Start every trigger: a polled one as above, a schedule at the times its expression names. */
 export function startScheduler(
   engine: Engine,
   triggers: readonly ServerTrigger[],
@@ -36,19 +51,14 @@ export function startScheduler(
     pending.add(work);
     void work.then(() => pending.delete(work));
   };
-  const intervals: NodeJS.Timeout[] = [];
-  const starts = triggers.map(trigger => {
-    const tick = triggerTick(trigger, { engine, store, log, track, signal: shutdown.signal });
-    return setTimeout(() => {
-      tick();
-      intervals.push(setInterval(tick, trigger.everyMs));
-    }, 0);
-  });
+  const context = { engine, store, log, track, signal: shutdown.signal };
+  const stops = triggers.map(trigger =>
+    "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context),
+  );
   return {
     async stop() {
       shutdown.abort();
-      for (const timer of starts) clearTimeout(timer);
-      for (const timer of intervals) clearInterval(timer);
+      for (const stopTrigger of stops) stopTrigger();
       while (pending.size) await Promise.all(pending);
     },
   };
