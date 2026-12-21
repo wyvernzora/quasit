@@ -152,7 +152,9 @@ test("an inference opener that rejects fails start-up and closes the connections
   const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
   connections.closed = 0;
   const failure = new Error("No inference");
-  await expect(openServer({ workspace, env: {}, inference: () => Promise.reject(failure) })).rejects.toBe(failure);
+  await expect(openServer({ workspace, memory: true, env: {}, inference: () => Promise.reject(failure) })).rejects.toBe(
+    failure,
+  );
   expect(connections.closed).toBe(1);
 });
 

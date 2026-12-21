@@ -30,14 +30,22 @@ async function stored(database: string, runId: unknown) {
   return (await asAdmin(sql, database, [runId])).rows[0] as { outcome: string | null; interrupted: boolean };
 }
 
-/** The input of every run of the failure task about an interrupted run. */
-async function interruptions(database: string) {
-  const sql = `SELECT e.event FROM quasit_runs r JOIN quasit_run_events e USING (run_id)
+/** Every run of the failure task about an interrupted run, with its input. */
+async function reports(database: string) {
+  const sql = `SELECT r.run_id, e.event FROM quasit_runs r JOIN quasit_run_events e USING (run_id)
     WHERE r.task = 'notify' AND e.seq = 1`;
   const { rows } = await asAdmin(sql, database);
-  return (rows as { event: string }[])
-    .map(row => (JSON.parse(row.event) as { input: { value: { event: string } } }).input.value)
-    .filter(notice => notice.event === "run interrupted");
+  return (rows as { run_id: string; event: string }[])
+    .map(row => ({
+      notificationRunId: row.run_id,
+      input: (JSON.parse(row.event) as { input: { value: { event: string } } }).input.value,
+    }))
+    .filter(report => report.input.event === "run interrupted");
+}
+
+/** The input of every run of the failure task about an interrupted run. */
+async function interruptions(database: string) {
+  return (await reports(database)).map(report => report.input);
 }
 
 withPostgres("quasit serve killed on a database", (url, database) => {
@@ -54,7 +62,13 @@ withPostgres("quasit serve killed on a database", (url, database) => {
 
     const second = serveProcess(workspace, env);
     const [, sent] = await Promise.all([second.next("ready"), second.next("notification sent")]);
-    expect(sent).toMatchObject({ event: "run interrupted", runId });
+    expect(sent).toEqual({
+      level: "info",
+      msg: "notification sent",
+      event: "run interrupted",
+      runId,
+      notificationRunId: (await reports(database))[0]?.notificationRunId,
+    });
     expect(await stored(database, runId)).toEqual({ outcome: null, interrupted: true });
     second.child.kill("SIGTERM");
     expect(await second.exit()).toBe(0);

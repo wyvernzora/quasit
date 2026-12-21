@@ -9,11 +9,11 @@ import { echo, serverWorkspace } from "./server-workspace.js";
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 
 const usage =
-  "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 test("quasit serve stays up until SIGTERM and then exits 0", async () => {
   const workspace = await serverWorkspace(echo);
-  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
+  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace, "--memory"], {
     env: { HOME: workspace },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -35,7 +35,7 @@ test("quasit serve stays up until SIGTERM and then exits 0", async () => {
     .split("\n")
     .map(line => JSON.parse(line) as Record<string, unknown>);
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "files" },
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
@@ -43,7 +43,7 @@ test("quasit serve stays up until SIGTERM and then exits 0", async () => {
 
 test("quasit serve drains and exits 0 when its stdout reader goes away", async () => {
   const workspace = await serverWorkspace(echo);
-  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
+  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace, "--memory"], {
     env: { HOME: workspace },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -75,3 +75,24 @@ test.each([[[]], [["run", "echo"]], [["runs", "list"]], [["demo", "open"]], [["s
   },
   10000,
 );
+
+test("quasit serve without DATABASE_URL or --memory exits 1 with the start-up message", async () => {
+  const workspace = await serverWorkspace(echo);
+  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
+    env: { HOME: workspace },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+  const [code] = (await once(child, "exit")) as [number | null];
+  expect({ code, stderr }).toEqual({ code: 1, stderr: "" });
+  expect(JSON.parse(stdout)).toEqual({
+    level: "error",
+    msg: "start-up failed",
+    workspace,
+    error:
+      "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
+  });
+}, 10000);

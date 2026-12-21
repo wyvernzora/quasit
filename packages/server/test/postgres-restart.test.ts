@@ -25,12 +25,11 @@ async function flowItems(server: Server) {
 }
 
 withPostgres("the server on a Postgres database", (url, database) => {
-  it("keeps run history and cursors across a restart and writes nothing under the state directory", async () => {
+  it("keeps run history and cursors across a restart and writes nothing under the workspace", async () => {
     const workspace = await serverWorkspace(countingFiles(60));
-    const state = await serverWorkspace({});
     const before = await tree(workspace);
 
-    const first = await databaseServer(workspace, url(), state);
+    const first = await databaseServer(workspace, url());
     expect(first.server.history).toBe("postgres");
     await first.until("run finished");
     await first.server.close({ graceMs: 0 });
@@ -42,12 +41,11 @@ withPostgres("the server on a Postgres database", (url, database) => {
       { state: expect.stringContaining('"cursor":1') as unknown },
     ]);
 
-    const second = await databaseServer(workspace, url(), state);
+    const second = await databaseServer(workspace, url());
     await second.until("run finished");
     // The second server's source was polled with the cursor the first stored, so its run holds the next item.
     expect(await flowItems(second.server)).toEqual([[0], [1]]);
     await second.server.close({ graceMs: 0 });
-    expect(await tree(state)).toEqual([]);
     expect(await tree(workspace)).toEqual(before);
   });
 });
@@ -103,6 +101,16 @@ withPostgres("start-up on a Postgres database", url => {
     // Each failed start released the lock, or this one would be refused.
     const t = await databaseServer(workspace, url());
     expect(t.server.history).toBe("postgres");
+  });
+
+  it("opens the database chosen when start-up begins, even if DATABASE_URL is removed later", async () => {
+    const workspace = await serverWorkspace(echo);
+    const env: Record<string, string | undefined> = { DATABASE_URL: url() };
+    const opening = openServer({ workspace, env, inference: () => Promise.resolve(fakeInference().driver) });
+    delete env.DATABASE_URL;
+    const server = await opening;
+    onTestFinished(() => server.close({ graceMs: 0 }));
+    expect(server.history).toBe("postgres");
   });
 });
 

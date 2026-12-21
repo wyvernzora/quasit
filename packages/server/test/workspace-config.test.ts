@@ -38,7 +38,7 @@ test.each([
 ])("start-up fails for %s", async (_, source, message) => {
   const workspace = await serverWorkspace({ ...files, "quasit.yaml": source });
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
-  const opened = openServer({ workspace, env: {}, inference: open });
+  const opened = openServer({ workspace, memory: true, env: {}, inference: open });
   await expect(opened).rejects.toThrow("quasit.yaml: ");
   await expect(opened).rejects.toThrow(message);
   expect(open).not.toHaveBeenCalled();
@@ -57,7 +57,7 @@ test.each([
 ])("start-up fails for an onFailure with %s, naming the key", async (_, source, message) => {
   const workspace = await serverWorkspace({ ...files, "quasit.yaml": source });
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
-  const opened = openServer({ workspace, env: {}, inference: open });
+  const opened = openServer({ workspace, memory: true, env: {}, inference: open });
   await expect(opened).rejects.toMatchObject({ code: codes.invalid, message: "quasit.yaml: " + message });
   expect(open).not.toHaveBeenCalled();
 });
@@ -74,7 +74,12 @@ test.each([
   ["an unclosed flow mapping", "key: { a: FAKE_SECRET\n", "Invalid YAML (BAD_INDENT) at line 2, column 1"],
 ])("%s is reported by code and position without quoting the file", async (_, source, problem) => {
   const workspace = await serverWorkspace({ ...files, "quasit.yaml": source });
-  const opened = openServer({ workspace, env: {}, inference: () => Promise.resolve(fakeInference().driver) });
+  const opened = openServer({
+    workspace,
+    memory: true,
+    env: {},
+    inference: () => Promise.resolve(fakeInference().driver),
+  });
   await expect(opened).rejects.toMatchObject({ code: codes.invalid, message: "quasit.yaml: " + problem });
 });
 
@@ -142,7 +147,7 @@ test.each([
 ])("with %s the inference driver receives the matching ceilings", async (_, source, options) => {
   const workspace = await serverWorkspace(source === undefined ? files : { ...files, "quasit.yaml": source });
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
-  const server = await openServer({ workspace, env: {}, inference: open });
+  const server = await openServer({ workspace, memory: true, env: {}, inference: open });
   await server.close({ graceMs: 0 });
   expect(open.mock.calls).toEqual([[options]]);
 });

@@ -6,10 +6,10 @@ import type { LogEntry } from "./trigger-run.js";
 export interface ServerHost {
   readonly workspace: string;
   /**
-   * The directory under which run history is written, as `history/`. Defaults to the workspace. Unused when `env` sets
-   * `DATABASE_URL`, because history is then kept in that database.
+   * Keep run history and trigger state in memory, which the process loses when it ends. Exactly one of this and a
+   * non-empty `DATABASE_URL` in `env` must be given: start-up refuses neither and both.
    */
-  readonly state?: string;
+  readonly memory?: boolean;
   /** Answer `/healthz` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
   readonly healthPort?: number;
   /**
@@ -28,8 +28,8 @@ export interface ServerHost {
    */
   readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver>;
   /**
-   * Each trigger's cursor and last poll, by trigger ID. Defaults to the database's store with `DATABASE_URL`, and
-   * otherwise to a store that the process loses when it ends.
+   * Each trigger's cursor and last poll, by trigger ID. Defaults to the database's store with `DATABASE_URL`, and with
+   * `memory` to a store that the process loses when it ends.
    */
   readonly triggers?: TriggerStore;
   /**
@@ -45,8 +45,8 @@ export interface Server {
   readonly tasks: number;
   /** The number of triggers read at start-up. Changing a trigger needs a restart. */
   readonly triggers: number;
-  /** Where run history is kept: in the database that `DATABASE_URL` names, or in files under the state directory. */
-  readonly history: "postgres" | "files";
+  /** Where run history is kept: in the database that `DATABASE_URL` names, or in memory. */
+  readonly history: "postgres" | "memory";
   /** The port the health check listens on, or undefined without one. */
   readonly healthPort: number | undefined;
   /** The port the HTTP API listens on, or undefined without one. */

@@ -10,7 +10,7 @@ import { fakeTask, itemsOutput, triggerFiles } from "./trigger-workspace.js";
 async function open(files: Record<string, string>) {
   const workspace = await serverWorkspace(files);
   const inference = vi.fn(() => Promise.resolve(fakeInference().driver));
-  return { opened: openServer({ workspace, env: {}, inference }), inference };
+  return { opened: openServer({ workspace, memory: true, env: {}, inference }), inference };
 }
 
 /** A workspace whose workflow `flow` has a valid trigger first and a schedule trigger with this `with` second. */

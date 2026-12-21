@@ -33,14 +33,19 @@ const files = {
 
 test("the driver's default ceilings cut a run that the workspace limits allow", async () => {
   const workspace = await serverWorkspace(files);
-  const server = await openServer({ workspace, env: {}, inference: () => createScriptedDriver(script) });
+  const server = await openServer({ workspace, memory: true, env: {}, inference: () => createScriptedDriver(script) });
   onTestFinished(() => server.close({ graceMs: 0 }));
   await expect(server.engine.invoke("long", {})).rejects.toMatchObject({ code: codes.limit });
 });
 
 test("the options derived from the workspace limits let the same run finish", async () => {
   const workspace = await serverWorkspace(files);
-  const server = await openServer({ workspace, env: {}, inference: options => createScriptedDriver(script, options) });
+  const server = await openServer({
+    workspace,
+    memory: true,
+    env: {},
+    inference: options => createScriptedDriver(script, options),
+  });
   onTestFinished(() => server.close({ graceMs: 0 }));
   await expect(server.engine.invoke("long", {})).resolves.toMatchObject({ output: {} });
 });

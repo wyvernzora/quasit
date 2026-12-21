@@ -46,7 +46,7 @@ test.each([
 ])("start-up fails for %s, naming the workflow and the index", async (_, files, message) => {
   const workspace = await serverWorkspace(files);
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
-  const opened = openServer({ workspace, env: {}, inference: open });
+  const opened = openServer({ workspace, memory: true, env: {}, inference: open });
   await expect(opened).rejects.toBeInstanceOf(QuasitError);
   await expect(opened).rejects.toMatchObject({ code: codes.invalid, message });
   expect(open).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ test.each([
 ])("start-up fails for %s, naming the workflow and both indexes", async (_, triggers, message) => {
   const workspace = await serverWorkspace(triggerFiles({ flow: triggers, other: flow }));
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
-  const opened = openServer({ workspace, env: {}, inference: open });
+  const opened = openServer({ workspace, memory: true, env: {}, inference: open });
   await expect(opened).rejects.toBeInstanceOf(QuasitError);
   await expect(opened).rejects.toMatchObject({ code: codes.invalid, message });
   expect(open).not.toHaveBeenCalled();

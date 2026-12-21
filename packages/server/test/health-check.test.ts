@@ -13,7 +13,13 @@ import { echo, fakeInference, inference, serverWorkspace } from "./server-worksp
 async function healthServer(files: Record<string, string> = echo) {
   const workspace = await serverWorkspace(files);
   const fake = fakeInference();
-  const server = await openServer({ workspace, env: {}, healthPort: 0, inference: () => Promise.resolve(fake.driver) });
+  const server = await openServer({
+    workspace,
+    memory: true,
+    env: {},
+    healthPort: 0,
+    inference: () => Promise.resolve(fake.driver),
+  });
   onTestFinished(() => server.close({ graceMs: 0 }));
   if (server.healthPort === undefined) throw new Error("No health port");
   return { server, fake, port: server.healthPort };
@@ -144,7 +150,12 @@ test("without a health port nothing listens", async () => {
   const before = listening();
   const workspace = await serverWorkspace(echo);
   const fake = fakeInference();
-  const server: Server = await openServer({ workspace, env: {}, inference: () => Promise.resolve(fake.driver) });
+  const server: Server = await openServer({
+    workspace,
+    memory: true,
+    env: {},
+    inference: () => Promise.resolve(fake.driver),
+  });
   onTestFinished(() => server.close({ graceMs: 0 }));
   expect(server.healthPort).toBeUndefined();
   expect(listening()).toBe(before);

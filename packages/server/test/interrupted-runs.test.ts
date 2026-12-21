@@ -1,13 +1,16 @@
 import { once } from "node:events";
-import { stat } from "node:fs/promises";
 import { connect, createServer } from "node:net";
-import { join } from "node:path";
 
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { inMemoryTriggerStore, type RunSummary, type TriggerStore } from "@quasit/core";
-import { filesystemRunStore } from "@quasit/history";
-import { type LogEntry, openServer } from "@quasit/server";
+import {
+  inMemoryRunStore,
+  inMemoryTriggerStore,
+  type RunStore,
+  type RunSummary,
+  type TriggerStore,
+} from "@quasit/core";
+import { openServer } from "@quasit/server";
 
 import { serveCommand } from "../src/serve-command.js";
 
@@ -19,15 +22,17 @@ const history = vi.hoisted(() => ({
   /** Replaces the store's `interruptUnfinished`, and receives the real one. */
   interrupt: undefined as
     ((actual: () => Promise<readonly RunSummary[]>) => Promise<readonly RunSummary[]>) | undefined,
+  /** The one run store of the test, which every server it opens keeps history in, as a database would be shared. */
+  shared: undefined as RunStore | undefined,
 }));
 const connections = vi.hoisted(() => ({ closed: 0 }));
 
-vi.mock("@quasit/history", async original => {
-  const actual = await original<typeof import("@quasit/history")>();
+vi.mock("@quasit/core", async original => {
+  const actual = await original<typeof import("@quasit/core")>();
   return {
     ...actual,
-    filesystemRunStore(...args: Parameters<typeof actual.filesystemRunStore>) {
-      const store = actual.filesystemRunStore(...args);
+    inMemoryRunStore() {
+      const store = (history.shared ??= actual.inMemoryRunStore());
       return {
         ...store,
         interruptUnfinished() {
@@ -58,31 +63,29 @@ vi.mock("@quasit/connections", async original => {
 
 beforeEach(() => {
   history.interrupt = undefined;
+  history.shared = undefined;
   connections.closed = 0;
 });
 
 const minute = 60000;
 const flow = "[{ source: claim, every: 60 }]";
 
-/** A workspace with these files whose history holds a run of `task` that never ended, as after a crash. */
+/** A workspace with these files, and a history that holds a run of `task` that never ended, as after a crash. */
 async function crashed(files: Record<string, string>, task: string) {
   const workspace = await serverWorkspace(files);
-  await filesystemRunStore(workspace).create({ runId: "left-1", task, startedAt: 1 });
+  await inMemoryRunStore().create({ runId: "left-1", task, startedAt: 1 });
   return workspace;
 }
 
-const marked = (workspace: string) =>
-  stat(join(workspace, "history/left-1/interrupted")).then(
-    () => true,
-    () => false,
-  );
+/** Whether the run left by `crashed` has been marked as interrupted. */
+const marked = async () => (await inMemoryRunStore().read("left-1"))?.status === "interrupted";
 
 test("start-up marks an unfinished run as interrupted and reports it once, and a later start reports nothing", async () => {
   const workspace = await crashed(notifying({}), "flow");
   const first = await triggerServer({}, { workspace });
   await first.until(() => first.count("notification sent") === 1);
   expect((await first.server.engine.runs.read("left-1"))?.status).toBe("interrupted");
-  expect(await marked(workspace)).toBe(true);
+  expect(await marked()).toBe(true);
   const [notice] = await recorded(first.server, "ops/notify");
   expect(notice?.input).toStrictEqual({ event: "run interrupted", workflow: "flow", runId: "left-1" });
   expect(first.entries).toEqual([
@@ -105,7 +108,7 @@ test("an unfinished run of the failure task itself is marked and not reported", 
   const workspace = await crashed(notifying({}), "ops/notify");
   const t = await triggerServer({}, { workspace });
   await t.server.close({ graceMs: minute });
-  expect(await marked(workspace)).toBe(true);
+  expect(await marked()).toBe(true);
   expect(await recorded(t.server, "ops/notify")).toEqual([
     { runId: "left-1", status: "interrupted", input: undefined },
   ]);
@@ -118,7 +121,7 @@ test("without onFailure an unfinished run is still marked and nothing starts", a
   const workspace = await crashed(files, "flow");
   const t = await triggerServer({}, { workspace });
   await t.server.close({ graceMs: minute });
-  expect(await marked(workspace)).toBe(true);
+  expect(await marked()).toBe(true);
   const runs: string[] = [];
   for await (const summary of t.server.engine.runs.list()) runs.push(summary.runId);
   expect(runs).toEqual(["left-1"]);
@@ -136,7 +139,7 @@ test("a store that cannot mark the unfinished runs fails start-up by its stage a
   const workspace = await crashed({ ...notifying(triggerFiles({ flow })), "connections.yaml": "" }, "flow");
   const fake = fakeInference();
   const lines: string[] = [];
-  const code = await serveCommand(["serve", "--workspace", workspace], {
+  const code = await serveCommand(["serve", "--workspace", workspace, "--memory"], {
     env: {},
     signals: { on: () => undefined, off: () => undefined },
     inference: () => Promise.resolve(fake.driver),
@@ -149,7 +152,7 @@ test("a store that cannot mark the unfinished runs fails start-up by its stage a
   expect(connections.closed).toBe(1);
   expect(fake.closed).toBe(1);
   expect(vi.getTimerCount()).toBe(0);
-  expect(await marked(workspace)).toBe(false);
+  expect(await marked()).toBe(false);
 });
 
 test("a store that cannot mark the unfinished runs frees the health port it had bound", async () => {
@@ -162,7 +165,13 @@ test("a store that cannot mark the unfinished runs frees the health port it had 
   history.interrupt = () => Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
   const workspace = await crashed(notifying({}), "flow");
   const fake = fakeInference();
-  const opening = openServer({ workspace, env: {}, healthPort: port, inference: () => Promise.resolve(fake.driver) });
+  const opening = openServer({
+    workspace,
+    memory: true,
+    env: {},
+    healthPort: port,
+    inference: () => Promise.resolve(fake.driver),
+  });
   await expect(opening).rejects.toMatchObject({ code: "EACCES" });
   const socket = connect(port, "127.0.0.1");
   const [failure] = (await once(socket, "error")) as [NodeJS.ErrnoException];
@@ -198,7 +207,7 @@ test("no trigger polls before the unfinished runs are marked", async () => {
 
 test("several unfinished runs are reported once each, apart from the failure task's own", async () => {
   const workspace = await crashed(notifying({}), "flow");
-  const store = filesystemRunStore(workspace);
+  const store = inMemoryRunStore();
   await store.create({ runId: "left-2", task: "other", startedAt: 2 });
   await store.create({ runId: "left-3", task: "ops/notify", startedAt: 3 });
   const t = await triggerServer({}, { workspace });
@@ -225,20 +234,6 @@ test("start-up does not wait for the notifications it started", async () => {
   await t.until(() => t.count("notification sent") === 1);
 });
 
-test("with a state directory, start-up marks the unfinished runs there and leaves the workspace alone", async () => {
-  const workspace = await crashed(
-    { "tasks/flow/task.yaml": fakeTask("flow"), "tasks/flow/task.md": "Flow.\n" },
-    "flow",
-  );
-  const state = await serverWorkspace({});
-  await filesystemRunStore(state).create({ runId: "left-1", task: "flow", startedAt: 1 });
-  const fake = fakeInference();
-  const server = await openServer({ workspace, state, env: {}, inference: () => Promise.resolve(fake.driver) });
-  await server.close({ graceMs: minute });
-  expect(await marked(state)).toBe(true);
-  expect(await marked(workspace)).toBe(false);
-});
-
 test("a health port in use fails start-up before the unfinished runs are marked", async () => {
   const taken = createServer();
   onTestFinished(() => {
@@ -249,46 +244,26 @@ test("a health port in use fails start-up before the unfinished runs are marked"
   const { port } = taken.address() as { port: number };
   const workspace = await crashed(notifying({}), "flow");
   const fake = fakeInference();
-  const opening = openServer({ workspace, env: {}, healthPort: port, inference: () => Promise.resolve(fake.driver) });
+  const opening = openServer({
+    workspace,
+    memory: true,
+    env: {},
+    healthPort: port,
+    inference: () => Promise.resolve(fake.driver),
+  });
   await expect(opening).rejects.toMatchObject({ code: "EADDRINUSE" });
-  expect(await marked(workspace)).toBe(false);
+  expect(await marked()).toBe(false);
   expect(fake.closed).toBe(1);
-});
-
-test("an unfinished run under a state directory is reported as one under the workspace is", async () => {
-  const workspace = await serverWorkspace(notifying({}));
-  const state = await serverWorkspace({});
-  await filesystemRunStore(state).create({ runId: "left-1", task: "flow", startedAt: 1 });
-  const fake = fakeInference();
-  const entries: LogEntry[] = [];
-  const sent = Promise.withResolvers<undefined>();
-  const log = (entry: LogEntry) => {
-    entries.push(entry);
-    if (entry.msg === "notification sent") sent.resolve(undefined);
-  };
-  const server = await openServer({ workspace, state, env: {}, inference: () => Promise.resolve(fake.driver), log });
-  await sent.promise;
-  await server.close({ graceMs: minute });
-  const [notice] = await recorded(server, "ops/notify");
-  expect(notice?.input).toStrictEqual({ event: "run interrupted", workflow: "flow", runId: "left-1" });
-  expect(entries).toEqual([
-    {
-      level: "info",
-      msg: "notification sent",
-      event: "run interrupted",
-      runId: "left-1",
-      notificationRunId: notice?.runId,
-    },
-  ]);
-  expect(await marked(state)).toBe(true);
 });
 
 test("a start-up that fails before the marking leaves the unfinished runs unmarked", async () => {
   const workspace = await crashed(notifying({}), "flow");
   const failure = new Error("No inference");
-  await expect(openServer({ workspace, env: {}, inference: () => Promise.reject(failure) })).rejects.toBe(failure);
-  expect(await marked(workspace)).toBe(false);
+  await expect(openServer({ workspace, memory: true, env: {}, inference: () => Promise.reject(failure) })).rejects.toBe(
+    failure,
+  );
+  expect(await marked()).toBe(false);
   // The next call to mark them still finds the run unfinished.
-  const left = await filesystemRunStore(workspace).interruptUnfinished();
+  const left = await inMemoryRunStore().interruptUnfinished();
   expect(left.map(run => run.runId)).toEqual(["left-1"]);
 });

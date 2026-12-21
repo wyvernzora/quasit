@@ -8,7 +8,7 @@ type Signal = "SIGTERM" | "SIGINT";
 
 export interface ServeHost extends Omit<
   ServerHost,
-  "workspace" | "state" | "healthPort" | "apiPort" | "triggers" | "log"
+  "workspace" | "memory" | "healthPort" | "apiPort" | "triggers" | "log"
 > {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {

@@ -111,6 +111,7 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   };
   const server = await openServer({
     workspace,
+    memory: true,
     env: {},
     inference: () => Promise.resolve(driver),
     triggers: store,
