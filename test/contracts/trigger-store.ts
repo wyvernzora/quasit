@@ -40,6 +40,16 @@ export function triggerStoreContract(setup: () => TriggerStore | Promise<Trigger
     expect(await store.get("flow#claim")).toEqual(state);
   });
 
+  it("keeps the last of several set calls for one trigger that were not awaited", async () => {
+    const store = await setup();
+    // Many rounds, so a store that lets the writes race loses the last one at least once.
+    for (let round = 0; round < 50; round++) {
+      const writes = Array.from({ length: 20 }, (_, i) => store.set("flow#claim", { cursor: [round, i], polledAt: i }));
+      await Promise.all(writes);
+      expect(await store.get("flow#claim")).toEqual({ cursor: [round, 19], polledAt: 19 });
+    }
+  });
+
   it("keeps each trigger's state separate", async () => {
     const store = await setup();
     await store.set("flow#claim", state);
