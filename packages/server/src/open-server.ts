@@ -3,7 +3,9 @@ import { codes, inMemoryTriggerStore, QuasitError, type RunSummary } from "@quas
 import { filesystemRunStore } from "@quasit/history";
 
 import { taskFormats } from "./drivers.js";
+import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
+import { logSink } from "./log-sink.js";
 import { openEngine, unbounded } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import type { Server, ServerHost } from "./server-host.js";
@@ -37,10 +39,11 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await connections.close();
     throw error;
   }
-  const scheduler = startScheduler(engine, triggers, host.triggers ?? inMemoryTriggerStore(), host.log ?? (() => 0), {
-    task: config.onFailure,
-    interrupted,
-  });
+  const log = logSink(host.log ?? (() => 0));
+  const notifier = serverNotifier(engine, config.onFailure, log);
+  // Reported before any trigger starts.
+  for (const { task, runId } of interrupted) notifier.send({ event: "run interrupted", workflow: task, runId });
+  const scheduler = startScheduler(engine, triggers, host.triggers ?? inMemoryTriggerStore(), log, notifier);
   const timers = new Set<NodeJS.Timeout>();
   const cancel = () => {
     void engine.close({ cancel: true }).catch(() => undefined);
@@ -54,6 +57,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
     } finally {
       // Trigger work can outlast a failed engine close. It ends before the connections close, whatever the engine did.
       await ticks;
+      await notifier.drain();
       drained = true;
       for (const timer of timers) clearTimeout(timer);
       await stage("The connections did not close", () => connections.close());
