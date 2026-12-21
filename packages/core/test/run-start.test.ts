@@ -190,3 +190,102 @@ it("rejects start when the deadline passed while the header was written", async 
   await engine.close();
   expect(await engine.runs.read(started.runId)).toMatchObject({ task: "job", status: "failed" });
 });
+
+/** A driver whose run and disposal ignore cancellation until the test releases each of them. */
+function stubborn(limits?: Partial<TaskLimits>) {
+  const entered = Promise.withResolvers<undefined>();
+  const ran = Promise.withResolvers<JsonObject>();
+  const disposed = Promise.withResolvers<undefined>();
+  const run = () => {
+    entered.resolve(undefined);
+    return ran.promise;
+  };
+  const open = () => Promise.resolve({ run, dispose: () => disposed.promise });
+  const engine = createEngine({
+    tasks: inMemoryCatalog([job]),
+    drivers: { test: { versions: [1], open, close: () => Promise.resolve() } },
+    ...(limits && { limits }),
+  });
+  return { engine, entered, ran, disposed };
+}
+
+/** Report whether `promise` has settled after the pending callbacks and one macrotask have run. */
+async function hasSettled(promise: Promise<unknown>) {
+  let done = false;
+  void promise.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  await setImmediate();
+  return done;
+}
+
+it("settles a succeeded run's handle after its result", async () => {
+  const { engine, gate } = setup({ store: inMemoryRunStore() });
+  const handle = await engine.start("job", {});
+  const order: string[] = [];
+  const settled = handle.settled.then(() => order.push("settled"));
+  const result = handle.result.then(() => order.push("result"));
+  gate.resolve({ done: true });
+  await Promise.all([settled, result]);
+  expect(order).toEqual(["result", "settled"]);
+  await engine.close();
+});
+
+it("settles a cancelled run's handle only once its driver lets go, after the result rejected", async () => {
+  const { engine, entered, ran, disposed } = stubborn();
+  const controller = new AbortController();
+  const handle = await engine.start("job", {}, { signal: controller.signal });
+  await entered.promise;
+  controller.abort();
+  await expect(handle.result).rejects.toMatchObject({ code: codes.cancelled });
+  expect(await hasSettled(handle.settled)).toBe(false);
+  ran.resolve({});
+  expect(await hasSettled(handle.settled)).toBe(false);
+  disposed.resolve(undefined);
+  await expect(handle.settled).resolves.toBeUndefined();
+  await engine.close();
+});
+
+it("settles a timed-out run's handle only once its driver lets go, after the result rejected", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const { engine, entered, ran, disposed } = stubborn({ timeoutMs: 1000 });
+    const handle = await engine.start("job", {});
+    await entered.promise;
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(handle.result).rejects.toMatchObject({ code: codes.timeout });
+    expect(await hasSettled(handle.settled)).toBe(false);
+    ran.resolve({});
+    expect(await hasSettled(handle.settled)).toBe(false);
+    disposed.resolve(undefined);
+    await expect(handle.settled).resolves.toBeUndefined();
+    await engine.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("resolves a failed run's handle", async () => {
+  const { engine, gate } = setup({ store: inMemoryRunStore() });
+  const handle = await engine.start("job", {});
+  gate.reject(new QuasitError(codes.provider, "private"));
+  await expect(handle.settled).resolves.toBeUndefined();
+  await expect(handle.result).rejects.toMatchObject({ code: codes.provider });
+  await engine.close();
+});
+
+it("leaves no unhandled rejection when a failed run's handle is dropped", async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    const { engine, gate } = setup();
+    await engine.start("job", {});
+    gate.reject(new QuasitError(codes.provider, "private"));
+    await engine.close();
+    await setImmediate();
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
+});

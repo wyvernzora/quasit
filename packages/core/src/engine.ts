@@ -43,6 +43,11 @@ export interface RunHandle {
   readonly runId: string;
   /** Settles like `invoke`. The engine already observes a rejection, so a host may drop it. */
   readonly result: Promise<RunResult>;
+  /**
+   * Resolves once the run's work, disposal and history writes have finished, never before `result` settles. A
+   * timeout or cancellation settles `result` at once while uncooperative work winds down. Never rejects.
+   */
+  readonly settled: Promise<void>;
 }
 
 export interface Engine {

@@ -72,27 +72,27 @@ export function createEngine({
     const writer = new RunWriter(history);
     const { runId } = writer;
     const admitted = Promise.withResolvers<undefined>();
+    // Reserve admission before calling any host code, including the catalog and option getters.
+    const release = admission.reserve();
+    let work: Promise<unknown> = Promise.resolve();
     const result = (async (): Promise<RunResult> => {
-      // Reserve admission before calling any host code, including the catalog and option getters.
-      const release = admission.reserve();
       if (!release) throw new RunError(codes.closed, runId, false);
-      let tracked = false;
       try {
         const request = { ...options };
         if (request.record === false) writer.unrecord();
         const budget = new RunBudget(ceilings, admission.link(request.signal));
         const running = run(name, input, request, budget, writer, admitted);
-        void running.then(release, release);
-        tracked = true;
+        work = running;
         const output = await budget.deadline.observe(running);
         return writer.historyIncomplete ? { runId, output, historyIncomplete: true } : { runId, output };
       } catch (error) {
-        if (!tracked) release();
         throw new RunError(failureCode(error), runId, writer.historyIncomplete);
       }
     })();
+    // The body ran to its first await, so `work` is any started run. Release once it stopped and `result` settled.
+    const settled = Promise.allSettled([result, work]).then(() => release?.());
     // The race observes `result`, so a host that drops it never sees an unhandled rejection.
-    return Promise.race([admitted.promise, result]).then(() => ({ runId, result }));
+    return Promise.race([admitted.promise, result]).then(() => ({ runId, result, settled }));
   }
 
   return {

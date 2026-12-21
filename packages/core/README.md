@@ -160,6 +160,12 @@ throw. `result` then settles exactly like `invoke`. The engine observes its
 rejection, so a host may drop it. `close` drains and cancels started runs
 like invoked ones.
 
+After a timeout or cancellation, `result` rejects at once while a driver that
+ignores the abort may still be running. `settled` resolves once the run's work,
+disposal and history writes have finished, and never before `result` settles.
+It never rejects, so a host that must not start the next piece of work early
+can wait on it.
+
 ```ts
 const { runId, result } = await engine.start('classifier', input);
 visible.add(runId);
