@@ -132,6 +132,24 @@ triggers:
     expect(Object.keys(manifest?.triggers?.[3] ?? {})).toEqual(["source", "with", "overlap"]);
   });
 
+  it("keeps a trigger's id only when the manifest gives one", async () => {
+    const { catalog, put } = await workspace();
+    const long = "0" + "a-".repeat(31) + "z";
+    await put(
+      "x/task.yaml",
+      metadata + `triggers: [{ id: fast, source: poll }, { source: poll }, { id: ${long}, source: poll }]\n`,
+    );
+    await put("x/task.txt", code);
+    const triggers = (await catalog.snapshot()).get("x")?.manifest.triggers;
+    expect(triggers).toEqual([
+      { id: "fast", source: "poll", with: {}, overlap: false },
+      { source: "poll", with: {}, overlap: false },
+      { id: long, source: "poll", with: {}, overlap: false },
+    ]);
+    expect(long).toHaveLength(64);
+    expect(Object.keys(triggers?.[1] ?? {})).toEqual(["source", "with", "overlap"]);
+  });
+
   it("accepts an empty trigger list and leaves triggers out when the manifest has none", async () => {
     const { catalog, put } = await workspace();
     await put("x/task.yaml", metadata + "triggers: []\n");

@@ -165,6 +165,36 @@ it.each([
     /Expected a boolean at \/triggers\/0\/overlap$/,
   ],
   [
+    "a numeric trigger id",
+    metadata + "triggers: [{ id: 5, source: x, every: 1 }]",
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
+    "an empty trigger id",
+    metadata + 'triggers: [{ id: "", source: x, every: 1 }]',
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
+    "a trigger id with capitals",
+    metadata + "triggers: [{ id: Main, source: x, every: 1 }]",
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
+    "a trigger id with a slash",
+    metadata + "triggers: [{ id: a/b, source: x, every: 1 }]",
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
+    "a trigger id that starts with a hyphen",
+    metadata + "triggers: [{ id: -a, source: x, every: 1 }]",
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
+    "a trigger id over 64 characters",
+    metadata + "triggers: [{ id: " + "a".repeat(65) + ", source: x, every: 1 }]",
+    /Expected up to 64 lowercase letters, digits or hyphens, not starting with a hyphen, at \/triggers\/0\/id$/,
+  ],
+  [
     "an invalid second trigger",
     metadata + "triggers: [{ source: x, every: 1 }, { source: y, every: -1 }]",
     /Expected an integer from 1 to 2147483 at \/triggers\/1\/every$/,
