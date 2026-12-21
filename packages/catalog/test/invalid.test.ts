@@ -9,7 +9,7 @@ import { code, metadata, note, workspace } from "./workspace.js";
 
 it.each([
   ["invalid YAML", "driver: [", /line 1/],
-  ["duplicate key", metadata + "driver: note", /unique/],
+  ["duplicate key", metadata + "driver: note", /Invalid YAML \(DUPLICATE_KEY\) at line 5, column 1$/],
   ["empty manifest", "", /nonempty/],
   ["non-object", "[]", /object/],
   ["missing description", metadata.replace("Route a ticket", " "), /description/],
@@ -39,7 +39,11 @@ it.each([
   ["blank description", metadata.replace("Route a ticket", "' '"), /Expected nonempty text at \/description$/],
   ["numeric description", metadata.replace("Route a ticket", "5"), /Expected nonempty text at \/description$/],
   ["nonfinite in a list", metadata + "tools: [.nan]", /Expected JSON-compatible YAML with finite numbers$/],
-  ["unresolved tag", metadata.replace("Route a ticket", "!!binary Um91dGU="), /Unresolved tag/],
+  [
+    "unresolved tag",
+    metadata.replace("Route a ticket", "!!binary Um91dGU="),
+    /Invalid YAML \(TAG_RESOLVE_FAILED\) at line 1, column 14$/,
+  ],
   [
     "YAML alias",
     metadata.replace("input: {", "input: &schema {").replace("output: { type: object }", "output: *schema"),
@@ -48,7 +52,7 @@ it.each([
   [
     "non-text key",
     metadata.replace("output: { type: object }", "output: { type: object, properties: { ? [a] : { type: string } } }"),
-    /With stringKeys, all keys must be strings/,
+    /Invalid YAML \(NON_STRING_KEY\) at line 4, column 41$/,
   ],
   ["inherited driver name", metadata.replace("plain", "constructor"), /Expected plain or note at \/driver$/],
   [
@@ -90,6 +94,21 @@ it.each([
   await expect(result).rejects.toMatchObject({ code: codes.invalid });
   await expect(result).rejects.toThrow("support/x/task.yaml");
   await expect(result).rejects.toThrow(problem);
+});
+
+it.each([
+  ["a duplicate key", "key: FAKE_SECRET\nkey: x\n", "Invalid YAML (DUPLICATE_KEY) at line 2, column 1"],
+  ["an unresolved tag", "key: !secret FAKE_SECRET\n", "Invalid YAML (TAG_RESOLVE_FAILED) at line 1, column 6"],
+  ["an unclosed flow mapping", "key: { a: FAKE_SECRET\n", "Invalid YAML (BAD_INDENT) at line 2, column 1"],
+] as const)("reports %s by code and position without quoting the file", async (_, source, problem) => {
+  const { root, catalog, put } = await workspace();
+  await put("x/task.yaml", source);
+  await put("x/task.txt", code);
+  const result = catalog.snapshot();
+  await expect(result).rejects.toMatchObject({
+    code: codes.invalid,
+    message: join(await realpath(root), "tasks/x/task.yaml: " + problem),
+  });
 });
 
 it.each([
