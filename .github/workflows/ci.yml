@@ -26,3 +26,16 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check
       - run: corepack pnpm run test:retention
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      # Built and tested on the runner only. Nothing is pushed and no registry is logged in to.
+      - run: docker build --tag quasit:ci .
+      - run: build/container-smoke.sh quasit:ci

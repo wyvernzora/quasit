@@ -1,0 +1,24 @@
+# Send only what the image build reads: the workspace manifests, the lockfile, the TypeScript
+# configuration, each package's manifest, TypeScript project and sources, and the dependency patch.
+# Everything else stays out, including .git, node_modules, build outputs, tests, READMEs,
+# workspaces, run history, environment files, local scratch directories and any stray file under
+# packages/.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!tsconfig.package.json
+!packages/*/package.json
+!packages/*/tsconfig.json
+!packages/*/src/
+!packages/driver-inference/patches/
+
+# Inside what is let through, drop what the build makes or must never see.
+**/.git
+**/*.tsbuildinfo
+packages/*/src/**/history
+**/.env
+**/.env.*
+**/.DS_Store
+**/*.log

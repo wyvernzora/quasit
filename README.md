@@ -15,6 +15,8 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm run build
 ```
 
+To run the server in a container instead, see [Run in a container](packages/server/README.md#run-in-a-container).
+
 ## Quick start
 
 The [tickets example](examples/tickets/README.md) routes a support ticket through TypeScript and inference tasks. Its inference task uses a scripted provider, so no API key, provider account, database or server is needed. After the build, run it from the repository root and inspect the recorded run.

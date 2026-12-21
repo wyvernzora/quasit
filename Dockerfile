@@ -1,0 +1,35 @@
+# check=skip=SecretsUsedInArgOrEnv
+# The server as a container image. See packages/server/README.md, "Run in a container".
+# The check above is skipped because QUASIT_AUTH_PATH holds a path, not a secret.
+
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /src
+COPY . .
+# pnpm-workspace.yaml sets ignoreScripts, and the flag repeats it: no dependency lifecycle script runs.
+RUN corepack pnpm install --frozen-lockfile --ignore-scripts
+RUN corepack pnpm exec tsc -b packages/cli
+# Copy the CLI with its built workspace packages and only their production dependencies to /app.
+# Deploy copies workspace packages only when they are injected, which this flag sets for the deploy
+# alone; the versions still come from the frozen lockfile.
+RUN corepack pnpm --config.inject-workspace-packages=true --filter @quasit/cli \
+      deploy --prod --frozen-lockfile --ignore-scripts /app
+
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+# Nothing installs packages at run time, so the package managers that the base image ships go.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+  && mkdir /workspace /state /credentials \
+  && chown node:node /state /credentials \
+  && chmod 700 /state /credentials
+COPY --from=build /app /app
+ENV NODE_ENV=production
+ENV QUASIT_AUTH_PATH=/credentials/auth.json
+USER node
+# `quasit runs` reads history/ under the working directory.
+WORKDIR /state
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+ENTRYPOINT ["node", "/app/dist/main.js"]
+CMD ["serve", "--workspace", "/workspace", "--state", "/state", "--health-port", "8080"]

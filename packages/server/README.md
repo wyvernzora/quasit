@@ -29,6 +29,77 @@ its stage and its error code, such as `EACCES`. A message quotes no value from t
 except names: keys, connection names, task names and the environment variable named under `secret`,
 so never put a secret where a name belongs.
 
+## Run in a container
+
+The `Dockerfile` at the repository root builds an image of the CLI with only its production
+dependencies. The image runs `quasit serve` as the unprivileged `node` user, with `node` itself as
+PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager.
+
+```sh
+docker build --tag example/quasit-server .
+docker volume create quasit-state
+docker volume create quasit-credentials
+docker run --detach --name quasit --stop-timeout 35 --read-only --tmpfs /tmp \
+  --volume "$PWD/my-workspace:/workspace:ro" \
+  --volume quasit-state:/state \
+  --volume quasit-credentials:/credentials \
+  --publish 127.0.0.1:8080:8080 \
+  --env API_KEY \
+  example/quasit-server
+```
+
+The default command is `serve --workspace /workspace --state /state --health-port 8080`. It needs
+three mounts:
+
+| Mount          | Holds                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it, so mount it `ro` |
+| `/state`       | Run history, as `history/`. Owned by `node`; a bind mount must be writable by uid 1000 |
+| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place          |
+
+A new named volume takes the owner and mode of the image's directory, `node` and `0700`. The
+working directory is `/state`, so the following lists the recorded runs, and `runs show` and
+`runs inspect` work the same way.
+
+```sh
+docker run --rm --volume quasit-state:/state example/quasit-server runs list
+```
+
+Pass each environment variable that `connections.yaml` names under `secret` with `--env` or
+`--env-file`, and a provider's API key, such as `OPENAI_API_KEY`, the same way. `QUASIT_AUTH_PATH`
+is set to `/credentials/auth.json`. The image provides no way to sign in to a provider. For
+[Codex OAuth](../driver-inference/README.md#openai-codex-oauth), sign in on a host as that section
+describes and copy the file into the volume, where it belongs to `node` with mode `0600`:
+
+```sh
+docker run --rm --interactive --volume quasit-credentials:/credentials --entrypoint sh \
+  example/quasit-server -c 'umask 077 && cat >"$QUASIT_AUTH_PATH"' <"$auth_dir/auth.json"
+```
+
+Refreshing rotates the tokens in that copy, so use it in one place only. Without the file the server
+still starts and creates it, as an empty credential store owned by `node` with mode `0600`, so the
+credentials directory must be writable. A file that holds invalid JSON or that the server cannot
+read does not stop start-up either. In each case a run whose provider has no credentials fails with
+`provider`.
+
+The container runtime's stop timeout must exceed `--grace-seconds`, with room for cancellation and
+the history flush. Docker's default of 10 seconds is below the default grace of 25 seconds, so set
+`--stop-timeout 35` with `docker run`, `stop_grace_period: 35s` in Compose or
+`terminationGracePeriodSeconds: 35` in Kubernetes.
+
+Port 8080 is the [health check](#health-check). It listens on all interfaces of the container, and
+it serves only the constant `ok`. The image's `HEALTHCHECK` asks it every second during the first
+30 seconds until the container first reports healthy, then every 30 seconds. A command that drops
+`--health-port 8080` also needs `--no-healthcheck`.
+Publish the port only where a probe from outside needs it.
+
+`build/container-smoke.sh <image>` checks an image with Docker, `curl` and `jq` and no model
+provider. Among other things it runs a polled TypeScript workflow with the workspace mounted
+read-only, history on a named volume and `--read-only` for the root filesystem with no writable
+`/tmp`, so any write outside the three mounts would fail the run. That check makes no model
+request, so it does not show that one writes no temporary file: keep the tmpfs at `/tmp` shown
+above.
+
 ## Health check
 
 With `--health-port <n>`, a port from 0 to 65535, the server answers HTTP on that port, and the
