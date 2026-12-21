@@ -68,6 +68,8 @@ export async function executeTask(
     const { name, description, input: inputSchema, output: outputSchema } = manifest;
     const contract = { name, description, input: inputSchema, output: outputSchema };
     execution = await driver.open(artifact, contract, invocation);
+    // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
+    deadline.restart();
     deadline.check();
     const result = await execution.run(input);
     deadline.check();
