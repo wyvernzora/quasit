@@ -5,10 +5,13 @@ import { codes, QuasitError } from "./errors.js";
 import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import { executeHost } from "./execute-host.js";
+import { queuedCall } from "./queued-call.js";
 import type { InvocationTrace } from "./record-invocation.js";
 import { failureCode } from "./run-error.js";
 import type { RunBudget } from "./run-budget.js";
 import { snapshotJson, type Snapshot } from "./snapshot-json.js";
+
+type Recorder = Pick<InvocationTrace, "child">;
 
 type InvokeChild = (
   child: BoundTask,
@@ -32,15 +35,15 @@ export function dispatcher(
   invoke: InvokeChild,
   trace?: InvocationTrace,
 ) {
-  const pending = new Set<Promise<JsonObject>>();
+  const pending = new Set<Promise<unknown>>();
   const { deadline } = budget;
   const { signal } = deadline;
   const slots = new CallSlots(budget.maxConcurrency, deadline);
 
-  async function runChild(target: BoundTask, input: Snapshot, scope: RunBudget) {
+  async function runChild(target: BoundTask, input: Snapshot, scope: RunBudget, record?: Recorder) {
     scope.charge("maxBytes", input.bytes);
     const run = (nested?: InvocationTrace) => invoke(target, input.data, scope, nested);
-    return trace ? trace.child(target, input.data, run) : run();
+    return record ? record.child(target, input.data, run) : run();
   }
 
   async function dispatch(alias: string, args: JsonObject) {
@@ -49,16 +52,20 @@ export function dispatcher(
     budget.reserveCall();
     const input = snapshotJson(args);
     // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
-    const release = slots.take() ?? (await slots.wait());
+    const free = slots.take();
+    const queued = free || !trace ? undefined : queuedCall(target, trace, track);
+    const record = queued ?? trace;
+    let release = free;
     let delegated = false;
     try {
+      release ??= await slots.wait();
       deadline.check();
       if ("task" in target) {
         let result: JsonObject;
         try {
           const scope = budget.child(target.task.manifest.limits);
           // Trace through disposal. Only delivery to the parent races the deadline.
-          const work = runChild(target, input, scope).finally(release);
+          const work = runChild(target, input, scope, record).finally(release);
           delegated = true;
           void track(work);
           result = await scope.deadline.observe(work);
@@ -72,15 +79,18 @@ export function dispatcher(
       }
       budget.charge("maxBytes", input.bytes);
       const run = () => executeHost(alias, target, input.data, budget, onUncertainEffect);
-      const output = await (trace ? trace.child(target, input.data, run) : run());
+      const output = await (record ? record.child(target, input.data, run) : run());
       deadline.check();
       return output;
+    } catch (error) {
+      queued?.fail(error);
+      throw error;
     } finally {
-      if (!delegated) release();
+      if (!delegated) release?.();
     }
   }
 
-  function track(call: Promise<JsonObject>) {
+  function track<T>(call: Promise<T>) {
     pending.add(call);
     const release = () => {
       pending.delete(call);
