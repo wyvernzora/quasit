@@ -20,6 +20,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
   const controller = new AbortController();
   const { promise, resolve, reject } = Promise.withResolvers<Json>();
   let remaining = maxToolBytes;
+  const failures = new Map<number, unknown>();
 
   function fail(code: SandboxError["code"]) {
     reject(new SandboxError(code));
@@ -69,6 +70,12 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
       worker.postMessage("start");
       return;
     }
+    if ("failed" in report) {
+      // A call failure the task let escape fails it with that call's own error. The first settlement wins.
+      if (failures.has(report.failed)) reject(failures.get(report.failed));
+      fail("bridge");
+      return;
+    }
     if ("failure" in report) {
       fail(report.failure);
       return;
@@ -82,7 +89,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
       }
       return;
     }
-    void dispatch(report, tools, controller.signal).then(
+    void dispatch(report, tools, controller.signal, failures).then(
       reply => {
         if (!active()) return;
         remaining -= Buffer.byteLength(reply.output ?? "");

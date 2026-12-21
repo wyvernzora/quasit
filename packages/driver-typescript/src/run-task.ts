@@ -33,21 +33,11 @@ export async function runTask(
   if (signal.aborted) throw new QuasitError(codes.cancelled, "Invocation cancelled");
   if (timeoutMs === 0) throw new QuasitError(codes.timeout, "TypeScript deadline expired");
 
-  function bind(name: string): SandboxTool {
-    return async (args, active) => {
-      try {
-        return await invocation.call(name, args);
-      } catch (error) {
-        // Engine failures are terminal. Preserve the code outside QuickJS,
-        // even when the guest catches or abandons its promise.
-        if (!active.aborted) lifetime.abort(failure(error));
-        throw error;
-      }
-    };
-  }
-
+  // A failed call rejects in the guest with its code. The caller's own end aborts `signal`, which stops the sandbox
+  // before that rejection can reach the guest, so the task fails with it and cannot catch it.
   try {
-    const tools = Object.fromEntries(invocation.tools.map(({ name }) => [name, bind(name)]));
+    const bind = ({ name }: { name: string }): [string, SandboxTool] => [name, args => invocation.call(name, args)];
+    const tools = Object.fromEntries(invocation.tools.map(bind));
     const output = await runSandbox({
       source,
       input,
@@ -59,8 +49,6 @@ export async function runTask(
       throw new QuasitError(codes.invalid, "Expected a TypeScript task output object");
     return output;
   } catch (error) {
-    if (error instanceof SandboxError && error.code === "cancelled" && lifetime.signal.reason instanceof QuasitError)
-      throw lifetime.signal.reason;
     throw failure(error);
   }
 }

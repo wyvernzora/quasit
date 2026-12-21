@@ -12,14 +12,18 @@ export interface Request {
   slot: number;
   input: string;
 }
+/** A failed call carries only its code. */
 export interface Reply {
   id: number;
   output?: string;
+  code?: string;
 }
 interface MessageFailure {
   failure: "bridge" | "limit";
 }
-export type Report = "ready" | Request | { result: string } | { failure: "execution" } | MessageFailure;
+/** `failed` names the call whose failure ended the task. */
+export type Report =
+  "ready" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
 
 export const maxCalls = 128;
 export const maxBytes = 1024 * 1024;

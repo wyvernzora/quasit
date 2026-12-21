@@ -2,22 +2,22 @@ import type { MessagePort } from "node:worker_threads";
 
 import type { Deferred, QuickJS } from "quickjs-wasi";
 
+import type { callFailures } from "./call-failures.js";
 import { maxToolBytes, maxCalls, readMessage, type Reply, type Report } from "./messages.js";
 
-export function bridge(vm: QuickJS, port: MessagePort) {
+export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<typeof callFailures>) {
   const pending = new Map<number, Deferred>();
   let next = 0;
   let failed = false;
   let remaining = maxToolBytes;
 
-  function deliver({ id, output }: Reply) {
+  function deliver({ id, output, code = "tool" }: Reply) {
     const promise = pending.get(id);
     if (!promise) return;
     pending.delete(id);
     try {
       if (output === undefined) {
-        using reason = vm.newError("Tool failed");
-        promise.reject(reason);
+        promise.reject(failures.create(vm, id, code));
       } else {
         using value = vm.newString(output);
         promise.resolve(value);
