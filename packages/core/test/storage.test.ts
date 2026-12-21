@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
+import { inMemoryCatalog, inMemoryRunStore, inMemoryTriggerStore } from "@quasit/core";
 
 import { taskCatalogContract } from "../../../test/contracts/task-catalog.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
+import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
 
 function task(revision: string) {
   return {
@@ -42,4 +43,8 @@ describe("inMemoryCatalog", () => {
 
 describe("inMemoryRunStore", () => {
   runStoreContract(inMemoryRunStore);
+});
+
+describe("inMemoryTriggerStore", () => {
+  triggerStoreContract(inMemoryTriggerStore);
 });

@@ -3,6 +3,7 @@ export { compileSchema } from "./compile-schema.js";
 export { codes, QuasitError } from "./errors.js";
 export { inMemoryCatalog } from "./in-memory-catalog.js";
 export { inMemoryRunStore } from "./in-memory-run-store.js";
+export { inMemoryTriggerStore } from "./in-memory-trigger-store.js";
 export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage } from "./conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
@@ -11,6 +12,7 @@ export type { Artifact, TaskFormat, TaskLimits, TaskManifest, TaskRevision, Cont
 export type { TaskDriver, Execution } from "./task-driver.js";
 export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation.js";
 export type { RunReader, RunStore } from "./run-store.js";
+export type { TriggerState, TriggerStore } from "./trigger-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
