@@ -15,14 +15,16 @@ export class Deadline<T> {
   readonly #cancelled: AbortSignal;
   readonly #controller = new AbortController();
   readonly signal: AbortSignal;
-  readonly #started = performance.now();
+  readonly #inherited: number;
+  #started = performance.now();
+  #timeoutMs = Infinity;
   #expires = Infinity;
   #outcome?: { value: T } | { error: QuasitError };
   #timer: NodeJS.Timeout | undefined;
 
   constructor(timeoutMs: number, parent: AbortSignal | Deadline<T>) {
     // Only the public remaining time rounds up. Descendants inherit the absolute deadline.
-    if (parent instanceof Deadline) this.#expires = parent.#expires;
+    this.#inherited = parent instanceof Deadline ? parent.#expires : Infinity;
     const signal = parent instanceof Deadline ? parent.signal : parent;
     this.#cancelled = AbortSignal.any([signal, this.#controller.signal]);
     this.signal = AbortSignal.any([this.#cancelled, this.#revoked.signal]);
@@ -30,7 +32,20 @@ export class Deadline<T> {
   }
 
   tighten(timeoutMs: number) {
-    this.#expires = Math.min(this.#expires, this.#started + timeoutMs);
+    this.#timeoutMs = Math.min(this.#timeoutMs, timeoutMs);
+    this.#schedule();
+  }
+
+  /** Count the own timeout again from now, still within every ancestor's deadline. A stopped deadline stays stopped. */
+  restart() {
+    if (this.remaining() === 0) this.expire();
+    if (this.signal.aborted) return;
+    this.#started = performance.now();
+    this.#schedule();
+  }
+
+  #schedule() {
+    this.#expires = Math.min(this.#inherited, this.#started + this.#timeoutMs);
     clearTimeout(this.#timer);
     const arm = () => {
       if (this.#cancelled.aborted) return;

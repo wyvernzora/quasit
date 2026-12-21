@@ -92,7 +92,7 @@ and the invocation's own `maxConcurrency`.
 
 | Limit              |   Default | Accounting                                                       |
 | ------------------ | --------: | ---------------------------------------------------------------- |
-| `timeoutMs`        | 1,800,000 | Elapsed time from admission, including preparation               |
+| `timeoutMs`        | 1,800,000 | Time to open the task, then again to run it; see below           |
 | `maxDepth`         |        16 | Tool edges from the root, including host operations              |
 | `maxConcurrency`   |         8 | One invocation's task and host calls in flight, through cleanup  |
 | `maxToolCalls`     |       128 | Task and host calls admitted for dispatch                        |
@@ -103,7 +103,13 @@ and the invocation's own `maxConcurrency`.
 All limits are nonnegative safe integers. Calls reserve capacity synchronously.
 A call past `maxConcurrency` waits for a slot, first in, first out. It starts
 no work while it waits, and its callee's own timeout starts when it leaves the
-queue. If the caller stops first, the call never runs. It fails with `timeout`
+queue. A task's own timeout counts from when its scope is created, at admission
+for the root task and when the call gets its slot for a callee, until its
+driver has opened it, and then starts again from that moment. Opening, such as
+waiting for an inference session, and running therefore each get at most the
+timeout, and every caller's deadline still bounds both. A run can thus last up
+to the time its root task took to open plus the timeout. If the caller stops
+first, the call never runs. It fails with `timeout`
 or `limit` when the caller ran out of time or budget, and with `cancelled`
 otherwise, even when the caller returns or throws a failure of its own. A limit
 of zero fails every call with `limit`.
