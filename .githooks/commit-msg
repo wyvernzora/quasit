@@ -2,7 +2,8 @@
 set -euo pipefail
 
 subject="$(head -n 1 "$1")"
-pattern='^[a-z][a-z0-9-]*(\([^()]+\))?!?: [^[:space:]].*'
+# A fixup or squash commit names the commit it folds into, so its own subject must be conventional too.
+pattern='^((fixup|squash|amend)! )*[a-z][a-z0-9-]*(\([^()]+\))?!?: [^[:space:]].*'
 if [[ ! "$subject" =~ $pattern ]]; then
   echo 'Expected a Conventional Commit subject such as feat(client): add worker discovery' >&2
   exit 1
