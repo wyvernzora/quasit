@@ -29,7 +29,7 @@ test("pending opens reserve capacity and shutdown disposes them exactly once", a
   const opening = runtime.createSession(config);
   const other = runtime.createSession(config);
   const closing = runtime.close();
-  await expect(other).rejects.toMatchObject({ code: codes.busy });
+  await expect(other).rejects.toMatchObject({ code: codes.closed });
   await expect(opening).rejects.toMatchObject({ code: codes.closed });
   await Promise.all([closing, runtime.close()]);
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 1, closed: 1 });

@@ -165,7 +165,7 @@ test("/metrics answers GET and HEAD with the exposition, 405 for other methods a
 /** An inference driver whose stats are set by the test, which counts every session it opens and every read. */
 function countingDriver() {
   const counts = { opened: 0, read: 0 };
-  const stats = { active: 2, opened: 7, completed: 4, failed: 3, cancelled: 1, capacityRejections: 5, elapsedMs: 1500 };
+  const stats = { active: 2, opened: 7, completed: 4, failed: 3, cancelled: 1, waiting: 5, elapsedMs: 1500 };
   const driver: Driver = {
     versions: [1],
     close: () => Promise.resolve(),
@@ -192,10 +192,12 @@ test("a scrape reads the inference driver's stats and starts no session", async 
   expect(sample(text, "quasit_inference_prompts_completed_total")).toBe(4);
   expect(sample(text, "quasit_inference_prompts_failed_total")).toBe(3);
   expect(sample(text, "quasit_inference_prompts_cancelled_total")).toBe(1);
-  expect(sample(text, "quasit_inference_capacity_rejections_total")).toBe(5);
+  expect(sample(text, "quasit_inference_sessions_waiting")).toBe(5);
+  expect(text).not.toContain("quasit_inference_capacity_rejections_total");
   expect(sample(text, "quasit_inference_prompt_seconds_total")).toBe(1.5);
   expect(text).toContain("# TYPE quasit_inference_sessions_opened_total counter");
   expect(text).toContain("# TYPE quasit_inference_sessions_active gauge");
+  expect(text).toContain("# TYPE quasit_inference_sessions_waiting gauge");
   // Values are read at each scrape, not copied once.
   Object.assign(fake.stats, { active: 0, opened: 9 });
   const later = (await scrape(health)).text;

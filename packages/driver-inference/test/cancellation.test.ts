@@ -29,13 +29,20 @@ test.each(["cancel", "timeout", "shutdown"])(
       signal: controller.signal,
     });
     const signal = await entered.promise;
-    await expect(runtime.createSession(config)).rejects.toMatchObject({ code: codes.busy });
+    const waiter = runtime.createSession(config).then(
+      session => session.close(),
+      (error: unknown) => error,
+    );
+    expect(runtime.stats().waiting).toBe(1);
     if (action === "cancel") controller.abort();
     if (action === "shutdown") void runtime.close();
     const code = action === "timeout" ? codes.timeout : codes.cancelled;
     await expect(pending).rejects.toMatchObject({ code });
     expect(signal.aborted).toBe(true);
     release.resolve("late");
+    await expect(waiter).resolves.toEqual(
+      action === "shutdown" ? expect.objectContaining({ code: codes.closed }) : undefined,
+    );
     await vi.waitFor(() => {
       expect(runtime.stats().active).toBe(0);
     });

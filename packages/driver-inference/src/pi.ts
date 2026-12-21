@@ -1,7 +1,7 @@
 import { ModelRuntime, createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
-import { codes, compileForeignSchema, compileSchema, QuasitError } from "@quasit/core";
+import { codes, QuasitError } from "@quasit/core";
 
 import { type Model, type InferenceDriverOptions } from "./contract.js";
 import { sessionRequests } from "./requests.js";
@@ -40,16 +40,7 @@ export function runtimeFor(
             codes.unavailable,
             "Unsupported reasoning level. Choose from " + entry.reasoningEfforts.join(", "),
           );
-        const tools = new Map(
-          options.tools.map((tool, i) => [
-            tool.name,
-            (tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema)(
-              tool.inputSchema,
-              `/tools/${String(i)}/inputSchema`,
-            ),
-          ]),
-        );
-        if (tools.size !== options.tools.length) throw new QuasitError(codes.invalid, "Duplicate tool name");
+        const tools = new Map(options.tools.map(tool => [tool.name, tool.validate]));
         const requests = sessionRequests(runtime);
         const { session } = await createAgentSession({
           modelRuntime: requests.modelRuntime,

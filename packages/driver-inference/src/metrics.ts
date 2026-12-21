@@ -4,6 +4,7 @@ type Outcome = "success" | "error" | "cancelled" | "timeout";
 export class Metrics {
   readonly stats = {
     active: 0,
+    waiting: 0,
     opened: 0,
     closed: 0,
     completed: 0,
@@ -15,7 +16,6 @@ export class Metrics {
     inputTokens: 0,
     outputTokens: 0,
     cleanupFailures: 0,
-    capacityRejections: 0,
     providerAuthFailures: 0,
     lastProviderAuthFailure: 0,
     lastSuccess: 0,

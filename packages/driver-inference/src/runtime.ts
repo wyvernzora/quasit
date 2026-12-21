@@ -1,4 +1,4 @@
-import type { Invocation, TaskDriver } from "@quasit/core";
+import type { compileSchema, Invocation, TaskDriver } from "@quasit/core";
 
 import type { Metrics } from "./metrics.js";
 import {
@@ -38,7 +38,9 @@ export interface Conversation {
   dispose(): void;
 }
 
-export type BoundOptions = SessionOptions & { tools: readonly Tool[] };
+/** A host tool copied and checked before its session waits, with the validator compiled from its input schema. */
+export type BoundTool = Tool & { validate: ReturnType<typeof compileSchema> };
+export type BoundOptions = Omit<SessionOptions, "tools"> & { tools: readonly BoundTool[] };
 
 export interface Backend {
   models: readonly Model[];

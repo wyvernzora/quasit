@@ -37,7 +37,6 @@ export function bindSession(
     } catch {
       stats.cleanupFailures++;
     }
-    stats.active--;
     stats.closed++;
     release();
     closed.resolve(undefined);

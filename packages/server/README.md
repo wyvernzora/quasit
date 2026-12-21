@@ -217,19 +217,19 @@ body until start-up has completed, any other method gets `405` with `Allow: GET,
 response carries `Cache-Control: no-store`, and any other path, including `/metrics/` or one with a
 query, gets `404`.
 
-| Metric                                       | Type      | Labels               | Counts                                                                     |
-| -------------------------------------------- | --------- | -------------------- | -------------------------------------------------------------------------- |
-| `quasit_runs_total`                          | counter   | `task`, `outcome`    | Runs the server started that have finished                                 |
-| `quasit_run_duration_seconds`                | histogram | `task`               | Seconds from asking for each of those runs to its result                   |
-| `quasit_run_refusals_total`                  | counter   | `code`               | Starts the engine refused, by error code                                   |
-| `quasit_trigger_polls_total`                 | counter   | `trigger`, `outcome` | Ticks of triggers on a source task                                         |
-| `quasit_inference_sessions_active`           | gauge     |                      | Inference sessions that are opening, active or idle                        |
-| `quasit_inference_sessions_opened_total`     | counter   |                      | Inference sessions opened                                                  |
-| `quasit_inference_prompts_completed_total`   | counter   |                      | Inference prompts that succeeded                                           |
-| `quasit_inference_prompts_failed_total`      | counter   |                      | Inference prompts that failed, including those cancelled or timed out      |
-| `quasit_inference_prompts_cancelled_total`   | counter   |                      | Inference prompts cancelled or timed out, which are also counted as failed |
-| `quasit_inference_capacity_rejections_total` | counter   |                      | Inference sessions refused because all were in use                         |
-| `quasit_inference_prompt_seconds_total`      | counter   |                      | Seconds spent in inference prompts, summed                                 |
+| Metric                                     | Type      | Labels               | Counts                                                                     |
+| ------------------------------------------ | --------- | -------------------- | -------------------------------------------------------------------------- |
+| `quasit_runs_total`                        | counter   | `task`, `outcome`    | Runs the server started that have finished                                 |
+| `quasit_run_duration_seconds`              | histogram | `task`               | Seconds from asking for each of those runs to its result                   |
+| `quasit_run_refusals_total`                | counter   | `code`               | Starts the engine refused, by error code                                   |
+| `quasit_trigger_polls_total`               | counter   | `trigger`, `outcome` | Ticks of triggers on a source task                                         |
+| `quasit_inference_sessions_active`         | gauge     |                      | Inference sessions that are opening, active or idle                        |
+| `quasit_inference_sessions_waiting`        | gauge     |                      | Inference session requests waiting for a free session                      |
+| `quasit_inference_sessions_opened_total`   | counter   |                      | Inference sessions opened                                                  |
+| `quasit_inference_prompts_completed_total` | counter   |                      | Inference prompts that succeeded                                           |
+| `quasit_inference_prompts_failed_total`    | counter   |                      | Inference prompts that failed, including those cancelled or timed out      |
+| `quasit_inference_prompts_cancelled_total` | counter   |                      | Inference prompts cancelled or timed out, which are also counted as failed |
+| `quasit_inference_prompt_seconds_total`    | counter   |                      | Seconds spent in inference prompts, summed                                 |
 
 A run counts once its result is known, whoever started it: a trigger, the [API](#http-api) or a
 [failure notification](#failure-notification). `outcome` is `succeeded`, `failed` or `cancelled`,
@@ -335,7 +335,7 @@ reads history: it never calls a task, a tool or a model.
 | `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                         |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, or history cannot be read                                                     |
-| `503`  | `busy`, `closed`         | The engine refuses the run with that code                                                                                                              |
+| `503`  | `closed`                 | The engine refuses the run with that code                                                                                                              |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                     |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
@@ -439,7 +439,7 @@ run starts. A store that never answers holds its tick, and with it the shutdown.
 The cursor is stored before the run starts. A run that the engine refuses before it starts, for
 example because the server is closing, the workflow was removed or its input is over a byte limit,
 gets the previous cursor back, so the next poll is asked for the same items again. A run that was
-admitted and then fails, for any reason including a busy driver or an input that the workflow's
+admitted and then fails, for any reason including a timeout or an input that the workflow's
 schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
 redeliver items after a crash. A source must therefore make unfinished items discoverable again by
 itself, for example through a lease that expires. A source that relies on its cursor alone can skip
@@ -582,11 +582,13 @@ engine's limit is the one that applies.
 The TypeScript driver caps one task invocation at 128 tool calls whatever the limits say: the
 129th call fails the invocation with `limit`, even when `maxToolCalls` is higher.
 
-Every inference task holds one session while it runs, and a task that finds all of them in use fails
-with `busy`. `maxConcurrency` bounds the calls each task invocation has in flight, not the run: a task
-fanning out to inference tasks holds up to that many sessions, and each of them can call further
-inference tasks of its own. Several runs share the cap too. Raise `maxSessions` before raising
-`maxConcurrency` or running wide fan-outs at the same time.
+Every inference task holds one session while it runs, and a task that finds all of them in use waits
+for one, first in, first out, within its caller's deadline. Its own timeout starts again once it has
+its session. Inference tasks that call inference tasks can fill every session with callers waiting on
+their callees, which then wait until their deadlines. `maxConcurrency` bounds the calls each task
+invocation has in flight, not the run: a task fanning out to inference tasks holds up to that many
+sessions, and each of them can call further inference tasks of its own. Several runs share the cap
+too. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at the same time.
 
 The file accepts the same JSON-compatible YAML as `connections.yaml`: no aliases, custom tags or
 duplicate keys. An unknown key or a wrong type fails start-up with a message that names

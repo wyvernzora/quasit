@@ -6,6 +6,10 @@ import type { Prompt, Tool } from "./contract.js";
 import type { Metrics } from "./metrics.js";
 import type { Conversation } from "./runtime.js";
 
+export function requirePrompt(prompt: unknown) {
+  if (typeof prompt !== "string" || !prompt.length) throw new QuasitError(codes.invalid, "Expected a nonempty prompt");
+}
+
 /** Bound one prompt, including callbacks, provider retries and compaction. */
 export async function runPrompt(
   conversation: Conversation,
@@ -45,8 +49,7 @@ export async function runPrompt(
 
   try {
     checkDeadline();
-    if (typeof prompt !== "string" || !prompt.length)
-      throw new QuasitError(codes.invalid, "Expected a nonempty prompt");
+    requirePrompt(prompt);
     const result = await conversation.prompt({
       prompt,
       outputSchema: outputSchema === undefined ? undefined : structuredClone(outputSchema),

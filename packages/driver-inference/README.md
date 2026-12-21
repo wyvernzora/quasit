@@ -156,9 +156,14 @@ credentials. They never run this command.
 
 Each driver defaults to eight sessions and five minutes of idle time. Configure `maxSessions`,
 `idleMs` and `limits` in `createInferenceDriver`. Each task invocation holds one session until it is
-disposed. Opening, active and idle sessions count toward capacity. A task invocation at capacity
-fails with `codes.busy`. Cancellation propagates to Pi and the engine waits for session cleanup
-before releasing capacity.
+disposed. Opening, active and idle sessions count toward capacity. A request at capacity waits,
+first in, first out across every caller of the driver, and holds no session meanwhile. A task
+invocation's waiting time comes out of its caller's deadline and of its own timeout, which starts
+again once the session opens. A waiter fails as soon as its invocation or its `run` signal stops,
+and every waiter fails with `codes.closed` when the driver closes. A `createSession` call has no
+signal and waits until a session frees. Tasks that call inference tasks can fill the pool with
+parents waiting on their children, and then each of them waits until its deadline. Cancellation
+propagates to Pi and the engine waits for session cleanup before releasing capacity.
 
 The limits apply to each invocation's prompt, independently of the engine's shared
 [run budgets](../core/README.md#run-budgets-and-cancellation). For example, `maxOutputBytes` bounds
@@ -176,8 +181,9 @@ one prompt’s buffered content and stays independent of the engine’s shared b
 from them.
 
 Retries and compaction share the prompt deadline. Assistant content, tool results and summaries
-count toward the byte budget. Use the driver's `stats()` for a snapshot of session counts, outcomes,
-retries, usage and provider authentication failures. The host owns metrics export.
+count toward the byte budget. Use the driver's `stats()` for a snapshot of session counts, including
+the `waiting` requests, outcomes, retries, usage and provider authentication failures. The host owns
+metrics export.
 
 Tool inputs and structured results use [a strict draft-07 subset](../core/src/compile-schema.ts) with
 object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required
