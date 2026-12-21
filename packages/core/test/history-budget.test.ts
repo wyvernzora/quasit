@@ -194,3 +194,29 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
   const finish = trace?.events.find(event => event.type === "finished");
   expect(finish?.output).toEqual({ value: { receipt: { id: 17 } } });
 });
+
+it("records a call that dies in the queue without the input it was never charged for", async () => {
+  const store = inMemoryRunStore();
+  const capture = vi.fn(() => true);
+  let payload: JsonObject = { value: 1 };
+  for (let round = 0; round < 10; round++) payload = { a: payload, b: payload };
+  const { engine } = fixture(
+    async (handle, name) => {
+      if (name === "child") return new Promise(resolve => setTimeout(resolve, 20, {}));
+      void handle.call("child", {}).catch(() => undefined);
+      // The root returns while this call waits, so its input never passes the byte budget.
+      void handle.call("child", payload).catch(() => undefined);
+      return {};
+    },
+    { maxConcurrency: 1, maxBytes: 32 },
+    {},
+    { store, capture },
+  );
+  const { runId } = await engine.invoke("root", {});
+  await engine.close();
+  const events = (await store.read(runId))?.events ?? [];
+  const queued = events.find(event => event.type === "started" && event.queuedAt !== undefined);
+  expect(queued).toMatchObject({ name: "child" });
+  expect(queued).not.toHaveProperty("input");
+  expect(capture).not.toHaveBeenCalled();
+});

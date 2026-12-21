@@ -19,17 +19,19 @@ type Work = (trace?: InvocationTrace) => Promise<JsonObject>;
 export interface InvocationTrace {
   recordMessage?(message: ConversationMessage): void;
   emit(event: DriverEvent): void;
-  child(target: BoundTool, input: JsonObject, work: Work): Promise<JsonObject>;
+  /** A call that never ran has no input: it was never charged against the byte budget. */
+  child(target: BoundTool, input: JsonObject | undefined, work: Work, queuedAt?: number): Promise<JsonObject>;
 }
 
 /** Each call gets a distinct closure, even for identical targets and arguments. */
 export async function recordInvocation(
   writer: RunWriter,
   target: BoundTool | ReturnType<typeof resolveTask>,
-  input: JsonObject,
+  input: JsonObject | undefined,
   work: Work,
   position = 0,
   parentId?: string,
+  queuedAt?: number,
 ): Promise<JsonObject> {
   if (!writer.history) return work();
   const { capture } = writer.history;
@@ -42,11 +44,12 @@ export async function recordInvocation(
   writer.append({
     type: "started",
     at: Date.now(),
+    ...(queuedAt !== undefined && { queuedAt }),
     invocationId,
     ...(parentId && { parentId }),
     position,
     ...identity,
-    input: capturePayload(capture, name, "input", input),
+    ...(input && { input: capturePayload(capture, name, "input", input) }),
   });
   await writer.ready();
 
@@ -58,7 +61,7 @@ export async function recordInvocation(
         writer.append({ type: "message", invocationId, at: Date.now(), message: structuredClone(message) });
       },
     }),
-    child: (child, args, run) => recordInvocation(writer, child, args, run, next++, invocationId),
+    child: (child, args, run, queuedAt) => recordInvocation(writer, child, args, run, next++, invocationId, queuedAt),
     emit(event) {
       if (event.type === "retry") {
         const raw = event.reason;

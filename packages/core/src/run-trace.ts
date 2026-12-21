@@ -21,6 +21,8 @@ export type Payload =
 
 interface CallStart {
   type: "started";
+  /** Present when the call waited for a slot: when it was made. `at` is when it left the queue. */
+  queuedAt?: number;
   invocationId: string;
   parentId?: string;
   position: number;
