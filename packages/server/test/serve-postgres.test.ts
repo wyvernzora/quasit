@@ -80,7 +80,7 @@ withPostgres("quasit serve killed on a database", (url, database) => {
     expect(await third.exit()).toBe(0);
     expect(third.lines.filter(line => line.event === "run interrupted")).toEqual([]);
     expect(await interruptions(database)).toHaveLength(1);
-    // History went to the database, so nothing was written under the workspace, the default state directory.
+    // History went to the database, so nothing was written under the workspace.
     await expect(stat(join(workspace, "history"))).rejects.toMatchObject({ code: "ENOENT" });
   }, 30000);
 });

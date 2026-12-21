@@ -8,12 +8,11 @@ shape of n8n, with code in place of the canvas. A workflow is a TypeScript
 function. A node is anything with a name, a description and input and output
 schemas.
 
-The [engine](#1-engine), both [drivers](#2-drivers),
-a filesystem catalog, a filesystem run store, Postgres
-[run and trigger stores](#6-operational-state), the inspection CLI and HTTP
-and MCP [connections](#3-connections) exist today. OpenAPI connections,
-[triggers](#5-triggers), the server, the key-value store,
-[git versioning](#4-workspace-and-versioning)
+The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
+HTTP and MCP [connections](#3-connections), the server with its HTTP API,
+task-backed and scheduled [triggers](#5-triggers), and Postgres and in-memory
+[run and trigger stores](#6-operational-state) exist today. OpenAPI
+connections, the key-value store, [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
 
@@ -90,8 +89,7 @@ concurrent runs and drains on shutdown. A program that needs Quasit calls
 the server.
 
 The server starts a run from outside its process through an HTTP API on
-loopback and reads its trace back. The CLI still runs one command at a time
-beside it, until the [roadmap](ROADMAP.md) removes it.
+loopback and reads its trace back.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -243,8 +241,8 @@ cannot opt out.
 ### Execution trace
 
 An operator can open a run, follow its call tree and select any invocation
-to inspect its **Input**, **Output** or **Error**. The CLI reads this trace
-today. The web IDE will read the same one from the server. The run ID is
+to inspect its **Input**, **Output** or **Error**. The server's HTTP API
+returns this trace today, and the web IDE will read the same one. The run ID is
 available on both success and failure. Reading a trace never executes a
 task or contacts a model.
 
@@ -543,8 +541,8 @@ The workspace is a git repository. Git holds authored content. A
     └── tickets-service/        submodule of the service's repository
 ```
 
-Today the CLI reads `tasks/` and `connections.yaml` and writes
-`history/<runId>/` under the current directory. Loading a task never executes
+Today the server reads `tasks/` and `connections.yaml` from the workspace
+and writes nothing under it. Loading a task never executes
 its code. Names and targets never select files.
 
 ### Runs pin a commit
@@ -701,10 +699,10 @@ Proposed, apart from the run and trigger stores.
 ### Stores
 
 Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts)
-has in-memory, filesystem and Postgres adapters today, and
-[`TriggerStore`](../packages/core/src/trigger-store.ts) in-memory and
-Postgres adapters. The server uses the Postgres pair when `DATABASE_URL` is
-set, and otherwise the filesystem run store and trigger state in memory.
+and [`TriggerStore`](../packages/core/src/trigger-store.ts) have in-memory
+and Postgres adapters today. The server uses the Postgres pair when
+`DATABASE_URL` is set and the in-memory pair with `--memory`, which loses
+everything when the process ends, and refuses to start with neither or both.
 The key-value store gets the same treatment.
 
 Write one SQL adapter per store, for Postgres. The store contract tests also
@@ -742,7 +740,7 @@ never serve as an automatic replay cache.
 
 | Stage | Retention policy |
 | --- | --- |
-| Now | Retain all runs across restarts. No cap or automatic rotation |
+| Now | With Postgres, retain all runs across restarts. With `--memory`, keep runs only until the process ends. No cap or automatic rotation |
 | Deployment | Default to retaining failed runs. Allow operators to retain all runs instead. Both modes support configurable caps and automatic rotation |
 
 Decide retention after the root finishes. A failed run must still show

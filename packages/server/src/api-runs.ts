@@ -92,7 +92,7 @@ export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, tra
   app.get("/runs", async c => {
     const limit = c.req.query("limit") ?? "50";
     if (!/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > 500) return fail(c, codes.invalid);
-    // ponytail: reads every summary in history on each request, so its cost grows with history/. Add paging to the
+    // ponytail: reads every summary in history on each request, so its cost grows with history. Add paging to the
     // run reader contract, newest first, and pass the limit through when history outgrows this.
     const runs: RunSummary[] = [];
     for await (const summary of reader.list()) runs.push(summary);
