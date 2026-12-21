@@ -4,6 +4,7 @@ import { createTypeScriptDriver } from "@quasit/driver-typescript";
 import { filesystemRunStore } from "@quasit/history";
 
 import { taskFormats } from "./drivers.js";
+import { healthCheck } from "./health-check.js";
 import { inferenceOptions } from "./inference-options.js";
 import { startScheduler } from "./scheduler.js";
 import type { Server, ServerHost } from "./server-host.js";
@@ -53,12 +54,14 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await connections.close();
     throw error;
   }
+  const health = healthCheck(host.healthPort);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {
+    await stage("The health port could not be opened", () => health.listen());
     interrupted = await stage("Unfinished runs could not be marked", () => store.interruptUnfinished());
   } catch (error) {
-    await engine.close().catch(() => undefined);
+    await Promise.all([health.close(), engine.close().catch(() => undefined)]);
     await connections.close();
     throw error;
   }
@@ -73,7 +76,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   let closing: Promise<void> | undefined;
   let drained = false;
   async function shutdown() {
-    const ticks = scheduler.stop();
+    const ticks = Promise.all([health.close(), scheduler.stop()]);
     try {
       await stage("The engine did not close", () => engine.close());
     } finally {
@@ -88,6 +91,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
     engine,
     tasks: snapshot.size,
     triggers: triggers.length,
+    healthPort: health.port,
     close({ graceMs }) {
       closing ??= shutdown();
       if (drained) return closing;

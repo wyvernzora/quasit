@@ -8,7 +8,7 @@ outside the process.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]
+quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>]
 ```
 
 `--workspace` is required. `--state` names the directory under which the server writes run
@@ -16,7 +16,7 @@ history, as `history/`, and defaults to the workspace. The directory must exist;
 `history/` in it on the first run. The server writes nothing else under the workspace, so with
 `--state` elsewhere the workspace can be read-only. `quasit runs` reads `history/` under the current
 directory, so run it from the state directory. `--grace-seconds` is a whole number of seconds and
-defaults to 25. An unknown flag, a repeated flag, a bad value or a value that starts with `--`
+defaults to 25. `--health-port` turns on the [health check](#health-check). An unknown flag, a repeated flag, a bad value or a value that starts with `--`
 prints the usage line to stderr and exits with status 2.
 
 The command writes one JSON object per line to stdout. At start-up it prints
@@ -28,6 +28,32 @@ its source. Any other failure, for example from the inference driver or the file
 its stage and its error code, such as `EACCES`. A message quotes no value from the workspace files
 except names: keys, connection names, task names and the environment variable named under `secret`,
 so never put a secret where a name belongs.
+
+## Health check
+
+With `--health-port <n>`, a port from 0 to 65535, the server answers HTTP on that port, and the
+`ready` line carries the port it listens on as `healthPort`. Port 0 picks a free one. Without the
+flag nothing listens and the line has no `healthPort`.
+
+`GET /healthz` and `HEAD /healthz` answer `200` with the body `ok` and a newline, as `text/plain`.
+Any other path answers `404`, and any other method on `/healthz` answers `405` with
+`Allow: GET, HEAD`. Every response the listener writes carries `Cache-Control: no-store`. The
+server never reads a request body: a request that declares one, including one that sends
+`Expect: 100-continue`, gets its answer without a `100 Continue` and has its connection closed
+afterwards. Node answers some requests itself, without that header: a request it cannot parse gets
+`400`, or `431` when its headers are too large, an HTTP/1.1 request without `Host` gets `400`, and
+an `Expect` other than `100-continue` gets `417`.
+
+The port listens on all interfaces, because a container's health probe arrives from outside the
+container's loopback. It serves only that constant: nothing about the workspace, its tasks, its
+runs or the version is ever in a response. A `200` means the server has started and is not shutting
+down. It does not mean that a provider, a connection or a trigger source works.
+
+The listener opens after the inference driver and the engine and before the unfinished runs are
+[marked](#failure-notification), so a port that cannot be bound, for example because it is in use,
+fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
+and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
+open connections are dropped, so an idle keep-alive or half-sent request cannot hold the process.
 
 ## Triggers
 
@@ -274,14 +300,15 @@ data it holds.
 
 ## Embed the host
 
-`openServer({ workspace, state, env, inference, triggers, log })` opens the same host in a program.
-The optional `state` is the directory for `history/` and defaults to the workspace.
+`openServer({ workspace, state, healthPort, env, inference, triggers, log })` opens the same host in
+a program. The optional `state` is the directory for `history/` and defaults to the workspace. The
+optional `healthPort` opens the [health check](#health-check).
 `inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
 and the engine closes it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
 The optional `log` receives each trigger and notification event as an object. An exception it throws, or a promise it
 returns that rejects, is ignored.
-The result has the `engine`, the start-up task and trigger counts and `close({ graceMs })`, which
-stops the triggers and drains as described above. Each call returns the same promise, and a later
-call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
+The result has the `engine`, the start-up task and trigger counts, `healthPort` and
+`close({ graceMs })`, which stops the triggers and drains as described above. Each call returns the
+same promise, and a later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the CLI shares.

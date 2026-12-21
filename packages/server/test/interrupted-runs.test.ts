@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { stat } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -150,6 +152,23 @@ test("a store that cannot mark the unfinished runs fails start-up by its stage a
   expect(await marked(workspace)).toBe(false);
 });
 
+test("a store that cannot mark the unfinished runs frees the health port it had bound", async () => {
+  const probe = createServer();
+  probe.listen(0);
+  await once(probe, "listening");
+  const { port } = probe.address() as { port: number };
+  probe.close();
+  await once(probe, "close");
+  history.interrupt = () => Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+  const workspace = await crashed(notifying({}), "flow");
+  const fake = fakeInference();
+  const opening = openServer({ workspace, env: {}, healthPort: port, inference: () => Promise.resolve(fake.driver) });
+  await expect(opening).rejects.toMatchObject({ code: "EACCES" });
+  const socket = connect(port, "127.0.0.1");
+  const [failure] = (await once(socket, "error")) as [NodeJS.ErrnoException];
+  expect(failure.code).toBe("ECONNREFUSED");
+});
+
 test("no trigger polls before the unfinished runs are marked", async () => {
   const order: string[] = [];
   const marking = Promise.withResolvers<undefined>();
@@ -218,6 +237,22 @@ test("with a state directory, start-up marks the unfinished runs there and leave
   await server.close({ graceMs: minute });
   expect(await marked(state)).toBe(true);
   expect(await marked(workspace)).toBe(false);
+});
+
+test("a health port in use fails start-up before the unfinished runs are marked", async () => {
+  const taken = createServer();
+  onTestFinished(() => {
+    taken.close();
+  });
+  taken.listen(0);
+  await once(taken, "listening");
+  const { port } = taken.address() as { port: number };
+  const workspace = await crashed(notifying({}), "flow");
+  const fake = fakeInference();
+  const opening = openServer({ workspace, env: {}, healthPort: port, inference: () => Promise.resolve(fake.driver) });
+  await expect(opening).rejects.toMatchObject({ code: "EADDRINUSE" });
+  expect(await marked(workspace)).toBe(false);
+  expect(fake.closed).toBe(1);
 });
 
 test("an unfinished run under a state directory is reported as one under the workspace is", async () => {

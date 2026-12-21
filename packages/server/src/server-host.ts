@@ -7,6 +7,8 @@ export interface ServerHost {
   readonly workspace: string;
   /** The directory under which run history is written, as `history/`. Defaults to the workspace. */
   readonly state?: string;
+  /** Answer `/healthz` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
+  readonly healthPort?: number;
   /** Secrets for `connections.yaml` are read from here. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
@@ -26,9 +28,12 @@ export interface Server {
   readonly tasks: number;
   /** The number of triggers read at start-up. Changing a trigger needs a restart. */
   readonly triggers: number;
+  /** The port the health check listens on, or undefined without one. */
+  readonly healthPort: number | undefined;
   /**
-   * Stop admission at once, give admitted runs `graceMs` to finish, cancel the rest, wait for them,
-   * then close the connections. Every call returns the same promise. A later call can only shorten the grace.
+   * Close the health check first, so that a probe fails while the server drains. Then stop admission at once, give
+   * admitted runs `graceMs` to finish, cancel the rest, wait for them, then close the connections. Every call returns
+   * the same promise. A later call can only shorten the grace.
    */
   close(options: { graceMs: number }): Promise<void>;
 }

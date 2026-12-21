@@ -93,7 +93,7 @@ A model request uses the provider account's quota.
 ## Serve a workspace
 
 ```sh
-quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]
+quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>]
 ```
 
 `serve` keeps one engine for the workspace until `SIGTERM` or `SIGINT`, and drains admitted runs

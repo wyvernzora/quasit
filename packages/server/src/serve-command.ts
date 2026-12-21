@@ -5,7 +5,7 @@ import { describe } from "./stages.js";
 
 type Signal = "SIGTERM" | "SIGINT";
 
-export interface ServeHost extends Omit<ServerHost, "workspace" | "state" | "triggers" | "log"> {
+export interface ServeHost extends Omit<ServerHost, "workspace" | "state" | "healthPort" | "triggers" | "log"> {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
     on(signal: Signal, listener: () => void): unknown;
@@ -23,7 +23,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     error(usage);
     return 2;
   }
-  const { workspace, state, graceSeconds } = options;
+  const { workspace, graceSeconds, ...settings } = options;
   // A host may pass an asynchronous writer, whose promise can reject.
   const print: (line: string) => unknown = log;
   const write = (entry: Record<string, unknown>) => {
@@ -63,7 +63,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   const hold = setInterval(() => undefined, 1 << 30);
   try {
     try {
-      server = await openServer({ workspace, state, env: host.env, inference: host.inference, log: write });
+      server = await openServer({ workspace, ...settings, env: host.env, inference: host.inference, log: write });
     } catch (failure) {
       write({
         level: "error",
@@ -74,7 +74,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
       return 1;
     }
     try {
-      write({ level: "info", msg: "ready", workspace, tasks: server.tasks, triggers: server.triggers });
+      // Without a health check, `healthPort` is undefined and so left out of the line.
+      const { tasks, triggers, healthPort } = server;
+      write({ level: "info", msg: "ready", workspace, tasks, triggers, healthPort });
       react(server);
       await stop.promise;
       try {

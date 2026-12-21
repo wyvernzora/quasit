@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { readdir } from "node:fs/promises";
+import { createServer } from "node:net";
 import { join, relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -8,6 +10,7 @@ import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/cor
 import { filesystemRunStore } from "@quasit/history";
 
 import type { Server } from "../src/server-host.js";
+import { parse } from "../src/serve-arguments.js";
 import { serveCommand } from "../src/serve-command.js";
 
 import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
@@ -370,6 +373,50 @@ test("a relative workspace is resolved against the working directory", async () 
   expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
 });
 
+test("with --health-port the ready line carries the port, which answers until shutdown", async () => {
+  const workspace = await serverWorkspace(echo);
+  const lines: string[] = [];
+  const ready = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    ready.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace, "--health-port", "0"], {}, { log });
+  await ready.promise;
+  const { healthPort } = await opened.server.promise;
+  expect(healthPort).toEqual(expect.any(Number));
+  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, healthPort },
+  ]);
+  const answer = await fetch(`http://127.0.0.1:${String(healthPort)}/healthz`, { headers: { connection: "close" } });
+  expect(await answer.text()).toBe("ok\n");
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+});
+
+test.each(["0", "65535"])("--health-port %s is accepted as is", port => {
+  expect(parse(["serve", "--workspace", "w", "--health-port", port])?.healthPort).toBe(Number(port));
+});
+
+test("a health port in use fails start-up by its stage and closes the engine, its driver and the connections", async () => {
+  const taken = createServer();
+  onTestFinished(() => {
+    taken.close();
+  });
+  taken.listen(0);
+  await once(taken, "listening");
+  const { port } = taken.address() as { port: number };
+  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const serving = start(["serve", "--workspace", workspace, "--health-port", String(port)]);
+  await expect(serving.code).resolves.toBe(1);
+  expect(serving.events()).toEqual([
+    { level: "error", msg: "start-up failed", workspace, error: "The health port could not be opened (EADDRINUSE)" },
+  ]);
+  expect(serving.fake.closed).toBe(1);
+  expect(connections.closed).toBe(1);
+  expect(serving.source.count()).toBe(0);
+});
+
 /** Every path under the directory, relative to it. */
 const tree = (path: string) => readdir(path, { recursive: true }).then(entries => entries.sort());
 
@@ -479,10 +526,21 @@ test.each([
   [["serve", "--workspace", "w", "--state", "s", "--state", "t"]],
   [["serve", "--workspace", "w", "--state", "--grace-seconds"]],
   [["serve", "--state", "--workspace", "--workspace", "w"]],
+  [["serve", "--workspace", "w", "--health-port"]],
+  [["serve", "--workspace", "w", "--health-port", ""]],
+  [["serve", "--workspace", "w", "--health-port", "-1"]],
+  [["serve", "--workspace", "w", "--health-port", "65536"]],
+  [["serve", "--workspace", "w", "--health-port", "80.5"]],
+  [["serve", "--workspace", "w", "--health-port", "http"]],
+  [["serve", "--workspace", "w", "--health-port", "8080", "--health-port", "8081"]],
+  [["serve", "--workspace", "w", "--health-port", "--grace-seconds"]],
+  [["serve", "--health-port", "8080"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
-  expect(serving.errors).toEqual(["Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]"]);
+  expect(serving.errors).toEqual([
+    "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>]",
+  ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);
 });
