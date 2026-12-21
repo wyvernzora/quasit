@@ -394,8 +394,33 @@ test("with --health-port the ready line carries the port, which answers until sh
   await expect(serving.code).resolves.toBe(0);
 });
 
+test("with --api-port the ready line carries the port, which answers until shutdown", async () => {
+  const workspace = await serverWorkspace(echo);
+  const lines: string[] = [];
+  const ready = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    ready.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace, "--api-port", "0"], {}, { log });
+  await ready.promise;
+  const { apiPort } = await opened.server.promise;
+  expect(apiPort).toEqual(expect.any(Number));
+  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, apiPort },
+  ]);
+  const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } });
+  expect(await answer.json()).toEqual({ runs: [] });
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+});
+
 test.each(["0", "65535"])("--health-port %s is accepted as is", port => {
   expect(parse(["serve", "--workspace", "w", "--health-port", port])?.healthPort).toBe(Number(port));
+});
+
+test.each(["0", "65535"])("--api-port %s is accepted as is", port => {
+  expect(parse(["serve", "--workspace", "w", "--api-port", port])?.apiPort).toBe(Number(port));
 });
 
 test("a health port in use fails start-up by its stage and closes the engine, its driver and the connections", async () => {
@@ -535,11 +560,15 @@ test.each([
   [["serve", "--workspace", "w", "--health-port", "8080", "--health-port", "8081"]],
   [["serve", "--workspace", "w", "--health-port", "--grace-seconds"]],
   [["serve", "--health-port", "8080"]],
+  [["serve", "--workspace", "w", "--api-port", "65536"]],
+  [["serve", "--workspace", "w", "--api-port", "http"]],
+  [["serve", "--workspace", "w", "--api-port", "8080", "--api-port", "8081"]],
+  [["serve", "--workspace", "w", "--api-port", "--health-port"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>]",
+    "Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);
