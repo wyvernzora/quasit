@@ -5,7 +5,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { inMemoryTriggerStore, type RunSummary, type TriggerStore } from "@quasit/core";
 import { filesystemRunStore } from "@quasit/history";
-import { openServer } from "@quasit/server";
+import { type LogEntry, openServer } from "@quasit/server";
 
 import { serveCommand } from "../src/serve-command.js";
 
@@ -204,6 +204,48 @@ test("start-up does not wait for the notifications it started", async () => {
   expect(t.count("notification sent")).toBe(0);
   notification.release();
   await t.until(() => t.count("notification sent") === 1);
+});
+
+test("with a state directory, start-up marks the unfinished runs there and leaves the workspace alone", async () => {
+  const workspace = await crashed(
+    { "tasks/flow/task.yaml": fakeTask("flow"), "tasks/flow/task.md": "Flow.\n" },
+    "flow",
+  );
+  const state = await serverWorkspace({});
+  await filesystemRunStore(state).create({ runId: "left-1", task: "flow", startedAt: 1 });
+  const fake = fakeInference();
+  const server = await openServer({ workspace, state, env: {}, inference: () => Promise.resolve(fake.driver) });
+  await server.close({ graceMs: minute });
+  expect(await marked(state)).toBe(true);
+  expect(await marked(workspace)).toBe(false);
+});
+
+test("an unfinished run under a state directory is reported as one under the workspace is", async () => {
+  const workspace = await serverWorkspace(notifying({}));
+  const state = await serverWorkspace({});
+  await filesystemRunStore(state).create({ runId: "left-1", task: "flow", startedAt: 1 });
+  const fake = fakeInference();
+  const entries: LogEntry[] = [];
+  const sent = Promise.withResolvers<undefined>();
+  const log = (entry: LogEntry) => {
+    entries.push(entry);
+    if (entry.msg === "notification sent") sent.resolve(undefined);
+  };
+  const server = await openServer({ workspace, state, env: {}, inference: () => Promise.resolve(fake.driver), log });
+  await sent.promise;
+  await server.close({ graceMs: minute });
+  const [notice] = await recorded(server, "ops/notify");
+  expect(notice?.input).toStrictEqual({ event: "run interrupted", workflow: "flow", runId: "left-1" });
+  expect(entries).toEqual([
+    {
+      level: "info",
+      msg: "notification sent",
+      event: "run interrupted",
+      runId: "left-1",
+      notificationRunId: notice?.runId,
+    },
+  ]);
+  expect(await marked(state)).toBe(true);
 });
 
 test("a start-up that fails before the marking leaves the unfinished runs unmarked", async () => {

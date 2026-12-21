@@ -93,13 +93,14 @@ A model request uses the provider account's quota.
 ## Serve a workspace
 
 ```sh
-quasit serve --workspace <path> [--grace-seconds <n>]
+quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]
 ```
 
 `serve` keeps one engine for the workspace until `SIGTERM` or `SIGINT`, and drains admitted runs
 before it exits. It reads `quasit.yaml` for run limits, the inference session cap and conversation
-capture, which `run` ignores, and opens the inference driver without a list of models. The
-[server](../server/README.md) describes the command, its output and its configuration.
+capture, which `run` ignores, and opens the inference driver without a list of models. It writes
+run history under `--state` when given. `run`, `runs` and `demo` always use the current directory.
+The [server](../server/README.md) describes the command, its output and its configuration.
 
 ## Embed the inspection commands
 

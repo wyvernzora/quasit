@@ -30,7 +30,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const connections = await stage("connections.yaml could not be read", () =>
     workspaceConnections(workspace, host.env),
   );
-  const store = filesystemRunStore(workspace);
+  const store = filesystemRunStore(host.state ?? workspace);
   let engine: Engine;
   try {
     const inference = await stage("The inference driver could not be opened", () =>

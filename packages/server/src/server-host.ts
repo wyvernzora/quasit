@@ -5,6 +5,8 @@ import type { LogEntry } from "./trigger-run.js";
 
 export interface ServerHost {
   readonly workspace: string;
+  /** The directory under which run history is written, as `history/`. Defaults to the workspace. */
+  readonly state?: string;
   /** Secrets for `connections.yaml` are read from here. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**

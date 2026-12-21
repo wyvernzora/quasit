@@ -1,4 +1,5 @@
-import { relative } from "node:path";
+import { readdir } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -369,6 +370,41 @@ test("a relative workspace is resolved against the working directory", async () 
   expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
 });
 
+/** Every path under the directory, relative to it. */
+const tree = (path: string) => readdir(path, { recursive: true }).then(entries => entries.sort());
+
+test("--state keeps run history under that directory and writes nothing under the workspace", async () => {
+  const workspace = await serverWorkspace(echo);
+  const state = await serverWorkspace({});
+  const before = await tree(workspace);
+  const serving = start(["serve", "--workspace", workspace, "--state", relative(process.cwd(), state)]);
+  const { engine } = await opened.server.promise;
+  const { runId } = await engine.invoke("echo", { ok: true });
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events()[0]).toEqual({ level: "info", msg: "ready", workspace, tasks: 1, triggers: 0 });
+  expect(await tree(workspace)).toEqual(before);
+  expect(await tree(state)).toEqual([
+    "history",
+    join("history", runId),
+    ...["run.json", "trace.jsonl"].map(file => join("history", runId, file)),
+  ]);
+  expect((await filesystemRunStore(state).read(runId))?.status).toBe("succeeded");
+});
+
+test("without --state run history is written under the workspace", async () => {
+  const workspace = await serverWorkspace(echo);
+  const serving = start(["serve", "--workspace", workspace]);
+  const { engine } = await opened.server.promise;
+  const { runId } = await engine.invoke("echo", {});
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(await tree(join(workspace, "history"))).toEqual([
+    runId,
+    ...["run.json", "trace.jsonl"].map(file => join(runId, file)),
+  ]);
+});
+
 test("a log that cannot be written changes nothing and the server still drains and closes once", async () => {
   const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
   const log = () => {
@@ -437,10 +473,16 @@ test.each([
   [["serve", "w"]],
   [["serve", "--workspace", "--grace-seconds"]],
   [["serve", "--grace-seconds", "5", "--workspace", "--verbose"]],
+  [["serve", "--workspace", "w", "--state"]],
+  [["serve", "--workspace", "w", "--state", ""]],
+  [["serve", "--state", "s"]],
+  [["serve", "--workspace", "w", "--state", "s", "--state", "t"]],
+  [["serve", "--workspace", "w", "--state", "--grace-seconds"]],
+  [["serve", "--state", "--workspace", "--workspace", "w"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
-  expect(serving.errors).toEqual(["Usage: quasit serve --workspace <path> [--grace-seconds <n>]"]);
+  expect(serving.errors).toEqual(["Usage: quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]"]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);
 });

@@ -5,7 +5,7 @@ import { describe } from "./stages.js";
 
 type Signal = "SIGTERM" | "SIGINT";
 
-export interface ServeHost extends Omit<ServerHost, "workspace" | "triggers" | "log"> {
+export interface ServeHost extends Omit<ServerHost, "workspace" | "state" | "triggers" | "log"> {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
     on(signal: Signal, listener: () => void): unknown;
@@ -15,7 +15,7 @@ export interface ServeHost extends Omit<ServerHost, "workspace" | "triggers" | "
   readonly output?: Pick<Console, "log" | "error">;
 }
 
-/** Handle `serve --workspace <path> [--grace-seconds <n>]` after the executable. Resolves with the exit status. */
+/** Handle the `serve` arguments that follow the executable, as in `usage`. Resolves with the exit status. */
 export async function serveCommand(args: readonly string[], host: ServeHost): Promise<number> {
   const { log, error } = host.output ?? console;
   const options = parse(args);
@@ -23,7 +23,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     error(usage);
     return 2;
   }
-  const { workspace, graceSeconds } = options;
+  const { workspace, state, graceSeconds } = options;
   // A host may pass an asynchronous writer, whose promise can reject.
   const print: (line: string) => unknown = log;
   const write = (entry: Record<string, unknown>) => {
@@ -63,7 +63,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   const hold = setInterval(() => undefined, 1 << 30);
   try {
     try {
-      server = await openServer({ workspace, env: host.env, inference: host.inference, log: write });
+      server = await openServer({ workspace, state, env: host.env, inference: host.inference, log: write });
     } catch (failure) {
       write({
         level: "error",

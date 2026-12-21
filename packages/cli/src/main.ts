@@ -59,7 +59,7 @@ async function main(args: string[]) {
   const captureConversation = args.length === 3 && args[2] === "--chat";
   if (args[0] !== "demo" || (args.length !== 2 && !captureConversation) || !id) {
     console.error(
-      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit run <task> [<json> | -] [--chat]\n       quasit runs <list|show|inspect|chat> ...\n       quasit serve --workspace <path> [--grace-seconds <n>]`,
+      `Usage: quasit demo <${scenarios.join("|")}> [--chat]\n       quasit run <task> [<json> | -] [--chat]\n       quasit runs <list|show|inspect|chat> ...\n       quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]`,
     );
     return 2;
   }

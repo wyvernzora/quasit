@@ -8,12 +8,16 @@ outside the process.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--grace-seconds <n>]
+quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>]
 ```
 
-`--workspace` is required. `--grace-seconds` is a whole number of seconds and defaults to 25. An
-unknown flag, a repeated flag, a bad value or a value that starts with `--` prints the usage line to
-stderr and exits with status 2.
+`--workspace` is required. `--state` names the directory under which the server writes run
+history, as `history/`, and defaults to the workspace. The directory must exist; the server creates
+`history/` in it on the first run. The server writes nothing else under the workspace, so with
+`--state` elsewhere the workspace can be read-only. `quasit runs` reads `history/` under the current
+directory, so run it from the state directory. `--grace-seconds` is a whole number of seconds and
+defaults to 25. An unknown flag, a repeated flag, a bad value or a value that starts with `--`
+prints the usage line to stderr and exits with status 2.
 
 The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0}`, where `tasks` counts
@@ -265,11 +269,13 @@ before it installs its handlers, ends the process with the default action; nothi
 
 The server keeps the CLI host's single-operator assumptions. It grants every tool binding that a
 workspace manifest requests, keeps the full input and output of every call in `history/` and lets
-every run be read. Use a trusted workspace and protect `history/` like the data it holds.
+every run be read. Use a trusted workspace and protect `history/` under the state directory like the
+data it holds.
 
 ## Embed the host
 
-`openServer({ workspace, env, inference, triggers, log })` opens the same host in a program.
+`openServer({ workspace, state, env, inference, triggers, log })` opens the same host in a program.
+The optional `state` is the directory for `history/` and defaults to the workspace.
 `inference` receives the inference driver options derived from `quasit.yaml`, opens the driver once,
 and the engine closes it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to one in memory.
