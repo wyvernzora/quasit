@@ -31,16 +31,6 @@ test("a nested inference call gets its own grant set and reports its usage only 
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 2, closed: 2 });
 });
 
-test("a nested inference call at capacity returns busy without waiting or retrying", async () => {
-  const { provider, runtime } = await setup({ maxSessions: 1 });
-  const engine = engineFor(runtime, [withLookup, child]);
-  provider.setResponses([read(), submit()]);
-  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: codes.busy });
-  expect(provider.state.callCount).toBe(1);
-  expect(runtime.stats()).toMatchObject({ active: 0, capacityRejections: 1, closed: 1 });
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
-});
-
 test("cancellation aborts nested inference and holds capacity until Pi discards a late submission", async () => {
   const { provider, runtime } = await setup({ maxSessions: 2 });
   const engine = engineFor(runtime, [withLookup, child]);

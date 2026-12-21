@@ -19,11 +19,6 @@ const counters: readonly (readonly [string, string, (stats: Stats) => number])[]
     stats => stats.cancelled,
   ],
   [
-    "quasit_inference_capacity_rejections_total",
-    "Inference sessions refused because every session was in use.",
-    stats => stats.capacityRejections,
-  ],
-  [
     "quasit_inference_prompt_seconds_total",
     "Time spent in inference prompts, summed over every prompt.",
     stats => stats.elapsedMs / 1000,
@@ -45,6 +40,14 @@ export function inferenceMetrics(registry: Registry, driver: { stats?: Inference
     registers,
     collect() {
       this.set(read().active);
+    },
+  });
+  new Gauge({
+    name: "quasit_inference_sessions_waiting",
+    help: "Inference session requests waiting for a free session.",
+    registers,
+    collect() {
+      this.set(read().waiting);
     },
   });
   for (const [name, help, value] of counters)

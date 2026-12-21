@@ -77,7 +77,7 @@ test("two runs reading the same version can commit only once", async () => {
   for (const { runId } of runs) expect((await inspector.tree(runId))?.status).toBe("succeeded");
 }, 30000);
 
-test("a saturated classifier fails promptly and cancellation drains its nested policy call", async () => {
+test("a saturated classifier waits for the session and cancellation drains its nested policy call", async () => {
   const fixture = ticketFixture("open");
   const policy = fixture.tools.find(tool => tool.contract.name === "fixture/read-policy");
   if (!policy) throw new Error("Missing policy reader");
@@ -99,9 +99,15 @@ test("a saturated classifier fails promptly and cancellation drains its nested p
   const pending = engine.invoke(root, { id: "open" }, { signal: control.signal });
   const cancelled = expect(pending).rejects.toMatchObject({ code: codes.cancelled });
   const active = await entered.promise;
+  const waiting = new AbortController();
   try {
-    await expect(engine.invoke(root, { id: "open" })).rejects.toMatchObject({ code: codes.busy });
+    const second = engine.invoke(root, { id: "open" }, { signal: waiting.signal });
+    const late = Promise.race([second, new Promise(resolve => setTimeout(resolve, 100, "waiting"))]);
+    await expect(late).resolves.toBe("waiting");
+    waiting.abort();
+    await expect(second).rejects.toMatchObject({ code: codes.cancelled });
   } finally {
+    waiting.abort();
     control.abort();
   }
   await cancelled;
@@ -110,5 +116,5 @@ test("a saturated classifier fails promptly and cancellation drains its nested p
   expect(fixture.current()).toMatchObject({ version: 1, queue: undefined });
   const statuses = [];
   for await (const run of store.list()) statuses.push(run.status);
-  expect(statuses.sort()).toEqual(["cancelled", "failed"]);
+  expect(statuses).toEqual(["cancelled", "cancelled"]);
 }, 20000);
