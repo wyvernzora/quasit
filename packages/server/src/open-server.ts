@@ -58,6 +58,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   // Reported before any trigger starts.
   for (const { task, runId } of interrupted) notifier.send({ event: "run interrupted", workflow: task, runId });
   const scheduler = startScheduler(engine, triggers, stores.triggers, log, notifier);
+  health.open();
   api.open();
   const close = serverClose({ health, api, scheduler, engine, notifier, connections, stores });
   // Another server may now take the lock and mark this server's runs, so stop at once, without grace.

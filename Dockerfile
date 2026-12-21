@@ -28,6 +28,7 @@ ENV QUASIT_AUTH_PATH=/credentials/auth.json
 USER node
 # The API on 8081 listens on the container's loopback interface only, so it is not exposed.
 EXPOSE 8080
+# /healthz answers 503 until start-up has completed, so a probe succeeds only after that.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s \
   CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT ["node", "/app/dist/main.js"]
