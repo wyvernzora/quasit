@@ -107,7 +107,10 @@ settings fail validation, including a key that only another format adds.
   absent. `with` is an optional mapping of settings, default `{}`, and `overlap` an optional
   boolean, default `false`. The manifest carries both defaults. The catalog checks only the
   shape and does not know which sources the host provides itself. The host resolves the sources,
-  requires `every` for a source that is a task and polls those.
+  requires `every` for a source that is a task and polls those. An optional `id` of 1–64
+  lowercase letters, digits or hyphens, not starting with a hyphen, tells apart triggers of one
+  workflow that share a source; the manifest carries it only when present. The catalog does not
+  check that IDs are unique; the host does.
 
 ## Revisions
 

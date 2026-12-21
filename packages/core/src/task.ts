@@ -32,6 +32,8 @@ export interface TaskLimits {
  * `every` seconds and the declaring task starts with the items a poll returns.
  */
 export interface Trigger {
+  /** Tells apart triggers of one workflow that share a source. */
+  readonly id?: string;
   readonly source: string;
   readonly every?: number;
   /** The settings passed to every poll. */
