@@ -10,12 +10,11 @@ that the next phase has to respect.
 
 ## Starting point
 
-The engine, both drivers, the filesystem catalog, the filesystem run store, HTTP and
-MCP connections and the CLI exist. The [ticket example](../examples/tickets) runs a
-TypeScript parent and an inference child from `tasks/` and leaves an inspectable trace in
-`history/`. `quasit run <task>` invokes any workspace task with its connections.
-
-Nothing yet starts a run without a person or survives as a service. The earlier plan to
+The engine, both drivers, the filesystem catalog, HTTP and MCP connections and the
+server exist. `quasit serve` holds one engine for a workspace, starts runs from triggers
+and a loopback HTTP API, and keeps run history and trigger state in Postgres, or in
+memory for a dry run. The [ticket example](../examples/tickets) runs a TypeScript parent
+and an inference child from `tasks/` through the server's API in its tests. The earlier plan to
 keep n8n and replace its agent node is retired with the [archived wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
 
 ## 1. Call external systems
@@ -58,7 +57,7 @@ No workflow can leave n8n before this phase. Nothing else starts a run unattende
   provider credentials.
 - Decide where a workspace states its [run limits](DESIGN.md#open-questions) and let the
   server raise the engine's defaults from there. The defaults do not fit a long agent run
-  or a wide fan-out, a manifest can only lower them and `quasit run` cannot raise them.
+  or a wide fan-out, and a manifest can only lower them.
 - Add an HTTP API that starts a run with JSON input and reads runs and their traces.
   Bind it to loopback until [access](DESIGN.md#open-questions) is decided.
 - Implement the [trigger source](DESIGN.md#5-triggers) contract. Build the `schedule`
@@ -81,6 +80,11 @@ Killing the server during a run marks it interrupted after restart, and the sour
 redelivers the item. One failed run produces one notification. A restart preserves
 provider sign-in, cursors and history. The ticket example runs through the API and its
 trace reads back with no CLI installed.
+
+**Status** — In progress. The server and its container image, the HTTP API, task-backed
+and scheduled triggers, failure notification and the Postgres stores exist. The CLI
+package and the filesystem run store are removed, and the ticket example's end-to-end
+test runs through the server. Metrics do not exist yet.
 
 ## 3. Let capacity wait
 

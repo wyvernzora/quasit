@@ -8,72 +8,76 @@ from outside the process and reads them back.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--state <path>] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve --workspace <path> [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 ```
 
-`--workspace` is required. `--state` names the directory under which the server writes run history,
-as `history/`, and defaults to the workspace. The directory must exist; the server creates
-`history/` in it on the first run. The server writes nothing else under the workspace, so with
-`--state` elsewhere the workspace can be read-only. `quasit runs` reads `history/` under the current
-directory, so run it from the state directory. With [`DATABASE_URL`](#database) set, history goes to
-the database instead and the server writes nothing under `--state` or the workspace.
-`--grace-seconds` is a whole number of seconds and defaults to 25. `--health-port` turns on the
-[health check](#health-check) and `--api-port` the [HTTP API](#http-api). An unknown flag, a
-repeated flag, a bad value or a value that starts with `--` prints the usage line to stderr and
-exits with status 2.
+The package's `quasit` executable has this one command. From a built checkout, run it as
+`node packages/server/dist/main.js serve ...`. `--workspace` is required, and the server writes
+nothing under it, so it can be read-only. `--grace-seconds` is a whole number of seconds and
+defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
+[HTTP API](#http-api). Any other command, an unknown flag, a repeated flag, a bad value or a value
+that starts with `--` prints the usage line to stderr and exits with status 2.
+
+Run history and trigger state are kept in one of two places, and the server writes no file for
+either:
+
+- With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Trigger
+  cursors and run history survive a restart.
+- With `--memory`, in memory. Both are lost when the process ends, so this suits a dry run.
+
+Give exactly one. Without either, or with `DATABASE_URL` empty and no `--memory`, start-up fails
+with `Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until
+the server stops`. With both it fails with `DATABASE_URL and --memory both choose where run history
+is kept: give one`.
 
 The command writes one JSON object per line to stdout. At start-up it prints
-`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"files"}`,
+`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"memory"}`,
 where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
-says where run history is kept: `files` under the state directory, or `postgres` in the
-[database](#database). A start-up failure prints a
-`level: "error"` line and exits with status 1. The line carries a message only when Quasit wrote it,
-such as a field path in `connections.yaml`, the workflow and index of a trigger that does not fit
-its source, or the workflow and indexes of two triggers that share an [ID](#triggers). Any other
-failure, for example from the inference driver or the filesystem, is named by its stage and its
-error code, such as `EACCES`. A message quotes no value from the workspace files
-except names: keys, connection names, task names and the environment variable named under `secret`,
-so never put a secret where a name belongs.
+says where run history is kept: `postgres` or `memory`. A start-up failure prints a
+`{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
+message only when Quasit wrote it, such as a field path in `connections.yaml`, the workflow and
+index of a trigger that does not fit its source, or the workflow and indexes of two triggers that
+share an [ID](#triggers). Any other failure, for example from the inference driver or the
+filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
+from the workspace files except names: keys, connection names, task names and the environment
+variable named under `secret`, so never put a secret where a name belongs.
 
 ## Run in a container
 
-The `Dockerfile` at the repository root builds an image of the CLI with only its production
+The `Dockerfile` at the repository root builds an image of this package with only its production
 dependencies. The image runs `quasit serve` as the unprivileged `node` user, with `node` itself as
 PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager.
 
 ```sh
 docker build --tag example/quasit-server .
-docker volume create quasit-state
 docker volume create quasit-credentials
 docker run --detach --name quasit --stop-timeout 35 --read-only --tmpfs /tmp \
   --volume "$PWD/my-workspace:/workspace:ro" \
-  --volume quasit-state:/state \
   --volume quasit-credentials:/credentials \
   --publish 127.0.0.1:8080:8080 \
-  --env API_KEY \
+  --env DATABASE_URL --env API_KEY \
   example/quasit-server
 ```
 
-The default command is `serve --workspace /workspace --state /state --health-port 8080`. It needs
-three mounts:
+The default command is `serve --workspace /workspace --health-port 8080 --api-port 8081`. It sets
+neither storage option, so pass `DATABASE_URL` with `--env`, or give a command that adds
+`--memory`. The database must be reachable from the container, for example on a Docker network
+that both containers join. It needs two mounts:
 
 | Mount          | Holds                                                                                  |
 | -------------- | -------------------------------------------------------------------------------------- |
 | `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it, so mount it `ro` |
-| `/state`       | Run history, as `history/`. Owned by `node`; a bind mount must be writable by uid 1000 |
 | `/credentials` | The provider credential file `auth.json`, which the server refreshes in place          |
 
-A new named volume takes the owner and mode of the image's directory, `node` and `0700`. The
-working directory is `/state`, so the following lists the recorded runs, and `runs show` and
-`runs inspect` work the same way.
+A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
+
+The API listens on the container's loopback interface only, so publishing port 8081 does not reach
+it. Call it from inside the container, which has `node` but no `curl`, or from a container that
+shares its network namespace with `--network container:quasit`:
 
 ```sh
-docker run --rm --volume quasit-state:/state example/quasit-server runs list
+docker exec quasit node -e 'fetch("http://127.0.0.1:8081/runs").then(r => r.text()).then(console.log)'
 ```
-
-With [`DATABASE_URL`](#database), pass it with `--env` like the secrets below. History then goes to
-the database and nothing is written to `/state`. `quasit runs` reads only files, so read runs
-through the [HTTP API](#http-api) instead.
 
 Pass each environment variable that `connections.yaml` names under `secret` with `--env` or
 `--env-file`, and a provider's API key, such as `OPENAI_API_KEY`, the same way. `QUASIT_AUTH_PATH`
@@ -104,21 +108,20 @@ it serves only the constant `ok`. The image's `HEALTHCHECK` asks it every second
 Publish the port only where a probe from outside needs it.
 
 `build/container-smoke.sh <image>` checks an image with Docker, `curl` and `jq` and no model
-provider. Among other things it runs a polled TypeScript workflow with the workspace mounted
-read-only, history on a named volume and `--read-only` for the root filesystem with no writable
-`/tmp`, so any write outside the three mounts would fail the run. That check makes no model
-request, so it does not show that one writes no temporary file: keep the tmpfs at `/tmp` shown
-above.
+provider. It starts the server with `--memory` and with no storage option, then on a Postgres
+container on a network it creates: it runs a polled TypeScript workflow, reads the run through the
+API inside the container, checks that a second server on the same database is refused, and lists
+the run from a new server with `--read-only` for the root filesystem, the workspace mounted
+read-only and no writable mount but `/credentials`, so any other write would fail the run. That
+check makes no model request, so it does not show that one writes no temporary file: keep the
+tmpfs at `/tmp` shown above.
 
 ## Database
 
 When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
 history and trigger state in that database through
-[`@quasit/store-postgres`](../store-postgres/README.md), tested against Postgres 19. It writes
-nothing under `--state` or the workspace, the ready line says `"history":"postgres"`, and trigger
-cursors survive a restart. Wherever this README speaks of `history/`, read the database. Without
-the variable, or with it empty, history is kept as files under `--state` and trigger state in
-memory, as described elsewhere here.
+[`@quasit/store-postgres`](../store-postgres/README.md), tested against Postgres 19. The ready line
+says `"history":"postgres"`, and trigger cursors survive a restart.
 
 The connection string is a secret, like the variables that `connections.yaml` names. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
@@ -205,7 +208,7 @@ and the `ready` line carries the port it listens on as `apiPort`. Port 0 picks a
 the flag nothing listens and the line has no `apiPort`.
 
 ```sh
-quasit serve --workspace my-workspace --api-port 8081
+quasit serve --workspace my-workspace --memory --api-port 8081
 curl -sS -H 'Content-Type: application/json' \
   -d '{"task":"echo","input":{"hello":"world"}}' http://127.0.0.1:8081/runs
 # {"runId":"3490d2f2-6c7a-4116-8a16-81db37a9ba68"}
@@ -214,7 +217,7 @@ curl -sS http://127.0.0.1:8081/runs/3490d2f2-6c7a-4116-8a16-81db37a9ba68
 
 The API listens on the loopback interface only, and no flag or option widens it. It authenticates
 nobody and it starts runs: whoever reaches the port can run any task in the workspace with any input
-and read every trace in `history/`.
+and read the trace of every run.
 
 A web page in a browser on the same machine can also reach a loopback port, so every request
 passes two checks before anything else:
@@ -244,12 +247,13 @@ reset instead of the `413`.
 
 `GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
 status }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer from 1 to 500
-and defaults to 50. Each request reads every summary in `history/`.
+and defaults to 50. Each request reads every run summary in history.
 
 `GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status }, "events": [...] }`, with
 the trace events exactly as the [run history](../core/README.md#run-history) records them, and
-`"incompleteTail": true` when the reader found a partial write at the end. `status` is `running`
-until the run has finished. A read only reads `history/`: it never calls a task, a tool or a model.
+`"incompleteTail": true` when the run store reports a partial write at the end, which neither the
+Postgres nor the in-memory store does. `status` is `running` until the run has finished. A read only
+reads history: it never calls a task, a tool or a model.
 
 | Status | Code                     | When                                                                                                                                                   |
 | ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -257,12 +261,12 @@ until the run has finished. A read only reads `history/`: it never calls a task,
 | `202`  |                          | A run was started                                                                                                                                      |
 | `400`  | `invalid`                | The body is not a JSON object of the shape above, `limit` is out of range, or the engine refuses to start the run with `invalid`                       |
 | `403`  | `forbidden`              | The `Host` header names another host                                                                                                                   |
-| `404`  | `not_found`              | No such path, no task of that name in the workspace, or no such run in `history/`                                                                      |
+| `404`  | `not_found`              | No such path, no task of that name in the workspace, or no such run in history                                                                         |
 | `405`  | `method_not_allowed`     | Another method on `/runs` or `/runs/<runId>`; `Allow` lists the methods                                                                                |
 | `413`  | `limit`                  | The body is over the byte ceiling, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
 | `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                         |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, or `history/` cannot be read                                                  |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, or history cannot be read                                                     |
 | `503`  | `busy`, `closed`         | The engine refuses the run with that code                                                                                                              |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                     |
 
@@ -272,12 +276,12 @@ as for the [health check](#health-check), including an HTTP/1.1 request without 
 `400` with no body.
 
 The task name is checked against the workspace before the engine sees it, so an unknown task leaves
-nothing in `history/`. The `404` is decided on a snapshot of the tasks taken just before the start,
+nothing in history. The `404` is decided on a snapshot of the tasks taken just before the start,
 so a task removed in between is answered as the engine's refusal, `503` `unavailable`, with a
 recorded failed run. When the tasks cannot be read, as while a broken task file is in place, the
 check is skipped and the engine answers, with a recorded failed run as for a triggered run.
 
-A run the engine refuses to start is still recorded as failed in `history/`, where it can appear a
+A run the engine refuses to start is still recorded as failed in history, where it can appear a
 moment after the answer, and the body names it as `runId`. There are two exceptions. A closing
 engine admits and records nothing, and its `closed` answer names no run. And when the refusal is
 that history itself could not be written, the body still carries the `runId` the engine chose, but
@@ -353,7 +357,7 @@ that never stops keeps its trigger skipping until the server restarts.
 Otherwise a tick does this:
 
 1. It invokes the source with the stored cursor and without a run record, so polls leave nothing in
-   `history/`.
+   history.
 2. It stores the trigger's state as soon as the poll returns: the cursor the poll returned, or the
    previous one if it returned none, and the time of the poll. A poll that fails, or whose output has
    no `items` array (`invalid`), keeps the previous cursor and records its error code.
@@ -371,7 +375,7 @@ admitted and then fails, for any reason including a busy driver or an input that
 schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
 redeliver items after a crash. A source must therefore make unfinished items discoverable again by
 itself, for example through a lease that expires. A source that relies on its cursor alone can skip
-a batch. Without a [database](#database), trigger state lives in memory, so a restart loses every
+a batch. With `--memory`, trigger state lives in memory, so a restart loses every
 cursor and the next poll starts without one. With one, the next poll continues from the stored
 cursor. Triggers are read once at start-up, from the same catalog snapshot as the task count, so
 changing a trigger needs a restart. Task code is still read live for every poll and run.
@@ -383,7 +387,7 @@ Each trigger event is one JSON line with the [trigger's ID](#triggers) as `trigg
 or `running`, and `poll cancelled` when shutdown cancels a poll in flight. Failures are logged at
 `level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`. No line holds
 a payload, an item, a cursor or a setting. A failed poll is also recorded in the trigger's state, and
-a failed run is kept in `history/`. A [failure task](#failure-notification) can report both.
+a failed run is kept in history. A [failure task](#failure-notification) can report both.
 
 ### Schedules
 
@@ -466,16 +470,12 @@ exactly one of these objects, with no error message, payload, item, cursor or se
   before. A source that stays down notifies once, and the first failure after a successful poll
   notifies again. A poll that shutdown cancels changes nothing. A poll that fails with `cancelled`
   for any other reason is a failed poll like any other.
-- `run interrupted`: a run in `history/` has no outcome at start-up, because the process that ran it
+- `run interrupted`: a run in history has no outcome at start-up, because the process that ran it
   ended without recording one, for example when it was killed. Before any trigger starts and before
   the engine admits work, the server marks each such run as interrupted and starts one notification
   for it. Start-up fails, naming this stage, if the runs cannot be marked. A run is marked once, so
   a later start does not report it again, and a server that stops after marking a run and before
   its notification has run loses that report.
-
-Do not start the server on a workspace while a `quasit run` is in flight there. The server marks
-that run as interrupted and reports it, while the run goes on, records its outcome and prints its
-result as usual.
 
 Nothing about the failure task's own workflow is reported, whether its run was started by a
 notification, by a trigger declared on it or through the API, so a failing failure task produces log lines and no
@@ -504,11 +504,13 @@ captureConversation: true
 | `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8       |
 | `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                  |
 
-Each limit given replaces the engine's [default ceiling](../cli/README.md#run-a-workspace-task) for
+Each limit given replaces the engine's [default ceiling](../core/README.md#run-budgets-and-cancellation) for
 every run, higher or lower. A manifest can still only lower it for its subtree. The inference driver
 has its own per-prompt ceilings of 30 minutes, 64 model requests and 128 tool calls. When the file
 sets `timeoutMs`, `maxModelRequests` or `maxToolCalls`, the server raises the matching driver ceiling
 to that value, up to 2147483647, and never lowers it, so the engine's limit is the one that applies.
+The TypeScript driver caps one task invocation at 128 tool calls whatever the limits say: the
+129th call fails the invocation with `limit`, even when `maxToolCalls` is higher.
 
 Every inference task holds one session while it runs, and a task that finds all of them in use fails
 with `busy`. One run stays within the default with the default `maxConcurrency` of 8, but several
@@ -526,8 +528,9 @@ either. The inference driver also opens once, without a list of models. Tasks ar
 every run, so a task added or changed under `tasks/` runs without a restart. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
-not know, or whose provider has no credentials, fails only its own run. Pass `QUASIT_AUTH_PATH` as
-for [`quasit run`](../cli/README.md#use-a-real-model). `quasit run` does not read `quasit.yaml`.
+not know, or whose provider has no credentials, fails only its own run. The `quasit` executable
+passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
+[credential file](../driver-inference/README.md#openai-codex-oauth).
 
 ## Shutdown
 
@@ -556,26 +559,26 @@ before it installs its handlers, ends the process with the default action; nothi
 
 ## Trust
 
-The server keeps the CLI host's single-operator assumptions. It grants every tool binding that a
-workspace manifest requests, keeps the full input and output of every call in `history/` and lets
-every run be read. Use a trusted workspace and protect `history/` under the state directory, or the
-[database](#database), like the data it holds. The [HTTP API](#http-api) extends the same trust to
+The server assumes a single operator. It grants every tool binding that a workspace manifest
+requests, keeps the full input and output of every call in history and lets every run be read. Use
+a trusted workspace and protect the [database](#database) like the data it holds. The [HTTP API](#http-api) extends the same trust to
 every process on the machine that can reach its port.
 
 ## Embed the host
 
-`openServer({ workspace, state, healthPort, apiPort, env, inference, triggers, log })` opens the
-same host in a program. The optional `state` is the directory for `history/` and defaults to the
-workspace. `env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
+`openServer({ workspace, memory, healthPort, apiPort, env, inference, triggers, log })` opens the
+same host in a program. `memory: true` keeps history and trigger state in memory, and exactly one of
+it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
+`env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
 optional `healthPort` opens the [health check](#health-check) and the optional `apiPort` the [HTTP
 API](#http-api), on `127.0.0.1` only. `inference` receives the inference driver options derived from
 `quasit.yaml`, opens the driver once, and the engine closes it. The optional `triggers` is the
 [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
-or without one to a store in memory. The optional `log` receives each trigger, notification and API
+or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
 rejects, is ignored. The result has the `engine`, the start-up task and trigger counts, `history`
-(`postgres` or `files`), `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost
+(`postgres` or `memory`), `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost
 database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
 which stops the triggers and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
-`connectionDrivers` and `workspaceConnections` are the driver registrations the CLI shares.
+`connectionDrivers` and `workspaceConnections` are the driver registrations the server uses.

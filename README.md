@@ -2,9 +2,9 @@
 
 Quasit is a workflow engine for workflows written as code, built to replace an n8n instance. A workspace holds tasks, each a `tasks/<name>/task.yaml` manifest with one implementation file, and a `connections.yaml` for external systems. A task is a tool with a contract, and it composes other tools by calling them.
 
-A driver runs each tool. The `typescript` and `inference` task drivers run what the workspace wrote. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and can record every call of a run in a trace. The CLI runs a task from a workspace and shows recorded runs.
+A driver runs each tool. The `typescript` and `inference` task drivers run what the workspace wrote. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and can record every call of a run in a trace. The server holds one engine for a workspace, starts runs from its triggers and an HTTP API, and keeps run history in Postgres or in memory.
 
-The design is a draft. The [design](docs/DESIGN.md) describes the engine and also proposes triggers, git versioning, a web IDE and OpenAPI connections, none of which exist yet. The [roadmap](docs/ROADMAP.md) orders the work to replace n8n and the checks for migrating workflows. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+The design is a draft. The [design](docs/DESIGN.md) describes the engine and the server, and also proposes git versioning, a web IDE and OpenAPI connections, which do not exist yet. The [roadmap](docs/ROADMAP.md) orders the work to replace n8n and the checks for migrating workflows. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
 
 ## Setup
 
@@ -19,17 +19,18 @@ To run the server in a container instead, see [Run in a container](packages/serv
 
 ## Quick start
 
-The [tickets example](examples/tickets/README.md) routes a support ticket through TypeScript and inference tasks. Its inference task uses a scripted provider, so no API key, provider account, database or server is needed. After the build, run it from the repository root and inspect the recorded run.
+After the build, serve a workspace with run history in memory and start a run through the API, which listens on 127.0.0.1 only. The [server](packages/server/README.md) describes the workspace layout, triggers and Postgres.
 
 ```sh
-cd examples/tickets
-quasit() { node ../../packages/cli/dist/main.js "$@"; }
-quasit demo open
-quasit runs list
-quasit runs show <runId>
+node packages/server/dist/main.js serve --workspace <path> --memory --api-port 8081
+curl -s -X POST http://127.0.0.1:8081/runs -H 'content-type: application/json' \
+  -d '{"task":"<task>","input":{}}'
+curl -s http://127.0.0.1:8081/runs/<runId>
 ```
 
-`demo open` prints the `runId` and the output `{"status":"routed","queue":"orders"}`. Pass that `runId` to `runs show`, which prints the call tree with each call's driver, status, retries and token usage. The walkthrough covers the other scenarios and `runs inspect`. The [CLI](packages/cli/README.md) describes `quasit run` for any task in a workspace.
+The first `curl` answers `{"runId":"..."}` with status `202`. The second returns the run, with its status, and every event of its trace.
+
+The [tickets example](examples/tickets/README.md) routes a support ticket through TypeScript and inference tasks. Its inference task uses a scripted provider, so no API key, provider account or database is needed. It runs as tests of the server package.
 
 ## Packages
 
@@ -42,10 +43,8 @@ quasit runs show <runId>
 | [`@quasit/driver-inference`](packages/driver-inference/README.md)   | Task driver that runs a `task.md` prompt through Pi                         |
 | [`@quasit/driver-http`](packages/driver-http/README.md)             | Connection driver that publishes one HTTP `request` tool                    |
 | [`@quasit/driver-mcp`](packages/driver-mcp/README.md)               | Connection driver that publishes the tools an MCP server lists              |
-| [`@quasit/history`](packages/history/README.md)                     | Run store that writes traces under `history/`                               |
 | [`@quasit/store-postgres`](packages/store-postgres/README.md)       | Run and trigger stores on a Postgres server                                 |
-| [`@quasit/server`](packages/server/README.md)                       | The long-lived host that holds one engine for a workspace                   |
-| [`@quasit/cli`](packages/cli/README.md)                             | The `quasit` command: run a task, serve a workspace, inspect recorded runs  |
+| [`@quasit/server`](packages/server/README.md)                       | The `quasit serve` host that holds one engine for a workspace               |
 
 ## Development
 
