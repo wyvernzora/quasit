@@ -90,6 +90,25 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     expect(await store.interruptUnfinished()).toEqual([{ ...later, status: "interrupted" }]);
   });
 
+  it("reads back payload strings, keys and numbers exactly as written", async () => {
+    const store = await setup();
+    await store.create(header);
+    const value = {
+      zeta: "nul \u0000 lone \ud800 text é 日本 🙂",
+      ["__proto__"]: { polluted: true },
+      alpha: [[1, [2, { b: 1, a: 2 }]], { nested: { deeper: [] } }],
+      numbers: [1e21, -0, 0.1, 1.0, -1.5e-7, Number.MAX_SAFE_INTEGER],
+    };
+    const event: RunEvent = { type: "started", at: 11, position: 0, invocationId: "root", name: "t", driver: "test" };
+    const written = { ...event, input: { value } };
+    await store.append(header.runId, written);
+    const events = (await store.read(header.runId))?.events;
+    // JSON has no negative zero: JSON.stringify writes -0 as 0, so compare in JSON terms, key order included.
+    const json = (data: unknown) => JSON.parse(JSON.stringify(data)) as unknown;
+    expect(json(events)).toEqual(json([written]));
+    expect(JSON.stringify(events)).toBe(JSON.stringify([written]));
+  });
+
   it("returns every unfinished run from one call", async () => {
     const store = await setup();
     const runs = ["run-a", "run-b", "run-c"].map(runId => ({ ...header, runId }));
