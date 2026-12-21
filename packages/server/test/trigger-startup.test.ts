@@ -17,6 +17,11 @@ test.each([
     "Trigger 1 of flow: Unknown source task support/missing",
   ],
   [
+    "a task source without an interval",
+    triggerFiles({ flow: "[{ source: claim, every: 60 }, { source: claim }]" }),
+    "Trigger 1 of flow: The source task claim needs every",
+  ],
+  [
     "a source whose output declares no items",
     triggerFiles({ flow }, "{ type: object }"),
     "Trigger 0 of flow: The output schema of claim declares no items array",

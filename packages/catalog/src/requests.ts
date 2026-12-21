@@ -59,13 +59,13 @@ export function triggers(value: Json): Trigger[] {
     const data = fields(item, path, ["source", "every", "with", "overlap"]);
     const source = name(data.source, path + "/source");
     const { every } = data;
-    if (typeof every !== "number" || !Number.isInteger(every) || every < 1 || every > maxEvery)
+    if (every !== undefined && (typeof every !== "number" || !Number.isInteger(every) || every < 1 || every > maxEvery))
       throw new Error("Expected an integer from 1 to " + String(maxEvery) + " at " + path + "/every");
     const settings = data.with === undefined ? {} : data.with;
     if (!settings || typeof settings !== "object" || Array.isArray(settings))
       throw new Error("Expected an object at " + path + "/with");
     const overlap = data.overlap === undefined ? false : data.overlap;
     if (typeof overlap !== "boolean") throw new Error("Expected a boolean at " + path + "/overlap");
-    return { source, every, with: settings, overlap };
+    return { source, ...(every !== undefined && { every }), with: settings, overlap };
   });
 }

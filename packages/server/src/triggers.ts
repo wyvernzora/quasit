@@ -23,7 +23,7 @@ function declaresArray(schema: Json | undefined) {
 
 /**
  * Read every trigger from the start-up snapshot and check only the structure the scheduler relies on: the source
- * exists, its output declares an `items` array and the workflow's input declares `items`. The engine validates the
+ * exists, its output declares an `items` array, the workflow's input declares `items` and the trigger has `every`. The engine validates the
  * workflow's input against the items when each run starts.
  */
 export function collectTriggers(snapshot: ReadonlyMap<string, TaskRevision>): ServerTrigger[] {
@@ -39,6 +39,7 @@ export function collectTriggers(snapshot: ReadonlyMap<string, TaskRevision>): Se
         throw fail(`The output schema of ${trigger.source} declares no items array`);
       if (property(manifest.input, "items") === undefined) throw fail("The input schema declares no items property");
       const { every, overlap } = trigger;
+      if (every === undefined) throw fail("The source task " + trigger.source + " needs every");
       triggers.push({
         id,
         workflow: manifest.name,

@@ -94,7 +94,7 @@ limits:
     expect(manifest?.limits).toEqual({ timeoutMs: 500, maxToolCalls: 4, maxTokens: 0 });
   });
 
-  it("keeps declared triggers in the manifest with their defaults applied", async () => {
+  it("keeps declared triggers in the manifest with their defaults applied and an interval only when given", async () => {
     const { catalog, put } = await workspace();
     await put(
       "x/task.yaml",
@@ -111,6 +111,8 @@ triggers:
     every: 1
     with: {}
     overlap: false
+  - source: schedule
+    with: { cron: "0 * * * *" }
 `,
     );
     await put("x/task.txt", code);
@@ -124,7 +126,10 @@ triggers:
       },
       { source: "poll", every: 2147483, with: {}, overlap: false },
       { source: "poll", every: 1, with: {}, overlap: false },
+      { source: "schedule", with: { cron: "0 * * * *" }, overlap: false },
     ]);
+    // A trigger without an interval carries no every key, so the host can tell it from one that has one.
+    expect(Object.keys(manifest?.triggers?.[3] ?? {})).toEqual(["source", "with", "overlap"]);
   });
 
   it("accepts an empty trigger list and leaves triggers out when the manifest has none", async () => {

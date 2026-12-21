@@ -110,8 +110,8 @@ it.each([
     /Invalid name at \/triggers\/0\/source$/,
   ],
   [
-    "a missing interval",
-    metadata + "triggers: [{ source: x }]",
+    "a null interval",
+    metadata + "triggers: [{ source: x, every: ~ }]",
     /Expected an integer from 1 to 2147483 at \/triggers\/0\/every$/,
   ],
   [

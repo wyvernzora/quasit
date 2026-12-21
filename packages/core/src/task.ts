@@ -27,10 +27,13 @@ export interface TaskLimits {
   maxBytes: number;
 }
 
-/** Poll the `source` task every `every` seconds and start the declaring task with the items a poll returns. */
+/**
+ * Start the declaring task from `source`. The host decides which sources need `every`: a task source is polled every
+ * `every` seconds and the declaring task starts with the items a poll returns.
+ */
 export interface Trigger {
   readonly source: string;
-  readonly every: number;
+  readonly every?: number;
   /** The settings passed to every poll. */
   readonly with: JsonObject;
   /** Poll while a run this trigger started is still active. */

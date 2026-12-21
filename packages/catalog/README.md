@@ -102,10 +102,12 @@ settings fail validation, including a key that only another format adds.
   schemas. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
-- Optional `triggers` entries name a `source` task, like a tool target, and require `every`, a
-  whole number of seconds from 1 to 2147483. `with` is an optional mapping of settings, default
-  `{}`, and `overlap` an optional boolean, default `false`. The manifest carries both defaults.
-  The catalog checks only the shape. The host resolves the sources and polls them.
+- Optional `triggers` entries name a `source`, like a tool target. `every` is optional and, when
+  present, a whole number of seconds from 1 to 2147483; the manifest leaves it out when it is
+  absent. `with` is an optional mapping of settings, default `{}`, and `overlap` an optional
+  boolean, default `false`. The manifest carries both defaults. The catalog checks only the
+  shape and does not know which sources the host provides itself. The host resolves the sources,
+  requires `every` for a source that is a task and polls those.
 
 ## Revisions
 
