@@ -72,6 +72,12 @@ tools:
     expected:
       input: { type: object }
       output: { type: object, properties: { closed: { type: boolean } } }
+  - alias: getNote
+    target: storage/get
+    with: { namespace: notes, scope: { shared: [true, 1] } }
+  - alias: getAny
+    target: storage/get
+    with: {}
 limits:
   timeoutMs: 500
   maxToolCalls: 4
@@ -90,6 +96,8 @@ limits:
           output: { type: "object", properties: { closed: { type: "boolean" } } },
         },
       },
+      { alias: "getNote", target: "storage/get", with: { namespace: "notes", scope: { shared: [true, 1] } } },
+      { alias: "getAny", target: "storage/get" },
     ]);
     expect(manifest?.limits).toEqual({ timeoutMs: 500, maxToolCalls: 4, maxTokens: 0 });
   });

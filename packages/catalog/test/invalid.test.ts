@@ -71,6 +71,17 @@ it.each([
     /Expected nonempty text at \/tools\/0\/revision$/,
   ],
   [
+    "pins that are a list",
+    metadata + "tools: [{ alias: x, target: a, with: [1] }]",
+    /Expected an object at \/tools\/0\/with$/,
+  ],
+  ["null pins", metadata + "tools: [{ alias: x, target: a, with: ~ }]", /Expected an object at \/tools\/0\/with$/],
+  [
+    "pins that are text",
+    metadata + "tools: [{ alias: x, target: a, with: abc }]",
+    /Expected an object at \/tools\/0\/with$/,
+  ],
+  [
     "unknown expected field",
     metadata +
       "tools: [{ alias: x, target: a, expected: { input: { type: object }, output: { type: object }, error: {} } }]",
