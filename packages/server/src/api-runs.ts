@@ -71,7 +71,7 @@ export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, tra
     const { task, input } = request;
     // A catalog that cannot be read leaves the answer, and the failed run it records, to the engine.
     const snapshot = await tasks.snapshot().catch(() => undefined);
-    if (snapshot && !snapshot.has(task)) return fail(c, "not_found");
+    if (snapshot && !snapshot.tasks.has(task)) return fail(c, "not_found");
     let handle: RunHandle;
     try {
       handle = await engine.start(task, input);

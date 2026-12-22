@@ -26,7 +26,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const { workspace } = host;
   const config = await stage("quasit.yaml could not be read", () => workspaceConfig(workspace));
   const tasks = filesystemCatalog(taskFormats, workspace);
-  const snapshot = await stage("The tasks could not be read", () => tasks.snapshot());
+  const { tasks: snapshot } = await stage("The tasks could not be read", () => tasks.snapshot());
   const triggers = collectTriggers(snapshot);
   if (config.onFailure !== undefined && !snapshot.has(config.onFailure))
     throw new QuasitError(codes.invalid, `quasit.yaml: No task named ${config.onFailure} at /onFailure`);

@@ -12,7 +12,7 @@ interface Fixture {
 export function taskCatalogContract(setup: () => Fixture | Promise<Fixture>) {
   it("pins immutable metadata and implementation together for the lifetime of a snapshot", async () => {
     const { catalog, name, edit } = await setup();
-    const first = await catalog.snapshot();
+    const { tasks: first } = await catalog.snapshot();
     const task = first.get(name);
     expect(task?.manifest.name).toBe(name);
     expect(first.get("missing")).toBeUndefined();
@@ -20,7 +20,7 @@ export function taskCatalogContract(setup: () => Fixture | Promise<Fixture>) {
     expect(Object.isFrozen(task?.manifest.input)).toBe(true);
     expect(Object.isFrozen(task?.artifact.payload)).toBe(true);
     await edit();
-    const replacement = (await catalog.snapshot()).get(name);
+    const replacement = (await catalog.snapshot()).tasks.get(name);
     expect(replacement?.manifest.name).toBe(name);
     expect(replacement?.revision).not.toBe(saved?.revision);
     expect(replacement?.manifest).not.toEqual(saved?.manifest);

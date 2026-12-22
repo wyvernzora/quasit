@@ -345,7 +345,9 @@ const unpinning: [string, NonNullable<EngineOptions["policy"]>][] = [
 it.each(unpinning)("keeps the pins when the policy deletes one through %s", async (_, policy) => {
   const storageTool = host();
   // Unlike the in-memory catalog, this one hands the engine objects it does not freeze.
-  const tasks = { snapshot: () => Promise.resolve(new Map([["root", task("root", [structuredClone(note)])]])) };
+  const tasks = {
+    snapshot: () => Promise.resolve({ tasks: new Map([["root", task("root", [structuredClone(note)])]]) }),
+  };
   const results: unknown[] = [];
   await invoke(
     [],

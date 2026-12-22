@@ -4,6 +4,11 @@ Use `createEngine` with a catalog and one driver instance per registered kind.
 The host chooses the root task and authorizes access to that entry point. Each run
 pins a catalog snapshot before resolving nested tasks and host operations.
 
+A catalog's `snapshot()` resolves to `{ tasks, commit? }`: the task revisions by name and, when
+the catalog reads its tasks from a commit, the hexadecimal object name of that commit.
+`inMemoryCatalog(tasks, commit?)` names the commit it is given in every snapshot, and none without
+one.
+
 ## Tool grants
 
 A manifest requests a local alias and target for each tool. For example, a

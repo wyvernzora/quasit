@@ -15,9 +15,11 @@ import { inferenceTask } from '@quasit/driver-inference';
 import { typescriptTask } from '@quasit/driver-typescript';
 
 const catalog = filesystemCatalog({ typescript: typescriptTask, inference: inferenceTask });
-const tasks = await catalog.snapshot();
+const { tasks } = await catalog.snapshot();
 const route = tasks.get('support/route-ticket');
 ```
+
+A snapshot names no commit, because the catalog reads a working tree.
 
 ## Layout
 

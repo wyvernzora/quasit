@@ -20,7 +20,7 @@ it("loads a task for a driver the catalog has never heard of", async () => {
   const { catalog, put } = await shellWorkspace();
   await put("x/task.yaml", metadata.replace("plain", "shell") + "interpreter: bash\n");
   await put("x/task.sh", "echo hi");
-  const record = (await catalog.snapshot()).get("x");
+  const record = (await catalog.snapshot()).tasks.get("x");
   expect(record?.artifact).toEqual({ version: 7, payload: { script: "echo hi", interpreter: "bash" } });
   expect(record?.manifest.driver).toBe("shell");
   expect(record?.manifest).not.toHaveProperty("interpreter");
@@ -49,7 +49,7 @@ it("lets two formats read the same file name and prepares each task with its own
   await put("a/task.md", "hi");
   await put("b/task.yaml", metadata.replace("plain", "quiet"));
   await put("b/task.md", "hi");
-  const snapshot = await catalog.snapshot();
+  const { tasks: snapshot } = await catalog.snapshot();
   expect(snapshot.get("a")?.artifact).toEqual({ version: 1, payload: { loud: "hi" } });
   expect(snapshot.get("b")?.artifact).toEqual({ version: 2, payload: { soft: "hi" } });
 });

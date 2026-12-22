@@ -15,7 +15,7 @@ test("a standalone host can load the built core with only Ajv and its dependenci
       }
     });
     const { inMemoryCatalog, inMemoryRunStore, compileSchema } = await import("@quasit/core");
-    assert.equal((await inMemoryCatalog([]).snapshot()).size, 0);
+    assert.equal((await inMemoryCatalog([]).snapshot()).tasks.size, 0);
     assert.equal(await inMemoryRunStore().read("missing"), undefined);
     assert.ok(compileSchema({ type: "object" })({}));
   `;

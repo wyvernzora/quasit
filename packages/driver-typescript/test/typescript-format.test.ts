@@ -44,7 +44,7 @@ limits:
       }
     `,
     );
-    const record = (await catalog.snapshot()).get("support/route-ticket");
+    const record = (await catalog.snapshot()).tasks.get("support/route-ticket");
     expect(record?.manifest).toEqual({
       name: "support/route-ticket",
       description: "Route a ticket",
@@ -84,20 +84,20 @@ limits:
     const { catalog, put } = await workspace();
     await put("a/task.yaml", metadata);
     await put("a/task.ts", source);
-    expect((await catalog.snapshot()).get("a")?.artifact.payload.source).toContain("run");
+    expect((await catalog.snapshot()).tasks.get("a")?.artifact.payload.source).toContain("run");
   });
 
   it("pins edits to either source, even when the compiler erases a type-only change", async () => {
     const { catalog, put, tasks } = await workspace();
     await put("x/task.yaml", metadata);
     await put("x/task.ts", code);
-    const original = await catalog.snapshot();
+    const { tasks: original } = await catalog.snapshot();
     await put("x/task.ts", code.replace("object", "unknown"));
-    const second = await catalog.snapshot();
+    const { tasks: second } = await catalog.snapshot();
     expect(second.get("x")?.revision).not.toBe(original.get("x")?.revision);
     expect(second.get("x")?.artifact).toEqual(original.get("x")?.artifact);
     await put("x/task.yaml", metadata + "limits: { maxDepth: 2 }");
-    const third = await catalog.snapshot();
+    const { tasks: third } = await catalog.snapshot();
     expect(third.get("x")?.revision).not.toBe(second.get("x")?.revision);
     await unlink(join(tasks, "x/task.ts"));
     await expect(catalog.snapshot()).rejects.toThrow("task.ts");
