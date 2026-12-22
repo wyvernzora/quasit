@@ -252,6 +252,16 @@ bytes strict UTF-8, which may be empty. A symbolic link, a directory, a submodul
 that are not UTF-8 reject with `QuasitError` and `codes.invalid`, naming the file as
 `<first 12 characters of the commit>:<file>`.
 
+`taskSources(formats, repository, commit)` returns the files that define every task at a commit,
+for a reader that must show the code a run executed after the deployed commit has moved on: a map
+from each task's name to `[{ name, text }, ...]`, its `task.yaml` first and then its one
+implementation file, each named as in the task's directory and holding exactly the text the load
+read. It loads the whole commit as `gitCatalog` does, with the same calls, mounts and a mount
+through a submodule entry included, so a task is found by its name exactly as a snapshot would
+find it. Each call loads the commit again; a caller that reads many tasks of one commit keeps the
+map. A commit the repository does not hold, and one whose tasks do not load, reject as
+`gitCatalog` rejects; to tell a lost commit from a failure, ask [`holds`](#git-repositories) first.
+
 ## Git repositories
 
 `gitRepository(path)` opens a repository for reading. If `<path>/.git` is a directory, that
