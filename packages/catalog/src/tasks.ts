@@ -1,0 +1,48 @@
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+
+import { codes, QuasitError, type TaskFormat, type TaskRevision } from "@quasit/core";
+
+import { parseManifest } from "./manifest.js";
+import { directories, type Directory, type Source } from "./source.js";
+
+export type Formats = Readonly<Record<string, TaskFormat>>;
+
+async function load(formats: Formats, source: Source, { directory, name, files }: Directory): Promise<TaskRevision> {
+  let file = "task.yaml";
+  try {
+    if (!files.has(file)) throw new Error("Missing manifest");
+    const metadata = await source.read(directory, file);
+    const { manifest, format, options } = parseManifest(metadata, name, formats);
+    const prepare = format.prepare(options);
+    const found = [...new Set(Object.values(formats).map(entry => entry.file))].filter(name => files.has(name));
+    if (found.length > 1) throw new Error("Found both " + found.join(" and "));
+    file = format.file;
+    if (!files.has(file)) throw new Error("Missing implementation for " + manifest.driver);
+    const text = await source.read(directory, file);
+    const artifact = prepare(text);
+    // No path goes into the hash, so the same files give the same revision from any source.
+    const revision = createHash("sha256")
+      .update(JSON.stringify([manifest, artifact, metadata, text]))
+      .digest("hex");
+    return { revision, manifest, artifact };
+  } catch (error) {
+    throw new QuasitError(codes.invalid, join(directory, file) + ": " + message(error));
+  }
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The file names that make a directory a task. */
+export function markers(formats: Formats) {
+  return ["task.yaml", ...Object.values(formats).map(format => format.file)];
+}
+
+/** Walk the tasks directory `root` of a source and load every task in it. */
+export async function collect(formats: Formats, source: Source, root: string, names = markers(formats)) {
+  const tasks: TaskRevision[] = [];
+  for await (const entry of directories(source, root, names)) tasks.push(await load(formats, source, entry));
+  return tasks;
+}
