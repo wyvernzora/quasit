@@ -15,6 +15,8 @@ export interface ToolBinding {
   readonly revision?: string;
   /** When supplied, a replacement must preserve both schemas. */
   readonly expected?: Pick<Contract, "input" | "output">;
+  /** Values fixed for every call through this alias. The caller sees the target's input without them. */
+  readonly with?: JsonObject;
 }
 
 export interface TaskLimits {

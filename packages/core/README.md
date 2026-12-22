@@ -45,6 +45,28 @@ The optional `revision` pins a task. The optional `expected` input and output
 schemas must match the target structurally, including array order. Cycles,
 missing targets and incompatible bindings fail before the root starts.
 
+The optional `with` pins part of the target's input for every call through
+that alias, such as `{ alias: "get_note", target: "storage/get", with: {
+namespace: "notes" } }`. Two aliases can bind one target with different pins.
+The caller sees the target's input schema without the pinned properties, in
+`properties` and in `required`, and sends the rest. The engine merges the
+pinned values into its arguments, so the target, the trace's input and the
+`maxBytes` charge all see the merged input. A call whose arguments already
+have a pinned key fails with `invalid` before the target runs, like arguments
+the target's schema rejects, and the trace records it with the arguments as
+sent. `expected` still compares the target's full schemas.
+
+A pin may name only properties that the target's input schema declares under
+its own `properties`, and the values must satisfy their schemas. The target's
+schema must not have `$ref`, `const`, `enum`, `allOf`, `anyOf`, `oneOf`, `not`,
+`if`, `then`, `else`, `dependencies`, `dependentRequired`, `dependentSchemas`,
+`patternProperties`, `propertyNames`, `minProperties` or `maxProperties` at its
+root, because removing a property could change what those mean. The schema
+left to the caller must still compile. Otherwise the run fails with `invalid`
+before the root starts. Like any failed run, `invoke` rejects with only that
+code, as `Task invocation failed: invalid`. The alias, the schema and the
+values never reach its caller.
+
 Closing the engine stops admission and waits for outstanding work before closing
 its owned drivers. Pass an abort signal to `invoke` to cancel a run. Drivers
 and callbacks must honor cancellation or they can delay cleanup indefinitely.

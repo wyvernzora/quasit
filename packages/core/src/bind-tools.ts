@@ -5,6 +5,7 @@ import { compileForeignSchema } from "./compile-foreign-schema.js";
 import { compileSchema } from "./compile-schema.js";
 import { codes, QuasitError } from "./errors.js";
 import type { HostTool } from "./invocation.js";
+import { pinBinding, type Pin } from "./pin-input.js";
 import type { resolveTask } from "./resolve-task.js";
 
 export type ToolTarget = { kind: "task"; revision: string; contract: Contract } | { kind: "host"; contract: Contract };
@@ -39,7 +40,7 @@ function bindHost(tool: HostTool, source: string | undefined) {
 }
 
 export type BoundTask = ReturnType<typeof resolveTask> & { bindings: ReadonlyMap<string, BoundTool> };
-export type BoundTool = BoundTask | ReturnType<typeof bindHost>;
+export type BoundTool = (BoundTask | ReturnType<typeof bindHost>) & { readonly pin?: Pin };
 
 function compatible(binding: ToolBinding, target: ToolTarget) {
   if (binding.revision !== undefined && (target.kind !== "task" || target.revision !== binding.revision)) return false;
@@ -79,11 +80,13 @@ export function bindTools(root: ReturnType<typeof resolveTask>, run: RunBindings
       else if (host && !child) descriptor = { kind: "host", contract: host.contract };
       else throw new QuasitError(codes.unavailable, "Missing or ambiguous tool: " + target);
       if (!compatible(binding, descriptor)) throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
-      if (run.policy?.(task, binding, structuredClone(descriptor)) !== true)
+      // The policy can reach the binding through the caller's manifest too, so the pins come from a copy taken first.
+      const granted = structuredClone(binding);
+      if (run.policy?.(task, structuredClone(granted), structuredClone(descriptor)) !== true)
         throw new QuasitError(codes.tool, "Tool not granted: " + alias);
       const bound = cache.get(target) ?? (host ? bindHost(host, run.origin?.(target)) : visit(run.resolve(target)));
       cache.set(target, bound);
-      bindings.set(alias, bound);
+      bindings.set(alias, pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier));
     }
     path.delete(name);
     return { ...resolved, bindings };
