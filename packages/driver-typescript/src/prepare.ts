@@ -39,6 +39,7 @@ export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptio
     input: serialize(input),
     names: serialize(entries.map(([name]) => name)),
     memoryBytes: limit(limits.memoryBytes ?? 16 * maxBytes, 256 * maxBytes),
+    now: Date.now(),
   };
   return {
     job,
