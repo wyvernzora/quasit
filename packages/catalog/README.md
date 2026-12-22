@@ -21,6 +21,23 @@ const route = tasks.get('support/route-ticket');
 
 A snapshot names no commit, because the catalog reads a working tree.
 
+`gitCatalog(formats, repository, commit)` reads the same layout from `tasks/` at one commit of
+a [git repository](#git-repositories) instead, and resolves to a `TaskCatalog` whose every
+snapshot holds those tasks and the commit's full object name. It loads the whole tree once,
+eagerly: a commit never changes, so there is nothing to refresh. A load that fails rejects.
+
+```ts
+import { gitCatalog, gitRepository } from '@quasit/catalog';
+
+const repository = await gitRepository('/srv/workspace');
+const catalog = await gitCatalog(formats, repository, 'main');
+const { tasks, commit } = await catalog.snapshot();
+```
+
+The same files give the same tasks and revisions from a working tree and from a commit. At a
+commit the blob bytes are what is hashed, so a checkout that git converts, through line-ending
+or filter attributes, can give a different revision from its commit.
+
 ## Layout
 
 Each leaf directory holds `task.yaml` and exactly one implementation. A namespace can also
@@ -120,11 +137,25 @@ settings fail validation, including a key that only another format adds.
 
 ## Revisions
 
-Each snapshot scans the workspace afresh. File and validation errors reject the snapshot
-with `QuasitError` and `codes.invalid`. The SHA-256 revision covers both file contents, the
+Each snapshot of `filesystemCatalog` scans the workspace afresh. File and validation errors
+reject the snapshot with `QuasitError` and `codes.invalid`. The SHA-256 revision covers both file contents, the
 resolved manifest and the prepared artifact. Later edits leave previously returned revisions
 frozen. Use a stable, reviewed checkout during loading. A scan reads individual files and
 does not provide an atomic filesystem transaction across edits.
+
+## Reading a commit
+
+`gitCatalog` reads the tree with one `ls-tree` and the task files with one `cat-file --batch`
+per load. The working tree and the index are never read, so a bare repository works. The
+rules match a working tree's, with errors naming each file as `<first 12 characters of the
+commit>:tasks/<path>`:
+
+- A symbolic link anywhere under `tasks/`, `tasks/` itself included, fails the load.
+- A submodule entry under `tasks/` fails the load.
+- A task file must be a regular blob, executable or not; its text must be strict UTF-8,
+  nonempty after trimming and free of NUL.
+- Directory names follow the same rules as on disk.
+- A commit without `tasks/` fails, as a workspace without one does.
 
 ## Git repositories
 
