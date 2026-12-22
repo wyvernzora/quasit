@@ -1,6 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
 
-import type { JsonObject } from "@quasit/core";
+import { ToolError, type JsonObject } from "@quasit/core";
 
 const content = {
   type: "array",
@@ -21,20 +21,27 @@ export const wrappedOutput = {
 
 const maxErrorText = 1024;
 
-/** Text blocks of an error result, joined, with the credential removed if the server echoed it, then capped. */
+/**
+ * Text blocks of an error result, joined, with the credential removed if the server echoed it, then capped. A
+ * credential split across adjacent blocks would survive the removal, so then none of the server's text is reported.
+ */
 function errorText(result: CallToolResult, secret: string | undefined) {
-  const text = result.content.flatMap(block => (block.type === "text" ? [block.text] : [])).join("\n");
-  return (secret ? text.replaceAll(secret, "[redacted]") : text).slice(0, maxErrorText);
+  const blocks = result.content.flatMap(block => (block.type === "text" ? [block.text] : []));
+  const text = blocks.join("\n");
+  if (!secret) return text.slice(0, maxErrorText);
+  const redacted = text.replaceAll(secret, "[redacted]");
+  if (blocks.join("").includes(secret) && redacted.replaceAll("\n", "").includes(secret)) return "";
+  return redacted.slice(0, maxErrorText);
 }
 
 /**
- * A result flagged as an error fails the call. A tool with an output schema returns its structured
- * content. Any other result returns its content blocks verbatim, and its structured content if any.
+ * A result flagged as an error fails the call with the server's text, which the caller may read. A tool with an
+ * output schema returns its structured content. Any other result returns its content blocks verbatim, and its
+ * structured content if any.
  */
 export function toolResult(name: string, result: CallToolResult, declared: boolean, secret: string | undefined) {
   if (result.isError) {
-    const text = errorText(result, secret);
-    throw new Error(`Tool ${name} reported an error` + (text ? ": " + text : ""));
+    throw new ToolError(errorText(result, secret) || `Tool ${name} reported an error without text`);
   }
   const { content, structuredContent } = result;
   if (declared) {
