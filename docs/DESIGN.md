@@ -288,34 +288,44 @@ parent's credentials or tool list.
 Bound elapsed time, call depth, tool calls, model requests, tokens and
 bytes. A workspace states its ceilings, higher than the defaults if needed,
 in the `quasit.yaml` that the server loads at start-up. A manifest can lower
-the limits for its entire subtree. Reservations debit every ancestor, so
-concurrent children cannot each spend the parent's remaining budget.
+the limits for its entire subtree, apart from `maxConcurrency`, which counts
+one invocation's own calls in flight, to tasks and host tools alike. A
+manifest sets it for its own calls, up to the workspace ceiling.
+Reservations debit every ancestor, so concurrent children cannot each spend
+the parent's remaining budget. A task's timeout runs until its driver has
+opened it and then starts again, so opening, such as waiting for an
+inference session, and running each get at most the timeout. Every
+ancestor's deadline still bounds both, so a run can last its root task's
+open time plus its timeout.
 Reject cycles. On expiry or cancellation, revoke
 outstanding handles, stop descendants, reject late replies and release
 execution capacity when the underlying work has actually stopped.
 
 ### Capacity
 
-Today a saturated call fails at once with `busy`, in two places.
+Saturation waits in two places.
 
-- `maxConcurrency` (default 8) counts every active call below the root,
-  at all depths. A fan-out of nested calls shares those eight slots.
-- The inference driver admits eight sessions across all runs.
+- `maxConcurrency` (default 8) counts one invocation's calls in flight.
+  A call past it waits first in, first out, holds nothing and starts no
+  work. `maxToolCalls` is charged when the call is made, and the callee's
+  own timeout starts when it leaves the queue. If the caller stops first,
+  the call never runs. A limit of zero fails every call with `limit`.
+- The inference driver holds eight sessions by default across all runs. A request
+  past the pool waits in one first-in, first-out queue, and the server
+  exports a gauge of waiting requests.
 
-`Promise.all()` over twenty items therefore rejects twelve of them.
-Replace rejection with waiting.
+The trace records a call that waited when it leaves the queue, with
+`queuedAt`, the time it was made, on its `started` event. A call that never
+ran is recorded as started, with a failed or cancelled finish. `busy`
+remains only for a second
+prompt on a session that already has an active turn.
 
-- Limit how many direct children one invocation may have in flight.
-  A parent's own slot no longer counts against its children.
-- Queue calls beyond the limit in the engine. A queued call holds
-  nothing and waits within its caller's deadline.
-- Queue inference sessions the same way across runs.
-
-Plain `Promise.all()` over a long list then runs in bounded batches with no
+Plain `Promise.all()` over a long list runs in bounded batches with no
 helper and no number for the author to choose. Waiting is bounded by the
 deadline, so saturation surfaces as a timeout. Inference tasks that call
-inference tasks can fill the session pool with waiting parents. Keep that
-nesting shallow until it has a test.
+inference tasks can fill the session pool with waiting parents, which then
+end at their deadlines and release every session. Keep that nesting
+shallow.
 
 Per-key mutual exclusion, such as one run per series, is
 [deferred](#open-questions). Offer no lock tools. A sandboxed task can be
@@ -677,6 +687,7 @@ durable resume.
 - Use `Promise.allSettled()` and throw afterwards if any item failed.
   With `Promise.all()`, the first failure fails the parent and the
   engine cancels the other items in flight.
+- At most `maxConcurrency` calls run at a time, and the rest wait.
 - All items share the run's budget. Set the batch size in the source's
   settings so the batch fits the deadline.
 
@@ -903,9 +914,7 @@ These observations cover the engine that exists.
 | Authority | The classifier cannot route tickets, impersonate another session or grant itself new tools. A legitimate scoped writer can act |
 | Sandbox | An isolated TypeScript task has no ambient filesystem, process, credential or network access |
 | Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
-
-Tests that expect a saturated call to fail with `busy` change when
-[capacity](#capacity) starts to wait.
+| Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
 
 Deployment requires all three retention checks. Unbounded retention is
 acceptable only during development and evaluation.
