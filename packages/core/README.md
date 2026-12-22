@@ -275,6 +275,39 @@ by trigger ID. `set` replaces the whole state, and values are copied on write
 and on read. `inMemoryTriggerStore()` keeps the state for the life of the
 process, and the engine never touches it.
 
+## Leases
+
+A `LeaseStore` holds named claims that expire by themselves, so that a host can
+skip work another run already has. Keys are opaque strings that the caller
+builds, for example one per item or one per group of items.
+
+```ts
+const store = inMemoryLeaseStore();
+await store.claim(['item-1', 'item-2', 'item-3'], 600, 2); // [true, true, false]
+await store.claim(['item-1', 'item-3'], 600, 2); // [false, true]
+await store.release(['item-1']);
+```
+
+`claim(keys, ttlSeconds, limit)` walks `keys` in order and returns one boolean
+per key. A key is won when no unexpired lease holds it, it was not won earlier
+in the same call, and fewer than `limit` keys have been won so far, so of two
+equal keys only the first can win. A won key is held for `ttlSeconds` from now.
+A lost key's lease is untouched: a claim never extends a lease. The claim is
+atomic: either every key it won is recorded or none is, and two claims never
+both win the same key. `release(keys)` removes the leases of the keys given;
+releasing a key nobody holds is not an error.
+
+A lease has no owner. Nothing but `release` and its expiry ends it: a run that
+ends, fails or is interrupted keeps it. A key that is not well-formed Unicode
+or contains a NUL is refused with `invalid` before anything is written.
+
+`inMemoryLeaseStore(now?)` keeps leases for the life of the process. Every
+adapter reads time only from its `now`, milliseconds since the Unix epoch,
+which defaults to `Date.now()`, so a test can move the clock without waiting.
+The clock is assumed not to go backwards; if it does, a lease may be held a
+little longer than its time-to-live, and adapters may differ.
+The engine never touches the store.
+
 ## Inspect a run
 
 Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup
