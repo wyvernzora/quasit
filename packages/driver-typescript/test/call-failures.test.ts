@@ -7,6 +7,7 @@ import {
   createEngine,
   inMemoryCatalog,
   inMemoryRunStore,
+  ToolError,
   type HostTool,
   type InvokeOptions,
   type JsonObject,
@@ -26,7 +27,7 @@ const children = [
   task("echo", "export default input => input"),
 ];
 const grants = ["slow", "bad", "echo"].map(alias => ({ alias, target: alias }));
-grants.push(...["read", "hang", "boom", "gate"].map(alias => ({ alias, target: "store/" + alias })));
+grants.push(...["read", "hang", "boom", "gate", "report"].map(alias => ({ alias, target: "store/" + alias })));
 
 /** `gate` answers only after `boom` has failed and its failure has had time to reach the guest. */
 function hosts() {
@@ -52,6 +53,7 @@ function hosts() {
       thrown.resolve(undefined);
       return Promise.reject(new Error("secret-marker"));
     }),
+    host("report", () => Promise.reject(new ToolError("report-marker: ticket 7 is closed"))),
     host("gate", async input => {
       await thrown.promise;
       await setImmediate();
@@ -109,6 +111,19 @@ const failing = [
 test.each(failing)("a task catches the failure of %s and reads its code %s", async (alias, code) => {
   const { invoke } = setup("try { await tools[input.alias]({}); return {}; } catch (e) { return { code: e.code }; }");
   await expect(invoke({ alias })).resolves.toMatchObject({ output: { code } });
+});
+
+test("a task that catches a reported error sees only its code", async () => {
+  const { invoke } = setup(`
+    try { await tools.report({}); return {}; } catch (e) {
+      const seen = Object.getOwnPropertyNames(e).map(key => [key, String(e[key])]);
+      return { code: e.code, seen: JSON.stringify([...seen, String(e), String(e.cause), e.stack]) };
+    }
+  `);
+  const { output } = await invoke();
+  expect(output.code).toBe(codes.tool);
+  expect(output.seen).not.toContain("report-marker");
+  expect(output.seen).not.toContain("closed");
 });
 
 const uncaught = {

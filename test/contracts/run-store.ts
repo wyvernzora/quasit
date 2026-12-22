@@ -109,6 +109,21 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     expect(JSON.stringify(events)).toBe(JSON.stringify([written]));
   });
 
+  it("reads back a failed call with the error its tool reported", async () => {
+    const store = await setup();
+    await store.create(header);
+    const failed: RunEvent = {
+      type: "finished",
+      at: 11,
+      invocationId: "tool",
+      status: "failed",
+      error: "tool",
+      errorText: "Ticket 7 is closed. \u0000 é 🙂",
+    };
+    await store.append(header.runId, failed);
+    expect((await store.read(header.runId))?.events).toEqual([failed]);
+  });
+
   it("returns every unfinished run from one call", async () => {
     const store = await setup();
     const runs = ["run-a", "run-b", "run-c"].map(runId => ({ ...header, runId }));

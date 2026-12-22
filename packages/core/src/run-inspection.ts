@@ -28,6 +28,7 @@ export interface InvocationDetails extends InvocationSummary {
   readonly incompleteTail?: boolean;
   readonly input?: Payload;
   readonly output?: Payload;
+  readonly errorText?: string;
 }
 
 /** One assistant response with its prompts and tool replies. A prefix may still await a response. */

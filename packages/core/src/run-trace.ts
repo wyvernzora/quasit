@@ -38,6 +38,8 @@ interface CallEnd {
   status: RunOutcome;
   output?: Payload;
   error?: string;
+  /** What a host tool reported with its failure, when the capture policy approves the call's whole output. */
+  errorText?: string;
   usage?: TokenUsage;
 }
 

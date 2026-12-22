@@ -28,3 +28,12 @@ export function capturePayload(
     return { redacted: true };
   }
 }
+
+/** A tool's reported error is recorded only when the policy approves the call's whole output, the empty path. */
+export function capturesReport(capture: HistoryOptions["capture"], name: string) {
+  try {
+    return capture?.({ name, direction: "output", path: [] }) === true;
+  } catch {
+    return false;
+  }
+}

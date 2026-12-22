@@ -1,6 +1,7 @@
 export { compileForeignSchema } from "./compile-foreign-schema.js";
 export { compileSchema } from "./compile-schema.js";
 export { codes, QuasitError } from "./errors.js";
+export { reportedError, ToolError } from "./tool-error.js";
 export { inMemoryCatalog } from "./in-memory-catalog.js";
 export { inMemoryRunStore } from "./in-memory-run-store.js";
 export { inMemoryTriggerStore } from "./in-memory-trigger-store.js";
