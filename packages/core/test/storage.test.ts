@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { inMemoryCatalog, inMemoryRunStore, inMemoryTriggerStore } from "@quasit/core";
+import { inMemoryCatalog, inMemoryLeaseStore, inMemoryRunStore, inMemoryTriggerStore } from "@quasit/core";
 
+import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
 import { taskCatalogContract } from "../../../test/contracts/task-catalog.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
@@ -47,4 +48,16 @@ describe("inMemoryRunStore", () => {
 
 describe("inMemoryTriggerStore", () => {
   triggerStoreContract(inMemoryTriggerStore);
+});
+
+describe("inMemoryLeaseStore", () => {
+  leaseStoreContract(() => {
+    let clock = 1_000_000;
+    return {
+      store: inMemoryLeaseStore(() => clock),
+      advance(ms) {
+        clock += ms;
+      },
+    };
+  });
 });
