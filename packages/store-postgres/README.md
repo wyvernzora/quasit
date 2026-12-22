@@ -1,8 +1,8 @@
 # @quasit/store-postgres
 
 `openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts), a
-[TriggerStore](../core/src/trigger-store.ts) and a [LeaseStore](../core/src/lease-store.ts) on a
-Postgres server. It uses `pg` and was tested
+[TriggerStore](../core/src/trigger-store.ts), a [LeaseStore](../core/src/lease-store.ts) and a
+[KeyValueStore](../core/src/key-value-store.ts) on a Postgres server. It uses `pg` and was tested
 against Postgres 19.
 
 ```ts
@@ -14,7 +14,7 @@ void db.lost.then(() => stop('lost the database lock'));
 await db.runs.interruptUnfinished();
 const engine = createEngine({ tasks, drivers, history: { store: db.runs, canRead } });
 try {
-  // Serve runs. Keep trigger state in db.triggers and leases in db.leases.
+  // Serve runs. Keep trigger state in db.triggers, leases in db.leases and entries in db.keyValues.
 } finally {
   await engine.close();
   await db.close();
@@ -25,9 +25,9 @@ Treat the connection string as a secret. No error the stores throw contains it, 
 user, database, statement or values that `pg` reports. Each failure is a `QuasitError` with a
 fixed message: `invalid` for a duplicate run or an append to a run that is unknown, ended or
 interrupted, and `unavailable` for anything the database or the connection did. A run ID, task
-name, trigger ID or lease key that is not well-formed Unicode or holds a NUL is refused with `invalid` before
-any query, because `pg` would send a lone surrogate as U+FFFD, so that two IDs named one row, and
-Postgres refuses a NUL in text. The original error is kept as `cause`, which can name the host,
+name, trigger ID, lease key, or key-value namespace, key, prefix or `after` that is not well-formed
+Unicode or holds a NUL is refused with `invalid` before any query, because `pg` would send a lone
+surrogate as U+FFFD, so that two IDs named one row, and Postgres refuses a NUL in text. The original error is kept as `cause`, which can name the host,
 user, database and values, so do not log causes where those must not appear.
 
 ## One server per database
@@ -92,19 +92,20 @@ A trigger source must therefore tolerate seeing items again.
 
 ## Schema
 
-`applySchema(db)` creates four tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, an interrupted flag and an event count), `quasit_run_events` (one row per
-event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID) and
-`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch). On a
-database created before a table existed, the next `applySchema` adds it and leaves the others as
-they are.
-Events and trigger states are stored as `JSON.stringify` text, not `jsonb`, which would reject a
-NUL character inside a string, reorder keys and normalise numbers. JSON has no negative zero, so
-`-0` reads back as `0`. There is no migration runner: the first change to an existing table will
-need one. Concurrent `applySchema` calls can fail, which the lock prevents.
+event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
+`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
+`quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
+Unix epoch, null for an entry that never expires). On a database created before a table existed,
+the next `applySchema` adds it and leaves the others as they are.
+Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which
+would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
+negative zero, so `-0` reads back as `0`. There is no migration runner: the first change to an
+existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
-`postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)` and
-`applySchema(db)` take any `Queryable`,
+`postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
+`postgresKeyValueStore(db, now?)` and `applySchema(db)` take any `Queryable`,
 such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
 set no timeouts.
 
@@ -153,14 +154,38 @@ a key, but their concurrent claims can win fewer keys than were free when they s
 rival took part of the selection, or fail with `unavailable`, because Postgres aborts one of two
 claims whose keys or sweeps cross as a deadlock.
 
+### Key-value entries
+
+The key-value store follows the [KeyValueStore](../core/README.md#key-value-entries) contract. Like
+the lease store, it reads time only from its `now`, which defaults to `Date.now()`, and sends it as
+a query parameter, never calling the database's `now()`. An entry whose expiry is at or before that
+time is left out of `get` and `list`. The arguments the contract refuses are refused with `invalid`
+before any query is sent.
+
+Within one store instance, operations run one at a time in the order they were made, and a read or
+a sweep takes its time from `now` when its statement is sent, so a read never returns an entry that
+had expired before it became visible. A failed operation does not fail the ones queued behind it.
+The time-to-live of a `set` counts from the call, as in memory, even when the statement waits. Every
+operation is one statement, so between two stores on one database the last `set` to commit wins.
+A `set` upserts its row and, in the same statement, deletes every expired row of every namespace
+except the one it writes, so expired entries do not accumulate even when nobody reads them. The
+sweep runs after the upsert and skips rows that another statement has locked, so a `set` only ever
+waits for its own key, before it holds any row, and concurrent sets that sweep each other's keys
+cannot deadlock. A row the sweep skipped is removed by a later `set`.
+
+`list` filters one namespace with `starts_with`, so the prefix is literal, and orders and compares
+`after` with `COLLATE "C"`, which is code point order whatever the database's collation is. It
+scans every row of the namespace; a namespace with very many keys will need an index that supports
+a range scan.
+
 ## Tests
 
-The normal check runs the tests that need no server: both contract suites and the other store
-tests against PGlite, an embedded Postgres in WebAssembly, and the tests of the write queues
-against a fake `Queryable`. PGlite is a development dependency only and never a store for real
-data: it serves one session in single-user mode, runs with fsync off, and does not lock its data
-directory, so a second instance can open and write the same files. Its `pg` adapter also breaks
-a `pg` Pool after any failed query, so the tests use a `pg` Client.
+The normal check runs the tests that need no server: the contract suites of all four stores and the
+other store tests against PGlite, an embedded Postgres in WebAssembly, and the tests of the write
+queues against a fake `Queryable`. PGlite is a development dependency only and never a store for
+real data: it serves one session in single-user mode, runs with fsync off, and does not lock its
+data directory, so a second instance can open and write the same files. Its `pg` adapter also
+breaks a `pg` Pool after any failed query, so the tests use a `pg` Client.
 
 The other tests need a real server. Set `QUASIT_TEST_DATABASE_URL` to an admin URL, and each test
 file creates its own database with a random name and drops it afterwards. Without the variable

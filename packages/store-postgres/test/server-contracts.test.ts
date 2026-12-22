@@ -1,7 +1,8 @@
 import { describe, onTestFinished } from "vitest";
 
-import { openPostgres, postgresLeaseStore } from "@quasit/store-postgres";
+import { openPostgres, postgresKeyValueStore, postgresLeaseStore } from "@quasit/store-postgres";
 
+import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
@@ -12,7 +13,7 @@ withPostgres("the stores on a Postgres server", (url, database) => {
   async function open() {
     const db = await openPostgres(url(), limits);
     onTestFinished(() => db.close());
-    await asAdmin("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases", database);
+    await asAdmin("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases, quasit_kv", database);
     return db;
   }
 
@@ -33,6 +34,21 @@ withPostgres("the stores on a Postgres server", (url, database) => {
       let clock = 1_000_000;
       return {
         store: postgresLeaseStore(pool, () => clock),
+        advance(ms) {
+          clock += ms;
+        },
+      };
+    });
+  });
+
+  describe("postgresKeyValueStore", () => {
+    keyValueStoreContract(async () => {
+      await open();
+      const pool = openPool(url());
+      onTestFinished(() => pool.end());
+      let clock = 1_000_000;
+      return {
+        store: postgresKeyValueStore(pool, () => clock),
         advance(ms) {
           clock += ms;
         },

@@ -17,6 +17,7 @@ withPostgres("concurrent opens on a fresh database", (url, database) => {
     try {
       const tables = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename";
       expect((await asAdmin(tables, database)).rows).toEqual([
+        { tablename: "quasit_kv" },
         { tablename: "quasit_leases" },
         { tablename: "quasit_run_events" },
         { tablename: "quasit_runs" },
