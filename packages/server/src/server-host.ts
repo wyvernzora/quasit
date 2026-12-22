@@ -70,6 +70,12 @@ export interface Server {
    */
   readonly lost: Promise<void>;
   /**
+   * Resolves once a pull has stored a commit whose `quasit.yaml` or `connections.yaml` differs from the running one's and
+   * its answer has been sent. The server cannot apply that while running and goes on as it was until it is closed, so
+   * that a start on the same store runs the stored commit. Never resolves without a ref, and never rejects.
+   */
+  readonly restart: Promise<void>;
+  /**
    * Close the health check and the API first, so that a probe fails and no run is asked for while the server drains.
    * Then stop admission at once, give admitted runs `graceMs` to finish, cancel the rest, wait for them, then close the
    * connections. Every call returns the same promise. A later call can only shorten the grace.

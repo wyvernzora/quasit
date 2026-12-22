@@ -10,10 +10,11 @@ import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/cor
 
 import type { Server } from "../src/server-host.js";
 import { parse } from "../src/serve-arguments.js";
+import { commit } from "../../../test/git-fixture.js";
 import { serveCommand } from "../src/serve-command.js";
 
 import { echoing, repository } from "./ref-workspace.js";
-import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { echo, fakeInference, inference, put, serverWorkspace } from "./server-workspace.js";
 import { triggerFiles } from "./trigger-workspace.js";
 
 const opened = vi.hoisted(() => ({
@@ -491,6 +492,30 @@ test("with --ref the ready line carries the ref and the commit it resolved to", 
     triggers: 0,
     history: "memory",
   });
+});
+
+test("a pull that changes quasit.yaml logs restarting, drains what runs and exits 0", async () => {
+  const { root, head } = await repository({ ...echoing("first"), ...hold });
+  const serving = start(["serve", "--workspace", root, "--ref", "main", "--memory", "--api-port", "0"]);
+  const handle = await held(serving);
+  const { apiPort } = await opened.server.promise;
+  await put(root, { "quasit.yaml": "captureConversation: true\n" });
+  const to = commit(root);
+  const headers = { "content-type": "application/json", connection: "close" };
+  const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/pull`, { method: "POST", headers });
+  expect(await answer.json()).toEqual({ commit: to, previous: head, changed: true, restart: true });
+  for (let turn = 0; turn < 1000 && !serving.events().some(event => event.msg === "restarting"); turn++)
+    await setImmediate();
+  expect(serving.events().map(event => event.msg)).toEqual(["ready", "pulled", "restarting"]);
+  const settled = vi.fn();
+  void serving.code.then(settled);
+  await setImmediate();
+  expect(settled).not.toHaveBeenCalled();
+  serving.fake.release();
+  await expect(serving.code).resolves.toBe(0);
+  await expect(handle.result).resolves.toMatchObject({ output: {} });
+  expect(serving.events().map(event => event.msg)).toEqual(["ready", "pulled", "restarting", "stopped"]);
+  expect(serving.events()[2]).toEqual({ level: "info", msg: "restarting" });
 });
 
 test("a health port in use fails start-up by its stage and closes the engine, its driver and the connections", async () => {

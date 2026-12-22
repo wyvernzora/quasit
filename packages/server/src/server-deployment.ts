@@ -35,14 +35,17 @@ export interface Deploying {
 }
 
 /**
- * The pull gate of a server that runs a commit, or undefined for a working tree. A pull that passes swaps the catalog
+ * The pull gate of a server that runs a commit, which a working tree has none of, and the promise that resolves once a
+ * pull asks for a restart. A pull that passes swaps the catalog
  * in one assignment and then moves the scheduler to the candidate's triggers. The mount names are checked against the
  * running connections, which are the candidate's, because a pull that changes `connections.yaml` needs a restart.
  */
 export function serverDeployment(deploying: Deploying) {
   const { host, repository, now, catalog, connections } = deploying;
-  if (repository === undefined || host.ref === undefined || now.commit === undefined) return undefined;
-  return pullGate({
+  const restart = Promise.withResolvers<undefined>();
+  if (repository === undefined || host.ref === undefined || now.commit === undefined)
+    return { pull: undefined, drain: () => Promise.resolve(), restart: restart.promise };
+  const gate = pullGate({
     ...deploying,
     workspace: host.workspace,
     ref: host.ref,
@@ -55,5 +58,9 @@ export function serverDeployment(deploying: Deploying) {
       deploying.scheduler()?.replace(candidate.triggers);
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size, triggers: candidate.triggers.length });
     },
+    restart: () => {
+      restart.resolve(undefined);
+    },
   });
+  return { ...gate, restart: restart.promise };
 }

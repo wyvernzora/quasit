@@ -1,27 +1,9 @@
 import { type GitRepository, rootFile } from "@quasit/catalog";
-import { codes } from "@quasit/core";
 
+import { Refusal } from "./pull-answer.js";
 import { describe, stage } from "./stages.js";
 import { filesAt, refuseShallow } from "./workspace-commit.js";
 import { type LoadedWorkspace, loadWorkspace } from "./workspace-load.js";
-
-/** A pull's refusal: its code and the sentence that says why, which names no secret and no value of a file. */
-export class Refusal extends Error {
-  constructor(
-    readonly code: "not_fast_forward" | "rejected" | "unavailable" | "closed",
-    readonly reason: string,
-    readonly to?: string,
-  ) {
-    super(reason);
-  }
-}
-
-/** The pull's refusal, as `closed` if it failed a check after shutdown began, because then nothing could apply. */
-export function closedIf(closing: boolean, error: unknown) {
-  const refusal = error instanceof Refusal ? error : new Refusal("rejected", describe(error, "The pull failed"));
-  const checked = refusal.code === "rejected" || refusal.code === "not_fast_forward";
-  return closing && checked ? new Refusal(codes.closed, "The server is closing", refusal.to) : refusal;
-}
 
 /** The commit `ref` names now, from a repository checked again not to be shallow. */
 export async function candidateCommit(repository: GitRepository, workspace: string, ref: string) {
