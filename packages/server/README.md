@@ -315,14 +315,16 @@ the engine's default of 1,048,576 bytes, counted while it is read, so a chunked 
 reset instead of the `413`.
 
 `GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
-status }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer from 1 to 500
-and defaults to 50. Each request reads every run summary in history.
+status, commit? }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer
+from 1 to 500 and defaults to 50. Each request reads every run summary in history.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status }, "events": [...] }`, with
-the trace events exactly as the [run history](../core/README.md#run-history) records them, and
-`"incompleteTail": true` when the run store reports a partial write at the end, which neither the
-Postgres nor the in-memory store does. `status` is `running` until the run has finished. A read only
-reads history: it never calls a task, a tool or a model.
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit? }, "events": [...] }`,
+with the trace events exactly as the [run history](../core/README.md#run-history) records them,
+and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
+the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
+endpoints include `commit`, the commit the run's tasks were read at, only for a run that recorded
+one, and leave the key out otherwise. A run the server starts from its workspace records none. A
+read only reads history: it never calls a task, a tool or a model.
 
 | Status | Code                     | When                                                                                                                                                   |
 | ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
