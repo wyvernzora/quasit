@@ -11,7 +11,7 @@ schemas.
 The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
 HTTP and MCP [connections](#3-connections), the server with its HTTP API and
 Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
-Postgres and in-memory [run and trigger stores](#6-operational-state) exist today. OpenAPI
+Postgres and in-memory [run, trigger and lease stores](#6-operational-state) exist today. OpenAPI
 connections, the key-value store, [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
@@ -120,8 +120,9 @@ Three sources fill the namespace.
 - The catalog supplies tasks.
 - Each [connection](#3-connections) supplies the tools it publishes, under
   the connection's name.
-- The host supplies builtins such as the [key-value store](#key-value-store)
-  and the schedule [trigger source](#5-triggers).
+- The host supplies builtins such as the [lease tools](#leases), the
+  proposed [key-value store](#key-value-store) and the schedule
+  [trigger source](#5-triggers).
 
 A task requests each tool by a local alias and a target name. The host's
 policy decides which requests to grant. Resolve the entire reachable graph
@@ -333,10 +334,10 @@ inference tasks can fill the session pool with waiting parents, which then
 end at their deadlines and release every session. Keep that nesting
 shallow.
 
-Per-key mutual exclusion, such as one run per series, is
-[deferred](#open-questions). Offer no lock tools. A sandboxed task can be
-killed before it releases a lock, which leaves a time-to-live as the only
-recovery.
+Exclusion per key, such as one run per item, is offered as
+[leases](#leases). A sandboxed task can be killed before it releases
+anything, which leaves a time-to-live as the only recovery. So a lease
+always has one and has no owner.
 
 ## 2. Drivers
 
@@ -649,9 +650,12 @@ not polled and has no cursor.
 | Input | `{ settings, cursor? }`: the trigger's settings and the cursor stored after the last poll, absent before the first |
 | Output | `{ items: [...], cursor? }`: a list of items and an optional next cursor |
 
-- **Task-backed sources.** Any task with this shape, such as one that
-  claims work from a queue under a lease. A sandboxed task answers a
-  request and exits, so a task-backed source is always polled.
+- **Task-backed sources.** Any task with this shape. A sandboxed task
+  answers a request and exits, so a task-backed source is always polled.
+  A source that hands out work lists what is outstanding, builds a key per
+  item, or per group that must not be worked on twice at once, and returns
+  only the items that `lease/claim` let it win. Polled on a short interval
+  with `overlap: true`, it never delivers an item that a run still holds.
 - **Builtin sources.** The host implements `schedule` natively. At each
   time a five-field cron expression names, in an optional time zone that
   defaults to UTC, it starts one run with `{ items: [{ scheduledAt }] }`.
@@ -685,7 +689,8 @@ of them.
 triggers:
   - source: support/claim-tickets
     every: 60 # seconds, required for a task source
-    with: { leaseSeconds: 600, limit: 5 }
+    overlap: true
+    with: { ttlSeconds: 3600, limit: 5 } # passed on to lease/claim
   - source: schedule # no every
     with: { cron: "0 * * * *", timezone: Europe/Stockholm }
 ```
@@ -703,9 +708,10 @@ triggers:
   active. A workflow can opt into overlap.
 
 Acknowledgement belongs to the workflow. With a lease-based source, the
-workflow's own writes complete the item and an expired lease redelivers it
-after a crash. The platform adds no acknowledgement protocol and no
-durable resume.
+workflow's own writes complete the item and it calls `lease/release` when
+it has finished. After a failed or killed run, the lease expires and the
+next poll delivers the item again. The platform adds no acknowledgement
+protocol and no durable resume.
 
 ### Fanning out
 
@@ -732,14 +738,15 @@ tick. A failure of the failure task itself is only logged.
 
 ## 6. Operational state
 
-Proposed, apart from the run and trigger stores.
+Proposed, apart from the run, trigger and lease stores.
 
 ### Stores
 
-Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts)
-and [`TriggerStore`](../packages/core/src/trigger-store.ts) have in-memory
-and Postgres adapters today. The server uses the Postgres pair when
-`DATABASE_URL` is set and the in-memory pair with `--memory`, which loses
+Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts),
+[`TriggerStore`](../packages/core/src/trigger-store.ts) and
+[`LeaseStore`](../packages/core/src/lease-store.ts) have in-memory and
+Postgres adapters today. The server uses the Postgres stores when
+`DATABASE_URL` is set and the in-memory stores with `--memory`, which loses
 everything when the process ends, and refuses to start with neither or both.
 The key-value store gets the same treatment.
 
@@ -754,13 +761,33 @@ The engine assigns run and invocation IDs, orders events, redacts
 payloads and applies retention policy. The store owns serialization,
 atomic creation and ordered persistence.
 
+### Leases
+
+The server registers two host tools for every workspace over its
+`LeaseStore`. `lease/claim` takes entries of `{ key, value? }`, a
+time-to-live and an optional limit, tries the entries in order and returns
+the value, or else the key, of each entry whose key no unexpired lease
+holds, up to the limit.
+`lease/release` removes the leases of the keys given. Keys are opaque
+strings the workflow builds. The claim is atomic, and two claims never both
+win a key.
+
+A lease has no owner. Only `lease/release` or its expiry ends it, so a run
+that fails or is interrupted keeps the leases it took. The time-to-live
+must cover the whole interval from the claim to the end of the work, and it
+is also the delay before a failed item is tried again. Leases are kept in
+Postgres when the server has a database and are lost on restart under
+`--memory`. The [server documentation](../packages/server/README.md#leases)
+gives the bounds.
+
 ### Key-value store
 
 A builtin set of tools for runtime metadata: get, set with an optional
 time-to-live, delete and list by key prefix. It covers cooldowns, dedupe
 markers and notes keyed by an identifier. Scope each binding to a
 namespace. Leave out set-if-absent so the store is not used to build
-locks. Typed data tables can follow if a workflow needs queries.
+locks. Exclusion is the [lease tools'](#leases) job. Typed data tables can
+follow if a workflow needs queries.
 
 ### Run history and retention
 
@@ -943,6 +970,7 @@ These observations cover the engine that exists.
 | Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
 | Caught failure | A TypeScript parent over `Promise.allSettled()` returns the results of the children that succeeded and the `code` of the one that failed. The trace shows which child failed |
 | Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
+| Leases | A poll of a lease-claiming source never delivers an item whose lease an earlier run still holds. A released or expired lease delivers it again |
 
 Deployment requires all three retention checks. Unbounded retention is
 acceptable only during development and evaluation.
@@ -963,11 +991,9 @@ acceptable only during development and evaluation.
   reads traces. Keep it on loopback until this is decided.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
-- **Per-key exclusion.** Skipping overlapping ticks covers a workflow that
-  outlasts its interval. Two workflows that touch the same entity can still
-  collide, and the external system remains the guard. Revisit if that
-  proves insufficient. A key held by the engine for the length of one
-  call needs no time-to-live.
+- **Tool namespacing.** Host tool names share one flat namespace with
+  connections and tasks, so `lease/claim` collides with a connection or
+  task of that name. Should host-provided tools get a reserved namespace?
 - **Types to schemas.** Constraints such as `pattern` and `minimum` have no
   TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
   strict subset rejects.
