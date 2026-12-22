@@ -265,3 +265,40 @@ it("refuses, before any query, an ID or task name that is not well-formed text o
   });
   expect(await runs.read("fine")).toBeUndefined();
 });
+
+it("adds the commit column to a runs table created before it, keeping its rows, also when applied twice", async () => {
+  const old = await PGlite.create();
+  const db = new Client(createPgConfig(old));
+  await db.connect();
+  try {
+    // quasit_runs as the schema created it before runs recorded a commit.
+    await db.query(`CREATE TABLE quasit_runs (
+      run_id text PRIMARY KEY,
+      task text NOT NULL,
+      started_at double precision NOT NULL,
+      outcome text CHECK (outcome IN ('succeeded', 'failed', 'cancelled')),
+      interrupted boolean NOT NULL DEFAULT false,
+      events integer NOT NULL DEFAULT 0
+    )`);
+    await db.query(
+      "INSERT INTO quasit_runs (run_id, task, started_at, outcome, events) VALUES ('old', 'x', 1, 'failed', 0)",
+    );
+    await applySchema(db);
+    await applySchema(db);
+    const store = postgresRunStore(db);
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    await store.create({ runId: "new", task: "x", startedAt: 2, commit });
+    expect(await store.read("old")).toEqual({ runId: "old", task: "x", startedAt: 1, status: "failed", events: [] });
+    expect(await store.read("new")).toEqual({
+      runId: "new",
+      task: "x",
+      startedAt: 2,
+      commit,
+      status: "running",
+      events: [],
+    });
+  } finally {
+    await db.end();
+    await old.close();
+  }
+});

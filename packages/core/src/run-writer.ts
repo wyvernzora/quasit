@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { codes, QuasitError } from "./errors.js";
 import type { HistoryOptions } from "./history.js";
 import type { RunEvent, RunOutcome } from "./run-trace.js";
+import type { TaskSnapshot } from "./task-catalog.js";
 
 /** One serial queue per run. Stop on the first gap, including synchronous store exceptions. */
 export class RunWriter {
@@ -12,6 +13,7 @@ export class RunWriter {
   private created = false;
   private failed = false;
   private finished = false;
+  private commit: string | undefined;
 
   get historyIncomplete() {
     return !!this.history && (!this.finished || this.failed);
@@ -43,11 +45,17 @@ export class RunWriter {
     });
   }
 
+  /** Record the commit of the run's snapshot in its header, also when its task then fails to resolve. */
+  pin(snapshot: TaskSnapshot) {
+    this.commit = snapshot.commit;
+    return snapshot;
+  }
+
   create(task: string) {
-    const { history, runId, startedAt } = this;
+    const { history, runId, startedAt, commit } = this;
     if (!history || this.created) return;
     this.created = true;
-    this.enqueue(() => history.store.create({ runId, task, startedAt }));
+    this.enqueue(() => history.store.create({ runId, task, startedAt, ...(commit !== undefined && { commit }) }));
   }
 
   append(event: RunEvent) {

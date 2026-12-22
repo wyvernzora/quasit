@@ -41,7 +41,7 @@ export function createEngine({
     try {
       budget.deadline.check();
       const { data, bytes } = snapshotJson(input);
-      const { tasks: snapshot } = await tasks.snapshot();
+      const { tasks: snapshot } = writer.pin(await tasks.snapshot());
       budget.deadline.check();
       const resolve = (id: string, revision?: string) => resolveTask(snapshot, registry, id, revision);
       const root = resolve(name, request.revision);

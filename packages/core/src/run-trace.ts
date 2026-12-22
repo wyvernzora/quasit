@@ -7,6 +7,8 @@ export interface RunHeader {
   readonly runId: string;
   readonly task: string;
   readonly startedAt: number;
+  /** The hexadecimal object name of the commit the run's tasks were read at, when its catalog snapshot names one. */
+  readonly commit?: string;
 }
 
 export type RunOutcome = "succeeded" | "failed" | "cancelled";

@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "./errors.js";
 import type { RunStore } from "./run-store.js";
+import { runSummary } from "./run-summary.js";
 import type { RunEvent, RunSummary } from "./run-trace.js";
 
 interface StoredRun {
@@ -7,13 +8,25 @@ interface StoredRun {
   events: RunEvent[];
 }
 
+/** The object name of a commit in a SHA-1 or a SHA-256 repository, as every adapter checks it. */
+const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
 /** Commit each write synchronously so concurrent appends retain submission order. */
 export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
-    create({ runId, task, startedAt }) {
+    create(header) {
+      const { runId, task, startedAt, commit } = header;
+      if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
+        return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
       if (runs.has(runId)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
-      const summary: RunSummary = { runId, task, startedAt, status: "running" };
+      const summary = runSummary({
+        runId,
+        task,
+        startedAt,
+        status: "running",
+        ...(commit !== undefined && { commit }),
+      });
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();
     },
