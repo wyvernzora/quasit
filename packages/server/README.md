@@ -78,7 +78,10 @@ the start-up commit. Restart the server to run a newer commit.
 
 The `Dockerfile` at the repository root builds an image of this package with only its production
 dependencies. The image runs `quasit serve` as the unprivileged `node` user, with `node` itself as
-PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager.
+PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager. To
+[run a commit](#run-a-commit) it holds the `git` executable from Debian's package, copied without
+the package's helper programs, and no `ssh` client, so git has no HTTP or SSH transport. The server
+gives it no remote and forbids it every transport.
 
 ```sh
 docker build --tag example/quasit-server .
@@ -150,6 +153,49 @@ the run from a new server with `--read-only` for the root filesystem, the worksp
 read-only and no writable mount but `/credentials`, so any other write would fail the run. That
 check makes no model request, so it does not show that one writes no temporary file: keep the
 tmpfs at `/tmp` shown above.
+
+### Run a commit from a sidecar
+
+To run committed tasks in a container, keep a full clone beside the server, for example with a
+[git-sync](https://github.com/kubernetes/git-sync) sidecar on a shared volume, and serve it with
+`--ref`. The server never fetches, so the sidecar is what brings new commits, and a restart is
+what runs them.
+
+```sh
+docker volume create quasit-repository
+docker run --rm --user 0 --volume quasit-repository:/repository --entrypoint chown \
+  example/quasit-server 65533:65533 /repository
+docker run --detach --name quasit-sync --volume quasit-repository:/repository \
+  registry.k8s.io/git-sync/git-sync:v4.8.1 \
+  --repo=https://git.example.com/workspace.git --ref=main --root=/repository --link=current \
+  --depth=0 --submodules=recursive --period=60s
+docker run --detach --name quasit --restart on-failure --stop-timeout 35 --read-only --tmpfs /tmp \
+  --volume quasit-repository:/repository:ro \
+  --volume quasit-credentials:/credentials \
+  --env DATABASE_URL \
+  example/quasit-server serve --workspace /repository --ref HEAD --health-port 8080 --api-port 8081
+```
+
+- The sidecar runs as uid 65533 and cannot write a new named volume, which belongs to root, so the
+  `chown` hands the volume to it before it starts. The server's `node` user only reads the volume,
+  so the files the sidecar writes must be readable by it.
+- The recipe pins git-sync v4.8.1 and relies on that version's layout of its root directory: the
+  root holds the `.git` store, and its `HEAD` is moved to each synced commit. git-sync does not
+  promise that layout across versions, so check it before changing the tag.
+- `--depth=0` is required. The sidecar's default depth of 1 makes a shallow clone, which the server
+  [refuses](#run-a-commit).
+- `--workspace` names the sidecar's root directory, the one that holds `.git`, not its `current`
+  link, which points at a checked-out worktree.
+- A workspace that mounts a submodule needs `--submodules=recursive`, so that the submodule's
+  store holds the commit the workspace records.
+- `--ref HEAD` names the commit synced last when the server starts. To pin one instead, give a full
+  object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
+  `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
+- Start-up fails until the sidecar has published its first commit, that is until the `current`
+  link exists, so start the server after that or give it a restart policy, as
+  `--restart on-failure` does above. git-sync also moves `HEAD` before it has fetched a changed
+  submodule and published the link, so a server started in that moment can refuse a mount whose
+  submodule commit has not arrived yet; starting it again succeeds.
 
 ## Database
 
