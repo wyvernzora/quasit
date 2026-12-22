@@ -556,7 +556,8 @@ expire. Do not clean up by releasing every key the claim asked for: a lease has 
 would also free the leases of other runs.
 
 The namespace `lease` belongs to these tools, so a connection named `lease` in `connections.yaml`
-fails start-up with `Host tool inside a source namespace: lease/claim`. A workspace task named
+fails start-up with
+`connections.yaml: The connection name lease is reserved for the server's own tools`. A workspace task named
 `lease/claim` or `lease/release` can still be invoked directly, but its name can no longer be bound
 as a tool, because the name then matches both the task and the host tool.
 
@@ -667,6 +668,9 @@ fails, such as a database that does not answer, fails the call with `tool` and n
 With `--memory` entries are lost when the server stops; in the [database](#database) they are kept
 across a restart, and expiry follows the server's clock. Each `kv/set` also removes every expired
 entry, so they do not accumulate.
+
+The namespace `kv` belongs to these tools, so a connection named `kv` in `connections.yaml` fails
+start-up with `connections.yaml: The connection name kv is reserved for the server's own tools`.
 
 Nothing here can serve as a lock: there is no set-if-absent or compare-and-set, and when two runs
 set one key, the last one wins. Use [leases](#leases) to keep two runs off the same work.
