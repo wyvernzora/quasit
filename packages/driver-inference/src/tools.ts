@@ -1,10 +1,11 @@
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 
-import { codes, compileSchema, QuasitError } from "@quasit/core";
+import { compileSchema } from "@quasit/core";
 
 import { type JsonObject } from "./contract.js";
 import type { Turn, BoundOptions } from "./runtime.js";
 import type { Budget } from "./budget.js";
+import { failedCall } from "./call-failure.js";
 import { assistantMessage } from "./conversation.js";
 import { feedback } from "./schema.js";
 import { SUBMIT, reminder, submissionError } from "./submission.js";
@@ -36,6 +37,7 @@ export function createTools(
   let batch: ToolCall[] = [];
   let rejected: string | undefined;
   const seen = new Set<string>();
+  const ended = () => Boolean(budget.failure) || signal.aborted || Boolean(turn.invocation?.signal.aborted);
 
   // message_end is awaited before Pi prepares any call. Keep the original
   // arguments, including parse failures, independently of Pi's coercive parser.
@@ -82,10 +84,10 @@ export function createTools(
         update({ type: "tool", name, status: "finished" });
         return toolResult(text);
       } catch (error) {
-        const code = turn.invocation && error instanceof QuasitError ? error.code : codes.tool;
-        budget.fail(new QuasitError(code, "Tool failed. Its outcome may be unknown."));
         update({ type: "tool", name, status: "failed" });
-        return toolResult("Tool failed", true);
+        // The turn's own end, such as its timeout, cancellation or an exhausted budget, still ends the task.
+        if (ended()) return toolResult("Cancelled", true);
+        throw failedCall(error, turn.invocation !== undefined);
       }
     },
   }));

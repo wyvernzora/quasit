@@ -55,15 +55,19 @@ test("overlapping callbacks stay with B after A closes and C opens", async () =>
     expect(replies[index]).toContain(JSON.stringify(JSON.stringify(id)));
 });
 
-test("invalid tool arguments cannot cause effects, and a failed callback stops sibling actions", async () => {
+test("invalid tool arguments cannot cause effects, and a failed callback goes back to the model without its message", async () => {
   const { runtime, provider } = await setup();
   const execute = vi.fn<Tool["execute"]>(() => {
     throw new Error("sensitive client detail");
   });
+  let replies = "";
   provider.setResponses([
     message(call("lookup", { count: "1" })),
     message([call("lookup", { count: 1 }), call("lookup", { count: 2 })]),
-    message("unexpected retry"),
+    ctx => {
+      replies = JSON.stringify(ctx.messages.slice(-2));
+      return message("done");
+    },
   ]);
   await expect(
     runtime.run({
@@ -71,13 +75,11 @@ test("invalid tool arguments cannot cause effects, and a failed callback stops s
       prompt: "go",
       tools: [{ ...tool(execute), inputSchema: outputSchema }],
     }),
-  ).rejects.toMatchObject({
-    code: codes.tool,
-    message: "Tool failed. Its outcome may be unknown.",
-  });
-  expect(execute).toHaveBeenCalledTimes(1);
-  expect(execute.mock.calls[0]?.[0]).toEqual({ count: 1 });
-  expect(provider.state.callCount).toBe(2);
+  ).resolves.toMatchObject({ type: "text", text: "done" });
+  expect(execute.mock.calls.map(([args]) => args)).toEqual([{ count: 1 }, { count: 2 }]);
+  expect(replies.split("Tool failed (tool). Its outcome may be unknown.")).toHaveLength(3);
+  expect(replies).not.toContain("sensitive");
+  expect(provider.state.callCount).toBe(3);
   expect(runtime.stats().active).toBe(0);
 });
 
@@ -148,19 +150,25 @@ test.each([true, false])("the host revokes tool signals when a turn ends (succes
     return 1;
   });
   provider.setResponses([message(call("lookup", {})), message("done")]);
-  const result = runtime.run({ ...config, prompt: "go", tools: [lookup] });
-  if (success) await expect(result).resolves.toMatchObject({ text: "done" });
-  else await expect(result).rejects.toMatchObject({ code: codes.tool });
+  await expect(runtime.run({ ...config, prompt: "go", tools: [lookup] })).resolves.toMatchObject({ text: "done" });
   expect(signals.map(s => s.aborted)).toEqual([true]);
 });
 
-test("a missing tool result fails the turn without another model call", async () => {
+test("a missing tool result goes back to the model as a failed call", async () => {
   const { runtime, provider } = await setup();
-  provider.setResponses([message(call("lookup", {})), message("unexpected")]);
+  let reply = "";
+  provider.setResponses([
+    message(call("lookup", {})),
+    ctx => {
+      reply = JSON.stringify(ctx.messages.at(-1));
+      return message("done");
+    },
+  ]);
   // @ts-expect-error JavaScript callbacks can accidentally omit a return value.
   const lookup = tool(() => undefined);
-  await expect(runtime.run({ ...config, tools: [lookup], prompt: "go" })).rejects.toMatchObject({ code: codes.tool });
-  expect(provider.state.callCount).toBe(1);
+  await expect(runtime.run({ ...config, tools: [lookup], prompt: "go" })).resolves.toMatchObject({ text: "done" });
+  expect(reply).toContain("Tool failed (tool). Its outcome may be unknown.");
+  expect(provider.state.callCount).toBe(2);
 });
 
 test("closing the session during tool cleanup preserves a completed result", async () => {
