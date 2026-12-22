@@ -364,7 +364,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
     vi.useRealTimers();
   });
   const flow =
-    '[{ source: schedule, with: { cron: "0-59 * * * *", timezone: Asia/Kolkata } }, ' +
+    '[{ source: schedule, with: { cron: "0-59/1 * * * *", timezone: Asia/Kolkata } }, ' +
     '{ id: top-of-hour, source: schedule, with: { cron: "@hourly" } }]';
   const workspace = await serverWorkspace(triggerFiles({ flow }));
   const lines: string[] = [];
@@ -390,7 +390,7 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
-  for (const setting of ["0-59", "Asia", "Kolkata", "hourly"]) expect(lines.join("\n")).not.toContain(setting);
+  for (const setting of ["0-59/1", "Asia", "Kolkata", "hourly"]) expect(lines.join("\n")).not.toContain(setting);
 });
 
 test("a relative workspace is resolved against the working directory", async () => {
