@@ -13,8 +13,9 @@ HTTP and MCP [connections](#3-connections), the server with its HTTP API and
 Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
 Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
-today. OpenAPI connections, [git versioning](#4-workspace-and-versioning)
-and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
+today, and so does running and deploying a
+[git commit](#4-workspace-and-versioning). OpenAPI connections and the
+[web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
 
 The previous [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1)
@@ -50,7 +51,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
-| Draft and published versions | [Draft branches and `main`](#drafts-and-publishing) | Proposed |
+| Draft and published versions | Branches in git, and a [deployed commit](#deploying) that a pull moves forward | Deployed commit built |
 
 ## Concepts
 
@@ -271,9 +272,9 @@ cannot opt out.
 
 An operator can open a run, follow its call tree and select any invocation
 to inspect its **Input**, **Output** or **Error**. The server's HTTP API
-returns this trace today, and the web IDE will read the same one. The run ID is
-available on both success and failure. Reading a trace never executes a
-task or contacts a model.
+returns this trace today, and a viewer in the browser will read the same
+one. The run ID is available on both success and failure. Reading a trace
+never executes a task or contacts a model.
 
 ```text
 support/route-ticket                 succeeded    1.24 s
@@ -580,7 +581,10 @@ policy:
 
 ## 4. Workspace and versioning
 
-Proposed, apart from the filesystem layout.
+Implemented, except where a paragraph says otherwise. The server's
+sections [Run a commit](../packages/server/README.md#run-a-commit) and
+[Deploying](../packages/server/README.md#deploying), and the catalog's
+[Mounts](../packages/catalog/README.md#mounts), carry the detail.
 
 ### Layout
 
@@ -589,7 +593,9 @@ The workspace is a git repository. Git holds authored content. A
 
 ```text
 <workspace>/
+├── quasit.yaml
 ├── connections.yaml
+├── mounts.yaml
 ├── tasks/
 │   └── support/
 │       ├── route-ticket/
@@ -602,43 +608,59 @@ The workspace is a git repository. Git holds authored content. A
     └── tickets-service/        submodule of the service's repository
 ```
 
-Today the server reads `tasks/` and `connections.yaml` from the workspace
-and writes nothing under it. Loading a task never executes
-its code. Names and targets never select files.
+The server reads a workspace in one of two modes and writes nothing under
+it in either. Loading a task never executes its code. Names and targets
+never select files.
+
+- **Working tree.** For development, the server reads the files on disk.
+  Runs record no commit.
+- **Commit.** With `--ref`, the server reads every file from one commit's
+  object store and never reads the working tree, so a bare clone works.
 
 ### Runs pin a commit
 
-Every run executes a commit and records its hash. A catalog reads tasks
-from the object store at that commit and caches by hash, since commits are
-immutable. Execution needs no working tree. The hash identifies the code
-for the whole dependency closure, so an old trace stays readable for as
-long as its commit is reachable. The per-task revision ID remains the
-content hash of the manifest and prepared artifact.
+With `--ref`, every run records the full object name of the commit it
+executed. The commit identifies the code of the whole dependency closure,
+mounted tasks included, so the source a run executed stays readable at
+that commit through the
+[run-source endpoint](../packages/server/README.md#http-api) for as long as
+the repository holds it and, for a mounted task, the submodule's store
+holds the commit it records. The per-task revision ID remains the content
+hash of both files, the resolved manifest and the prepared artifact.
 
-### Drafts and publishing
+### Deploying
 
-A draft is a branch cut from `main` for one change. Publishing is a
-squash-merge into `main`. This is the pull-request flow, so the web IDE and
-a git client are two front ends to one mechanism.
+The server contacts no remote, holds no deploy key and never writes the
+repository. Something else keeps a full clone fetched: an operator, a
+scheduled job or a
+[sidecar](../packages/server/README.md#run-a-commit-from-a-sidecar). The
+server then needs no credential and no SSH client, and the gate is the
+same whoever fetched.
 
-- **Save.** Each save in the web IDE is a commit on the draft branch. The
-  server pushes the branch so the same draft can continue from a laptop.
-- **Test.** A run from the IDE executes the draft's head commit. Triggers
-  never read a draft branch.
-- **Publish.** From the IDE, the server squash-merges and pushes. From
-  GitHub, merge a pull request. Either way `main` gains one commit.
-- **Deploy.** Triggers run the server's local `main`. A pull fast-forwards
-  it to the remote. Pull by hand at first. The pull is the gate where a
-  later check, such as an automated audit, would sit.
-- **Conflicts.** The server never merges by hand. If the squash conflicts,
-  refuse the publish and resolve it with git.
-- **History.** Never rewrite `main`. Refuse a non-fast-forward update and
-  treat it as an incident, because published runs point at its commits.
-- **Access.** The server holds a deploy key that can push to `main`.
-- **Expiry.** A draft is merged when its tasks no longer differ from
-  `main`. Delete a merged draft branch and the traces of its test runs
-  together, some time after publishing. A trace without its commit no
-  longer makes sense. Keep an unpublished draft until someone deletes it.
+The deployed commit is the server's own record of what it runs, kept in
+its database. The first start deploys the commit the ref names. Later
+starts run the stored commit even when the ref has moved, so a restart
+never deploys by accident. A dry run in memory starts with no record and
+deploys the ref's commit every time.
+
+A [pull](../packages/server/README.md#pull-a-newer-commit) is the gate
+that moves the deployed commit.
+
+- **Forward only.** A commit that does not descend from the deployed one
+  is refused and reported, because recorded runs point at its history.
+- **Checked.** The candidate must pass every start-up check. A refusal
+  changes nothing.
+- **Live.** Tasks and triggers switch while the server runs, and runs in
+  flight finish on their commit. A change to `quasit.yaml` or
+  `connections.yaml` stores the commit and restarts the server, which
+  applies those files only at start-up.
+
+The pull is the gate where a later check, such as an automated audit
+before deployment, would sit.
+
+Drafts, saving from a browser, squash-publishing and a server that pushes
+are not built and are not planned for the first version. The
+[roadmap](ROADMAP.md#follow-ups) keeps them as later work.
 
 Changing a task changes it for every workflow that calls it, as with any
 shared function.
@@ -647,20 +669,26 @@ shared function.
 
 A service can own the tasks that wrap it. A bundle uses the same source
 layout as `tasks/`. The service keeps it in its own repository, where the
-tasks change together with the API they call.
-
-- Add the service's repository to the workspace as a submodule. A submodule
-  mounts a whole repository, so a workspace entry maps one of its
-  subdirectories to a namespace.
-- A bundle's tasks may bind only to tools in their own namespace unless
-  the workspace grants more.
-- A version bump is an ordinary commit that passes through the same pull
-  gate. One deployed hash still identifies everything a run executed.
+tasks change together with the API they call. `mounts.yaml` mounts a
+bundle under a namespace, as the
+[catalog](../packages/catalog/README.md#mounts) describes.
 
 ```yaml
-# mounts.yaml (sketch)
-tickets: vendor/tickets-service/integrations/quasit/tasks
+# mounts.yaml
+tickets:
+  path: vendor/tickets-service/integrations/quasit/tasks
+  grants:
+    - tickets-api/*
 ```
+
+- A `path` normally passes through a submodule entry. From a commit, the
+  rest of the path is read inside the submodule at exactly the commit the
+  workspace records.
+- The load confines a bundle. Its tasks bind only tools in their own
+  namespace or covered by the mount's `grants`, and declare no trigger.
+  One task that breaks a rule fails the whole load.
+- A version bump is an ordinary commit that passes through the same pull
+  gate. One deployed commit still identifies everything a run executed.
 
 ## 5. Triggers
 
@@ -686,7 +714,7 @@ not polled and has no cursor.
   The source `schedule` always means the builtin one. A webhook source can
   follow when a workflow needs one.
 
-Declare triggers with the workflow, so publishing a workflow publishes its
+Declare triggers with the workflow, so deploying a workflow deploys its
 triggers. A workflow can have several. At start-up the host checks only
 the structure: a source task exists and its output schema declares an
 `items` array, a schedule's settings are valid, and the workflow's input
@@ -854,12 +882,14 @@ Decide retention after the root finishes. A failed run must still show
 successful children, especially writes that completed before the failure.
 Rotate the oldest eligible completed runs as units. Protect active runs.
 If protected records alone fill the configured capacity, report the
-condition and stop admitting new work until space is available. Traces of
-draft test runs [expire with their draft](#drafts-and-publishing).
+condition and stop admitting new work until space is available.
 
 ## 7. Web IDE
 
-Proposed, and last in the build order. The IDE edits draft branches in the
+Proposed for after the first version. A draft would be a branch for one
+change, each save in the IDE a commit on it, and publishing a squash-merge
+into the branch the server deploys. A merged draft would expire together
+with the traces of its test runs. The IDE edits draft branches in the
 workspace, so everything written in it is sandboxed task code. Nothing
 authored in a browser runs with host privileges.
 
@@ -867,7 +897,8 @@ The loop to support is the one n8n offers on its canvas: run one step, see
 its output, pin data and write the next step against real values. Show
 source diagnostics, a schema-driven form for sample input and the
 engine's [execution trace](#execution-trace). On publish, list the
-files in the workflow's dependency closure that differ from `main`.
+files in the workflow's dependency closure that differ from the deployed
+commit.
 
 ### Trying a workflow
 
@@ -885,7 +916,8 @@ tree, including calls made by nested agents.
 
 Validate substitute outputs too. A missing fixture must fail a pinned call
 without falling through to live execution. Default consequential operations
-to disabled in a draft run. Keep test bindings out of `main`.
+to disabled in a draft run. Keep test bindings out of the branch the server
+deploys.
 
 ## Trust boundary
 
@@ -1027,9 +1059,6 @@ acceptable only during development and evaluation.
 
 ## Open questions
 
-- **Publishing while behind.** Should the web IDE refuse a publish while
-  the remote `main` has commits the server has not pulled? Refusing keeps
-  a publish from deploying unrelated changes as a side effect.
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
 - **Server API access.** Nothing authenticates the API that starts runs and
   reads traces. Keep it on loopback until this is decided.
