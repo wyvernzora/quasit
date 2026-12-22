@@ -36,8 +36,9 @@ const { tasks, commit } = await catalog.snapshot();
 
 The same files give the same tasks and revisions from a working tree and from a commit. At a
 commit the blob bytes are what is hashed, so a checkout that git converts, through line-ending
-or filter attributes, can give a different revision from its commit. Every snapshot of either
-also lists, as `mounts`, the namespaces that [`mounts.yaml`](#mounts) mounted.
+or filter attributes, can give a different revision from its commit, and a mount through
+submodules can load from one and fail from the other, as [Mounts](#mounts) says. Every snapshot
+of either also lists, as `mounts`, the namespaces that [`mounts.yaml`](#mounts) mounted.
 
 ## Layout
 
@@ -98,8 +99,27 @@ duplicate name fails as anywhere else. A workspace task may bind a mounted task 
 
 In a working tree, `path` is a plain directory under the workspace root, a checked-out submodule
 included; a symbolic link or a noncanonical component anywhere on it fails the snapshot. In a
-commit, every component of `path` must be a directory of the commit's tree; a symbolic link on it
-fails the load.
+commit, `path` is walked in the commit's tree, and a symbolic link on it fails the load:
+
+- If every component is a directory, the mount is read like `tasks/`.
+- If one component is a submodule entry, the rest of the path is read inside that submodule at
+  exactly the commit the entry records, from the submodule's own object store; an empty rest
+  mounts the submodule's whole tree. A second submodule entry on the way fails the load, and so
+  does one below the mounted directory.
+
+So the two sources do not refuse the same mounts. In a working tree a checked-out submodule is a
+plain directory, so a `path` may pass through any number of them and a mount may hold one, while
+from a commit either fails the load.
+
+The store is found without `.gitmodules` and without any working tree. For a submodule at `<sub>`
+of a repository whose git directory is `<gitdir>`, the candidates are `<gitdir>/modules/<sub>`
+and then each `<gitdir>/worktrees/<name>/modules/<sub>` in name order, the layout of a sidecar
+that checks out one linked worktree per commit. The first that holds the recorded object as a
+commit is read. If none does, or the entry records a tag, the load fails with `No store of the
+submodule at <sub> holds its commit <first 12 characters>: the submodule must be cloned with its
+name equal to its path`, since git names a submodule's store by its name, which defaults to its
+path. The catalog never fetches and never reads a URL, and every call on a store is hardened like
+every other.
 
 ## Task formats
 
@@ -198,8 +218,13 @@ commit>:tasks/<path>`:
 - Directory names follow the same rules as on disk.
 - A commit without `tasks/` fails, as a workspace without one does.
 
-A load also asks `ls-tree` whether the commit holds `mounts.yaml`, and reads each mount with one
-more `ls-tree` and `cat-file --batch`.
+A load also asks `ls-tree` whether the commit holds `mounts.yaml` and, when it does, reads it with
+one more `cat-file --batch`. A mount whose path is all directories costs one more `ls-tree` and
+`cat-file --batch`. A mount through a submodule, such as the example's path with a submodule at
+`vendor/tickets-service`, runs `ls-tree` on the full path, a second `ls-tree` for the submodule
+entry, then, for each store it tries, one `rev-parse` that reads the store's object format and one
+that looks for the commit, and finally `ls-tree` and `cat-file --batch` in the store. A path that
+ends at the submodule entry needs no second `ls-tree`.
 
 ## Git repositories
 
@@ -208,13 +233,14 @@ is the git directory; otherwise `<path>` must itself hold `HEAD` and `objects`, 
 repository does. A `.git` file, as in a linked worktree or a submodule checkout, is refused:
 give the repository's root. The working tree is never read.
 
-| Method                             | Answer                                                                  |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `resolve(name)`                    | The full lowercase object name of the commit a ref or object name names |
-| `isAncestor(ancestor, descendant)` | Whether the first commit is reachable from the second                   |
-| `shallow()`                        | Whether the repository is shallow                                       |
-| `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes  |
-| `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`             |
+| Member                             | Answer                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `directory`                        | The git directory every call reads                                                 |
+| `resolve(name)`                    | The full lowercase object name of the commit a ref or object name names            |
+| `isAncestor(ancestor, descendant)` | Whether the first commit is reachable from the second                              |
+| `shallow()`                        | Whether the repository is shallow                                                  |
+| `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
+| `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`                        |
 
 A name that is not a commit, such as a blob, a range or an unknown ref, rejects with
 `QuasitError` and `codes.invalid`, and so does an ancestry question about a commit the

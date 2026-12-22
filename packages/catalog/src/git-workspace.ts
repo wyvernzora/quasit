@@ -1,21 +1,38 @@
 import type { GitRepository } from "./repository.js";
 import { decode } from "./source.js";
+import { submoduleStore } from "./submodule-store.js";
 import { treeSource } from "./tree-source.js";
-import type { Workspace } from "./workspace.js";
+import type { Tree, Workspace } from "./workspace.js";
 
-/** The tree at `path` in a commit, every component of which must be a directory there. */
-async function mountTree(repository: GitRepository, commit: string, path: string, markers: readonly string[]) {
+/**
+ * The tree at `path` in a commit. Each component must be a directory there, except that one may be a submodule
+ * entry: the rest of the path is then read inside the submodule's own store at exactly the commit it records.
+ */
+async function mountTree(
+  repository: GitRepository,
+  commit: string,
+  path: string,
+  markers: readonly string[],
+  crossed = false,
+): Promise<Tree> {
   const prefix = commit.slice(0, 12) + ":";
   // With -t, ls-tree lists each tree on the way to the path, then the path's own tree and all below it.
-  const entries = await repository.tree(commit, path);
-  if (entries.some(entry => entry.path === path && entry.mode === "040000"))
+  const entries = await repository.tree(commit, path || ".");
+  if (!path || entries.some(entry => entry.path === path && entry.mode === "040000"))
     return treeSource(repository, commit, markers, path, entries);
   const parts = path.split("/");
   const depth = parts.findIndex(
     (_, index) => !entries.some(entry => entry.path === parts.slice(0, index + 1).join("/")),
   );
   const next = parts.slice(0, depth < 0 ? parts.length : depth + 1).join("/");
-  const entry = (await repository.tree(commit, next)).find(found => found.path === next);
+  const entry =
+    entries.find(found => found.path === next) ??
+    (await repository.tree(commit, next)).find(found => found.path === next);
+  if (entry?.mode === "160000") {
+    if (crossed) throw new Error("A mount may cross only one submodule entry: " + prefix + next);
+    const store = await submoduleStore(repository, next, entry.object);
+    return mountTree(store, entry.object, path.slice(next.length + 1), markers, true);
+  }
   if (entry?.mode === "120000") throw new Error("Symlink not allowed: " + prefix + next);
   throw new Error((entry && next === path ? "Expected a directory: " : "No such directory: ") + prefix + path);
 }

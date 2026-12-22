@@ -113,11 +113,12 @@ it("lists the trees on the way to a nested path and the entries at and below it,
   await mkdir(join(root, "tasks/x/y"), { recursive: true });
   await writeFile(join(root, "tasks/x/y/b.txt"), "b");
   const head = commit(root);
+  const object = (path: string) => git(root, "rev-parse", head + ":" + path);
   expect(await (await gitRepository(root)).tree(head, "tasks/x")).toEqual([
-    { mode: "040000", path: "tasks" },
-    { mode: "040000", path: "tasks/x" },
-    { mode: "040000", path: "tasks/x/y" },
-    { mode: "100644", path: "tasks/x/y/b.txt" },
+    { mode: "040000", object: object("tasks"), path: "tasks" },
+    { mode: "040000", object: object("tasks/x"), path: "tasks/x" },
+    { mode: "040000", object: object("tasks/x/y"), path: "tasks/x/y" },
+    { mode: "100644", object: object("tasks/x/y/b.txt"), path: "tasks/x/y/b.txt" },
   ]);
 });
 
@@ -322,7 +323,7 @@ it("reads a submodule's git directory after its checkout is gone", async () => {
   const repository = await gitRepository(join(parent, ".git/modules/vendor/sub"));
   expect(await repository.resolve("HEAD")).toBe(second);
   expect(await repository.tree(second, "tasks")).toEqual([
-    { mode: "040000", path: "tasks" },
-    { mode: "100644", path: "tasks/a.txt" },
+    { mode: "040000", object: git(root, "rev-parse", second + ":tasks"), path: "tasks" },
+    { mode: "100644", object: git(root, "rev-parse", second + ":tasks/a.txt"), path: "tasks/a.txt" },
   ]);
 });
