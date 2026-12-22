@@ -132,7 +132,10 @@ The engine stays independent of Pi, the TypeScript compiler, any particular
 sandbox and the transport. Each driver implements the same small interface
 in [`task-driver.ts`](../packages/core/src/task-driver.ts). A host
 operation implements `HostTool` in [`invocation.ts`](../packages/core/src/invocation.ts).
-Task source cannot register drivers or host operations.
+A host operation that answered with an error its caller can act on throws
+a `ToolError` with a short text, kept to 1,024 characters. The text reaches
+only the tool's direct caller and the trace. Task source cannot register
+drivers or host operations.
 
 ### Calling a task
 
@@ -150,8 +153,9 @@ failure, with progress and usage carried separately.
    dispatch. For a task, create an isolated child with its own approved
    grants. For a host operation, call its executor with an abort signal.
 4. Validate the return value before exposing it to the parent.
-   Record the outcome, release the child's resources and propagate failure
-   or cancellation to the waiting caller.
+   Record the outcome, release the child's resources and deliver failure
+   or cancellation to the waiting caller, which may handle it. A failed
+   task gives its caller only its failure code.
 
 Dispose each opened execution on every exit path, including validation
 failure. A failed open must release any partially acquired resources.
@@ -270,7 +274,9 @@ under the invocation and each attempt stays inspectable.
 
 Capture the input at entry and the validated output at completion, before
 the caller can mutate it. On failure, show the error at the failing call
-and preserve completed siblings. Distinguish missing output from a returned
+and preserve completed siblings. A tool's reported text appears on the
+failed call's `finished` event as `errorText` only when the capture policy
+approves the call's whole output. Distinguish missing output from a returned
 JSON `null` or a redacted value. Show the pinned revision, driver, status,
 timing and reported token usage alongside the payloads. A host tool
 names its driver too: `mcp` or `http` for a connection's tools and `host`
@@ -412,6 +418,15 @@ export default async function routeTicket(
 }
 ```
 
+A failed call rejects with an `Error` whose `code` is the engine's failure
+code and whose message is generic. No text from the callee reaches the
+task. `try`/`catch`, `.catch()` and `Promise.allSettled()` handle it. A
+failure nobody handles fails the task with that call's code. The task
+cannot catch its own end: its timeout, cancellation or an exhausted budget
+it is charged against, such as `maxBytes`. A caught failure of a call that writes may still have taken
+effect. The [driver documentation](../packages/driver-typescript/README.md#failed-calls)
+gives the rules.
+
 This format states every type twice and is temporary. The target is one
 ordinary TypeScript file.
 
@@ -467,6 +482,13 @@ validated replies to the model. Use the task's output schema for the
 [structured submission](#structured-output) protocol. That terminal
 operation belongs to the driver. It cannot invoke another task.
 
+A failed call does not end the task. While the turn is alive, the model
+receives an error result for the call and may call other tools or submit.
+The result holds the text the tool reported, or else one line with the
+failure code, so a failed child task gives only its code. The turn's own
+end still ends the task, and the driver's turn limit stops a model that
+keeps calling a failing tool.
+
 An inference task publishes the same contract as a TypeScript task. Its
 `task.md` contains the reviewed prompt. For example,
 `support/classify-message` takes a message and returns a `category` of
@@ -511,10 +533,14 @@ policy:
 - **HTTP.** A task over an HTTP connection is the equivalent of a
   preconfigured HTTP Request node saved as a custom node. Bind the
   connection to a base URL. If the task supplied the credential itself,
-  the credential would land in captured trace inputs.
+  the credential would land in captured trace inputs. Every status is a
+  result. The tool reports text for only two requests the caller can fix,
+  each as a fixed sentence.
 - **MCP.** Tools that declare no output schema return their result wrapped
   in an object with a permissive schema. A TypeScript caller sees that
-  output untyped.
+  output untyped. A result flagged as an error fails the call and reports
+  the server's text with the credential redacted, or a fixed sentence when
+  there is no text or the credential spans text blocks.
 - **OpenAPI.** Once a service publishes a specification, its connection
   entry changes driver and the handwritten HTTP wrapper tasks for that
   service are deleted.
@@ -685,6 +711,7 @@ durable resume.
 
 - Call a child task per item. Each call appears in the run's trace.
 - Use `Promise.allSettled()` and throw afterwards if any item failed.
+  Each rejected entry's reason carries the failure's `code`.
   With `Promise.all()`, the first failure fails the parent and the
   engine cancels the other items in flight.
 - At most `maxConcurrency` calls run at a time, and the rest wait.
@@ -914,6 +941,7 @@ These observations cover the engine that exists.
 | Authority | The classifier cannot route tickets, impersonate another session or grant itself new tools. A legitimate scoped writer can act |
 | Sandbox | An isolated TypeScript task has no ambient filesystem, process, credential or network access |
 | Lifecycle | Exhaust a shared budget with concurrent children, cancel during a nested call and verify disposal, capacity recovery and rejection of late results |
+| Caught failure | A TypeScript parent over `Promise.allSettled()` returns the results of the children that succeeded and the `code` of the one that failed. The trace shows which child failed |
 | Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
 
 Deployment requires all three retention checks. Unbounded retention is
