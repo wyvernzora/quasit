@@ -3,21 +3,11 @@ import { codes, type KeyValueStore } from "@quasit/core";
 
 import { storeDeployed } from "./deployment.js";
 import type { Notifier } from "./failure-notifier.js";
-import { candidateCommit, closedIf, configChanged, loadCandidate, Refusal, refuseRewrite } from "./pull-candidate.js";
+import { closedIf, type Pull, type PullAnswer, type Pulled, Refusal } from "./pull-answer.js";
+import { candidateCommit, configChanged, loadCandidate, refuseRewrite } from "./pull-candidate.js";
 import { describe } from "./stages.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
-
-/** The commit deployed now, the one before, whether the pull moved it and whether only a restart applies it. */
-export interface PullAnswer {
-  readonly commit: string;
-  readonly previous: string;
-  readonly changed: boolean;
-  readonly restart: boolean;
-}
-
-/** A pull's answer, or the code it was refused with. */
-export type Pulled = PullAnswer | { readonly code: Refusal["code"] };
 
 export interface GateHost {
   readonly workspace: string;
@@ -37,6 +27,8 @@ export interface GateHost {
   readonly counts: () => { tasks: number; triggers: number };
   /** Make the runs that start from now on, and the triggers, use the candidate. */
   readonly apply: (candidate: LoadedWorkspace) => void;
+  /** Ask for a restart, which applies a stored commit whose configuration the running server cannot change. */
+  readonly restart: () => void;
 }
 
 /**
@@ -47,6 +39,9 @@ export function pullGate(host: GateHost) {
   const { repository, log } = host;
   let deployed = host.commit;
   let queue = Promise.resolve();
+  let restarting = false;
+  /** Why no further pull can apply, if none can. */
+  const ending = () => (restarting ? "The server is restarting" : host.closing() ? "The server is closing" : undefined);
   function refused(refusal: Refusal): Pulled {
     const { code, reason, to } = refusal;
     const named = { from: deployed, ...(to !== undefined && { to }) };
@@ -55,41 +50,47 @@ export function pullGate(host: GateHost) {
     if (code !== codes.closed) host.notifier.send({ event: "pull refused", code, ...named });
     return { code };
   }
-  async function attempt(): Promise<PullAnswer> {
+  async function attempt(answered: Promise<unknown>): Promise<PullAnswer> {
     const from = deployed;
-    if (host.closing()) throw new Refusal(codes.closed, "The server is closing");
+    const ended = ending();
+    if (ended !== undefined) throw new Refusal(codes.closed, ended);
     const to = await candidateCommit(repository, host.workspace, host.ref);
     // Checked again once the candidate is resolved, so a pull that resumes after shutdown began never answers success.
-    if (host.closing()) throw new Refusal(codes.closed, "The server is closing", to);
+    const resumed = ending();
+    if (resumed !== undefined) throw new Refusal(codes.closed, resumed, to);
     if (to === from) {
       log({ level: "info", msg: "pulled", from, to, ...host.counts(), restart: false });
       return { commit: to, previous: from, changed: false, restart: false };
     }
     await refuseRewrite(repository, from, to);
     const candidate = await loadCandidate(repository, to, host.env);
-    if (await configChanged(repository, from, to))
-      throw new Refusal(
-        "rejected",
-        "quasit.yaml or connections.yaml changed, which the server applies only at start-up",
-        to,
-      );
-    if (host.closing()) throw new Refusal(codes.closed, "The server is closing", to);
+    const restart = await configChanged(repository, from, to);
+    const late = ending();
+    if (late !== undefined) throw new Refusal(codes.closed, late, to);
     await storeDeployed(host.keyValues, to).catch((error: unknown) => {
       throw new Refusal(codes.unavailable, describe(error, "The deployed commit could not be stored"), to);
     });
     deployed = to;
-    host.apply(candidate);
-    const { size: tasks, triggers } = candidate;
-    log({ level: "info", msg: "pulled", from, to, tasks, triggers: triggers.length, restart: false });
-    return { commit: to, previous: from, changed: true, restart: false };
+    // The running server keeps its commit until the restart, which runs the stored one.
+    restarting = restart;
+    if (restart) void answered.then(host.restart);
+    else host.apply(candidate);
+    // What the server runs now: the candidate once switched, and until a restart the commit it ran before.
+    log({ level: "info", msg: "pulled", from, to, ...host.counts(), restart });
+    return { commit: to, previous: from, changed: true, restart };
   }
   return {
     /** Pull once every pull asked for before has ended. Never rejects. */
-    pull: (): Promise<Pulled> => {
-      const pulled = queue.then(attempt).catch((error: unknown) => refused(closedIf(host.closing(), error)));
+    pull: ((answered = Promise.resolve()) => {
+      // A connection that ended before the answer was written still lets the restart go ahead.
+      const settled = answered.then(
+        () => undefined,
+        () => undefined,
+      );
+      const pulled = queue.then(() => attempt(settled)).catch((error: unknown) => refused(closedIf(ending(), error)));
       queue = pulled.then(() => undefined);
       return pulled;
-    },
+    }) satisfies Pull,
     /** Resolves once every pull asked for has ended. */
     drain: () => queue,
   };

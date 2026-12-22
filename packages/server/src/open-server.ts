@@ -49,11 +49,11 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const closed = () => closing;
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: closed };
   // Read only by a pull, which the API answers once the scheduler has started.
-  const gate = serverDeployment({ ...deploying, scheduler: () => scheduler });
+  const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
   const api = apiListener(
     host.apiPort,
     { engine: counted, tasks: catalog, reader, notifier, log, maxBytes },
-    gate?.pull,
+    deployment.pull,
   );
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
@@ -72,7 +72,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const scheduler = startScheduler(counted, loaded.triggers, stores.triggers, log, notifier, metrics.poll);
   health.open();
   api.open();
-  const shut = serverClose({ health, api, scheduler, gate, engine, notifier, connections, stores });
+  const shut = serverClose({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores });
   const close = (options: { graceMs: number }) => {
     closing = true;
     return shut(options);
@@ -97,6 +97,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
     healthPort: health.port,
     apiPort: api.port,
     lost,
+    restart: deployment.restart,
     close,
   };
 }

@@ -1,6 +1,7 @@
 import { jsonLines } from "./json-lines.js";
 import { openServer } from "./open-server.js";
 import { parse, usage } from "./serve-arguments.js";
+import { endings } from "./serve-endings.js";
 import type { Server, ServerHost } from "./server-host.js";
 import { describe } from "./stages.js";
 
@@ -74,12 +75,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
       const { commit, tasks, triggers, history, healthPort, apiPort } = server;
       const { ref } = settings;
       write({ level: "info", msg: "ready", workspace, ref, commit, tasks, triggers, history, healthPort, apiPort });
-      // The server has logged the loss and is closing without grace. Exit non-zero, so a supervisor restarts it.
-      const database = { lost: false };
-      void server.lost.then(() => {
-        database.lost = true;
-        stop.resolve(undefined);
-      });
+      const database = endings(server, write, stop);
       react(server);
       await stop.promise;
       try {

@@ -120,11 +120,16 @@ exactly as it was:
    `quasit.yaml` with `onFailure`, `connections.yaml` with the server's environment, which contacts
    nothing, and then closes those connections, the reserved names and the mount names. Anything
    start-up would refuse is refused as `rejected`.
-4. It refuses a candidate whose `quasit.yaml` or `connections.yaml` differs as text from the
-   deployed commit's, as `rejected`, because the server reads those only at start-up.
-5. It stores the candidate as the deployed commit. A store that fails refuses the pull as
+4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
    `unavailable`, and nothing switches.
-6. It switches while running. Runs that start from then on, whoever starts them, read the
+5. If the text of `quasit.yaml` or of `connections.yaml` differs between the deployed commit and the
+   candidate, an absent file differing from a present one, the server cannot apply the candidate
+   while running, because it reads those files only at start-up. It answers with `restart: true`
+   and goes on running what it ran until it closes. The serve command then logs
+   `{"level":"info","msg":"restarting"}`, shuts down as for a first signal, with the grace period,
+   and exits with status 0, so that the supervisor starts it again, on the stored commit. Every
+   later pull is refused as `closed`.
+6. Otherwise it switches while running. Runs that start from then on, whoever starts them, read the
    candidate's tasks and record its commit. A run in flight keeps the tasks it started with, its
    nested calls included, and finishes on its own commit. The triggers move to the candidate's: a
    removed trigger fires no more, a new one starts as at start-up and one that keeps its
@@ -136,11 +141,10 @@ exactly as it was:
    overlap, and its next poll continues from the cursor it had before.
 
 A pull answers `200` with `{ "commit", "previous", "changed", "restart" }`: the deployed commit
-now, the one before, whether the pull moved it and whether only a restart applies it, which is
-`false`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
-`unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
+now, the one before, whether the pull moved it and whether only a restart applies it. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
+`unavailable`, and `503` `closed` once shutdown has begun or a pull has asked for a restart. Like every answer of the API it carries
 no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `triggers` it runs
-now and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
+now, which with `restart: true` are still those of `from`, and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
 and `reason`, a sentence that may name a file but never a secret or a value from
 `connections.yaml`. A refusal other than `closed` is also [reported](#failure-notification) as
 `pull refused`. A pull that was still reading the repository when shutdown began is refused as
@@ -251,7 +255,8 @@ docker run --detach --name quasit-sync --volume quasit-repository:/repository \
   registry.k8s.io/git-sync/git-sync:v4.8.1 \
   --repo=https://git.example.com/workspace.git --ref=main --root=/repository --link=current \
   --depth=0 --submodules=recursive --period=60s
-docker run --detach --name quasit --restart on-failure --stop-timeout 35 --read-only --tmpfs /tmp \
+docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --read-only \
+  --tmpfs /tmp \
   --volume quasit-repository:/repository:ro \
   --volume quasit-credentials:/credentials \
   --env DATABASE_URL \
@@ -275,7 +280,9 @@ docker run --detach --name quasit --restart on-failure --stop-timeout 35 --read-
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
 - Start-up fails until the sidecar has published its first commit, that is until the `current`
   link exists, so start the server after that or give it a restart policy, as
-  `--restart on-failure` does above. git-sync also moves `HEAD` before it has fetched a changed
+  `--restart unless-stopped` does above. That policy also starts the server again after a
+  [pull](#pull-a-newer-commit) that needs a restart, which exits with status 0 and so would not be
+  restarted by `on-failure`. git-sync also moves `HEAD` before it has fetched a changed
   submodule and published the link, so a server started in that moment can refuse a mount whose
   submodule commit has not arrived yet; starting it again succeeds.
 
@@ -500,10 +507,10 @@ it never calls a task, a tool or a model.
 | `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                    |
 | `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
 | `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                 |
-| `422`  | `rejected`               | A pull's candidate fails a start-up check, or changes `quasit.yaml` or `connections.yaml`                                                                                               |
+| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                               |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                          |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                             |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                               |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                    |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                                                      |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
@@ -984,7 +991,7 @@ while the server runs fails every run, as a broken task file does, until the fil
 ## What is read when
 
 `quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
-either. The inference driver also opens once, without a list of models. Tasks are read again for
+either; with `--ref` a [pull](#pull-a-newer-commit) that changes either restarts it. The inference driver also opens once, without a list of models. Tasks are read again for
 every run, so a task added or changed under `tasks/` or a mount runs without a restart. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
@@ -1007,7 +1014,8 @@ execution to stop. A poll that had already returned items when shutdown began ha
 with `closed`, which is logged as `run refused`, gives the previous cursor back and does not fail
 the shutdown. Shutdown waits for failure task runs the way it waits for triggered runs. The command
 prints a `stopping` line, a `cancelling` line for a second signal and `stopped` at the end, then
-exits with status 0. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
+exits with status 0. A [pull](#pull-a-newer-commit) that needs a restart starts the same shutdown
+with a `restarting` line instead of `stopping`. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
 down, and after `stopped` when the [database](#database) was lost. With a database, it closes last.
 A line that cannot be written, for example after the reader of stdout has gone, is dropped and the
 drain goes on.
@@ -1046,7 +1054,10 @@ run and pull event, and `database lost`, as an object. An exception it throws, o
 rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
 `undefined` without one, the task and trigger counts of what it runs, which a
 [pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
-`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
+`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace,
+`restart`, a promise that resolves once a [pull](#pull-a-newer-commit) has stored a commit that only a
+restart applies and its answer has been written, while the server goes on until it is closed, and
+`close({ graceMs })`,
 which stops the triggers and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the server uses.

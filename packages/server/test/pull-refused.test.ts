@@ -92,22 +92,3 @@ test.each([
     await p.unchanged();
   },
 );
-
-test.each([
-  ["quasit.yaml", "onFailure: notify\ncaptureConversation: true\n"],
-  ["connections.yaml", `api: ${http}\nother: ${http}\n`],
-])("a candidate that changes %s is refused as rejected, since only start-up reads it", async (file, text) => {
-  const p = await pullServer();
-  const to = await p.advance({ [file]: text });
-  const answer = await p.pull();
-  expect([answer.status, answer.json]).toEqual([422, { code: "rejected" }]);
-  expect(p.seen("pull refused")).toMatchObject([
-    {
-      code: "rejected",
-      to,
-      reason: "quasit.yaml or connections.yaml changed, which the server applies only at start-up",
-    },
-  ]);
-  await expect(stored()).resolves.toEqual({ value: p.head });
-  await p.unchanged();
-});
