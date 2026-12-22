@@ -11,8 +11,9 @@ schemas.
 The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
 HTTP and MCP [connections](#3-connections), the server with its HTTP API and
 Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
-Postgres and in-memory [run, trigger and lease stores](#6-operational-state) exist today. OpenAPI
-connections, the key-value store, [git versioning](#4-workspace-and-versioning)
+Postgres and in-memory
+[run, trigger, lease and key-value stores](#6-operational-state) exist
+today. OpenAPI connections, [git versioning](#4-workspace-and-versioning)
 and the [web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
 them. Verify implementation status in the source.
 
@@ -46,7 +47,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
 | Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Task-backed sources built |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
-| Data tables | [Key-value store](#key-value-store) first | Proposed |
+| Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
 | Draft and published versions | [Draft branches and `main`](#drafts-and-publishing) | Proposed |
@@ -121,13 +122,36 @@ Three sources fill the namespace.
 - Each [connection](#3-connections) supplies the tools it publishes, under
   the connection's name.
 - The host supplies builtins such as the [lease tools](#leases), the
-  proposed [key-value store](#key-value-store) and the schedule
+  [key-value tools](#key-value-store) and the schedule
   [trigger source](#5-triggers).
 
 A task requests each tool by a local alias and a target name. The host's
 policy decides which requests to grant. Resolve the entire reachable graph
 before any execution opens. Cycles, missing targets and incompatible
 bindings fail before the root starts.
+
+A binding can pin part of the target's input with `with`. The caller, a
+model included, is shown the target without the pinned properties and
+sends the rest, and the engine merges the pinned values into every call
+through that alias. A call that sends a pinned property fails as
+`invalid`, so a caller cannot override one. The engine checks the values
+against the target's input schema while it resolves the graph. A value the
+schema rejects, a property it does not declare, or a keyword at its root
+whose meaning removing a property could change, such as `anyOf` or `$ref`,
+fails the run before the root starts. Pinned input works for tasks,
+connection tools and host tools alike. A workflow pins a namespace, a
+table or a destination this way and leaves the key to the run. Pinned
+input is distinct from the commit a [run pins](#runs-pin-a-commit) and from
+the [pinned bindings](#trying-a-workflow) that answer a call with a
+captured result.
+
+```yaml
+# In the workflow's manifest
+tools:
+  - alias: save_note
+    target: kv/set
+    with: { namespace: notes } # the caller sends key and value
+```
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
 sandbox and the transport. Each driver implements the same small interface
@@ -738,17 +762,17 @@ tick. A failure of the failure task itself is only logged.
 
 ## 6. Operational state
 
-Proposed, apart from the run, trigger and lease stores.
+Proposed, apart from the run, trigger, lease and key-value stores.
 
 ### Stores
 
 Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts),
-[`TriggerStore`](../packages/core/src/trigger-store.ts) and
-[`LeaseStore`](../packages/core/src/lease-store.ts) have in-memory and
-Postgres adapters today. The server uses the Postgres stores when
+[`TriggerStore`](../packages/core/src/trigger-store.ts),
+[`LeaseStore`](../packages/core/src/lease-store.ts) and
+[`KeyValueStore`](../packages/core/src/key-value-store.ts) have in-memory
+and Postgres adapters today. The server uses the Postgres stores when
 `DATABASE_URL` is set and the in-memory stores with `--memory`, which loses
 everything when the process ends, and refuses to start with neither or both.
-The key-value store gets the same treatment.
 
 Write one SQL adapter per store, for Postgres. The store contract tests also
 run on PGlite, an embedded Postgres that runs in process, which is a
@@ -782,12 +806,30 @@ gives the bounds.
 
 ### Key-value store
 
-A builtin set of tools for runtime metadata: get, set with an optional
-time-to-live, delete and list by key prefix. It covers cooldowns, dedupe
-markers and notes keyed by an identifier. Scope each binding to a
-namespace. Leave out set-if-absent so the store is not used to build
-locks. Exclusion is the [lease tools'](#leases) job. Typed data tables can
-follow if a workflow needs queries.
+The server registers four host tools for every workspace over its
+`KeyValueStore`, for runtime metadata such as cooldowns, dedupe markers
+and notes keyed by an identifier. `kv/get` returns `{ found: true, value }`
+for a key, or `{ found: false }` when it holds nothing. `kv/set` stores any
+JSON value under a key with an optional time-to-live in seconds, replacing
+both the value and the expiry, and returns `{}`. `kv/delete` removes a key
+and returns `{}`. `kv/list` returns the entries whose key starts with an
+optional prefix, in Unicode code point order of the key, a limit at a time,
+100 by default, and `next` when more follow, which the next call passes as
+`after`. An entry stops being visible to every tool at the instant its
+time-to-live runs out.
+
+Every binding of one of the four must pin `namespace` with `with`, or the
+server refuses it and the run fails before the root starts. The caller, a
+model included, never sees or sends a namespace, so no caller chooses
+one, a binding reaches only the namespace it pins, and two namespaces
+never see each other's keys. Granting a task that binds the store grants
+what that task does with its own bindings. Entries are kept in Postgres
+when the server has a database and are lost on restart under `--memory`.
+Nothing in the store can serve as a lock: there is no set-if-absent or
+compare-and-set, and the last set wins. Exclusion is the
+[lease tools'](#leases) job. The
+[server documentation](../packages/server/README.md#key-value-store) gives
+the bounds. Typed data tables can follow if a workflow needs queries.
 
 ### Run history and retention
 
@@ -971,6 +1013,8 @@ These observations cover the engine that exists.
 | Caught failure | A TypeScript parent over `Promise.allSettled()` returns the results of the children that succeeded and the `code` of the one that failed. The trace shows which child failed |
 | Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
 | Leases | A poll of a lease-claiming source never delivers an item whose lease an earlier run still holds. A released or expired lease delivers it again |
+| Pinned input | A pinned property is absent from the tool its caller is shown. A call that sends it fails as `invalid`. A binding that pins a value the target's schema rejects fails the run before the root starts |
+| Key-value store | A key with a time-to-live is gone once it expires. A binding of a key-value tool that pins no namespace is refused. Two namespaces do not see each other's keys. With a database, entries survive a restart |
 
 Deployment requires all three retention checks. Unbounded retention is
 acceptable only during development and evaluation.
@@ -992,8 +1036,9 @@ acceptable only during development and evaluation.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
 - **Tool namespacing.** Host tool names share one flat namespace with
-  connections and tasks, so `lease/claim` collides with a connection or
-  task of that name. Should host-provided tools get a reserved namespace?
+  connections and tasks. The server refuses a connection named `lease` or
+  `kv`, but a task named `lease/claim` still collides with the host tool.
+  Should host-provided tools get a reserved namespace?
 - **Types to schemas.** Constraints such as `pattern` and `minimum` have no
   TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
   strict subset rejects.
