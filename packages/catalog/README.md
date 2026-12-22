@@ -125,3 +125,60 @@ with `QuasitError` and `codes.invalid`. The SHA-256 revision covers both file co
 resolved manifest and the prepared artifact. Later edits leave previously returned revisions
 frozen. Use a stable, reviewed checkout during loading. A scan reads individual files and
 does not provide an atomic filesystem transaction across edits.
+
+## Git repositories
+
+`gitRepository(path)` opens a repository for reading. If `<path>/.git` is a directory, that
+is the git directory; otherwise `<path>` must itself hold `HEAD` and `objects`, as a bare
+repository does. A `.git` file, as in a linked worktree or a submodule checkout, is refused:
+give the repository's root. The working tree is never read.
+
+| Method                             | Answer                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `resolve(name)`                    | The full lowercase object name of the commit a ref or object name names |
+| `isAncestor(ancestor, descendant)` | Whether the first commit is reachable from the second                   |
+| `shallow()`                        | Whether the repository is shallow                                       |
+| `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes  |
+| `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`             |
+
+A name that is not a commit, such as a blob, a range or an unknown ref, rejects with
+`QuasitError` and `codes.invalid`, and so does an ancestry question about a commit the
+repository does not hold. `tree` and `read` take only full object names, in the repository's
+own object format: 40 characters for SHA-1 and 64 for SHA-256.
+
+Every call runs `git` without a shell, through one function, using only `rev-parse`,
+`merge-base --is-ancestor`, `ls-tree` and `cat-file`. None of them writes or contacts a remote.
+The repository is treated as untrusted, so each call is pinned as follows.
+
+- The environment is `PATH` and the variables below, nothing else; no `HOME`, so no user config.
+- `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null` ignore the machine's config files.
+- `GIT_TERMINAL_PROMPT=0` keeps git from asking for credentials.
+- `GIT_NO_REPLACE_OBJECTS=1` stops a replace ref from swapping one object's content for another.
+- `GIT_NO_LAZY_FETCH=1` stops a partial clone from fetching a missing object from its remote.
+- `GIT_GRAFT_FILE=/dev/null` keeps an `info/grafts` file from rewriting a commit's parents, and
+  `advice.graftFileDeprecated=false`, set through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and
+  `GIT_CONFIG_VALUE_0`, keeps git's warning about that file off stderr, where it would read as
+  an error.
+- `--no-pager` keeps a pager the repository's config names from ever running.
+- `--git-dir=<git directory>` names the repository, so git searches for none.
+- `--work-tree=/` gives git a working tree it never reads, which a submodule's git directory
+  needs when the checkout its config names is gone; the child also runs with `/` as its
+  directory, so no path is read relative to the server's.
+- `-c safe.directory=<git directory>` exempts the repository from git's ownership check. Git
+  applies that check when it discovers a repository, and the tested versions skip it for an
+  explicit `--git-dir`, but that exemption is not documented, so the setting stays.
+- `-c core.fsmonitor=false` keeps a monitor the repository's config names from running.
+
+A name is resolved with `rev-parse --verify --end-of-options <name>^{commit}`, so it is
+never read as an option, and every later command receives only full object names. A
+`cat-file --batch` request is always `<commit>:<path>`: a request starting with `:` would read
+the index, and a path holding a newline or a carriage return is refused before it is written.
+A failure carries git's own first line of stderr, never the environment.
+
+An `objects/info/alternates` file is honoured, so a repository that borrows objects from
+another store reads them from there. That file, like the repository's config, is in the
+operator's hands, not in pushed content.
+
+Limits: a shallow repository answers ancestry wrongly near its boundary, so a caller that
+relies on ancestry must refuse one. A repository in an object or ref storage format the
+installed `git` does not know fails with git's own message.
