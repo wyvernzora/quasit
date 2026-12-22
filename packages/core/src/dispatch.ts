@@ -7,9 +7,10 @@ import type { JsonObject } from "./json.js";
 import { executeHost } from "./execute-host.js";
 import { queuedCall } from "./queued-call.js";
 import type { InvocationTrace } from "./record-invocation.js";
+import { pinCall } from "./pin-input.js";
 import { failureCode } from "./run-error.js";
 import type { RunBudget } from "./run-budget.js";
-import { snapshotJson, type Snapshot } from "./snapshot-json.js";
+import type { Snapshot } from "./snapshot-json.js";
 
 type Recorder = Pick<InvocationTrace, "child">;
 
@@ -24,7 +25,7 @@ type InvokeChild = (
 function describe([name, target]: [string, BoundTool]): Invocation["tools"][number] {
   const { description, input, output } = "task" in target ? target.task.manifest : target.tool.contract;
   const foreign = !("task" in target) && target.tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };
-  return structuredClone({ name, description, input, output, ...foreign });
+  return structuredClone({ name, description, input: target.pin?.input ?? input, output, ...foreign });
 }
 
 /** Identity and grants come from the closure. No caller-controlled field selects a principal. */
@@ -47,10 +48,10 @@ export function dispatcher(
   }
 
   async function dispatch(alias: string, args: JsonObject) {
-    const target = bindings.get(alias);
-    if (!target || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
+    const bound = bindings.get(alias);
+    if (!bound || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
     budget.reserveCall();
-    const input = snapshotJson(args);
+    const { target, input } = pinCall(bound, args);
     // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
     const free = slots.take();
     const queued = free || !trace ? undefined : queuedCall(target, trace, track);

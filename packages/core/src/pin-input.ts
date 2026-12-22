@@ -1,0 +1,89 @@
+import { Ajv } from "ajv";
+
+import type { BoundTool } from "./bind-tools.js";
+import { compileForeignSchema } from "./compile-foreign-schema.js";
+import { compileSchema } from "./compile-schema.js";
+import { codes, QuasitError } from "./errors.js";
+import type { SchemaTier } from "./invocation.js";
+import type { Json, JsonObject } from "./json.js";
+import { snapshotJson } from "./snapshot-json.js";
+import type { ToolBinding } from "./task.js";
+
+/** The values a binding fixes and the input schema its caller sees instead of the target's. */
+export interface Pin {
+  readonly values: JsonObject;
+  readonly input: JsonObject;
+}
+
+// Removing a property under one of these could change what the rest of the schema means.
+const entangled = [
+  "$ref",
+  "const",
+  "enum",
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "dependencies",
+  "dependentRequired",
+  "dependentSchemas",
+  "patternProperties",
+  "propertyNames",
+  "minProperties",
+  "maxProperties",
+];
+
+// A call that sends a pinned key gets this validator, so the target refuses it like any input its schema rejects.
+const refuse = new Ajv().compile<JsonObject>(false);
+
+function isObject(value: Json | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Check a binding's pins against its target's input schema with the target's own compiler and return the alias's
+ * bound tool. The pin lives on a copy, so the cached target and every other alias of it stay as they are. The error
+ * names only the alias, because a source's schema can carry server text.
+ */
+export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonObject, tier?: SchemaTier): BoundTool {
+  const pins = binding.with;
+  if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) return bound;
+  const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
+  const compile = tier === "foreign" ? compileForeignSchema : compileSchema;
+  const { properties, required, ...rest } = schema;
+  if (schema.type !== "object" || !isObject(properties) || !isObject(pins)) throw failure;
+  const keys = Object.keys(pins);
+  if (entangled.some(key => Object.hasOwn(schema, key)) || !keys.every(key => Object.hasOwn(properties, key)))
+    throw failure;
+  const kept = Object.entries(properties).filter(([key]) => !keys.includes(key));
+  const narrowed = {
+    ...schema,
+    properties: Object.fromEntries(kept),
+    ...(Array.isArray(required) && {
+      required: required.filter(key => typeof key !== "string" || !keys.includes(key)),
+    }),
+  };
+  try {
+    const values = snapshotJson(pins).data;
+    // The values hold every pinned key, and `required` can name keys that only the caller sends.
+    if (!compile({ ...rest, properties })(values)) throw failure;
+    compile(narrowed);
+    return { ...bound, pin: { values, input: narrowed } };
+  } catch {
+    throw failure;
+  }
+}
+
+/** Merge the alias's pins into a call's arguments. Neither side ever overrides the other. */
+export function pinCall(bound: BoundTool, args: JsonObject) {
+  const sent = snapshotJson(args);
+  const { pin } = bound;
+  if (!pin) return { target: bound, input: sent };
+  const { data } = sent;
+  if (!isObject(data) || Object.keys(pin.values).some(key => Object.hasOwn(data, key)))
+    return { target: { ...bound, input: refuse }, input: sent };
+  return { target: bound, input: snapshotJson({ ...data, ...pin.values }) };
+}
