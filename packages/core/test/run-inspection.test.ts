@@ -205,6 +205,16 @@ it("supports header-only traces and failures before dispatch", async () => {
   expect(await inspector.invocation("run", "root")).toBeUndefined();
 });
 
+it("carries the run's commit into the tree, and gives a run without one no commit key", async () => {
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const store = inMemoryRunStore();
+  await store.create({ ...header, commit });
+  await store.create({ ...header, runId: "plain" });
+  const inspector = createRunInspector(store);
+  expect(await inspector.tree("run")).toStrictEqual({ ...header, commit, status: "running", calls: [] });
+  expect(await inspector.tree("plain")).toStrictEqual({ ...header, runId: "plain", status: "running", calls: [] });
+});
+
 it("projects only summary fields when a custom reader lists full traces", async () => {
   const trace: RunTrace = {
     ...header,

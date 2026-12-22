@@ -185,6 +185,13 @@ Every invocation returns `{ runId, output }` or throws a `RunError` with `runId`
 and a stable `code`. The error is a fresh `QuasitError` without the original
 message or cause. Recording is optional. Pass a host-owned store to enable it.
 
+A run's header, and so its summary and trace, records `commit` when the catalog snapshot the run
+took names one, and has no `commit` key otherwise. A run that fails before its snapshot resolves
+has none. A run whose task is missing from the snapshot keeps the snapshot's commit. A run store
+accepts only a commit of 40 or 64 lowercase hexadecimal characters and rejects any other value
+with `codes.invalid` before it writes anything, which fails the run as any failed header write
+does.
+
 ```ts
 const store = inMemoryRunStore();
 const visible = new Set<string>();

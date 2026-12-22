@@ -27,7 +27,9 @@ fixed message: `invalid` for a duplicate run or an append to a run that is unkno
 interrupted, and `unavailable` for anything the database or the connection did. A run ID, task
 name, trigger ID, lease key, or key-value namespace, key, prefix or `after` that is not well-formed
 Unicode or holds a NUL is refused with `invalid` before any query, because `pg` would send a lone
-surrogate as U+FFFD, so that two IDs named one row, and Postgres refuses a NUL in text. The original error is kept as `cause`, which can name the host,
+surrogate as U+FFFD, so that two IDs named one row, and Postgres refuses a NUL in text. A run's
+commit that is not 40 or 64 lowercase hexadecimal characters is refused with `invalid` before any
+query too. The original error is kept as `cause`, which can name the host,
 user, database and values, so do not log causes where those must not appear.
 
 ## One server per database
@@ -93,16 +95,21 @@ A trigger source must therefore tolerate seeing items again.
 ## Schema
 
 `applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
-start time, outcome, an interrupted flag and an event count), `quasit_run_events` (one row per
+start time, outcome, an interrupted flag, an event count and the run's commit, null for a run
+without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires). On a database created before a table existed,
-the next `applySchema` adds it and leaves the others as they are.
+the next `applySchema` adds it and leaves the others as they are. The commit column has its own
+`ALTER TABLE ... ADD COLUMN`, so a `quasit_runs` created before it gains the column, null for every
+run it holds, and keeps its rows. The statement runs only when the column is missing, because
+`ADD COLUMN IF NOT EXISTS` takes an exclusive lock on the table even when the column exists, and
+start-up would then wait on any open transaction that has read it, such as a `pg_dump`.
 Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
-negative zero, so `-0` reads back as `0`. There is no migration runner: the first change to an
-existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
+negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an
+idempotent statement cannot make to an existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
 `postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
 `postgresKeyValueStore(db, now?)` and `applySchema(db)` take any `Queryable`,

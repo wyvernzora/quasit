@@ -1,9 +1,17 @@
 import { expect, it } from "vitest";
 
-import type { RunEvent, RunStore } from "@quasit/core";
+import { codes, type RunEvent, type RunStore } from "@quasit/core";
 
 const header = { runId: "run-1", task: "example", startedAt: 10 };
 const end = { at: 12, type: "ended", status: "succeeded" } satisfies RunEvent;
+const sha1 = "0123456789abcdef0123456789abcdef01234567";
+const sha256 = "89abcdef".repeat(8);
+
+async function listed(store: RunStore) {
+  const summaries = [];
+  for await (const summary of store.list()) summaries.push(summary);
+  return summaries;
+}
 
 /** Supply a fresh store per test. Adapters may use Vitest cleanup hooks for temporary resources. */
 export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
@@ -131,5 +139,64 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     const marked = await store.interruptUnfinished();
     expect(marked).toHaveLength(runs.length);
     for (const run of runs) expect(marked).toContainEqual({ ...run, status: "interrupted" });
+  });
+
+  it("keeps a run's commit through its end and an interruption, and gives a run without one no commit key", async () => {
+    const store = await setup();
+    const ended = { ...header, commit: sha1 };
+    const open = { ...header, runId: "run-2", commit: sha256 };
+    const plain = { ...header, runId: "run-3" };
+    for (const run of [ended, open, plain]) await store.create(run);
+    expect(await listed(store)).toEqual(
+      expect.arrayContaining([ended, open, plain].map(run => ({ ...run, status: "running" }))),
+    );
+    await store.append(ended.runId, end);
+    const marked = await store.interruptUnfinished();
+    expect(marked).toHaveLength(2);
+    expect(marked).toContainEqual({ ...open, status: "interrupted" });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    expect(await store.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [] });
+    const summaries = await listed(store);
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    // Equality ignores a key whose value is undefined, so look at the keys and the JSON text.
+    const unpinned = [marked, summaries, [await store.read(plain.runId)]].flat().filter(run => run?.runId === "run-3");
+    expect(unpinned).toHaveLength(3);
+    for (const run of unpinned) {
+      expect(Object.keys(run ?? {})).not.toContain("commit");
+      expect(JSON.stringify(run)).not.toContain("commit");
+    }
+  });
+
+  it("stores the commit it checked, reading the header once", async () => {
+    const store = await setup();
+    const reads = [sha1];
+    const run = {
+      ...header,
+      get commit() {
+        return reads.shift() ?? "not an object name";
+      },
+    };
+    await store.create(run);
+    expect(await store.read(header.runId)).toEqual({ ...header, commit: sha1, status: "running", events: [] });
+  });
+
+  it.each([
+    ["uppercase", sha1.toUpperCase()],
+    ["too short", sha1.slice(1)],
+    ["between the two lengths", sha1 + "0"],
+    ["too long", sha256 + "0"],
+    ["not hexadecimal", sha1.slice(1) + "g"],
+    ["followed by a newline", sha1 + "\n"],
+    ["empty", ""],
+    ["null", null],
+    ["a number", 1],
+    ["an array holding a valid one", [sha1]],
+    ["a String object holding a valid one", new String(sha1)],
+  ])("rejects a commit that is %s and creates nothing", async (_, commit) => {
+    const store = await setup();
+    await expect(store.create({ ...header, commit: commit as string })).rejects.toMatchObject({ code: codes.invalid });
+    expect(await store.read(header.runId)).toBeUndefined();
+    expect(await listed(store)).toEqual([]);
   });
 }

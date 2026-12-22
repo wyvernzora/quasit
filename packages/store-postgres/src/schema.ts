@@ -2,7 +2,10 @@ import type { Queryable } from "./queryable.js";
 
 /**
  * Events, trigger states and key-value entries are JSON text, not jsonb, which would reject a NUL character in a
- * string, reorder keys and normalise numbers. Every statement is idempotent. There is no migration runner yet.
+ * string, reorder keys and normalise numbers. Every statement is idempotent. There is no migration runner yet, so a
+ * column added to an existing table is added by its own statement, which a database created before it still runs.
+ * That statement alters the table only when the column is missing: `ADD COLUMN IF NOT EXISTS` takes an access
+ * exclusive lock even when the column exists, so start-up would wait on any open transaction that has read the table.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_runs (
@@ -13,6 +16,11 @@ CREATE TABLE IF NOT EXISTS quasit_runs (
   interrupted boolean NOT NULL DEFAULT false,
   events integer NOT NULL DEFAULT 0
 );
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'quasit_runs'::regclass
+                 AND attname = 'commit' AND NOT attisdropped)
+  THEN ALTER TABLE quasit_runs ADD COLUMN commit text; END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS quasit_runs_newest ON quasit_runs (started_at DESC, run_id DESC);
 CREATE TABLE IF NOT EXISTS quasit_run_events (
   run_id text NOT NULL REFERENCES quasit_runs ON DELETE CASCADE,
