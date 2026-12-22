@@ -9,13 +9,25 @@ import { directories, type Directory, type Source } from "./source.js";
 
 export type Formats = Readonly<Record<string, TaskFormat>>;
 
+/** A file that defines a task, named as in the task's directory, with the text the load read. */
+export interface TaskFile {
+  readonly name: string;
+  readonly text: string;
+}
+
+/** A loaded task and the files it was loaded from, its manifest first. */
+export interface LoadedTask {
+  readonly task: TaskRevision;
+  readonly files: readonly TaskFile[];
+}
+
 async function load(
   formats: Formats,
   source: Source,
   { directory, name, files }: Directory,
   mount?: Mount,
   mounted: readonly string[] = [],
-): Promise<TaskRevision> {
+): Promise<LoadedTask> {
   let file = "task.yaml";
   try {
     if (!files.has(file)) throw new Error("Missing manifest");
@@ -34,7 +46,11 @@ async function load(
     const revision = createHash("sha256")
       .update(JSON.stringify([manifest, artifact, metadata, text]))
       .digest("hex");
-    return { revision, manifest, artifact };
+    const read = [
+      { name: "task.yaml", text: metadata },
+      { name: file, text },
+    ];
+    return { task: { revision, manifest, artifact }, files: read };
   } catch (error) {
     throw new QuasitError(codes.invalid, join(directory, file) + ": " + message(error));
   }
@@ -61,7 +77,7 @@ export async function collect(
   mount?: Mount,
   mounted: readonly string[] = [],
 ) {
-  const tasks: TaskRevision[] = [];
+  const tasks: LoadedTask[] = [];
   for await (const entry of directories(source, root, names))
     tasks.push(await load(formats, source, entry, mount, mounted));
   return tasks;

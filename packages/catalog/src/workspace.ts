@@ -2,7 +2,7 @@ import { codes, QuasitError, type TaskCatalog, type TaskRevision, type TaskSnaps
 
 import { parseMounts } from "./mounts.js";
 import type { Source } from "./source.js";
-import { collect, message, type Formats } from "./tasks.js";
+import { collect, type LoadedTask, message, type Formats, type TaskFile } from "./tasks.js";
 
 /** A snapshot that also names the namespaces `mounts.yaml` mounted, so a host can check them against its own names. */
 export interface WorkspaceSnapshot extends TaskSnapshot {
@@ -38,7 +38,10 @@ async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Load the workspace's own tasks, then those of every mount that `mounts.yaml` names, finding tasks by `names`. */
+/**
+ * Load the workspace's own tasks, then those of every mount that `mounts.yaml` names, finding tasks by `names`. The
+ * files of each task are kept by its name, as the load read them.
+ */
 export async function loadWorkspace(formats: Formats, workspace: Workspace, names: readonly string[]) {
   const tasksLabel = workspace.label("tasks");
   const own = await within(tasksLabel, () => workspace.tasks());
@@ -50,7 +53,7 @@ export async function loadWorkspace(formats: Formats, workspace: Workspace, name
     return source === undefined ? [] : parseMounts(source, top);
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
-  const tasks: TaskRevision[] = await within(tasksLabel, () =>
+  const tasks: LoadedTask[] = await within(tasksLabel, () =>
     collect(formats, own.source, own.root, names, undefined, namespaces),
   );
   for (const mount of mounts) {
@@ -59,5 +62,6 @@ export async function loadWorkspace(formats: Formats, workspace: Workspace, name
       ...(await within(workspace.label(mount.path), () => collect(formats, tree.source, tree.root, names, mount))),
     );
   }
-  return { tasks, mounts: namespaces };
+  const files = new Map<string, readonly TaskFile[]>(tasks.map(({ task, files }) => [task.manifest.name, files]));
+  return { tasks: tasks.map(({ task }): TaskRevision => task), files, mounts: namespaces };
 }
