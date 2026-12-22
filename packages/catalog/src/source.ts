@@ -1,0 +1,52 @@
+import { join } from "node:path";
+
+import { name as validName } from "./fields.js";
+
+export interface Entry {
+  name: string;
+  kind: "file" | "directory" | "link" | "other";
+}
+
+/**
+ * The read-only view a walk needs of wherever the tasks live: a working tree or a commit.
+ * Directories are the labels errors print, so each source chooses how a path reads.
+ */
+export interface Source {
+  list(directory: string): Promise<Entry[]>;
+  read(directory: string, file: string): Promise<string>;
+}
+
+export interface Directory {
+  directory: string;
+  name: string;
+  files: Set<string>;
+}
+
+export async function* directories(
+  source: Source,
+  directory: string,
+  markers: readonly string[],
+  name = "",
+): AsyncGenerator<Directory> {
+  const children: string[] = [];
+  const files = new Set<string>();
+  for (const entry of await source.list(directory)) {
+    const path = join(directory, entry.name);
+    if (entry.kind === "link") throw new Error("Symlink not allowed: " + path);
+    if (markers.includes(entry.name)) {
+      if (entry.kind !== "file") throw new Error("Expected a regular file: " + path);
+      files.add(entry.name);
+    } else if (entry.kind === "directory") children.push(validName(entry.name, path));
+  }
+  if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
+  if (files.size || (name && !children.length)) yield { directory, name, files };
+  for (const child of children.sort()) {
+    yield* directories(source, join(directory, child), markers, name ? name + "/" + child : child);
+  }
+}
+
+export function decode(bytes: Uint8Array, file: string) {
+  const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  if (!value.trim() || value.includes("\0")) throw new Error("Expected nonempty text in " + file);
+  return value;
+}

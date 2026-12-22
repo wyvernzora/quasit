@@ -89,3 +89,27 @@ describe("a format whose keys are named like inherited properties", () => {
     expect(options.undeclared).toBeUndefined();
   });
 });
+
+it("finds task files by the formats it was given when it was made, not by later changes to them", async () => {
+  const { root, put } = await workspace();
+  const given: Record<string, TaskFormat> = { ...formats };
+  const catalog = filesystemCatalog(given, root);
+  given.shell = shell;
+  await put("x/task.yaml", metadata);
+  await put("x/task.txt", code);
+  await put("x/task.sh", "echo hi");
+  expect((await catalog.snapshot()).tasks.has("x")).toBe(true);
+});
+
+it("rejects with the copy's own error when an artifact cannot be copied", async () => {
+  const { root, put } = await workspace();
+  const live: TaskFormat = {
+    file: "task.txt",
+    prepare: () => () => ({ version: 1, payload: { run: () => 1 } as unknown as JsonObject }),
+  };
+  await put("x/task.yaml", metadata);
+  await put("x/task.txt", code);
+  const result = filesystemCatalog({ plain: live }, root).snapshot();
+  await expect(result).rejects.toBeInstanceOf(DOMException);
+  await expect(result).rejects.toMatchObject({ name: "DataCloneError" });
+});
