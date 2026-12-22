@@ -535,9 +535,11 @@ example one per item, or one per group of items that must not be worked on at th
 
 A call outside these bounds, or with any other property, fails as `invalid` before it reaches the
 store. A key that holds a NUL or an unpaired surrogate fails the call with `tool` and the sentence
-`A lease key is not valid text: it holds a NUL or an unpaired surrogate.`, which the calling task
-can [read](../core/README.md#tool-errors) and the trace keeps. A store that fails, such as a
-database that does not answer, fails the call with `tool` and no text.
+`A lease key is not valid text: it holds a NUL or an unpaired surrogate.`, which a model that made
+the call [reads](../driver-inference/README.md#failed-calls) and the trace keeps, but a TypeScript
+task that catches the failure [sees](../driver-typescript/README.md#failed-calls) only its code,
+`tool`. A store that fails, such as a database that does not answer, fails the call with `tool`
+and no text.
 
 A lease has no owner. Nothing but `lease/release` or its expiry ends it: a run that ends, fails, is
 cancelled or is interrupted keeps the leases it took. The time-to-live must cover the whole interval
