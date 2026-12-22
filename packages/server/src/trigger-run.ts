@@ -6,7 +6,7 @@ import { code } from "./trigger-poll.js";
 import type { TriggerState } from "./trigger-state.js";
 
 /** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
-export type LogEntry = Readonly<Record<string, string | number>>;
+export type LogEntry = Readonly<Record<string, string | number | boolean>>;
 
 /** The abort reason of a trigger whose set was replaced, which tells a replacement from a shutdown. */
 export const replaced = "replaced";

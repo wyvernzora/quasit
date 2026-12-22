@@ -5,7 +5,9 @@ import { Hono } from "hono";
 import { codes } from "@quasit/core";
 
 import { fail, failure } from "./api-failure.js";
+import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
+import type { Pulled } from "./pull-gate.js";
 
 /** The only hostnames a `Host` header may name, so that a page whose name resolves to this machine is refused. */
 const loopbackNames = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -31,7 +33,7 @@ function essence(type: string | undefined) {
  * `POST` that is not `application/json`, which no browser sends across origins without a preflight that is never
  * answered. Every response is JSON, is not cached and carries no message from a task, the engine or a library.
  */
-export function apiApp(routes: RunRoutes, ready: () => boolean) {
+export function apiApp(routes: RunRoutes, ready: () => boolean, pull?: () => Promise<Pulled>) {
   const app = new Hono();
   app.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -42,10 +44,15 @@ export function apiApp(routes: RunRoutes, ready: () => boolean) {
     await next();
   });
   runRoutes(app, routes);
-  for (const [path, allow] of [
+  const paths: [string, string][] = [
     ["/runs", "GET, HEAD, POST"],
     ["/runs/:runId", "GET, HEAD"],
-  ] as const)
+  ];
+  if (pull) {
+    pullRoute(app, pull);
+    paths.push(["/pull", "POST"]);
+  }
+  for (const [path, allow] of paths)
     app.all(path, c => {
       c.header("Allow", allow);
       return fail(c, "method_not_allowed");

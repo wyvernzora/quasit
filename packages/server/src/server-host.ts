@@ -40,7 +40,7 @@ export interface ServerHost {
    */
   readonly triggers?: TriggerStore;
   /**
-   * Receives one entry per trigger, notification and API run event, and `database lost`. An entry never holds a payload,
+   * Receives one entry per trigger, notification, API run and pull event, and `database lost`. An entry never holds a payload,
    * an item, a cursor or a setting.
    */
   readonly log?: (entry: LogEntry) => unknown;
@@ -48,11 +48,14 @@ export interface ServerHost {
 
 export interface Server {
   readonly engine: Engine;
-  /** The full object name of the deployed commit, or undefined for a working tree. */
+  /** The full object name of the deployed commit, which a pull moves, or undefined for a working tree. */
   readonly commit: string | undefined;
-  /** The number of tasks the workspace held at start-up. Tasks are read again for every run. */
+  /**
+   * The number of tasks the workspace held at start-up, or at the commit pulled last. A working tree's tasks are read
+   * again for every run.
+   */
   readonly tasks: number;
-  /** The number of triggers read at start-up. Changing a trigger needs a restart. */
+  /** The number of triggers read at start-up, or at the commit pulled last. Otherwise changing one needs a restart. */
   readonly triggers: number;
   /** Where run history is kept: in the database that `DATABASE_URL` names, or in memory. */
   readonly history: "postgres" | "memory";

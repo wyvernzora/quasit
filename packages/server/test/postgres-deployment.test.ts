@@ -5,10 +5,12 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openServer } from "@quasit/server";
 
+import { commit } from "../../../test/git-fixture.js";
 import { asAdmin, databaseUrl, openPool, withPostgres } from "../../store-postgres/test/database.js";
 
+import { call } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
-import { fakeInference } from "./server-workspace.js";
+import { fakeInference, put } from "./server-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -65,12 +67,30 @@ withPostgres("the deployed commit on a Postgres database", (url, database) => {
     await asAdmin("DELETE FROM quasit_kv", database);
     const { root } = await repository(echoing("first"));
     // Reads go on, so start-up reads that no commit is stored and only its write waits.
-    const commit = await lockEntries("EXCLUSIVE");
+    const release = await lockEntries("EXCLUSIVE");
     const opening = open(root);
     opening.catch(() => undefined);
     await terminateWhenBlocked();
-    await commit();
+    await release();
     await expect(opening).rejects.toMatchObject({ code: "unavailable" });
     expect(await stored()).toEqual([]);
+  });
+
+  it("is not stored by a pull whose write a table lock held while the lock session was terminated", async () => {
+    await asAdmin("DELETE FROM quasit_kv", database);
+    const { root, head } = await repository(echoing("first"));
+    const server = await open(root);
+    onTestFinished(() => server.close({ graceMs: 0 }));
+    expect(await stored()).toEqual([{ value: JSON.stringify(head) }]);
+    await put(root, echoing("second"));
+    commit(root);
+    const release = await lockEntries("ACCESS EXCLUSIVE");
+    const pulling = call(server.apiPort ?? 0, "POST", "/pull", "").catch(() => undefined);
+    await terminateWhenBlocked();
+    await server.lost;
+    await release();
+    await pulling;
+    await server.close({ graceMs: 0 });
+    expect(await stored()).toEqual([{ value: JSON.stringify(head) }]);
   });
 });

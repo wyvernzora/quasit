@@ -18,7 +18,7 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
       await loaded.connections.close();
       throw error;
     });
-    return { loaded, stores, deploy: () => Promise.resolve() };
+    return { loaded, stores, repository: undefined, deploy: () => Promise.resolve() };
   }
   const repository = await commitRepository(host.workspace);
   const stores = await openStores(choice, host.triggers);
@@ -27,7 +27,7 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
     const loaded = await loadWorkspace(await filesAt(repository, commit), host.env);
     // Stored only once start-up has passed every check, so a tip that fails it is tried again at the next start.
     const deploy = stored ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
-    return { loaded, stores, deploy };
+    return { loaded, stores, repository, deploy };
   } catch (error) {
     await stores.close().catch(() => undefined);
     throw error;
