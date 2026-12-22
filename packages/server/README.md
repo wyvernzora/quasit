@@ -18,12 +18,12 @@ defaults to 25. `--health-port` turns on the [health check](#health-check) and `
 [HTTP API](#http-api). Any other command, an unknown flag, a repeated flag, a bad value or a value
 that starts with `--` prints the usage line to stderr and exits with status 2.
 
-Run history and trigger state are kept in one of two places, and the server writes no file for
-either:
+Run history, trigger state and [leases](#leases) are kept in one of two places, and the server
+writes no file for any of them:
 
 - With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Trigger
-  cursors and run history survive a restart.
-- With `--memory`, in memory. Both are lost when the process ends, so this suits a dry run.
+  cursors, leases and run history survive a restart.
+- With `--memory`, in memory. All are lost when the process ends, so this suits a dry run.
 
 Give exactly one. Without either, or with `DATABASE_URL` empty and no `--memory`, start-up fails
 with `Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until
@@ -122,9 +122,9 @@ tmpfs at `/tmp` shown above.
 ## Database
 
 When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
-history and trigger state in that database through
+history, trigger state and [leases](#leases) in that database through
 [`@quasit/store-postgres`](../store-postgres/README.md), tested against Postgres 19. The ready line
-says `"history":"postgres"`, and trigger cursors survive a restart.
+says `"history":"postgres"`, and trigger cursors and leases survive a restart.
 
 The connection string is a secret, like the variables that `connections.yaml` names. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
@@ -132,7 +132,7 @@ that cannot be reached or refuses the login fails start-up with `Could not open 
 a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read. At start-up
-the server applies the schema, three tables whose statements are idempotent, so an empty database
+the server applies the schema, four tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -507,6 +507,94 @@ times that exist: none in the skipped hour, and on both passes through the repea
 gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
 so `30 23 * * *` does not run that day.
 
+## Leases
+
+Every workspace has two host tools for leases: named claims that expire by themselves, with which a
+workflow skips work that another run already has. A manifest requests them like any other tool, as
+`lease/claim` and `lease/release`, under an alias of its choice, and the server grants them as it
+grants every binding. A trace shows each call with the driver `host` and its full input and output.
+
+`lease/claim` takes `{ entries: [{ key, value? }, ...], ttlSeconds, limit? }` and returns
+`{ claimed: [...] }`. It tries the entries in order and wins each one whose key no unexpired lease
+holds, until it has won `limit`, which defaults to the number of entries. Of two entries with the
+same key only the first can win. For each entry won, `claimed` holds its `value`, any JSON value,
+or its key when it has none, in entry order. A won key is held for `ttlSeconds`; a lost key's lease
+is left as it was, so a claim never extends a lease. The claim is atomic, and two calls never both
+win a key. `lease/release` takes `{ keys: [...] }`, returns `{}` and removes the leases of those
+keys at once; a key nobody holds is no error. Keys are opaque strings that the workflow builds, for
+example one per item, or one per group of items that must not be worked on at the same time.
+
+| Field        | Bounds                                                          |
+| ------------ | --------------------------------------------------------------- |
+| `key`        | A string of 1 to 512 characters, counted as Unicode code points |
+| `entries`    | At most 1,000 entries                                           |
+| `keys`       | At most 1,000 keys                                              |
+| `ttlSeconds` | An integer from 1 to 604,800, one week                          |
+| `limit`      | An integer from 0 to 1,000                                      |
+
+A call outside these bounds, or with any other property, fails as `invalid` before it reaches the
+store. A key that holds a NUL or an unpaired surrogate fails the call with `tool` and the sentence
+`A lease key is not valid text: it holds a NUL or an unpaired surrogate.`, which the calling task
+can [read](../core/README.md#tool-errors) and the trace keeps. A store that fails, such as a
+database that does not answer, fails the call with `tool` and no text.
+
+A lease has no owner. Nothing but `lease/release` or its expiry ends it: a run that ends, fails, is
+cancelled or is interrupted keeps the leases it took. The time-to-live must cover the whole interval
+from the claim to the end of the work on the item, so that the lease cannot expire while the work
+goes on. A polled source claims during its poll, before the workflow's run is admitted. The run can
+then take as long as its task took to open, which can include waiting for capacity, plus its
+timeout, the `timeoutMs` [limit](#workspace-configuration). A run that fails without releasing
+keeps its item claimed until the lease expires, and the item is delivered again at the first poll
+after that, so the time-to-live is also the delay before the item is tried again. With `--memory`
+leases are lost when the server stops; in the [database](#database) they are kept across a
+restart, and expiry follows the server's clock.
+
+A claim can fail after it has won its keys: when its output pushes the run over its byte budget, or
+the caller's deadline passes during the call, the call fails and the keys stay held until they
+expire. Do not clean up by releasing every key the claim asked for: a lease has no owner, so that
+would also free the leases of other runs.
+
+The namespace `lease` belongs to these tools, so a connection named `lease` in `connections.yaml`
+fails start-up with `Host tool inside a source namespace: lease/claim`. A workspace task named
+`lease/claim` or `lease/release` can still be invoked directly, but its name can no longer be bound
+as a tool, because the name then matches both the task and the host tool.
+
+A polled source can filter and claim in one call. This one lists open jobs, keys them by their
+group so that two jobs of one group are never worked on at once, and delivers at most five whose
+group nobody holds. The workflow releases each job's key, `group:<group>`, when it is done with it.
+
+```yaml
+# tasks/jobs/claim-open/task.yaml
+description: Claim open jobs that no run holds
+driver: typescript
+input: { type: object }
+output: { type: object, properties: { items: { type: array } }, required: [items] }
+tools:
+  - alias: list
+    target: jobs-api/request
+  - alias: claim
+    target: lease/claim
+```
+
+```ts
+// tasks/jobs/claim-open/task.ts
+export default async function claimOpen(_input: object, { tools }) {
+  const { status, json } = await tools.list({
+    method: 'GET',
+    path: '/jobs',
+    query: { state: 'open' },
+  });
+  if (status !== 200) throw new Error(`Listing jobs answered ${status}`);
+  const entries = json.jobs.map((job) => ({ key: `group:${job.group}`, value: job }));
+  const { claimed } = await tools.claim({ entries, ttlSeconds: 3600, limit: 5 });
+  return { items: claimed };
+}
+```
+
+A trigger on this source with `overlap: true` polls while earlier runs are still working, and each
+poll delivers only jobs whose group no run holds. A poll that wins nothing is an empty poll and
+starts no run.
+
 ## Failure notification
 
 ```yaml
@@ -646,8 +734,9 @@ it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#
 optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
 inference driver options derived from `quasit.yaml`, opens the driver once, and the engine closes
-it; when the driver has `stats()`, the metrics read it. The optional `triggers` is the
-[`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
+it; when the driver has `stats()`, the metrics read it. The engine always has the
+[lease tools](#leases), over the database's lease store or, with `memory`, one in memory. The
+optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
 rejects, is ignored. The result has the `engine`, the start-up task and trigger counts, `history`

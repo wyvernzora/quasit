@@ -1,7 +1,9 @@
 import {
   codes,
+  inMemoryLeaseStore,
   inMemoryRunStore,
   inMemoryTriggerStore,
+  type LeaseStore,
   QuasitError,
   type RunStore,
   type TriggerStore,
@@ -21,6 +23,8 @@ export interface ServerStores {
   readonly history: History;
   readonly runs: RunStore;
   readonly triggers: TriggerStore;
+  /** Leases, which the `lease/claim` and `lease/release` tools keep. */
+  readonly leases: LeaseStore;
   /** Resolves if the database's lock connection is lost before `close()`. Never resolves without one, never rejects. */
   readonly lost: Promise<void>;
   /** Closes the database, if there is one. */
@@ -45,7 +49,7 @@ export function historyOf(host: ServerHost): HistoryChoice {
 }
 
 /**
- * Open the stores that `historyOf` chose, for both run history and trigger state. A trigger store the host passes is
+ * Open the stores that `historyOf` chose, for run history, trigger state and leases. A trigger store the host passes is
  * used either way. No failure here quotes the URL.
  */
 export async function openStores(choice: HistoryChoice, triggers: TriggerStore | undefined): Promise<ServerStores> {
@@ -54,6 +58,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
       history: "memory",
       runs: inMemoryRunStore(),
       triggers: triggers ?? inMemoryTriggerStore(),
+      leases: inMemoryLeaseStore(),
       lost: new Promise<void>(() => undefined),
       close: () => Promise.resolve(),
     };
@@ -62,6 +67,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
     history: "postgres",
     runs: db.runs,
     triggers: triggers ?? db.triggers,
+    leases: db.leases,
     lost: db.lost,
     close: () => db.close(),
   };
