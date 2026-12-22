@@ -18,11 +18,11 @@ defaults to 25. `--health-port` turns on the [health check](#health-check) and `
 [HTTP API](#http-api). Any other command, an unknown flag, a repeated flag, a bad value or a value
 that starts with `--` prints the usage line to stderr and exits with status 2.
 
-Run history, trigger state and [leases](#leases) are kept in one of two places, and the server
-writes no file for any of them:
+Run history, trigger state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
+one of two places, and the server writes no file for any of them:
 
 - With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Trigger
-  cursors, leases and run history survive a restart.
+  cursors, leases, key-value entries and run history survive a restart.
 - With `--memory`, in memory. All are lost when the process ends, so this suits a dry run.
 
 Give exactly one. Without either, or with `DATABASE_URL` empty and no `--memory`, start-up fails
@@ -122,9 +122,10 @@ tmpfs at `/tmp` shown above.
 ## Database
 
 When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
-history, trigger state and [leases](#leases) in that database through
-[`@quasit/store-postgres`](../store-postgres/README.md), tested against Postgres 19. The ready line
-says `"history":"postgres"`, and trigger cursors and leases survive a restart.
+history, trigger state, [leases](#leases) and [key-value entries](#key-value-store) in that
+database through [`@quasit/store-postgres`](../store-postgres/README.md), tested against
+Postgres 19. The ready line
+says `"history":"postgres"`, and trigger cursors, leases and key-value entries survive a restart.
 
 The connection string is a secret, like the variables that `connections.yaml` names. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
@@ -132,7 +133,7 @@ that cannot be reached or refuses the login fails start-up with `Could not open 
 a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read. At start-up
-the server applies the schema, four tables whose statements are idempotent, so an empty database
+the server applies the schema, five tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -595,6 +596,110 @@ A trigger on this source with `overlap: true` polls while earlier runs are still
 poll delivers only jobs whose group no run holds. A poll that wins nothing is an empty poll and
 starts no run.
 
+## Key-value store
+
+Every workspace has four host tools for small pieces of runtime metadata that workflows keep between
+runs, such as when an item was last looked at, a marker that something was handled or a note about
+an item. A trace shows each call with the driver `host` and its full input and output.
+
+| Tool        | Input                                    | Output                                          |
+| ----------- | ---------------------------------------- | ----------------------------------------------- |
+| `kv/get`    | `{ namespace, key }`                     | `{ found: false }`, or `{ found: true, value }` |
+| `kv/set`    | `{ namespace, key, value, ttlSeconds? }` | `{}`                                            |
+| `kv/delete` | `{ namespace, key }`                     | `{}`                                            |
+| `kv/list`   | `{ namespace, prefix?, after?, limit? }` | `{ entries: [{ key, value }, ...], next? }`     |
+
+The namespace is the manifest's decision, never the caller's. The server refuses a binding of any
+of the four tools unless its `with` [pins](../core/README.md#tool-grants) a string `namespace`, and
+the run then fails with `tool` before anything runs. The caller, a model included, sees each tool
+without a `namespace` property and cannot send one: a call that does fails as `invalid`. So no
+caller chooses a namespace, each binding reaches only the namespace it pins, and two bindings with
+different namespaces, even in one task, never see each other's keys. Binding another task as a tool
+grants what that task does with its own bindings, which can reach namespaces of its own.
+
+```yaml
+tools:
+  - alias: get_note
+    target: kv/get
+    with: { namespace: notes }
+  - alias: save_note
+    target: kv/set
+    with: { namespace: notes }
+```
+
+`value` is any JSON value, `null` included, and `kv/set` requires it. `kv/get` answers
+`{ found: false }` for a key that holds nothing or whose entry has expired, so a stored `null` reads
+back as `{ found: true, value: null }`. `kv/set` replaces both the value and the expiry: with
+`ttlSeconds` the entry expires that many seconds after the call, and without it never expires, even
+if it did before. Nothing else expires an entry. Deleting a key that holds nothing is no error.
+
+`kv/list` returns the unexpired entries whose key starts with `prefix`, all of them by default, in
+Unicode code point order of the key, at most `limit` of them, 100 by default. When more entries
+follow, `next` is the last key returned: pass it as `after`, with the same `prefix`, for the next
+page. When none follow, there is no `next`. Paging this way returns every key once, apart from keys
+set or deleted between the calls, and an entry whose time-to-live runs out between them is not
+returned. Every input and output counts against the run's `maxBytes`
+[budget](../core/README.md#run-budgets-and-cancellation), 1 MiB unless `quasit.yaml` sets another,
+so a page of large values can exhaust it. That fails the whole run with `limit`, not only the call,
+even when the task catches the call's failure; give a smaller `limit` when values are large.
+
+| Field             | Bounds                                                          |
+| ----------------- | --------------------------------------------------------------- |
+| `namespace`       | Matches `^[a-z0-9][a-z0-9-]{0,63}$`                             |
+| `key`             | A string of 1 to 512 characters, counted as Unicode code points |
+| `prefix`, `after` | A string of 0 to 512 characters, counted as Unicode code points |
+| `ttlSeconds`      | An integer from 1 to 31,536,000, one year                       |
+| `limit`           | An integer from 1 to 1,000                                      |
+| `value`           | At most 262,144 bytes as JSON text in UTF-8                     |
+
+A pinned namespace outside its pattern fails the run with `invalid` before anything runs. A call
+outside the other bounds, or with any other property, fails as `invalid` before it reaches the
+store, except a value over its size: that call fails with `tool` and the sentence
+`The value is too large: its JSON text may hold at most 262,144 bytes in UTF-8.`, which never
+quotes the value. A key, `prefix` or `after` that holds a NUL or an unpaired surrogate fails the
+call with `tool` and the sentence
+`A key, prefix or after is not valid text: it holds a NUL or an unpaired surrogate.` A model that
+made the call [reads](../driver-inference/README.md#failed-calls) either sentence, and the trace
+keeps it, but a TypeScript task that catches the failure
+[sees](../driver-typescript/README.md#failed-calls) only its code, `tool`. A store that
+fails, such as a database that does not answer, fails the call with `tool` and no text.
+
+With `--memory` entries are lost when the server stops; in the [database](#database) they are kept
+across a restart, and expiry follows the server's clock. Each `kv/set` also removes every expired
+entry, so they do not accumulate.
+
+Nothing here can serve as a lock: there is no set-if-absent or compare-and-set, and when two runs
+set one key, the last one wins. Use [leases](#leases) to keep two runs off the same work.
+
+A cooldown skips an item that was looked at within the last day. The entry under the item's ID
+expires a day after it was set, so `kv/get` finds it only within that day.
+
+```yaml
+# tasks/review/check-item/task.yaml
+description: Look at an item unless it was looked at within the last day
+driver: typescript
+input: { type: object, properties: { id: { type: string } }, required: [id] }
+output: { type: object, properties: { skipped: { type: boolean } }, required: [skipped] }
+tools:
+  - alias: last_seen
+    target: kv/get
+    with: { namespace: review }
+  - alias: mark_seen
+    target: kv/set
+    with: { namespace: review }
+```
+
+```ts
+// tasks/review/check-item/task.ts
+export default async function checkItem({ id }: { id: string }, { tools }) {
+  const { found } = await tools.last_seen({ key: `seen:${id}` });
+  if (found) return { skipped: true };
+  // ... look at the item ...
+  await tools.mark_seen({ key: `seen:${id}`, value: true, ttlSeconds: 86400 });
+  return { skipped: false };
+}
+```
+
 ## Failure notification
 
 ```yaml
@@ -721,7 +826,7 @@ before it installs its handlers, ends the process with the default action; nothi
 ## Trust
 
 The server assumes a single operator. It grants every tool binding that a workspace manifest
-requests, keeps the full input and output of every call in history and lets every run be read. Use
+requests, except a [key-value](#key-value-store) binding that pins no namespace, keeps the full input and output of every call in history and lets every run be read. Use
 a trusted workspace and protect the [database](#database) like the data it holds. The [HTTP API](#http-api) extends the same trust to
 every process on the machine that can reach its port.
 
@@ -735,7 +840,8 @@ optional `healthPort` opens the [health check](#health-check) and [metrics](#met
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
 inference driver options derived from `quasit.yaml`, opens the driver once, and the engine closes
 it; when the driver has `stats()`, the metrics read it. The engine always has the
-[lease tools](#leases), over the database's lease store or, with `memory`, one in memory. The
+[lease tools](#leases) and the [key-value tools](#key-value-store), over the database's stores or,
+with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that

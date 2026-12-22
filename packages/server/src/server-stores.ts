@@ -1,6 +1,8 @@
 import {
   codes,
+  inMemoryKeyValueStore,
   inMemoryLeaseStore,
+  type KeyValueStore,
   inMemoryRunStore,
   inMemoryTriggerStore,
   type LeaseStore,
@@ -25,6 +27,8 @@ export interface ServerStores {
   readonly triggers: TriggerStore;
   /** Leases, which the `lease/claim` and `lease/release` tools keep. */
   readonly leases: LeaseStore;
+  /** Key-value entries, which the `kv/*` tools keep. */
+  readonly keyValues: KeyValueStore;
   /** Resolves if the database's lock connection is lost before `close()`. Never resolves without one, never rejects. */
   readonly lost: Promise<void>;
   /** Closes the database, if there is one. */
@@ -49,7 +53,7 @@ export function historyOf(host: ServerHost): HistoryChoice {
 }
 
 /**
- * Open the stores that `historyOf` chose, for run history, trigger state and leases. A trigger store the host passes is
+ * Open the stores that `historyOf` chose, for run history, trigger state, leases and key-value entries. A trigger store the host passes is
  * used either way. No failure here quotes the URL.
  */
 export async function openStores(choice: HistoryChoice, triggers: TriggerStore | undefined): Promise<ServerStores> {
@@ -59,6 +63,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
       runs: inMemoryRunStore(),
       triggers: triggers ?? inMemoryTriggerStore(),
       leases: inMemoryLeaseStore(),
+      keyValues: inMemoryKeyValueStore(),
       lost: new Promise<void>(() => undefined),
       close: () => Promise.resolve(),
     };
@@ -68,6 +73,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
     runs: db.runs,
     triggers: triggers ?? db.triggers,
     leases: db.leases,
+    keyValues: db.keyValues,
     lost: db.lost,
     close: () => db.close(),
   };
