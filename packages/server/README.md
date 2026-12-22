@@ -254,7 +254,7 @@ docker run --rm --user 0 --volume quasit-repository:/repository --entrypoint cho
 docker run --detach --name quasit-sync --volume quasit-repository:/repository \
   registry.k8s.io/git-sync/git-sync:v4.8.1 \
   --repo=https://git.example.com/workspace.git --ref=main --root=/repository --link=current \
-  --depth=0 --submodules=recursive --period=60s
+  --depth=0 --submodules=recursive --git-gc=off --period=60s
 docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --read-only \
   --tmpfs /tmp \
   --volume quasit-repository:/repository:ro \
@@ -273,8 +273,22 @@ docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --r
   [refuses](#run-a-commit).
 - `--workspace` names the sidecar's root directory, the one that holds `.git`, not its `current`
   link, which points at a checked-out worktree.
+- `--git-gc=off` is required. By default the sidecar collects every commit that its ref no longer
+  reaches after each sync, so once the branch's history is rewritten the deployed commit is gone
+  from the store. The [pull](#pull-a-newer-commit) is then refused as `rejected` and not as
+  `not_fast_forward`, the next start fails because the deployed commit is not a commit in the
+  repository, and the [source](#http-api) of the runs of those commits answers `404`. With `off`
+  the sidecar runs no garbage collection and keeps every commit it has fetched, so its store only
+  grows.
 - A workspace that mounts a submodule needs `--submodules=recursive`, so that the submodule's
-  store holds the commit the workspace records.
+  store holds the commit the workspace records. The sidecar keeps that store in the git directory
+  of the worktree of the commit synced last, under `.git/worktrees`, and removes it with the
+  worktree, whatever `--git-gc` says. An older commit of the submodule stays readable only while a
+  branch or tag of the submodule's repository reaches it. If the submodule's history is rewritten
+  and nothing there still reaches the old commits, the mounted tasks of every earlier workspace
+  commit are gone: the running server goes on with what it loaded, but it cannot start again on
+  its deployed commit, and the source of earlier runs answers `500` when it is next loaded. [Reset](#reset-the-deployed-commit) the
+  deployed commit to start on the commit synced last.
 - `--ref HEAD` names the commit synced last when it is read. To pin one instead, give a full
   object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
