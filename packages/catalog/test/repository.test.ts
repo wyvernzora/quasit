@@ -8,6 +8,7 @@ import { gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { commit, feed, git, init, scratch } from "../../../test/git-fixture.js";
+import { git as readerGit } from "../src/git.js";
 
 /** A repository with two commits on main, a tag on the first and a branch `other` off it. */
 async function history() {
@@ -257,6 +258,22 @@ describe("hardening", () => {
       "Refusing a path with a newline: " + first.slice(0, 12) + ":tasks/a.txt\\nmain:tasks/a.txt",
     );
   });
+
+  it("refuses every transport, past a repository config that allows them all", async () => {
+    const { root: source } = await history();
+    const root = join(await scratch(), "reader");
+    init(root);
+    git(root, "config", "protocol.allow", "always");
+    git(root, "config", "protocol.file.allow", "always");
+    const fetch = ["fetch", "-q", source, "main"];
+    // Arm the fixture: plain git, given only the repository's own config, fetches.
+    const env = { PATH: process.env.PATH ?? "", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+    execFileSync("git", ["-C", root, ...fetch], { env });
+    await expect(readerGit(join(root, ".git"), fetch)).rejects.toMatchObject({
+      code: codes.invalid,
+      message: "git fetch: fatal: transport 'file' not allowed",
+    });
+  });
 });
 
 describe("the environment git runs in", () => {
@@ -306,6 +323,7 @@ describe("the environment git runs in", () => {
         .filter(name => !shell.has(name))
         .sort(),
     ).toEqual([
+      "GIT_ALLOW_PROTOCOL",
       "GIT_CONFIG_COUNT",
       "GIT_CONFIG_GLOBAL",
       "GIT_CONFIG_KEY_0",
@@ -319,6 +337,7 @@ describe("the environment git runs in", () => {
     ]);
     expect(names).toEqual(expect.arrayContaining(["GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"]));
     expect(names).toEqual(expect.arrayContaining(["GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1"]));
+    expect(names).toEqual(expect.arrayContaining(["GIT_ALLOW_PROTOCOL="]));
     expect(names).toEqual(expect.arrayContaining(["GIT_GRAFT_FILE=/dev/null", "GIT_CONFIG_COUNT=1"]));
     expect(names).toEqual(
       expect.arrayContaining(["GIT_CONFIG_KEY_0=advice.graftFileDeprecated", "GIT_CONFIG_VALUE_0=false"]),

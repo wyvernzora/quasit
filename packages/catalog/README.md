@@ -274,6 +274,10 @@ The repository is treated as untrusted, so each call is pinned as follows.
 - `GIT_TERMINAL_PROMPT=0` keeps git from asking for credentials.
 - `GIT_NO_REPLACE_OBJECTS=1` stops a replace ref from swapping one object's content for another.
 - `GIT_NO_LAZY_FETCH=1` stops a partial clone from fetching a missing object from its remote.
+- `GIT_ALLOW_PROTOCOL=`, an empty list, refuses every transport, `file` included, so no fetch can
+  run even where git older than 2.44 ignores `GIT_NO_LAZY_FETCH`. It overrides the repository's
+  `protocol.allow` and `protocol.<name>.allow`; `protocol.allow=never` given through the
+  environment would not, since a repository's `protocol.<name>.allow` outranks it.
 - `GIT_GRAFT_FILE=/dev/null` keeps an `info/grafts` file from rewriting a commit's parents, and
   `advice.graftFileDeprecated=false`, set through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0` and
   `GIT_CONFIG_VALUE_0`, keeps git's warning about that file off stderr, where it would read as
