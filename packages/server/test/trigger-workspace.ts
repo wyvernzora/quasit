@@ -2,7 +2,13 @@ import { clearTimeout, setTimeout } from "node:timers";
 
 import { onTestFinished, vi } from "vitest";
 
-import { inMemoryTriggerStore, type JsonObject, type TaskDriver, type TriggerStore } from "@quasit/core";
+import {
+  inMemoryTriggerStore,
+  type Invocation,
+  type JsonObject,
+  type TaskDriver,
+  type TriggerStore,
+} from "@quasit/core";
 import { type LogEntry, openServer } from "@quasit/server";
 
 import { serverWorkspace } from "./server-workspace.js";
@@ -29,7 +35,8 @@ export function triggerFiles(workflows: Record<string, string>, source = itemsOu
   return files;
 }
 
-type Handler = (input: JsonObject, signal: AbortSignal) => JsonObject | Promise<JsonObject>;
+/** The invocation lets a handler call the tools its task was granted. */
+type Handler = (input: JsonObject, signal: AbortSignal, invocation: Invocation) => JsonObject | Promise<JsonObject>;
 
 /** Settles when released, and rejects once its task is cancelled so shutdown never waits on it. */
 export function gate() {
@@ -65,6 +72,8 @@ interface Options {
   readonly healthPort?: boolean;
   /** The environment, for the secrets that `connections.yaml` names. */
   readonly env?: Record<string, string>;
+  /** Keep history and leases in the database this names, instead of in memory. */
+  readonly url?: string;
 }
 
 export async function triggerServer(files: Record<string, string>, options: Options = {}) {
@@ -90,7 +99,7 @@ export async function triggerServer(files: Record<string, string>, options: Opti
           (inputs[model] ??= []).push(input);
           bump();
           const handler = handlers[model];
-          return handler ? handler(input, invocation.signal) : {};
+          return handler ? handler(input, invocation.signal, invocation) : {};
         },
         dispose: () => Promise.resolve(),
       });
@@ -115,8 +124,9 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   };
   const server = await openServer({
     workspace,
-    memory: true,
-    env: options.env ?? {},
+    ...(options.url
+      ? { env: { ...options.env, DATABASE_URL: options.url } }
+      : { memory: true, env: options.env ?? {} }),
     ...(options.healthPort && { healthPort: 0 }),
     inference: () => Promise.resolve(driver),
     triggers: store,

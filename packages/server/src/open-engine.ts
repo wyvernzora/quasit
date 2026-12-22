@@ -3,6 +3,7 @@ import { createEngine, type Engine, type TaskCatalog } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { inferenceOptions } from "./inference-options.js";
+import { leaseTools } from "./lease-tools.js";
 import type { ServerHost } from "./server-host.js";
 import type { ServerStores } from "./server-stores.js";
 import { stage } from "./stages.js";
@@ -31,6 +32,7 @@ export async function openEngine(
     const engine = createEngine({
       tasks,
       drivers: { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference },
+      tools: leaseTools(stores.leases),
       sources: connections.sources,
       policy: () => true,
       limits: config.limits,
