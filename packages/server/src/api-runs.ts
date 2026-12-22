@@ -56,7 +56,7 @@ async function jsonBody(c: Context) {
  * `Content-Length` in `new Request(c.req.raw, ...)`, which throws on the lightweight one, because
  * `overrideGlobalObjects: false` leaves the global constructor unaware of it.
  */
-const globalRequest: MiddlewareHandler = async (c, next) => {
+export const globalRequest: MiddlewareHandler = async (c, next) => {
   const { url, method, headers, body, signal } = c.req.raw;
   c.req.raw = new Request(url, { method, headers, body, signal, duplex: "half" });
   await next();

@@ -8,6 +8,7 @@ import { codes } from "@quasit/core";
 import { apiApp } from "./api-app.js";
 import type { RunRoutes } from "./api-runs.js";
 import { pendingWork } from "./pending-work.js";
+import type { Pulled } from "./pull-gate.js";
 
 /** The API is unauthenticated and starts runs, so it listens on the loopback interface only, whatever the host asks. */
 const loopback = "127.0.0.1";
@@ -25,11 +26,15 @@ export interface ApiListener {
   drain(): Promise<void>;
 }
 
-/** Serve the HTTP API on `port` of the loopback interface. Without a port nothing listens. */
-export function apiListener(port: number | undefined, routes: Omit<RunRoutes, "track">): ApiListener {
+/** Serve the HTTP API on `port` of the loopback interface, with `POST /pull` when `pull` is given. Without a port nothing listens. */
+export function apiListener(
+  port: number | undefined,
+  routes: Omit<RunRoutes, "track">,
+  pull?: () => Promise<Pulled>,
+): ApiListener {
   const pending = pendingWork();
   let ready = false;
-  const app = apiApp({ ...routes, track: pending.track }, () => ready);
+  const app = apiApp({ ...routes, track: pending.track }, () => ready, pull);
   const listener = getRequestListener(app.fetch, {
     // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
     overrideGlobalObjects: false,

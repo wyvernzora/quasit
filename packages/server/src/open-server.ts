@@ -1,6 +1,7 @@
 import { type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
+import { catalogHolder } from "./catalog-holder.js";
 import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
@@ -8,6 +9,7 @@ import { checkedCatalog } from "./mount-names.js";
 import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
+import { type Running, serverDeployment } from "./server-deployment.js";
 import type { Server, ServerHost } from "./server-host.js";
 import { measured } from "./server-metrics.js";
 import { historyOf } from "./server-stores.js";
@@ -20,10 +22,11 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const { loaded, stores, deploy } = await openWorkspace(host, choice);
-  const { config, triggers, connections } = loaded;
-  const checked = checkedCatalog(loaded.tasks, connections);
-  const { engine, inference } = await openEngine(host, config, checked, connections, stores);
+  const { loaded, stores, repository, deploy } = await openWorkspace(host, choice);
+  const { config, connections } = loaded;
+  const now: Running = { commit: loaded.commit, tasks: loaded.size, triggers: loaded.triggers.length };
+  const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections));
+  const { engine, inference } = await openEngine(host, config, catalog, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
@@ -41,7 +44,17 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const health = healthCheck(host.healthPort, metrics.registry);
   const reader = runReader(stores.runs, () => true);
   const maxBytes = config.limits.maxBytes ?? defaultMaxBytes;
-  const api = apiListener(host.apiPort, { engine: counted, tasks: checked, reader, notifier, log, maxBytes });
+  let closing = false;
+  const keyValues = stores.lockedKeyValues;
+  const closed = () => closing;
+  const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: closed };
+  // Read only by a pull, which the API answers once the scheduler has started.
+  const gate = serverDeployment({ ...deploying, scheduler: () => scheduler });
+  const api = apiListener(
+    host.apiPort,
+    { engine: counted, tasks: catalog, reader, notifier, log, maxBytes },
+    gate?.pull,
+  );
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {
@@ -56,10 +69,14 @@ export async function openServer(host: ServerHost): Promise<Server> {
   }
   // Reported before any trigger starts.
   for (const { task, runId } of interrupted) notifier.send({ event: "run interrupted", workflow: task, runId });
-  const scheduler = startScheduler(counted, triggers, stores.triggers, log, notifier, metrics.poll);
+  const scheduler = startScheduler(counted, loaded.triggers, stores.triggers, log, notifier, metrics.poll);
   health.open();
   api.open();
-  const close = serverClose({ health, api, scheduler, engine, notifier, connections, stores });
+  const shut = serverClose({ health, api, scheduler, gate, engine, notifier, connections, stores });
+  const close = (options: { graceMs: number }) => {
+    closing = true;
+    return shut(options);
+  };
   // Another server may now take the lock and mark this server's runs, so stop at once, without grace.
   const lost = stores.lost.then(() => {
     log({ level: "error", msg: "database lost" });
@@ -67,9 +84,15 @@ export async function openServer(host: ServerHost): Promise<Server> {
   });
   return {
     engine,
-    commit: loaded.commit,
-    tasks: loaded.size,
-    triggers: triggers.length,
+    get commit() {
+      return now.commit;
+    },
+    get tasks() {
+      return now.tasks;
+    },
+    get triggers() {
+      return now.triggers;
+    },
     history: stores.history,
     healthPort: health.port,
     apiPort: api.port,

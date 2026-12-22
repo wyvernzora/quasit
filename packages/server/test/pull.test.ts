@@ -1,0 +1,228 @@
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { expect, test, vi } from "vitest";
+
+import type { Json, KeyValueStore } from "@quasit/core";
+
+import { commit, git, init, scratch } from "../../../test/git-fixture.js";
+
+import { apiServer, call, runs } from "./api-workspace.js";
+import { echoing } from "./ref-workspace.js";
+import { base, manifest, pullServer, until } from "./pull-workspace.js";
+import { inference, put } from "./server-workspace.js";
+
+// Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+/** Every `set` of the server's key-value store first awaits `beforeSet`, when a test gives one. */
+const kv = vi.hoisted(() => ({
+  store: undefined as KeyValueStore | undefined,
+  beforeSet: undefined as (() => Promise<void>) | undefined,
+}));
+
+vi.mock("@quasit/core", async original => {
+  const actual = await original<typeof import("@quasit/core")>();
+  return {
+    ...actual,
+    inMemoryKeyValueStore() {
+      const store = actual.inMemoryKeyValueStore();
+      kv.store = store;
+      kv.beforeSet = undefined;
+      return {
+        ...store,
+        async set(namespace: string, key: string, value: Json, ttlSeconds?: number) {
+          await kv.beforeSet?.();
+          return store.set(namespace, key, value, ttlSeconds);
+        },
+      };
+    },
+  };
+});
+
+/** The pull gate of the server opened last, so a test can queue a pull without a request that shutdown would drop. */
+const gates = vi.hoisted(() => ({ last: undefined as { pull(): Promise<unknown> } | undefined }));
+
+vi.mock("../dist/pull-gate.js", async original => {
+  const actual = await original<typeof import("../src/pull-gate.js")>();
+  return {
+    ...actual,
+    pullGate(...args: Parameters<typeof actual.pullGate>) {
+      const gate = actual.pullGate(...args);
+      gates.last = gate;
+      return gate;
+    },
+  };
+});
+
+const stored = () => kv.store?.get("quasit/deployment", "commit");
+
+/** Hold every later `set` until `release`. `entered` resolves once one is held. */
+function holdSets() {
+  const gate = Promise.withResolvers<undefined>();
+  const entered = Promise.withResolvers<undefined>();
+  kv.beforeSet = async () => {
+    entered.resolve(undefined);
+    await gate.promise;
+  };
+  const release = () => {
+    gate.resolve(undefined);
+  };
+  return { entered: entered.promise, release };
+}
+
+/** `outer` waits on `wait`, which the fake driver holds, and then answers what `echo` answers. */
+const outer = {
+  "tasks/wait/task.yaml": inference("fake/hold"),
+  "tasks/wait/task.md": "Wait.\n",
+  "tasks/outer/task.yaml": manifest("tools: [{ alias: wait, target: wait }, { alias: echo, target: echo }]\n"),
+  "tasks/outer/task.ts":
+    "export default async (_: object, { tools }) => { await tools.wait({}); return tools.echo({}); };\n",
+};
+
+test("a run in flight finishes on its commit, and a run started after the pull runs the candidate", async () => {
+  const p = await pullServer({ ...base, ...outer });
+  const handle = await p.server.engine.start("outer", {});
+  await p.fake.holding(1);
+  const to = await p.advance(echoing("second"));
+  const answer = await p.pull();
+  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, changed: true, restart: false }]);
+  expect(p.seen("pulled")).toEqual([
+    { level: "info", msg: "pulled", from: p.head, to, tasks: 5, triggers: 1, restart: false },
+  ]);
+  expect(p.server.commit).toBe(to);
+  await expect(stored()).resolves.toEqual({ value: to });
+  p.fake.release();
+  await expect(handle.result).resolves.toMatchObject({ output: { from: "first" } });
+  expect(await p.server.engine.runs.read(handle.runId)).toMatchObject({ commit: p.head });
+  const after = await p.server.engine.invoke("echo", {});
+  expect(after.output).toEqual({ from: "second" });
+  expect(await p.server.engine.runs.read(after.runId)).toMatchObject({ commit: to });
+});
+
+test("a submodule bump changes the mounted tasks only once it is pulled", async () => {
+  const service = join(await scratch(), "service");
+  init(service);
+  await put(service, { "echo/task.yaml": manifest(), "echo/task.ts": "export default () => ({ v: 'one' });\n" });
+  commit(service);
+  const p = await pullServer({ ...base, "mounts.yaml": "bundle: { path: vendor/service }\n" }, undefined, root => {
+    git(root, "submodule", "add", "-q", service, "vendor/service");
+  });
+  await expect(p.server.engine.invoke("bundle/echo", {})).resolves.toMatchObject({ output: { v: "one" } });
+  await put(service, { "echo/task.ts": "export default () => ({ v: 'two' });\n" });
+  commit(service);
+  git(join(p.root, "vendor/service"), "pull", "-q");
+  const bumped = await p.advance({});
+  await expect(p.server.engine.invoke("bundle/echo", {})).resolves.toMatchObject({ output: { v: "one" } });
+  expect((await p.pull()).json).toMatchObject({ commit: bumped, changed: true });
+  await expect(p.server.engine.invoke("bundle/echo", {})).resolves.toMatchObject({ output: { v: "two" } });
+});
+
+test("a trigger the candidate adds starts polling once it is pulled, and its run records the candidate", async () => {
+  const p = await pullServer();
+  const to = await p.advance({
+    "tasks/claim/task.yaml": `description: Claim\ndriver: typescript\ninput: { type: object }\noutput: { type: object, properties: { items: { type: array } } }\n`,
+    "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
+    "tasks/flow/task.yaml": manifest(
+      "triggers: [{ source: claim, every: 3600 }]\n",
+      "{ type: object, properties: { items: { type: array } } }",
+    ),
+    "tasks/flow/task.ts": "export default () => ({});\n",
+  });
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect([p.server.tasks, p.server.triggers]).toEqual([5, 2]);
+  await until(() => p.seen("run finished").some(entry => entry.trigger === "flow#claim"));
+  const [run] = (await runs(p.server)).filter(summary => summary.task === "flow");
+  expect(run).toMatchObject({ status: "succeeded", commit: to });
+});
+
+test("two pulls at once apply in order, and each answers for its own candidate", async () => {
+  const p = await pullServer();
+  const held = holdSets();
+  const second = await p.advance(echoing("second"));
+  const first = p.pull();
+  await held.entered;
+  const third = await p.advance(echoing("third"));
+  // Asked of the gate itself, so it is asked before the first pull ends.
+  const next = gates.last?.pull();
+  held.release();
+  expect((await first).json).toEqual({ commit: second, previous: p.head, changed: true, restart: false });
+  await expect(next).resolves.toEqual({ commit: third, previous: second, changed: true, restart: false });
+  await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "third" } });
+  expect((await p.pull()).json).toEqual({ commit: third, previous: third, changed: false, restart: false });
+});
+
+test("a store that cannot keep the candidate refuses the pull as unavailable, notified, and nothing switches", async () => {
+  const p = await pullServer();
+  kv.beforeSet = () => Promise.reject(new Error("The database is down"));
+  const to = await p.advance(echoing("second"));
+  const answer = await p.pull();
+  expect([answer.status, answer.json]).toEqual([503, { code: "unavailable" }]);
+  expect(p.seen("pull refused")).toEqual([
+    {
+      level: "error",
+      msg: "pull refused",
+      code: "unavailable",
+      from: p.head,
+      to,
+      reason: "The deployed commit could not be stored",
+    },
+  ]);
+  expect(await p.notified()).toEqual({ event: "pull refused", code: "unavailable", from: p.head, to });
+  await p.unchanged();
+});
+
+test("a pull that waits for another while shutdown begins is refused as closed and not notified", async () => {
+  const p = await pullServer();
+  const held = holdSets();
+  const to = await p.advance(echoing("second"));
+  const first = p.pull().catch(() => undefined);
+  await held.entered;
+  const next = gates.last?.pull();
+  const closing = p.server.close({ graceMs: 0 });
+  held.release();
+  await closing;
+  await first;
+  await expect(next).resolves.toEqual({ code: "closed" });
+  expect(p.seen("pull refused")).toEqual([
+    { level: "error", msg: "pull refused", code: "closed", from: to, reason: "The server is closing" },
+  ]);
+  expect(p.entries.filter(entry => entry.event === "pull refused")).toEqual([]);
+});
+
+test("shutdown waits for a pull in flight before it closes the stores", async () => {
+  const p = await pullServer();
+  const held = holdSets();
+  const to = await p.advance(echoing("second"));
+  const pulled = gates.last?.pull();
+  await held.entered;
+  let closed = false;
+  const closing = p.server.close({ graceMs: 0 }).then(() => (closed = true));
+  // The engine closes just before shutdown waits for the gate, and nothing after that waits for long.
+  await until(() => p.fake.closed === 1);
+  await sleep(1000);
+  expect(closed).toBe(false);
+  held.release();
+  await expect(closing).resolves.toBe(true);
+  await expect(pulled).resolves.toEqual({ commit: to, previous: p.head, changed: true, restart: false });
+  await expect(stored()).resolves.toEqual({ value: to });
+});
+
+test("/pull answers only POST with no body or an empty object, and without a ref there is no such path", async () => {
+  const p = await pullServer();
+  const get = await call(p.port, "GET", "/pull");
+  expect([get.status, get.headers.allow, get.json]).toEqual([405, "POST", { code: "method_not_allowed" }]);
+  expect((await p.pull('{"force":true}')).json).toEqual({ code: "invalid" });
+  expect((await p.pull("[]")).status).toBe(400);
+  const same = { commit: p.head, previous: p.head, changed: false, restart: false };
+  expect(await p.pull("{}")).toMatchObject({ status: 200, json: same });
+  expect(await p.pull()).toMatchObject({ status: 200, json: same });
+  // An empty object padded past 1,024 bytes, so only the size refuses it.
+  expect(await p.pull(`{${" ".repeat(1024)}}`)).toMatchObject({ status: 413, json: { code: "limit" } });
+  // JSON's own whitespace around the object is fine, but whitespace alone is no body.
+  expect(await p.pull(" {}\n")).toMatchObject({ status: 200, json: same });
+  expect(await p.pull(" ")).toMatchObject({ status: 400, json: { code: "invalid" } });
+  const tree = await apiServer();
+  const answer = await call(tree.port, "POST", "/pull", "");
+  expect([answer.status, answer.json]).toEqual([404, { code: "not_found" }]);
+});

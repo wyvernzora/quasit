@@ -14,6 +14,8 @@ export interface Opened {
   readonly health: HealthCheck;
   readonly api: ApiListener;
   readonly scheduler: Scheduler;
+  /** The pull gate of a server that runs a commit. A pull in flight ends before the connections close. */
+  readonly gate: { drain(): Promise<void> } | undefined;
   readonly engine: Engine;
   readonly notifier: ServerNotifier;
   readonly connections: Connections;
@@ -21,7 +23,7 @@ export interface Opened {
 }
 
 /** The server's `close`: every call returns the same shutdown, and a later call can only shorten the grace. */
-export function serverClose({ health, api, scheduler, engine, notifier, connections, stores }: Opened) {
+export function serverClose({ health, api, scheduler, gate, engine, notifier, connections, stores }: Opened) {
   const timers = new Set<NodeJS.Timeout>();
   const cancel = () => {
     void engine.close({ cancel: true }).catch(() => undefined);
@@ -36,6 +38,8 @@ export function serverClose({ health, api, scheduler, engine, notifier, connecti
     } finally {
       // Trigger work can outlast a failed engine close. It ends before the connections close, whatever the engine did.
       await ticks;
+      // A pull refused meanwhile hands the notifier its notice before the notifier drains.
+      await gate?.drain();
       await Promise.all([api.drain(), notifier.drain()]);
       drained = true;
       for (const timer of timers) clearTimeout(timer);

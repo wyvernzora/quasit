@@ -95,6 +95,59 @@ its lock, not through the pool of the key-value store. A server that has lost th
 therefore fails to write it with `unavailable`, and a write already sent dies with the connection,
 so the entry never names a commit after another server has taken the lock.
 
+### Pull a newer commit
+
+`POST /pull` on the [HTTP API](#http-api) deploys what the ref names now. The route exists only with
+`--ref`; without it the path answers `404` `not_found`. It takes no input: send no body or `{}`,
+which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
+a body of only whitespace included, is answered `400` `invalid`. The server never
+contacts a remote, so something else, such as the [sidecar](#run-a-commit-from-a-sidecar), keeps the
+repository fetched. Pulls run one at a time, and a pull asked for while another runs waits for it.
+From inside the container:
+
+```sh
+docker exec quasit node -e 'fetch("http://127.0.0.1:8081/pull", { method: "POST", headers: { "content-type": "application/json" } }).then(r => r.text()).then(console.log)'
+```
+
+The pull is a gate. It takes these steps in order, and a refusal at any of them leaves the server
+exactly as it was:
+
+1. It checks again that the repository is not shallow and resolves the ref. A ref that names the
+   deployed commit is answered at once, with `changed: false`.
+2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
+   deployed commit only moves forward.
+3. It loads the whole candidate as start-up would: its tasks and mounts, its triggers,
+   `quasit.yaml` with `onFailure`, `connections.yaml` with the server's environment, which contacts
+   nothing, and then closes those connections, the reserved names and the mount names. Anything
+   start-up would refuse is refused as `rejected`.
+4. It refuses a candidate whose `quasit.yaml` or `connections.yaml` differs as text from the
+   deployed commit's, as `rejected`, because the server reads those only at start-up.
+5. It stores the candidate as the deployed commit. A store that fails refuses the pull as
+   `unavailable`, and nothing switches.
+6. It switches while running. Runs that start from then on, whoever starts them, read the
+   candidate's tasks and record its commit. A run in flight keeps the tasks it started with, its
+   nested calls included, and finishes on its own commit. The triggers move to the candidate's: a
+   removed trigger fires no more, a new one starts as at start-up and one that keeps its
+   [ID](#triggers) starts its interval or schedule again from then. Polls in flight for the old
+   triggers are cancelled, even one whose source has already returned items: it starts no run,
+   leaves the trigger's state as it was before the tick, putting the previous cursor back if it had
+   already stored the new one, and logs `poll cancelled`. The runs they started go on. A trigger
+   that keeps its ID still skips while a run it started before is active, unless it allows
+   overlap, and its next poll continues from the cursor it had before.
+
+A pull answers `200` with `{ "commit", "previous", "changed", "restart" }`: the deployed commit
+now, the one before, whether the pull moved it and whether only a restart applies it, which is
+`false`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
+`unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
+no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `triggers` it runs
+now and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
+and `reason`, a sentence that may name a file but never a secret or a value from
+`connections.yaml`. A refusal other than `closed` is also [reported](#failure-notification) as
+`pull refused`. A pull that was still reading the repository when shutdown began is refused as
+`closed` once it resumes, whether its candidate passed the checks or not.
+
+### Reset the deployed commit
+
 To deploy what the ref names at the next start instead, for example after the branch's history was
 rewritten on purpose or after `--ref` was pointed at another branch, stop the server, delete the
 entry and start it:
@@ -356,13 +409,14 @@ seconds.
 
 Each tick of a trigger on a source task is counted under the [trigger's ID](#triggers) with one
 `outcome`: `items` when the poll returned items, whether or not their run was admitted, `empty`
-when it returned none, `failed` for a failed poll or trigger store, `cancelled` when shutdown
-cancelled it, and `skipped_polling` or `skipped_running` for a skipped tick. A
+when it returned none, `failed` for a failed poll or trigger store, `cancelled` when shutdown or a
+[pull](#pull-a-newer-commit) cancelled it, and `skipped_polling` or `skipped_running` for a skipped
+tick. A
 [schedule](#schedules) is not polled, so it has no samples here.
 
-Only [shutdown](#shutdown) refuses a start as `closed` and cancels a run or a poll, and by then the
-listener that serves `/metrics` has closed, so a scrape never shows a `closed` refusal or a
-`cancelled` run or poll.
+Only [shutdown](#shutdown) refuses a start as `closed` and cancels a run, and by then the listener
+that serves `/metrics` has closed, so a scrape never shows a `closed` refusal or a `cancelled` run.
+A scrape shows a `cancelled` poll only after a pull has moved the triggers.
 
 The `quasit_inference_` metrics copy the inference driver's
 [`stats()`](../driver-inference/README.md#limits-and-metrics) at each scrape, counted since the
@@ -435,20 +489,22 @@ one, and leave the key out otherwise. A run records one when the server
 [runs a commit](#run-a-commit), and none when it reads a working tree. A read only reads history:
 it never calls a task, a tool or a model.
 
-| Status | Code                     | When                                                                                                                                                   |
-| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `200`  |                          | A list or a run                                                                                                                                        |
-| `202`  |                          | A run was started                                                                                                                                      |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, `limit` is out of range, or the engine refuses to start the run with `invalid`                       |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                   |
-| `404`  | `not_found`              | No such path, no task of that name in the workspace, or no such run in history                                                                         |
-| `405`  | `method_not_allowed`     | Another method on `/runs` or `/runs/<runId>`; `Allow` lists the methods                                                                                |
-| `413`  | `limit`                  | The body is over the byte ceiling, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
-| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                         |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, or history cannot be read                                                     |
-| `503`  | `closed`                 | The engine refuses the run with that code                                                                                                              |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                     |
+| Status | Code                     | When                                                                                                                                                                                    |
+| ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  |                          | A list, a run or a pull                                                                                                                                                                 |
+| `202`  |                          | A run was started                                                                                                                                                                       |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, or the engine refuses to start the run with `invalid`                 |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                    |
+| `404`  | `not_found`              | No such path, `/pull` without `--ref` included, no task of that name in the workspace, or no such run in history                                                                        |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>` or `/pull`; `Allow` lists the methods                                                                                                        |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                    |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
+| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                 |
+| `422`  | `rejected`               | A pull's candidate fails a start-up check, or changes `quasit.yaml` or `connections.yaml`                                                                                               |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                          |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                             |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                               |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                                                      |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -558,16 +614,18 @@ itself, for example through a lease that expires. A source that relies on its cu
 a batch. With `--memory`, trigger state lives in memory, so a restart loses every
 cursor and the next poll starts without one. With one, the next poll continues from the stored
 cursor. Triggers are read once at start-up, from the same catalog snapshot as the task count, so
-changing a trigger needs a restart. Task code is still read live for every poll and run.
+changing a trigger needs a restart, or with `--ref` a [pull](#pull-a-newer-commit). Task code is still
+read live for every poll and run.
 
 Each trigger event is one JSON line with the [trigger's ID](#triggers) as `trigger`:
 `poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
 `runId` and an `outcome` of `succeeded` or the failure code, `run refused` with the `runId` and
 `error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`
-or `running`, and `poll cancelled` when shutdown cancels a poll in flight. Failures are logged at
-`level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`. No line holds
-a payload, an item, a cursor or a setting. A failed poll is also recorded in the trigger's state, and
-a failed run is kept in history. A [failure task](#failure-notification) can report both.
+or `running`, and `poll cancelled` when shutdown or a pull cancels a poll in flight. Failures are
+logged at `level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`.
+No line holds a payload, an item, a cursor or a setting. A failed poll is also recorded in the
+trigger's state, and a failed run is kept in history. A [failure task](#failure-notification) can
+report both.
 
 ### Schedules
 
@@ -836,6 +894,7 @@ exactly one of these objects, with no error message, payload, item, cursor or se
 { "event": "run refused", "workflow": "<task>", "trigger": "<trigger ID>", "runId": "<run ID>", "code": "<error code>" }
 { "event": "source failing", "workflow": "<task>", "trigger": "<trigger ID>", "source": "<source task>", "code": "<error code>" }
 { "event": "run interrupted", "workflow": "<task>", "runId": "<run ID>" }
+{ "event": "pull refused", "code": "<refusal code>", "from": "<deployed commit>", "to": "<candidate commit>" }
 ```
 
 - `run failed`: a run that a trigger or the [HTTP API](#http-api) started ends with any error,
@@ -854,6 +913,8 @@ exactly one of these objects, with no error message, payload, item, cursor or se
   for it. Start-up fails, naming this stage, if the runs cannot be marked. A run is marked once, so
   a later start does not report it again, and a server that stops after marking a run and before
   its notification has run loses that report.
+- `pull refused`: a [pull](#pull-a-newer-commit) is refused with `not_fast_forward`, `rejected` or
+  `unavailable`. `to` is present once the ref has been resolved. Every refusal notifies.
 
 Nothing about the failure task's own workflow is reported, whether its run was started by a
 notification, by a trigger declared on it or through the API, so a failing failure task produces log lines and no
@@ -932,7 +993,7 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 [credential file](../driver-inference/README.md#openai-codex-oauth).
 
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
-from the [deployed commit](#deploying).
+from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit).
 
 ## Shutdown
 
@@ -980,10 +1041,11 @@ it; when the driver has `stats()`, the metrics read it. The engine always has th
 [lease tools](#leases) and the [key-value tools](#key-value-store), over the database's stores or,
 with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
-or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
-run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
+or with `memory` to a store in memory. The optional `log` receives each trigger, notification, API
+run and pull event, and `database lost`, as an object. An exception it throws, or a promise it returns that
 rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
-`undefined` without one, the start-up task and trigger counts, `history` (`postgres` or `memory`),
+`undefined` without one, the task and trigger counts of what it runs, which a
+[pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
 `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
 which stops the triggers and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
