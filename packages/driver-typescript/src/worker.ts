@@ -15,8 +15,16 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
     wasm: readFileSync(new URL(import.meta.resolve("quickjs-wasi/quickjs.wasm"))),
     memoryLimit: job.memoryBytes,
     timezoneOffset: 0,
-    intrinsics: Intrinsics.ALL & ~(Intrinsics.DATE | Intrinsics.PERFORMANCE | Intrinsics.WEAK_REF),
-    wasi: () => ({ fd_write: () => 8 }),
+    intrinsics: Intrinsics.ALL & ~(Intrinsics.PERFORMANCE | Intrinsics.WEAK_REF),
+    // QuickJS reads time only through this import, for `Date` and its PRNG seed. Every clock answers the instant the
+    // host started the invocation, so the guest gets dates but no moving clock of its own.
+    wasi: (memory: { buffer: ArrayBuffer }) => ({
+      fd_write: () => 8,
+      clock_time_get(_clock: number, _precision: bigint, result: number) {
+        new DataView(memory.buffer).setBigUint64(result, BigInt(job.now) * 1_000_000n, true);
+        return 0;
+      },
+    }),
     onUnhandledRejection: failures.track,
   });
   // Release the failure objects before the VM.

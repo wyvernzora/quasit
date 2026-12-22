@@ -113,6 +113,26 @@ discards late replies. The engine drains dispatched calls before disposal, so a 
 operation that ignores cancellation can delay shutdown. Use `onUncertainEffect` to
 identify an interrupted host operation and reconcile it before retrying.
 
+### Dates
+
+A task gets the standard `Date`, in UTC, with one difference: the current time is frozen.
+`Date.now()`, `new Date()` and `Date()` all give the instant at which the driver started this
+invocation, however long it runs and however many calls it awaits. A child task has its own
+instant, taken when it starts. Parsing, formatting, getters, setters and arithmetic work as usual.
+The sandbox has no other clock. That is not a barrier against timing: a task can learn a later
+time from what a call returns, and a child task's `Date.now()` is the host's time when that child
+started.
+
+```ts
+const day = 24 * 60 * 60 * 1000;
+
+export default function plan(input: { lastChecked?: string }) {
+  const last = input.lastChecked === undefined ? NaN : Date.parse(input.lastChecked);
+  if (Date.now() - last < day) return { skip: true };
+  return { skip: false, due: new Date(Date.now() + 45 * day).toISOString() };
+}
+```
+
 ## Task format
 
 `typescriptTask` reads `task.ts` beside the manifest and adds no manifest keys. For the
@@ -154,9 +174,10 @@ The worker loads the packaged WASM. Only guest code runs inside QuickJS.
 
 The guest has no module loader, Node globals, environment, filesystem, process creation, network,
 credentials or console. Dynamic code stays in QuickJS. The bootstrap removes `Math.random`,
-`Promise.race`, `Promise.any` and `Proxy`. Date, performance and weak references are disabled.
-Code can implement its own algorithms with the remaining primitives. This environment makes no
-replay or deterministic scheduling guarantee.
+`Promise.race`, `Promise.any` and `Proxy`. `performance` and weak references are disabled. `Date` is
+the standard object, but its clock is frozen, as [Dates](#dates) describes. Code can implement its
+own algorithms with the remaining primitives. This environment makes no replay or deterministic
+scheduling guarantee.
 
 Tool closures capture a private callback and a fixed slot. Each call gets its own reply ID.
 Only JSON text crosses the data boundary. The encoder rejects non-finite numbers, accessors, sparse

@@ -5,6 +5,8 @@ export interface Job {
   input: string;
   names: string;
   memoryBytes: number;
+  /** Milliseconds since the epoch when the host started this invocation. */
+  now: number;
 }
 
 export interface Request {
