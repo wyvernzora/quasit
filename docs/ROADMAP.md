@@ -14,7 +14,8 @@ The engine, both drivers, the filesystem catalog, HTTP and MCP connections and t
 server exist. `quasit serve` holds one engine for a workspace, starts runs from triggers
 and a loopback HTTP API, and keeps run history and trigger state in Postgres, or in
 memory for a dry run. Calls and inference sessions wait for capacity, a task can handle a
-failed call, and workflows can claim work under leases. The [ticket example](../examples/tickets)
+failed call, workflows can claim work under leases and keep metadata in a key-value store, and a
+binding can pin part of a tool's input. The [ticket example](../examples/tickets)
 runs a TypeScript parent and an inference child from `tasks/` through the server's API in its
 tests. The earlier approach of keeping n8n and replacing only its agent node was set aside. Its
 [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1) is kept on the
@@ -138,8 +139,12 @@ session pool saturated by waiting parents rest on the test suite and not on the 
 
 ## 4. Keep runtime metadata
 
-- Add the builtin [key-value store](DESIGN.md#key-value-store): get, set with an
-  optional time-to-live, delete and list by prefix. Scope each binding to a namespace.
+- Let a binding [pin part of a tool's input](DESIGN.md#tools-and-contracts) with `with`.
+  The caller sees the tool without the pinned properties and cannot send them, and the
+  engine checks the values against the tool's schema before anything runs.
+- Add the builtin [key-value store](DESIGN.md#key-value-store) as the host tools `kv/get`,
+  `kv/set` with an optional time-to-live, `kv/delete` and `kv/list` by prefix, in memory and
+  in Postgres. Refuse any binding of them that does not pin its namespace.
 - Port the workflows that keep cooldown timestamps, dedupe markers and notes in n8n
   data tables, including the agent tools that read and write notes.
 
