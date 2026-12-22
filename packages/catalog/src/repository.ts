@@ -1,10 +1,8 @@
-import { stat } from "node:fs/promises";
-import { join, resolve as absolute } from "node:path";
-
 import { codes, QuasitError } from "@quasit/core";
 
 import { blobs } from "./blobs.js";
 import { git } from "./git.js";
+import { locate } from "./locate.js";
 
 export interface TreeEntry {
   /** The octal mode `ls-tree` prints, such as `100644`, `040000`, `120000` or `160000`. */
@@ -34,24 +32,6 @@ const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 export function full(commit: string) {
   if (!objectName.test(commit)) throw new QuasitError(codes.invalid, "Expected a full object name: " + commit);
   return commit;
-}
-
-const isDirectory = (path: string) =>
-  stat(path).then(
-    entry => entry.isDirectory(),
-    () => undefined,
-  );
-
-/** Find the git directory of the repository at `path`, which may be bare. Its working tree is never read. */
-async function locate(path: string) {
-  const root = absolute(path);
-  const dotGit = join(root, ".git");
-  const linked = await isDirectory(dotGit);
-  if (linked) return dotGit;
-  if (linked === false)
-    throw new QuasitError(codes.invalid, dotGit + " is a file, not a directory; give the repository's root instead");
-  if ((await isDirectory(join(root, "objects"))) && (await isDirectory(join(root, "HEAD"))) === false) return root;
-  throw new QuasitError(codes.invalid, root + " is not a git repository: it has no .git directory, HEAD and objects");
 }
 
 export async function gitRepository(path: string): Promise<GitRepository> {
