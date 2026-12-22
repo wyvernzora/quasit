@@ -1,10 +1,10 @@
-import { codes, QuasitError, type RunSummary, runReader } from "@quasit/core";
+import { type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
 import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
-import { checkedCatalog, checkMounts } from "./mount-names.js";
+import { checkedCatalog } from "./mount-names.js";
 import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
@@ -12,10 +12,9 @@ import type { Server, ServerHost } from "./server-host.js";
 import { measured } from "./server-metrics.js";
 import { historyOf, openStores } from "./server-stores.js";
 import { stage } from "./stages.js";
-import { collectTriggers } from "./triggers.js";
-import { connectionsFrom } from "./workspace-connections.js";
 import { commitFiles } from "./workspace-commit.js";
 import { treeFiles } from "./workspace-files.js";
+import { loadWorkspace } from "./workspace-load.js";
 
 /** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
 const defaultMaxBytes = 1048576;
@@ -24,16 +23,9 @@ const defaultMaxBytes = 1048576;
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
   const files = await (host.ref === undefined ? treeFiles(host.workspace) : commitFiles(host.workspace, host.ref));
-  const { config, tasks } = files;
-  const { tasks: snapshot, mounts } = files.snapshot;
-  const triggers = collectTriggers(snapshot);
-  if (config.onFailure !== undefined && !snapshot.has(config.onFailure))
-    throw new QuasitError(codes.invalid, `quasit.yaml: No task named ${config.onFailure} at /onFailure`);
-  const connections = await stage("connections.yaml could not be read", async () =>
-    connectionsFrom(await files.connections(), host.env),
-  );
-  await checkMounts(mounts, connections);
-  const checked = checkedCatalog(tasks, connections);
+  const loaded = await loadWorkspace(files, host.env);
+  const { config, triggers, connections } = loaded;
+  const checked = checkedCatalog(loaded.tasks, connections);
   const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {
     await connections.close();
     throw error;
@@ -80,8 +72,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   });
   return {
     engine,
-    commit: files.snapshot.commit,
-    tasks: snapshot.size,
+    commit: loaded.commit,
+    tasks: loaded.size,
     triggers: triggers.length,
     history: stores.history,
     healthPort: health.port,
