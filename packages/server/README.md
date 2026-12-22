@@ -496,22 +496,44 @@ one, and leave the key out otherwise. A run records one when the server
 [runs a commit](#run-a-commit), and none when it reads a working tree. A read only reads history:
 it never calls a task, a tool or a model.
 
-| Status | Code                     | When                                                                                                                                                                                    |
-| ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list, a run or a pull                                                                                                                                                                 |
-| `202`  |                          | A run was started                                                                                                                                                                       |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, or the engine refuses to start the run with `invalid`                 |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                    |
-| `404`  | `not_found`              | No such path, `/pull` without `--ref` included, no task of that name in the workspace, or no such run in history                                                                        |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>` or `/pull`; `Allow` lists the methods                                                                                                        |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                    |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest |
-| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                 |
-| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                               |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                          |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                             |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                    |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                                                      |
+`GET /runs/<runId>/source/<task>` answers `{ "task", "commit", "files": [{ "name", "text" }, ...] }`,
+the files that define `<task>` at the commit the run recorded: its `task.yaml` first, then its one
+implementation file, with exactly the text that commit holds. It is there so that a trace can be
+read beside the code that ran, after the deployed commit has moved on. `<task>` is the rest of the
+path, slashes included, as in `/runs/<runId>/source/support/route-ticket`, and the task is found
+exactly as the [catalog](../catalog/README.md#reading-a-commit) finds it at that commit, a
+[mounted task](#mounted-tasks) at the submodule commit that commit records. It need not be a task
+the run called: the commit pins the whole workspace, so any task at that commit can be read through
+any run that executed it. The route exists only with `--ref`. It loads the whole commit as
+start-up does, once for the requests that ask for it: the server keeps the load of the commit asked
+for last, which requests for the same commit share, even while it runs. A request for another
+commit replaces it, and a load that fails is not kept. Whether the repository still holds the
+commit is asked on every request. It answers `404` `not_found` when the run is
+not in history, when the run recorded no commit, as a run of a server that read a working tree does,
+when the repository no longer holds the commit and when no task of that name exists at the commit. A commit that has
+been deployed can disappear, for example when the repository's history is rewritten and the old
+commits are collected, as by `git gc` once nothing refers to them, or with no rewrite here at all,
+when the repository borrows its objects from another store through `objects/info/alternates` and
+that store collects the commit. A borrowed store that is gone altogether cannot be read, which is
+`500` `internal`. A repository that holds the commit but whose
+tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal`.
+
+| Status | Code                     | When                                                                                                                                                                                                                                                           |
+| ------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  |                          | A list, a run, a run's task source or a pull                                                                                                                                                                                                                   |
+| `202`  |                          | A run was started                                                                                                                                                                                                                                              |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, or the engine refuses to start the run with `invalid`                                                                                        |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                           |
+| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>` or `/pull`; `Allow` lists the methods                                                                                                                                                |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                           |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest                                                                        |
+| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                        |
+| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                      |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                 |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                    |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                           |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                                                                                                                             |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,

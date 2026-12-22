@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 
+import { type GitRepository, taskSources } from "@quasit/catalog";
 import {
   codes,
   createEngine,
@@ -15,6 +16,11 @@ import {
 } from "@quasit/core";
 
 import { apiApp } from "../src/api-app.js";
+
+vi.mock("@quasit/catalog", async original => ({
+  ...(await original<typeof import("@quasit/catalog")>()),
+  taskSources: vi.fn(),
+}));
 
 const secret = "planted-secret-7f3a";
 
@@ -32,6 +38,7 @@ interface Stubs {
   tasks?: () => Promise<{ tasks: ReadonlyMap<string, unknown> }>;
   reader?: RunReader;
   ready?: boolean;
+  repository?: GitRepository;
 }
 
 /** The API's app over stubs: an engine whose runs succeed, a catalog holding `echo` and an empty history. */
@@ -50,6 +57,8 @@ function stubApp(stubs: Stubs = {}) {
       maxBytes: 64,
     },
     () => stubs.ready ?? true,
+    undefined,
+    stubs.repository,
   );
   /** One request from a loopback page. `headers` override the defaults, and an undefined value removes one. */
   const ask = async (
@@ -373,17 +382,22 @@ test("a failing history read is answered by its code, and any other exception as
     }),
     read: () => Promise.reject(error),
   });
-  const unavailable = stubApp({ reader: failing(new QuasitError(codes.unavailable, secret)) });
-  const broken = stubApp({ reader: failing(new Error(secret)) });
+  const repository = { holds: () => Promise.resolve(true) } as unknown as GitRepository;
+  const unavailable = stubApp({ reader: failing(new QuasitError(codes.unavailable, secret)), repository });
+  const broken = stubApp({ reader: failing(new Error(secret)), repository });
   const answers = await Promise.all([
     unavailable.ask("GET", "/runs"),
     unavailable.ask("GET", "/runs/r1"),
+    unavailable.ask("GET", "/runs/r1/source/echo"),
     broken.ask("GET", "/runs"),
     broken.ask("GET", "/runs/r1"),
+    broken.ask("GET", "/runs/r1/source/echo"),
   ]);
   expect(answers.map(({ status, text }) => [status, text])).toEqual([
     [503, JSON.stringify({ code: "unavailable" })],
     [503, JSON.stringify({ code: "unavailable" })],
+    [503, JSON.stringify({ code: "unavailable" })],
+    [500, JSON.stringify({ code: "internal" })],
     [500, JSON.stringify({ code: "internal" })],
     [500, JSON.stringify({ code: "internal" })],
   ]);
@@ -394,4 +408,59 @@ test("a catalog that cannot be read for the task check leaves the answer to the 
   const got = await ask(...post('{"task":"echo"}'));
   expect({ status: got.status, json: got.json }).toEqual({ status: 202, json: { runId: "r1" } });
   expect(start).toHaveBeenCalledWith("echo", {});
+});
+
+/** Every run's ID starts with the commit it recorded, over a repository whose `holds` is the spy returned. */
+function sourceApp() {
+  const holds = vi.fn<(commit: string) => Promise<boolean>>(() => Promise.resolve(true));
+  const reader = { read: (runId: string) => Promise.resolve({ commit: runId.slice(0, 1) }) } as unknown as RunReader;
+  return { ...stubApp({ reader, repository: { holds } as unknown as GitRepository }), holds };
+}
+
+const loads = vi.mocked(taskSources);
+const echo = [{ name: "task.yaml", text: "name: echo\n" }];
+const sources = new Map([["echo", echo]]);
+const read = async (ask: ReturnType<typeof stubApp>["ask"], runId: string) => {
+  const { status, json } = await ask("GET", "/runs/" + runId + "/source/echo");
+  return [status, json];
+};
+
+test("one load of a commit answers requests for it at once and after, and another commit loads again", async () => {
+  loads.mockReset();
+  const pending = Promise.withResolvers<typeof sources>();
+  loads.mockReturnValueOnce(pending.promise).mockResolvedValue(sources);
+  const { ask, holds } = sourceApp();
+  const both = Promise.all([read(ask, "a1"), read(ask, "a2")]);
+  // Both requests have been told the commit is held, and have asked for its load, before it completes.
+  await vi.waitFor(() => {
+    expect(holds).toHaveBeenCalledTimes(2);
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  pending.resolve(sources);
+  const found = [200, { task: "echo", commit: "a", files: echo }];
+  expect(await both).toEqual([found, found]);
+  expect(await read(ask, "a3")).toEqual(found);
+  expect(loads.mock.calls.map(([, , commit]) => commit)).toEqual(["a"]);
+  expect(await read(ask, "b1")).toEqual([200, { task: "echo", commit: "b", files: echo }]);
+  expect(await read(ask, "a1")).toEqual(found);
+  expect(loads.mock.calls.map(([, , commit]) => commit)).toEqual(["a", "b", "a"]);
+});
+
+test("a load that rejects is not kept, so the next request for that commit loads it again", async () => {
+  loads.mockReset();
+  loads.mockRejectedValueOnce(new Error(secret)).mockResolvedValue(sources);
+  const { ask } = sourceApp();
+  expect(await read(ask, "a1")).toEqual([500, { code: "internal" }]);
+  expect(await read(ask, "a1")).toEqual([200, { task: "echo", commit: "a", files: echo }]);
+  expect(loads).toHaveBeenCalledTimes(2);
+});
+
+test("a commit the repository has lost is not_found although its load is kept", async () => {
+  loads.mockReset();
+  loads.mockResolvedValue(sources);
+  const { ask, holds } = sourceApp();
+  expect(await read(ask, "a1")).toEqual([200, { task: "echo", commit: "a", files: echo }]);
+  holds.mockResolvedValue(false);
+  expect(await read(ask, "a1")).toEqual([404, { code: "not_found" }]);
+  expect(loads).toHaveBeenCalledTimes(1);
 });
