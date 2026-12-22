@@ -90,7 +90,7 @@ test("a run that times out is counted as failed at once, while its driver still 
         dispose: () => Promise.resolve(),
       }),
   };
-  const files = { "tasks/stuck/task.yaml": inference("fake/stuck", "limits: { timeoutMs: 50 }\n") };
+  const files = { "tasks/stuck/task.yaml": inference("fake/stuck", "limits: { timeoutMs: 500 }\n") };
   const { health, api } = await metricsServer({ ...files, "tasks/stuck/task.md": "Wait.\n" }, driver);
   // Registered after the server's own cleanup, so it runs first and the server can close.
   onTestFinished(() => {
