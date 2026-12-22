@@ -27,7 +27,7 @@ function parsed(text: string): unknown {
 
 interface Stubs {
   start?: (task: string, input: object) => Promise<RunHandle>;
-  tasks?: () => Promise<ReadonlyMap<string, unknown>>;
+  tasks?: () => Promise<{ tasks: ReadonlyMap<string, unknown> }>;
   reader?: RunReader;
   ready?: boolean;
 }
@@ -36,7 +36,7 @@ interface Stubs {
 function stubApp(stubs: Stubs = {}) {
   const handle = { runId: "r1", result: Promise.resolve({ runId: "r1", output: {} }), settled: Promise.resolve() };
   const start = vi.fn(stubs.start ?? (() => Promise.resolve(handle)));
-  const snapshot = stubs.tasks ?? (() => Promise.resolve(new Map([["echo", {}]])));
+  const snapshot = stubs.tasks ?? (() => Promise.resolve({ tasks: new Map([["echo", {}]]) }));
   const app = apiApp(
     {
       engine: { start } as unknown as Engine,

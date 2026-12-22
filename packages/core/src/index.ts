@@ -10,7 +10,7 @@ export { inMemoryKeyValueStore } from "./in-memory-key-value-store.js";
 export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage } from "./conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
-export type { TaskCatalog } from "./task-catalog.js";
+export type { TaskCatalog, TaskSnapshot } from "./task-catalog.js";
 export type {
   Artifact,
   TaskFormat,

@@ -25,15 +25,22 @@ describe("filesystemCatalog", () => {
     };
   });
 
+  it("names no commit, because it reads a working tree", async () => {
+    const { catalog, put } = await workspace();
+    await put("x/task.yaml", metadata);
+    await put("x/task.txt", code);
+    expect(await catalog.snapshot()).not.toHaveProperty("commit");
+  });
+
   it("changes the revision when only the implementation text changes, even if the artifact does not", async () => {
     const { root, put } = await workspace();
     const constant: TaskFormat = { file: "task.txt", prepare: () => () => ({ version: 1, payload: {} }) };
     const catalog = filesystemCatalog({ plain: constant }, root);
     await put("x/task.yaml", metadata);
     await put("x/task.txt", code);
-    const first = await catalog.snapshot();
+    const { tasks: first } = await catalog.snapshot();
     await put("x/task.txt", code + "\n// edited");
-    const second = await catalog.snapshot();
+    const { tasks: second } = await catalog.snapshot();
     expect(second.get("x")?.revision).not.toBe(first.get("x")?.revision);
     expect(second.get("x")?.artifact).toEqual(first.get("x")?.artifact);
   });
@@ -42,9 +49,9 @@ describe("filesystemCatalog", () => {
     const { catalog, put } = await workspace();
     await put("x/task.yaml", metadata);
     await put("x/task.txt", code);
-    const first = await catalog.snapshot();
+    const { tasks: first } = await catalog.snapshot();
     await put("x/task.yaml", "# reviewed\n" + metadata);
-    const second = await catalog.snapshot();
+    const { tasks: second } = await catalog.snapshot();
     expect(second.get("x")?.revision).not.toBe(first.get("x")?.revision);
     expect(second.get("x")?.manifest).toEqual(first.get("x")?.manifest);
     expect(second.get("x")?.artifact).toEqual(first.get("x")?.artifact);
@@ -54,7 +61,10 @@ describe("filesystemCatalog", () => {
     const { catalog, put } = await workspace();
     await put("x/task.yaml", metadata);
     await put("x/task.txt", "\uFEFF" + code);
-    expect((await catalog.snapshot()).get("x")?.artifact).toEqual({ version: 1, payload: { source: "\uFEFF" + code } });
+    expect((await catalog.snapshot()).tasks.get("x")?.artifact).toEqual({
+      version: 1,
+      payload: { source: "\uFEFF" + code },
+    });
   });
 
   it("keeps declared tool bindings and limits in the manifest", async () => {
@@ -85,7 +95,7 @@ limits:
 `,
     );
     await put("x/task.txt", code);
-    const manifest = (await catalog.snapshot()).get("x")?.manifest;
+    const manifest = (await catalog.snapshot()).tasks.get("x")?.manifest;
     expect(manifest?.tools).toEqual([
       { alias: "getTicket", target: "support/get-ticket", revision: "abc" },
       {
@@ -124,7 +134,7 @@ triggers:
 `,
     );
     await put("x/task.txt", code);
-    const manifest = (await catalog.snapshot()).get("x")?.manifest;
+    const manifest = (await catalog.snapshot()).tasks.get("x")?.manifest;
     expect(manifest?.triggers).toEqual([
       {
         source: "support/claim-tickets",
@@ -148,7 +158,7 @@ triggers:
       metadata + `triggers: [{ id: fast, source: poll }, { source: poll }, { id: ${long}, source: poll }]\n`,
     );
     await put("x/task.txt", code);
-    const triggers = (await catalog.snapshot()).get("x")?.manifest.triggers;
+    const triggers = (await catalog.snapshot()).tasks.get("x")?.manifest.triggers;
     expect(triggers).toEqual([
       { id: "fast", source: "poll", with: {}, overlap: false },
       { source: "poll", with: {}, overlap: false },
@@ -164,7 +174,7 @@ triggers:
     await put("x/task.txt", code);
     await put("y/task.yaml", metadata);
     await put("y/task.txt", code);
-    const tasks = await catalog.snapshot();
+    const { tasks } = await catalog.snapshot();
     expect(tasks.get("x")?.manifest.triggers).toEqual([]);
     expect(tasks.get("y")?.manifest).not.toHaveProperty("triggers");
   });
@@ -175,7 +185,7 @@ triggers:
     await put("one/task.txt", code);
     const program = `import { filesystemCatalog } from ${JSON.stringify(import.meta.resolve("@quasit/catalog"))};
       const plain = { file: "task.txt", prepare: () => source => ({ version: 1, payload: { source } }) };
-      console.log([...(await filesystemCatalog({ plain }).snapshot()).keys()].join(","));`;
+      console.log([...(await filesystemCatalog({ plain }).snapshot()).tasks.keys()].join(","));`;
     expect(
       execFileSync(process.execPath, ["--input-type=module", "-e", program], { cwd: root, encoding: "utf8" }).trim(),
     ).toBe("one");

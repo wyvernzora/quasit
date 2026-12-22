@@ -13,8 +13,8 @@ describe("filesystemCatalog", () => {
     await put("a/task.md", instructions);
     await put("a/b/task.yaml", inference);
     await put("a/b/task.md", "Second");
-    const first = await catalog.snapshot();
-    expect(first).toEqual(await filesystemCatalog(formats, root).snapshot());
+    const { tasks: first } = await catalog.snapshot();
+    expect(first).toEqual((await filesystemCatalog(formats, root).snapshot()).tasks);
     expect(first.get("a")?.artifact).toEqual({
       version: 1,
       payload: { instructions, model: "test/classifier", reasoningEffort: "off" },
@@ -22,7 +22,7 @@ describe("filesystemCatalog", () => {
     expect(first.get("a")?.manifest).not.toHaveProperty("model");
     expect(first.get("a/b")?.artifact.payload).toEqual({ instructions: "Second", model: "test/classifier" });
     await put("a/task.md", "Changed");
-    expect((await catalog.snapshot()).get("a")?.revision).not.toBe(first.get("a")?.revision);
+    expect((await catalog.snapshot()).tasks.get("a")?.revision).not.toBe(first.get("a")?.revision);
     expect(first.get("a")?.artifact.payload.instructions).toBe(instructions);
   });
 });

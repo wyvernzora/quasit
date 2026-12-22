@@ -8,8 +8,8 @@ function freeze(value: unknown): void {
   for (const child of Object.values(value)) freeze(child);
 }
 
-/** The host may replace entries between runs. Each snapshot owns its copies. */
-export function inMemoryCatalog(tasks: readonly TaskRevision[]): TaskCatalog {
+/** The host may replace entries between runs. Each snapshot owns its copies and names `commit` when given one. */
+export function inMemoryCatalog(tasks: readonly TaskRevision[], commit?: string): TaskCatalog {
   return {
     snapshot() {
       const result = new Map<string, TaskRevision>();
@@ -19,7 +19,7 @@ export function inMemoryCatalog(tasks: readonly TaskRevision[]): TaskCatalog {
         freeze(task);
         result.set(name, task);
       }
-      return Promise.resolve(result);
+      return Promise.resolve(commit === undefined ? { tasks: result } : { tasks: result, commit });
     },
   };
 }

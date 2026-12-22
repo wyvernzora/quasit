@@ -46,6 +46,12 @@ describe("inMemoryCatalog", () => {
     };
   });
 
+  it("names the commit it was given in every snapshot, and none when given none", async () => {
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    expect(await inMemoryCatalog([task("one")], commit).snapshot()).toMatchObject({ commit });
+    expect(await inMemoryCatalog([task("one")]).snapshot()).not.toHaveProperty("commit");
+  });
+
   it("rejects duplicate names", async () => {
     await expect(inMemoryCatalog([task("one"), task("two")]).snapshot()).rejects.toThrow("Duplicate task");
   });
