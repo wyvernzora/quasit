@@ -49,6 +49,16 @@ it("refuses a pinned namespace that breaks the pattern before anything runs, and
   }
 });
 
+it("refuses every binding that pins quasit/deployment, where the server keeps its deployed commit", async () => {
+  for (const tool of ["get", "set", "delete", "list"]) {
+    const { server, fake } = await bound(
+      `  - alias: ${tool}\n    target: kv/${tool}\n    with: { namespace: quasit/deployment }\n`,
+    );
+    await expect(server.engine.invoke("bound", {})).rejects.toMatchObject({ code: codes.invalid });
+    expect(fake.captured).toEqual([]);
+  }
+});
+
 it("keeps two namespaces apart in one task, and refuses a call that names a namespace", async () => {
   const { server } = await serve(await serverWorkspace(keyValueFiles));
   await callTool(server, "set", { key: "shared", value: "notes" });
