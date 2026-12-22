@@ -263,6 +263,7 @@ give the repository's root. The working tree is never read.
 | ---------------------------------- | ---------------------------------------------------------------------------------- |
 | `directory`                        | The git directory every call reads                                                 |
 | `resolve(name)`                    | The full lowercase object name of the commit a ref or object name names            |
+| `holds(commit)`                    | Whether the object store holds that commit                                         |
 | `isAncestor(ancestor, descendant)` | Whether the first commit is reachable from the second                              |
 | `shallow()`                        | Whether the repository is shallow                                                  |
 | `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
@@ -270,8 +271,15 @@ give the repository's root. The working tree is never read.
 
 A name that is not a commit, such as a blob, a range or an unknown ref, rejects with
 `QuasitError` and `codes.invalid`, and so does an ancestry question about a commit the
-repository does not hold. `tree` and `read` take only full object names, in the repository's
-own object format: 40 characters for SHA-1 and 64 for SHA-256.
+repository does not hold. `holds` asks `cat-file --batch-check` for the object's type. It
+answers `false` for a commit that is absent, as one is once history has been rewritten and
+collected, and for an object that is not a commit, such as an annotated tag. It rejects when git
+reports an error on the way, as for a loose object or its directory that cannot be read, or for
+a store the repository borrows objects from through `objects/info/alternates` that is gone, so a
+caller can tell a lost commit from most failures. A pack file or pack index that cannot be read
+is the exception: git reports the commit as missing without an error, so `holds` answers `false`.
+`holds`, `tree` and `read` take only full object names, in the repository's own object format:
+40 characters for SHA-1 and 64 for SHA-256.
 
 Every call runs `git` without a shell, through one function, using only `rev-parse`,
 `merge-base --is-ancestor`, `ls-tree` and `cat-file`. None of them writes or contacts a remote.

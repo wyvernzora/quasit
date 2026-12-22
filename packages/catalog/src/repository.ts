@@ -18,6 +18,8 @@ export interface GitRepository {
   readonly directory: string;
   /** The commit a ref or object name points at. */
   resolve(name: string): Promise<string>;
+  /** Whether the object store holds this commit, so a lost commit tells apart from a failure to read the store. */
+  holds(commit: string): Promise<boolean>;
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** A shallow repository answers ancestry wrongly near its boundary. */
   shallow(): Promise<boolean>;
@@ -65,6 +67,14 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
   return {
     directory,
     resolve,
+    async holds(commit) {
+      // An object git cannot read, or a borrowed store that is gone, also reads as missing, but only with an error.
+      const { stdout, stderr } = await git(directory, ["cat-file", "--batch-check"], named(commit) + "\n");
+      const error = stderr.toString("utf8").trim();
+      if (error) throw new QuasitError(codes.invalid, "git cat-file: " + String(error.split("\n")[0]));
+      // The type is the object's own, so a tag's name is not taken for the commit it points at.
+      return stdout.toString("utf8").startsWith(commit + " commit ");
+    },
     async isAncestor(ancestor, descendant) {
       const commits = await Promise.all([resolve(ancestor), resolve(descendant)]);
       const { status, stderr } = await git(directory, ["merge-base", "--is-ancestor", ...commits], "", [0, 1]);

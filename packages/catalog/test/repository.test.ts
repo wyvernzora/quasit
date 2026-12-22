@@ -84,6 +84,7 @@ describe("object names", () => {
     const prefix = head.slice(0, 40);
     await expect(repository.tree(prefix, "tasks")).rejects.toThrow("Expected a full object name: " + prefix);
     await expect(repository.read(prefix, ["tasks/a.txt"])).rejects.toThrow("Expected a full object name: " + prefix);
+    await expect(repository.holds(prefix)).rejects.toThrow("Expected a full object name: " + prefix);
   });
 
   it.each([
@@ -102,6 +103,59 @@ describe("object names", () => {
     const long = first + "0".repeat(24);
     await expect(repository.tree(long, "tasks")).rejects.toThrow("Expected a full object name: " + long);
     await expect(repository.read(long, ["tasks/a.txt"])).rejects.toThrow("Expected a full object name: " + long);
+    // git itself reads only the first 40 characters of this name and finds the commit.
+    await expect(repository.holds(long)).rejects.toThrow("Expected a full object name: " + long);
+  });
+});
+
+describe("holds", () => {
+  it("answers whether the store holds a commit, and not for a tag or a tree of that name", async () => {
+    const { root, first, repository } = await history();
+    git(root, "tag", "-a", "-m", "Annotated", "v2");
+    expect(await repository.holds(first)).toBe(true);
+    expect(await repository.holds("0123456789abcdef0123456789abcdef01234567")).toBe(false);
+    expect(await repository.holds(git(root, "rev-parse", "v2"))).toBe(false);
+    expect(await repository.holds(git(root, "rev-parse", "main^{tree}"))).toBe(false);
+  });
+
+  it("answers false once a commit has been collected", async () => {
+    const { root, second, repository } = await history();
+    git(root, "reset", "-q", "--hard", "other");
+    git(root, "tag", "-d", "v1");
+    git(root, "reflog", "expire", "--expire=now", "--all");
+    git(root, "gc", "-q", "--prune=now");
+    expect(await repository.holds(second)).toBe(false);
+  });
+
+  it("rejects when the store cannot be read, rather than answering false", async () => {
+    const { root, first, repository } = await history();
+    await rm(join(root, ".git/objects"), { recursive: true });
+    await expect(repository.holds(first)).rejects.toMatchObject({ code: codes.invalid });
+  });
+
+  // Permissions do not bind root, who would read the object anyway.
+  it.skipIf(process.getuid?.() === 0)("rejects when the commit's loose object cannot be read", async () => {
+    const { root, first, repository } = await history();
+    await chmod(join(root, ".git/objects", first.slice(0, 2), first.slice(2)), 0o000);
+    await expect(repository.holds(first)).rejects.toMatchObject({
+      code: codes.invalid,
+      message: "git cat-file: error: unable to open loose object " + first + ": Permission denied",
+    });
+  });
+
+  it("rejects when the store that a clone borrows the commit from is gone", async () => {
+    const { root, first } = await history();
+    const clone = join(await scratch(), "clone");
+    git(root, "clone", "-q", "--shared", root, clone);
+    const repository = await gitRepository(clone);
+    expect(await repository.holds(first)).toBe(true);
+    await rm(join(root, ".git/objects"), { recursive: true });
+    await expect(repository.holds(first)).rejects.toMatchObject({
+      code: codes.invalid,
+      message: expect.stringMatching(
+        /^git cat-file: error: object directory .* does not exist; check .*alternates$/,
+      ) as unknown,
+    });
   });
 });
 
