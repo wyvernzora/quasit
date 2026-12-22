@@ -7,6 +7,7 @@ import {
   createEngine,
   inMemoryCatalog,
   inMemoryRunStore,
+  reportedError,
   RunError,
   type JsonObject,
   type TaskRevision,
@@ -40,11 +41,13 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
   artifact: { version: 1, payload: args },
 });
 
-function engineFor(url: string, args: JsonObject, target = "policy/lookup") {
+function engineFor(url: string, args: JsonObject, target = "policy/lookup", run?: TaskDriver["open"]) {
   const config = `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
   const connections = loadConnections(config, { TOKEN: secret }, { mcp: mcpConnection });
-  const open = vi.fn<TaskDriver["open"]>((artifact, _, invocation) =>
-    Promise.resolve({ run: () => invocation.call("policy", artifact.payload), dispose: () => Promise.resolve() }),
+  const open = vi.fn<TaskDriver["open"]>(
+    run ??
+      ((artifact, _, invocation) =>
+        Promise.resolve({ run: () => invocation.call("policy", artifact.payload), dispose: () => Promise.resolve() })),
   );
   const store = inMemoryRunStore();
   const engine = createEngine({
@@ -127,5 +130,42 @@ it("fails only the runs that bind a listed tool whose schema does not compile", 
     await expect(invalid.engine.invoke("support/check-policy", {})).rejects.toMatchObject({ code: codes.unavailable });
   } finally {
     await invalid.close();
+  }
+});
+
+it("reports an error result's text, without the secret, to the caller and the trace, and a lost server's none", async () => {
+  const deny: McpTool = {
+    definition: { name: "deny", inputSchema: { type: "object" } },
+    call: () => ({ ...text(`Rejected token ${secret} for this ticket`), isError: true }),
+  };
+  const server = await serveMcp([deny]);
+  const reported: unknown[] = [];
+  const { engine, store, close } = engineFor(server.url, {}, "policy/deny", (_, __, invocation) =>
+    Promise.resolve({
+      async run() {
+        for (const stop of [false, true]) {
+          if (stop) await server.stop();
+          const error = await invocation.call("policy", {}).catch((caught: unknown) => caught);
+          expect(error).toMatchObject({ code: codes.tool });
+          reported.push(reportedError(error));
+        }
+        return {};
+      },
+      dispose: () => Promise.resolve(),
+    }),
+  );
+  try {
+    const { runId } = await engine.invoke("support/check-policy", {});
+    expect(reported).toEqual(["Rejected token [redacted] for this ticket", undefined]);
+    const trace = await store.read(runId);
+    expect(JSON.stringify(trace)).not.toContain("s3cr3t");
+    const failed = trace?.events.filter(event => event.type === "finished" && event.status === "failed");
+    expect(failed).toMatchObject([
+      { error: codes.tool, errorText: "Rejected token [redacted] for this ticket" },
+      { error: codes.tool },
+    ]);
+    expect(failed?.[1]).not.toHaveProperty("errorText");
+  } finally {
+    await close();
   }
 });

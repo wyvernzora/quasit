@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { HostTool } from "@quasit/core";
+import { ToolError, type HostTool } from "@quasit/core";
 
 import { connectMcp, serveMcp, text, type McpTool } from "./mcp-server.js";
 import { secret } from "./server.js";
@@ -71,9 +71,8 @@ it("fails a call whose result is flagged as an error and reports its text withou
   const { url } = await serveMcp(tools);
   const tool = await listed(url);
   const failure = tool("policy/deny").execute({}, signal());
-  await expect(failure).rejects.toThrow(
-    "Tool policy/deny reported an error: Rejected token [redacted] for this ticket",
-  );
+  await expect(failure).rejects.toThrow(new ToolError("Rejected token [redacted] for this ticket"));
+  await expect(failure).rejects.toBeInstanceOf(ToolError);
   await expect(tool("policy/plain").execute({}, signal())).resolves.toMatchObject({ content: [{ text: "ok" }] });
 });
 
@@ -83,5 +82,23 @@ it("removes a secret that crosses the error text limit before cutting the text",
     { definition: { name: "deny", inputSchema: object }, call: () => ({ ...text(filler + secret), isError: true }) },
   ]);
   const failure = (await listed(url))("policy/deny").execute({}, signal());
-  await expect(failure).rejects.toThrow(new Error(`Tool policy/deny reported an error: ${filler}[redacted]`));
+  await expect(failure).rejects.toThrow(new ToolError(filler + "[redacted]"));
+});
+
+it("reports no server text when the secret is split across adjacent text blocks", async () => {
+  const cut = secret.indexOf("s3cr3t");
+  const splits = [
+    ["Rejected token " + secret.slice(0, cut), secret.slice(cut) + " for this ticket"],
+    ["Rejected token " + secret.slice(0, 4), secret.slice(4, cut + 3), secret.slice(cut + 3) + " for this ticket"],
+  ];
+  for (const parts of splits) {
+    const { url } = await serveMcp([
+      {
+        definition: { name: "deny", inputSchema: object },
+        call: () => ({ content: parts.map(part => ({ type: "text" as const, text: part })), isError: true }),
+      },
+    ]);
+    const failure = (await listed(url))("policy/deny").execute({}, signal());
+    await expect(failure).rejects.toThrow(new ToolError("Tool policy/deny reported an error without text"));
+  }
 });
