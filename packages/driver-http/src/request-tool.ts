@@ -1,4 +1,4 @@
-import { compileSchema, type HostTool, type JsonObject } from "@quasit/core";
+import { compileSchema, ToolError, type HostTool, type JsonObject } from "@quasit/core";
 import type { Credential } from "@quasit/connections";
 
 import { readResponse } from "./read-response.js";
@@ -16,8 +16,9 @@ interface RequestInput {
 }
 
 /**
- * Errors never carry the cause, which could quote the request. Redirects are returned so the
- * credential never follows one, and the task cannot set any header.
+ * Errors never carry the cause, which could quote the request. Only a fixed sentence that tells the caller how to
+ * fix its request is reported to it. Redirects are returned so the credential never follows one, and the task
+ * cannot set any header.
  */
 export function requestTool(connection: string, base: URL, auth: Credential | undefined): HostTool {
   const contract = requestContract(connection);
@@ -26,7 +27,8 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     if (!valid(input)) throw new Error("Invalid request for " + contract.name);
     const { method, path, query, body } = input as unknown as RequestInput;
     const url = requestUrl(base, path, query);
-    if (body !== undefined && (method === "GET" || method === "HEAD")) throw new Error(method + " takes no body");
+    if (body !== undefined && (method === "GET" || method === "HEAD"))
+      throw new ToolError(method + " takes no body. Send its data in the query.");
     const headers: Record<string, string> = auth ? { [auth.header]: auth.secret } : {};
     if (body !== undefined) headers["content-type"] = "application/json";
     const payload = body === undefined ? {} : { body: JSON.stringify(body) };
@@ -42,7 +44,10 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     } catch {
       throw new Error("Response failed for " + contract.name);
     }
-    if (!result) throw new Error(`Response body exceeded ${String(maxResponseBytes)} bytes for ${contract.name}`);
+    if (!result)
+      throw new ToolError(
+        `Response body exceeded ${String(maxResponseBytes)} bytes for ${contract.name}. Request less data.`,
+      );
     return result as JsonObject;
   }
   return { contract, driver: "http", execute };

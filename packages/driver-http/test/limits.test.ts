@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 
+import { ToolError } from "@quasit/core";
+
 import { requestTool, serve } from "./server.js";
 
 const cap = 1048576;
@@ -20,7 +22,7 @@ it("fails a response over the cap without waiting for the rest of the body", asy
   });
   const tool = await requestTool(origin);
   await expect(tool.execute({ method: "GET", path: "/" }, AbortSignal.timeout(5000))).rejects.toThrow(
-    "exceeded 1048576 bytes",
+    new ToolError("Response body exceeded 1048576 bytes for tickets-api/request. Request less data."),
   );
   expect(written).toBeLessThan(16 * cap);
 });
@@ -51,5 +53,6 @@ it.each([
   await started.promise;
   controller.abort();
   await expect(running).rejects.toThrow(/(Request|Response) failed for tickets-api\/request/);
+  await expect(running).rejects.not.toBeInstanceOf(ToolError);
   await closed.promise;
 });
