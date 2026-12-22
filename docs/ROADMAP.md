@@ -121,6 +121,21 @@ and the code of the one that failed. An inference task reads a tool's reported e
 still submits. A poll never delivers an item whose lease an earlier run still holds, and
 an item is delivered again after its lease is released or expires.
 
+**Status** — Passed with writes withheld. The server ran from its container image with
+leases, run history and trigger state in Postgres 19, against the real services, with four
+inference sessions. A source polled every twenty seconds with `overlap: true` claimed
+series by key, at most seven a poll, each lease lasting 150 seconds. A TypeScript workflow
+gave each claimed series to a read-only inference child. Two runs were in flight at once
+and shared no key, and no key was delivered again while its lease lasted. Four sessions
+were open with up to three requests waiting, a ninth call waited in the engine for a slot,
+and nothing failed with `busy`. A key released through `lease/release` was delivered at the
+next poll. A server killed during a run left that run's six leases in the database. Later
+polls passed over them, and they were delivered again once they had expired. Every run
+that finished caught a child that threw and a tool call that failed, and still succeeded.
+In each, an inference child read the tool's reported error and still submitted. A fan-out
+of fifty, a call still queued at its deadline, cancelling a run with queued calls and a
+session pool saturated by waiting parents rest on the test suite and not on the live run.
+
 ## 4. Keep runtime metadata
 
 - Add the builtin [key-value store](DESIGN.md#key-value-store): get, set with an
