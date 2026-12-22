@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { filesystemCatalog, gitCatalog, gitRepository, type WorkspaceSnapshot } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { commit } from "../../../test/git-fixture.js";
+
 import { at, both, committed, task, type Files } from "./both.js";
-import { commit } from "./git-fixture.js";
 import { formats, metadata } from "./workspace.js";
 
 const mounts = (yaml: string) => ({ "mounts.yaml": yaml });

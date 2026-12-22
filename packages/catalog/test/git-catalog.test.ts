@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gitCatalog, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { commit, git, init, scratch } from "../../../test/git-fixture.js";
+
 import { at, both, committed, task } from "./both.js";
-import { commit, git, init, scratch } from "./git-fixture.js";
 import { code, formats, metadata, note, workspace } from "./workspace.js";
 
 describe("the same files from a working tree and from a commit", () => {

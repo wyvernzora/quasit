@@ -6,7 +6,8 @@ import { expect } from "vitest";
 import { filesystemCatalog, gitCatalog, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { commit, init } from "./git-fixture.js";
+import { commit, init } from "../../../test/git-fixture.js";
+
 import { code, formats, metadata, workspace } from "./workspace.js";
 
 export type Files = Record<string, string | Uint8Array>;

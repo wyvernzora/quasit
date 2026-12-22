@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { commit, feed, git, init, scratch } from "./git-fixture.js";
+import { commit, feed, git, init, scratch } from "../../../test/git-fixture.js";
 
 /** A repository with two commits on main, a tag on the first and a branch `other` off it. */
 async function history() {

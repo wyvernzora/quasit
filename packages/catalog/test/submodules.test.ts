@@ -6,8 +6,9 @@ import { expect, it } from "vitest";
 import { filesystemCatalog, gitCatalog, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { commit, git, init, scratch } from "../../../test/git-fixture.js";
+
 import { at, committed, task, write, type Files } from "./both.js";
-import { commit, git, init, scratch } from "./git-fixture.js";
 import { formats } from "./workspace.js";
 
 /** A repository holding `files`, committed, standing in for a service that keeps its own tasks. */
