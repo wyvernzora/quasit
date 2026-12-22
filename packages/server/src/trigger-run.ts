@@ -8,6 +8,9 @@ import type { TriggerState } from "./trigger-state.js";
 /** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
 export type LogEntry = Readonly<Record<string, string | number>>;
 
+/** The abort reason of a trigger whose set was replaced, which tells a replacement from a shutdown. */
+export const replaced = "replaced";
+
 export interface TickContext {
   readonly engine: Engine;
   readonly store: TriggerStore;
@@ -15,7 +18,10 @@ export interface TickContext {
   readonly log: (entry: LogEntry) => void;
   /** Keeps a promise that never rejects until it settles, so shutdown can wait for it. */
   readonly track: (work: Promise<void>) => void;
-  /** Aborts at shutdown, which cancels the polls in flight. */
+  /**
+   * Aborts when the trigger stops, at shutdown or when its set is replaced, which cancels its polls in flight. A
+   * replacement aborts it with `replaced` as the reason.
+   */
   readonly signal: AbortSignal;
   readonly notifier: Notifier;
   /** Counts each tick of a polled trigger once, by what it did. */

@@ -2,7 +2,7 @@ import { codes } from "@quasit/core";
 
 import type { PollOutcome } from "./server-metrics.js";
 import { pollSource } from "./trigger-poll.js";
-import { type TickContext, triggerRuns } from "./trigger-run.js";
+import { replaced, type TickContext, triggerRuns } from "./trigger-run.js";
 import type { PolledTrigger } from "./triggers.js";
 
 /**
@@ -16,28 +16,28 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
   const { engine, store, log, track, signal, notifier, poll } = context;
   const runs = triggerRuns(id, trigger.workflow, context);
   const state = context.state(id);
-  // A function, because the signal can abort during any await of a tick.
+  // Functions, because the signal can abort during any await of a tick.
   const closing = () => signal.aborted;
+  const replacing = () => signal.reason === replaced;
+  const cancelled = () => {
+    log({ level: "info", msg: "poll cancelled", trigger: id });
+    return "cancelled" as const;
+  };
   /**
    * Resolves with what the tick did, as its log line says, as soon as that is known. A failing store rejects instead.
    * Either way `held.settled` is left holding what the trigger must still wait for: the source's execution.
    */
   async function tick(held: { settled: Promise<void> }): Promise<PollOutcome> {
     const before = await store.get(id);
-    // Shutdown began during the read. The closed engine would refuse the poll, which is no failure of the source.
-    if (closing()) {
-      log({ level: "info", msg: "poll cancelled", trigger: id });
-      return "cancelled";
-    }
+    // The trigger stopped during the read, at shutdown or by a replacement. Its poll is not wanted, and is no failure.
+    if (closing()) return cancelled();
     const previous = before?.cursor;
     const { polled, settled } = await pollSource(engine, trigger, previous, signal);
     held.settled = settled;
     const polledAt = Date.now();
-    // Shutdown cancelled the poll. That is no failure of the source, so its state is left as it was.
-    if ("error" in polled && polled.error === codes.cancelled && closing()) {
-      log({ level: "info", msg: "poll cancelled", trigger: id });
-      return "cancelled";
-    }
+    // Stopping the trigger cancelled the poll. That is no failure of the source, so its state is left as it was. A
+    // replacement leaves the engine open, so whatever the source returned, the replaced trigger starts nothing.
+    if (replacing() || ("error" in polled && polled.error === codes.cancelled && closing())) return cancelled();
     if ("error" in polled) {
       await store.set(id, { ...(previous !== undefined && { cursor: previous }), polledAt, error: polled.error });
       log({ level: "error", msg: "poll failed", trigger: id, error: polled.error });
@@ -56,6 +56,11 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
     // does. A refused run never started, so the previous cursor goes back and the next poll can return them again.
     const cursor = polled.cursor !== undefined ? polled.cursor : previous;
     await store.set(id, { ...(cursor !== undefined && { cursor }), polledAt });
+    // A replacement during the write gets the state from before the tick back, as if the poll had not returned.
+    if (replacing()) {
+      await store.set(id, before ?? {});
+      return cancelled();
+    }
     if (polled.items.length && !(await runs.launch(polled.items)))
       await store.set(id, { ...(previous !== undefined && { cursor: previous }), polledAt });
     return polled.items.length ? "items" : "empty";
