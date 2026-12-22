@@ -99,7 +99,11 @@ settings fail validation, including a key that only another format adds.
 - Optional `tools` entries request a target by name. Each alias must be unique, with 1–64
   ASCII letters, digits, underscores or hyphens. `submit_response` is reserved. Add a
   `revision` string to pin a target or an `expected` mapping with both `input` and `output`
-  schemas. The host resolves targets and decides which requests to grant.
+  schemas. An optional `with` mapping pins part of the target's input for every call through
+  the alias, such as `with: { namespace: notes }`, and the caller sees the input without those
+  properties. An empty mapping is the same as none and the manifest leaves it out. The catalog
+  checks only that `with` is a mapping. The engine checks the values against the target when a
+  run binds it. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
 - Optional `triggers` entries name a `source`, like a tool target. `every` is optional and, when

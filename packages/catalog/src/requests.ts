@@ -7,17 +7,22 @@ export function bindings(value: Json): ToolBinding[] {
   const aliases = new Set<string>();
   return value.map((item: Json, index) => {
     const path = "/tools/" + String(index);
-    const data = fields(item, path, ["alias", "target", "revision", "expected"]);
+    const data = fields(item, path, ["alias", "target", "revision", "expected", "with"]);
     const alias = text(data.alias, path + "/alias");
     if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias))
       throw new Error("Invalid or reserved tool alias at " + path + "/alias");
     if (aliases.has(alias)) throw new Error("Duplicate tool alias: " + alias);
     aliases.add(alias);
     const target = name(data.target, path + "/target");
+    // The engine checks the pinned values against the target, which only the host resolves.
+    const pins = data.with === undefined ? {} : data.with;
+    if (!pins || typeof pins !== "object" || Array.isArray(pins))
+      throw new Error("Expected an object at " + path + "/with");
     const binding = {
       alias,
       target,
       ...(data.revision !== undefined && { revision: text(data.revision, path + "/revision") }),
+      ...(Object.keys(pins).length > 0 && { with: pins }),
     };
     if (data.expected === undefined) return binding;
     const expected = fields(data.expected, path + "/expected", ["input", "output"]);
