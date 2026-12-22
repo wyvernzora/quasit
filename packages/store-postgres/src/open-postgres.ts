@@ -1,9 +1,10 @@
 import { Client, Pool } from "pg";
 
-import { codes, QuasitError, type RunStore, type TriggerStore } from "@quasit/core";
+import { codes, type LeaseStore, QuasitError, type RunStore, type TriggerStore } from "@quasit/core";
 
 import { failure } from "./failure.js";
 import { startLockSession } from "./lock-session.js";
+import { postgresLeaseStore } from "./postgres-lease-store.js";
 import { postgresRunStore } from "./postgres-run-store.js";
 import { postgresTriggerStore } from "./postgres-trigger-store.js";
 import { trackedSockets } from "./sockets.js";
@@ -18,6 +19,7 @@ export interface PostgresOptions {
 export interface PostgresStores {
   readonly runs: RunStore;
   readonly triggers: TriggerStore;
+  readonly leases: LeaseStore;
   /** Resolves if the connection that holds the lock ends or fails before `close()`. Never rejects. */
   readonly lost: Promise<void>;
   /** Ends the pool, then releases the lock, destroying after a second any connection that has not ended. Idempotent. */
@@ -83,6 +85,7 @@ export async function openPostgres(connectionString: string, options: PostgresOp
   return {
     runs: { ...runs, interruptUnfinished },
     triggers: postgresTriggerStore(pool),
+    leases: postgresLeaseStore(pool),
     lost,
     close() {
       closing = true;

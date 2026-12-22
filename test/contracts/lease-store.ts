@@ -41,11 +41,33 @@ export function leaseStoreContract(setup: () => LeaseSetup | Promise<LeaseSetup>
     expect(await store.claim(["c1", "c2"], 60, 1000)).toEqual([true, true]);
   });
 
+  it("takes a limit beyond the range of a 32-bit integer", async () => {
+    const { store } = await setup();
+    expect(await store.claim(["a", "b"], 60, 2 ** 31)).toEqual([true, true]);
+    expect(await store.claim(["b", "c"], 60, Number.MAX_SAFE_INTEGER)).toEqual([false, true]);
+  });
+
   it("lets only the first of two equal keys in one call win", async () => {
     const { store } = await setup();
     expect(await store.claim(["a", "a", "b"], 60, 10)).toEqual([true, false, true]);
     expect(await store.claim(["c", "c", "d"], 60, 1)).toEqual([true, false, false]);
     expect(await store.claim(["d"], 60, 1)).toEqual([true]);
+    // A repeated key keeps its first position, so it is tried before the keys between its copies.
+    expect(await store.claim(["e", "f", "e"], 60, 1)).toEqual([true, false, false]);
+    expect(await store.claim(["f"], 60, 1)).toEqual([true]);
+  });
+
+  it("reads the keys when called, so a caller that changes its array afterwards changes nothing", async () => {
+    const { store } = await setup();
+    const keys = ["a", "b"];
+    const claimed = store.claim(keys, 60, 1);
+    keys.reverse();
+    expect(await claimed).toEqual([true, false]);
+    const released = ["other"];
+    const releasing = store.release(released);
+    released[0] = "a";
+    await releasing;
+    expect(await store.claim(["a", "b"], 60, 2)).toEqual([false, true]);
   });
 
   it("answers an empty list with an empty list", async () => {
