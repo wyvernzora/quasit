@@ -330,6 +330,52 @@ The clock is assumed not to go backwards; if it does, a lease may be held a
 little longer than its time-to-live, and adapters may differ.
 The engine never touches the store.
 
+## Key-value entries
+
+A `KeyValueStore` keeps small pieces of runtime metadata between runs, such as
+when an item was last looked at or a marker that it was already handled. Each
+entry has a namespace, a key and a JSON value, and may expire.
+
+```ts
+const store = inMemoryKeyValueStore();
+await store.set('inbox', 'seen/item-1', { at: 1700000000 }, 86400);
+await store.get('inbox', 'seen/item-1'); // { value: { at: 1700000000 } }
+await store.list('inbox', { prefix: 'seen/', limit: 100 }); // [{ key: 'seen/item-1', value: { at: 1700000000 } }]
+await store.delete('inbox', 'seen/item-1');
+```
+
+Namespaces are disjoint: the same key in two namespaces is two entries, and
+`list` never crosses a namespace. A value is any JSON value, kept as JSON text,
+so what `get` and `list` return is a fresh copy equal to a JSON round trip of
+what was stored; `-0` reads back as `0`. `get` answers `undefined` for a key
+that holds nothing. `set` replaces both the value and the expiry: with
+`ttlSeconds` the entry expires that long after the call, and without it never
+expires, even if it did before. An entry is gone from the instant its expiry is
+reached, the same instant a lease becomes free. Each `set` also removes every
+expired entry, so they do not accumulate. Deleting a key that holds nothing is
+not an error.
+
+`list(namespace, { prefix, after, limit })` returns up to `limit` unexpired
+entries whose key starts with `prefix` and sorts after `after`, in Unicode code
+point order. That is the order of UTF-8 bytes, and differs from JavaScript's
+default string order once a character outside the Basic Multilingual Plane
+meets one from U+E000 to U+FFFF. `prefix` defaults to the empty string and is matched
+literally. To page, pass the last key of one page as `after` of the next.
+
+The store has no set-if-absent, compare-and-set or counter, so nothing in it can
+serve as a lock: exclusion is what leases are for. Each operation is atomic and
+the last `set` wins. A namespace, key, `prefix` or `after` that is not a
+string, is not well-formed Unicode or contains a NUL is refused with `invalid`
+before anything is read, swept or written, and so are a value that
+`JSON.stringify` gives no text for, such as `undefined` or a function, a
+`ttlSeconds` that is not a finite number and a `limit` that is not a
+non-negative safe integer. The types already forbid these; the checks are for
+callers the types do not reach. Length and count bounds are left to the caller.
+
+`inMemoryKeyValueStore(now?)` keeps entries for the life of the process and
+reads time only from its `now`, as the lease store does. The engine never
+touches the store.
+
 ## Inspect a run
 
 Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup

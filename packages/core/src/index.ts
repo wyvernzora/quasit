@@ -6,6 +6,7 @@ export { inMemoryCatalog } from "./in-memory-catalog.js";
 export { inMemoryRunStore } from "./in-memory-run-store.js";
 export { inMemoryTriggerStore } from "./in-memory-trigger-store.js";
 export { inMemoryLeaseStore } from "./in-memory-lease-store.js";
+export { inMemoryKeyValueStore } from "./in-memory-key-value-store.js";
 export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage } from "./conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export type { TokenUsage } from "./token-usage.js";
@@ -25,6 +26,7 @@ export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation
 export type { RunReader, RunStore } from "./run-store.js";
 export type { TriggerState, TriggerStore } from "./trigger-store.js";
 export type { LeaseStore } from "./lease-store.js";
+export type { KeyValueEntry, KeyValueListOptions, KeyValueStore } from "./key-value-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
