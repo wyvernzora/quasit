@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 
+import { ToolError } from "@quasit/core";
+
 import { requestTool, secret, serve } from "./server.js";
 
 const signal = () => AbortSignal.timeout(5000);
@@ -69,19 +71,33 @@ it("returns a redirect without requesting its target", async () => {
 it("rejects a body on a GET and a header in the input before the network", async () => {
   const { received, origin } = await serve();
   const tool = await requestTool(origin);
-  await expect(tool.execute({ method: "GET", path: "/", body: {} }, signal())).rejects.toThrow("takes no body");
+  for (const method of ["GET", "HEAD"])
+    await expect(tool.execute({ method, path: "/", body: {} }, signal())).rejects.toThrow(
+      new ToolError(method + " takes no body. Send its data in the query."),
+    );
   const headers = { authorization: "Bearer other" };
   await expect(tool.execute({ method: "GET", path: "/", headers }, signal())).rejects.toThrow("Invalid request");
   await expect(tool.execute({ method: "TRACE", path: "/" }, signal())).rejects.toThrow("Invalid request");
   expect(received).toEqual([]);
 });
 
-it("throws on a network failure", async () => {
+it("throws on a network failure without reporting it to the caller", async () => {
   const { server, received, origin } = await serve();
   const tool = await requestTool(origin);
   server.close();
-  await expect(tool.execute({ method: "GET", path: "/" }, signal())).rejects.toThrow(
-    "Request failed for tickets-api/request",
-  );
+  const failure = tool.execute({ method: "GET", path: "/" }, signal());
+  await expect(failure).rejects.toThrow("Request failed for tickets-api/request");
+  await expect(failure).rejects.not.toBeInstanceOf(ToolError);
   expect(received).toEqual([]);
+});
+
+it("throws on a broken response body without reporting it to the caller", async () => {
+  const { origin } = await serve((_, response) => {
+    // Complete headers, then a chunk size that is not hexadecimal.
+    response.socket?.end("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n");
+  });
+  const tool = await requestTool(origin);
+  const failure = tool.execute({ method: "GET", path: "/" }, signal());
+  await expect(failure).rejects.toThrow("Response failed for tickets-api/request");
+  await expect(failure).rejects.not.toBeInstanceOf(ToolError);
 });

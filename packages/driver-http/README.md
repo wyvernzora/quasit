@@ -80,7 +80,11 @@ The resolved URL is then checked again for origin, base path, query and fragment
 
 - Redirects are returned, never followed, so the credential cannot travel to another origin.
 - The task cannot supply headers. Response headers are not returned.
-- Errors carry no cause and quote no request. The engine records only the failure code.
+- Errors carry no cause and quote no request. Each fails the call with `tool`. Two
+  are reported to the calling task as a `ToolError` from `@quasit/core`, a fixed sentence it
+  reads with `reportedError` and that the trace records with the failed call when history
+  captures the call's output: a body on a `GET` or `HEAD`, and a response body over the cap.
+  Any other failure carries no text.
 - A server that copies the credential into its response body would expose it to the task and
   the history. Connect only to servers that do not.
 - The response body is capped at 1 MiB (1,048,576 bytes), the engine's default byte budget per
