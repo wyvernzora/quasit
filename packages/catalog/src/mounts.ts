@@ -1,4 +1,4 @@
-import type { Json } from "@quasit/core";
+import type { Json, TaskManifest } from "@quasit/core";
 
 import { fields, name, text } from "./fields.js";
 import { parseYaml } from "./yaml.js";
@@ -54,4 +54,31 @@ export function parseMounts(source: string, taken: readonly string[]): Mount[] {
     paths.set(path, namespace);
     return { namespace, path, grants: grants(data.grants, at + "/grants") };
   });
+}
+
+/**
+ * Keep a workspace task out of every mounted namespace, because a mounted task binds anything inside its own namespace
+ * without a grant.
+ */
+export function outside(manifest: TaskManifest, namespaces: readonly string[]) {
+  const namespace = namespaces.find(namespace => manifest.name.startsWith(namespace + "/"));
+  if (namespace !== undefined)
+    throw new Error(`The name ${manifest.name} lies inside the namespace of the mount ${namespace}`);
+}
+
+/**
+ * Confine a mounted task to its namespace, decided at load so no snapshot holds one that reaches further: its name
+ * stays inside the namespace, it declares no triggers, and each tool it binds is in the namespace or granted.
+ */
+export function confine(manifest: TaskManifest, { namespace, grants }: Mount) {
+  const inside = (name: string) => name.startsWith(namespace + "/");
+  if (!inside(manifest.name)) throw new Error("A mounted task's name must start with " + namespace + "/");
+  if (manifest.triggers?.length) throw new Error("A mounted task cannot declare triggers");
+  for (const { alias, target } of manifest.tools ?? []) {
+    const granted = grants.some(grant =>
+      grant.endsWith("/*") ? target.startsWith(grant.slice(0, -1)) : target === grant,
+    );
+    if (!inside(target) && !granted)
+      throw new Error(`The tool ${alias} binds ${target}, which is outside ${namespace}/ and the mount's grants`);
+  }
 }
