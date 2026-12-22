@@ -15,6 +15,11 @@ RUN corepack pnpm exec tsc -b packages/server
 RUN corepack pnpm --config.inject-workspace-packages=true --filter @quasit/server \
       deploy --prod --frozen-lockfile --ignore-scripts /app
 
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS git
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git \
+  && rm -rf /var/lib/apt/lists/*
+
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 # Nothing installs packages at run time, so the package managers that the base image ships go.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
@@ -22,6 +27,13 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
   && mkdir /workspace /credentials \
   && chown node:node /credentials \
   && chmod 700 /credentials
+# With --ref the server reads its workspace repository through git, which needs only the executable: rev-parse,
+# ls-tree, cat-file and merge-base are built into it. The package is not installed, because it adds about 33 MB
+# compressed against about 2 MB for the binary and brings the helpers that fetch from a remote, which the server must
+# never contact. The binary's shared libraries, libpcre2-8, libz and libc, are in the base image already, and the
+# version check fails the build if one goes missing.
+COPY --from=git /usr/bin/git /usr/bin/git
+RUN git --version
 COPY --from=build /app /app
 ENV NODE_ENV=production
 ENV QUASIT_AUTH_PATH=/credentials/auth.json
