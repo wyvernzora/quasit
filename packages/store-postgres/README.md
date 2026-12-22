@@ -130,7 +130,12 @@ at once each return a different set of runs. The run store that `openPostgres` r
 `UPDATE` on the lock connection, not through the pool: once the lock session is gone, another
 server may hold the lock and have runs in progress, so the call then fails with `unavailable` and
 marks nothing, with the message `Lost the database lock` when the loss has been noticed.
-`postgresRunStore(db)` sends it through `db`. A run without an outcome reads as `running` until
+`postgresRunStore(db)` sends it through `db`. For the same reason `openPostgres` also returns
+`lockedKeyValues`, a second key-value store over the same entries whose statements all run on the
+lock connection, for an entry that only the server holding the lock may write. Once the lock
+session is gone, every call fails in the same way, and a write the session had already sent dies
+with it, even one that a table lock was holding, so it never lands after another server has taken
+the lock. A run without an outcome reads as `running` until
 it is marked. `list()` yields summaries newest first, by start
 time and then by run ID descending. The contract leaves the order open. `set` on the trigger store
 replaces the whole state. Within one store instance, `set` calls for one trigger wait for the

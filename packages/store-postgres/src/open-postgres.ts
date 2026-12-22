@@ -1,16 +1,10 @@
 import { Client, Pool } from "pg";
 
-import {
-  codes,
-  type KeyValueStore,
-  type LeaseStore,
-  QuasitError,
-  type RunStore,
-  type TriggerStore,
-} from "@quasit/core";
+import type { KeyValueStore, LeaseStore, RunStore, TriggerStore } from "@quasit/core";
 
 import { failure } from "./failure.js";
 import { startLockSession } from "./lock-session.js";
+import { lockStores } from "./lock-stores.js";
 import { postgresKeyValueStore } from "./postgres-key-value-store.js";
 import { postgresLeaseStore } from "./postgres-lease-store.js";
 import { postgresRunStore } from "./postgres-run-store.js";
@@ -29,6 +23,11 @@ export interface PostgresStores {
   readonly triggers: TriggerStore;
   readonly leases: LeaseStore;
   readonly keyValues: KeyValueStore;
+  /**
+   * Key-value entries on the lock session, for a write that only the server holding the lock may make. Once the session
+   * is gone, every call fails with `unavailable`, as `Lost the database lock` when the loss has been noticed.
+   */
+  readonly lockedKeyValues: KeyValueStore;
   /** Resolves if the connection that holds the lock ends or fails before `close()`. Never rejects. */
   readonly lost: Promise<void>;
   /** Ends the pool, then releases the lock, destroying after a second any connection that has not ended. Idempotent. */
@@ -84,18 +83,14 @@ export async function openPostgres(connectionString: string, options: PostgresOp
   pool.on("error", () => undefined);
   let ended: Promise<void> | undefined;
   const held = lock;
-  const runs = postgresRunStore(pool);
   // Marked on the lock session, so that once it is gone, and another server may hold the lock, nothing is marked.
-  const marking = postgresRunStore(held);
-  const interruptUnfinished = () =>
-    marking.interruptUnfinished().catch((error: unknown) => {
-      throw dropped ? new QuasitError(codes.unavailable, "Lost the database lock", { cause: error }) : error;
-    });
+  const locked = lockStores(held, () => dropped);
   return {
-    runs: { ...runs, interruptUnfinished },
+    runs: { ...postgresRunStore(pool), interruptUnfinished: locked.interruptUnfinished },
     triggers: postgresTriggerStore(pool),
     leases: postgresLeaseStore(pool),
     keyValues: postgresKeyValueStore(pool),
+    lockedKeyValues: locked.keyValues,
     lost,
     close() {
       closing = true;
