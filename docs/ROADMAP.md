@@ -153,6 +153,22 @@ another namespace. An agent saves a note and lists notes by identifier through g
 tools only. The store offers no operation that can serve as a lock, since exclusion is what
 [leases](DESIGN.md#leases) are for.
 
+**Status** — Passed with writes withheld. The server ran from its container image with
+key-value entries in Postgres 19, against the real services. A key set with a six-second
+time-to-live was found, then gone from `kv/get` and `kv/list`, and the next `kv/set` removed
+its row. A binding pinned to one namespace saw nothing of a key written through another, and
+three calls that named a namespace were refused as `invalid`. An inference task saved notes
+and listed them by identifier through pinned tools, and a call in which the model sent a
+namespace was refused before it reached the store. Entries were unchanged across a restart.
+A read-only port of the series maintenance workflow kept its per-series notes and
+last-evaluated records in two namespaces. With every candidate series recorded, its rotation
+chose the due ones in the order the n8n workflow uses, to the millisecond. After a run
+evaluated three series, refreshed the notes of one and recorded all three, the same
+selection was empty. In the port the TypeScript parent reads the notes and saves them around
+the evaluation, and the model has no notes tool. Pins on connection tools and on tasks, the
+bounds of the key-value tools and the refusal of a binding without a namespace rest on the
+test suite and not on the live run.
+
 ## 5. Version the workspace with git
 
 - Add a catalog that reads tasks from the object store at a commit. Record the commit
