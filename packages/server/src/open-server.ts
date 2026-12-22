@@ -1,8 +1,6 @@
-import { filesystemCatalog } from "@quasit/catalog";
 import { codes, QuasitError, type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
-import { taskFormats } from "./drivers.js";
 import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
@@ -15,8 +13,8 @@ import { measured } from "./server-metrics.js";
 import { historyOf, openStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { collectTriggers } from "./triggers.js";
-import { workspaceConfig } from "./workspace-config.js";
-import { workspaceConnections } from "./workspace-connections.js";
+import { connectionsFrom } from "./workspace-connections.js";
+import { treeFiles } from "./workspace-files.js";
 
 /** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
 const defaultMaxBytes = 1048576;
@@ -24,15 +22,14 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const { workspace } = host;
-  const config = await stage("quasit.yaml could not be read", () => workspaceConfig(workspace));
-  const tasks = filesystemCatalog(taskFormats, workspace);
-  const { tasks: snapshot, mounts } = await stage("The tasks could not be read", () => tasks.snapshot());
+  const files = await treeFiles(host.workspace);
+  const { config, tasks } = files;
+  const { tasks: snapshot, mounts } = files.snapshot;
   const triggers = collectTriggers(snapshot);
   if (config.onFailure !== undefined && !snapshot.has(config.onFailure))
     throw new QuasitError(codes.invalid, `quasit.yaml: No task named ${config.onFailure} at /onFailure`);
-  const connections = await stage("connections.yaml could not be read", () =>
-    workspaceConnections(workspace, host.env),
+  const connections = await stage("connections.yaml could not be read", async () =>
+    connectionsFrom(await files.connections(), host.env),
   );
   await checkMounts(mounts, connections);
   const checked = checkedCatalog(tasks, connections);

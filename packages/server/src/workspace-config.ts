@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-
 import { codes, type Json, type JsonObject, QuasitError, type TaskLimits } from "@quasit/core";
 
 import { parseYaml } from "./parse-yaml.js";
@@ -72,15 +69,9 @@ function parseConfig(source: string): WorkspaceConfig {
   };
 }
 
-/** Load `quasit.yaml` from the workspace root. A workspace without one, or with an empty one, uses the defaults. */
-export async function workspaceConfig(workspace: string): Promise<WorkspaceConfig> {
-  let source: string;
-  try {
-    source = await readFile(join(workspace, "quasit.yaml"), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { limits: {}, captureConversation: false };
-    throw error;
-  }
+/** Parse the text of `quasit.yaml`, or undefined without one. A missing or empty file gives the defaults. */
+export function workspaceConfig(source: string | undefined): WorkspaceConfig {
+  if (source === undefined) return { limits: {}, captureConversation: false };
   try {
     return parseConfig(source);
   } catch (error) {

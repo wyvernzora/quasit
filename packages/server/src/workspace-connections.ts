@@ -1,29 +1,31 @@
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { loadConnections, type Connections } from "@quasit/connections";
 import { codes, QuasitError } from "@quasit/core";
 
 import { connectionDrivers } from "./drivers.js";
+import { optionalText } from "./optional-text.js";
 
 /** The namespaces of the server's own tools. A connection of the same name would publish its tools inside them. */
 export const reserved = ["kv", "lease"];
 
-/**
- * Load `connections.yaml` from the workspace root. A workspace without one has no connections. A connection that takes
- * a reserved name is refused here, with a message that names it.
- */
+/** Load `connections.yaml` from the workspace root, as `connectionsFrom` does with its text. */
 export async function workspaceConnections(
   workspace: string,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<Connections> {
-  let source: string;
-  try {
-    source = await readFile(join(workspace, "connections.yaml"), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { sources: [], close: () => Promise.resolve() };
-    throw error;
-  }
+  return connectionsFrom(await optionalText(join(workspace, "connections.yaml")), env);
+}
+
+/**
+ * Load the text of `connections.yaml`, or undefined without one, which gives no connections. A connection that takes a
+ * reserved name is refused here, with a message that names it.
+ */
+export async function connectionsFrom(
+  source: string | undefined,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<Connections> {
+  if (source === undefined) return { sources: [], close: () => Promise.resolve() };
   let connections: Connections;
   try {
     connections = loadConnections(source, env, connectionDrivers);
