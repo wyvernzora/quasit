@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { codes, QuasitError, type TaskFormat, type TaskRevision } from "@quasit/core";
 
 import { parseManifest } from "./manifest.js";
-import type { Mount } from "./mounts.js";
+import { confine, outside, type Mount } from "./mounts.js";
 import { directories, type Directory, type Source } from "./source.js";
 
 export type Formats = Readonly<Record<string, TaskFormat>>;
@@ -14,12 +14,15 @@ async function load(
   source: Source,
   { directory, name, files }: Directory,
   mount?: Mount,
+  mounted: readonly string[] = [],
 ): Promise<TaskRevision> {
   let file = "task.yaml";
   try {
     if (!files.has(file)) throw new Error("Missing manifest");
     const metadata = await source.read(directory, file);
     const { manifest, format, options } = parseManifest(metadata, mount ? mount.namespace + "/" + name : name, formats);
+    if (mount) confine(manifest, mount);
+    else outside(manifest, mounted);
     const prepare = format.prepare(options);
     const found = [...new Set(Object.values(formats).map(entry => entry.file))].filter(name => files.has(name));
     if (found.length > 1) throw new Error("Found both " + found.join(" and "));
@@ -46,9 +49,20 @@ export function markers(formats: Formats) {
   return ["task.yaml", ...Object.values(formats).map(format => format.file)];
 }
 
-/** Walk the tasks directory `root` of a source and load every task in it, named under the mount's namespace if any. */
-export async function collect(formats: Formats, source: Source, root: string, names: readonly string[], mount?: Mount) {
+/**
+ * Walk the tasks directory `root` of a source and load every task in it, named under the mount's namespace if any.
+ * Without a mount, no task may be named inside one of the `mounted` namespaces.
+ */
+export async function collect(
+  formats: Formats,
+  source: Source,
+  root: string,
+  names: readonly string[],
+  mount?: Mount,
+  mounted: readonly string[] = [],
+) {
   const tasks: TaskRevision[] = [];
-  for await (const entry of directories(source, root, names)) tasks.push(await load(formats, source, entry, mount));
+  for await (const entry of directories(source, root, names))
+    tasks.push(await load(formats, source, entry, mount, mounted));
   return tasks;
 }

@@ -50,6 +50,14 @@ describe("a mount, from a working tree and from a commit alike", () => {
     ]);
   });
 
+  it("loads a workspace task named like a mounted task when only a shorter namespace is mounted", async () => {
+    const named = at("x", { ...task, "task.yaml": metadata + "name: tickets/private\n" });
+    const outside = { ...mounts("ticket: { path: vendor/bundle }\n"), ...bundle("vendor/bundle/get", task) };
+    const { disk, commit: committed } = await both(named, outside);
+    expect(committed).toHaveProperty("tasks");
+    expect([...(disk.tasks as WorkspaceSnapshot).tasks.keys()]).toEqual(["tickets/private", "ticket/get"]);
+  });
+
   it("names no mounts without mounts.yaml, and none for an empty mapping", async () => {
     for (const outside of [{}, mounts("{}\n")]) {
       const { disk, commit: committed } = await both(at("own", task), outside);
@@ -148,11 +156,11 @@ describe("a mount, from a working tree and from a commit alike", () => {
       ...bad(tickets, "vendor/bundle: Invalid name at vendor/bundle/bad name", bundle("vendor/bundle/bad name", task)),
     ],
     [
-      "a mounted name a workspace task already has",
+      "a workspace task named inside a mounted namespace",
       ...bad(
         tickets,
-        "Duplicate task: tickets/get",
-        at("tasks/x", { ...task, "task.yaml": metadata + "name: tickets/get\n" }),
+        "tasks/x/task.yaml: The name tickets/private lies inside the namespace of the mount tickets",
+        at("tasks/x", { ...task, "task.yaml": metadata + "name: tickets/private\n" }),
       ),
     ],
   ])("fail alike: %s", async (_, outside, problem) => {
@@ -229,5 +237,84 @@ describe("a symbolic link on the way to a mount", () => {
       code: codes.invalid,
       message: `${head.slice(0, 12)}:mounts.yaml: Symlink not allowed: ${head.slice(0, 12)}:vendor/link`,
     });
+  });
+});
+
+describe("a mounted task, confined from a working tree and from a commit alike", () => {
+  const bind = (target: string) => metadata + `tools: [{ alias: t, target: ${target} }]\n`;
+  /** A bundle task with `manifest`, mounted with `grants`, beside a workspace task with `own`. */
+  async function load(manifest: string, grants: readonly string[] = [], own = manifest) {
+    const yaml =
+      tickets + (grants.length ? `  grants: [${grants.map(grant => JSON.stringify(grant)).join(", ")}]\n` : "");
+    const outside = { ...mounts(yaml), ...bundle("vendor/bundle/get", { ...task, "task.yaml": manifest }) };
+    const { disk, commit: committed } = await both(at("support/x", { ...task, "task.yaml": own }), outside);
+    expect(committed).toEqual(
+      "error" in disk
+        ? disk
+        : { tasks: { ...(disk.tasks as object), commit: (committed.tasks as { commit: string }).commit } },
+    );
+    return disk;
+  }
+  const refusal = (target: string) =>
+    "QuasitError: vendor/bundle/get/task.yaml: The tool t binds " +
+    target +
+    ", which is outside tickets/ and the mount's grants";
+
+  it.each([
+    ["a workspace task", "support/x", ["support/x"], ["support/*"]],
+    ["a connection's tool", "tickets-api/get", ["tickets-api/get"], ["tickets-api/*"]],
+    ["a key-value tool", "kv/get", ["kv/get"], ["kv/*"]],
+  ])("binds %s only when granted exactly or by prefix", async (_, target, exact, prefix) => {
+    expect(await load(bind(target))).toEqual({ error: refusal(target) });
+    expect(await load(bind(target), ["kv/set", "other/*"])).toEqual({ error: refusal(target) });
+    for (const grants of [exact, prefix]) {
+      const { tasks } = (await load(bind(target), grants)) as { tasks: WorkspaceSnapshot };
+      expect(tasks.tasks.get("tickets/get")?.manifest.tools).toEqual([{ alias: "t", target }]);
+    }
+  });
+
+  it.each([
+    ["tickets-api/*", "tickets-api-admin/x"],
+    ["tickets-api/*", "tickets-api"],
+    ["kv/get", "kv/get-all"],
+    ["kv/get", "kv/get/x"],
+  ])("does not take a grant of %s to cover %s", async (grant, target) => {
+    expect(await load(bind(target), [grant])).toEqual({ error: refusal(target) });
+  });
+
+  it("checks every tool, not only the first", async () => {
+    const tools = "tools: [{ alias: own, target: tickets/other }, { alias: t, target: kv/get }]\n";
+    expect(await load(metadata + tools)).toEqual({ error: refusal("kv/get") });
+  });
+
+  it("binds a task of its own namespace without a grant", async () => {
+    const { tasks } = (await load(bind("tickets/other"))) as { tasks: WorkspaceSnapshot };
+    expect(tasks.tasks.get("tickets/get")?.manifest.tools).toEqual([{ alias: "t", target: "tickets/other" }]);
+  });
+
+  it("refuses a trigger, and accepts an empty list of them", async () => {
+    expect(await load(metadata + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n")).toEqual({
+      error: "QuasitError: vendor/bundle/get/task.yaml: A mounted task cannot declare triggers",
+    });
+    expect(await load(metadata + "triggers: []\n")).toHaveProperty("tasks");
+  });
+
+  it("keeps a name it declares inside its namespace", async () => {
+    expect(await load(metadata + "name: support/y\n")).toEqual({
+      error: "QuasitError: vendor/bundle/get/task.yaml: A mounted task's name must start with tickets/",
+    });
+    const { tasks } = (await load(metadata + "name: tickets/renamed\n", [], metadata)) as { tasks: WorkspaceSnapshot };
+    expect(tasks.tasks.has("tickets/renamed")).toBe(true);
+  });
+
+  it("leaves a workspace task with the same bindings and a trigger alone", async () => {
+    const outside = mounts(tickets);
+    const manifest = bind("kv/get") + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n";
+    const { disk, commit: committed } = await both(at("support/x", { ...task, "task.yaml": manifest }), {
+      ...outside,
+      ...bundle("vendor/bundle/get", task),
+    });
+    expect(committed).toHaveProperty("tasks");
+    expect((disk.tasks as WorkspaceSnapshot).tasks.get("support/x")?.manifest.triggers).toHaveLength(1);
   });
 });

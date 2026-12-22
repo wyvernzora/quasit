@@ -42,18 +42,22 @@ async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
 export async function loadWorkspace(formats: Formats, workspace: Workspace, names: readonly string[]) {
   const tasksLabel = workspace.label("tasks");
   const own = await within(tasksLabel, () => workspace.tasks());
-  const tasks: TaskRevision[] = await within(tasksLabel, () => collect(formats, own.source, own.root, names));
-  const top = (await own.source.list(own.root)).filter(({ kind }) => kind === "directory").map(({ name }) => name);
+  const listed = await within(tasksLabel, () => own.source.list(own.root));
+  const top = listed.filter(({ kind }) => kind === "directory").map(({ name }) => name);
   const file = workspace.label("mounts.yaml");
   const mounts = await within(file, async () => {
     const source = await workspace.mounts();
     return source === undefined ? [] : parseMounts(source, top);
   });
+  const namespaces = mounts.map(({ namespace }) => namespace);
+  const tasks: TaskRevision[] = await within(tasksLabel, () =>
+    collect(formats, own.source, own.root, names, undefined, namespaces),
+  );
   for (const mount of mounts) {
     const tree = await within(file, () => workspace.mount(mount.path));
     tasks.push(
       ...(await within(workspace.label(mount.path), () => collect(formats, tree.source, tree.root, names, mount))),
     );
   }
-  return { tasks, mounts: mounts.map(({ namespace }) => namespace) };
+  return { tasks, mounts: namespaces };
 }

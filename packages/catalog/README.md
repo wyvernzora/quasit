@@ -121,6 +121,24 @@ name equal to its path`, since git names a submodule's store by its name, which 
 path. The catalog never fetches and never reads a URL, and every call on a store is hardened like
 every other.
 
+### Confinement
+
+A mount brings someone else's code into the workspace, so the load confines every mounted task
+and refuses the whole snapshot if one breaks a rule. Nothing is checked later, and the engine
+treats a mounted task like any other.
+
+- A `name` in its manifest must start with `<namespace>/`.
+- It declares no trigger: `<file>: A mounted task cannot declare triggers`. An empty list is none.
+- Each tool's `target` starts with `<namespace>/` or is covered by one of the mount's `grants`;
+  otherwise the load fails naming the file, the alias and the target. `tickets-api/*` covers
+  `tickets-api/get` but neither `tickets-api` nor `tickets-api-admin/get`.
+
+Tasks under `tasks/` are not confined and may bind mounted tasks, but since a mounted task binds
+anything inside its own namespace without a grant, none may take a name there:
+`<file>: The name <name> lies inside the namespace of the mount <namespace>`. A grant of a key-value tool such
+as `kv/get` lets the bundle use any key-value namespace, because the namespace is pinned by the
+bundle's own manifest through `with`.
+
 ## Task formats
 
 | Field              | Meaning                                                                                          |
