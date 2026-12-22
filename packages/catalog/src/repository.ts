@@ -9,11 +9,15 @@ import { git } from "./git.js";
 export interface TreeEntry {
   /** The octal mode `ls-tree` prints, such as `100644`, `040000`, `120000` or `160000`. */
   mode: string;
+  /** The entry's object name: for a submodule entry, the commit it records. */
+  object: string;
   path: string;
 }
 
 /** A git repository opened for reading. Every commit it takes or returns is a full object name. */
 export interface GitRepository {
+  /** The git directory every call reads. */
+  readonly directory: string;
   /** The commit a ref or object name points at. */
   resolve(name: string): Promise<string>;
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
@@ -51,7 +55,11 @@ async function locate(path: string) {
 }
 
 export async function gitRepository(path: string): Promise<GitRepository> {
-  const directory = await locate(path);
+  return gitDirectory(await locate(path));
+}
+
+/** Open a git directory itself, such as a submodule's store, with no lookup. */
+export async function gitDirectory(directory: string): Promise<GitRepository> {
   // A prefix of a longer name is no full name, so each repository takes only its own length.
   const format = (await git(directory, ["rev-parse", "--show-object-format"])).stdout.toString("utf8").trim();
   const length = format === "sha256" ? 64 : 40;
@@ -69,6 +77,7 @@ export async function gitRepository(path: string): Promise<GitRepository> {
     }
   }
   return {
+    directory,
     resolve,
     async isAncestor(ancestor, descendant) {
       const commits = await Promise.all([resolve(ancestor), resolve(descendant)]);
@@ -90,7 +99,8 @@ export async function gitRepository(path: string): Promise<GitRepository> {
         .filter(Boolean)
         .map(record => {
           const tab = record.indexOf("\t");
-          return { mode: record.slice(0, record.indexOf(" ")), path: record.slice(tab + 1) };
+          const [mode = "", , object = ""] = record.slice(0, tab).split(" ");
+          return { mode, object, path: record.slice(tab + 1) };
         });
     },
     async read(commit, paths) {
