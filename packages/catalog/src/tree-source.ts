@@ -1,0 +1,59 @@
+import type { GitRepository, TreeEntry } from "./repository.js";
+import { decode, type Entry, type Source } from "./source.js";
+
+function kind(mode: string, root: string, label: string): Entry["kind"] {
+  if (mode === "100644" || mode === "100755") return "file";
+  if (mode === "040000") return "directory";
+  if (mode === "120000") return "link";
+  if (mode === "160000") throw new Error("Submodule not allowed under " + (root || ".") + "/: " + label);
+  return "other";
+}
+
+/**
+ * Hold the tree at `root` of a commit in memory as a source, given every entry `tree` returned for it; an empty
+ * root is the commit's whole tree. Directories are labelled `<commit prefix>:<path>`, so errors name each file as
+ * git would address it, and the returned `root` is the label of the top directory.
+ */
+export async function treeSource(
+  repository: GitRepository,
+  commit: string,
+  markers: readonly string[],
+  root: string,
+  entries: readonly TreeEntry[],
+): Promise<{ source: Source; root: string }> {
+  const prefix = commit.slice(0, 12) + ":";
+  // An empty root is labelled `.`, which a walk joins as `./<name>`; both read back as paths from the commit's root.
+  const key = (label: string) => label.slice(prefix.length).replace(/^\.(?:\/|$)/, "");
+  const lists = new Map<string, Entry[]>();
+  const list = (path: string) => lists.get(path) ?? lists.set(path, []).get(path) ?? [];
+  if (!root) list("");
+  const wanted: string[] = [];
+  for (const { mode, path } of entries) {
+    const inside = !root || path.startsWith(root + "/");
+    if (!inside && path !== root) continue;
+    const type = kind(mode, root, prefix + path);
+    if (type === "directory") list(path);
+    if (!inside) {
+      if (type === "link") throw new Error("Symlink not allowed: " + prefix + path);
+      continue;
+    }
+    const slash = path.lastIndexOf("/");
+    const name = path.slice(slash + 1);
+    list(slash < 0 ? "" : path.slice(0, slash)).push({ name, kind: type });
+    if (type === "file" && markers.includes(name)) wanted.push(path);
+  }
+  const blobs = await repository.read(commit, wanted);
+  const files = new Map(wanted.map((path, index) => [path, blobs[index]]));
+  const source: Source = {
+    list(directory) {
+      const found = lists.get(key(directory));
+      return found ? Promise.resolve(found) : Promise.reject(new Error("No such directory: " + directory));
+    },
+    read(directory, file) {
+      const bytes = files.get([key(directory), file].filter(Boolean).join("/"));
+      if (!bytes) return Promise.reject(new Error("Expected a regular file: " + directory + "/" + file));
+      return Promise.resolve(decode(bytes, file));
+    },
+  };
+  return { source, root: prefix + (root || ".") };
+}

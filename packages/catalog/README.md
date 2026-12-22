@@ -36,7 +36,8 @@ const { tasks, commit } = await catalog.snapshot();
 
 The same files give the same tasks and revisions from a working tree and from a commit. At a
 commit the blob bytes are what is hashed, so a checkout that git converts, through line-ending
-or filter attributes, can give a different revision from its commit.
+or filter attributes, can give a different revision from its commit. Every snapshot of either
+also lists, as `mounts`, the namespaces that [`mounts.yaml`](#mounts) mounted.
 
 ## Layout
 
@@ -59,6 +60,46 @@ Names default to the directory relative to `tasks/`, with slash separators. An o
 `name` overrides the logical name. Names must be unique. Each segment of a name, directory
 or binding target starts with an ASCII letter, digit, underscore or hyphen and may also
 contain dots after that. Names and targets never select files.
+
+## Mounts
+
+A service can keep a directory of tasks, laid out exactly like `tasks/`, in its own repository. An
+optional `mounts.yaml` at the workspace root mounts such a directory under a namespace. It is read
+from the same place as `tasks/`: the working tree for `filesystemCatalog`, the commit for
+`gitCatalog`.
+
+```yaml
+tickets:
+  path: vendor/tickets-service/integrations/quasit/tasks
+  grants:
+    - tickets-api/*
+    - kv/get
+```
+
+- Each key is a namespace. It follows the rules for a directory name under `tasks/`, so it is
+  one segment, and it may not be the name of a directory at the top of `tasks/`, which would let a
+  mounted task take a workspace task's name.
+- `path` is required: a path from the workspace root with `/` separators, each component of which
+  follows the same rules, so none is empty, `.` or `..` and the path cannot start with `/`. It
+  names a directory laid out like `tasks/`. It may not be `tasks` or lie under it, and no mount's
+  path may equal or lie under another's, since a task read twice would also be named outside its
+  namespace.
+- `grants` is optional: a list of tool names, each either exact or `<prefix>/*`, which covers every
+  name that starts with `<prefix>/`.
+
+Use a single YAML mapping, as for a manifest. An unknown key, a value of the wrong type and a
+`path` refused above fail the snapshot with an error that names `mounts.yaml` and the field;
+a duplicate namespace fails as a duplicate key. Without the file there are no mounts.
+
+A task at `<path>/<relative>` of the mount `<namespace>` is named `<namespace>/<relative>`, and
+everything the walk enforces under `tasks/` applies inside a mount, including the refusal of task
+files directly in `<path>`. Mounted tasks join the workspace's own tasks in one snapshot, where a
+duplicate name fails as anywhere else. A workspace task may bind a mounted task like any other.
+
+In a working tree, `path` is a plain directory under the workspace root, a checked-out submodule
+included; a symbolic link or a noncanonical component anywhere on it fails the snapshot. In a
+commit, every component of `path` must be a directory of the commit's tree; a symbolic link on it
+fails the load.
 
 ## Task formats
 
@@ -156,6 +197,9 @@ commit>:tasks/<path>`:
   nonempty after trimming and free of NUL.
 - Directory names follow the same rules as on disk.
 - A commit without `tasks/` fails, as a workspace without one does.
+
+A load also asks `ls-tree` whether the commit holds `mounts.yaml`, and reads each mount with one
+more `ls-tree` and `cat-file --batch`.
 
 ## Git repositories
 

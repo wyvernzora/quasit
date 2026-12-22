@@ -1,8 +1,9 @@
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { decode, type Entry, type Source } from "./source.js";
+import type { Workspace } from "./workspace.js";
 
 async function checkPath(path: string) {
   if ((await realpath(path)) !== path) throw new Error("Unexpected symlink or noncanonical path: " + path);
@@ -33,3 +34,30 @@ export const fileSource: Source = {
     }
   },
 };
+
+/**
+ * The working tree at `root`, a canonical path, labelled from `base`, the path the caller gave. A mount's path is a
+ * plain directory under the root, a checked-out submodule included; listing it checks every component is canonical.
+ */
+export function diskWorkspace(base: string, root: string): Workspace {
+  async function mount(path: string) {
+    const directory = join(root, path);
+    const found = await stat(directory).catch(() => undefined);
+    if (!found) throw new Error("No such directory: " + directory);
+    if (!found.isDirectory()) throw new Error("Expected a directory: " + directory);
+    return { source: fileSource, root: directory };
+  }
+  return {
+    label: path => join(base, path),
+    tasks: () => mount("tasks"),
+    mount,
+    async mounts() {
+      try {
+        return await fileSource.read(root, "mounts.yaml");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw error;
+      }
+    },
+  };
+}
