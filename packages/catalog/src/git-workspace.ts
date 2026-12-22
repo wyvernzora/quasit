@@ -1,0 +1,43 @@
+import type { GitRepository } from "./repository.js";
+import { decode } from "./source.js";
+import { treeSource } from "./tree-source.js";
+import type { Workspace } from "./workspace.js";
+
+/** The tree at `path` in a commit, every component of which must be a directory there. */
+async function mountTree(repository: GitRepository, commit: string, path: string, markers: readonly string[]) {
+  const prefix = commit.slice(0, 12) + ":";
+  // With -t, ls-tree lists each tree on the way to the path, then the path's own tree and all below it.
+  const entries = await repository.tree(commit, path);
+  if (entries.some(entry => entry.path === path && entry.mode === "040000"))
+    return treeSource(repository, commit, markers, path, entries);
+  const parts = path.split("/");
+  const depth = parts.findIndex(
+    (_, index) => !entries.some(entry => entry.path === parts.slice(0, index + 1).join("/")),
+  );
+  const next = parts.slice(0, depth < 0 ? parts.length : depth + 1).join("/");
+  const entry = (await repository.tree(commit, next)).find(found => found.path === next);
+  if (entry?.mode === "120000") throw new Error("Symlink not allowed: " + prefix + next);
+  throw new Error((entry && next === path ? "Expected a directory: " : "No such directory: ") + prefix + path);
+}
+
+/** A commit of a repository as a workspace, read entirely from its object store. */
+export function gitWorkspace(repository: GitRepository, commit: string, markers: readonly string[]): Workspace {
+  const prefix = commit.slice(0, 12) + ":";
+  return {
+    label: path => prefix + path,
+    async tasks() {
+      return treeSource(repository, commit, markers, "tasks", await repository.tree(commit, "tasks"));
+    },
+    mount: path => mountTree(repository, commit, path, markers),
+    async mounts() {
+      const file = "mounts.yaml";
+      const entry = (await repository.tree(commit, file)).find(found => found.path === file);
+      if (!entry) return undefined;
+      if (entry.mode === "120000") throw new Error("Symlink not allowed: " + prefix + file);
+      if (entry.mode !== "100644" && entry.mode !== "100755")
+        throw new Error("Expected a regular file: " + prefix + file);
+      const [bytes] = await repository.read(commit, [file]);
+      return decode(bytes ?? new Uint8Array(), file);
+    },
+  };
+}

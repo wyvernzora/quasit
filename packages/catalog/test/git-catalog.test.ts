@@ -1,50 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { filesystemCatalog, gitCatalog, gitRepository } from "@quasit/catalog";
+import { gitCatalog, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { at, both, committed, task } from "./both.js";
 import { commit, git, init, scratch } from "./git-fixture.js";
 import { code, formats, metadata, note, workspace } from "./workspace.js";
-
-type Files = Record<string, string | Uint8Array>;
-
-/** A working tree holding `files` under tasks/, committed to a fresh repository. */
-async function committed(files: Files) {
-  const { root, put } = await workspace();
-  init(root);
-  for (const [path, contents] of Object.entries(files)) await put(path, contents);
-  await writeFile(join(root, "README.md"), "fixture");
-  const head = commit(root);
-  return { root, put, head, repository: await gitRepository(root) };
-}
-
-/** Both sources' results for the same files, with each source's own path prefix taken out. */
-async function both(files: Files) {
-  const { root, head, repository } = await committed(files);
-  const real = await realpath(root);
-  const settle = async (load: () => Promise<unknown>, prefixes: string[]) => {
-    try {
-      return { tasks: await load() };
-    } catch (error) {
-      expect(error).toMatchObject({ code: codes.invalid });
-      return { error: prefixes.reduce((text, prefix) => text.replaceAll(prefix, ""), String(error)) };
-    }
-  };
-  const disk = await settle(() => filesystemCatalog(formats, root).snapshot(), [real + "/", root + "/"]);
-  const commit = await settle(
-    async () => (await gitCatalog(formats, repository, head)).snapshot(),
-    [head.slice(0, 12) + ":"],
-  );
-  return { disk, commit, head };
-}
-
-const task = { "task.yaml": metadata, "task.txt": code };
-const at = (directory: string, files: Files) =>
-  Object.fromEntries(Object.entries(files).map(([file, contents]) => [directory + "/" + file, contents]));
 
 describe("the same files from a working tree and from a commit", () => {
   it.each([
@@ -242,7 +207,7 @@ describe("git processes", () => {
     process.env.PATH = saved;
   });
 
-  it("are one ls-tree and one cat-file per load, whatever the number of files", async () => {
+  it("are one ls-tree and one cat-file for tasks/, and one ls-tree for mounts.yaml, whatever the number of files", async () => {
     const { head, repository } = await committed({ ...at("a", task), ...at("b", task), ...at("c/d", task) });
     const bin = await scratch();
     const record = join(bin, "calls");
@@ -251,6 +216,11 @@ describe("git processes", () => {
     await chmod(join(bin, "git"), 0o755);
     process.env.PATH = bin + ":" + (saved ?? "");
     await gitCatalog(formats, repository, head);
-    expect((await readFile(record, "utf8")).trim().split("\n")).toEqual(["rev-parse", "ls-tree", "cat-file"]);
+    expect((await readFile(record, "utf8")).trim().split("\n")).toEqual([
+      "rev-parse",
+      "ls-tree",
+      "cat-file",
+      "ls-tree",
+    ]);
   });
 });

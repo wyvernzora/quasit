@@ -4,16 +4,22 @@ import { join } from "node:path";
 import { codes, QuasitError, type TaskFormat, type TaskRevision } from "@quasit/core";
 
 import { parseManifest } from "./manifest.js";
+import type { Mount } from "./mounts.js";
 import { directories, type Directory, type Source } from "./source.js";
 
 export type Formats = Readonly<Record<string, TaskFormat>>;
 
-async function load(formats: Formats, source: Source, { directory, name, files }: Directory): Promise<TaskRevision> {
+async function load(
+  formats: Formats,
+  source: Source,
+  { directory, name, files }: Directory,
+  mount?: Mount,
+): Promise<TaskRevision> {
   let file = "task.yaml";
   try {
     if (!files.has(file)) throw new Error("Missing manifest");
     const metadata = await source.read(directory, file);
-    const { manifest, format, options } = parseManifest(metadata, name, formats);
+    const { manifest, format, options } = parseManifest(metadata, mount ? mount.namespace + "/" + name : name, formats);
     const prepare = format.prepare(options);
     const found = [...new Set(Object.values(formats).map(entry => entry.file))].filter(name => files.has(name));
     if (found.length > 1) throw new Error("Found both " + found.join(" and "));
@@ -40,9 +46,9 @@ export function markers(formats: Formats) {
   return ["task.yaml", ...Object.values(formats).map(format => format.file)];
 }
 
-/** Walk the tasks directory `root` of a source and load every task in it. */
-export async function collect(formats: Formats, source: Source, root: string, names = markers(formats)) {
+/** Walk the tasks directory `root` of a source and load every task in it, named under the mount's namespace if any. */
+export async function collect(formats: Formats, source: Source, root: string, names: readonly string[], mount?: Mount) {
   const tasks: TaskRevision[] = [];
-  for await (const entry of directories(source, root, names)) tasks.push(await load(formats, source, entry));
+  for await (const entry of directories(source, root, names)) tasks.push(await load(formats, source, entry, mount));
   return tasks;
 }
