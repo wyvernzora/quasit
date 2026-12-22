@@ -14,6 +14,7 @@ import { historyOf, openStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { collectTriggers } from "./triggers.js";
 import { connectionsFrom } from "./workspace-connections.js";
+import { commitFiles } from "./workspace-commit.js";
 import { treeFiles } from "./workspace-files.js";
 
 /** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
@@ -22,7 +23,7 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const files = await treeFiles(host.workspace);
+  const files = await (host.ref === undefined ? treeFiles(host.workspace) : commitFiles(host.workspace, host.ref));
   const { config, tasks } = files;
   const { tasks: snapshot, mounts } = files.snapshot;
   const triggers = collectTriggers(snapshot);
@@ -79,6 +80,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   });
   return {
     engine,
+    commit: files.snapshot.commit,
     tasks: snapshot.size,
     triggers: triggers.length,
     history: stores.history,

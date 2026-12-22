@@ -4,7 +4,13 @@ import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inf
 import type { LogEntry } from "./trigger-run.js";
 
 export interface ServerHost {
+  /** A working tree, or with `ref` a git repository, bare or not. */
   readonly workspace: string;
+  /**
+   * Run the commit this ref or object name resolves to at start-up. Every workspace file is then read from that commit
+   * and none from a working tree, and every run records the commit. Without it the working tree is read.
+   */
+  readonly ref?: string;
   /**
    * Keep run history and trigger state in memory, which the process loses when it ends. Exactly one of this and a
    * non-empty `DATABASE_URL` in `env` must be given: start-up refuses neither and both.
@@ -41,6 +47,8 @@ export interface ServerHost {
 
 export interface Server {
   readonly engine: Engine;
+  /** The full object name of the commit that `ref` resolved to at start-up, or undefined for a working tree. */
+  readonly commit: string | undefined;
   /** The number of tasks the workspace held at start-up. Tasks are read again for every run. */
   readonly tasks: number;
   /** The number of triggers read at start-up. Changing a trigger needs a restart. */
