@@ -48,6 +48,12 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
     return commit;
   };
   async function resolve(name: string) {
+    // No ref name or object name holds a colon; git reads one as the index or a path in a tree.
+    if (name.includes(":"))
+      throw new QuasitError(
+        codes.invalid,
+        "Not a commit: " + JSON.stringify(name) + ": a colon names an index entry or a tree path",
+      );
     try {
       const { stdout } = await git(directory, ["rev-parse", "--verify", "--end-of-options", name + "^{commit}"]);
       return named(stdout.toString("utf8").trim());

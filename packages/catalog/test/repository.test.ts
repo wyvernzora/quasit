@@ -45,6 +45,23 @@ describe("resolve", () => {
     await expect(result).rejects.toThrow("Not a commit: " + JSON.stringify(name));
   });
 
+  it("refuses a name that reads the index or a tree path, even where git would find a commit", async () => {
+    const { root, repository } = await history();
+    // `<name>^{commit}` reads `:dep` as the path `dep^{commit}`, so these gitlinks are what git finds.
+    const absent = "0123456789abcdef0123456789abcdef01234567";
+    git(root, "update-index", "--add", "--cacheinfo", "160000," + absent + ",dep^{commit}");
+    expect(git(root, "rev-parse", "--verify", ":dep^{commit}")).toBe(absent);
+    // Commit the index as it is: `git add -A` would drop a gitlink with no checkout.
+    git(root, "commit", "-q", "-m", "Record a gitlink");
+    expect(git(root, "rev-parse", "--verify", "main:dep^{commit}")).toBe(absent);
+    for (const name of [":dep", ":0:dep", "main:dep", "HEAD:dep"]) {
+      await expect(repository.resolve(name)).rejects.toMatchObject({
+        code: codes.invalid,
+        message: expect.stringContaining("Not a commit: " + JSON.stringify(name)) as unknown,
+      });
+    }
+  });
+
   it("reads a name beginning with a dash as a revision, never as an option", async () => {
     const { root, first, repository } = await history();
     git(root, "update-ref", "refs/heads/-x", first);
