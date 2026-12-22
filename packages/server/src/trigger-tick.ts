@@ -15,7 +15,7 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
   const { id } = trigger;
   const { engine, store, log, track, signal, notifier, poll } = context;
   const runs = triggerRuns(id, trigger.workflow, context);
-  let polling = false;
+  const state = context.state(id);
   // A function, because the signal can abort during any await of a tick.
   const closing = () => signal.aborted;
   /**
@@ -61,12 +61,13 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
     return polled.items.length ? "items" : "empty";
   }
   return () => {
+    const { polling } = state;
     if (polling || (!trigger.overlap && runs.active())) {
       log({ level: "info", msg: "tick skipped", trigger: id, reason: polling ? "polling" : "running" });
       poll(id, polling ? "skipped_polling" : "skipped_running");
       return;
     }
-    polling = true;
+    state.polling = true;
     const held = { settled: Promise.resolve() };
     // A store that fails ends the tick like a failed poll, and the run it would have preceded never starts. The
     // outcome is counted when it is known, and the poll holds the trigger until the source's execution has stopped.
@@ -83,7 +84,7 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
       .then(() => held.settled);
     track(
       ticked.finally(() => {
-        polling = false;
+        state.polling = false;
       }),
     );
   };

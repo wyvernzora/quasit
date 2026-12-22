@@ -3,6 +3,7 @@ import { type Engine, type Json, RunError, type RunHandle, type TriggerStore } f
 import type { Notifier } from "./failure-notifier.js";
 import type { PollOutcome } from "./server-metrics.js";
 import { code } from "./trigger-poll.js";
+import type { TriggerState } from "./trigger-state.js";
 
 /** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
 export type LogEntry = Readonly<Record<string, string | number>>;
@@ -19,6 +20,8 @@ export interface TickContext {
   readonly notifier: Notifier;
   /** Counts each tick of a polled trigger once, by what it did. */
   readonly poll: (trigger: string, outcome: PollOutcome) => void;
+  /** The state of the trigger with this ID, the same object for every call with the ID. */
+  readonly state: (id: string) => TriggerState;
 }
 
 /**
@@ -27,30 +30,29 @@ export interface TickContext {
  * is notified, and so is the first refusal after an admitted run or start-up, because a refused batch comes back on
  * every tick.
  */
-export function triggerRuns(id: string, workflow: string, { engine, log, track, notifier }: TickContext) {
-  let running = 0;
-  let refusing = false;
+export function triggerRuns(id: string, workflow: string, { engine, log, track, notifier, state }: TickContext) {
+  const own = state(id);
   /** Start one run with the items. Resolves with whether the engine admitted it, and never rejects. */
   async function launch(items: Json[]) {
     let handle: RunHandle;
-    running++;
+    own.running++;
     try {
       handle = await engine.start(workflow, { items });
     } catch (error) {
-      running--;
+      own.running--;
       const runId = error instanceof RunError ? { runId: error.runId } : {};
       log({ level: "error", msg: "run refused", trigger: id, ...runId, error: code(error) });
-      if (!refusing) notifier.send({ event: "run refused", workflow, trigger: id, ...runId, code: code(error) });
-      refusing = true;
+      if (!own.refusing) notifier.send({ event: "run refused", workflow, trigger: id, ...runId, code: code(error) });
+      own.refusing = true;
       return false;
     }
-    refusing = false;
+    own.refusing = false;
     const { runId } = handle;
     log({ level: "info", msg: "run started", trigger: id, runId });
     // The run holds the trigger until its execution has stopped. The outcome is logged as soon as it is known.
     track(
       handle.settled.then(() => {
-        running--;
+        own.running--;
       }),
     );
     const finished = handle.result.then(() => "succeeded", code);
@@ -63,5 +65,5 @@ export function triggerRuns(id: string, workflow: string, { engine, log, track, 
     notifier.watch(workflow, handle);
     return true;
   }
-  return { launch, active: () => running > 0 };
+  return { launch, active: () => own.running > 0 };
 }
