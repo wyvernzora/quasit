@@ -171,29 +171,34 @@ test suite and not on the live run.
 
 ## 5. Version the workspace with git
 
-- Add a catalog that reads tasks from the object store at a commit. Record the commit
-  hash on every run.
-- Give the server its own `main`. Add a manual pull that fast-forwards it. Refuse any
-  update that is not a fast-forward.
+- Add a catalog that reads tasks from the object store at a commit. Record the commit's
+  full object name on every run.
+- Give the server a deployed commit of its own. Move it forward only through a manual pull
+  that refuses anything but a fast-forward. The server never fetches.
 - Mount [external tasks](DESIGN.md#external-tasks) from a submodule subdirectory under a
-  namespace. Deny a bundle's tasks any binding outside that namespace unless the
-  workspace grants it.
+  namespace. Confine a bundle's tasks to that namespace plus the tools the workspace
+  grants.
 
 **Exit test** — A run that starts before a pull finishes on its original commit. After
 `main` moves, an old run still resolves its source at the recorded hash. A rewritten
 `main` is refused and reported. A submodule bump changes the mounted tasks only after
-the pull. A bundle task that requests a tool outside its namespace fails at binding.
+the pull. A bundle task that requests a tool outside its namespace and its grants is
+refused when the workspace is loaded.
 
-## 6. Write tasks as single files
+## 6. Give workspace authors developer tools
 
-- Treat an import of another task as a call through the engine and check it against the callee's
-  signature. Derive input and output schemas from the function's types. Keep
-  preparation static.
+The first version is git deployment plus tools for writing a workspace. The full
+requirements of this phase are still to be determined.
+
+- Type-check a workspace.
+- Generate types for host tools and for connection tools. Commit a contract snapshot for
+  each connection so imported connection tools carry types.
+- Write tasks as single files. Treat an import of another task as a call through the
+  engine and check it against the callee's signature. Derive input and output schemas from
+  the function's types. Keep preparation static.
 - Resolve the [open details](DESIGN.md#open-questions) first: constraints that types
   cannot express, union types, which imports are calls and where an inference task
   declares its grants.
-- Commit a contract snapshot for each connection so imported connection tools carry
-  types.
 - Convert the example and every ported workflow. Remove the two-file format.
 
 **Exit test** — Passing the wrong shape to an imported task is a type error. A result
@@ -201,20 +206,14 @@ that violates the derived schema is rejected at runtime. Loading a workspace exe
 no task code. The type check passes with every external server unreachable. A changed
 tool description appears as a diff when the snapshot is refreshed.
 
-## 7. Edit in the browser
+## 7. View runs in the browser
 
-- Start with a read-only run viewer over the server's run API.
-- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the engine.
-- Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
-  and push. Decide whether to refuse a publish while the server is behind the remote.
-- Expire a merged draft together with the traces of its test runs.
-- Show, on publish, the files in the workflow's dependency closure that differ from
-  `main`.
+- Add a read-only run viewer over the server's
+  [run API](../packages/server/README.md#http-api). Show each run's trace beside the
+  source it executed.
 
-**Exit test** — Pin a read and mock a write through nested calls, then rerun with zero
-external effects. A missing pin fails the call. A publish adds exactly one commit to
-`main`. A conflicting publish is refused and changes nothing. A merged draft and its
-traces are removed together. An unpublished draft survives.
+**Exit test** — After the deployed commit has moved on, an old run's trace opens beside
+the source of its tasks at the run's commit. Viewing a run makes no tool or model call.
 
 ## Migrate one workflow at a time
 
@@ -259,6 +258,24 @@ These wait until a workflow needs them or the migration is complete.
   [namespace](DESIGN.md#open-questions).
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
+- **Fetching as a workflow** — Fetching the workspace repository and calling the pull
+  could itself become a scheduled workflow in Quasit, in place of an outside job or
+  sidecar. Today the server contacts no remote.
+
+### Edit in the browser
+
+Work after the first version, on top of the run viewer.
+
+- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the engine.
+- Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
+  and push. Decide whether to refuse a publish while the server is behind the remote.
+- Expire a merged draft together with the traces of its test runs.
+- Show, on publish, the files in the workflow's dependency closure that differ from the
+  deployed commit.
+
+**Exit test** — Pin a read and mock a write through nested calls, then rerun with zero
+external effects. A publish adds exactly one commit. A merged draft and its traces are
+removed together.
 
 ### Monitor provider sign-in health
 
