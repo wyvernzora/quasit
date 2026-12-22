@@ -102,7 +102,8 @@ export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, tra
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
     if (!trace) return fail(c, "not_found");
-    const { runId, task, startedAt, status, events, incompleteTail } = trace;
-    return c.json({ run: { runId, task, startedAt, status }, events, ...(incompleteTail && { incompleteTail }) });
+    const { runId, task, startedAt, status, commit, events, incompleteTail } = trace;
+    const run = { runId, task, startedAt, status, ...(commit !== undefined && { commit }) };
+    return c.json({ run, events, ...(incompleteTail && { incompleteTail }) });
   });
 }

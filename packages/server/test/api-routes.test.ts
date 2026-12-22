@@ -2,7 +2,9 @@ import { expect, test, vi } from "vitest";
 
 import {
   codes,
+  createEngine,
   type Engine,
+  inMemoryCatalog,
   inMemoryRunStore,
   QuasitError,
   RunError,
@@ -274,6 +276,42 @@ test("GET /runs/<runId> answers the summary and the events as the reader returns
     const got = await ask("GET", path);
     expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
   }
+});
+
+test("GET /runs and GET /runs/<runId> show the commit of a run that has one and no commit key otherwise", async () => {
+  const store = inMemoryRunStore();
+  const echo = {
+    revision: "echo-v1",
+    manifest: {
+      name: "echo",
+      driver: "test",
+      description: "echo",
+      input: { type: "object" },
+      output: { type: "object" },
+    },
+    artifact: { version: 1, payload: {} },
+  };
+  const driver = {
+    versions: [1],
+    open: () => Promise.resolve({ run: () => Promise.resolve({}), dispose: () => Promise.resolve() }),
+    close: () => Promise.resolve(),
+  };
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const run = (tasks: TaskCatalog) =>
+    createEngine({ tasks, drivers: { test: driver }, history: { store, canRead: () => true } }).invoke("echo", {});
+  const pinned = await run(inMemoryCatalog([echo], commit));
+  const unpinned = await run(inMemoryCatalog([echo]));
+  const { ask } = stubApp({ reader: runReader(store, () => true) });
+  const { runs } = (await ask("GET", "/runs")).json as { runs: { runId: string }[] };
+  expect(runs.find(summary => summary.runId === pinned.runId)).toMatchObject({ task: "echo", commit });
+  const listed = runs.find(summary => summary.runId === unpinned.runId);
+  expect(listed).toMatchObject({ task: "echo", status: "succeeded" });
+  expect(Object.keys(listed ?? {})).not.toContain("commit");
+  const read = async (runId: string) => ((await ask("GET", "/runs/" + runId)).json as { run: object }).run;
+  expect(await read(pinned.runId)).toMatchObject({ runId: pinned.runId, task: "echo", status: "succeeded", commit });
+  const plain = await read(unpinned.runId);
+  expect(plain).toMatchObject({ runId: unpinned.runId, task: "echo", status: "succeeded" });
+  expect(Object.keys(plain)).not.toContain("commit");
 });
 
 test("GET /runs/<runId> keeps the reader's warning about a partial write", async () => {
