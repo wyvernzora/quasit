@@ -1,8 +1,8 @@
 import type { Queryable } from "./queryable.js";
 
 /**
- * Events and trigger states are JSON text, not jsonb, which would reject a NUL character in a string,
- * reorder keys and normalise numbers. Every statement is idempotent. There is no migration runner yet.
+ * Events, trigger states and key-value entries are JSON text, not jsonb, which would reject a NUL character in a
+ * string, reorder keys and normalise numbers. Every statement is idempotent. There is no migration runner yet.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_runs (
@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS quasit_trigger_states (
 CREATE TABLE IF NOT EXISTS quasit_leases (
   key text PRIMARY KEY,
   expires_at double precision NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quasit_kv (
+  namespace text NOT NULL,
+  key text NOT NULL,
+  value text NOT NULL,
+  expires_at double precision,
+  PRIMARY KEY (namespace, key)
 );
 `;
 

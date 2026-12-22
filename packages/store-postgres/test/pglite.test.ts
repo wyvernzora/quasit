@@ -6,12 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { codes, QuasitError } from "@quasit/core";
 import {
   applySchema,
+  postgresKeyValueStore,
   postgresLeaseStore,
   postgresRunStore,
   postgresTriggerStore,
   type Queryable,
 } from "@quasit/store-postgres";
 
+import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
@@ -34,7 +36,7 @@ afterAll(async () => {
 });
 
 async function empty() {
-  await client.query("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases");
+  await client.query("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases, quasit_kv");
   return client;
 }
 
@@ -52,6 +54,19 @@ describe("postgresLeaseStore on PGlite", () => {
     let clock = 1_000_000;
     return {
       store: postgresLeaseStore(db, () => clock),
+      advance(ms) {
+        clock += ms;
+      },
+    };
+  });
+});
+
+describe("postgresKeyValueStore on PGlite", () => {
+  keyValueStoreContract(async () => {
+    const db = await empty();
+    let clock = 1_000_000;
+    return {
+      store: postgresKeyValueStore(db, () => clock),
       advance(ms) {
         clock += ms;
       },
