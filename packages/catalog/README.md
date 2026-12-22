@@ -289,7 +289,10 @@ The repository is treated as untrusted, so each call is pinned as follows.
 - `-c core.fsmonitor=false` keeps a monitor the repository's config names from running.
 
 A name is resolved with `rev-parse --verify --end-of-options <name>^{commit}`, so it is
-never read as an option, and every later command receives only full object names. A
+never read as an option, and every later command receives only full object names. A name that
+holds a colon is refused before git runs: no ref name or object name holds one, and git would read
+`:<path>` from the index and `<rev>:<path>` from a tree, where a submodule entry records a commit
+that no ref names. A
 `cat-file --batch` request is always `<commit>:<path>`: a request starting with `:` would read
 the index, and a path holding a newline or a carriage return is refused before it is written.
 A failure carries git's own first line of stderr, never the environment.
