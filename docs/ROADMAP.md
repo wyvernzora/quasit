@@ -13,9 +13,12 @@ that the next phase has to respect.
 The engine, both drivers, the filesystem catalog, HTTP and MCP connections and the
 server exist. `quasit serve` holds one engine for a workspace, starts runs from triggers
 and a loopback HTTP API, and keeps run history and trigger state in Postgres, or in
-memory for a dry run. The [ticket example](../examples/tickets) runs a TypeScript parent
-and an inference child from `tasks/` through the server's API in its tests. The earlier plan to
-keep n8n and replace its agent node is retired with the [archived wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
+memory for a dry run. Calls and inference sessions wait for capacity, a task can handle a
+failed call, and workflows can claim work under leases. The [ticket example](../examples/tickets)
+runs a TypeScript parent and an inference child from `tasks/` through the server's API in its
+tests. The earlier approach of keeping n8n and replacing only its agent node was set aside. Its
+[wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1) is kept on the
+archive branch for a later revisit.
 
 ## 1. Call external systems
 
@@ -96,21 +99,27 @@ the test suite and not on the live run.
 
 ## 3. Let capacity wait
 
-Do this before porting the first workflow that fans out. Until then a saturated call
-fails with `busy`.
+Do this before porting the first workflow that fans out.
 
-- Replace the tree-wide `maxConcurrency` count with a limit on the direct children one
-  invocation may have in flight.
-- Queue calls beyond the limit in the engine. Queue inference sessions the same way
-  across runs. A queued call holds nothing and waits within its caller's deadline.
-- Update the tests and package documentation that expect a saturated call to fail with
-  `busy`.
+- Make `maxConcurrency` the number of calls one invocation may have in flight, and queue
+  calls beyond it in the engine. Queue inference sessions the same way across runs. A
+  queued call holds nothing and waits within its caller's deadline. Start a task's timeout
+  again once its driver has opened it.
+- Let a TypeScript task catch a failed call with `try`/`catch`, `.catch()` or
+  `Promise.allSettled()`. An uncaught failure still fails the task with the call's code.
+- Return a failed call to the model in an inference task, and let a host tool report an
+  error text with `ToolError`.
+- Add `lease/claim` and `lease/release` as host tools over a lease store, in memory and in
+  Postgres.
 
 **Exit test** — `Promise.all()` over fifty children completes with at most the limit in
 flight. Children of a full fan-out can still make their own calls. A call still queued
 at the deadline fails with a timeout and holds no slot. Cancelling a run empties its
 queue. Inference tasks that saturate the session pool with waiting parents time out
-and release every session.
+and release every session. A parent returns the results of the children that succeeded
+and the code of the one that failed. An inference task reads a tool's reported error and
+still submits. A poll never delivers an item whose lease an earlier run still holds, and
+an item is delivered again after its lease is released or expires.
 
 ## 4. Keep runtime metadata
 
@@ -121,7 +130,8 @@ and release every session.
 
 **Exit test** — A key with a time-to-live is gone after it expires. A binding cannot read
 another namespace. An agent saves a note and lists notes by identifier through granted
-tools only. The store offers no operation that can serve as a lock.
+tools only. The store offers no operation that can serve as a lock, since exclusion is what
+[leases](DESIGN.md#leases) are for.
 
 ## 5. Version the workspace with git
 
@@ -208,13 +218,9 @@ These wait until a workflow needs them or the migration is complete.
   publishes a specification. Delete that service's handwritten HTTP wrapper tasks.
 - **Webhook source** — Add when a workflow needs to start from an inbound request.
 - **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
-- **Per-key exclusion** — Revisit if two workflows that touch the same entity collide
-  in practice.
-- **Catchable call failures** — Let a TypeScript task catch the failure of a task or
-  tool it calls with an ordinary `try`/`catch` and carry on. Today a failed engine call
-  stops the calling task, so the `Promise.allSettled()` fan-out that the
-  [design](DESIGN.md#fanning-out) recommends does not work yet. An uncaught failure
-  must still fail the caller with the callee's error code.
+- **Tool namespacing** — Host tools such as `lease/claim` share one flat namespace with
+  connections and tasks. Decide whether host-provided tools get a reserved
+  [namespace](DESIGN.md#open-questions).
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
 
