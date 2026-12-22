@@ -90,6 +90,23 @@ sends validated input as a JSON user message, keeps instructions in the system p
 validated `submit_response`. Only [granted aliases](../core/README.md#tool-grants) are advertised
 alongside that terminal tool.
 
+## Failed calls
+
+A failed call does not end the task. While the task is still running, the model receives an error
+result for that call and may call other tools or submit. The result holds the text the tool
+reported with a [`ToolError`](../core/README.md#tool-errors), or else one line with the call's
+failure code, such as `Tool failed (timeout). Its outcome may be unknown.` A failed child task
+therefore gives only its code. No other text from the failure reaches the model. The `tool` update
+still reports the call as `failed`. A direct `run` or session follows the same rule for its host
+tools: a `ToolError` gives the model its text, and any other throw the line with `tool`.
+
+The task's own end still ends it. If its timeout passes, it is cancelled or the engine's budget for
+it runs out while a call runs, the task fails with that failure and the model gets no further turn.
+A call the engine refuses with `limit` because the call depth or the tool-call budget is spent,
+while the task is still running, is an ordinary failed call. A model that keeps calling a failing
+tool stops at `maxTurns`, 64 by default, and the task fails with `limit`, unless `maxToolCalls` or
+the engine's `maxModelRequests` stops it first.
+
 ## Events and token usage
 
 Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token
