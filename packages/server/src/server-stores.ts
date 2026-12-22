@@ -29,6 +29,11 @@ export interface ServerStores {
   readonly leases: LeaseStore;
   /** Key-value entries, which the `kv/*` tools keep. */
   readonly keyValues: KeyValueStore;
+  /**
+   * The same entries, for the deployed commit, which only the server that holds the database's lock may write. With a
+   * database they run on the lock session, so a server that has lost it writes nothing. In memory, `keyValues`.
+   */
+  readonly lockedKeyValues: KeyValueStore;
   /** Resolves if the database's lock connection is lost before `close()`. Never resolves without one, never rejects. */
   readonly lost: Promise<void>;
   /** Closes the database, if there is one. */
@@ -57,16 +62,19 @@ export function historyOf(host: ServerHost): HistoryChoice {
  * used either way. No failure here quotes the URL.
  */
 export async function openStores(choice: HistoryChoice, triggers: TriggerStore | undefined): Promise<ServerStores> {
-  if (choice.history === "memory")
+  if (choice.history === "memory") {
+    const keyValues = inMemoryKeyValueStore();
     return {
       history: "memory",
       runs: inMemoryRunStore(),
       triggers: triggers ?? inMemoryTriggerStore(),
       leases: inMemoryLeaseStore(),
-      keyValues: inMemoryKeyValueStore(),
+      keyValues,
+      lockedKeyValues: keyValues,
       lost: new Promise<void>(() => undefined),
       close: () => Promise.resolve(),
     };
+  }
   const db = await stage("The database could not be opened", () => openPostgres(choice.url));
   return {
     history: "postgres",
@@ -74,6 +82,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
     triggers: triggers ?? db.triggers,
     leases: db.leases,
     keyValues: db.keyValues,
+    lockedKeyValues: db.lockedKeyValues,
     lost: db.lost,
     close: () => db.close(),
   };

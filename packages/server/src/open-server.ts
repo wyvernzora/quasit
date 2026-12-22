@@ -10,11 +10,9 @@ import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
 import type { Server, ServerHost } from "./server-host.js";
 import { measured } from "./server-metrics.js";
-import { historyOf, openStores } from "./server-stores.js";
+import { historyOf } from "./server-stores.js";
 import { stage } from "./stages.js";
-import { commitFiles } from "./workspace-commit.js";
-import { treeFiles } from "./workspace-files.js";
-import { loadWorkspace } from "./workspace-load.js";
+import { openWorkspace } from "./open-workspace.js";
 
 /** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
 const defaultMaxBytes = 1048576;
@@ -22,14 +20,9 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const files = await (host.ref === undefined ? treeFiles(host.workspace) : commitFiles(host.workspace, host.ref));
-  const loaded = await loadWorkspace(files, host.env);
+  const { loaded, stores, deploy } = await openWorkspace(host, choice);
   const { config, triggers, connections } = loaded;
   const checked = checkedCatalog(loaded.tasks, connections);
-  const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {
-    await connections.close();
-    throw error;
-  });
   const { engine, inference } = await openEngine(host, config, checked, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
@@ -55,6 +48,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await stage("The health port could not be opened", () => health.listen());
     await stage("The API port could not be opened", () => api.listen());
     interrupted = await stage("Unfinished runs could not be marked", () => stores.runs.interruptUnfinished());
+    // Last, so a start that fails stores no commit.
+    await deploy();
   } catch (error) {
     await release(health, api);
     throw error;

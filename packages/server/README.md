@@ -35,7 +35,7 @@ The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"memory"}`,
 where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
 says where run history is kept: `postgres` or `memory`. With `--ref` the line also carries `ref`, as
-given, and `commit`, the full object name it resolved to. A start-up failure prints a
+given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
 message only when Quasit wrote it, such as a field path in `connections.yaml`, the workflow and
 index of a trigger that does not fit its source, or the workflow and indexes of two triggers that
@@ -47,8 +47,9 @@ variable named under `secret`, so never put a secret where a name belongs.
 ## Run a commit
 
 With `--ref <name>`, `--workspace` names a git repository, bare or not, and the server runs exactly
-what one commit holds. At start-up it resolves `<name>`, a branch, a tag or a full object name, to a
-commit, and reads every workspace file from that commit's object store: `tasks/` and
+what one commit holds, the [deployed commit](#deploying). The first start resolves `<name>`, a branch,
+a tag or a full object name, to a commit, and every start reads every workspace file from the
+deployed commit's object store: `tasks/` and
 [`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
 `quasit.yaml` and `connections.yaml` from the commit's root. The working tree and the index are
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
@@ -70,9 +71,37 @@ commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load,
 so clone without `--depth` and do not fetch with it.
 
 Every run then records the commit, which the run's trace and `GET /runs` [show](#http-api) as
-`commit`, and the `ready` line carries `ref` and `commit`. The commit is resolved once: a branch that
-moves while the server runs changes nothing, and runs started after the move still record and run
-the start-up commit. Restart the server to run a newer commit.
+`commit`, and the `ready` line carries `ref` and `commit`. A branch that moves changes nothing,
+neither while the server runs nor at a restart: runs started after the move still record and run the
+deployed commit.
+
+## Deploying
+
+With `--ref` the server remembers the commit it runs, the deployed commit, in its
+[key-value store](#key-value-store), under the key `commit` of the namespace `quasit/deployment`.
+The key-value tools take only a namespace that matches their pattern, which has no `/`, so no task
+can read or change this entry.
+
+At start-up, a store without the entry deploys the commit that `--ref` names then, and stores it as
+the last step of start-up, once the engine, the metrics, the listeners and the marking of unfinished
+runs have succeeded. A start that fails before then stores nothing, so the next start resolves the
+ref again, and a write that fails fails start-up. A store with the entry runs that commit, even when
+the ref has moved since, so a restart never deploys a commit by accident. A stored commit that the repository
+does not hold fails start-up with
+`The deployed commit <first 12 characters> is not a commit in the repository`. With `--memory` the
+store starts empty, so every start deploys the commit the ref names. With a [database](#database)
+the entry survives a restart, and the server reads and writes it only on the connection that holds
+its lock, not through the pool of the key-value store. A server that has lost that connection
+therefore fails to write it with `unavailable`, and a write already sent dies with the connection,
+so the entry never names a commit after another server has taken the lock.
+
+To deploy what the ref names at the next start instead, for example after the branch's history was
+rewritten on purpose or after `--ref` was pointed at another branch, stop the server, delete the
+entry and start it:
+
+```sql
+DELETE FROM quasit_kv WHERE namespace = 'quasit/deployment';
+```
 
 ## Run in a container
 
@@ -158,8 +187,8 @@ tmpfs at `/tmp` shown above.
 
 To run committed tasks in a container, keep a full clone beside the server, for example with a
 [git-sync](https://github.com/kubernetes/git-sync) sidecar on a shared volume, and serve it with
-`--ref`. The server never fetches, so the sidecar is what brings new commits, and a restart is
-what runs them.
+`--ref`. The server never fetches, so the sidecar is what brings new commits, and the server runs one
+only once it is [deployed](#deploying).
 
 ```sh
 docker volume create quasit-repository
@@ -188,7 +217,7 @@ docker run --detach --name quasit --restart on-failure --stop-timeout 35 --read-
   link, which points at a checked-out worktree.
 - A workspace that mounts a submodule needs `--submodules=recursive`, so that the submodule's
   store holds the commit the workspace records.
-- `--ref HEAD` names the commit synced last when the server starts. To pin one instead, give a full
+- `--ref HEAD` names the commit synced last when it is read. To pin one instead, give a full
   object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
 - Start-up fails until the sidecar has published its first commit, that is until the `current`
@@ -210,7 +239,8 @@ start-up message or API response quotes it or anything the database or `pg` repo
 that cannot be reached or refuses the login fails start-up with `Could not open the database`, and
 a failed query is answered or logged by its code only.
 
-The database is opened before the engine, after the workspace files have been read. At start-up
+The database is opened before the engine, after the workspace files have been read, or with `--ref`
+before them, because it holds the [deployed commit](#deploying). At start-up
 the server applies the schema, five tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
@@ -902,7 +932,7 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 [credential file](../driver-inference/README.md#openai-codex-oauth).
 
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
-from that commit, so nothing changes until a restart.
+from the [deployed commit](#deploying).
 
 ## Shutdown
 
@@ -952,7 +982,7 @@ with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
-rejects, is ignored. The result has the `engine`, the `commit` that `ref` resolved to, or
+rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
 `undefined` without one, the start-up task and trigger counts, `history` (`postgres` or `memory`),
 `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
 which stops the triggers and drains as described above. Each call returns the same promise, and a
