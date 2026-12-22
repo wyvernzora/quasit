@@ -5,6 +5,7 @@ import { pendingWork } from "./pending-work.js";
 import type { PollOutcome } from "./server-metrics.js";
 import type { LogEntry, TickContext } from "./trigger-run.js";
 import { startSchedule } from "./trigger-schedule.js";
+import { triggerStates } from "./trigger-state.js";
 import { triggerTick } from "./trigger-tick.js";
 import type { PolledTrigger, ServerTrigger } from "./triggers.js";
 
@@ -58,6 +59,7 @@ export function startScheduler(
     signal: shutdown.signal,
     notifier: notifier ?? failureNotifier(engine, undefined, log, track),
     poll,
+    state: triggerStates(),
   };
   const stops = triggers.map(trigger =>
     "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context),
