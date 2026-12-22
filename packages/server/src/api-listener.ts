@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 
 import { getRequestListener } from "@hono/node-server";
 
+import type { GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { apiApp } from "./api-app.js";
@@ -26,11 +27,19 @@ export interface ApiListener {
   drain(): Promise<void>;
 }
 
-/** Serve the HTTP API on `port` of the loopback interface, with `POST /pull` when `pull` is given. Without a port nothing listens. */
-export function apiListener(port: number | undefined, routes: Omit<RunRoutes, "track">, pull?: Pull): ApiListener {
+/**
+ * Serve the HTTP API on `port` of the loopback interface, with `POST /pull` when `pull` is given and the source of a
+ * run's tasks when `repository` is. Without a port nothing listens.
+ */
+export function apiListener(
+  port: number | undefined,
+  routes: Omit<RunRoutes, "track">,
+  pull?: Pull,
+  repository?: GitRepository,
+): ApiListener {
   const pending = pendingWork();
   let ready = false;
-  const app = apiApp({ ...routes, track: pending.track }, () => ready, pull);
+  const app = apiApp({ ...routes, track: pending.track }, () => ready, pull, repository);
   const listener = getRequestListener(app.fetch, {
     // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
     overrideGlobalObjects: false,

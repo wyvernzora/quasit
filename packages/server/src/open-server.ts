@@ -50,11 +50,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: closed };
   // Read only by a pull, which the API answers once the scheduler has started.
   const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
-  const api = apiListener(
-    host.apiPort,
-    { engine: counted, tasks: catalog, reader, notifier, log, maxBytes },
-    deployment.pull,
-  );
+  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes };
+  const api = apiListener(host.apiPort, routes, deployment.pull, repository);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {
