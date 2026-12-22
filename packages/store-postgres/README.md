@@ -1,7 +1,8 @@
 # @quasit/store-postgres
 
-`openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts) and a
-[TriggerStore](../core/src/trigger-store.ts) on a Postgres server. It uses `pg` and was tested
+`openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts), a
+[TriggerStore](../core/src/trigger-store.ts) and a [LeaseStore](../core/src/lease-store.ts) on a
+Postgres server. It uses `pg` and was tested
 against Postgres 19.
 
 ```ts
@@ -13,7 +14,7 @@ void db.lost.then(() => stop('lost the database lock'));
 await db.runs.interruptUnfinished();
 const engine = createEngine({ tasks, drivers, history: { store: db.runs, canRead } });
 try {
-  // Serve runs. Keep trigger state in db.triggers.
+  // Serve runs. Keep trigger state in db.triggers and leases in db.leases.
 } finally {
   await engine.close();
   await db.close();
@@ -24,7 +25,7 @@ Treat the connection string as a secret. No error the stores throw contains it, 
 user, database, statement or values that `pg` reports. Each failure is a `QuasitError` with a
 fixed message: `invalid` for a duplicate run or an append to a run that is unknown, ended or
 interrupted, and `unavailable` for anything the database or the connection did. A run ID, task
-name or trigger ID that is not well-formed Unicode or holds a NUL is refused with `invalid` before
+name, trigger ID or lease key that is not well-formed Unicode or holds a NUL is refused with `invalid` before
 any query, because `pg` would send a lone surrogate as U+FFFD, so that two IDs named one row, and
 Postgres refuses a NUL in text. The original error is kept as `cause`, which can name the host,
 user, database and values, so do not log causes where those must not appear.
@@ -91,15 +92,19 @@ A trigger source must therefore tolerate seeing items again.
 
 ## Schema
 
-`applySchema(db)` creates three tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates four tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, an interrupted flag and an event count), `quasit_run_events` (one row per
-event, keyed by run ID and sequence number) and `quasit_trigger_states` (one row per trigger ID).
+event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID) and
+`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch). On a
+database created before a table existed, the next `applySchema` adds it and leaves the others as
+they are.
 Events and trigger states are stored as `JSON.stringify` text, not `jsonb`, which would reject a
 NUL character inside a string, reorder keys and normalise numbers. JSON has no negative zero, so
 `-0` reads back as `0`. There is no migration runner: the first change to an existing table will
 need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
-`postgresRunStore(db)`, `postgresTriggerStore(db)` and `applySchema(db)` take any `Queryable`,
+`postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)` and
+`applySchema(db)` take any `Queryable`,
 such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
 set no timeouts.
 
@@ -124,6 +129,29 @@ replaces the whole state. Within one store instance, `set` calls for one trigger
 previous one, so of calls that are not awaited the last one made is kept when none of them fails.
 A failed `set` does not fail the ones queued behind it, since each of them replaces the whole state
 anyway.
+
+### Leases
+
+The lease store follows the [LeaseStore](../core/README.md#leases) contract. It reads time only
+from its `now`, which defaults to `Date.now()`, and sends it as a query parameter: it never calls
+the database's `now()`. One server holds the database, so its clock is the only clock that sets
+or compares an expiry, and a test can move it without waiting.
+
+A claim is one statement. It reads the keys with their positions from one array parameter, keeps
+each key's first position, filters out keys that an unexpired lease holds, takes the rest in order
+up to the limit and upserts them with the new expiry. The conflict clause takes over a row only
+when its lease has expired, so a claim never extends a lease it lost and, when another connection
+won a key in the meantime, the claim loses that key instead of taking it too. The same statement
+deletes the expired rows of every other key, so expired leases do not accumulate. Release is one
+`DELETE`. An empty list sends no query.
+
+Within one store instance, claims and releases run one at a time in the order they were made, so
+a claim sees the result of the one before it and never wins fewer keys than it could have. A
+failed call does not fail the ones queued behind it. One store per database is assumed, which the
+advisory lock that `openPostgres` takes guarantees. Two stores on one database still never both win
+a key, but their concurrent claims can win fewer keys than were free when they started, because a
+rival took part of the selection, or fail with `unavailable`, because Postgres aborts one of two
+claims whose keys or sweeps cross as a deadlock.
 
 ## Tests
 

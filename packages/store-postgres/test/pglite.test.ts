@@ -4,8 +4,15 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { codes, QuasitError } from "@quasit/core";
-import { applySchema, postgresRunStore, postgresTriggerStore, type Queryable } from "@quasit/store-postgres";
+import {
+  applySchema,
+  postgresLeaseStore,
+  postgresRunStore,
+  postgresTriggerStore,
+  type Queryable,
+} from "@quasit/store-postgres";
 
+import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
 
@@ -27,7 +34,7 @@ afterAll(async () => {
 });
 
 async function empty() {
-  await client.query("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states");
+  await client.query("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases");
   return client;
 }
 
@@ -37,6 +44,123 @@ describe("postgresRunStore on PGlite", () => {
 
 describe("postgresTriggerStore on PGlite", () => {
   triggerStoreContract(async () => postgresTriggerStore(await empty()));
+});
+
+describe("postgresLeaseStore on PGlite", () => {
+  leaseStoreContract(async () => {
+    const db = await empty();
+    let clock = 1_000_000;
+    return {
+      store: postgresLeaseStore(db, () => clock),
+      advance(ms) {
+        clock += ms;
+      },
+    };
+  });
+});
+
+/** A Queryable over the PGlite client that counts the queries it sends. */
+function counting(db: Queryable) {
+  const counted = {
+    queries: 0,
+    query(text: string, values?: unknown[]) {
+      counted.queries++;
+      return db.query(text, values);
+    },
+  };
+  return counted;
+}
+
+it("creates the leases table on an existing database that lacks it", async () => {
+  await client.query("DROP TABLE IF EXISTS quasit_leases");
+  await applySchema(client);
+  const store = postgresLeaseStore(client);
+  await expect(store.claim(["a"], 60, 1)).resolves.toEqual([true]);
+  await expect(store.claim(["a"], 60, 1)).resolves.toEqual([false]);
+  await client.query("TRUNCATE quasit_leases");
+});
+
+it("deletes expired leases during a claim, using only its own clock", async () => {
+  const db = await empty();
+  let clock = 1_000_000;
+  const store = postgresLeaseStore(db, () => clock);
+  expect(await store.claim(["old", "kept"], 1, 2)).toEqual([true, true]);
+  await db.query("UPDATE quasit_leases SET expires_at = $1 WHERE key = 'kept'", [clock + 60_000]);
+  clock += 1_000;
+  expect(await store.claim(["new"], 60, 1)).toEqual([true]);
+  const { rows } = await db.query("SELECT key, expires_at FROM quasit_leases ORDER BY key");
+  expect(rows).toEqual([
+    { key: "kept", expires_at: 1_060_000 },
+    { key: "new", expires_at: 1_061_000 },
+  ]);
+});
+
+it("sends no query for an empty list or for a key that is not valid text", async () => {
+  const db = counting(await empty());
+  const store = postgresLeaseStore(db);
+  expect(await store.claim([], 60, 10)).toEqual([]);
+  await store.release([]);
+  for (const bad of ["\ud800", "a\u0000"]) {
+    await expect(store.claim(["fine", bad], 60, 2)).rejects.toMatchObject({ code: codes.invalid });
+    await expect(store.release(["fine", bad])).rejects.toMatchObject({ code: codes.invalid });
+  }
+  expect(db.queries).toBe(0);
+});
+
+it("fails a lease query as unavailable with a fixed message that quotes no key", async () => {
+  const marker = "planted-key-7";
+  const failing: Queryable = {
+    query: (_text, values) => Promise.reject(new Error("refused " + JSON.stringify(values))),
+  };
+  const store = postgresLeaseStore(failing);
+  for (const call of [() => store.claim([marker], 60, 1), () => store.release([marker])]) {
+    const error: unknown = await call().then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(QuasitError);
+    expect(error).toMatchObject({ code: codes.unavailable, message: "Database request failed" });
+    expect(String((error as Error).stack)).not.toContain(marker);
+    expect(((error as Error).cause as Error).message).toContain(marker);
+  }
+  // A failed query does not hold back the next one.
+  const db = await empty();
+  let failures = 1;
+  const flaky: Queryable = {
+    query(text, values) {
+      if (failures-- > 0) return Promise.reject(new Error("down"));
+      return db.query(text, values);
+    },
+  };
+  const recovering = postgresLeaseStore(flaky);
+  const [first, second] = await Promise.allSettled([recovering.claim(["a"], 60, 1), recovering.claim(["a"], 60, 1)]);
+  expect(first.status).toBe("rejected");
+  expect(second).toEqual({ status: "fulfilled", value: [true] });
+});
+
+it("fails a lease query that throws before it returns a promise with the same fixed message", async () => {
+  const marker = "planted-key-8";
+  const db = await empty();
+  let throws = true;
+  const throwing: Queryable = {
+    query(text, values) {
+      if (throws) throw new Error("refused " + JSON.stringify(values));
+      return db.query(text, values);
+    },
+  };
+  const store = postgresLeaseStore(throwing);
+  for (const call of [() => store.claim([marker], 60, 1), () => store.release([marker])]) {
+    const error: unknown = await call().then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(QuasitError);
+    expect(error).toMatchObject({ code: codes.unavailable, message: "Database request failed" });
+    expect(String((error as Error).stack)).not.toContain(marker);
+    expect(((error as Error).cause as Error).message).toContain(marker);
+  }
+  throws = false;
+  expect(await store.claim([marker], 60, 1)).toEqual([true]);
 });
 
 it("applies the schema again without changing stored data", async () => {

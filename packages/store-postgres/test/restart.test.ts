@@ -50,4 +50,18 @@ withPostgres("reopening the database", url => {
       await after.close();
     }
   });
+
+  it("keeps a lease across close and a new open", async () => {
+    const before = await openPostgres(url(), limits);
+    expect(await before.leases.claim(["item-1", "item-2"], 3600, 2)).toEqual([true, true]);
+    await before.leases.release(["item-2"]);
+    await before.close();
+
+    const after = await openPostgres(url(), limits);
+    try {
+      expect(await after.leases.claim(["item-1", "item-2"], 3600, 2)).toEqual([false, true]);
+    } finally {
+      await after.close();
+    }
+  });
 });

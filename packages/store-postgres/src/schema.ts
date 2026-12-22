@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS quasit_trigger_states (
   trigger_id text PRIMARY KEY,
   state text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS quasit_leases (
+  key text PRIMARY KEY,
+  expires_at double precision NOT NULL
+);
 `;
 
 /** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */
