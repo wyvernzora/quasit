@@ -158,6 +158,16 @@ test("an inference opener that rejects fails start-up and closes the connections
   expect(connections.closed).toBe(1);
 });
 
+test("a connection that takes a reserved name fails start-up and closes the connections", async () => {
+  const connection = "kv:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n";
+  const workspace = await serverWorkspace({ ...echo, "connections.yaml": connection });
+  connections.closed = 0;
+  await expect(
+    openServer({ workspace, memory: true, env: {}, inference: () => Promise.resolve(fakeInference().driver) }),
+  ).rejects.toMatchObject({ code: codes.invalid });
+  expect(connections.closed).toBe(1);
+});
+
 test("a refused model fails only its run while a TypeScript task still runs", async () => {
   const workspace = await serverWorkspace({
     ...echo,

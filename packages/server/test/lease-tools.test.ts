@@ -177,10 +177,10 @@ tools:
   expect(again.output).toEqual({ claimed: [] });
 });
 
-test("a connection named lease fails start-up, because its tools would share the namespace", async () => {
+test.each(["kv", "lease"])("a connection named %s fails start-up, because the name is reserved", async name => {
   const workspace = await serverWorkspace({
     ...leaseFiles,
-    "connections.yaml": "lease:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n",
+    "connections.yaml": `${name}:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n`,
   });
   const opening = openServer({
     workspace,
@@ -193,5 +193,8 @@ test("a connection named lease fails start-up, because its tools would share the
     (error: unknown) => error,
   );
   expect(failure).toBeInstanceOf(QuasitError);
-  expect(failure).toMatchObject({ code: codes.invalid, message: "Host tool inside a source namespace: lease/claim" });
+  expect(failure).toMatchObject({
+    code: codes.invalid,
+    message: `connections.yaml: The connection name ${name} is reserved for the server's own tools`,
+  });
 });
