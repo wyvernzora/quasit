@@ -185,6 +185,27 @@ test suite and not on the live run.
 the pull. A bundle task that requests a tool outside its namespace and its grants is
 refused when the workspace is loaded.
 
+**Status** — Passed. The server ran from its container image beside a git-sync sidecar,
+with run history in Postgres 19, over throwaway repositories whose workspace mounts a bundle
+through a submodule. No real service was involved. A run held in flight across a pull
+finished on its own commit, its child task included, and the next run recorded the new
+commit. Through a run of the old commit, the server returned that commit's manifest and
+implementation for a task the new commit changed, for one it deleted and for a mounted one.
+A rewritten branch was refused as `not_fast_forward`, logged and reported to the failure
+task, and a restart went on running the deployed commit. A submodule bump changed nothing,
+across a restart too, until the pull. A bundle task bound to a tool outside its namespace
+was refused when the candidate was loaded, and accepted once the workspace granted the tool.
+A commit that changed `quasit.yaml` restarted the server, which finished a run in flight,
+exited with status 0 and came back on the new commit. Each pull answered in under a third of
+a second.
+
+Three limits showed. The sidecar must run with its garbage collection off: with the default,
+the rewritten branch cost its store the deployed commit, so the pull was refused as
+`rejected` and the next start failed. A rewritten bundle history is not survived, because
+the sidecar keeps a submodule's store only with the commit synced last: the server could not
+start again on its deployed commit until that record was reset by hand. And the pull does
+not bind a candidate's tools, so a binding that can only fail is found by its run.
+
 ## 6. Give workspace authors developer tools
 
 The first version is git deployment plus tools for writing a workspace. The full
