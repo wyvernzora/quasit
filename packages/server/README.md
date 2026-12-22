@@ -8,13 +8,14 @@ from outside the process and reads them back.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 ```
 
 The package's `quasit` executable has this one command. From a built checkout, run it as
 `node packages/server/dist/main.js serve ...`. `--workspace` is required, and the server writes
-nothing under it, so it can be read-only. `--grace-seconds` is a whole number of seconds and
-defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
+nothing under it, so it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
+a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
+number of seconds and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
 [HTTP API](#http-api). Any other command, an unknown flag, a repeated flag, a bad value or a value
 that starts with `--` prints the usage line to stderr and exits with status 2.
 
@@ -33,7 +34,8 @@ is kept: give one`.
 The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"memory"}`,
 where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
-says where run history is kept: `postgres` or `memory`. A start-up failure prints a
+says where run history is kept: `postgres` or `memory`. With `--ref` the line also carries `ref`, as
+given, and `commit`, the full object name it resolved to. A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
 message only when Quasit wrote it, such as a field path in `connections.yaml`, the workflow and
 index of a trigger that does not fit its source, or the workflow and indexes of two triggers that
@@ -41,6 +43,36 @@ share an [ID](#triggers). Any other failure, for example from the inference driv
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
 from the workspace files except names: keys, connection names, task names and the environment
 variable named under `secret`, so never put a secret where a name belongs.
+
+## Run a commit
+
+With `--ref <name>`, `--workspace` names a git repository, bare or not, and the server runs exactly
+what one commit holds. At start-up it resolves `<name>`, a branch, a tag or a full object name, to a
+commit, and reads every workspace file from that commit's object store: `tasks/` and
+[`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
+`quasit.yaml` and `connections.yaml` from the commit's root. The working tree and the index are
+never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
+clone, gives the same server. The repository is read with the catalog's
+[hardened `git` calls](../catalog/README.md#git-repositories), so the `git` executable must be on
+`PATH`. Nothing contacts a remote.
+
+A file at the commit's root that is absent means what it means in a working tree: the defaults for
+`quasit.yaml` and no connections for `connections.yaml`. One that is a symbolic link, a directory or
+a submodule entry fails start-up naming the file, as in
+`Symlink not allowed: 0123456789ab:quasit.yaml`, and its text must be valid UTF-8. Every start-up check applies to what was read from the commit
+unchanged, with the same messages: [triggers](#triggers), [`onFailure`](#failure-notification),
+reserved connection names and mount names.
+
+Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
+commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
+`<first 12 characters of the commit>:tasks/<path>`. A shallow repository fails with
+`<path> is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
+so clone without `--depth` and do not fetch with it.
+
+Every run then records the commit, which the run's trace and `GET /runs` [show](#http-api) as
+`commit`, and the `ready` line carries `ref` and `commit`. The commit is resolved once: a branch that
+moves while the server runs changes nothing, and runs started after the move still record and run
+the start-up commit. Restart the server to run a newer commit.
 
 ## Run in a container
 
@@ -323,8 +355,9 @@ with the trace events exactly as the [run history](../core/README.md#run-history
 and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
 endpoints include `commit`, the commit the run's tasks were read at, only for a run that recorded
-one, and leave the key out otherwise. A run the server starts from its workspace records none. A
-read only reads history: it never calls a task, a tool or a model.
+one, and leave the key out otherwise. A run records one when the server
+[runs a commit](#run-a-commit), and none when it reads a working tree. A read only reads history:
+it never calls a task, a tool or a model.
 
 | Status | Code                     | When                                                                                                                                                   |
 | ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -822,6 +855,9 @@ not know, or whose provider has no credentials, fails only its own run. The `qua
 passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 [credential file](../driver-inference/README.md#openai-codex-oauth).
 
+When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
+from that commit, so nothing changes until a restart.
+
 ## Shutdown
 
 The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every trigger and
@@ -856,9 +892,10 @@ every process on the machine that can reach its port.
 
 ## Embed the host
 
-`openServer({ workspace, memory, healthPort, apiPort, env, inference, triggers, log })` opens the
-same host in a program. `memory: true` keeps history and trigger state in memory, and exactly one of
-it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
+`openServer({ workspace, ref, memory, healthPort, apiPort, env, inference, triggers, log })` opens
+the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
+`workspace`, as `--ref` does. `memory: true` keeps history and trigger state in memory, and exactly
+one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 `env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
 optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
@@ -869,9 +906,9 @@ with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each trigger, notification and API
 run event, and `database lost`, as an object. An exception it throws, or a promise it returns that
-rejects, is ignored. The result has the `engine`, the start-up task and trigger counts, `history`
-(`postgres` or `memory`), `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost
-database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
+rejects, is ignored. The result has the `engine`, the `commit` that `ref` resolved to, or
+`undefined` without one, the start-up task and trigger counts, `history` (`postgres` or `memory`),
+`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and `close({ graceMs })`,
 which stops the triggers and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the server uses.

@@ -12,6 +12,7 @@ import type { Server } from "../src/server-host.js";
 import { parse } from "../src/serve-arguments.js";
 import { serveCommand } from "../src/serve-command.js";
 
+import { echoing, repository } from "./ref-workspace.js";
 import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
 import { triggerFiles } from "./trigger-workspace.js";
 
@@ -457,6 +458,41 @@ test.each(["0", "65535"])("--api-port %s is accepted as is", port => {
   expect(parse(["serve", "--workspace", "w", "--api-port", port])?.apiPort).toBe(Number(port));
 });
 
+test("--ref is passed on as given, and without it there is no ref", () => {
+  expect(parse(["serve", "--workspace", "w", "--ref", "release/v1"])?.ref).toBe("release/v1");
+  expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("ref");
+});
+
+test("with --ref the ready line carries the ref and the commit it resolved to", async () => {
+  const { root, head } = await repository(echoing("commit"));
+  const serving = start(["serve", "--workspace", root, "--ref", "main", "--memory"]);
+  await opened.server.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events()[0]).toEqual({
+    level: "info",
+    msg: "ready",
+    workspace: root,
+    ref: "main",
+    commit: head,
+    tasks: 1,
+    triggers: 0,
+    history: "memory",
+  });
+  const tree = start(["serve", "--workspace", root, "--memory"]);
+  await opened.server.promise;
+  tree.source.send("SIGTERM");
+  await expect(tree.code).resolves.toBe(0);
+  expect(tree.events()[0]).toEqual({
+    level: "info",
+    msg: "ready",
+    workspace: root,
+    tasks: 1,
+    triggers: 0,
+    history: "memory",
+  });
+});
+
 test("a health port in use fails start-up by its stage and closes the engine, its driver and the connections", async () => {
   const taken = createServer();
   onTestFinished(() => {
@@ -623,11 +659,16 @@ test.each([
   [["serve", "--workspace", "w", "--api-port", "http"]],
   [["serve", "--workspace", "w", "--api-port", "8080", "--api-port", "8081"]],
   [["serve", "--workspace", "w", "--api-port", "--health-port"]],
+  [["serve", "--workspace", "w", "--ref"]],
+  [["serve", "--workspace", "w", "--ref", ""]],
+  [["serve", "--workspace", "w", "--ref", "main", "--ref", "v1"]],
+  [["serve", "--workspace", "w", "--ref", "--memory"]],
+  [["serve", "--ref", "main", "--memory"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
+    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);

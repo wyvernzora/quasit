@@ -8,7 +8,7 @@ type Signal = "SIGTERM" | "SIGINT";
 
 export interface ServeHost extends Omit<
   ServerHost,
-  "workspace" | "memory" | "healthPort" | "apiPort" | "triggers" | "log"
+  "workspace" | "ref" | "memory" | "healthPort" | "apiPort" | "triggers" | "log"
 > {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
@@ -71,8 +71,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     }
     try {
       // A listener that is not asked for has an undefined port, which is left out of the line.
-      const { tasks, triggers, history, healthPort, apiPort } = server;
-      write({ level: "info", msg: "ready", workspace, tasks, triggers, history, healthPort, apiPort });
+      const { commit, tasks, triggers, history, healthPort, apiPort } = server;
+      const { ref } = settings;
+      write({ level: "info", msg: "ready", workspace, ref, commit, tasks, triggers, history, healthPort, apiPort });
       // The server has logged the loss and is closing without grace. Exit non-zero, so a supervisor restarts it.
       const database = { lost: false };
       void server.lost.then(() => {
