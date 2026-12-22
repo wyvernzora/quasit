@@ -56,6 +56,7 @@ export function createRunInspector(reader: RunReader): RunInspector {
         ...summarizeInvocation(record),
         ...(start.input && { input: start.input }),
         ...(finish?.output && { output: finish.output }),
+        ...(finish?.errorText !== undefined && { errorText: finish.errorText }),
       };
     },
   };

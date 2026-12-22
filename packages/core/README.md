@@ -49,6 +49,31 @@ Closing the engine stops admission and waits for outstanding work before closing
 its owned drivers. Pass an abort signal to `invoke` to cancel a run. Drivers
 and callbacks must honor cancellation or they can delay cleanup indefinitely.
 
+## Tool errors
+
+A host operation that answered, but with an error its caller can act on, throws
+a `ToolError` with a short text, such as `throw new ToolError('Ticket 7 is
+closed. Reopen it first.')`. The call still fails with `tool`, and the direct
+caller reads the text with `reportedError(error)`. Core keeps at most the first
+1,024 characters and charges their UTF-8 bytes against `maxBytes` like an
+output. Anything else the operation throws, an `Error`, a string or an object
+with a `text`, fails with `tool` and no text, so its message never leaves the
+operation.
+
+```ts
+try {
+  return await invocation.call('lookup', input);
+} catch (error) {
+  const text = reportedError(error); // undefined unless the tool threw a ToolError
+}
+```
+
+Put in the text only what the operation would put in an output: never a
+credential, a token or a private detail of the request. The text goes no
+further than the direct caller. A task that fails because of it fails with its
+code alone, so the task's own caller, the run's `RunError` and every API above
+it see no text. The trace keeps it, as described under run history.
+
 ## Tool sources
 
 Pass `sources` to `createEngine` for tools that an external server publishes.
@@ -198,7 +223,11 @@ object and array. Paths are arrays of keys with decimal strings for indices.
 A denied value becomes `null` with its path in `redactedPaths`. Ordinary nulls
 have no such entry. Missing fields stay absent. Field names remain visible
 when using a policy, so keep sensitive keys and credentials out of captured
-objects. Policy exceptions hide the whole payload. By default, narration and rejected
+objects. Policy exceptions hide the whole payload. The failed finish of a host
+operation that threw a `ToolError` carries its text as `errorText` only when the
+policy approves that operation's whole output, which it is asked as
+`{ name, direction: 'output', path: [] }`. Without a policy, or when the policy
+denies or throws, the field is absent. By default, narration and rejected
 submissions stay out of history. Live event and
 cleanup observers are trusted host callbacks and may receive private data.
 
@@ -273,7 +302,7 @@ Runs without conversation capture contain only invocations.
 
 A run that failed before dispatch can have an empty `calls` array and a
 run-level error. Select by `invocationId` to see a call's input and output
-with redaction metadata.
+with redaction metadata, and the `errorText` its tool reported, if recorded.
 Timestamps are Unix milliseconds. Unfinished calls omit the finish time and
 duration. `incompleteTail` preserves the reader's warning about a partial write.
 

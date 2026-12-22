@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { BoundTool } from "./bind-tools.js";
-import { capturePayload } from "./capture-payload.js";
+import { capturePayload, capturesReport } from "./capture-payload.js";
 import { codes } from "./errors.js";
 import type { DriverEvent } from "./invocation.js";
 import { addUsage } from "./invocation-usage.js";
@@ -11,6 +11,7 @@ import type { resolveTask } from "./resolve-task.js";
 import { failureCode } from "./run-error.js";
 import type { RunWriter } from "./run-writer.js";
 import type { TokenUsage } from "./token-usage.js";
+import { reportedError } from "./tool-error.js";
 
 const retryReasons = new Set(["provider", "validation", "missing", "batch", "compaction"]);
 
@@ -84,12 +85,15 @@ export async function recordInvocation(
     return output;
   } catch (error) {
     const code = failureCode(error);
+    // A task's failure never carries text, even when it rethrows its tool's failure.
+    const text = "task" in target ? undefined : reportedError(error);
     writer.append({
       type: "finished",
       at: Date.now(),
       invocationId,
       status: code === codes.cancelled ? "cancelled" : "failed",
       error: code,
+      ...(text !== undefined && capturesReport(capture, name) && { errorText: text }),
       ...(usage && { usage }),
     });
     throw error;
