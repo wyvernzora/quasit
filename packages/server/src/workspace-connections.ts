@@ -7,7 +7,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { connectionDrivers } from "./drivers.js";
 
 /** The namespaces of the server's own tools. A connection of the same name would publish its tools inside them. */
-const reserved = ["kv", "lease"];
+export const reserved = ["kv", "lease"];
 
 /**
  * Load `connections.yaml` from the workspace root. A workspace without one has no connections. A connection that takes

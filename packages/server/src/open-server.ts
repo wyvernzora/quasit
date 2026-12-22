@@ -6,6 +6,7 @@ import { taskFormats } from "./drivers.js";
 import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
+import { checkedCatalog, checkMounts } from "./mount-names.js";
 import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
@@ -26,18 +27,20 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const { workspace } = host;
   const config = await stage("quasit.yaml could not be read", () => workspaceConfig(workspace));
   const tasks = filesystemCatalog(taskFormats, workspace);
-  const { tasks: snapshot } = await stage("The tasks could not be read", () => tasks.snapshot());
+  const { tasks: snapshot, mounts } = await stage("The tasks could not be read", () => tasks.snapshot());
   const triggers = collectTriggers(snapshot);
   if (config.onFailure !== undefined && !snapshot.has(config.onFailure))
     throw new QuasitError(codes.invalid, `quasit.yaml: No task named ${config.onFailure} at /onFailure`);
   const connections = await stage("connections.yaml could not be read", () =>
     workspaceConnections(workspace, host.env),
   );
+  await checkMounts(mounts, connections);
+  const checked = checkedCatalog(tasks, connections);
   const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {
     await connections.close();
     throw error;
   });
-  const { engine, inference } = await openEngine(host, config, tasks, connections, stores);
+  const { engine, inference } = await openEngine(host, config, checked, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
@@ -55,7 +58,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const health = healthCheck(host.healthPort, metrics.registry);
   const reader = runReader(stores.runs, () => true);
   const maxBytes = config.limits.maxBytes ?? defaultMaxBytes;
-  const api = apiListener(host.apiPort, { engine: counted, tasks, reader, notifier, log, maxBytes });
+  const api = apiListener(host.apiPort, { engine: counted, tasks: checked, reader, notifier, log, maxBytes });
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {

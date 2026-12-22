@@ -795,11 +795,27 @@ The file accepts the same JSON-compatible YAML as `connections.yaml`: no aliases
 duplicate keys. An unknown key or a wrong type fails start-up with a message that names
 `quasit.yaml` and the key path. A YAML error names its code, line and column instead.
 
+## Mounted tasks
+
+A workspace can mount another repository's directory of tasks, normally a git submodule, under a
+namespace with `mounts.yaml` at its root, as the [catalog](../catalog/README.md#mounts) describes.
+The server reads the mounts with the tasks and needs no setting for them. A mounted task binds only
+tools in its own namespace or granted to it, and declares no trigger; tasks under `tasks/` may bind
+mounted tasks.
+
+A mount's namespace may not be the name of a connection, `kv` or `lease`. A mounted task may bind
+anything inside its own namespace without a grant, so a namespace equal to a tool source's name
+would hand the bundle all of that source's tools. The check fails with
+`mounts.yaml: The mount name <name> is taken by a connection` or
+`mounts.yaml: The mount name <name> is taken by the server's own tools`, and it runs on every read
+of the workspace, not only at start-up: start-up fails, and a taken name added to `mounts.yaml`
+while the server runs fails every run, as a broken task file does, until the file is fixed.
+
 ## What is read when
 
 `quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
 either. The inference driver also opens once, without a list of models. Tasks are read again for
-every run, so a task added or changed under `tasks/` runs without a restart. The catalog accepts
+every run, so a task added or changed under `tasks/` or a mount runs without a restart. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
 not know, or whose provider has no credentials, fails only its own run. The `quasit` executable
