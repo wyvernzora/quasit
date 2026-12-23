@@ -19,6 +19,7 @@
   "dependencies": {
     "@quasit/core": "workspace:*",
     "acorn": "8.19.2",
+    "json-schema-to-typescript": "16.0.0",
     "quickjs-wasi": "3.6.2",
     "typescript": "6.0.3"
   },
