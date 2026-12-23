@@ -221,6 +221,20 @@ Each call's start in a test run's trace carries its `mode`. A task call that ran
 neither does any call of a run without `test`. An answered task call is recorded with the task's
 name, driver and revision.
 
+A test run asks its sources as any run does. When a source cannot list its tools, because it
+rejects or lists what a run refuses as a whole, and every tool the run needs from it has at least
+one answer, the run still binds those tools, each marked `unlisted: true` in the trace, so a fully
+recorded run replays with every service away. A tool that a binding gives `expected` schemas is
+bound with them, under the foreign schema tier, as if the source had listed them: `with` is checked
+against and narrows its input, and answers are checked against its output. Two bindings of one tool
+that expect different schemas fail with `invalid`, as a mismatch with a listed tool does. A tool
+that no binding gives `expected` gets a contract that accepts any object in and out, and its `with`
+properties are fixed without a schema to check them against, so its caller sees the same open
+input. Either way, answers match on the input with `with` merged in. A live call of an unlisted
+tool fails with `tool`. If one
+needed tool of the source has no answer, or the run ran out of time asking, the run fails as it
+would without `test`.
+
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.

@@ -34,6 +34,8 @@ interface CallStart {
   driver: string;
   /** In a test run, how the call was answered. A task call that ran has none. */
   mode?: CallMode;
+  /** In a test run, the tool was bound without its source, because the source could not list. */
+  unlisted?: true;
   input?: Payload;
 }
 

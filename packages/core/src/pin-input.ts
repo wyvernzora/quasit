@@ -52,6 +52,11 @@ export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonO
   const pins = binding.with;
   if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) return bound;
   const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
+  if ("tool" in bound && "untyped" in bound.tool) {
+    // A tool bound without its source and without an expected contract: the values are fixed, unchecked.
+    if (!isObject(pins)) throw failure;
+    return { ...bound, pin: { values: snapshotJson(pins).data, input: schema } };
+  }
   const compile = tier === "foreign" ? compileForeignSchema : compileSchema;
   const { properties, required, ...rest } = schema;
   if (schema.type !== "object" || !isObject(properties) || !isObject(pins)) throw failure;

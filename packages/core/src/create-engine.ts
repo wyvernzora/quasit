@@ -54,7 +54,7 @@ export function createEngine({
       budget.deadline.check();
       admitted.resolve(undefined);
       const output = await recordInvocation(writer, root, data, async trace => {
-        const resolved = await bindRun(root, { tasks: snapshot, ...tools, resolve, policy }, budget.deadline);
+        const resolved = await bindRun(root, { tasks: snapshot, ...tools, modes, resolve, policy }, budget.deadline);
         return executeTask(resolved, data, { ...request, modes, onCleanupError }, budget, trace);
       });
       await writer.end("succeeded");
