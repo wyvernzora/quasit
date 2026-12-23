@@ -249,7 +249,7 @@ test("a run refused after the workflow is deleted gives back the cursor, so ever
     handlers: { claim: () => ({ items: [++polls], cursor: "c" + String(polls) }) },
   });
   await t.until(() => t.count("run finished") === 1);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   for (const refused of [1, 2, 3]) {
     await vi.advanceTimersByTimeAsync(minute);
     await t.until(() => t.count("run refused") === refused);
@@ -266,7 +266,7 @@ test("a run refused after the workflow is deleted gives back the cursor, so ever
 
 test("a run refused after the first ever poll leaves no cursor in trigger state", async () => {
   const files = triggerFiles({ flow: "[{ source: claim, every: 60 }]" });
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
   const t = await triggerServer(files, {
     handlers: { claim: () => ({ items: ["more than five bytes"], cursor: "c1" }) },
   });
@@ -307,7 +307,7 @@ test("a cursor that cannot be given back ends the tick as a failed poll, and the
     },
   };
   const files = triggerFiles({ flow: "[{ source: claim, every: 60 }]" });
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
   const t = await triggerServer(files, { store, handlers: { claim: () => ({ items: ["more than five bytes"] }) } });
   await t.until(() => t.count("poll failed") === 1);
   expect(t.entries).toMatchObject([

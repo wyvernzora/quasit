@@ -35,11 +35,11 @@ test.each([
     "a workflow whose input declares no items",
     {
       ...triggerFiles({}),
-      "tasks/flow/task.yaml": fakeTask("flow", {
+      "workflows/flow/task.yaml": fakeTask("flow", {
         input: "{ type: object, properties: { item: {} } }",
         extra: "triggers: " + flow,
       }),
-      "tasks/flow/task.md": "Handle.\n",
+      "workflows/flow/task.md": "Handle.\n",
     },
     "Trigger 0 of flow: The input schema declares no items property",
   ],

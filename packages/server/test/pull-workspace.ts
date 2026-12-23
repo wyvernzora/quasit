@@ -28,8 +28,8 @@ export const base = {
   "connections.yaml": `api: ${http}\n`,
   "tasks/notify/task.yaml": manifest(),
   "tasks/notify/task.ts": "export default (input: object) => input;\n",
-  "tasks/yearly/task.yaml": manifest('triggers: [{ source: schedule, with: { cron: "0 0 1 1 *" } }]\n', items),
-  "tasks/yearly/task.ts": "export default () => ({});\n",
+  "workflows/yearly/task.yaml": manifest('triggers: [{ source: schedule, with: { cron: "0 0 1 1 *" } }]\n', items),
+  "workflows/yearly/task.ts": "export default () => ({});\n",
 };
 
 /** Wait for a condition that the server's own work changes, failing after 20 seconds. */

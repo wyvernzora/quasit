@@ -583,8 +583,12 @@ other admitted run.
 
 ## Triggers
 
-A task can declare triggers in its manifest. The server then polls each trigger's source task and
-starts one run of the declaring task, the workflow, for each poll that returns items. The source
+A workflow, a task under `workflows/`, can declare triggers in its manifest. The server then polls
+each trigger's source task and starts one run of the workflow for each poll that returns items. A
+task under `tasks/` that declares any fails the load, so start-up fails and, with `--ref`, a
+[pull](#pull-a-newer-commit) of such a candidate is refused as `rejected`:
+`<file>: A task under tasks/ cannot declare triggers; triggers belong under workflows/`. A
+[mounted task](#mounted-tasks) declares none either. The source
 `schedule` is built in and starts runs at the times a cron expression names instead; see
 [Schedules](#schedules).
 

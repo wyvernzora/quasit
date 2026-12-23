@@ -123,11 +123,11 @@ test("a trigger the candidate adds starts polling once it is pulled, and its run
   const to = await p.advance({
     "tasks/claim/task.yaml": `description: Claim\ndriver: typescript\ninput: { type: object }\noutput: { type: object, properties: { items: { type: array } } }\n`,
     "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-    "tasks/flow/task.yaml": manifest(
+    "workflows/flow/task.yaml": manifest(
       "triggers: [{ source: claim, every: 3600 }]\n",
       "{ type: object, properties: { items: { type: array } } }",
     ),
-    "tasks/flow/task.ts": "export default () => ({});\n",
+    "workflows/flow/task.ts": "export default () => ({});\n",
   });
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
   expect([p.server.tasks, p.server.triggers]).toEqual([5, 2]);

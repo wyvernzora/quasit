@@ -33,8 +33,9 @@ export async function workspace() {
   const root = await mkdtemp(join(tmpdir(), "quasit-catalog-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const tasks = join(root, "tasks");
-  async function put(path: string, contents: string | Uint8Array) {
-    const target = join(tasks, path);
+  /** Write a file at `path` under tasks/, or under workflows/ when `under` says so. */
+  async function put(path: string, contents: string | Uint8Array, under = "tasks") {
+    const target = join(root, under, path);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, contents);
   }

@@ -18,8 +18,8 @@ const files = {
   "quasit.yaml": "onFailure: notify\n",
   "tasks/claim/task.yaml": typescript(object, items),
   "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-  "tasks/flow/task.yaml": typescript(items, object, "triggers: [{ source: claim, every: 1 }]\n"),
-  "tasks/flow/task.ts": "export default () => new Promise(() => undefined);\n",
+  "workflows/flow/task.yaml": typescript(items, object, "triggers: [{ source: claim, every: 1 }]\n"),
+  "workflows/flow/task.ts": "export default () => new Promise(() => undefined);\n",
   "tasks/notify/task.yaml": typescript(object, object),
   "tasks/notify/task.ts": "export default () => ({});\n",
 };

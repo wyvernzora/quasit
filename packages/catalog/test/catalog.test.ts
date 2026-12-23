@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { mkdir } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
@@ -113,7 +114,8 @@ limits:
   });
 
   it("keeps declared triggers in the manifest with their defaults applied and an interval only when given", async () => {
-    const { catalog, put } = await workspace();
+    const { catalog, put, tasks } = await workspace();
+    await mkdir(tasks);
     await put(
       "x/task.yaml",
       metadata +
@@ -132,8 +134,9 @@ triggers:
   - source: schedule
     with: { cron: "0 * * * *" }
 `,
+      "workflows",
     );
-    await put("x/task.txt", code);
+    await put("x/task.txt", code, "workflows");
     const manifest = (await catalog.snapshot()).tasks.get("x")?.manifest;
     expect(manifest?.triggers).toEqual([
       {
@@ -151,13 +154,15 @@ triggers:
   });
 
   it("keeps a trigger's id only when the manifest gives one", async () => {
-    const { catalog, put } = await workspace();
+    const { catalog, put, tasks } = await workspace();
+    await mkdir(tasks);
     const long = "0" + "a-".repeat(31) + "z";
     await put(
       "x/task.yaml",
       metadata + `triggers: [{ id: fast, source: poll }, { source: poll }, { id: ${long}, source: poll }]\n`,
+      "workflows",
     );
-    await put("x/task.txt", code);
+    await put("x/task.txt", code, "workflows");
     const triggers = (await catalog.snapshot()).tasks.get("x")?.manifest.triggers;
     expect(triggers).toEqual([
       { id: "fast", source: "poll", with: {}, overlap: false },
