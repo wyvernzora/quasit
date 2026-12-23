@@ -10,7 +10,7 @@ from outside the process and reads them back.
 ```sh
 quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
-quasit check [--server <url>] [--types <dir>]
+quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
 quasit test [<task>...] [--server <url>] [--workspace <dir>]
 ```

@@ -49,6 +49,10 @@ export async function requestServer(
       isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
         ? " " + answer.code
         : "";
+    if (status === 403 && code === " overlays_off")
+      throw new ClientError(
+        "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",
+      );
     throw new ClientError(`The server answered ${String(status)}${code}`);
   }
   return answer;

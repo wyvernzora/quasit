@@ -1,3 +1,4 @@
+import type { Overlay } from "./checkout-overlay.js";
 import { isNames } from "./list-contracts.js";
 import { ClientError, isObject, requestServer } from "./server-request.js";
 
@@ -47,11 +48,11 @@ function isAnswer(value: unknown): value is CheckAnswer {
 }
 
 /**
- * Ask the server at `server` to check its workspace, waiting `timeoutMs` at most for the whole answer: a check may
- * wait in line and then work for a minute.
+ * Ask the server at `server` to check its workspace, under `overlay` when given, waiting `timeoutMs` at most for the
+ * whole answer: a check may wait in line and then work for a minute.
  */
-export async function checkWorkspace(server: string, timeoutMs = 120_000): Promise<CheckAnswer> {
-  const body = await requestServer(server, "/check", timeoutMs, "{}");
+export async function checkWorkspace(server: string, timeoutMs = 120_000, overlay?: Overlay): Promise<CheckAnswer> {
+  const body = await requestServer(server, "/check", timeoutMs, JSON.stringify(overlay ? { overlay } : {}));
   if (!isAnswer(body)) throw new ClientError("The server's answer is not a check");
   return body;
 }

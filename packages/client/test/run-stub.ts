@@ -12,7 +12,7 @@ export type Reply = readonly [number, unknown];
 
 /**
  * A server on 127.0.0.1 that answers `POST /runs` with `started` and each `GET /runs/<id>` with the next of `reads`,
- * the last one again once they run out. It records every request as `<method> <path> <body>`.
+ * the last one again once they run out, and `GET /commit` as a server that reads a working tree. It records every request as `<method> <path> <body>`.
  */
 export async function runServer(reads: readonly Reply[], started: Reply = [202, { runId: "r1" }]) {
   const asked: string[] = [];
@@ -25,9 +25,11 @@ export async function runServer(reads: readonly Reply[], started: Reply = [202, 
       asked.push(`${request.method ?? ""} ${request.url ?? ""}`);
       if (request.method === "POST") bodies.push(JSON.parse(body));
       const [status, answer] =
-        request.method === "POST" && request.url === "/runs"
-          ? started
-          : (reads[Math.min(next++, reads.length - 1)] ?? [404, {}]);
+        request.url === "/commit"
+          ? [200, {}]
+          : request.method === "POST" && request.url === "/runs"
+            ? started
+            : (reads[Math.min(next++, reads.length - 1)] ?? [404, {}]);
       response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(answer));
     });
   });

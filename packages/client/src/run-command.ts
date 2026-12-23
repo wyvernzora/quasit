@@ -1,13 +1,13 @@
-import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
-import type { Case } from "./case-file.js";
-import { casePath, checkCaseName, readCaseFile, taskDirectory } from "./case-files.js";
+import { checkCaseName, taskDirectory } from "./case-files.js";
+import { checkoutOverlay } from "./checkout-overlay.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
 import { startRun, waitForRun } from "./run-answer.js";
+import { testRun, type Values } from "./run-request.js";
 import { saveCase } from "./saved-case.js";
-import { ClientError, isObject } from "./server-request.js";
+import { ClientError } from "./server-request.js";
 
 export const runUsage =
   "Usage: quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] " +
@@ -22,50 +22,6 @@ const options = {
   live: { type: "string", multiple: true },
   "save-case": { type: "string" },
 } as const;
-
-interface Values {
-  readonly server: string;
-  readonly workspace?: string;
-  readonly input?: string;
-  readonly "input-file"?: string;
-  readonly case?: string;
-  readonly live?: string[];
-  readonly "save-case"?: string;
-}
-
-function inputObject(text: string, from: string) {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    value = undefined;
-  }
-  if (!isObject(value)) throw new ClientError(from + " is not a JSON object");
-  return value;
-}
-
-/** The test run the flags ask for: the case's input, live targets and answers, with the flags over them. */
-async function testRun(task: string, values: Values, workspace: string) {
-  const base: Case = values.case
-    ? await readCaseFile(casePath(await taskDirectory(workspace, task), values.case))
-    : { input: {}, live: [], answers: {} };
-  const file = values["input-file"];
-  const input =
-    values.input !== undefined
-      ? inputObject(values.input, "--input")
-      : file !== undefined
-        ? inputObject(
-            await readFile(file, "utf8").catch(() => {
-              throw new ClientError(file + " could not be read");
-            }),
-            file,
-          )
-        : base.input;
-  const live = [...base.live, ...(values.live ?? [])];
-  const { answers } = base;
-  const test = { ...(live.length > 0 && { live }), ...(Object.keys(answers).length > 0 && { answers }) };
-  return { task, input, test };
-}
 
 /**
  * Handle the `run` arguments that follow the executable's command: start a test run, print its ID to `error`, wait for
@@ -94,7 +50,11 @@ export async function runCommand(
     // Where the case goes is settled before the run, so a run is not spent on a case that cannot be saved.
     if (save !== undefined) checkCaseName(save);
     const directory = save === undefined ? undefined : await taskDirectory(workspace, task);
-    const runId = await startRun(values.server, await testRun(task, values, workspace));
+    const run = await testRun(task, values, workspace);
+    const overlay = await checkoutOverlay(values.server, workspace, line => {
+      output.error(printable(line));
+    });
+    const runId = await startRun(values.server, { ...run, ...(overlay && { overlay }) });
     output.error("Started the run " + runId);
     const answer = await waitForRun(values.server, runId);
     output.log(printable(JSON.stringify(answer, null, 2)));

@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 
 import { findCases } from "./case-search.js";
 import { replayCase } from "./case-verdict.js";
+import { checkoutOverlay } from "./checkout-overlay.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
 import { ClientError } from "./server-request.js";
@@ -34,7 +35,8 @@ export async function testCommand(
     return 1;
   }
   try {
-    const found = await findCases(values.workspace ?? process.cwd());
+    const workspace = values.workspace ?? process.cwd();
+    const found = await findCases(workspace);
     if (!named.length && !found.length) {
       output.log("No case was found under tasks/ or workflows/");
       return 0;
@@ -42,8 +44,14 @@ export async function testCommand(
     const missing = named.filter(task => !found.some(saved => saved.task === task));
     for (const task of missing) output.error(printable("No case was found for " + JSON.stringify(task)));
     let failed = missing.length > 0;
-    for (const saved of named.length ? found.filter(({ task }) => named.includes(task)) : found) {
-      const reasons = await replayCase(values.server, saved);
+    const chosen = named.length ? found.filter(({ task }) => named.includes(task)) : found;
+    const warn = (line: string) => {
+      output.error(printable(line));
+    };
+    // One overlay for every case, so all of them replay the same files.
+    const overlay = chosen.length ? await checkoutOverlay(values.server, workspace, warn) : undefined;
+    for (const saved of chosen) {
+      const reasons = await replayCase(values.server, saved, overlay);
       failed ||= reasons.length > 0;
       output.log(printable(`${reasons.length ? "FAIL" : "ok"} ${label(saved.task)} ${label(saved.name)}`));
       for (const reason of reasons) output.log("  " + plain(reason));

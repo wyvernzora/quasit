@@ -23,7 +23,7 @@ test("a run is always a test run: it is posted, its ID printed, read until it en
   const result = await capture(runCommand, ["a/b", "--server", url, "--workspace", workspace]);
   expect(result).toEqual({ status: 0, log: [JSON.stringify(finished, null, 2)], error: ["Started the run r1"] });
   expect(bodies).toEqual([{ task: "a/b", input: {}, test: {} }]);
-  expect(asked).toEqual(["POST /runs", "GET /runs/r1", "GET /runs/r1"]);
+  expect(asked).toEqual(["GET /commit", "POST /runs", "GET /runs/r1", "GET /runs/r1"]);
 });
 
 test("a run that did not succeed is printed with its trace and exits 1, the terminal controls in it escaped", async () => {
@@ -172,7 +172,7 @@ test("a read that fails is tried again, and only five failures in a row end the 
     [200, run("succeeded")],
   ]);
   expect((await capture(runCommand, ["a/b", "--server", flaky.url])).status).toBe(0);
-  expect(flaky.asked.length).toBe(8);
+  expect(flaky.asked.length).toBe(9);
   const down = await runServer([
     [200, run("running")],
     [503, { code: "unavailable" }],
@@ -186,7 +186,7 @@ test("a read that fails is tried again, and only five failures in a row end the 
       "The run r1 could not be read 5 times in a row, and may still be running: The server answered 503 unavailable",
     ],
   });
-  expect(down.asked.length).toBe(7);
+  expect(down.asked.length).toBe(8);
   // The reads back off, so the two waits take several seconds.
 }, 30_000);
 
@@ -217,5 +217,5 @@ test.each([
 ] as const)("a start answered %j fails the command", async (started, line) => {
   const { url, asked } = await runServer([[200, run("succeeded")]], started);
   expect(await capture(runCommand, ["a/b", "--server", url])).toEqual({ status: 1, log: [], error: [line] });
-  expect(asked).toEqual(["POST /runs"]);
+  expect(asked).toEqual(["GET /commit", "POST /runs"]);
 });
