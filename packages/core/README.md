@@ -134,6 +134,17 @@ count as a tool call. An empty, multi-segment or duplicate source name, or a
 static tool inside a source's namespace, fails `createEngine`. The host owns
 each source and closes it after the engine.
 
+A host that shows a source's tools outside a run, such as a listing of what a workspace can call,
+applies the same checks through two exports. `sourceTools(name, tools)` returns what a source named
+`name` listed, by tool name, as a run registers it, and throws a `QuasitError` with `invalid` for a
+list a run would refuse as a whole: an invalid or repeated tool, or one outside the namespace.
+`namespace(name)` is the part of a tool or task name before its first slash, the source that would
+own it, or `undefined` when the name has no slash or nothing on either side of the first one.
+`compileContract(tool)` compiles a tool's input and output schemas by its tier, as a run that binds
+the tool does, and throws a `QuasitError` with `invalid` when either does not compile. The engine
+calls both itself, so a host that uses them cannot disagree with a run. A thrown message can quote a
+tool name or schema detail from the source, so do not show it to a caller.
+
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.
