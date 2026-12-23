@@ -77,3 +77,14 @@ test.each([
   },
   60000,
 );
+
+test("the example checks clean against the fixture's tools, with types for each TypeScript task", async () => {
+  const { port } = await ticketServer("open");
+  const checked = await call(port, "POST", "/check", "{}");
+  expect(checked.status).toBe(200);
+  const { types, ...rest } = checked.json as { types: Record<string, string> };
+  expect(rest).toEqual({ ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [] });
+  expect(Object.keys(types).sort()).toEqual(
+    ["get-ticket", "look-up-policy", "route-if-open", "route-ticket"].map(name => `tasks/support/${name}/types.d.ts`),
+  );
+}, 60000);

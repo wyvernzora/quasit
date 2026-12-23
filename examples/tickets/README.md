@@ -28,6 +28,22 @@ simulated ticket system from an MCP server as the `fixture` connection, starts t
 run with `POST /runs` and reads it back with `GET /runs/<runId>`. The other tests
 run the tasks on an engine directly, where the ticket system is a set of host tools.
 
+## Check the types
+
+Each TypeScript task imports its `Input`, `Output` and `Context` from
+`./types.js`. The server generates them from the task's schemas and the
+contracts of the tools it binds. They are not in the repository. The same test
+file checks the example through `POST /check` against the `fixture` connection
+and expects no diagnostics. To write the files next to the tasks, serve the
+example with that connection and run:
+
+```sh
+quasit check --types examples/tickets
+```
+
+The root `tsc` and ESLint skip `examples/`, because the generated files are
+absent there. `POST /check` type-checks the tasks instead.
+
 ## Follow the decision
 
 The open ticket produces this call tree, which

@@ -16,6 +16,8 @@ export default defineConfig(
     '.reviews/',
     '.claude/',
     'workspaces/',
+    // The example tasks import types that `quasit check` generates, so the check type-checks them.
+    'examples/**/*.ts',
   ]),
   js.configs.recommended,
   {
