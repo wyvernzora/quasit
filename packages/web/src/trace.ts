@@ -1,6 +1,6 @@
-import type { Message, Mode, Outcome, Payload, RunEvent } from "./events.js";
+import type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage } from "./events.js";
 
-export type { Message, Mode, Outcome, Payload, RunEvent } from "./events.js";
+export type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage, UsageCategory } from "./events.js";
 
 /** One call of a run with the calls it made, in the order they started. */
 export interface Call {
@@ -21,9 +21,13 @@ export interface Call {
   error?: string;
   errorText?: string;
   startedAt: number;
+  /** When the call was made, when it waited for a slot before it started. */
+  queuedAt?: number;
   durationMs?: number;
   /** Where its finish comes among the trace's finishes, which the trace keeps in the order they happened. */
   finishOrder?: number;
+  /** The usage the call itself reported, when it reported any. */
+  usage?: TokenUsage;
   messages: Message[];
   retries: string[];
   children: Call[];
@@ -41,7 +45,7 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
   let finishes = 0;
   for (const event of events) {
     if (event.type === "started") {
-      const { invocationId: id, parentId, name, driver, revision, mode, unlisted, input, at } = event;
+      const { invocationId: id, parentId, name, driver, revision, mode, unlisted, input, queuedAt, at } = event;
       if (calls.has(id)) continue;
       const call: Call = {
         id,
@@ -55,6 +59,7 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
         children: [],
       };
       Object.assign(call, { ...(mode && { mode }), ...(unlisted && { unlisted }), ...(input && { input }) });
+      if (queuedAt !== undefined) call.queuedAt = queuedAt;
       calls.set(id, call);
       const parent = parentId === undefined ? undefined : calls.get(parentId);
       (parent ? parent.children : roots).push(call);
@@ -66,10 +71,10 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
     if (event.type === "message") call.messages.push(event.message);
     else if (event.type === "retry") call.retries.push(event.reason);
     else {
-      const { output, error, errorText } = event;
+      const { output, error, errorText, usage } = event;
       Object.assign(call, { status: event.status, durationMs: event.at - call.startedAt, finishOrder: finishes++ });
       Object.assign(call, { ...(output && { output }), ...(error !== undefined && { error }) });
-      if (errorText !== undefined) call.errorText = errorText;
+      Object.assign(call, { ...(errorText !== undefined && { errorText }), ...(usage && { usage }) });
     }
   }
   return roots;

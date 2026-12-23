@@ -5,6 +5,12 @@ export interface Payload {
   readonly redactedPaths?: readonly (readonly string[])[];
 }
 
+/** Token counts as a call reported them. A count that is missing is unknown; `complete` is false for a partial report. */
+export type TokenUsage = Readonly<Partial<Record<UsageCategory, number>>> & { readonly complete: boolean };
+
+export type UsageCategory =
+  "input" | "output" | "cacheRead" | "cacheWrite" | "totalTokens" | "cacheWrite1h" | "reasoning" | "imageOutput";
+
 export type Outcome = "succeeded" | "failed" | "cancelled";
 export type Mode = "pinned" | "mocked" | "live" | "refused";
 
@@ -15,6 +21,8 @@ export type Message = Readonly<Record<string, unknown>> & { readonly role: strin
 export type RunEvent = { readonly at: number } & (
   | {
       readonly type: "started";
+      /** Present when the call waited for a slot: when it was made. `at` is when it left the queue. */
+      readonly queuedAt?: number;
       readonly invocationId: string;
       readonly parentId?: string;
       readonly name: string;
@@ -32,6 +40,8 @@ export type RunEvent = { readonly at: number } & (
       readonly output?: Payload;
       readonly error?: string;
       readonly errorText?: string;
+      /** The usage the call itself reported, summed over its attempts, without its children's. */
+      readonly usage?: TokenUsage;
     }
   | { readonly type: "message"; readonly invocationId: string; readonly message: Message }
   | { readonly type: "retry"; readonly invocationId: string; readonly reason: string }

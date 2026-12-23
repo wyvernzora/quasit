@@ -50,10 +50,33 @@ the line names no origin and lists the calls still open at that point instead.
 
 The URL names the selected call as `#runs/<runId>/<invocationId>`, so a reload and the browser's back
 and forward keep it; a run opened without a call selects its root. A run still running refreshes
-every 2 seconds and keeps the selection and the collapsed calls. A call shows its input, its output
-or its failure, its retries and, for an inference call, its conversation. For a task call of a run
-that recorded a commit and no overlay, it shows the task's source at that commit. A succeeded host,
-connection or inference call can be added to the test plan as an answer.
+every 2 seconds and keeps the selection, the collapsed calls and the open sections.
+
+The selected call shows collapsible sections, which stay open or closed from one call to the next;
+the first two start open:
+
+- **Input**, and **Output** or, for a call that failed or was cancelled, **Failure**: its code, the
+  message its tool reported when the trace kept one, and a link to the call below it where the
+  failure began. A value is a tree of disclosures, with large or deep arrays and objects collapsed.
+  Four states are labelled and styled apart: a value recorded, shown as JSON even when it is `""`,
+  `null`, `{}` or `[]`, with each field the capture policy hid marked as redacted; a value redacted
+  whole; a value not recorded; and no output, because the call failed, was cancelled or has not
+  finished.
+- **Conversation**, for an inference call: the prompts and the model's replies in order, each tool
+  call with the reply it got, a submission that validation rejected with the feedback the model was
+  given, the correction after it and the accepted answer. A prompt sent again because the model
+  answered without submitting is marked. Without a conversation the section says why, as far as the
+  trace tells: the test plan answered the call, or it ended before its first prompt, or outside a
+  test run the conversation is kept only when `quasit.yaml` sets `captureConversation: true`.
+- **Usage and timing**: the start, the time waited for a slot, the duration, the token counts the
+  call reported and those of its whole subtree, each category the trace records, with a count no
+  report gave shown as unknown and a sum marked incomplete while a call below has not finished. The
+  trace does not count model requests; for an inference call the section counts the model replies in
+  the conversation and the provider retries, and lists every retry.
+
+**Use as answer** adds the selected call to the test plan as an answer. It is offered only for a host,
+connection or inference call that succeeded and whose input and output were both recorded whole, as
+JSON objects with no field redacted.
 
 ## Editor
 
