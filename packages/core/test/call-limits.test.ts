@@ -109,3 +109,12 @@ it.each([codes.invalid, codes.limit])("cancels a waiter whose caller throws its 
   expect(ran).toEqual([0]);
   await engine.close();
 });
+
+it("charges a child's input once, so a child whose input takes most of the byte budget still runs", async () => {
+  // The root's input takes 2 bytes and the child's 61, which leaves 37 for the child's own output of 2.
+  const { engine } = fixture(
+    async ({ call }, name) => (name === "root" ? call("child", { text: "x".repeat(50) }) : {}),
+    { maxBytes: 100 },
+  );
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+});

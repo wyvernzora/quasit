@@ -42,7 +42,6 @@ export function dispatcher(
   const slots = new CallSlots(budget.maxConcurrency, deadline);
 
   async function runChild(target: BoundTask, input: Snapshot, scope: RunBudget, record?: Recorder) {
-    scope.charge("maxBytes", input.bytes);
     const run = (nested?: InvocationTrace) => invoke(target, input.data, scope, nested);
     return record ? record.child(target, input.data, run) : run();
   }
@@ -52,9 +51,11 @@ export function dispatcher(
     if (!bound || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
     budget.reserveCall();
     const { target, input } = pinCall(bound, args);
+    // A call waiting for a slot holds its input in memory, so the input counts against the budget from the start.
+    budget.charge("maxBytes", input.bytes);
     // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
     const free = slots.take();
-    const queued = free || !trace ? undefined : queuedCall(target, trace, track);
+    const queued = free || !trace ? undefined : queuedCall(target, input.data, trace, track);
     const record = queued ?? trace;
     let release = free;
     let delegated = false;
@@ -64,7 +65,7 @@ export function dispatcher(
       if ("task" in target) {
         let result: JsonObject;
         try {
-          const scope = budget.child(target.task.manifest.limits);
+          const scope = budget.child(target.task.manifest.limits, input.bytes);
           // Trace through disposal. Only delivery to the parent races the deadline.
           const work = runChild(target, input, scope, record).finally(release);
           delegated = true;
@@ -78,7 +79,6 @@ export function dispatcher(
         deadline.check();
         return result;
       }
-      budget.charge("maxBytes", input.bytes);
       const run = () => executeHost(alias, target, input.data, budget, onUncertainEffect);
       const output = await (record ? record.child(target, input.data, run) : run());
       deadline.check();

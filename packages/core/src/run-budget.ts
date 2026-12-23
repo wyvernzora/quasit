@@ -42,12 +42,18 @@ export class RunBudget {
     return left;
   }
 
-  child(limits?: Partial<TaskLimits>) {
+  /** `charged` is the call's input, already charged to every ancestor. The child's own account is charged it too. */
+  child(limits?: Partial<TaskLimits>, charged = 0) {
     const left = this.remaining();
     left.maxDepth--;
     // Concurrency bounds one invocation's own calls. Only the engine's ceiling caps a child's manifest.
     left.maxConcurrency = this.#ceiling;
-    return new RunBudget(limitsFor(limits, left), this.deadline.signal, this);
+    left.maxBytes += charged;
+    const scope = new RunBudget(limitsFor(limits, left), this.deadline.signal, this);
+    if (charged > scope.#left.maxBytes) scope.deadline.exhaust("maxBytes");
+    scope.#left.maxBytes -= charged;
+    scope.deadline.check();
+    return scope;
   }
 
   reserveCall() {

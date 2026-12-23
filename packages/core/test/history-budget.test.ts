@@ -195,7 +195,7 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
   expect(finish?.output).toEqual({ value: { receipt: { id: 17 } } });
 });
 
-it("records a call that dies in the queue without the input it was never charged for", async () => {
+it("charges a call's input when it is made, so one that cannot fit fails the run before it waits", async () => {
   const store = inMemoryRunStore();
   const capture = vi.fn(() => true);
   let payload: JsonObject = { value: 1 };
@@ -204,7 +204,7 @@ it("records a call that dies in the queue without the input it was never charged
     async (handle, name) => {
       if (name === "child") return new Promise(resolve => setTimeout(resolve, 20, {}));
       void handle.call("child", {}).catch(() => undefined);
-      // The root returns while this call waits, so its input never passes the byte budget.
+      // The root returns while this call would wait, but its input is charged at once.
       void handle.call("child", payload).catch(() => undefined);
       return {};
     },
@@ -212,11 +212,10 @@ it("records a call that dies in the queue without the input it was never charged
     {},
     { store, capture },
   );
-  const { runId } = await engine.invoke("root", {});
+  const error = await failure(engine.invoke("root", {}));
+  expect(error.code).toBe(codes.limit);
   await engine.close();
-  const events = (await store.read(runId))?.events ?? [];
-  const queued = events.find(event => event.type === "started" && event.queuedAt !== undefined);
-  expect(queued).toMatchObject({ name: "child" });
-  expect(queued).not.toHaveProperty("input");
+  const events = (await store.read(error.runId))?.events ?? [];
+  expect(events.filter(event => event.type === "started" && event.queuedAt !== undefined)).toEqual([]);
   expect(capture).not.toHaveBeenCalled();
 });
