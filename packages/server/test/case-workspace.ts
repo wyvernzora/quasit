@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { onTestFinished, vi } from "vitest";
 
-import type { TaskDriver } from "@quasit/core";
+import { codes, QuasitError, type TaskDriver } from "@quasit/core";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { openServer } from "@quasit/server";
 
@@ -15,12 +15,22 @@ import { ticketWorkspace } from "./ticket-workspace.js";
 
 /**
  * The fixture's tools for the open ticket, published from an MCP server so that a connection named `fixture` names
- * them as the example's tasks do. `called` holds the name of every tool call it received.
+ * them as the example's tasks do, with `escalate`, which no task binds. `called` holds the name of every tool call it
+ * received.
  */
 export async function fixtureConnection() {
   const fixture = ticketFixture("open");
   const called: string[] = [];
-  const tools = fixture.tools.map((tool): McpTool => {
+  const escalate = {
+    contract: {
+      name: "fixture/escalate",
+      description: "Escalate the ticket.",
+      input: { type: "object" },
+      output: { type: "object" },
+    },
+    execute: () => Promise.resolve({}),
+  };
+  const tools = [...fixture.tools, escalate].map((tool): McpTool => {
     const name = tool.contract.name.slice("fixture/".length);
     return {
       definition: {
@@ -60,6 +70,13 @@ export async function caseServer(workspace: string, driver?: TaskDriver) {
   if (server.apiPort === undefined) throw new Error("No API port");
   return `http://127.0.0.1:${String(server.apiPort)}`;
 }
+
+/** An inference driver whose provider cannot be reached: every task it would run fails to open. */
+export const unreachableModel: TaskDriver = {
+  versions: [1],
+  open: () => Promise.reject(new QuasitError(codes.unavailable, "No provider")),
+  close: () => Promise.resolve(),
+};
 
 /** Run a client command with its output captured. */
 export async function captured(

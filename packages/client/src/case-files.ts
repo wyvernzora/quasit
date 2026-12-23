@@ -1,8 +1,11 @@
-import { lstat, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { constants } from "node:fs";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
-import { type Case, parseCase } from "./case-file.js";
-import { ClientError } from "./server-request.js";
+import { parse } from "yaml";
+
+import { type Case, caseText, parseCase } from "./case-file.js";
+import { ClientError, isObject } from "./server-request.js";
 
 /** A case name, which cannot leave its `cases/` directory. */
 export const caseName = /^[a-z0-9][a-z0-9_-]*$/;
@@ -17,24 +20,52 @@ export function checkCaseName(name: string) {
     );
 }
 
+/** Whether `path` is a directory, or with `file` a regular file, itself: a symbolic link is neither. */
+const isReal = async (path: string, file = false) => {
+  const found = await lstat(path).catch(() => undefined);
+  return (file ? found?.isFile() : found?.isDirectory()) === true;
+};
+
+/**
+ * Check that the manifest in `directory` names the task `task`, by giving no `name` or that one. A case of a directory
+ * whose manifest names another task would run that other task's code. A manifest that is not YAML is left to the
+ * server, whose refusal names the line at fault.
+ */
+export async function checkTaskName(directory: string, task: string) {
+  const manifest: unknown = await readFile(join(directory, "task.yaml"), "utf8")
+    .then(text => parse(text) as unknown)
+    .catch(() => undefined);
+  const name = isObject(manifest) ? manifest.name : undefined;
+  if (name !== undefined && name !== task)
+    throw new ClientError(`The task.yaml in ${directory} names another task than ${JSON.stringify(task)}`);
+}
+
 /**
  * The directory of the task `task` in the workspace at `workspace`: `tasks/<task>` or `workflows/<task>`, whichever
- * holds a `task.yaml`. A task is found by its directory, so a task whose manifest gives another `name` has none.
+ * holds a `task.yaml`, when its manifest names that task. No component below the workspace may be a symbolic link,
+ * so a case is never read or written outside it.
  */
 export async function taskDirectory(workspace: string, task: string) {
   const parts = task.split("/");
   if (parts.every(part => segment.test(part)))
     for (const root of ["tasks", "workflows"]) {
+      const steps = [root, ...parts].map((_, at, all) => join(workspace, ...all.slice(0, at + 1)));
       const directory = join(workspace, root, ...parts);
-      if ((await lstat(join(directory, "task.yaml")).catch(() => undefined))?.isFile()) return directory;
+      if (!(await isReal(join(directory, "task.yaml"), true))) continue;
+      for (const step of steps)
+        if (!(await isReal(step))) throw new ClientError(step + " is a symbolic link or no directory");
+      await checkTaskName(directory, task);
+      return directory;
     }
   throw new ClientError(`No task.yaml of ${JSON.stringify(task)} is under tasks/ or workflows/ of ${workspace}`);
 }
 
-/** Read and check a case file, or reject with the reason it is not one, naming its path. */
+/** Read and check a case file, or reject with the reason it is not one, naming its path. A link is not followed. */
 export async function readCaseFile(path: string): Promise<Case> {
-  const text = await readFile(path, "utf8").catch(() => {
-    throw new ClientError("The case " + path + " could not be read");
+  const unread = () => new ClientError("The case " + path + " could not be read");
+  if (!(await isReal(dirname(path)))) throw unread();
+  const text = await readFile(path, { encoding: "utf8", flag: constants.O_RDONLY | constants.O_NOFOLLOW }).catch(() => {
+    throw unread();
   });
   const parsed = parseCase(text);
   if ("fault" in parsed) throw new ClientError("The case " + path + " is not a case: " + parsed.fault);
@@ -45,4 +76,18 @@ export async function readCaseFile(path: string): Promise<Case> {
 export function casePath(directory: string, name: string) {
   checkCaseName(name);
   return join(directory, "cases", name + ".json");
+}
+
+/** Write a case, replacing one of the same name, and resolve with its path. A link is not followed. */
+export async function writeCase(directory: string, name: string, saved: Case) {
+  const path = casePath(directory, name);
+  try {
+    await mkdir(join(directory, "cases"), { recursive: true });
+    if (!(await isReal(dirname(path)))) throw new Error("Linked");
+    const flag = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
+    await writeFile(path, caseText(saved), { flag });
+  } catch {
+    throw new ClientError("The case " + path + " could not be written");
+  }
+  return path;
 }
