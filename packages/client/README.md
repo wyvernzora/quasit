@@ -127,6 +127,36 @@ run's [`test`](../server/README.md#test-runs) and default to none. `expect`, whe
 root output the run must produce. Any other member fails the case. The client checks only the
 shape; the server checks each target and answer when the case runs.
 
+### Save a case
+
+`run --save-case <name>` writes, after a run that succeeded, the case that replays it with nothing
+live, as `cases/<name>.json` of the task, replacing a case of that name. Its `input` is the run's
+input, its `expect` the root output, and it has no `live`. Its `answers` are built from the trace,
+on the input each target received, the binding's `with` merged in, whatever the call's mode was:
+
+- One recorded entry for each call of a host tool, of a connection tool, of an inference task and
+  of a task that was itself answered. A TypeScript task that ran has none, since it runs again, and
+  the calls it made are recorded instead.
+- Nothing for the calls beneath a recorded call, which never happen when it is answered. A test run
+  still binds their tools, and a connection that cannot list its tools binds each unanswered one as
+  a tool whose calls are refused, so the case replays with the connection away.
+- A call that failed has no output to record. It is left out with a warning on stderr that names
+  its target, and on replay a tool call of it is refused, which fails it too. When another call of
+  that target with an equal input succeeded, the warning says the case answers it with that
+  output instead, and on replay it succeeds.
+- A later call of a target with an input equal to an earlier one, as the engine compares inputs,
+  is not recorded again. When its output differed, a warning names the target, since a replay
+  answers both with the first.
+
+The command refuses `--save-case` when the run did not succeed, after printing the run, and checks
+the name and finds the task's directory before it starts the run. The file is indented JSON with
+a trailing newline and its members in the format's order, so it diffs well; every object inside
+keeps the order of its members, since a task may read them in that order. When the request that
+replays the case, its input and answers, is over 1,048,576 bytes, a warning on stderr says that the
+server's `limits.maxBytes` must allow it. A root task that is itself an inference task always runs, so its replay still asks the
+model. A saved case holds live data, what each service and model answered, and is committed with
+the workspace: keeping secrets and personal data out of it is its author's job.
+
 ## Call it from code
 
 `listContracts(server, timeoutMs?)` resolves with the listing, or rejects with a `ClientError` whose
@@ -137,5 +167,5 @@ exit status. `checkWorkspace(server, timeoutMs?)` and `checkCommand(args, output
 `check`, with a deadline of 120,000 by default, and `typesMarker` is the generated files' first line. `runCommand(args, output?)` is `run`. `startRun(server, body)`
 resolves with the ID of the run that `POST /runs` started with `body`, `readRun(server, runId)` with
 the answer of `GET /runs/<runId>`, and `waitForRun(server, runId)` with that answer once the run has
-ended, reading as `run` does. `parseCase(text)` resolves to `{ case }` or `{ fault }` with the
+ended, reading as `run` does. `parseCase(text)` returns `{ case }` or `{ fault }` with the
 reason, and `caseText(case)` is the text a case is saved as.

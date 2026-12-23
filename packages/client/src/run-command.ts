@@ -2,10 +2,11 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import type { Case } from "./case-file.js";
-import { casePath, readCaseFile, taskDirectory } from "./case-files.js";
+import { casePath, checkCaseName, readCaseFile, taskDirectory } from "./case-files.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
 import { startRun, waitForRun } from "./run-answer.js";
+import { saveCase } from "./saved-case.js";
 import { ClientError, isObject } from "./server-request.js";
 
 export const runUsage =
@@ -89,10 +90,15 @@ export async function runCommand(
   }
   try {
     const workspace = values.workspace ?? process.cwd();
+    const save = values["save-case"];
+    // Where the case goes is settled before the run, so a run is not spent on a case that cannot be saved.
+    if (save !== undefined) checkCaseName(save);
+    const directory = save === undefined ? undefined : await taskDirectory(workspace, task);
     const runId = await startRun(values.server, await testRun(task, values, workspace));
     output.error("Started the run " + runId);
     const answer = await waitForRun(values.server, runId);
     output.log(printable(JSON.stringify(answer, null, 2)));
+    if (directory !== undefined && save !== undefined) await saveCase(answer, directory, save, output);
     return answer.run.status === "succeeded" ? 0 : 1;
   } catch (error) {
     output.error(error instanceof ClientError ? printable(error.message) : "The run failed");
