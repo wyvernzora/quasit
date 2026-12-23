@@ -2,7 +2,8 @@
 
 The command-line client of the server's [HTTP API](../server/README.md#http-api). Every authoring
 operation is an operation of the server, so the client holds no logic of its own: a command sends
-one request and prints the answer, and `check` also writes the answer's generated types. The `quasit` executable of [`@quasit/server`](../server/README.md)
+requests and prints the answers, `check` also writes the answer's generated types and `run` waits
+for the run it starts. The `quasit` executable of [`@quasit/server`](../server/README.md)
 runs the client's commands, and the package depends on nothing but Node.
 
 ## List what a workspace can call
@@ -69,6 +70,63 @@ otherwise. The search for such files starts at `tasks/` and `workflows/` only wh
 inside `<dir>`, and follows no symbolic link below them, so nothing outside `<dir>` is removed. When the answer holds no types and is not `ok`, as when the workspace does not load,
 nothing is removed, so a broken checkout keeps its generated files until it loads again.
 
+## Try a task
+
+```sh
+quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>]
+                  [--case <name>] [--live <target>]... [--save-case <name>]
+```
+
+The command starts a [test run](../server/README.md#test-runs) of `<task>` with
+[`POST /runs`](../server/README.md#http-api), so every host and connection call is refused unless
+`--live` names its target, as `<target>` or `<prefix>/*`, or a case answers it. There is no flag
+for a normal run, whose effects are on; send `POST /runs` without `test` for that, as with `curl`.
+`--input` gives the input as JSON and `--input-file` reads it from a file; either must be an
+object, and the input defaults to `{}`. `--case <name>` reads the task's [case](#cases) and runs
+with its input, live targets and answers: `--input` or `--input-file` replaces its input and each
+`--live` adds a target. `run` does not compare the output with the case's `expect`.
+
+It prints `Started the run <runId>` to stderr as soon as the server has admitted the run, then reads
+[`GET /runs/<runId>`](../server/README.md#http-api) until the run is no longer `running`, with no
+overall deadline, since a run may take up to 30 minutes. Each read has 30 seconds, and the reads
+start 100 ms apart and back off to two seconds. A read that fails is tried again, and only five
+failures in a row end the command, with a line that names the run so it can be read later.
+Interrupting the client leaves the run running on the server. Once the run has ended, the command
+prints the answer of `GET /runs/<runId>`, the run and every event of its trace, as indented JSON
+with the escaping `list` uses, and exits with 0 when the run succeeded and 1 otherwise. A test run
+records the conversation of every inference task that runs, so the trace shows what each model was
+told and answered, and a refused call shows as a call with `mode: "refused"` that failed with
+`tool`.
+
+`--workspace` names the root of a checkout of the workspace and defaults to the current directory.
+It is read only to find a case. A task's cases are found by its directory, `tasks/<task>/` or
+`workflows/<task>/`, whichever holds a `task.yaml`, so a task whose manifest gives it a `name`
+other than its directory cannot have cases. The URL rule, the refusal of a redirect and the failure
+lines of `list` apply to every request, and a usage error prints the command's usage line.
+
+## Cases
+
+A case is a test run of a task kept in a file beside the task's own,
+`<root>/<task directory>/cases/<name>.json`, where both catalog readers skip it and the server
+never reads it. The name is lowercase ASCII letters, digits, `-` and `_`, starting with a letter or
+a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
+
+```json
+{
+  "input": { "id": "T-1" },
+  "live": ["tickets/get"],
+  "answers": {
+    "tickets/classify": [{ "input": { "message": "..." }, "output": { "category": "order" } }]
+  },
+  "expect": { "routed": true }
+}
+```
+
+`input` is the run's input and defaults to `{}`. `live` and `answers` are the members of the
+run's [`test`](../server/README.md#test-runs) and default to none. `expect`, when present, is the
+root output the run must produce. Any other member fails the case. The client checks only the
+shape; the server checks each target and answer when the case runs.
+
 ## Call it from code
 
 `listContracts(server, timeoutMs?)` resolves with the listing, or rejects with a `ClientError` whose
@@ -76,4 +134,8 @@ message is one of the lines above; `timeoutMs` is the deadline for the whole ans
 to 30,000. `listCommand(args, output?)` is the command: it takes the arguments after
 `list`, writes to `output.log` and `output.error`, which default to `console`, and resolves with the
 exit status. `checkWorkspace(server, timeoutMs?)` and `checkCommand(args, output?)` are the same for
-`check`, with a deadline of 120,000 by default, and `typesMarker` is the generated files' first line.
+`check`, with a deadline of 120,000 by default, and `typesMarker` is the generated files' first line. `runCommand(args, output?)` is `run`. `startRun(server, body)`
+resolves with the ID of the run that `POST /runs` started with `body`, `readRun(server, runId)` with
+the answer of `GET /runs/<runId>`, and `waitForRun(server, runId)` with that answer once the run has
+ended, reading as `run` does. `parseCase(text)` resolves to `{ case }` or `{ fault }` with the
+reason, and `caseText(case)` is the text a case is saved as.

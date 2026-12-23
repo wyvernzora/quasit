@@ -15,11 +15,17 @@ function parsed(text: string): unknown {
 }
 
 /**
- * Send one request to `path` of the server at `server` and resolve with the JSON of a `200` answer, waiting `timeoutMs`
- * at most for the whole answer. A URL that is not `http:` on a loopback host is refused before any request is sent,
+ * Send one request to `path` of the server at `server` and resolve with the JSON of an answer of status `expected`,
+ * `200` unless given, waiting `timeoutMs` at most for the whole answer. A URL that is not `http:` on a loopback host is refused before any request is sent,
  * and a redirect is not followed, so no request leaves the machine. Any other status rejects with its code.
  */
-export async function requestServer(server: string, path: string, timeoutMs: number, body?: string): Promise<unknown> {
+export async function requestServer(
+  server: string,
+  path: string,
+  timeoutMs: number,
+  body?: string,
+  expected = 200,
+): Promise<unknown> {
   const base = serverUrl(server);
   if (!base)
     throw new ClientError("The server must be an http: URL on localhost or 127.0.0.1, with no user or password");
@@ -37,7 +43,7 @@ export async function requestServer(server: string, path: string, timeoutMs: num
     throw new ClientError("No complete answer came from " + base.origin);
   }
   const answer = parsed(text);
-  if (status !== 200) {
+  if (status !== expected) {
     // Only a code of the API's own shape is printed, so the line stays one line of the API's words.
     const code =
       isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)

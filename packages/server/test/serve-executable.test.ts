@@ -81,7 +81,7 @@ test("quasit list prints the contracts of a running server and exits 0", async (
   });
 }, 10000);
 
-test.each([[[]], [["run", "echo"]], [["runs", "list"]], [["demo", "open"]], [["serve"]]])(
+test.each([[[]], [["start", "echo"]], [["runs", "list"]], [["demo", "open"]], [["serve"]]])(
   "quasit %j prints the usage and exits 2",
   async args => {
     const child = spawn(process.execPath, [main, ...args], { stdio: ["ignore", "pipe", "pipe"] });
