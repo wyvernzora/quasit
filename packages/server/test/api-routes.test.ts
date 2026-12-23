@@ -12,6 +12,8 @@ import {
   type RunHandle,
   type RunReader,
   runReader,
+  runStatuses,
+  type RunSummary,
   type TaskCatalog,
 } from "@quasit/core";
 
@@ -268,7 +270,170 @@ test("GET /runs lists summaries newest first, 50 by default and at most the limi
   expect(await ids("?limit=500")).toEqual(newest(500));
   expect((await ask("GET", "/runs?limit=1")).json).toEqual({
     runs: [{ runId: "run-599", task: "echo", startedAt: 1599, status: "running" }],
+    next: expect.any(String) as string,
   });
+});
+
+/** A reader over the summaries given, read afresh on each request, so a test can change history between pages. */
+function listing(summaries: RunSummary[]): RunReader {
+  return {
+    async *list() {
+      for (const summary of [...summaries]) yield Promise.resolve(summary);
+    },
+    read: () => Promise.resolve(undefined),
+  };
+}
+
+const summary = (runId: string, startedAt: number, more: Partial<RunSummary> = {}): RunSummary => ({
+  runId,
+  task: "echo",
+  startedAt,
+  status: "succeeded",
+  ...more,
+});
+
+/** Every page of a query, following `next` from the first, with the cursors seen. */
+async function pages(ask: ReturnType<typeof stubApp>["ask"], query: string) {
+  const seen: string[][] = [];
+  let next: string | undefined;
+  do {
+    const got = await ask("GET", "/runs?" + query + (next === undefined ? "" : "&after=" + next));
+    expect(got.status).toBe(200);
+    const page = got.json as { runs: RunSummary[]; next?: string };
+    seen.push(page.runs.map(run => run.runId));
+    next = page.next;
+  } while (next !== undefined && seen.length < 100);
+  return seen;
+}
+
+test("GET /runs keeps only the runs of the task, the status and the kind asked for, each alone and together", async () => {
+  const { ask } = stubApp({
+    reader: listing([
+      summary("a1", 1, { task: "a" }),
+      summary("a2", 2, { task: "a", status: "failed" }),
+      summary("a3", 3, { task: "a", status: "failed", test: true }),
+      summary("ab", 4, { task: "ab", status: "failed", test: true }),
+      summary("b1", 5, { task: "b", test: true }),
+      summary("b2", 6, { task: "a/b", status: "interrupted" }),
+    ]),
+  });
+  const ids = async (query: string) =>
+    ((await ask("GET", "/runs?" + query)).json as { runs: { runId: string }[] }).runs.map(run => run.runId);
+  expect(await ids("task=a")).toEqual(["a3", "a2", "a1"]);
+  expect(await ids("status=failed")).toEqual(["ab", "a3", "a2"]);
+  expect(await ids("test=true")).toEqual(["b1", "ab", "a3"]);
+  expect(await ids("test=false")).toEqual(["b2", "a2", "a1"]);
+  expect(await ids("task=a&status=failed")).toEqual(["a3", "a2"]);
+  expect(await ids("task=a&status=failed&test=false")).toEqual(["a2"]);
+  expect(await ids("task=a&status=failed&test=true")).toEqual(["a3"]);
+  expect(await ids("task=b&status=failed")).toEqual([]);
+  expect(await ids("status=interrupted")).toEqual(["b2"]);
+  expect(await ids("task=a%2Fb")).toEqual(["b2"]);
+});
+
+test("GET /runs accepts every status a run summary can carry", async () => {
+  const reader = listing(runStatuses.map((status, index) => summary(status, index, { status })));
+  const { ask } = stubApp({ reader });
+  for (const status of runStatuses) {
+    const got = await ask("GET", "/runs?status=" + status);
+    expect({ status: got.status, json: got.json }).toEqual({
+      status: 200,
+      json: { runs: [summary(status, runStatuses.indexOf(status), { status })] },
+    });
+  }
+});
+
+test("GET /runs pages through every run exactly once in order, and through only the matching runs", async () => {
+  // Out of order, with many start times shared, so that ties fall on page boundaries.
+  const all = Array.from({ length: 47 }, (_, i) =>
+    summary(`run-${String((i * 13) % 47)}`, Math.floor(i / 4), {
+      ...(i % 3 === 0 && { task: "other" }),
+    }),
+  );
+  const order = (runs: RunSummary[]) =>
+    [...runs].sort((a, b) => b.startedAt - a.startedAt || (a.runId < b.runId ? 1 : -1)).map(run => run.runId);
+  const { ask } = stubApp({ reader: listing(all) });
+  const seen = await pages(ask, "limit=5");
+  expect(seen.slice(0, -1).every(page => page.length === 5)).toBe(true);
+  expect(seen.flat()).toEqual(order(all));
+  const echo = all.filter(run => run.task === "echo");
+  expect(echo).toHaveLength(31);
+  const filtered = await pages(ask, "limit=4&task=echo");
+  expect(filtered.flat()).toEqual(order(echo));
+  expect(filtered.map(page => page.length)).toEqual([4, 4, 4, 4, 4, 4, 4, 3]);
+});
+
+test("GET /runs breaks a tie in start time by run ID across a page boundary, and leaves next off a full last page", async () => {
+  const other = summary("e", 1, { task: "other" });
+  const { ask } = stubApp({
+    reader: listing([summary("b", 7), summary("d", 7), summary("a", 7), summary("c", 7), other]),
+  });
+  // `pages` stops at the first page without `next`, so the count of pages shows where `next` was left off.
+  expect(await pages(ask, "limit=2")).toEqual([["d", "c"], ["b", "a"], ["e"]]);
+  expect(await pages(ask, "limit=5")).toEqual([["d", "c", "b", "a", "e"]]);
+  // Only matching runs count toward `next`, so it is off a full last page that only another task's run follows.
+  expect(await pages(ask, "limit=2&task=echo")).toEqual([
+    ["d", "c"],
+    ["b", "a"],
+  ]);
+  const first = (await ask("GET", "/runs?limit=4")).json as { runs: RunSummary[]; next: string };
+  expect(first.runs.map(run => run.runId)).toEqual(["d", "c", "b", "a"]);
+  expect((await ask("GET", "/runs?limit=1&after=" + first.next)).json).toEqual({ runs: [other] });
+  expect((await ask("GET", "/runs?after=" + first.next + "&task=echo")).json).toEqual({ runs: [] });
+});
+
+test("GET /runs pages after the cursor's run although runs started since and the run itself is gone", async () => {
+  const history = [summary("r1", 10), summary("r2", 20), summary("r3", 30), summary("r4", 40)];
+  const { ask } = stubApp({ reader: listing(history) });
+  const first = (await ask("GET", "/runs?limit=2")).json as { runs: RunSummary[]; next: string };
+  expect(first.runs.map(run => run.runId)).toEqual(["r4", "r3"]);
+  history.push(summary("r5", 50), summary("r6", 40));
+  expect((await ask("GET", "/runs?limit=2&after=" + first.next)).json).toEqual({
+    runs: [summary("r2", 20), summary("r1", 10)],
+  });
+  history.splice(2, 1);
+  expect((await ask("GET", "/runs?limit=1&after=" + first.next)).json).toEqual({
+    runs: [summary("r2", 20)],
+    next: expect.any(String) as string,
+  });
+});
+
+const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+test.each([
+  "limit=1&limit=2",
+  "task=",
+  "task",
+  "task=a&task=b",
+  "status=",
+  "status=bogus",
+  "status=Running",
+  "status=failed&status=failed",
+  "test=",
+  "test=yes",
+  "test=1",
+  "test=true&test=false",
+  "after=",
+  "after=%21" + cursor([1, "r1"]),
+  "after=" + Buffer.from("not json").toString("base64url"),
+  "after=" + cursor({ startedAt: 1, runId: "r1" }),
+  "after=" + cursor([1]),
+  "after=" + cursor([1, "r1", 2]),
+  "after=" + cursor(["1", "r1"]),
+  "after=" + cursor([1, 1]),
+  "after=" + cursor([1, "r".repeat(400)]),
+  "after=" + cursor([1, "r1"]) + "&after=" + cursor([1, "r1"]),
+])("GET /runs?%s is refused with 400", async query => {
+  const got = await stubApp().ask("GET", "/runs?" + query);
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+});
+
+test("GET /runs ignores a parameter it does not know, given once or twice", async () => {
+  const { ask } = stubApp({ reader: listing([summary("r1", 1)]) });
+  for (const query of ["?foo=bar", "?foo=bar&foo=baz", "?foo="]) {
+    const got = await ask("GET", "/runs" + query);
+    expect({ status: got.status, json: got.json }).toEqual({ status: 200, json: { runs: [summary("r1", 1)] } });
+  }
 });
 
 test("GET /runs/<runId> answers the summary and the events as the reader returns them, or 404", async () => {

@@ -6,6 +6,7 @@ import { codes, type Engine, type RunHandle, type RunReader, type RunSummary, ty
 
 import { fail, failure } from "./api-failure.js";
 import type { Notifier } from "./failure-notifier.js";
+import { listQuery, runPage } from "./run-list.js";
 import { overlaidTasks } from "./run-overlay.js";
 import { jsonBody, runRequest } from "./run-request.js";
 import { isObject } from "./test-plan-request.js";
@@ -83,14 +84,14 @@ export function runRoutes(app: Hono, routes: RunRoutes) {
     return c.json({ runId }, 202);
   });
   app.get("/runs", async c => {
-    const limit = c.req.query("limit") ?? "50";
-    if (!/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > 500) return fail(c, codes.invalid);
-    // ponytail: reads every summary in history on each request, so its cost grows with history. Add paging to the
-    // run reader contract, newest first, and pass the limit through when history outgrows this.
+    const query = listQuery(name => c.req.queries(name));
+    if (!query) return fail(c, codes.invalid);
+    // ponytail: reads every summary in history on each request, filtering and paging here, so its cost grows with
+    // history. When history outgrows this, a page in the run reader contract, taking the filters, the position the
+    // cursor names and the limit, would replace reading everything.
     const runs: RunSummary[] = [];
     for await (const summary of reader.list()) runs.push(summary);
-    runs.sort((a, b) => b.startedAt - a.startedAt);
-    return c.json({ runs: runs.slice(0, Number(limit)) });
+    return c.json(runPage(runs, query));
   });
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
