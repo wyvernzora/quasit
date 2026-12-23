@@ -1,29 +1,7 @@
-type Category = "order" | "general" | "uncertain";
-type Queue = "orders" | "general" | "review";
+import type { Context, Input, Output } from "./types.js";
 
-interface Input {
-  id: string;
-}
-
-interface Ticket extends Input {
-  version: number;
-  open: boolean;
-  message: string;
-  orderRef: string;
-}
-
-interface Output {
-  status: "closed" | "stale" | "routed";
-  queue?: Queue;
-}
-
-interface Context {
-  tools: {
-    get(input: Input): Promise<Ticket>;
-    classify(input: { message: string }): Promise<{ category: Category }>;
-    route(input: { id: string; version: number; queue: Queue }): Promise<{ applied: boolean }>;
-  };
-}
+type Category = Awaited<ReturnType<Context["tools"]["classify"]>>["category"];
+type Queue = NonNullable<Output["queue"]>;
 
 function chooseQueue(category: Category, orderRef: string): Queue {
   if (category === "general") return "general";

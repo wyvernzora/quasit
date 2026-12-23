@@ -7,7 +7,10 @@ function object(properties: JsonObject) {
   return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
 }
 
-/** One in-memory ticket per demo. Bind both host operations to the selected ID. */
+/**
+ * One in-memory ticket per demo. Both host operations take any ID, as a ticket system's do, so the example's tasks are
+ * written against that contract, and answer only for the selected one.
+ */
 export function ticketFixture(id: Scenario) {
   const ticket = {
     id,
@@ -16,7 +19,7 @@ export function ticketFixture(id: Scenario) {
     message: "Where is my parcel?",
     orderRef: id === "missing-reference" ? "" : "ORD-123",
   };
-  const key = { id: { type: "string", const: id } };
+  const key = { id: { type: "string" } };
   const version = { type: "integer" };
   let queue: string | undefined;
   const tools: HostTool[] = [
@@ -33,7 +36,8 @@ export function ticketFixture(id: Scenario) {
           orderRef: { type: "string" },
         }),
       },
-      execute() {
+      execute(input) {
+        if (input.id !== id) return Promise.reject(new Error("No such ticket"));
         const snapshot = { ...ticket };
         // Simulate an edit by another operator immediately after the read.
         if (id === "stale") ticket.version++;
@@ -61,7 +65,7 @@ export function ticketFixture(id: Scenario) {
       execute(input, signal) {
         signal.throwIfAborted();
         // Check and commit without yielding. A second write at this version must fail.
-        if (!ticket.open || ticket.version !== input.version || typeof input.queue !== "string")
+        if (input.id !== id || !ticket.open || ticket.version !== input.version || typeof input.queue !== "string")
           return Promise.resolve({ applied: false });
         queue = input.queue;
         ticket.version++;
