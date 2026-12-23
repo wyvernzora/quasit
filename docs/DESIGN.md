@@ -582,7 +582,8 @@ The workspace is a git repository. Git holds authored content. A
 │   └── support/
 │       ├── route-ticket/
 │       │   ├── task.yaml
-│       │   └── task.ts
+│       │   ├── task.ts
+│       │   └── cases/          saved test cases, never loaded
 │       └── classify-message/
 │           ├── task.yaml
 │           └── task.md

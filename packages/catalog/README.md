@@ -62,6 +62,12 @@ Names default to the directory relative to `tasks/`, with slash separators. An o
 or binding target starts with an ASCII letter, digit, underscore or hyphen and may also
 contain dots after that. Names and targets never select files.
 
+A task keeps its saved test cases in a directory named `cases` beside its files. The walk skips a
+`cases` directory directly inside a directory that holds task files, in a working tree and in a
+commit alike: nothing in it is loaded or validated, even a file named `task.yaml`, and it takes no
+part in the task's revision. A symbolic link named `cases` there still fails the load, as any link
+does, and a `cases` directory anywhere else, such as a namespace, is walked like any other.
+
 ## Mounts
 
 A service can keep a directory of tasks, laid out exactly like `tasks/`, in its own repository. An
@@ -230,7 +236,7 @@ rules match a working tree's, with errors naming each file as `<first 12 charact
 commit>:tasks/<path>`:
 
 - A symbolic link anywhere under `tasks/`, `tasks/` itself included, fails the load.
-- A submodule entry under `tasks/` fails the load.
+- A submodule entry under `tasks/` fails the load, unless it lies in a task's skipped `cases/`.
 - A task file must be a regular blob, executable or not; its text must be strict UTF-8,
   nonempty after trimming and free of NUL.
 - Directory names follow the same rules as on disk.
