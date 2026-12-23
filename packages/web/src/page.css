@@ -46,15 +46,10 @@ ul ul {
   padding-left: 1.2em;
 }
 
-.columns,
 .editor {
   display: grid;
   gap: 1em;
   padding: 1em;
-}
-
-.columns {
-  grid-template-columns: minmax(20em, 1fr) 2fr;
 }
 
 .editor {
@@ -71,10 +66,6 @@ th {
   text-align: left;
   padding: 0.2em 0.5em;
   border-bottom: 1px solid #eee;
-}
-
-tr {
-  cursor: pointer;
 }
 
 .selected {
@@ -172,4 +163,195 @@ aside section {
 .message strong {
   text-transform: uppercase;
   font-size: 0.8em;
+}
+
+/* The runs view fills the window below the navigation, and each of its panes scrolls on its own. The editor's page
+   scrolls as a whole, as before. */
+#root:has(> main.runs:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+main.runs {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.run-panes {
+  display: grid;
+  grid-template-columns: minmax(16em, 1fr) minmax(20em, 1.5fr) minmax(24em, 2fr);
+  height: 100%;
+}
+
+.pane {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0.75em 1em;
+  border-right: 1px solid #ddd;
+}
+
+/* Text in the list and the tree breaks anywhere it must, so no row can be wider than its pane. */
+.pane.list,
+.pane.tree {
+  overflow-wrap: anywhere;
+}
+
+/* A status's glyph and word stay together, in a heading as in a row. */
+.run-panes span.status {
+  white-space: nowrap;
+}
+
+.filters input {
+  width: 10em;
+  max-width: 100%;
+}
+
+.pane h2 {
+  margin-top: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1em;
+  margin-bottom: 0.5em;
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0 0.5em 0 0;
+  color: #0550ae;
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Each run is one compact entry that wraps within the pane, so the list never scrolls sideways. */
+.run-list > li {
+  border-bottom: 1px solid #eee;
+  border-left: 4px solid transparent;
+}
+
+.run-list > li.selected {
+  border-left-color: #0969da;
+}
+
+.run-list button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.3em 0.4em;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.run-task {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.run-list > li.selected .run-task {
+  font-weight: bold;
+}
+
+.run-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+  font-size: 0.85em;
+  color: #444;
+}
+
+.commit,
+.code-name {
+  font-family: ui-monospace, monospace;
+}
+
+[role='tree'] [role='treeitem']:focus {
+  outline: none;
+}
+
+[role='tree'] [role='treeitem']:focus > .call {
+  outline: 2px solid #0969da;
+}
+
+/* A row is the name beside its twisty, and below the name, indented with it, the facts and badges, which wrap. */
+[role='tree'] .call {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr);
+  column-gap: 0.25em;
+  padding: 0.1em 0.25em;
+  cursor: pointer;
+}
+
+[role='tree'] .call .target {
+  grid-column: 2;
+}
+
+.call-facts {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1em 0.5em;
+  font-size: 0.9em;
+}
+
+.call-facts .mode,
+.call-facts .code-name {
+  margin-left: 0;
+}
+
+.twisty {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.duration {
+  color: #666;
+}
+
+.code-name {
+  margin-left: 0.4em;
+  color: #b00020;
+}
+
+.call.on-path {
+  border-left: 3px solid #b00020;
+}
+
+.mark {
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 0.3em;
+  font-size: 0.85em;
+}
+
+.call.on-path .mark {
+  color: #b00020;
+}
+
+.call.completed .mark {
+  color: #9a6700;
+}
+
+.mode.unlisted {
+  background: #57606a;
+}
+
+.failure-summary {
+  border: 1px solid #b00020;
+  padding: 0.25em 0.75em;
+  margin-bottom: 0.75em;
+}
+
+.failure-summary p {
+  margin: 0.4em 0;
 }

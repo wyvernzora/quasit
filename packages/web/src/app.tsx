@@ -3,19 +3,13 @@ import { useEffect, useState } from "react";
 import { addAnswer, type Answer } from "./answers.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
+import { route } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 
-/** The view and the selected run, from the URL's hash: `#editor`, or `#runs` with `/<runId>`. */
-function route(): { view: "runs" | "editor"; runId?: string | undefined } {
-  const hash = decodeURIComponent(location.hash.slice(1));
-  if (hash === "editor") return { view: "editor" };
-  return { view: "runs", runId: hash.startsWith("runs/") ? hash.slice("runs/".length) : undefined };
-}
-
 /** The two views, kept mounted so that switching keeps what each holds, with the test plan they share. */
 export function App() {
-  const [at, setAt] = useState(route);
+  const [at, setAt] = useState(() => route(location.hash));
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
   // served on the same port, call its services for real.
   const [stored, setStored] = useStored<Omit<TestPlan, "live">>("quasit.test", emptyPlan);
@@ -28,7 +22,7 @@ export function App() {
   const [notice, setNotice] = useState("");
   useEffect(() => {
     const changed = () => {
-      setAt(route());
+      setAt(route(location.hash));
     };
     addEventListener("hashchange", changed);
     return () => {
@@ -54,8 +48,8 @@ export function App() {
         </a>
         <span className="notice">{notice}</span>
       </nav>
-      <main hidden={at.view !== "runs"}>
-        <RunsView active={at.view === "runs"} runId={at.runId} onAnswer={useAnswer} />
+      <main className="runs" hidden={at.view !== "runs"}>
+        <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
       </main>
       <main hidden={at.view !== "editor"}>
         <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />

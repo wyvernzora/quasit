@@ -1,40 +1,6 @@
-/** A recorded value, or a mark that the capture policy hid it. */
-export interface Payload {
-  readonly value?: unknown;
-  readonly redacted?: true;
-  readonly redactedPaths?: readonly (readonly string[])[];
-}
+import type { Message, Mode, Outcome, Payload, RunEvent } from "./events.js";
 
-export type Outcome = "succeeded" | "failed" | "cancelled";
-export type Mode = "pinned" | "mocked" | "live" | "refused";
-
-/** One message of an inference task's conversation, as the run history records it. */
-export type Message = Readonly<Record<string, unknown>> & { readonly role: string };
-
-/** The events of a run's trace that the page reads, as `GET /runs/<runId>` answers them. */
-export type RunEvent = { readonly at: number } & (
-  | {
-      readonly type: "started";
-      readonly invocationId: string;
-      readonly parentId?: string;
-      readonly name: string;
-      readonly driver: string;
-      readonly revision?: string;
-      readonly mode?: Mode;
-      readonly input?: Payload;
-    }
-  | {
-      readonly type: "finished";
-      readonly invocationId: string;
-      readonly status: Outcome;
-      readonly output?: Payload;
-      readonly error?: string;
-      readonly errorText?: string;
-    }
-  | { readonly type: "message"; readonly invocationId: string; readonly message: Message }
-  | { readonly type: "retry"; readonly invocationId: string; readonly reason: string }
-  | { readonly type: "ended"; readonly status: Outcome; readonly error?: string }
-);
+export type { Message, Mode, Outcome, Payload, RunEvent } from "./events.js";
 
 /** One call of a run with the calls it made, in the order they started. */
 export interface Call {
@@ -46,6 +12,8 @@ export interface Call {
   task: boolean;
   /** In a test run, how the call was answered. A task call that ran has none. */
   mode?: Mode;
+  /** In a test run, the tool was bound without its connection. */
+  unlisted?: true;
   /** `running` until it finishes, `unfinished` when the run is no longer running and the call never finished. */
   status: Outcome | "running" | "unfinished";
   input?: Payload;
@@ -54,6 +22,8 @@ export interface Call {
   errorText?: string;
   startedAt: number;
   durationMs?: number;
+  /** Where its finish comes among the trace's finishes, which the trace keeps in the order they happened. */
+  finishOrder?: number;
   messages: Message[];
   retries: string[];
   children: Call[];
@@ -68,9 +38,10 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
   const roots: Call[] = [];
   const calls = new Map<string, Call>();
   const status = run === "running" ? "running" : "unfinished";
+  let finishes = 0;
   for (const event of events) {
     if (event.type === "started") {
-      const { invocationId: id, parentId, name, driver, revision, mode, input, at } = event;
+      const { invocationId: id, parentId, name, driver, revision, mode, unlisted, input, at } = event;
       if (calls.has(id)) continue;
       const call: Call = {
         id,
@@ -83,7 +54,7 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
         retries: [],
         children: [],
       };
-      Object.assign(call, { ...(mode && { mode }), ...(input && { input }) });
+      Object.assign(call, { ...(mode && { mode }), ...(unlisted && { unlisted }), ...(input && { input }) });
       calls.set(id, call);
       const parent = parentId === undefined ? undefined : calls.get(parentId);
       (parent ? parent.children : roots).push(call);
@@ -96,7 +67,7 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
     else if (event.type === "retry") call.retries.push(event.reason);
     else {
       const { output, error, errorText } = event;
-      Object.assign(call, { status: event.status, durationMs: event.at - call.startedAt });
+      Object.assign(call, { status: event.status, durationMs: event.at - call.startedAt, finishOrder: finishes++ });
       Object.assign(call, { ...(output && { output }), ...(error !== undefined && { error }) });
       if (errorText !== undefined) call.errorText = errorText;
     }

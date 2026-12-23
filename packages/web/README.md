@@ -26,12 +26,34 @@ corepack pnpm --filter @quasit/web dev
 
 ## Runs
 
-The runs view lists the latest 100 runs and refreshes every 3 seconds. A run opens as its call tree,
-with each call's target, driver, status, duration and, in a test run, its mode. A run still running
-refreshes every 2 seconds. A call shows its input, its output or its failure, its retries and, for
-an inference call, its conversation. For a task call of a run that recorded a commit and no overlay,
-it shows the task's source at that commit. A succeeded host, connection or inference call can be
-added to the test plan as an answer.
+The runs view is three panes, each scrolled on its own: the runs, the selected run's call tree and
+the selected call. It only reads: every request it makes is a `GET`.
+
+The run list shows each run's task, status, start, whether it is a test run and its commit, 50 at a
+time, newest first, and refreshes every 3 seconds. It can be narrowed to a task's exact name, a
+status, and test runs or the others. The server filters and pages: the filters are sent to
+`GET /runs` as `task`, `status` and `test`, and **Older** asks for the page after the `next` cursor
+the last answer gave, as `after`, and is disabled when the answer gave none; **Newer** goes back. The
+runs answered are narrowed by the filters again, in case a server ignores them.
+
+A run opens as its call tree, nested in dispatch order. Each row shows the target, the driver, the
+status as a glyph and a word, the duration, the error code of a failed call and, in a test run, the
+mode (`live`, `pinned`, `mocked` or `refused`) and `unlisted` for a tool bound without its
+connection. The tree is a WAI-ARIA tree: Up and Down move, Right expands or enters, Left collapses or
+goes to the caller, Home and End go to the ends, and Enter or Space selects. In a run that failed,
+the rows from the root to where the failure began are marked. Below any call that failed, was
+cancelled or never finished, also one whose caller caught its failure in a run that succeeded, each
+host or connection call that succeeded and was not pinned or mocked is marked as completed before
+the failure, since its effect may have happened. A line above the tree names where the failure began and
+lists those calls. An interrupted run was cut off by the server's end rather than by a failure, so
+the line names no origin and lists the calls still open at that point instead.
+
+The URL names the selected call as `#runs/<runId>/<invocationId>`, so a reload and the browser's back
+and forward keep it; a run opened without a call selects its root. A run still running refreshes
+every 2 seconds and keeps the selection and the collapsed calls. A call shows its input, its output
+or its failure, its retries and, for an inference call, its conversation. For a task call of a run
+that recorded a commit and no overlay, it shows the task's source at that commit. A succeeded host,
+connection or inference call can be added to the test plan as an answer.
 
 ## Editor
 
