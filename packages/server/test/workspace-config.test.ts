@@ -6,8 +6,8 @@ import { openServer } from "@quasit/server";
 import { fakeInference, inference, serve, serverWorkspace } from "./server-workspace.js";
 
 const files = { "tasks/big/task.yaml": inference("fake/now"), "tasks/big/task.md": "Answer.\n" };
-/** Over the default byte budget of 1 MiB. */
-const big = { text: "x".repeat(1100000) };
+/** Over the default byte budget of 64 MiB. */
+const big = { text: "x".repeat(67200000) };
 
 test.each([
   ["a non-mapping document", "- limits\n", "Expected an object at /"],
@@ -100,7 +100,7 @@ test("limits from quasit.yaml raise the ceilings and a manifest is still held to
     ...files,
     "tasks/small/task.yaml": inference("fake/now", "limits: { maxBytes: 1000 }\n"),
     "tasks/small/task.md": "Answer.\n",
-    "quasit.yaml": "limits:\n  maxBytes: 4000000\n",
+    "quasit.yaml": "limits:\n  maxBytes: 70000000\n",
   });
   const { server } = await serve(workspace);
   await expect(server.engine.invoke("big", big)).resolves.toMatchObject({ output: {} });

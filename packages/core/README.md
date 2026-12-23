@@ -150,7 +150,7 @@ and the invocation's own `maxConcurrency`.
 | `maxToolCalls`     |     100,000 | Task and host calls admitted for dispatch                        |
 | `maxModelRequests` |      10,000 | Provider attempts, including retries and summaries               |
 | `maxTokens`        | 100,000,000 | Reported usage per attempt                                       |
-| `maxBytes`         |   1,048,576 | Compact UTF-8 JSON for each input and output, plus progress text |
+| `maxBytes`         |  67,108,864 | Compact UTF-8 JSON for each input and output, plus progress text |
 
 All limits are nonnegative safe integers. Calls reserve capacity synchronously.
 A call past `maxConcurrency` waits for a slot, first in, first out. It starts

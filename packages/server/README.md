@@ -492,9 +492,9 @@ library or the engine.
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
 to `{}`, and no other key is allowed. Once the engine has admitted the run, the API answers `202`
 with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
-The body is read only up to the byte ceiling of a run, `limits.maxBytes` from `quasit.yaml` or else
-the engine's default of 1,048,576 bytes, counted while it is read, so a chunked body without a
-`Content-Length` is cut off too. A client that is still sending a larger body may see its connection
+The body is read only up to `limits.maxBytes` from `quasit.yaml` or else 1,048,576 bytes, the API's
+own default and smaller than the engine's default budget. It is counted while it is read, so a
+chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
 reset instead of the `413`.
 
 `GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
@@ -854,7 +854,7 @@ follow, `next` is the last key returned: pass it as `after`, with the same `pref
 page. When none follow, there is no `next`. Paging this way returns every key once, apart from keys
 set or deleted between the calls, and an entry whose time-to-live runs out between them is not
 returned. Every input and output counts against the run's `maxBytes`
-[budget](../core/README.md#run-budgets-and-cancellation), 1 MiB unless `quasit.yaml` sets another,
+[budget](../core/README.md#run-budgets-and-cancellation), 64 MiB unless `quasit.yaml` sets another,
 so a page of large values can exhaust it. That fails the whole run with `limit`, not only the call,
 even when the task catches the call's failure; give a smaller `limit` when values are large.
 

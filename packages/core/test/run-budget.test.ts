@@ -205,3 +205,20 @@ it("uses known categories as a floor when the harness fills an absent total with
   await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
   await engine.close();
 });
+
+it("gives a root invocation under no limits the default ceilings that count usage", async () => {
+  let seen: JsonObject = {};
+  const { engine } = fixture(({ limits }) => {
+    seen = { ...limits };
+    return Promise.resolve({});
+  });
+  await engine.invoke("root", {});
+  await engine.close();
+  // The root input `{}` has already been charged its 2 bytes.
+  expect(seen).toMatchObject({
+    maxToolCalls: 100000,
+    maxModelRequests: 10000,
+    maxTokens: 100000000,
+    maxBytes: 67108862,
+  });
+});
