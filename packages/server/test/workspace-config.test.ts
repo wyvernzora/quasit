@@ -125,13 +125,13 @@ test.each([
   ["only other limits", "limits: { maxBytes: 5, maxDepth: 2 }\n", {}],
   [
     "limits above the driver's defaults",
-    "limits: { timeoutMs: 3600000, maxModelRequests: 1000, maxToolCalls: 500 }\n",
-    { limits: { timeoutMs: 3600000, maxTurns: 1000, maxToolCalls: 500 } },
+    "limits: { timeoutMs: 3600000, maxModelRequests: 20000, maxToolCalls: 200000 }\n",
+    { limits: { timeoutMs: 3600000, maxTurns: 20000, maxToolCalls: 200000 } },
   ],
   [
     "limits below the driver's defaults",
     "limits: { timeoutMs: 1000, maxModelRequests: 3, maxToolCalls: 0 }\n",
-    { limits: { timeoutMs: 1800000, maxTurns: 64, maxToolCalls: 128 } },
+    { limits: { timeoutMs: 1800000, maxTurns: 10000, maxToolCalls: 100000 } },
   ],
   [
     "a limit above the driver's maximum",
@@ -141,8 +141,8 @@ test.each([
   ["one session", "maxSessions: 1\n", { maxSessions: 1 }],
   [
     "the largest session cap and a limit",
-    "maxSessions: 2147483647\nlimits: { maxToolCalls: 200 }\n",
-    { limits: { maxToolCalls: 200 }, maxSessions: 2147483647 },
+    "maxSessions: 2147483647\nlimits: { maxToolCalls: 200000 }\n",
+    { limits: { maxToolCalls: 200000 }, maxSessions: 2147483647 },
   ],
 ])("with %s the inference driver receives the matching ceilings", async (_, source, options) => {
   const workspace = await serverWorkspace(source === undefined ? files : { ...files, "quasit.yaml": source });

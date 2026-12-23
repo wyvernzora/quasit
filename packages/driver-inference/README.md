@@ -104,7 +104,7 @@ The task's own end still ends it. If its timeout passes, it is cancelled or the 
 it runs out while a call runs, the task fails with that failure and the model gets no further turn.
 A call the engine refuses with `limit` because the call depth or the tool-call budget is spent,
 while the task is still running, is an ordinary failed call. A model that keeps calling a failing
-tool stops at `maxTurns`, 64 by default, and the task fails with `limit`, unless `maxToolCalls` or
+tool stops at `maxTurns`, 10,000 by default, and the task fails with `limit`, unless `maxToolCalls` or
 the engine's `maxModelRequests` stops it first.
 
 ## Events and token usage
@@ -189,8 +189,8 @@ one prompt’s buffered content and stays independent of the engine’s shared b
 | Limit            | Default                |
 | ---------------- | ---------------------- |
 | `timeoutMs`      | 1,800,000 (30 minutes) |
-| `maxTurns`       | 64                     |
-| `maxToolCalls`   | 128                    |
+| `maxTurns`       | 10,000                 |
+| `maxToolCalls`   | 100,000                |
 | `maxCorrections` | 2                      |
 | `maxOutputBytes` | 262,144 (256 KiB)      |
 
