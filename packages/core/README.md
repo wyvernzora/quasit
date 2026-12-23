@@ -142,15 +142,15 @@ which each invocation takes from its own manifest under the engine's ceiling.
 Each read of `invocation.limits` returns a snapshot of remaining capacity
 and the invocation's own `maxConcurrency`.
 
-| Limit              |   Default | Accounting                                                       |
-| ------------------ | --------: | ---------------------------------------------------------------- |
-| `timeoutMs`        | 1,800,000 | Time to open the task, then again to run it; see below           |
-| `maxDepth`         |        16 | Tool edges from the root, including host operations              |
-| `maxConcurrency`   |         8 | One invocation's task and host calls in flight, through cleanup  |
-| `maxToolCalls`     |       128 | Task and host calls admitted for dispatch                        |
-| `maxModelRequests` |        64 | Provider attempts, including retries and summaries               |
-| `maxTokens`        | 1,000,000 | Reported usage per attempt                                       |
-| `maxBytes`         | 1,048,576 | Compact UTF-8 JSON for each input and output, plus progress text |
+| Limit              |     Default | Accounting                                                       |
+| ------------------ | ----------: | ---------------------------------------------------------------- |
+| `timeoutMs`        |   1,800,000 | Time to open the task, then again to run it; see below           |
+| `maxDepth`         |          16 | Tool edges from the root, including host operations              |
+| `maxConcurrency`   |           8 | One invocation's task and host calls in flight, through cleanup  |
+| `maxToolCalls`     |     100,000 | Task and host calls admitted for dispatch                        |
+| `maxModelRequests` |      10,000 | Provider attempts, including retries and summaries               |
+| `maxTokens`        | 100,000,000 | Reported usage per attempt                                       |
+| `maxBytes`         |   1,048,576 | Compact UTF-8 JSON for each input and output, plus progress text |
 
 All limits are nonnegative safe integers. Calls reserve capacity synchronously.
 A call past `maxConcurrency` waits for a slot, first in, first out. It starts

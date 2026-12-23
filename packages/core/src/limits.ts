@@ -5,9 +5,9 @@ export const defaults: Readonly<TaskLimits> = {
   timeoutMs: 1800000,
   maxDepth: 16,
   maxConcurrency: 8,
-  maxToolCalls: 128,
-  maxModelRequests: 64,
-  maxTokens: 1000000,
+  maxToolCalls: 100000,
+  maxModelRequests: 10000,
+  maxTokens: 100000000,
   maxBytes: 1048576,
 };
 
