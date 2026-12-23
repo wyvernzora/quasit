@@ -29,7 +29,11 @@ export async function runTask(
   lifetime: AbortController,
 ): Promise<JsonObject> {
   const signal = AbortSignal.any([invocation.signal, lifetime.signal]);
-  const timeoutMs = Math.min(ceilings.timeoutMs ?? defaultTimeoutMs, invocation.limits.timeoutMs);
+  const remaining = invocation.limits;
+  const timeoutMs = Math.min(ceilings.timeoutMs ?? defaultTimeoutMs, remaining.timeoutMs);
+  // One past the budget left, so the engine refuses the first call it cannot admit, which the task can catch. A task
+  // that calls again after that is stopped in the sandbox, before the call reaches the engine.
+  const maxCalls = Math.min(ceilings.maxCalls ?? Infinity, remaining.maxToolCalls + 1);
   if (signal.aborted) throw new QuasitError(codes.cancelled, "Invocation cancelled");
   if (timeoutMs === 0) throw new QuasitError(codes.timeout, "TypeScript deadline expired");
 
@@ -43,7 +47,7 @@ export async function runTask(
       input,
       signal,
       tools,
-      limits: { ...ceilings, timeoutMs },
+      limits: { ...ceilings, timeoutMs, maxCalls },
     });
     if (!output || typeof output !== "object" || Array.isArray(output))
       throw new QuasitError(codes.invalid, "Expected a TypeScript task output object");

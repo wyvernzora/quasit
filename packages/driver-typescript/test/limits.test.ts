@@ -109,7 +109,13 @@ test("pre-cancelled and invalid limits never start guest work", async () => {
   const start = vi.fn(() => true);
   const job = { source: "export default (_, {tools}) => tools.start({})", input: {}, tools: { start } };
   await expect(runSandbox({ ...job, signal: AbortSignal.abort() })).rejects.toMatchObject({ code: "cancelled" });
-  for (const limits of [{ cpuMs: NaN }, { timeoutMs: 0 }, { memoryBytes: 2 ** 32 }]) {
+  for (const limits of [
+    { cpuMs: NaN },
+    { timeoutMs: 0 },
+    { memoryBytes: 2 ** 32 },
+    { maxCalls: -1 },
+    { maxCalls: 1.5 },
+  ]) {
     await expect(runSandbox({ ...job, limits })).rejects.toMatchObject({ code: "invalid" });
   }
   expect(start).not.toHaveBeenCalled();

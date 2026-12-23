@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { codes, type HostTool, type JsonObject } from "@quasit/core";
+import { codes, type HostTool, type JsonObject, type TaskLimits } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { task, contract, engineFor, lookup } from "./tasks.js";
@@ -19,10 +19,39 @@ function setup(body: string, reply: JsonObject = {}) {
   return { engine: engineFor([root], [host], driver, limits), execute };
 }
 
-test("the 129th call exceeds the sandbox limit even when the invocation allows 200", async () => {
-  const { engine, execute } = setup("for (let i = 0; i < 129; i++) await tools.read({}); return {};");
-  await expect(engine.invoke("root", {})).rejects.toMatchObject(nativeLimit);
-  expect(execute).toHaveBeenCalledTimes(128);
+/** A task under the engine's and the driver's default limits, unless `limits` lowers the engine's. */
+function defaults(body: string, limits: Partial<TaskLimits> = {}) {
+  const source = `export default async (input, {tools}) => { ${body} }`;
+  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({});
+  const host = { contract: { ...contract, input: object, output: object }, execute };
+  const root = task("root", source, { tools: [lookup] });
+  return { engine: engineFor([root], [host], createTypeScriptDriver(), limits), execute };
+}
+
+const thousand = "for (let i = 0; i < 1000; i++) await tools.read({}); return {};";
+
+test("1,000 sequential calls succeed under the default limits", async () => {
+  const { engine, execute } = defaults(thousand);
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+  expect(execute).toHaveBeenCalledTimes(1000);
+});
+
+test("under maxToolCalls of 5 the sixth call fails the task with limit after five reached the tool", async () => {
+  const { engine, execute } = defaults(thousand, { maxToolCalls: 5 });
+  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
+  expect(execute).toHaveBeenCalledTimes(5);
+});
+
+test("the task can catch the engine's refusal of the first call past the budget, but not of the next", async () => {
+  const { engine, execute } = defaults(
+    `for (let i = 0; i < 5; i++) await tools.read({});
+    try { await tools.read({}); } catch (e) { if (!input.again) return { refused: e.code }; }
+    try { await tools.read({}); } catch { return { caught: true }; }`,
+    { maxToolCalls: 5 },
+  );
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: { refused: codes.limit } });
+  await expect(engine.invoke("root", { again: true })).rejects.toMatchObject(nativeLimit);
+  expect(execute).toHaveBeenCalledTimes(10);
 });
 
 test("distinguishes oversized JSON messages from malformed tool arguments", async () => {

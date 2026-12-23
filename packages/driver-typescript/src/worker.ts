@@ -29,7 +29,7 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
   });
   // Release the failure objects before the VM.
   using failed = failures;
-  const channel = bridge(vm, port, failed);
+  const channel = bridge(vm, port, failed, job.maxCalls);
   using call = channel.call;
   using run = bootstrap(vm, job, call);
   // The first parent message acknowledges that guest accounting is armed.

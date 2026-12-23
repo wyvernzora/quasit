@@ -3,9 +3,10 @@ import type { MessagePort } from "node:worker_threads";
 import type { Deferred, QuickJS } from "quickjs-wasi";
 
 import type { callFailures } from "./call-failures.js";
-import { maxToolBytes, maxCalls, readMessage, type Reply, type Report } from "./messages.js";
+import { maxToolBytes, readMessage, type Reply, type Report } from "./messages.js";
 
-export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<typeof callFailures>) {
+// The cap is checked here, at the source, so a guest that floods calls cannot fill the parent's queue.
+export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<typeof callFailures>, maxCalls: number) {
   const pending = new Map<number, Deferred>();
   let next = 0;
   let failed = false;
