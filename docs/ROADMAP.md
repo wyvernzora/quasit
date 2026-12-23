@@ -237,6 +237,18 @@ existing workflow unaided. No write reaches a live service while it works. A wro
 argument shape is reported with its position. The finished workflow has a saved case that
 passes with every call pinned and every service unreachable.
 
+**Status** — Passed with writes withheld. A model given a checkout, the client and a
+development server ported a polling adoption workflow without reading the server's source:
+a trigger source that filters and claims its items in one lease call, an inference task and
+the workflow that acts on its answer. Every run was a test run, and the only live calls
+were reads of the real services and the test runs' own leases. A value of the wrong type
+was reported by the check with its file, line and column. Seven saved cases pass with
+every call pinned or mocked and every connection unreachable. Two things rest on less than
+the exit test asks. The trigger never fired, because a check under an overlay verifies
+only a trigger's shape, not that its source exists or fits the workflow. The path that
+writes was only ever answered from fixed data, so how the real services answer a write is
+not shown.
+
 ## 7. View runs in the browser
 
 - Add a read-only run viewer over the server's
