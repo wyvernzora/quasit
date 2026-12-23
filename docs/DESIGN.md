@@ -472,6 +472,12 @@ The sandbox supports `async`, `await`, `Promise.all()` and
 `Promise.allSettled()`. It removes `Math.random()`, `Promise.race()` and
 `Promise.any()`.
 
+Because each invocation starts a fresh worker and VM, a call from one
+TypeScript task to another costs about 39 ms when made one after another
+on a recent laptop, against under 1 ms for a host tool. A small task
+around a network call is fine, and per-item logic in a loop belongs
+inline.
+
 ### Inference driver
 
 Built in `packages/driver-inference`. Share the model client, credential refresh
@@ -1055,8 +1061,6 @@ acceptable only during development and evaluation.
   connections and tasks. The server refuses a connection named `lease` or
   `kv`, but a task named `lease/claim` still collides with the host tool.
   Should host-provided tools get a reserved namespace?
-- **Cost of a call.** Each TypeScript invocation starts a fresh worker.
-  Measure it before recommending tasks as small as an n8n IF node.
 - **Foreign evaluation.** A server's schema can stall the engine or
   exhaust its memory beyond any deadline: through a `pattern` that
   backtracks, through the errors the validator collects for a failing
