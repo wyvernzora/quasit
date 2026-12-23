@@ -656,10 +656,17 @@ What is checked, in order:
    `tools`, or at its `with` when a pin is at fault, with the code a run of that task fails with.
    Every failing binding is reported, not only the first. A tool named in `unusable` fails as its
    connection, `unavailable`, as in a run.
-3. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
+3. Every trigger passes the checks [start-up](#triggers) makes, by the same rules, whether or not
+   the server would load the files that declare it: a server that runs a commit loads an overlay
+   only for a check or a test run, never as start-up or a pull does, and registers no trigger of
+   it. A trigger that fails is a diagnostic
+   `invalid` in its workflow's `task.yaml` at its entry of `triggers`, with the message start-up
+   fails with. Every failing trigger is reported, not only the first, and none needs a
+   connection.
+4. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
    `Context`, whose `tools` has one read-only function per binding, typed from the target's
    contract with the pinned properties taken out.
-4. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
+5. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
    DOM and no Node, both as itself and through its default export against
    `(input: Input, context: Context) => Output | Promise<Output>`. A problem is a diagnostic in
    `task.ts` with TypeScript's position, code `TS<number>` and message, and one of the default
@@ -909,7 +916,8 @@ Its output is `{ items: [...], cursor? }`. The workflow's run receives `{ items 
 from one poll. Start-up fails, naming the workflow and the index of the trigger, when the source
 does not exist, when its output schema does not declare `properties.items` with `type: array`, when
 the workflow's input schema does not declare `properties.items`, or when the trigger has no `every`.
-The check goes no further.
+The check goes no further. [`POST /check`](#http-api) reports each of these as a diagnostic
+instead, as it does two triggers that share an ID and invalid schedule settings.
 The engine validates the workflow's input when each run starts, and a mismatch fails that run.
 
 A trigger's ID is `<workflow>#<key>`, where the key is the trigger's `id` when it has one and
