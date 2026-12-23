@@ -28,7 +28,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const { loaded, stores, repository, deploy } = await openWorkspace(host, choice);
   const { config, connections } = loaded;
   const now: Running = { commit: loaded.commit, tasks: loaded.size, triggers: loaded.triggers.length };
-  const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections, loaded.commit));
+  const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections, loaded.commit), host.workspace);
   const { engine, inference, contracts, check } = await openEngine(host, config, catalog, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {

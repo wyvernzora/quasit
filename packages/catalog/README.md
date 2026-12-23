@@ -274,6 +274,8 @@ object mapping a path from the workspace root to the file's text, or to `null` t
 - A path holds at most 32 directory names below its root and at most 1,024 UTF-8 bytes, as
   `overlayPaths.maxDirectories` and `overlayPaths.maxBytes` say. Both are fixed, since a load
   walks each directory on a path one call deeper.
+- `overlayPath(path, formats)` says whether a path passes these rules, for a caller that lists
+  the files an overlay may replace.
 - No path may be a directory of another, as `tasks/x/task.yaml` is of
   `tasks/x/task.yaml/y/task.yaml`: the refusal names both, the first such pair in path order.
 - A text follows the rule for a file read from disk, nonempty after trimming and free of NUL, and

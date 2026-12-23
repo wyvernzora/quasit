@@ -7,7 +7,7 @@ import { openServer } from "@quasit/server";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
-import { fakeInference } from "./server-workspace.js";
+import { fakeInference, put } from "./server-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -130,6 +130,21 @@ test("an overlay the catalog refuses is answered with the catalog's message and 
     },
   });
   expect(await runs(server)).toEqual([]);
+});
+
+test("a load the working tree's own broken file refuses names it from the workspace root", async () => {
+  const { port, workspace } = await apiServer(files, undefined, {}, { overlays: true });
+  await put(workspace, {
+    "tasks/broken/task.yaml": "description: [\n",
+    "tasks/broken/task.ts": "export default () => ({});\n",
+  });
+  const got = await post(port, { task: "echo", test: {}, overlay: replaced });
+  expect(got.status).toBe(400);
+  expect(got.json).toEqual({
+    code: "invalid",
+    message: expect.stringMatching(/^tasks\/broken\/task\.yaml: /) as string,
+  });
+  expect(got.text).not.toContain(workspace);
 });
 
 test("history records an overlay's digest for its run alone, the same for the same entries in any order", async () => {

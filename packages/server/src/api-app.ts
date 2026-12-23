@@ -7,6 +7,7 @@ import { codes } from "@quasit/core";
 
 import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
 import { fail, failure } from "./api-failure.js";
+import { filesRoute } from "./api-files.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
@@ -77,6 +78,12 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);
     paths.push(["/check", "POST"]);
+  }
+  // The files are read as an overlay's load reads them, so only a catalog that loads overlays answers them.
+  const { overlaid } = routes.tasks;
+  if (routes.check && overlaid) {
+    filesRoute(app, { overlaid, overlays, ...(loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs }) });
+    paths.push(["/files", "GET, HEAD"]);
   }
   if (pull) {
     pullRoute(app, pull);

@@ -1,3 +1,6 @@
+import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
+
 import { isNode, LineCounter, parseDocument } from "yaml";
 
 /** One problem, in a file named by its path from the workspace root, at a position counted from 1 when it has one. */
@@ -27,13 +30,30 @@ const transpiled = /^task\.ts:(\d+):(\d+): /;
 const parsed = / at line (\d+), column (\d+)/;
 
 /**
+ * The prefixes that a catalog's refusal names a file of the working tree at `workspace` with: as given and real, or as
+ * given alone once the workspace is gone.
+ */
+export async function workspaceRoots(workspace: string) {
+  const base = resolve(workspace);
+  return [base + "/", (await realpath(base).catch(() => base)) + "/"];
+}
+
+/**
+ * A catalog's refusal with a file of the working tree named by its path from the workspace root, as a check names it. A
+ * file of a commit keeps the commit's label, which says where the server read it and nothing about its disk.
+ */
+export function relativeMessage(message: string, roots: readonly string[]) {
+  const root = roots.find(prefix => message.startsWith(prefix));
+  return root === undefined ? message : message.slice(root.length);
+}
+
+/**
  * A catalog's refusal as one diagnostic. The label of the file comes first, from the working tree at one of `roots` or
  * from a commit as its abbreviated name and a colon; what follows is the path from the workspace root. A position
  * comes from a transpiler's `task.ts:<line>:<column>` or a YAML parser's `at line <n>, column <n>`.
  */
 export function loadDiagnostic(code: string, message: string, roots: readonly string[]): Diagnostic {
-  const root = roots.find(prefix => message.startsWith(prefix));
-  const relative = root === undefined ? message.replace(/^[0-9a-f]{12}:/, "") : message.slice(root.length);
+  const relative = relativeMessage(message, roots).replace(/^[0-9a-f]{12}:/, "");
   const named = labelled.exec(relative);
   const file = named?.[1] ?? "";
   const rest = named ? relative.slice(named[0].length) : relative;
