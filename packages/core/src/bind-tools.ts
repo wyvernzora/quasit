@@ -1,4 +1,4 @@
-import type { TaskRevision, Contract, ToolBinding } from "./task.js";
+import type { TaskRevision, Contract, TaskLimits, ToolBinding } from "./task.js";
 import { bindEdge, type EdgeRun } from "./bind-edge.js";
 import { compileForeignSchema } from "./compile-foreign-schema.js";
 import { compileSchema } from "./compile-schema.js";
@@ -6,6 +6,7 @@ import { codes, QuasitError } from "./errors.js";
 import type { HostTool } from "./invocation.js";
 import { pinBinding, type Pin } from "./pin-input.js";
 import type { resolveTask } from "./resolve-task.js";
+import type { CallMode } from "./test-plan.js";
 
 export type ToolTarget = { kind: "task"; revision: string; contract: Contract } | { kind: "host"; contract: Contract };
 
@@ -42,7 +43,15 @@ export function bindHost(tool: HostTool, source: string | undefined) {
 }
 
 export type BoundTask = ReturnType<typeof resolveTask> & { bindings: ReadonlyMap<string, BoundTool> };
-export type BoundTool = (BoundTask | ReturnType<typeof bindHost>) & { readonly pin?: Pin };
+/**
+ * A host tool, or in a test run an answered call, which then keeps the revision of the task it answers for and the
+ * limits of its manifest.
+ */
+export type HostBinding = ReturnType<typeof bindHost> & {
+  readonly revision?: string;
+  readonly limits?: Readonly<Partial<TaskLimits>> | undefined;
+};
+export type BoundTool = (BoundTask | HostBinding) & { readonly pin?: Pin; readonly mode?: CallMode };
 
 interface RunBindings extends EdgeRun {
   resolve(name: string): ReturnType<typeof resolveTask>;

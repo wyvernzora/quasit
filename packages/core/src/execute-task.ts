@@ -1,20 +1,19 @@
 import type { BoundTask } from "./bind-tools.js";
 import type { Execution } from "./task-driver.js";
 import { dispatcher } from "./dispatch.js";
-import type { InvokeOptions, EngineOptions } from "./engine.js";
 import { codes, QuasitError } from "./errors.js";
 import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import { notify } from "./notify.js";
 import type { RunBudget } from "./run-budget.js";
+import type { RunContext } from "./run-setup.js";
 import type { InvocationTrace } from "./record-invocation.js";
 import { snapshotJson } from "./snapshot-json.js";
 
 export async function executeTask(
   resolved: BoundTask,
   input: JsonObject,
-  options: InvokeOptions,
-  onCleanupError: EngineOptions["onCleanupError"],
+  options: RunContext,
   budget: RunBudget,
   trace?: InvocationTrace,
 ): Promise<JsonObject> {
@@ -26,8 +25,8 @@ export async function executeTask(
   const calls = dispatcher(
     resolved.bindings,
     budget,
-    options.onUncertainEffect,
-    (target, args, child, nested) => executeTask(target, args, options, onCleanupError, child, nested),
+    options,
+    (target, args, child, nested) => executeTask(target, args, options, child, nested),
     trace,
   );
   let execution: Execution | undefined;
@@ -92,7 +91,7 @@ export async function executeTask(
     try {
       await execution?.dispose();
     } catch (error) {
-      notify(onCleanupError, error);
+      notify(options.onCleanupError, error);
     } finally {
       // A cancelled provider may account for its last request while the session closes.
       disposed = true;

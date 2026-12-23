@@ -7,6 +7,7 @@ import type { RunReader } from "./run-store.js";
 import type { HostTool, DriverEvent } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import type { ToolSource } from "./tool-source.js";
+import type { TestPlan } from "./test-plan.js";
 
 export interface EngineOptions {
   readonly history?: HistoryOptions;
@@ -31,6 +32,8 @@ export interface InvokeOptions {
   /** Cancellation raced a live host operation. Reconcile its effect before retrying. */
   readonly onUncertainEffect?: (operation: { alias: string; target: string }) => unknown;
   readonly onEvent?: (event: DriverEvent) => unknown;
+  /** Make the run a test run: each call of its tree is answered, live or refused as the plan says. */
+  readonly test?: TestPlan;
 }
 
 export interface RunResult {

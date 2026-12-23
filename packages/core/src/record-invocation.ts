@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { BoundTool } from "./bind-tools.js";
+import { callIdentity } from "./call-identity.js";
 import { capturePayload, capturesReport } from "./capture-payload.js";
 import { codes } from "./errors.js";
 import type { DriverEvent } from "./invocation.js";
@@ -37,10 +38,7 @@ export async function recordInvocation(
   if (!writer.history) return work();
   const { capture } = writer.history;
   const invocationId = randomUUID();
-  const identity =
-    "task" in target
-      ? { name: target.task.manifest.name, driver: target.task.manifest.driver, revision: target.task.revision }
-      : { name: target.tool.contract.name, driver: target.tool.driver ?? "host" };
+  const identity = callIdentity(target);
   const { name } = identity;
   writer.append({
     type: "started",

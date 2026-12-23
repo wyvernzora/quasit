@@ -1,8 +1,7 @@
-import type { BoundTask, BoundTool } from "./bind-tools.js";
+import type { BoundTask } from "./bind-tools.js";
 import { CallSlots } from "./call-slots.js";
-import type { InvokeOptions } from "./engine.js";
+import { describeTool } from "./describe-tool.js";
 import { codes, QuasitError } from "./errors.js";
-import type { Invocation } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import { executeHost } from "./execute-host.js";
 import { queuedCall } from "./queued-call.js";
@@ -10,7 +9,9 @@ import type { InvocationTrace } from "./record-invocation.js";
 import { pinCall } from "./pin-input.js";
 import { failureCode } from "./run-error.js";
 import type { RunBudget } from "./run-budget.js";
+import type { RunContext } from "./run-setup.js";
 import type { Snapshot } from "./snapshot-json.js";
+import { refuse, testCall } from "./test-call.js";
 
 type Recorder = Pick<InvocationTrace, "child">;
 
@@ -21,18 +22,11 @@ type InvokeChild = (
   trace?: InvocationTrace,
 ) => Promise<JsonObject>;
 
-/** A fresh projection prevents target bindings or executable callbacks reaching the driver. */
-function describe([name, target]: [string, BoundTool]): Invocation["tools"][number] {
-  const { description, input, output } = "task" in target ? target.task.manifest : target.tool.contract;
-  const foreign = !("task" in target) && target.tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };
-  return structuredClone({ name, description, input: target.pin?.input ?? input, output, ...foreign });
-}
-
 /** Identity and grants come from the closure. No caller-controlled field selects a principal. */
 export function dispatcher(
   bindings: BoundTask["bindings"],
   budget: RunBudget,
-  onUncertainEffect: InvokeOptions["onUncertainEffect"],
+  { onUncertainEffect, modes }: RunContext,
   invoke: InvokeChild,
   trace?: InvocationTrace,
 ) {
@@ -50,7 +44,7 @@ export function dispatcher(
     const bound = bindings.get(alias);
     if (!bound || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
     budget.reserveCall();
-    const { target, input } = pinCall(bound, args);
+    const { target, input } = testCall(pinCall(bound, args), modes);
     // A call waiting for a slot holds its input in memory, so the input counts against the budget from the start.
     budget.charge("maxBytes", input.bytes);
     // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
@@ -79,7 +73,11 @@ export function dispatcher(
         deadline.check();
         return result;
       }
-      const run = () => executeHost(alias, target, input.data, budget, onUncertainEffect);
+      // An answered task is charged in a scope of its own, by its manifest's limits, as a run of it is.
+      const host = (scope: RunBudget) => executeHost(alias, target, input.data, scope, onUncertainEffect);
+      const answered = (scope = budget.child(target.limits, input.bytes)) => scope.deadline.observe(host(scope));
+      const run = () =>
+        target.mode === "refused" ? refuse(target, budget) : target.revision === undefined ? host(budget) : answered();
       const output = await (record ? record.child(target, input.data, run) : run());
       deadline.check();
       return output;
@@ -101,7 +99,7 @@ export function dispatcher(
   }
 
   return {
-    tools: Array.from(bindings, describe),
+    tools: Array.from(bindings, describeTool),
     call: (alias: string, args: JsonObject) => track(dispatch(alias, args)),
     drain: () => Promise.allSettled(pending),
   };
