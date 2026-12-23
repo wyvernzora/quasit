@@ -1,0 +1,88 @@
+import type { Files } from "./overlay.js";
+import type { RunEvent } from "./trace.js";
+
+/** A run as `GET /runs` and `GET /runs/<runId>` describe it. */
+export interface RunSummary {
+  readonly runId: string;
+  readonly task: string;
+  readonly startedAt: number;
+  readonly status: string;
+  readonly commit?: string;
+  readonly test?: true;
+  readonly overlayDigest?: string;
+}
+
+export interface RunAnswer {
+  readonly run: RunSummary;
+  readonly events: readonly RunEvent[];
+}
+
+export interface FilesAnswer {
+  readonly files: Files;
+  readonly commit?: string;
+  readonly overlays: boolean;
+  readonly save: boolean;
+}
+
+export interface Diagnostic {
+  readonly file: string;
+  readonly line?: number;
+  readonly column?: number;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface CheckAnswer {
+  readonly ok: boolean;
+  readonly diagnostics: readonly Diagnostic[];
+  readonly unreachable: readonly string[];
+  readonly types: Readonly<Record<string, string>>;
+}
+
+export interface Tool {
+  readonly name: string;
+  readonly kind: string;
+  readonly description: string;
+  readonly input: unknown;
+  readonly output: unknown;
+}
+
+/** A refusal, with the code the API answered and the catalog's message when it gave one. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string | undefined,
+  ) {
+    super(message ?? code);
+  }
+}
+
+async function answer<T>(response: Response): Promise<T> {
+  const body: unknown = await response.json().catch(() => undefined);
+  if (response.ok) return body as T;
+  const { code = "internal", message } = (body ?? {}) as { code?: string; message?: string };
+  throw new ApiError(response.status, code, message);
+}
+
+/** `GET` a path of the API, on the origin that served the page. */
+export async function get<T>(path: string): Promise<T> {
+  return answer<T>(await fetch(path));
+}
+
+/** `POST` JSON to a path of the API. */
+export async function post<T>(path: string, body: unknown): Promise<T> {
+  const headers = { "Content-Type": "application/json" };
+  return answer<T>(await fetch(path, { method: "POST", headers, body: JSON.stringify(body) }));
+}
+
+/** A failure as one line of text: the API's code and message, or the error's own message. */
+export function describe(error: unknown) {
+  if (error instanceof ApiError) return error.message === error.code ? error.code : error.code + ": " + error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** A path of the API with each segment of a name escaped, so that a name cannot reach another route. */
+export function named(prefix: string, name: string) {
+  return prefix + name.split("/").map(encodeURIComponent).join("/");
+}
