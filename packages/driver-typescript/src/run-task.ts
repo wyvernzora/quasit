@@ -3,7 +3,7 @@ import { codes, QuasitError, type Invocation, type JsonObject } from "@quasit/co
 import type { SandboxOptions, SandboxTool } from "./contract.js";
 import { SandboxError } from "./error.js";
 import { maxBytes } from "./messages.js";
-import { defaultTimeoutMs } from "./prepare.js";
+import { cap, defaultTimeoutMs } from "./prepare.js";
 import { runSandbox } from "./run.js";
 
 const failures = {
@@ -32,18 +32,18 @@ export async function runTask(
   const signal = AbortSignal.any([invocation.signal, lifetime.signal]);
   const remaining = invocation.limits;
   const timeoutMs = Math.min(ceilings.timeoutMs ?? defaultTimeoutMs, remaining.timeoutMs);
-  // One past the budget left, so the engine refuses the first call it cannot admit, which the task can catch. A task
-  // that calls again after that is stopped in the sandbox, before the call reaches the engine.
-  const maxCalls = Math.min(ceilings.maxCalls ?? Infinity, remaining.maxToolCalls + 1);
-  // One message past the budget left, the way the call cap is set: the engine charges the first argument that crosses
-  // the budget and decides how it fails, and the sandbox stops only arguments after that.
-  const maxToolBytes = Math.min(ceilings.maxToolBytes ?? Infinity, remaining.maxBytes + maxBytes);
   if (signal.aborted) throw new QuasitError(codes.cancelled, "Invocation cancelled");
   if (timeoutMs === 0) throw new QuasitError(codes.timeout, "TypeScript deadline expired");
 
   // A failed call rejects in the guest with its code. The caller's own end aborts `signal`, which stops the sandbox
   // before that rejection can reach the guest, so the task fails with it and cannot catch it.
   try {
+    // One past the budget left, so the engine refuses the first call it cannot admit, which the task can catch. A
+    // task that calls again after that is stopped in the sandbox. The host's own cap is checked before it is clamped.
+    const maxCalls = Math.min(cap(ceilings.maxCalls, Infinity), remaining.maxToolCalls + 1);
+    // One message past the budget left, the same way: the engine charges the first argument that crosses the budget
+    // and decides how it fails, and the sandbox stops only arguments after that.
+    const maxToolBytes = Math.min(cap(ceilings.maxToolBytes, Infinity), remaining.maxBytes + maxBytes);
     const bind = ({ name }: { name: string }): [string, SandboxTool] => [name, args => invocation.call(name, args)];
     const tools = Object.fromEntries(invocation.tools.map(bind));
     const output = await runSandbox({
