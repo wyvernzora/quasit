@@ -1069,10 +1069,6 @@ acceptable only during development and evaluation.
   reads traces. Keep it on loopback until this is decided.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
-- **Tool namespacing.** Host tool names share one flat namespace with
-  connections and tasks. The server refuses a connection named `lease` or
-  `kv`, but a task named `lease/claim` still collides with the host tool.
-  Should host-provided tools get a reserved namespace?
 - **Foreign evaluation.** A server's schema can stall the engine or
   exhaust its memory beyond any deadline: through a `pattern` that
   backtracks, through the errors the validator collects for a failing

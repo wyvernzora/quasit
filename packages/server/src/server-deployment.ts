@@ -37,7 +37,7 @@ export interface Deploying {
 /**
  * The pull gate of a server that runs a commit, which a working tree has none of, and the promise that resolves once a
  * pull asks for a restart. A pull that passes swaps the catalog
- * in one assignment and then moves the scheduler to the candidate's triggers. The mount names are checked against the
+ * in one assignment and then moves the scheduler to the candidate's triggers. The mount and task names are checked against the
  * running connections, which are the candidate's, because a pull that changes `connections.yaml` needs a restart.
  */
 export function serverDeployment(deploying: Deploying) {
