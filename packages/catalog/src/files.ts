@@ -49,6 +49,7 @@ export function diskWorkspace(base: string, root: string): Workspace {
   }
   return {
     label: path => join(base, path),
+    directory: path => join(root, path),
     tasks: () => mount("tasks"),
     async workflows() {
       // Without workflows/ there are none; anything else there is read as tasks/ would be. Only an entry spelled
