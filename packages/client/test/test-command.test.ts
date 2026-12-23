@@ -25,6 +25,7 @@ async function casesServer(outcome: Outcome) {
     request.on("end", () => {
       const send = (status: number, body: unknown) =>
         response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      if (request.url === "/commit") return void send(200, {});
       if (request.method === "POST") {
         bodies.push(JSON.parse(text) as (typeof bodies)[number]);
         return void send(202, { runId: "r" + String(bodies.length) });

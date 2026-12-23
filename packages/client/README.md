@@ -44,7 +44,7 @@ Everything but a listing exits with status 1, prints one line to stderr and noth
 ## Check a workspace
 
 ```sh
-quasit check [--server <url>] [--types <dir>]
+quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 ```
 
 The command asks a running server for [`POST /check`](../server/README.md#http-api), which checks
@@ -54,7 +54,9 @@ terminal controls. It exits with status 0 when the answer is `ok`, and with 1 wh
 diagnostics. It shares the URL rule, the refusal of a redirect and the failure lines of `list`;
 its deadline for the whole answer is 120 seconds, since a check may wait in line behind another
 and then work for a minute. A `200` that does not have the shape of a check fails with
-`The server's answer is not a check`.
+`The server's answer is not a check`. `--workspace` names the checkout whose changes are
+[sent](#send-a-checkouts-changes) to a server that runs a commit, and defaults to the current
+directory.
 
 `--types <dir>` names the root of a checkout of the workspace, and the command writes each
 generated declaration the answer holds there before it prints. The paths come from the server, so
@@ -99,7 +101,7 @@ told and answered, and a refused call shows as a call with `mode: "refused"` tha
 `tool`.
 
 `--workspace` names the root of a checkout of the workspace and defaults to the current directory.
-It is read only to find a case. A task's cases are found by its directory, `tasks/<task>/` or
+It is read to find a case and to [send its changes](#send-a-checkouts-changes). A task's cases are found by its directory, `tasks/<task>/` or
 `workflows/<task>/`, whichever holds a `task.yaml`, so a task whose manifest gives it a `name`
 other than its directory cannot have cases. The URL rule, the refusal of a redirect and the failure
 lines of `list` apply to every request, and a usage error prints the command's usage line.
@@ -182,6 +184,42 @@ or the checkout acts on the terminal. The command exits with
 1 when a case failed or a task named has no case, which it reports on stderr, and with 0 otherwise.
 A workspace without a single case prints `No case was found under tasks/ or workflows/` and exits
 with 0.
+
+## Send a checkout's changes
+
+A server that [runs a commit](../server/README.md#run-a-commit) does not see the checkout the
+client works in. So `check`, `run` and `test` first ask
+[`GET /commit`](../server/README.md#http-api) which commit the server runs, and when it names one
+they send the checkout's difference from it as the request's
+[overlay](../catalog/README.md#overlays). `test` computes it once for all its cases. The
+difference is computed with the `git` on `PATH` in the directory `--workspace` names, which must be
+the top of its checkout: every file under `tasks/` and `workflows/` that differs from the commit,
+committed since or not, and every untracked file there that the checkout's ignore rules do not
+ignore. A deleted file is sent as `null`. Only the paths the server's overlay rule accepts are
+sent, a task's `task.yaml`, `task.ts` or `task.md`, never a file under a `cases/` directory, and
+only regular files, so a symbolic link is left out. git runs with the checkout's own
+configuration, without its file system monitor and without taking optional locks.
+
+- A commit the checkout does not hold fails the command with
+  `The checkout does not hold the server's commit <first 12 characters>: fetch it, then try again`,
+  and nothing is sent.
+- A submodule that differs from the commit, as a mount's, cannot be sent, and is a warning on
+  stderr that names it. So is a `--workspace` that is not the top of a git checkout, and then no
+  overlay is sent.
+- A checkout that does not differ sends no overlay.
+- A file to send that is not UTF-8 fails the command with
+  `The checkout's file "<path>" could not be read as UTF-8 text`, and nothing is sent, as the
+  catalog would refuse it.
+- `POST /runs` with an overlay waits up to 120 seconds for its answer, as `check` does, since the
+  server loads the overlaid workspace before it admits the run.
+- A server that reads a working tree names no commit, and no overlay is sent: the server's own
+  directory is what runs, whatever directory the client is in.
+- A server started without `--overlays` refuses an overlay, and the command fails with
+  `The server answered 403 overlays_off: start it with --overlays to send a checkout's changes`.
+
+Files outside the two roots, such as `quasit.yaml`, `connections.yaml` and `mounts.yaml`, are not
+sent: the server reads its own. A pull that lands between the question and the request applies
+the difference to the newer commit.
 
 ## Call it from code
 

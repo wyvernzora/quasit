@@ -34,8 +34,11 @@ function isAnswer(value: unknown): value is RunAnswer {
   );
 }
 
-/** Start a run with `POST /runs` and resolve with its ID. */
-export async function startRun(server: string, body: object, timeoutMs = 30_000) {
+/**
+ * Start a run with `POST /runs` and resolve with its ID. A run under an overlay waits as long as a check, since the
+ * server loads the overlaid workspace first and may take a check's deadline doing so.
+ */
+export async function startRun(server: string, body: object, timeoutMs = "overlay" in body ? 120_000 : 30_000) {
   const answer = await requestServer(server, "/runs", timeoutMs, JSON.stringify(body), 202);
   if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId))
     throw new ClientError("The server's answer is not a started run");

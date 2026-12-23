@@ -15,7 +15,7 @@ afterEach(() => {
 
 const clean = { ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], types: {} };
 
-/** A server on 127.0.0.1 that answers every request with `handler`, recording what each asked for. */
+/** A server on 127.0.0.1 that answers every request but `GET /commit` with `handler`, recording what each asked for. */
 async function stub(handler: (request: IncomingMessage, response: ServerResponse) => void) {
   const asked: string[] = [];
   const server = createServer((request, response) => {
@@ -23,7 +23,9 @@ async function stub(handler: (request: IncomingMessage, response: ServerResponse
     request.on("data", (chunk: Buffer) => (body += chunk.toString()));
     request.on("end", () => {
       asked.push(`${request.method ?? ""} ${request.url ?? ""} ${request.headers["content-type"] ?? ""} ${body}`);
-      handler(request, response);
+      // The command first asks which commit the server runs; this one reads a working tree.
+      if (request.url === "/commit") response.writeHead(200, { "content-type": "application/json" }).end("{}");
+      else handler(request, response);
     });
   });
   server.listen(0, "127.0.0.1");
@@ -55,7 +57,7 @@ test("a clean answer is printed without its types, after a POST of {} to /check,
   // Without its types, which JSON leaves out once undefined.
   const printed = { ...answer, types: undefined };
   expect(await run(["--server", url])).toEqual({ status: 0, log: [[JSON.stringify(printed, null, 2)]], error: [] });
-  expect(asked).toEqual(["POST /check application/json {}"]);
+  expect(asked).toEqual(["GET /commit  ", "POST /check application/json {}"]);
 });
 
 test("an answer with diagnostics is printed, escaped for a terminal, and exits 1", async () => {

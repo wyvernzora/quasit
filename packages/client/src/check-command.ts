@@ -1,12 +1,13 @@
 import { parseArgs } from "node:util";
 
 import { checkWorkspace } from "./check-answer.js";
+import { checkoutOverlay } from "./checkout-overlay.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
 import { ClientError } from "./server-request.js";
 import { writeTypes } from "./write-types.js";
 
-export const checkUsage = "Usage: quasit check [--server <url>] [--types <dir>]";
+export const checkUsage = "Usage: quasit check [--server <url>] [--workspace <dir>] [--types <dir>]";
 
 /**
  * Handle the `check` arguments that follow the executable's command: ask the server to check its workspace, write the
@@ -18,16 +19,23 @@ export async function checkCommand(
   args: readonly string[],
   output: Pick<Console, "log" | "error"> = console,
 ): Promise<number> {
-  let values: { server: string; types?: string };
+  let values: { server: string; workspace?: string; types?: string };
   try {
-    const options = { server: { type: "string", default: defaultServer }, types: { type: "string" } } as const;
+    const options = {
+      server: { type: "string", default: defaultServer },
+      workspace: { type: "string" },
+      types: { type: "string" },
+    } as const;
     values = parseArgs({ args: [...args], options, strict: true, allowPositionals: false }).values;
   } catch {
     output.error(checkUsage);
     return 1;
   }
   try {
-    const { types, ...answer } = await checkWorkspace(values.server);
+    const overlay = await checkoutOverlay(values.server, values.workspace ?? process.cwd(), line => {
+      output.error(printable(line));
+    });
+    const { types, ...answer } = await checkWorkspace(values.server, undefined, overlay);
     // A workspace that does not load reports no types, and its generated files are kept until it loads again.
     if (values.types !== undefined) await writeTypes(values.types, types, answer.ok || Object.keys(types).length > 0);
     output.log(printable(JSON.stringify(answer, null, 2)));

@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 
 import { checkCaseName, checkTaskName, readCaseFile } from "./case-files.js";
 import type { FoundCase } from "./case-search.js";
+import type { Overlay } from "./checkout-overlay.js";
 import { canonical } from "./json-equal.js";
 import { type RunAnswer, startRun, waitForRun } from "./run-answer.js";
 import { ClientError } from "./server-request.js";
@@ -29,16 +30,16 @@ function verdict({ run, events }: RunAnswer, expected: object | undefined) {
 }
 
 /**
- * Replay a case: a test run with its input and answers and no live target, whatever the case names, waited for as
- * `run` waits. Resolves with the reasons it fails, none when the run succeeded with the output the case expects.
+ * Replay a case: a test run with its input and answers and no live target, whatever the case names, under `overlay`
+ * when given, waited for as `run` waits. Resolves with the reasons it fails, none when the run succeeded with the output the case expects.
  */
-export async function replayCase(server: string, { task, name, path }: FoundCase) {
+export async function replayCase(server: string, { task, name, path }: FoundCase, overlay?: Overlay) {
   try {
     checkCaseName(name);
     await checkTaskName(dirname(dirname(path)), task);
     const { input, answers, expect } = await readCaseFile(path);
     const test = Object.keys(answers).length > 0 ? { answers } : {};
-    const runId = await startRun(server, { task, input, test });
+    const runId = await startRun(server, { task, input, test, ...(overlay && { overlay }) });
     return verdict(await waitForRun(server, runId), expect);
   } catch (error) {
     // Whatever goes wrong with one case, such as JSON nested too deep to send, fails that case alone.
