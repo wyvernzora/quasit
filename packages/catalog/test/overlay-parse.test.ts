@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { overlayDigest, overlayLimits, overlayPaths, parseOverlay } from "@quasit/catalog";
+import { overlayDigest, overlayLimits, overlayPath, overlayPaths, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { code, formats, metadata } from "./workspace.js";
@@ -171,5 +171,31 @@ describe("overlayDigest", () => {
     ["a missing entry", { "tasks/x/task.yaml": metadata, "tasks/x/task.txt": code }],
   ])("changes with %s", (_, other) => {
     expect(digest(other)).not.toBe(digest(base));
+  });
+});
+
+describe("overlayPath", () => {
+  it("accepts exactly the paths parseOverlay accepts, by the same rules and limits", () => {
+    const deep = "tasks/" + "d/".repeat(overlayPaths.maxDirectories) + "task.yaml";
+    const deeper = "tasks/" + "d/".repeat(overlayPaths.maxDirectories + 1) + "task.yaml";
+    const long = "tasks/" + "x".repeat(overlayPaths.maxBytes) + "/task.yaml";
+    const paths = ["tasks/a/task.yaml", "workflows/a/b/task.txt", deep, deeper, long, "tasks/cases/task.yaml"];
+    const more = [
+      "tasks/a/cases/task.yaml",
+      "tasks/a/README.md",
+      "quasit.yaml",
+      "tasks/task.yaml",
+      "tasks/A b/task.yaml",
+    ];
+    for (const path of [...paths, ...more]) {
+      let parsed = true;
+      try {
+        parse({ [path]: null });
+      } catch {
+        parsed = false;
+      }
+      expect([path, overlayPath(path, formats)]).toEqual([path, parsed]);
+    }
+    expect([deep, deeper, long].map(path => overlayPath(path, formats))).toEqual([true, false, false]);
   });
 });

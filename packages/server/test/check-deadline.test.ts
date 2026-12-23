@@ -70,7 +70,7 @@ test("the deadline and the client's going away each stop a listing that does not
 test("a refused load names the commit it read, though a pull replaces the catalog while it loads", async () => {
   const connections = { sources: [] } as unknown as Connections;
   const first = heldCatalog();
-  const holder = catalogHolder(checkedCatalog(first.catalog, connections, "a".repeat(40)));
+  const holder = catalogHolder(checkedCatalog(first.catalog, connections, "a".repeat(40)), "/workspace");
   const checking = checker(holder, [])(none, never);
   await expect.poll(() => first.loads.length).toBe(1);
   holder.replace(checkedCatalog(heldCatalog().catalog, connections, "b".repeat(40)));

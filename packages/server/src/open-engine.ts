@@ -1,12 +1,10 @@
-import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
-
 import type { OverlayCatalog } from "@quasit/catalog";
 import type { Connections } from "@quasit/connections";
 import { createEngine, type Engine } from "@quasit/core";
 import { checkLimits, createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import type { CheckRoute } from "./api-check.js";
+import { workspaceRoots } from "./check-diagnostics.js";
 import { contractLister } from "./contract-list.js";
 import { inferenceOptions } from "./inference-options.js";
 import { keyValueTools } from "./key-value-tools.js";
@@ -63,8 +61,7 @@ export async function openEngine(
         capture: () => true,
       },
     });
-    const base = resolve(host.workspace);
-    const roots = [base + "/", (await realpath(base)) + "/"];
+    const roots = await workspaceRoots(host.workspace);
     const checking = {
       catalog: tasks,
       drivers,
