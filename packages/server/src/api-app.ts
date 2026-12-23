@@ -9,7 +9,13 @@ import { fail, failure } from "./api-failure.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
+import type { ContractList } from "./contract-list.js";
 import type { Pull } from "./pull-answer.js";
+
+export interface ApiRoutes extends RunRoutes {
+  /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
+  readonly contracts: () => Promise<ContractList>;
+}
 
 /** The only hostnames a `Host` header may name, so that a page whose name resolves to this machine is refused. */
 const loopbackNames = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -35,7 +41,7 @@ function essence(type: string | undefined) {
  * `POST` that is not `application/json`, which no browser sends across origins without a preflight that is never
  * answered. Every response is JSON, is not cached and carries no message from a task, the engine or a library.
  */
-export function apiApp(routes: RunRoutes, ready: () => boolean, pull?: Pull, repository?: GitRepository) {
+export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, repository?: GitRepository) {
   const app = new Hono();
   app.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -46,9 +52,11 @@ export function apiApp(routes: RunRoutes, ready: () => boolean, pull?: Pull, rep
     await next();
   });
   runRoutes(app, routes);
+  app.get("/contracts", async c => c.json(await routes.contracts()));
   const paths: [string, string][] = [
     ["/runs", "GET, HEAD, POST"],
     ["/runs/:runId", "GET, HEAD"],
+    ["/contracts", "GET, HEAD"],
   ];
   if (pull) {
     pullRoute(app, pull);

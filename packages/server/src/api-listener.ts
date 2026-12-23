@@ -6,8 +6,7 @@ import { getRequestListener } from "@hono/node-server";
 import type { GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { apiApp } from "./api-app.js";
-import type { RunRoutes } from "./api-runs.js";
+import { apiApp, type ApiRoutes } from "./api-app.js";
 import { pendingWork } from "./pending-work.js";
 import type { Pull } from "./pull-answer.js";
 
@@ -33,7 +32,7 @@ export interface ApiListener {
  */
 export function apiListener(
   port: number | undefined,
-  routes: Omit<RunRoutes, "track">,
+  routes: Omit<ApiRoutes, "track">,
   pull?: Pull,
   repository?: GitRepository,
 ): ApiListener {

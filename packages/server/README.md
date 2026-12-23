@@ -532,14 +532,45 @@ that store collects the commit. A borrowed store that is gone altogether cannot 
 `500` `internal`. A repository that holds the commit but whose
 tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal`.
 
+`GET /contracts` answers `{ "tools": [...], "unreachable": [...], "unusable": [...], "commit"? }`: everything a run
+started now could call. `tools` has one entry for each task, each of the server's own tools and each
+tool a connection publishes, sorted by name, as `{ name, kind, driver, description, input, output,
+schemaTier? }`. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
+[lease](#leases) and [key-value](#key-value-store) tools or `connection`. `driver` is a task's
+driver, and for a tool what a trace shows: `host` for the server's own, the connection's driver, such
+as `mcp` or `http`, for a connection's. `input` and `output` are the contract's JSON Schemas exactly
+as the engine holds them, so an MCP tool's input names the dialect that the MCP driver adds, and
+`schemaTier` is `foreign` for a connection tool whose schemas the engine checks as a third party's
+and absent otherwise. The tasks come from a fresh snapshot, of the working tree or of the
+[deployed commit](#deploying), which `commit` then names, as `GET /runs` names a run's.
+
+Every request asks each connection for its tools live, all at once, and gives each 5 seconds. A
+connection that fails, does not answer in time or lists what a run would refuse as a whole, such as
+a tool outside its own namespace or two tools of one name, is named in `unreachable`, sorted, and
+none of its tools is listed; the others still are, so `unreachable` is empty when every connection
+answered. A tool whose contract the engine cannot compile, which fails only the runs that bind it,
+is left out of `tools` and named in `unusable`, sorted, while the connection's other tools are
+listed; `unusable` is always present and empty when there is no such tool. A connection's own error
+and a schema's compile error are neither answered nor logged, because they can carry a URL, a
+credential or the server's text.
+
+No tool list is kept between requests, but the connection is the one runs use: an MCP session a
+listing opens is the session later runs and listings reuse, and a handshake that never completes is
+waited on by every run and listing that needs the session, each up to its own deadline. The answer
+has no size limit of its own: it holds every tool every connection lists. A listing calls no tool,
+task or model, starts no run and counts against no run's budget, so it can be asked while runs are
+in flight. Tasks that cannot be read are answered as a run's start is answered for them, with the
+catalog's code, such as `400` `invalid` for a broken task file, and without a `runId`; then no
+connection is asked.
+
 | Status | Code                     | When                                                                                                                                                                                                                                                           |
 | ------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list, a run, a run's task source or a pull                                                                                                                                                                                                                   |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source or a pull                                                                                                                                                                                           |
 | `202`  |                          | A run was started                                                                                                                                                                                                                                              |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, or the engine refuses to start the run with `invalid`                                                                                        |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts`                                             |
 | `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                           |
 | `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>` or `/pull`; `Allow` lists the methods                                                                                                                                                |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts` or `/pull`; `Allow` lists the methods                                                                                                                                  |
 | `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                           |
 | `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest                                                                        |
 | `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                        |
