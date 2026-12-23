@@ -1,0 +1,19 @@
+/** What a poll holds: the key it was asked for, and that key's latest answer or failure. */
+export interface PollState<T> {
+  readonly key: string;
+  readonly data?: T;
+  readonly error?: string;
+}
+
+export type Outcome<T> = { readonly data: T } | { readonly error: string };
+
+/**
+ * The state once a request for `key` settles, `latest` when no request was made after it. One that a later request
+ * replaced, for another key or for the same one, changes nothing, so a late answer cannot replace a newer one. A
+ * failure keeps the answer before it only when that answer is for the same key.
+ */
+export function settle<T>(previous: PollState<T>, key: string, latest: boolean, outcome: Outcome<T>): PollState<T> {
+  if (!latest) return previous;
+  if ("data" in outcome) return { key, data: outcome.data };
+  return previous.key === key ? { ...previous, error: outcome.error } : { key, error: outcome.error };
+}
