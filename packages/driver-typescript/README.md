@@ -162,12 +162,16 @@ export default async function route(input: Input, { tools }: Context) {
 
 `typescriptTask` prepares a version 1 payload of `{ source: string }`. The TypeScript
 compiler strips types and emits ES2022 JavaScript as an ES module. The loader checks module
-syntax and expects a default function or arrow, optionally declared locally first. Only
-declarations that begin with `import type` or `export type … from`, including the wildcard
-`export type * from`, and type-position `import("…").T` references are allowed, because the
-compiler erases them. Every other import or re-export is rejected, including
-a dynamic `import()`, `import … = require()` with or without `type`, and an inline `type` modifier
-such as `import { type T } from`, which still compiles to a module reference. Preparation performs no semantic type checking, JSDoc
+syntax and expects a default function or arrow, optionally declared locally first.
+
+The rule for imports is that a statement the compiler erases entirely loads, and anything that
+survives transpilation is refused with `task.ts must be self-contained`. So declarations that
+begin with `import type` or `export type … from`, including `import type * as` and the wildcard
+`export type * from`, and type-position `import("…").T` references load, such as
+`import type { Input, Output, Context } from "./types.js"`. Every other import or re-export is refused, including
+a dynamic `import()`, `import … = require()` with or without `type`, a bare `import "…"`, and an
+inline `type` modifier such as `import { type T } from`, which `verbatimModuleSyntax` compiles to
+`import {} from "…"`, a module reference that survives. Preparation performs no semantic type checking, JSDoc
 extraction, schema generation or drift detection. Handwritten interfaces are independent of
 the schemas.
 
