@@ -2,6 +2,7 @@ import { codes, QuasitError, type Invocation, type JsonObject } from "@quasit/co
 
 import type { SandboxOptions, SandboxTool } from "./contract.js";
 import { SandboxError } from "./error.js";
+import { maxBytes } from "./messages.js";
 import { defaultTimeoutMs } from "./prepare.js";
 import { runSandbox } from "./run.js";
 
@@ -34,6 +35,9 @@ export async function runTask(
   // One past the budget left, so the engine refuses the first call it cannot admit, which the task can catch. A task
   // that calls again after that is stopped in the sandbox, before the call reaches the engine.
   const maxCalls = Math.min(ceilings.maxCalls ?? Infinity, remaining.maxToolCalls + 1);
+  // One message past the budget left, the way the call cap is set: the engine charges the first argument that crosses
+  // the budget and decides how it fails, and the sandbox stops only arguments after that.
+  const maxToolBytes = Math.min(ceilings.maxToolBytes ?? Infinity, remaining.maxBytes + maxBytes);
   if (signal.aborted) throw new QuasitError(codes.cancelled, "Invocation cancelled");
   if (timeoutMs === 0) throw new QuasitError(codes.timeout, "TypeScript deadline expired");
 
@@ -47,7 +51,7 @@ export async function runTask(
       input,
       signal,
       tools,
-      limits: { ...ceilings, timeoutMs, maxCalls },
+      limits: { ...ceilings, timeoutMs, maxCalls, maxToolBytes },
     });
     if (!output || typeof output !== "object" || Array.isArray(output))
       throw new QuasitError(codes.invalid, "Expected a TypeScript task output object");

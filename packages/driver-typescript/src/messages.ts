@@ -6,6 +6,7 @@ export interface Job {
   names: string;
   memoryBytes: number;
   maxCalls: number;
+  maxToolBytes: number;
   /** Milliseconds since the epoch when the host started this invocation. */
   now: number;
 }
@@ -29,8 +30,6 @@ export type Report =
   "ready" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
 
 export const maxBytes = 1024 * 1024;
-
-export const maxToolBytes = 4 * maxBytes;
 
 // Check code units before copying out of the limited guest heap, then UTF-8 bytes.
 export function readMessage(value: JSValueHandle): { text: string; bytes: number } | MessageFailure {

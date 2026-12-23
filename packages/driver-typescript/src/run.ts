@@ -7,7 +7,7 @@ import { executionBudget } from "./budget.js";
 import type { SandboxOptions } from "./contract.js";
 import { dispatch } from "./dispatch.js";
 import { SandboxError } from "./error.js";
-import { maxToolBytes, type Report } from "./messages.js";
+import type { Report } from "./messages.js";
 import { prepare } from "./prepare.js";
 
 /** One fresh worker and WASM instance. Always wait for exit before returning. */
@@ -19,7 +19,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
   const { job, tools, cpuMs, timeoutMs } = prepare(options);
   const controller = new AbortController();
   const { promise, resolve, reject } = Promise.withResolvers<Json>();
-  let remaining = maxToolBytes;
+  let remaining = job.maxToolBytes;
   const failures = new Map<number, unknown>();
 
   function fail(code: SandboxError["code"]) {

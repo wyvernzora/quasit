@@ -3,14 +3,16 @@ import type { MessagePort } from "node:worker_threads";
 import type { Deferred, QuickJS } from "quickjs-wasi";
 
 import type { callFailures } from "./call-failures.js";
-import { maxToolBytes, readMessage, type Reply, type Report } from "./messages.js";
+import { readMessage, type Job, type Reply, type Report } from "./messages.js";
 
-// The cap is checked here, at the source, so a guest that floods calls cannot fill the parent's queue.
-export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<typeof callFailures>, maxCalls: number) {
+type Caps = Pick<Job, "maxCalls" | "maxToolBytes">;
+
+// The caps are checked here, at the source, so a guest that floods calls cannot fill the parent's queue.
+export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<typeof callFailures>, caps: Caps) {
   const pending = new Map<number, Deferred>();
   let next = 0;
   let failed = false;
-  let remaining = maxToolBytes;
+  let remaining = caps.maxToolBytes;
 
   function deliver({ id, output, code = "tool" }: Reply) {
     const promise = pending.get(id);
@@ -34,7 +36,7 @@ export function bridge(vm: QuickJS, port: MessagePort, failures: ReturnType<type
     if (failed) return vm.undefined;
     const id = next++;
     const message = readMessage(data);
-    if ("failure" in message || id >= maxCalls || message.bytes > remaining) {
+    if ("failure" in message || id >= caps.maxCalls || message.bytes > remaining) {
       failed = true;
       port.postMessage("failure" in message ? message : ({ failure: "limit" } satisfies Report));
       return vm.undefined;

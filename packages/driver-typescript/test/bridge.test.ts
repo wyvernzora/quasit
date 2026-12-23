@@ -133,6 +133,23 @@ test.each(["arguments", "replies"])("enforces the independent 4 MiB total for to
   expect(calls).toBe(direction === "arguments" ? 4 : 5);
 });
 
+test.each(["arguments", "replies"])("maxToolBytes sets the total for tool %s", async direction => {
+  const payload = "x".repeat(1024 * 1024 - 2);
+  const send = vi.fn(() => (direction === "replies" ? payload : null));
+  const result = runSandbox({
+    source: `export default async (direction, {tools}) => {
+      const large = {x: "x".repeat(1024 * 1024 - 8)};
+      for (let i = 0; i < 5; i++) await tools.send(direction === "arguments" ? large : {});
+      return true;
+    }`,
+    input: direction,
+    tools: { send },
+    limits: { cpuMs: 3000, memoryBytes: 32 * 1024 * 1024, maxToolBytes: 5 * 1024 * 1024 },
+  });
+  await expect(result).resolves.toBe(true);
+  expect(send).toHaveBeenCalledTimes(5);
+});
+
 test("single-message capacity failures include source, input, UTF-8 guest output and host replies", async () => {
   const large = "夏".repeat(350000);
   const source = "export default (_, {tools}) => tools.read({})";
