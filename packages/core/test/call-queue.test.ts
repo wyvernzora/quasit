@@ -349,9 +349,43 @@ it("traces a call granted its slot just as its caller's deadline passes", async 
   );
   expect(starts).toHaveLength(2);
   expect(starts[1]?.queuedAt).toBeLessThan(starts[1]?.at ?? 0);
-  expect(starts[1]).not.toHaveProperty("input");
+  expect(starts[1]).toMatchObject({ input: { value: {} } });
   const finishes = events.filter(event => event.type === "finished" && event.invocationId === starts[1]?.invocationId);
   expect(finishes).toMatchObject([{ status: "failed", error: codes.timeout }]);
+  await engine.close();
+});
+
+it.each([
+  ["fail the run with limit while they wait", 5000],
+  ["fit the budget and the run succeeds", 20000],
+])("arguments that siblings queue behind a slow tool %s", async (_, maxBytes) => {
+  const gate = Promise.withResolvers<undefined>();
+  const text = "x".repeat(1000);
+  const { engine, write } = fixture(
+    async ({ call }, name) => {
+      if (name === "root") await Promise.all([call("child", {}), call("child", {})]);
+      else await Promise.all([call("write", { text }), call("write", { text }), call("write", { text })]);
+      return {};
+    },
+    { maxConcurrency: 2, maxBytes },
+    { maxConcurrency: 1 },
+  );
+  write.mockImplementation(async input => {
+    await gate.promise;
+    return input;
+  });
+  const result = engine.invoke("root", {});
+  if (maxBytes === 5000) {
+    // Two calls run and four wait. The waiting arguments alone exceed what the running ones leave.
+    const waited = Promise.race([result, sleep(2000).then(() => "still waiting")]);
+    await expect(waited).rejects.toMatchObject({ code: codes.limit });
+    expect(write).toHaveBeenCalledTimes(2);
+    gate.resolve(undefined);
+  } else {
+    gate.resolve(undefined);
+    await expect(result).resolves.toMatchObject({ output: {} });
+    expect(write).toHaveBeenCalledTimes(6);
+  }
   await engine.close();
 });
 

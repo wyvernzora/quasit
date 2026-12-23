@@ -270,7 +270,8 @@ within the parent. A call that waited for a concurrency slot is recorded when it
 leaves the queue, and its start carries `queuedAt`, the time the call was made.
 A call that never runs, because it fails in the queue or just as it leaves it,
 still records one start with `queuedAt` and a failed or cancelled finish. That
-start has no input, since the input was never charged against `maxBytes`. Each finish includes only that invocation's reported usage,
+start carries the call's input, which is charged against `maxBytes` when the call
+is made, before it waits, because a waiting call holds its input. Each finish includes only that invocation's reported usage,
 summed across local attempts, including the report that exceeded a quota and
 any final reports during disposal. Sum finishes once to obtain the run total.
 Inputs must fit the remaining byte budget before the field policy runs. A
