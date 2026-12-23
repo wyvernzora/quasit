@@ -62,7 +62,7 @@ A file at the commit's root that is absent means what it means in a working tree
 a submodule entry fails start-up naming the file, as in
 `Symlink not allowed: 0123456789ab:quasit.yaml`, and its text must be valid UTF-8. Every start-up check applies to what was read from the commit
 unchanged, with the same messages: [triggers](#triggers), [`onFailure`](#failure-notification),
-reserved connection names and mount names.
+reserved connection names, mount names and task names.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
 commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
@@ -118,7 +118,7 @@ exactly as it was:
    deployed commit only moves forward.
 3. It loads the whole candidate as start-up would: its tasks and mounts, its triggers,
    `quasit.yaml` with `onFailure`, `connections.yaml` with the server's environment, which contacts
-   nothing, and then closes those connections, the reserved names and the mount names. Anything
+   nothing, and then closes those connections, the reserved names and the mount and task names. Anything
    start-up would refuse is refused as `rejected`.
 4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
    `unavailable`, and nothing switches.
@@ -775,9 +775,8 @@ would also free the leases of other runs.
 
 The namespace `lease` belongs to these tools, so a connection named `lease` in `connections.yaml`
 fails start-up with
-`connections.yaml: The connection name lease is reserved for the server's own tools`. A workspace task named
-`lease/claim` or `lease/release` can still be invoked directly, but its name can no longer be bound
-as a tool, because the name then matches both the task and the host tool.
+`connections.yaml: The connection name lease is reserved for the server's own tools`, and a task
+named inside it, such as `lease/claim`, is [refused](#mounted-tasks) too.
 
 A polled source can filter and claim in one call. This one lists open jobs, keys them by their
 group so that two jobs of one group are never worked on at once, and delivers at most five whose
@@ -888,7 +887,8 @@ across a restart, and expiry follows the server's clock. Each `kv/set` also remo
 entry, so they do not accumulate.
 
 The namespace `kv` belongs to these tools, so a connection named `kv` in `connections.yaml` fails
-start-up with `connections.yaml: The connection name kv is reserved for the server's own tools`.
+start-up with `connections.yaml: The connection name kv is reserved for the server's own tools`, and
+a task named inside it, such as `kv/get`, is [refused](#mounted-tasks) too.
 
 Nothing here can serve as a lock: there is no set-if-absent or compare-and-set, and when two runs
 set one key, the last one wins. Use [leases](#leases) to keep two runs off the same work.
@@ -1031,6 +1031,16 @@ would hand the bundle all of that source's tools. The check fails with
 `mounts.yaml: The mount name <name> is taken by the server's own tools`, and it runs on every read
 of the workspace, not only at start-up: start-up fails, and a taken name added to `mounts.yaml`
 while the server runs fails every run, as a broken task file does, until the file is fixed.
+
+The same holds for a task, under `tasks/` or mounted, whose name lies inside the namespace of a
+connection, `kv` or `lease`, that is whose name before its first slash is one of those, such as
+`lease/claim` or `tickets-api/request` beside a connection `tickets-api`. Its name would be the
+name of that source's tool too, and a binding to it would then reach the task or fail as ambiguous
+depending on what else the run binds. The check fails with
+`The task name <name> is inside the namespace of a connection` or
+`The task name <name> is inside the namespace of the server's own tools`, at start-up, for a
+[pull](#pull-a-newer-commit)'s candidate and on every read of a working tree. A task named exactly
+`kv`, `lease` or like a connection, with no slash, is a task like any other.
 
 ## What is read when
 
