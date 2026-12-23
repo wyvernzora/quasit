@@ -14,6 +14,7 @@ export class RunWriter {
   private failed = false;
   private finished = false;
   private commit: string | undefined;
+  private test = false;
 
   get historyIncomplete() {
     return !!this.history && (!this.finished || this.failed);
@@ -29,9 +30,10 @@ export class RunWriter {
     this.#history = history;
   }
 
-  /** Turn recording off when the request asks. Call before the first write. */
-  follow<T extends { record?: boolean }>(request: T) {
+  /** Turn recording off, or mark the run a test run in its header, as the request asks. Call before the first write. */
+  follow<T extends { record?: boolean; test?: unknown }>(request: T) {
     if (request.record === false) this.#history = undefined;
+    this.test = request.test !== undefined;
     return request;
   }
 
@@ -53,10 +55,17 @@ export class RunWriter {
   }
 
   create(task: string) {
-    const { history, runId, startedAt, commit } = this;
+    const { history, runId, startedAt, commit, test } = this;
     if (!history || this.created) return;
     this.created = true;
-    this.enqueue(() => history.store.create({ runId, task, startedAt, ...(commit !== undefined && { commit }) }));
+    const header = {
+      runId,
+      task,
+      startedAt,
+      ...(commit !== undefined && { commit }),
+      ...(test && { test: true as const }),
+    };
+    this.enqueue(() => history.store.create(header));
   }
 
   append(event: RunEvent) {

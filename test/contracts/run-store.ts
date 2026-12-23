@@ -168,6 +168,24 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     }
   });
 
+  it("keeps a test run's mark through its end and an interruption, and gives any other run no test key", async () => {
+    const store = await setup();
+    const ended = { ...header, test: true as const };
+    const open = { ...header, runId: "run-2", test: true as const };
+    const plain = { ...header, runId: "run-3" };
+    for (const run of [ended, open, plain]) await store.create(run);
+    await store.append(ended.runId, end);
+    expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    const summaries = await listed(store);
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    // Equality ignores a key whose value is undefined, so look at the keys.
+    const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
+    expect(others).toHaveLength(2);
+    for (const run of others) expect(Object.keys(run ?? {})).not.toContain("test");
+  });
+
   it("stores the commit it checked, reading the header once", async () => {
     const store = await setup();
     const reads = [sha1];

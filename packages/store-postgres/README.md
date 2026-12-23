@@ -95,15 +95,16 @@ A trigger source must therefore tolerate seeing items again.
 ## Schema
 
 `applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
-start time, outcome, an interrupted flag, an event count and the run's commit, null for a run
-without one), `quasit_run_events` (one row per
+start time, outcome, an interrupted flag, an event count, the run's commit, null for a run
+without one, and a test flag, true for a test run and false otherwise), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires). On a database created before a table existed,
-the next `applySchema` adds it and leaves the others as they are. The commit column has its own
-`ALTER TABLE ... ADD COLUMN`, so a `quasit_runs` created before it gains the column, null for every
-run it holds, and keeps its rows. The statement runs only when the column is missing, because
+the next `applySchema` adds it and leaves the others as they are. The commit and test columns each
+have their own `ALTER TABLE ... ADD COLUMN`, so a `quasit_runs` created before them gains them,
+null and false for every run it holds, and keeps its rows. Each statement runs only when its column
+is missing, because
 `ADD COLUMN IF NOT EXISTS` takes an exclusive lock on the table even when the column exists, and
 start-up would then wait on any open transaction that has read it, such as a `pg_dump`.
 Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which

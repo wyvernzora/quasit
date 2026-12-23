@@ -10,9 +10,10 @@ interface RunRow {
   outcome: RunOutcome | null;
   interrupted: boolean;
   commit: string | null;
+  test: boolean;
 }
 
-const columns = "run_id, task, started_at, outcome, interrupted, commit";
+const columns = "run_id, task, started_at, outcome, interrupted, commit, test";
 
 /** The object name of a commit in a SHA-1 or a SHA-256 repository, as every adapter checks it. */
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -24,7 +25,7 @@ const appendEvent = `WITH run AS (
   RETURNING events
 ) INSERT INTO quasit_run_events (run_id, seq, event) SELECT $1, events, $2 FROM run`;
 
-const createRun = "INSERT INTO quasit_runs (run_id, task, started_at, commit) VALUES ($1, $2, $3, $4)";
+const createRun = "INSERT INTO quasit_runs (run_id, task, started_at, commit, test) VALUES ($1, $2, $3, $4, $5)";
 const listRuns = `SELECT ${columns} FROM quasit_runs ORDER BY started_at DESC, run_id DESC`;
 const markRuns = `UPDATE quasit_runs SET interrupted = true WHERE outcome IS NULL AND NOT interrupted RETURNING ${columns}`;
 
@@ -33,9 +34,16 @@ const markRuns = `UPDATE quasit_runs SET interrupted = true WHERE outcome IS NUL
 const readRun = `SELECT ${columns}, event FROM quasit_runs LEFT JOIN quasit_run_events USING (run_id)
 WHERE run_id = $1 ORDER BY seq`;
 
-function summary({ run_id, task, started_at, outcome, interrupted, commit }: RunRow): RunSummary {
+function summary({ run_id, task, started_at, outcome, interrupted, commit, test }: RunRow): RunSummary {
   const status = outcome ?? (interrupted ? "interrupted" : "running");
-  return { runId: run_id, task, startedAt: started_at, status, ...(commit !== null && { commit }) };
+  return {
+    runId: run_id,
+    task,
+    startedAt: started_at,
+    status,
+    ...(commit !== null && { commit }),
+    ...(test && { test }),
+  };
 }
 
 /** Each statement is atomic on its own, so several instances and connections can share the tables. */
@@ -49,12 +57,12 @@ export function postgresRunStore(db: Queryable): RunStore {
   }
 
   return {
-    async create({ runId, task, startedAt, commit }) {
+    async create({ runId, task, startedAt, commit, test }) {
       validText(runId, task);
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         throw new QuasitError(codes.invalid, "Commit is not a hexadecimal object name");
       try {
-        await db.query(createRun, [runId, task, startedAt, commit ?? null]);
+        await db.query(createRun, [runId, task, startedAt, commit ?? null, test === true]);
       } catch (error) {
         if ((error as { code?: unknown }).code === "23505") throw new QuasitError(codes.invalid, "Duplicate run");
         throw failure(error);
