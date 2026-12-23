@@ -1,6 +1,5 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { TaskRevision, Contract, ToolBinding } from "./task.js";
+import { bindEdge, type EdgeRun } from "./bind-edge.js";
 import { compileForeignSchema } from "./compile-foreign-schema.js";
 import { compileSchema } from "./compile-schema.js";
 import { codes, QuasitError } from "./errors.js";
@@ -33,7 +32,7 @@ export function compileContract(tool: HostTool) {
 }
 
 /** A contract that a source listed is the source's fault. Its error can carry server text, so only the name shows. */
-function bindHost(tool: HostTool, source: string | undefined) {
+export function bindHost(tool: HostTool, source: string | undefined) {
   try {
     return { tool, ...compileContract(tool) };
   } catch (error) {
@@ -45,18 +44,8 @@ function bindHost(tool: HostTool, source: string | undefined) {
 export type BoundTask = ReturnType<typeof resolveTask> & { bindings: ReadonlyMap<string, BoundTool> };
 export type BoundTool = (BoundTask | ReturnType<typeof bindHost>) & { readonly pin?: Pin };
 
-function compatible(binding: ToolBinding, target: ToolTarget) {
-  if (binding.revision !== undefined && (target.kind !== "task" || target.revision !== binding.revision)) return false;
-  const { expected } = binding;
-  const { input, output } = target.contract;
-  return !expected || (isDeepStrictEqual(expected.input, input) && isDeepStrictEqual(expected.output, output));
-}
-
-interface RunBindings {
-  tasks: ReadonlyMap<string, TaskRevision>;
-  hosts: ReadonlyMap<string, HostTool>;
+interface RunBindings extends EdgeRun {
   resolve(name: string): ReturnType<typeof resolveTask>;
-  policy: ToolPolicy | undefined;
   /** The source that listed a host tool for this run, if any. */
   origin?(name: string): string | undefined;
 }
@@ -73,23 +62,11 @@ export function bindTools(root: ReturnType<typeof resolveTask>, run: RunBindings
     path.add(name);
     const bindings = new Map<string, BoundTool>();
     for (const binding of tools ?? []) {
-      const { alias, target } = binding;
-      if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias) || bindings.has(alias))
-        throw new QuasitError(codes.invalid, "Invalid or duplicate alias: " + alias);
-      const child = run.tasks.get(target);
-      const host = run.hosts.get(target);
-      let descriptor: ToolTarget;
-      if (child && !host) descriptor = { kind: "task", revision: child.revision, contract: child.manifest };
-      else if (host && !child) descriptor = { kind: "host", contract: host.contract };
-      else throw new QuasitError(codes.unavailable, "Missing or ambiguous tool: " + target);
-      if (!compatible(binding, descriptor)) throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
-      // The policy can reach the binding through the caller's manifest too, so the pins come from a copy taken first.
-      const granted = structuredClone(binding);
-      if (run.policy?.(task, structuredClone(granted), structuredClone(descriptor)) !== true)
-        throw new QuasitError(codes.tool, "Tool not granted: " + alias);
+      const { target } = binding;
+      const { descriptor, granted, host } = bindEdge(task, binding, bindings, run);
       const bound = cache.get(target) ?? (host ? bindHost(host, run.origin?.(target)) : visit(run.resolve(target)));
       cache.set(target, bound);
-      bindings.set(alias, pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier));
+      bindings.set(binding.alias, pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier));
     }
     path.delete(name);
     return { ...resolved, bindings };

@@ -145,6 +145,21 @@ the tool does, and throws a `QuasitError` with `invalid` when either does not co
 calls both itself, so a host that uses them cannot disagree with a run. A thrown message can quote a
 tool name or schema detail from the source, so do not show it to a caller.
 
+`checkBindings({ tasks, drivers, tools?, listed?, policy? })` checks every binding of every task in
+`tasks` without running anything, for a host that reports all of a workspace's problems at once
+where a run stops at its first. `drivers`, `tools` and `policy` are what `createEngine` takes, and
+`listed` maps each source's name to what it listed, as `sourceTools` returns it, or to `undefined`
+for a source that could not be asked. It answers, by task name, one entry per binding in manifest
+order. Each binding is checked on its own with the engine's own steps, in a run's order: the alias,
+the target's existence and uniqueness, `revision` and `expected`, the policy, the target itself (a
+task's schemas and driver, a tool's contract, a listed tool's failing as its source), a cycle back
+to the caller, then the pins. An entry is `{ status: "failed", code, message, pin }`, with the code a
+run that binds it fails with and `pin` true when the pinned input is at fault; `{ status: "bound",
+contract, schemaTier? }`, with the target's contract as the caller sees it, its input without the
+pinned properties; or `{ status: "unverified" }` for a target in the namespace of a source that
+could not be asked. Like `compileContract`'s, a message can quote a target's name, but a listed
+tool's failure names only its source.
+
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.
