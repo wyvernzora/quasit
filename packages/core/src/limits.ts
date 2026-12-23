@@ -8,7 +8,7 @@ export const defaults: Readonly<TaskLimits> = {
   maxToolCalls: 100000,
   maxModelRequests: 10000,
   maxTokens: 100000000,
-  maxBytes: 1048576,
+  maxBytes: 67108864,
 };
 
 /** Hosts set ceilings. Manifests may only lower the capacity still available. */

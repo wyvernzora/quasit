@@ -16,7 +16,10 @@ import { historyOf } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { openWorkspace } from "./open-workspace.js";
 
-/** The engine's default `maxBytes`, which bounds the body of `POST /runs` when `quasit.yaml` sets none. */
+/**
+ * The body limit of `POST /runs` when `quasit.yaml` sets no `maxBytes`. It is the API's own and smaller than the
+ * engine's default budget, because the API authenticates nobody and parsing a body costs far more than its size.
+ */
 const defaultMaxBytes = 1048576;
 
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */

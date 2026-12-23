@@ -106,6 +106,37 @@ test("a complete chunked body one byte over the limit is answered 413 and starts
   expect(await runs(server)).toEqual([]);
 });
 
+/** POST a large body with a Content-Length. A server that refuses it early may reset the connection mid-upload. */
+function postLarge(port: number, body: string) {
+  return new Promise<string>(resolve => {
+    const headers = { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) };
+    const sent = request({ host: "127.0.0.1", port, method: "POST", path: "/runs", headers }, response => {
+      response.resume();
+      response.on("end", () => {
+        resolve(String(response.statusCode));
+      });
+    });
+    sent.on("socket", socket => socket.on("error", () => undefined));
+    sent.on("error", () => {
+      resolve("reset");
+    });
+    sent.end(body);
+  });
+}
+
+test.each([
+  ["refused with 413 when quasit.yaml sets no maxBytes", echo, ["413", "reset"]],
+  [
+    "admitted when quasit.yaml sets a larger maxBytes",
+    { ...echo, "quasit.yaml": "limits: { maxBytes: 4194304 }\n" },
+    ["202"],
+  ],
+])("a body over 1 MiB is %s", async (_, files, outcomes) => {
+  const { server, port } = await apiServer(files);
+  expect(outcomes).toContain(await postLarge(port, padded(1048577)));
+  if (outcomes[0] === "413") expect(await runs(server)).toEqual([]);
+});
+
 test("a streamed fetch body is answered 202 and its run succeeds", async () => {
   const { port } = await apiServer();
   const body = new ReadableStream<Uint8Array>({

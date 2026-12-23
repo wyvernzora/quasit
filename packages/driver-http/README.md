@@ -87,9 +87,9 @@ The resolved URL is then checked again for origin, base path, query and fragment
   Any other failure carries no text.
 - A server that copies the credential into its response body would expose it to the task and
   the history. Connect only to servers that do not.
-- The response body is capped at 1 MiB (1,048,576 bytes), the engine's default byte budget per
-  run. Reading stops and the call fails as soon as the cap is passed. The cap applies after
-  content decoding.
+- The response body is capped at 1 MiB (1,048,576 bytes), whatever the run's byte budget.
+  Reading stops and the call fails as soon as the cap is passed. The cap applies after content
+  decoding.
 - The tool passes its abort signal to `fetch`, which covers the request and the body read.
   A network failure or abort fails the call.
 - Each call sends one request. There are no retries, caching or timeouts beyond the run's.

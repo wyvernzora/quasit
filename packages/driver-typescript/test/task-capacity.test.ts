@@ -20,9 +20,9 @@ function setup(body: string, reply: JsonObject = {}) {
 }
 
 /** A task under the engine's and the driver's default limits, unless `limits` lowers the engine's. */
-function defaults(body: string, limits: Partial<TaskLimits> = {}) {
+function defaults(body: string, limits: Partial<TaskLimits> = {}, reply: JsonObject = {}) {
   const source = `export default async (input, {tools}) => { ${body} }`;
-  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({});
+  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(reply);
   const host = { contract: { ...contract, input: object, output: object }, execute };
   const root = task("root", source, { tools: [lookup] });
   return { engine: engineFor([root], [host], createTypeScriptDriver(), limits), execute };
@@ -55,12 +55,13 @@ test("the task can catch the engine's refusal of the first call past the budget,
 });
 
 test.each(["arguments", "replies"])(
-  "a task's tool %s can total more than 4 MiB within its byte budget",
+  "under the default limits a task's tool %s can total more than 4 MiB",
   async direction => {
-    const { engine, execute } = setup(
+    const { engine, execute } = defaults(
       `const large = { x: "x".repeat(${String(mib - 16)}) };
     for (let i = 0; i < 5; i++) await tools.read(input.arguments ? large : {});
     return {};`,
+      {},
       direction === "replies" ? { x: "x".repeat(mib - 16) } : {},
     );
     await expect(engine.invoke("root", { arguments: direction === "arguments" })).resolves.toMatchObject({
