@@ -104,8 +104,9 @@ The task's own end still ends it. If its timeout passes, it is cancelled or the 
 it runs out while a call runs, the task fails with that failure and the model gets no further turn.
 A call the engine refuses with `limit` because the call depth or the tool-call budget is spent,
 while the task is still running, is an ordinary failed call. A model that keeps calling a failing
-tool stops at `maxTurns`, 10,000 by default, and the task fails with `limit`, unless `maxToolCalls` or
-the engine's `maxModelRequests` stops it first.
+tool stops at `maxTurns`, 10,000 by default, and the task fails with `limit`, unless the driver's
+`maxToolCalls` or `maxOutputBytes`, which counts each tool result, or the engine's `maxToolCalls`,
+`maxModelRequests` or `maxBytes` stops it first.
 
 ## Events and token usage
 
@@ -192,10 +193,12 @@ one prompt’s buffered content and stays independent of the engine’s shared b
 | `maxTurns`       | 10,000                 |
 | `maxToolCalls`   | 100,000                |
 | `maxCorrections` | 2                      |
-| `maxOutputBytes` | 262,144 (256 KiB)      |
+| `maxOutputBytes` | 16,777,216 (16 MiB)    |
 
 `inferenceLimits` exports these defaults as a frozen object, for a host that derives its own ceilings
-from them.
+from them. Each limit can be set up to 2,147,483,647. The session keeps the content `maxOutputBytes`
+counts in memory until the task invocation is disposed, so the pool can hold up to `maxSessions`
+times that much.
 
 Retries and compaction share the prompt deadline. Assistant content, tool results and summaries
 count toward the byte budget. Use the driver's `stats()` for a snapshot of session counts, including
