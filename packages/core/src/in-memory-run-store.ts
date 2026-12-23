@@ -16,7 +16,7 @@ export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
     create(header) {
-      const { runId, task, startedAt, commit } = header;
+      const { runId, task, startedAt, commit, test } = header;
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
       if (runs.has(runId)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
@@ -26,6 +26,7 @@ export function inMemoryRunStore(): RunStore {
         startedAt,
         status: "running",
         ...(commit !== undefined && { commit }),
+        ...(test === true && { test }),
       });
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();

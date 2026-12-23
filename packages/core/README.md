@@ -302,6 +302,10 @@ accepts only a commit of 40 or 64 lowercase hexadecimal characters and rejects a
 with `codes.invalid` before it writes anything, which fails the run as any failed header write
 does.
 
+The header of a [test run](#test-runs), and so its summary and trace, records `test: true`, also
+when the run fails before its task resolves. Any other run's header has no `test` key, and a store
+keeps the key only with the value `true`.
+
 ```ts
 const store = inMemoryRunStore();
 const visible = new Set<string>();

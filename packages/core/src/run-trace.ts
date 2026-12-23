@@ -10,6 +10,8 @@ export interface RunHeader {
   readonly startedAt: number;
   /** The hexadecimal object name of the commit the run's tasks were read at, when its catalog snapshot names one. */
   readonly commit?: string;
+  /** Present on a test run, whose calls are answered, live or refused as its request says. */
+  readonly test?: true;
 }
 
 export type RunOutcome = "succeeded" | "failed" | "cancelled";
