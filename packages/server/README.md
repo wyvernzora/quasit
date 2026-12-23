@@ -433,7 +433,9 @@ not in `quasit_runs_total`, even when history records it as a failed run and the
 by `runId`. That counter has no `task` label, and `POST /runs` with a task the workspace does not
 have is answered `404` before the engine sees it. When the tasks cannot be read, that check is
 skipped and the engine answers, as the [API](#http-api) describes, and its refusal is counted only
-by its code. Either way a name a client sends never becomes a label.
+by its code. Either way a name a client sends never becomes a label. A
+[test run under an overlay](#a-test-run-under-an-overlay) counts under the task `<overlay>`, whatever
+its task, because an overlay can name tasks the workspace does not have.
 The histogram's buckets are 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800 and 3600
 seconds.
 
@@ -454,7 +456,7 @@ driver opened at start-up. The `prompts` counters count each prompt once. A scra
 starts no run, no session and no model request, refreshes no credential and sends no database
 query.
 
-Label values are only task names and trigger IDs from the workspace, the outcomes above and Quasit
+Label values are only task names and trigger IDs from the workspace, `<overlay>`, the outcomes above and Quasit
 error codes, so their number is bounded by the workspace's tasks and triggers. The metrics never
 hold a payload, an item, a cursor, an item identifier, a run ID, a secret, a connection setting, a
 URL or an error message. Task names and trigger IDs are visible to whoever can reach the health
@@ -499,18 +501,20 @@ engine gave the failed start a run ID. It never carries a message from a task, a
 library or the engine; the one message it carries is the catalog's refusal of an overlay.
 
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
-to `{}`, and `test`, which makes the run a [test run](#test-runs), is the only other key allowed. Once the engine has admitted the run, the API answers `202`
+to `{}`. `test`, which makes the run a [test run](#test-runs), and with `--overlays` `overlay`, which
+a test run [runs under](#a-test-run-under-an-overlay), are the only other keys allowed. Once the engine has admitted the run, the API answers `202`
 with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
 The body is read only up to `limits.maxBytes` from `quasit.yaml` or else 1,048,576 bytes, the API's
-own default and smaller than the engine's default budget. It is counted while it is read, so a
+own default and smaller than the engine's default budget. With `--overlays` it is read up to the
+26,214,400 bytes `POST /check` allows, or the `limits.maxBytes` if that is larger. It is counted while it is read, so a
 chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
 reset instead of the `413`.
 
 `GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
-status, commit?, test? }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer
+status, commit?, test?, overlayDigest? }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer
 from 1 to 500 and defaults to 50. Each request reads every run summary in history.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit?, test? }, "events": [...] }`,
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit?, test?, overlayDigest? }, "events": [...] }`,
 with the trace events exactly as the [run history](../core/README.md#run-history) records them,
 and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
@@ -533,6 +537,8 @@ for last, which requests for the same commit share, even while it runs. A reques
 commit replaces it, and a load that fails is not kept. Whether the repository still holds the
 commit is asked on every request. It answers `404` `not_found` when the run is
 not in history, when the run recorded no commit, as a run of a server that read a working tree does,
+when the run [ran under an overlay](#a-test-run-under-an-overlay), whose files no commit holds and
+which history does not keep, so no source of it can say what ran,
 when the repository no longer holds the commit and when no task of that name exists at the commit. A commit that has
 been deployed can disappear, for example when the repository's history is rewritten and the old
 commits are collected, as by `git gc` once nothing refers to them, or with no rewrite here at all,
@@ -641,23 +647,23 @@ client that goes away stops its check, its listing and its worker, and so does s
 `check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
 embedding host can set both bounds as `checkLimits`.
 
-| Status | Code                     | When                                                                                                                                                                                                                                                                                                 |
-| ------ | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, a run, a run's task source, a pull or a check                                                                                                                                                                                                                        |
-| `202`  |                          | A run was started                                                                                                                                                                                                                                                                                    |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                 |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                       |
-| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds                                       |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/check` or `/pull`; `Allow` lists the methods                                                                                                                                                              |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                                                                 |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                                                         |
-| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                                                              |
-| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                            |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                       |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                                                          |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                                                                 |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check passes its deadline                                                                                                                                                                                                                   |
+| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                    |
+| ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source, a pull or a check                                                                                                                                                                                                                                                           |
+| `202`  |                          | A run was started                                                                                                                                                                                                                                                                                                                       |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                    |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                          |
+| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                      |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/check` or `/pull`; `Allow` lists the methods                                                                                                                                                                                                 |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                                                                                                    |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                                                                                            |
+| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                                                                                                 |
+| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                                                               |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                          |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                                                                                             |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                                                                                                    |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check or an overlay's load passes its deadline                                                                                                                                                                                                                                 |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -744,8 +750,33 @@ such as `/test/live/2` or `/test/answers/tickets~1route/0/output`. A target is t
 1,024 UTF-8 bytes, well-formed, without control characters or `*`, made of nonempty segments
 joined by `/`, and a `live` entry is at most 1,024 bytes with its `/*`; an entry has `output`, a JSON object, an optional `input`, a JSON object, and no other
 key. `live` holds at most 1,024 targets, and `answers` at most 10,000 entries in all. The whole body
-is held to the route's byte ceiling like any other, `limits.maxBytes` or else 1,048,576 bytes. Any
-other unknown key, `overlay` included, is refused as before, with no `member`.
+is held to the route's byte ceiling like any other. Any other unknown key is refused as before,
+with no `member`.
+
+#### A test run under an overlay
+
+With `--overlays`, a test run can carry `overlay` beside `test`: the
+[catalog's overlay](../catalog/README.md) of changed task files by their paths from the workspace
+root, in exactly the shape `POST /check` takes. The run executes the workspace as the overlay
+changes it: the task named by `task`, which can be one the overlay adds, and every call of its tree
+bind and run against the tasks loaded under the overlay, with the checks every load gets, such as a
+task name inside a connection's namespace or a mount's grants. Nothing else sees the overlaid
+tasks: deployed runs, triggers, `GET /contracts`, `POST /check` without an overlay and every later
+run read the workspace as it is, and a trigger an overlaid task declares never registers. It is a
+test run in every other respect.
+
+Without `--overlays` a body with `overlay` is refused `403` `overlays_off` before anything else in
+it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "member":
+"/overlay" }`. An overlay the catalog refuses, or a workspace that does not load under it, is
+answered as `POST /check` answers an overlay it refuses: `400` with `{ "code": "invalid",
+"message": "<the catalog's message>" }`. A task that does not exist under the overlay is `404`
+`not_found`. The load under the overlay has a check's deadline, 60 seconds or the embedding host's
+`checkLimits`, and stops when the client goes away; past the deadline it is answered `504` `timeout`
+and no run starts.
+
+History records `overlayDigest`, the SHA-256 digest of the overlay's entries in any order, on the
+run's summary and `run`; a run without an overlay has no such key. The overlay's files are not
+stored, so `GET /runs/<runId>/source/<task>` answers `404` `not_found` for such a run.
 
 The listener opens together with the health check, after the inference driver and the engine and
 before the unfinished runs are marked, so a port that cannot be bound fails start-up with
@@ -1232,6 +1263,10 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
 from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit).
+
+A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` with one, loads
+the tasks afresh with the overlay over the working tree or the deployed commit, once for that run,
+and keeps nothing of that load.
 
 ## Shutdown
 
