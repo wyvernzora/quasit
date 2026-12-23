@@ -23,6 +23,9 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'quasit_runs'::regclass
                  AND attname = 'test' AND NOT attisdropped)
   THEN ALTER TABLE quasit_runs ADD COLUMN test boolean NOT NULL DEFAULT false; END IF;
+  IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'quasit_runs'::regclass
+                 AND attname = 'overlay_digest' AND NOT attisdropped)
+  THEN ALTER TABLE quasit_runs ADD COLUMN overlay_digest text; END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS quasit_runs_newest ON quasit_runs (started_at DESC, run_id DESC);
 CREATE TABLE IF NOT EXISTS quasit_run_events (

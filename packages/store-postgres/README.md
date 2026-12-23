@@ -96,14 +96,15 @@ A trigger source must therefore tolerate seeing items again.
 
 `applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, an interrupted flag, an event count, the run's commit, null for a run
-without one, and a test flag, true for a test run and false otherwise), `quasit_run_events` (one row per
+without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
+the run's tasks were read under, null for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires). On a database created before a table existed,
-the next `applySchema` adds it and leaves the others as they are. The commit and test columns each
-have their own `ALTER TABLE ... ADD COLUMN`, so a `quasit_runs` created before them gains them,
-null and false for every run it holds, and keeps its rows. Each statement runs only when its column
+the next `applySchema` adds it and leaves the others as they are. The commit, test and overlay
+digest columns each have their own `ALTER TABLE ... ADD COLUMN`, so a `quasit_runs` created before
+them gains them, null, false and null for every run it holds, and keeps its rows. Each statement runs only when its column
 is missing, because
 `ADD COLUMN IF NOT EXISTS` takes an exclusive lock on the table even when the column exists, and
 start-up would then wait on any open transaction that has read it, such as a `pg_dump`.

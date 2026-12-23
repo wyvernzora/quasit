@@ -186,6 +186,41 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of others) expect(Object.keys(run ?? {})).not.toContain("test");
   });
 
+  it("keeps a run's overlay digest through its end and an interruption, and gives any other run no digest key", async () => {
+    const store = await setup();
+    const ended = { ...header, overlayDigest: sha256 };
+    const open = { ...header, runId: "run-2", overlayDigest: sha256.replaceAll("8", "0") };
+    const plain = { ...header, runId: "run-3" };
+    for (const run of [ended, open, plain]) await store.create(run);
+    await store.append(ended.runId, end);
+    expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    const summaries = await listed(store);
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    // Equality ignores a key whose value is undefined, so look at the keys.
+    const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
+    expect(others).toHaveLength(2);
+    for (const run of others) expect(Object.keys(run ?? {})).not.toContain("overlayDigest");
+  });
+
+  it.each([
+    ["uppercase", sha256.toUpperCase()],
+    ["of a SHA-1 length", sha1],
+    ["too long", sha256 + "0"],
+    ["not hexadecimal", sha256.slice(1) + "g"],
+    ["followed by a newline", sha256 + "\n"],
+    ["empty", ""],
+    ["null", null],
+    ["a String object holding a valid one", new String(sha256)],
+  ])("rejects an overlay digest that is %s and creates nothing", async (_, overlayDigest) => {
+    const store = await setup();
+    await expect(store.create({ ...header, overlayDigest: overlayDigest as string })).rejects.toMatchObject({
+      code: codes.invalid,
+    });
+    expect(await listed(store)).toEqual([]);
+  });
+
   it("stores the commit it checked, reading the header once", async () => {
     const store = await setup();
     const reads = [sha1];

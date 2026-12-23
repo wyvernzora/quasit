@@ -12,6 +12,8 @@ export interface RunHeader {
   readonly commit?: string;
   /** Present on a test run, whose calls are answered, live or refused as its request says. */
   readonly test?: true;
+  /** The digest of the changes the run's tasks were read under, when its catalog snapshot names one. */
+  readonly overlayDigest?: string;
 }
 
 export type RunOutcome = "succeeded" | "failed" | "cancelled";

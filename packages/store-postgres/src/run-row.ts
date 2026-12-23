@@ -1,0 +1,29 @@
+import type { RunOutcome, RunSummary } from "@quasit/core";
+
+/** A row of `quasit_runs`, as every query that reads a run selects it. */
+export interface RunRow {
+  run_id: string;
+  task: string;
+  started_at: number;
+  outcome: RunOutcome | null;
+  interrupted: boolean;
+  commit: string | null;
+  test: boolean;
+  overlay_digest: string | null;
+}
+
+export const columns = "run_id, task, started_at, outcome, interrupted, commit, test, overlay_digest";
+
+export function summary(row: RunRow): RunSummary {
+  const { run_id, task, started_at, outcome, interrupted, commit, test, overlay_digest } = row;
+  const status = outcome ?? (interrupted ? "interrupted" : "running");
+  return {
+    runId: run_id,
+    task,
+    startedAt: started_at,
+    status,
+    ...(commit !== null && { commit }),
+    ...(test && { test }),
+    ...(overlay_digest !== null && { overlayDigest: overlay_digest }),
+  };
+}
