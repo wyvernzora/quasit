@@ -511,8 +511,7 @@ HTTP and MCP connections are built in `packages/driver-http` and
 [loader documentation](../packages/connections/README.md) describes the file
 format. The [HTTP driver](../packages/driver-http/README.md) describes the
 `request` tool and the [MCP driver](../packages/driver-mcp/README.md) describes
-MCP tools. OpenAPI connections and contract
-snapshots are proposed. A connection is a host-owned link to an external
+MCP tools. OpenAPI connections are proposed. A connection is a host-owned link to an external
 system. It publishes tools into the [flat namespace](#tools-and-contracts)
 under its own name. To the engine a connection is a function that returns host
 operations, so dispatch, grants and tracing need no change.
@@ -552,10 +551,9 @@ policy:
   reference. Refreshing third-party OAuth credentials is out of scope.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
-  can alter behaviour with no workspace change. When TypeScript tasks
-  import connection tools with types, commit a snapshot of each
-  connection's contracts to the workspace. Type checking then works
-  offline, runs pin the contract and a server change appears as a diff.
+  can alter behaviour with no workspace change. The planned workspace
+  check reads each connection's contracts live as well. A server it
+  cannot reach is reported, and the grants to it are left unverified.
 
 ## 4. Workspace and versioning
 
