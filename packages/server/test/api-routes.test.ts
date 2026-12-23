@@ -55,6 +55,7 @@ function stubApp(stubs: Stubs = {}) {
       log: vi.fn(),
       track: () => undefined,
       maxBytes: 64,
+      contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
     },
     () => stubs.ready ?? true,
     undefined,

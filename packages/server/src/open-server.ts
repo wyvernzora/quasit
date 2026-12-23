@@ -29,7 +29,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const { config, connections } = loaded;
   const now: Running = { commit: loaded.commit, tasks: loaded.size, triggers: loaded.triggers.length };
   const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections));
-  const { engine, inference } = await openEngine(host, config, catalog, connections, stores);
+  const { engine, inference, contracts } = await openEngine(host, config, catalog, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
@@ -53,7 +53,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: closed };
   // Read only by a pull, which the API answers once the scheduler has started.
   const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
-  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes };
+  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes, contracts };
   const api = apiListener(host.apiPort, routes, deployment.pull, repository);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
