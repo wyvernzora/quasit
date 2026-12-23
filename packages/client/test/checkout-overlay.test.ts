@@ -19,8 +19,11 @@ afterEach(() => {
 const clean = { ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], types: {} };
 const done = { run: { runId: "r1", task: "a", startedAt: 1, status: "succeeded" }, events: [] };
 
-/** A server that names `commit` at `GET /commit`, answers `POST /check`, `POST /runs` and reads, and keeps each body. */
-async function commitServer(named: object, refuse = false) {
+/**
+ * A server that names `commit` at `GET /commit`, answers `POST /check`, `POST /runs` and reads, and keeps each body. With
+ * a `refusal` it answers each POST with that status and body instead.
+ */
+async function commitServer(named: object, refusal?: readonly [number, object]) {
   const bodies: unknown[] = [];
   const server = createServer((request, response) => {
     let text = "";
@@ -31,7 +34,7 @@ async function commitServer(named: object, refuse = false) {
       if (request.url === "/commit") return void send(200, named);
       if (request.method === "GET") return void send(200, done);
       bodies.push(JSON.parse(text));
-      if (refuse) return void send(403, { code: "overlays_off" });
+      if (refusal) return void send(...refusal);
       send(request.url === "/runs" ? 202 : 200, request.url === "/runs" ? { runId: "r1" } : clean);
     });
   });
@@ -228,7 +231,26 @@ test.each([[{ commit: "main" }], [{ commit: 7 }], [[]]])("a commit answered as %
 
 test("a server without --overlays is named as such", async () => {
   const { root, deployed } = await changedCheckout();
-  const { url } = await commitServer({ commit: deployed }, true);
+  const { url } = await commitServer({ commit: deployed }, [403, { code: "overlays_off" }]);
   const line = "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes";
   expect((await capture(runCommand, ["a", "--server", url, "--workspace", root])).error).toEqual([line]);
 });
+
+test.each([
+  ["check", checkCommand, []],
+  ["run", runCommand, ["a"]],
+  ["test", testCommand, ["a"]],
+] as const)(
+  "%s prints the message of the server's refusal of an overlay on one escaped line",
+  async (_, command, args) => {
+    const { root, deployed } = await changedCheckout();
+    const message = 'Overlay "tasks/a/task.ts": not a module\n\u001b[31m\u009b';
+    const { url } = await commitServer({ commit: deployed }, [400, { code: "invalid", message }]);
+    const { error, log } = await capture(command, [...args, "--server", url, "--workspace", root]);
+    // check and run fail with it, and test prints it as the reason of each case.
+    const line = String.raw`The server answered 400 invalid: "Overlay \"tasks/a/task.ts\": not a module\n\u001b[31m\u009b"`;
+    expect(command === testCommand ? log : error).toEqual(
+      command === testCommand ? ["FAIL a one", "  " + line, "FAIL a two", "  " + line] : [line],
+    );
+  },
+);
