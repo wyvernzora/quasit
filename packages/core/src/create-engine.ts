@@ -11,8 +11,8 @@ import { RunWriter } from "./run-writer.js";
 import { failureCode, RunError } from "./run-error.js";
 import { resolveTask } from "./resolve-task.js";
 import { RunBudget } from "./run-budget.js";
+import { engineTools, readOptions } from "./run-setup.js";
 import { snapshotJson } from "./snapshot-json.js";
-import { toolRegistry } from "./tool-source.js";
 
 /** Embed one independently drainable engine with an explicit catalog and driver registry. */
 export function createEngine({
@@ -26,7 +26,7 @@ export function createEngine({
   history,
 }: EngineOptions): Engine {
   const registry = new Map(Object.entries(drivers));
-  const toolset = toolRegistry(tools ?? [], sources ?? []);
+  const toolsFor = engineTools(tools ?? [], sources ?? []);
   const ceilings = limitsFor(limits);
   const admission = new Admission([...registry.values()]);
 
@@ -41,6 +41,7 @@ export function createEngine({
     try {
       budget.deadline.check();
       const { data, bytes } = snapshotJson(input);
+      const { modes, ...tools } = toolsFor(request);
       const { tasks: snapshot } = writer.pin(await tasks.snapshot());
       budget.deadline.check();
       const resolve = (id: string, revision?: string) => resolveTask(snapshot, registry, id, revision);
@@ -53,8 +54,8 @@ export function createEngine({
       budget.deadline.check();
       admitted.resolve(undefined);
       const output = await recordInvocation(writer, root, data, async trace => {
-        const resolved = await bindRun(root, { tasks: snapshot, ...toolset, resolve, policy }, budget.deadline);
-        return executeTask(resolved, data, request, onCleanupError, budget, trace);
+        const resolved = await bindRun(root, { tasks: snapshot, ...tools, resolve, policy }, budget.deadline);
+        return executeTask(resolved, data, { ...request, modes, onCleanupError }, budget, trace);
       });
       await writer.end("succeeded");
       return output;
@@ -78,8 +79,7 @@ export function createEngine({
     const result = (async (): Promise<RunResult> => {
       if (!release) throw new RunError(codes.closed, runId, false);
       try {
-        const request = { ...options };
-        if (request.record === false) writer.unrecord();
+        const request = writer.follow(readOptions(options));
         const budget = new RunBudget(ceilings, admission.link(request.signal));
         const running = run(name, input, request, budget, writer, admitted);
         work = running;

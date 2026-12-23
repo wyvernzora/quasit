@@ -160,6 +160,67 @@ pinned properties; or `{ status: "unverified" }` for a target in the namespace o
 could not be asked. Like `compileContract`'s, a message can quote a target's name, but a listed
 tool's failure names only its source.
 
+## Test runs
+
+Pass `test` to `invoke` or `start` to make the run a test run, which tries a task with its effects
+off unless the plan turns them on. The plan has two optional members, and `{}` is a valid plan:
+nothing live and no answers.
+
+```ts
+const { output } = await engine.invoke('support/triage', input, {
+  test: {
+    live: ['tickets/get', 'kv/*'],
+    answers: {
+      'tickets/classify': [
+        { input: { message: 'Where is my order?' }, output: { category: 'order' } },
+      ],
+      'tickets/route': [{ output: { applied: true } }],
+    },
+  },
+});
+```
+
+`live` lists targets, each exact or `<prefix>/*`, which covers every name that starts with
+`<prefix>/`. `answers` maps a target, a host tool, a source's tool or a task, to a list of entries.
+An entry with `input` is a recorded call, and one without is the fixed answer for any input; a
+target has at most one. The engine decides each call of the run's whole tree when it is made,
+including the calls of nested tasks and those an inference task's model makes, on the input the
+target would receive, after the binding's `with` properties are merged:
+
+| Mode      | When                                                                    | The call            |
+| --------- | ----------------------------------------------------------------------- | ------------------- |
+| `pinned`  | A recorded entry of the target has an `input` equal to the call's input | Answers its output  |
+| `mocked`  | Otherwise, the target has an entry without `input`                      | Answers its output  |
+|           | Otherwise, the target is a task                                         | Runs, as in any run |
+| `live`    | Otherwise, `live` names the host or source tool                         | Is made             |
+| `refused` | Otherwise                                                               | Fails with `tool`   |
+
+Inputs are equal as JSON values: the order of keys does not count, numbers compare by value, so
+`0` equals `-0`, and arrays compare in order. When several recorded entries are equal, the first
+is used every time. A recorded entry that does not match falls through, so it never makes a call
+live. The root task always runs, and so do the model requests of an inference task that runs.
+
+An answer is checked as a real call is: the call's input against the target's input schema, and
+the answer against its output schema, with the same failure, `invalid`, and the call counts against
+`maxToolCalls`, `maxBytes`, `maxDepth` and the concurrency of its caller. An answered task call is
+also charged its input and its answer against the `maxBytes` of the task's own manifest `limits`,
+and of every ancestor, as a run of it is, so a call over them fails with `limit` whether it runs or
+is answered. Its other limits, its calls, depth, concurrency, model requests, tokens and timeout,
+bound only what a task does while it runs, so they mean nothing for an answer. A refused call never reaches the tool. It fails as a host tool that
+reported a [`ToolError`](#tool-errors) fails, so its direct caller can catch it and read
+`Refused in a test run. Name it in live or give it an answer: <target>`, capped at 1,024
+characters as any tool's error text. The text it reads costs bytes like an output. Binding is
+unchanged: the policy, grants and every bind rule apply to the targets of `live` and of `answers`,
+and an answer for a target the run never binds is no error. Only a
+`test` that is absent or `undefined` makes a normal run. Any other value, `null` and `false`
+included, that is not a plan of the shape above with no other member anywhere, or that has two
+entries without `input` for one target, fails the run with `invalid` before it is admitted. Each
+option is read once when the run starts, from the options object or its prototypes.
+
+Each call's start in a test run's trace carries its `mode`. A task call that ran carries none, and
+neither does any call of a run without `test`. An answered task call is recorded with the task's
+name, driver and revision.
+
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.

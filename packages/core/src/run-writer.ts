@@ -29,9 +29,10 @@ export class RunWriter {
     this.#history = history;
   }
 
-  /** Turn recording off for this run. Call before the first write. */
-  unrecord() {
-    this.#history = undefined;
+  /** Turn recording off when the request asks. Call before the first write. */
+  follow<T extends { record?: boolean }>(request: T) {
+    if (request.record === false) this.#history = undefined;
+    return request;
   }
 
   private enqueue(write: () => Promise<void>) {

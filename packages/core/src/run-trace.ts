@@ -1,5 +1,6 @@
 import type { ConversationMessage } from "./conversation.js";
 import type { Json } from "./json.js";
+import type { CallMode } from "./test-plan.js";
 import type { TokenUsage } from "./token-usage.js";
 
 /** Timestamps are milliseconds since the Unix epoch. */
@@ -31,6 +32,8 @@ interface CallStart {
   name: string;
   revision?: string;
   driver: string;
+  /** In a test run, how the call was answered. A task call that ran has none. */
+  mode?: CallMode;
   input?: Payload;
 }
 

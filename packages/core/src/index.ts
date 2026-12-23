@@ -30,6 +30,7 @@ export type { KeyValueEntry, KeyValueListOptions, KeyValueStore } from "./key-va
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
+export type { Answer, CallMode, TestPlan } from "./test-plan.js";
 export { compileContract, type ToolPolicy, type ToolTarget } from "./bind-tools.js";
 export { type BindingCheck, type BindingChecks, checkBindings } from "./check-bindings.js";
 export { namespace, sourceTools, type ToolSource } from "./tool-source.js";
