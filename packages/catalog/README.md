@@ -293,10 +293,13 @@ digest; a different text, path or deletion gives a different one.
 
 Both catalogs load their workspace under an overlay with `overlaid(overlay)`, which resolves to an
 `OverlaidSnapshot`: a snapshot, `mounts` included, that also holds `files`, the files each task was
-loaded from by its name, as [`taskSources`](#reading-a-commit) gives them for a commit. The
-working-tree catalog reads the tree as it is at that moment; the commit catalog reads the commit
-it loaded, not where its ref points now, and its snapshot names that commit. Each call loads
-afresh and keeps nothing, and `snapshot()` never sees an overlay, even one in flight.
+loaded from by its name, as [`taskSources`](#reading-a-commit) gives them for a commit, and
+`directories`, the directory of each task by its name as a path from the workspace root, such as
+`tasks/support/triage` or, for a mounted task, a path under its mount's `path`, whatever name the
+manifest gives it. The working-tree catalog reads the tree as it is at that moment; the commit
+catalog reads the commit it loaded, not where its ref points now, and its snapshot names that
+commit. Each call loads afresh and keeps nothing, and `snapshot()` never sees an overlay, even
+one in flight.
 
 ```ts
 const overlay = parseOverlay(await request.json(), formats);
