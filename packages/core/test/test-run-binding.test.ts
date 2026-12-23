@@ -28,16 +28,18 @@ it("binds a source's needed tools that all have answers when it cannot list, and
   expect((await starts(runId))[1]).toMatchObject({ name: "api/get", mode: "pinned", unlisted: true });
 });
 
-it("fails as today when a needed tool of a source that cannot list has no answer", async () => {
-  const { engine } = away();
+it("binds an unanswered tool of a source that cannot list, and refuses it only when it is called", async () => {
+  const { engine, starts } = away();
   const answers = { "api/get": [{ output: { got: 1 } }] };
-  const error = await failure(engine.invoke("root", { alias: "get", args: {} }, { test: { answers } }));
-  expect(error.code).toBe(codes.unavailable);
+  // `api/put` has no answer, and the run never calls it.
+  const { runId, output } = await engine.invoke("root", { alias: "get", args: {} }, { test: { answers } });
+  expect(output).toEqual({ out: { got: 1 } });
+  expect((await starts(runId)).map(start => start.name)).toEqual(["root", "api/get"]);
+  const refused = await failure(engine.invoke("root", { alias: "put", args: {} }, { test: { answers } }));
+  expect(refused.code).toBe(codes.tool);
+  expect((await starts(refused.runId))[1]).toMatchObject({ name: "api/put", mode: "refused", unlisted: true });
   const normal = await failure(engine.invoke("one", { alias: "get", args: {} }));
   expect(normal.code).toBe(codes.unavailable);
-  await expect(engine.invoke("one", { alias: "get", args: {} }, { test: { answers } })).resolves.toMatchObject({
-    output: { out: { got: 1 } },
-  });
 });
 
 it("binds a source that can list as usual, without the mark", async () => {
@@ -57,10 +59,20 @@ it("binds a source that can list as usual, without the mark", async () => {
   expect(start && "unlisted" in start).toBe(false);
 });
 
-it("fails a live call of a tool bound without its source with tool", async () => {
-  const { engine } = away();
-  const answers = { "api/get": [{ input: { id: 1 }, output: { got: 1 } }] };
-  const test = { answers, live: ["api/get"] };
-  const error = await failure(engine.invoke("one", { alias: "get", args: { id: 2 } }, { test }));
-  expect(error.code).toBe(codes.tool);
-});
+const recorded = { "api/get": [{ input: { id: 1 }, output: { got: 1 } }] };
+
+it.each([
+  ["exactly", "one", "api/get", {}],
+  ["by prefix", "one", "api/*", {}],
+  ["even when it has an answer", "one", "api/get", recorded],
+  ["when it is one of two the run binds", "root", "api/put", recorded],
+])(
+  "fails the run as unavailable when live names a tool of a source that cannot list %s",
+  async (_, root, live, answers) => {
+    const { engine, opened } = away();
+    const test = { answers, live: [live] };
+    const error = await failure(engine.invoke(root, { alias: "get", args: { id: 1 } }, { test }));
+    expect(error.code).toBe(codes.unavailable);
+    expect(opened).toEqual([]);
+  },
+);
