@@ -30,10 +30,14 @@ export class RunWriter {
     this.#history = history;
   }
 
-  /** Turn recording off, or mark the run a test run in its header, as the request asks. Call before the first write. */
+  /**
+   * Turn recording off, or mark the run a test run in its header, as the request asks. A test run records every
+   * conversation, whatever the history says. Call before the first write.
+   */
   follow<T extends { record?: boolean; test?: unknown }>(request: T) {
     if (request.record === false) this.#history = undefined;
     this.test = request.test !== undefined;
+    if (this.test && this.#history) this.#history = { ...this.#history, captureConversation: true };
     return request;
   }
 
