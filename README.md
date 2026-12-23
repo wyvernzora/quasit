@@ -30,6 +30,8 @@ curl -s http://127.0.0.1:8081/runs/<runId>
 
 The first `curl` answers `{"runId":"..."}` with status `202`. The second returns the run, with its status, and every event of its trace.
 
+The same port serves a [web page](packages/web/README.md) at `http://127.0.0.1:8081/ui/` that shows runs and their traces and edits, checks and test-runs the workspace's tasks.
+
 The [tickets example](examples/tickets/README.md) routes a support ticket through TypeScript and inference tasks. Its inference task uses a scripted provider, so no API key, provider account or database is needed. It runs as tests of the server package.
 
 ## Packages
@@ -46,6 +48,7 @@ The [tickets example](examples/tickets/README.md) routes a support ticket throug
 | [`@quasit/store-postgres`](packages/store-postgres/README.md)       | Run and trigger stores on a Postgres server                                 |
 | [`@quasit/server`](packages/server/README.md)                       | The `quasit serve` host that holds one engine for a workspace               |
 | [`@quasit/client`](packages/client/README.md)                       | The command-line client of the server's HTTP API, such as `quasit list`     |
+| [`@quasit/web`](packages/web/README.md)                             | The web page the server serves, a run viewer and a task editor              |
 
 ## Development
 

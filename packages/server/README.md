@@ -502,7 +502,8 @@ passes two checks before anything else:
   `POST` only after a CORS preflight, and the API answers no preflight and sends no
   `Access-Control-*` header, so the browser never sends the request.
 
-Every response the API writes carries `Cache-Control: no-store` and a JSON body. `HEAD` answers
+Every response the API writes carries `Cache-Control: no-store` and, except for the
+[web page](#web-page) and its redirects, a JSON body. `HEAD` answers
 with the headers `GET` would send and no body. A failure's body is `{ "code": "<code>" }`, with `"runId"` when the
 engine gave the failed start a run ID. It never carries a message from a task, a connection, a
 library or the engine; the only messages it carries are the catalog's refusal of an overlay or of
@@ -678,8 +679,9 @@ embedding host can set both bounds as `checkLimits`.
 
 | Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                  |
 | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, a run, a run's task source, the commit, the workspace's files, a pull or a check                                                                                                                                                                                                                                                      |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source, the commit, the workspace's files, a pull, a check or a file of the [web page](#web-page)                                                                                                                                                                                                                 |
 | `202`  |                          | A run was started                                                                                                                                                                                                                                                                                                                                                     |
+| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                               |
 | `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` or `/files` |
 | `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                  |
 | `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                        |
@@ -864,6 +866,19 @@ keeps its old text or stays absent, and no temporary file is left. The workspace
 until the save is repeated or the files are put right by hand. A save is an edit of the
 working tree like any other: the next run reads it, and a trigger is not registered again, as
 [What is read when](#what-is-read-when) says.
+
+### Web page
+
+The API's port also serves the [web page](../web/README.md) at `/ui/`, where an operator reads runs
+and their traces, edits task files as an overlay, checks them, starts test runs and, with `--save`,
+saves them. `GET /` and `GET /ui` redirect there with `302`. The page's files pass the same `Host`
+check as the API and carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
+`Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`, so the page loads
+nothing from anywhere else and runs no inline script. Styles alone may be inline, because the editor
+creates its style sheets at run time; the page never builds markup from untrusted text, so no style
+can be injected. The page is read from the build of `@quasit/web` that the server package depends
+on, found once at start-up; when that build is missing, the server starts as usual and `/ui/` is
+`404` `not_found`.
 
 ## Triggers
 
@@ -1380,7 +1395,9 @@ requests, except a [key-value](#key-value-store) binding that pins no namespace,
 a trusted workspace and protect the [database](#database) like the data it holds. The [HTTP API](#http-api) extends the same trust to
 every process on the machine that can reach its port. With `--save` that includes
 [`POST /files`](#save-files), which writes task files into the working tree:
-whoever reaches the loopback port can change the code every later run executes.
+whoever reaches the loopback port can change the code every later run executes. The
+[web page](#web-page) is served from the same port and authenticates nobody either: whoever can open
+it in a browser can do everything the API allows.
 
 ## Embed the host
 

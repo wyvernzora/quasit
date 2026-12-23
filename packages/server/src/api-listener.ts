@@ -8,6 +8,7 @@ import { codes } from "@quasit/core";
 
 import { apiApp, type ApiRoutes } from "./api-app.js";
 import { pendingWork } from "./pending-work.js";
+import { pageDirectory } from "./page-route.js";
 import type { Pull } from "./pull-answer.js";
 
 /** The API is unauthenticated and starts runs, so it listens on the loopback interface only, whatever the host asks. */
@@ -32,13 +33,13 @@ export interface ApiListener {
  */
 export function apiListener(
   port: number | undefined,
-  routes: Omit<ApiRoutes, "track">,
+  routes: Omit<ApiRoutes, "track" | "page">,
   pull?: Pull,
   repository?: GitRepository,
 ): ApiListener {
   const pending = pendingWork();
   let ready = false;
-  const app = apiApp({ ...routes, track: pending.track }, () => ready, pull, repository);
+  const app = apiApp({ ...routes, track: pending.track, page: pageDirectory() }, () => ready, pull, repository);
   const listener = getRequestListener(app.fetch, {
     // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
     overrideGlobalObjects: false,

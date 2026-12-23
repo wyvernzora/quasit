@@ -272,8 +272,8 @@ cannot opt out.
 
 An operator can open a run, follow its call tree and select any invocation
 to inspect its **Input**, **Output** or **Error**. The server's HTTP API
-returns this trace today, and a viewer in the browser will read the same
-one. The run ID is available on both success and failure. Reading a trace
+returns this trace, and the server's
+[web page](../packages/server/README.md#web-page) shows it. The run ID is available on both success and failure. Reading a trace
 never executes a task or contacts a model.
 
 ```text

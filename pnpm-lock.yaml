@@ -176,6 +176,9 @@ importers:
       '@quasit/store-postgres':
         specifier: workspace:*
         version: link:../store-postgres
+      '@quasit/web':
+        specifier: workspace:*
+        version: link:../web
       croner:
         specifier: 11.1.0
         version: 11.1.0

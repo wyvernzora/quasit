@@ -13,6 +13,7 @@ import { type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
+import { pageRoute } from "./page-route.js";
 import type { Pull } from "./pull-answer.js";
 
 export interface ApiRoutes extends RunRoutes {
@@ -20,6 +21,8 @@ export interface ApiRoutes extends RunRoutes {
   readonly contracts: () => Promise<ContractList>;
   /** Answers `POST /check`, when given. */
   readonly check?: CheckRoute;
+  /** The directory of the built web page, served at `/ui/` when given. */
+  readonly page?: string | undefined;
 }
 
 /** The only hostnames a `Host` header may name, so that a page whose name resolves to this machine is refused. */
@@ -44,7 +47,7 @@ function essence(type: string | undefined) {
 /**
  * The API's routes behind its checks. A foreign `Host` is refused first, then every request until `ready()`, then a
  * `POST` that is not `application/json`, which no browser sends across origins without a preflight that is never
- * answered. Every response is JSON, is not cached and carries no message from a task, the engine or a library.
+ * answered. No response is cached, and all but the page's are JSON that quotes no task, engine or library.
  */
 export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, repository?: GitRepository) {
   const app = new Hono();
@@ -76,7 +79,6 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
     checkRoute(app, routes.check, routes.log, routes.track);
     paths.push(["/check", "POST"]);
   }
-  // The files are read as an overlay's load reads them, so only a catalog that loads overlays answers them.
   const { overlaid } = routes.tasks;
   if (routes.check && overlaid) {
     const { save } = routes.check;
@@ -94,6 +96,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
     sourceRoute(app, routes.reader, repository);
     paths.push([sourcePath, "GET, HEAD"]);
   }
+  pageRoute(app, routes.page);
   for (const [path, allow] of paths)
     app.all(path, c => {
       c.header("Allow", allow);
