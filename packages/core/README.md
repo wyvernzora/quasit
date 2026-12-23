@@ -241,18 +241,20 @@ neither does any call of a run without `test`. An answered task call is recorded
 name, driver and revision.
 
 A test run asks its sources as any run does. When a source cannot list its tools, because it
-rejects or lists what a run refuses as a whole, and every tool the run needs from it has at least
-one answer, the run still binds those tools, each marked `unlisted: true` in the trace, so a fully
-recorded run replays with every service away. A tool that a binding gives `expected` schemas is
-bound with them, under the foreign schema tier, as if the source had listed them: `with` is checked
-against and narrows its input, and answers are checked against its output. Two bindings of one tool
-that expect different schemas fail with `invalid`, as a mismatch with a listed tool does. A tool
-that no binding gives `expected` gets a contract that accepts any object in and out, and its `with`
-properties are fixed without a schema to check them against, so its caller sees the same open
-input. Either way, answers match on the input with `with` merged in. A live call of an unlisted
-tool fails with `tool`. If one
-needed tool of the source has no answer, or the run ran out of time asking, the run fails as it
-would without `test`.
+rejects or lists what a run refuses as a whole, the run still binds every tool it binds from that
+source, each marked `unlisted: true` in the trace, so a recorded run replays with every service
+away. Nothing can make such a tool's call, so it is never live: a call of it is answered when the
+plan has an answer for it and refused otherwise, and one that is never called costs nothing. A
+tool that a binding gives `expected` schemas is bound with them, under the foreign schema tier, as
+if the source had listed them: `with` is checked against and narrows its input, and answers are
+checked against its output. Two bindings of one tool that expect different schemas fail with
+`invalid`, as a mismatch with a listed tool does. A tool that no binding gives `expected` gets a
+contract that accepts any object in and out, and its `with` properties are fixed without a schema
+to check them against, so its caller sees the same open input. An inference task's model is shown
+the tool's input schema only: the expected input with the pinned properties taken out, or
+`{ "type": "object" }`. Either way, answers match on the input with `with` merged in. When `live` names one of the tools the run binds from such a source,
+exactly or by `<prefix>/*`, or the run ran out of time asking, the run fails as it would without
+`test`, and so does a run without `test`.
 
 ## Run budgets and cancellation
 

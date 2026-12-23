@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { codes, type ToolBinding, type ToolSource } from "@quasit/core";
 
 import { failure } from "./run-failure.js";
-import { callThrough, counted, task, testEngine } from "./test-run-fixture.js";
+import { callThrough, counted, type Handler, task, testEngine } from "./test-run-fixture.js";
 
 const input = {
   type: "object",
@@ -77,4 +77,26 @@ it("fails two bindings of one tool that expect different contracts while the sou
   const { engine } = testEngine([task("root", tools)], { root: callThrough }, { sources: [{ name: "api", list }] });
   const error = await failure(engine.invoke("root", { alias: "get", args: { ns: "a", id: 1 } }, { test: { answers } }));
   expect(error.code).toBe(codes.invalid);
+});
+
+it("shows a task the tools of a source that cannot list, with the contract each binding expects", async () => {
+  const list = () => Promise.reject(new Error("connection refused"));
+  const tools = [
+    { alias: "typed", target: "api/get", with: { ns: "a" }, expected },
+    { alias: "open", target: "api/put" },
+  ];
+  let seen: unknown;
+  const look: Handler = invocation => {
+    seen = invocation.tools;
+    return Promise.resolve({});
+  };
+  const sources = [{ name: "api", list }];
+  const { engine } = testEngine([task("model", tools)], { model: look }, { sources });
+  // Neither tool has an answer or is ever called.
+  await expect(engine.invoke("model", {}, { test: {} })).resolves.toMatchObject({ output: {} });
+  const narrowed = { ...input, properties: { id: input.properties.id }, required: ["id"] };
+  expect(seen).toEqual([
+    { name: "typed", description: "", input: narrowed, output, schemaTier: "foreign" },
+    { name: "open", description: "", input: { type: "object" }, output: { type: "object" } },
+  ]);
 });

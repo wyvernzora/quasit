@@ -6,7 +6,7 @@ import type { CallModes } from "./test-plan.js";
 
 const anyObject = { type: "object" };
 
-/** A tool bound without its source. Nothing can run it, so a live call of it fails like a source that is away. */
+/** A tool bound without its source. Nothing can run it, so it is never live, and a call of it is answered or refused. */
 export interface UnlistedTool extends HostTool {
   readonly unlisted: true;
   /** No binding expects a contract, so `with` is merged without a schema to check it against. */
@@ -24,15 +24,16 @@ function unlisted(name: string, expected: ToolBinding["expected"]): UnlistedTool
 }
 
 /**
- * In a test run, a source that could not list its tools still gives the run every tool it needs from the source, when
- * each has an answer, so a recorded run replays with the source away. Each takes the contract a binding expects of it,
- * or one that accepts any object in and out. Otherwise, and when the run's time ran out, the source's failure stands.
+ * In a test run, a source that could not list its tools still gives the run every tool it binds from the source, so a
+ * recorded run replays with the source away. Each takes the contract a binding expects of it, or one that accepts any
+ * object in and out, and a call of it is answered or refused as the plan says, since none is live. When the plan makes
+ * one of them live, which nothing can call, and when the run's time ran out, the source's failure stands.
  */
 export function unlistedTools(
   error: unknown,
   needed: ReadonlyMap<string, ToolBinding["expected"]>,
   modes: CallModes | undefined,
 ) {
-  if (!modes || failureCode(error) !== codes.unavailable || ![...needed.keys()].every(modes.answered)) throw error;
+  if (!modes || failureCode(error) !== codes.unavailable || [...needed.keys()].some(modes.live)) throw error;
   return new Map([...needed].map(([name, expected]) => [name, unlisted(name, expected)]));
 }

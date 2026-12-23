@@ -727,9 +727,13 @@ failed call, and a model reads, and the trace keeps as `errorText`, `Refused in 
 in live or give it an answer: <target>`, capped at 1,024 characters. Nothing becomes callable that a
 normal run of the task could not call: grants, mount confinement and every bind rule apply to `live` and to `answers`. An
 answer for a target the run never binds is no error. A connection that cannot list its tools still
-binds the tools the run needs from it when each has an answer, so a run recorded from a trace
-replays with every service away, as the core describes. Such a tool keeps its binding's `with`, and
-its binding's `expected` schemas, when it has them, are the contract it is bound with.
+binds every tool the run binds from it, so a run recorded from a trace replays with every service
+away, as the core describes. Such a tool is never live: a call of it is answered or refused, and a
+run that never calls it succeeds without an answer for it. It keeps its binding's `with`, and its
+binding's `expected` schemas, when it has them, are the contract it is bound with. An inference
+task's model is shown its input schema only: the expected input without its pinned properties, or
+any object. A run whose `live` names
+one of its tools fails with `unavailable`.
 
 A test run's [`lease/*`](#leases) and [`kv/*`](#key-value-store) calls, when `live` names them, act
 on a lease store and a key-value store created for that run alone and dropped when it ends, in
