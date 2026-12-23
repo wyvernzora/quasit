@@ -258,6 +258,17 @@ not shown.
 **Exit test** — After the deployed commit has moved on, an old run's trace opens beside
 the source of its tasks at the run's commit. Viewing a run makes no tool or model call.
 
+**Status** — Passed. A server ran a failing task and a test run with a real model request
+at one commit, and was then pulled to a newer commit that changed the files of both. Opened
+in the page afterwards, each old run showed its tasks' files as they were at its own
+commit, for a task call, a model call and a tool call made from a task, and the test run's
+trace named each answered call as mocked. A run made after the pull showed the new files.
+Every request the page sent while viewing was a `GET`, counted through a proxy in front of
+the server, and the server's run counters, its inference counters and its list of runs
+were the same before and after. One thing rests on less than a deployment would ask: the
+history was kept in memory by one server process, so reading an old run after a restart,
+from a database, was not part of the test.
+
 ## 8. Publish from the server
 
 A change goes live through an action on the server, not through a merge elsewhere followed
