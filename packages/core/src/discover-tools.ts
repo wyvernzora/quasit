@@ -1,26 +1,33 @@
 import { addAbortListener } from "node:events";
 
-import type { TaskRevision } from "./task.js";
+import type { TaskRevision, ToolBinding } from "./task.js";
 import { bindTools } from "./bind-tools.js";
 import type { Deadline } from "./deadline.js";
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
 import type { resolveTask } from "./resolve-task.js";
+import type { CallModes } from "./test-plan.js";
 import { namespace, type SourceRegistry, sourceTools, type ToolSource } from "./tool-source.js";
+import { unlistedTools } from "./unlisted-tools.js";
 
 type RunBindings = Parameters<typeof bindTools>[1];
 
 /** Walk every reachable binding, including branches that may never run. The binder reports cycles later. */
 function needed(root: TaskRevision, { tasks, hosts }: RunBindings, sources: SourceRegistry) {
-  const found = new Map<string, ToolSource["list"]>();
+  const found = new Map<string, { list: ToolSource["list"]; targets: Map<string, ToolBinding["expected"]> }>();
   const seen = new Set([root]);
   for (const task of seen)
-    for (const { target } of task.manifest.tools ?? []) {
+    for (const { target, expected } of task.manifest.tools ?? []) {
       const child = tasks.get(target);
       const owner = namespace(target);
       const list = owner === undefined ? undefined : sources.get(owner);
       if (child) seen.add(child);
-      else if (list && owner !== undefined && !hosts.has(target)) found.set(owner, list);
+      else if (list && owner !== undefined && !hosts.has(target)) {
+        const entry = found.get(owner) ?? { list, targets: new Map() };
+        found.set(owner, entry);
+        // The first contract any binding expects of the target. One that expects another fails to bind.
+        entry.targets.set(target, entry.targets.get(target) ?? expected);
+      }
     }
   return Array.from(found);
 }
@@ -47,13 +54,17 @@ async function ask(name: string, list: ToolSource["list"], deadline: Deadline<Js
 /** Ask each needed source once, concurrently, then bind the graph against this run's merged tools. */
 export async function bindRun(
   root: ReturnType<typeof resolveTask>,
-  run: RunBindings & { sources: SourceRegistry },
+  run: RunBindings & { sources: SourceRegistry; modes?: CallModes | undefined },
   deadline: Deadline<JsonObject>,
 ) {
   deadline.check();
   const hosts = new Map(run.hosts);
   const listed = new Set<string>();
-  const found = await Promise.all(needed(root.task, run, run.sources).map(([name, list]) => ask(name, list, deadline)));
+  const found = await Promise.all(
+    needed(root.task, run, run.sources).map(([name, { list, targets }]) =>
+      ask(name, list, deadline).catch((error: unknown) => unlistedTools(error, targets, run.modes)),
+    ),
+  );
   for (const tools of found)
     for (const [name, tool] of tools) {
       hosts.set(name, tool);
