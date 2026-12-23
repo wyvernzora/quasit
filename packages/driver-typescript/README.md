@@ -102,8 +102,10 @@ The adapter uses the shorter of the sandbox timeout and the invocation's remaini
 time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
 message caps return `limit` even with a larger engine budget. The adapter sets the sandbox's
 `maxCalls` one above the invocation's remaining `maxToolCalls` when it starts, so the engine's
-budget is the one that applies: the first call past it is refused by the engine and rejects in the
-task, which can catch it, and a call after that fails the invocation with `limit`. It sets
+budget is the one that applies: a task can make at most that starting allowance plus one calls, and
+each call the engine refuses rejects in the task, which can catch it. Because the allowance is fixed
+when the task starts while other invocations in the run keep spending the shared budget, the engine
+can refuse several of a task's calls before the sandbox stops one with `limit`. It sets
 `maxToolBytes` one message, 1 MiB, above the invocation's remaining `maxBytes`, which the engine
 charges for every argument and reply it admits, so the engine decides how the first argument that
 crosses the budget fails. The sandbox stops only arguments after that.
