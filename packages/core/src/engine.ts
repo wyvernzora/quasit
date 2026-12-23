@@ -34,6 +34,11 @@ export interface InvokeOptions {
   readonly onEvent?: (event: DriverEvent) => unknown;
   /** Make the run a test run: each call of its tree is answered, live or refused as the plan says. */
   readonly test?: TestPlan;
+  /**
+   * This run's own implementations of host tools the engine has, each with exactly the engine tool's contract and
+   * schema tier, for example over stores that only this run uses.
+   */
+  readonly tools?: readonly HostTool[];
 }
 
 export interface RunResult {

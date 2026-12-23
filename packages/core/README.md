@@ -101,6 +101,15 @@ further than the direct caller. A task that fails because of it fails with its
 code alone, so the task's own caller, the run's `RunError` and every API above
 it see no text. The trace keeps it, as described under run history.
 
+### A run's own host tools
+
+Pass `tools` to `invoke` or `start` to give one run its own implementations of host tools the
+engine has, for example over stores that only this run uses. Each replaces the engine's tool of its
+name for that run and must have exactly that tool's contract and schema tier, so the policy and
+every bind rule see what any other run sees, and a run cannot gain a tool this way. Any other tool,
+or one that is not valid, fails the run with `invalid` before it is admitted. Other runs keep the
+engine's tools.
+
 ## Tool sources
 
 Pass `sources` to `createEngine` for tools that an external server publishes.

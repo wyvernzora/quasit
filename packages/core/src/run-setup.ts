@@ -1,4 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+
+import { hostRegistry } from "./bind-tools.js";
 import type { EngineOptions, InvokeOptions } from "./engine.js";
+import { codes, QuasitError } from "./errors.js";
 import type { HostTool } from "./invocation.js";
 import { callModes, type CallModes } from "./test-plan.js";
 import { toolRegistry } from "./tool-source.js";
@@ -9,19 +13,34 @@ export type RunContext = Pick<InvokeOptions, "onUncertainEffect" | "onEvent"> & 
   readonly modes?: CallModes | undefined;
 };
 
+/**
+ * The engine's host tools with the run's own in place of those of the same name. A run's tool replaces one the engine
+ * has, with exactly its contract and schema tier, so the policy and every bind rule see what a run without it sees.
+ */
+function runTools(hosts: ReadonlyMap<string, HostTool>, own: readonly HostTool[]) {
+  const merged = new Map(hosts);
+  for (const [name, tool] of hostRegistry(own)) {
+    const base = hosts.get(name);
+    if (!base || !isDeepStrictEqual(base.contract, tool.contract) || base.schemaTier !== tool.schemaTier)
+      throw new QuasitError(codes.invalid, "A run's own tool replaces no engine tool of its contract: " + name);
+    merged.set(name, tool);
+  }
+  return merged;
+}
+
 /** The engine's tools, and what each run binds and dispatches with. A malformed request fails its run with `invalid`. */
 export function engineTools(tools: readonly HostTool[], sources: Parameters<typeof toolRegistry>[1]) {
   const registry = toolRegistry(tools, sources);
   return (request: InvokeOptions) => ({
     sources: registry.sources,
-    hosts: registry.hosts,
+    hosts: request.tools ? runTools(registry.hosts, request.tools) : registry.hosts,
     // Only a run without `test` is not a test run. Any other value is a plan, or the run is refused.
     modes: request.test === undefined ? undefined : callModes(request.test),
   });
 }
 
 // Every option, which the type checks, so one added to InvokeOptions is read too.
-const every = { revision: 0, record: 0, signal: 0, onUncertainEffect: 0, onEvent: 0, test: 0 } as const;
+const every = { revision: 0, record: 0, signal: 0, onUncertainEffect: 0, onEvent: 0, test: 0, tools: 0 } as const;
 const optionKeys = Object.keys(every satisfies Record<keyof InvokeOptions, 0>) as (keyof InvokeOptions)[];
 
 /**
