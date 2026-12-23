@@ -72,7 +72,8 @@ export async function openEngine(
       limits: host.checkLimits ?? checkLimits,
     };
     const { timeoutMs } = checking.limits;
-    const check = { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs };
+    const save = host.save === true && { save: host.workspace };
+    const check = { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
     return { engine: testRunEngine(engine), inference, contracts: contractLister(tasks, tools, sources), check };
   } catch (error) {
     await connections.close();

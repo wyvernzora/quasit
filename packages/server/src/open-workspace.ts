@@ -1,3 +1,5 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import { deployedCommit, storeDeployed } from "./deployment.js";
 import type { ServerHost } from "./server-host.js";
 import { type HistoryChoice, openStores } from "./server-stores.js";
@@ -12,6 +14,8 @@ import { loadWorkspace } from "./workspace-load.js";
  * commit was stored, which start-up does as its last step.
  */
 export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
+  if (host.save === true && host.ref !== undefined)
+    throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
   if (host.ref === undefined) {
     const loaded = await loadWorkspace(await treeFiles(host.workspace), host.env);
     const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {

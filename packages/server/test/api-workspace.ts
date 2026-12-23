@@ -16,7 +16,7 @@ export async function apiServer(
   files: Record<string, string> = echo,
   driver?: TaskDriver,
   env = {},
-  settings: Partial<Pick<ServerHost, "overlays" | "checkLimits" | "healthPort">> = {},
+  settings: Partial<Pick<ServerHost, "overlays" | "save" | "checkLimits" | "healthPort">> = {},
 ) {
   const workspace = await serverWorkspace(files);
   const fake = fakeInference();

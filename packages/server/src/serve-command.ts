@@ -9,7 +9,7 @@ type Signal = "SIGTERM" | "SIGINT";
 
 export interface ServeHost extends Omit<
   ServerHost,
-  "workspace" | "ref" | "memory" | "overlays" | "healthPort" | "apiPort" | "triggers" | "log"
+  "workspace" | "ref" | "memory" | "overlays" | "save" | "healthPort" | "apiPort" | "triggers" | "log"
 > {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
@@ -73,8 +73,8 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     try {
       // A listener that is not asked for has an undefined port, which is left out of the line.
       const { commit, tasks, triggers, history, healthPort, apiPort } = server;
-      const { ref, overlays } = settings;
-      const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, triggers, history, overlays };
+      const { ref, overlays, save } = settings;
+      const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, triggers, history, overlays, save };
       write({ ...ready, healthPort, apiPort });
       const database = endings(server, write, stop);
       react(server);
