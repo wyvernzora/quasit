@@ -127,6 +127,11 @@ body=$(docker exec "$server" node -e \
   "fetch('http://127.0.0.1:8080/healthz').then(r => r.text()).then(t => process.stdout.write(JSON.stringify(t)))")
 [ "$body" = '"ok\n"' ] || fail "GET /healthz answered $body, not exactly ok and a newline"
 pass "with --memory and no network the server is ready with history memory, healthy, and /healthz answers ok"
+# The API's listener serves the web page, with its policy, from the image's build of it.
+page=$(docker exec "$server" node -e "fetch('http://127.0.0.1:8081/ui/').then(async r => console.log(r.status,
+  r.headers.get('content-security-policy'), (await r.text()).includes('<div id=\"root\">')))")
+[ "$page" = "200 default-src 'self'; style-src 'self' 'unsafe-inline' true" ] || fail "GET /ui/ answered '$page', not the page with its policy"
+pass "the API serves the web page at /ui/ with its content security policy"
 
 # 2. The server runs as an unprivileged user and is PID 1 itself.
 uid=$(docker exec "$server" id -u)
