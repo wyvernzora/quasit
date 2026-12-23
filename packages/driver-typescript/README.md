@@ -219,8 +219,15 @@ Every named type is written as a type alias, `export type Input = { … };`, nev
 because an object type alias has an implicit index signature: a task can forward a value of a
 closed type, such as its input or a tool's output, to a tool whose input is an open object. A
 closed object with no properties is `{ [k: string]: never }`, which admits only an empty object;
-the converter's `{}` would admit any value but null and undefined. A 2020-12 tuple, `prefixItems`
-with `items`, is converted as draft 2019-09 writes it, so `[string, number]` stays a tuple. Array
+the converter's `{}` would admit any value but null and undefined. A schema that has at least one
+of `description`, `deprecated`, `readOnly`, `writeOnly`, `$anchor`, `$dynamicAnchor`, `$defs` and
+`definitions` and no other keyword but those dropped admits any JSON value and is `unknown`, where
+the converter would write an open object. Two cases that admit more than objects still become
+one: a definition under `$defs` or `definitions` reached through a `$ref` with no other keyword,
+since a definition is left as it is because the converter would carry `unknown` over the keywords
+of every schema that refers to it, and a schema whose only keywords are `format`, `contentMediaType`,
+`contentEncoding` or a bound such as `minLength`. A 2020-12 tuple, `prefixItems` with `items`, is
+converted as draft 2019-09 writes it, so `[string, number]` stays a tuple. Array
 length bounds, `minItems` and `maxItems`, are not reflected in the types: such an array is a plain
 array, because the converter would write one tuple element per item.
 

@@ -13,6 +13,14 @@ const dropped = new Set([..."title $id id $schema $comment tsType tsExtends tsEn
 // reads as any value but null and undefined.
 const nothing = "{ [k: string]: never }";
 const shaped = ["properties", "patternProperties", "allOf", "anyOf", "oneOf", "$ref", "if", "not"];
+// Keywords that neither constrain a value nor shape its type: annotations, and definitions that only a `$ref` reads.
+// A schema with at least one of them and no other keyword, once the dropped ones are gone, admits any JSON value, so it
+// is typed `unknown`, where the converter would write `{ [k: string]: unknown }`. A schema with no keyword left the
+// converter types `unknown` itself. A definition is left as it is: the converter merges a definition's `tsType` over
+// the keywords of a schema that refers to it, so a `$ref` to one with a sibling `type` would become `unknown` too.
+const annotations = new Set([
+  ..."description deprecated readOnly writeOnly $anchor $dynamicAnchor $defs definitions".split(" "),
+]);
 
 const isObject = (value: Json): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,7 +44,7 @@ const tuple = new Map([
   ["items", "additionalItems"],
 ]);
 
-function walk(schema: Json, base: string): Json {
+function walk(schema: Json, base: string, definition = false): Json {
   if (!isObject(schema)) return schema;
   const tupled = Array.isArray(schema.prefixItems);
   const entries = Object.entries(schema).flatMap(([given, value]): [string, Json][] => {
@@ -48,12 +56,16 @@ function walk(schema: Json, base: string): Json {
     if (maps.has(key) && isObject(value)) {
       // A pattern appears only in a comment the converter writes.
       const name = (child: string) => (key === "patternProperties" ? inert(child) : child);
-      return [[key, Object.fromEntries(Object.entries(value).map(([k, child]) => [name(k), walk(child, base)]))]];
+      const defines = key === "$defs" || key === "definitions";
+      const walked = Object.entries(value).map(([k, child]) => [name(k), walk(child, base, defines)]);
+      return [[key, Object.fromEntries(walked)]];
     }
     return [[key, single.has(key) ? walk(value, base) : value]];
   });
   // `fromEntries` defines each key as an own property, so a key named `__proto__` stays data.
-  return Object.fromEntries(closedEmpty(schema) ? [...entries, ["tsType", nothing]] : entries);
+  const any = !definition && entries.length > 0 && entries.every(([key]) => annotations.has(key));
+  const type = closedEmpty(schema) ? nothing : any ? "unknown" : undefined;
+  return Object.fromEntries(type ? [...entries, ["tsType", type]] : entries);
 }
 
 /**
