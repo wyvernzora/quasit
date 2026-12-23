@@ -50,8 +50,8 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
-| Canvas editor | [Web IDE](#7-web-ide) over the git workspace | Proposed |
-| Draft and published versions | Branches in git, and a [deployed commit](#deploying) that a pull moves forward | Deployed commit built |
+| Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
+| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Deployed commit built, moved forward by a pull |
 
 ## Concepts
 
@@ -634,9 +634,11 @@ that moves the deployed commit.
 The pull is the gate where a later check, such as an automated audit
 before deployment, would sit.
 
-Drafts, saving from a browser, squash-publishing and a server that pushes
-are not built and are not planned for the first version. The
-[roadmap](ROADMAP.md#follow-ups) keeps them as later work.
+Deployment today is this pull, of a commit that reaches the repository
+from outside. The [roadmap](ROADMAP.md#8-publish-from-the-server) plans
+publishing as an action of the server instead: it writes a draft as one
+commit on top of the deployed commit, in a repository it owns, and
+deploys that commit.
 
 Changing a task changes it for every workflow that calls it, as with any
 shared function.
@@ -862,12 +864,15 @@ condition and stop admitting new work until space is available.
 
 ## 7. Web IDE
 
-Proposed for after the first version. A draft would be a branch for one
-change, each save in the IDE a commit on it, and publishing a squash-merge
-into the branch the server deploys. A merged draft would expire together
-with the traces of its test runs. The IDE edits draft branches in the
-workspace, so everything written in it is sandboxed task code. Nothing
-authored in a browser runs with host privileges.
+Proposed, and ordered in the [roadmap](ROADMAP.md#9-edit-in-the-browser).
+The editor in the browser is to be the main way to change workflows, and
+a model is to do most of the authoring. Every authoring operation is an
+operation of the server over a set of files, so the editor and a
+command-line client call the same endpoints and hold no logic of their
+own. A draft is a named set of changed files that the server keeps over
+the deployed commit, and publishing writes it as one commit on top of
+that commit. The IDE edits tasks in a draft. Nothing authored in a
+browser runs with host privileges.
 
 The loop to support is the one n8n offers on its canvas: run one step, see
 its output, pin data and write the next step against real values. Show
@@ -1059,11 +1064,10 @@ acceptable only during development and evaluation.
 ## Out of scope
 
 - Remote execution, worker pools, gateways and a separate control plane.
-- Embedding the engine in another program, and a command-line interface
-  beside the server.
+- Embedding the engine in another program.
 - More than one operator: tenants, per-user access to traces and review
   workflows beyond git.
-- A draft store or revision database beside git.
+- A revision database beside git.
 - Durable execution: waiting, resuming, replaying and approval gates.
   Recovery is redelivery by the trigger source.
 - Refreshing third-party OAuth credentials.
