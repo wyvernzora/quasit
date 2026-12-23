@@ -87,3 +87,17 @@ test("keeps each call's test mode, its retries and its conversation", () => {
   expect(children.map(call => call.mode)).toEqual(["pinned", "mocked", "live", "refused", undefined]);
   expect(children[4]).toMatchObject({ messages: [{ role: "user", text: "hello" }], retries: ["validation"] });
 });
+
+test("keeps when a queued call was made and the usage each call reported", () => {
+  const usage = { input: 3, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 4, complete: true };
+  const events: RunEvent[] = [
+    start("root", "support/route"),
+    start("a", "support/classify", { parentId: "root", driver: "inference", queuedAt: 90 }),
+    finish("a", 130, { usage }),
+    finish("root", 140),
+  ];
+  const [root] = callTree(events, "succeeded");
+  expect(root?.children[0]).toMatchObject({ queuedAt: 90, startedAt: 100, usage });
+  expect(root?.queuedAt).toBeUndefined();
+  expect(root?.usage).toBeUndefined();
+});

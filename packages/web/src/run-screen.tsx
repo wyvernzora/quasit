@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { Answer } from "./answers.js";
 import { get, type RunAnswer, runPath } from "./api.js";
-import { CallDetail } from "./call-detail.js";
+import { CallPane, firstOpen, type OpenSections } from "./call-pane.js";
 import { CallTree } from "./call-tree.js";
 import { ancestors, completedBeforeFailure, findCall, runFailure } from "./failure.js";
 import { FailureSummary } from "./failure-summary.js";
@@ -21,12 +21,14 @@ interface Props {
 
 /**
  * One run's call tree and the detail of the selected call, refreshed while the run is running. A refresh keeps the
- * selection, which the URL holds, and the collapsed calls, which this screen holds for the run. Reading starts nothing.
+ * selection, which the URL holds, and the collapsed calls and open sections, which this screen holds for the run.
+ * Reading starts nothing.
  */
 export function RunScreen({ runId, invocationId, onAnswer }: Props) {
   const [running, setRunning] = useState(true);
   const trace = usePoll(() => get<RunAnswer>(runPath(runId)), 2000, running, runId);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [open, setOpen] = useState<OpenSections>(firstOpen);
   const status = trace.data?.run.status;
   if (status !== undefined && (status === "running") !== running) setRunning(status === "running");
   const calls = trace.data ? callTree(trace.data.events, trace.data.run.status) : [];
@@ -65,7 +67,11 @@ export function RunScreen({ runId, invocationId, onAnswer }: Props) {
       </section>
       <section className="pane detail" aria-label="Call">
         {call ? (
-          <CallDetail run={run} call={call} onAnswer={onAnswer} />
+          <CallPane
+            {...{ run, call, open, setOpen, onAnswer }}
+            incompleteTail={trace.data.incompleteTail === true}
+            onSelect={select}
+          />
         ) : (
           selected !== undefined && <p className="note">The trace has no call {selected} yet.</p>
         )}

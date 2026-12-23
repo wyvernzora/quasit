@@ -355,3 +355,106 @@ button.link {
 .failure-summary p {
   margin: 0.4em 0;
 }
+
+.call-pane h3 {
+  margin-top: 0;
+}
+
+details.section {
+  border-top: 1px solid #ddd;
+  padding: 0.25em 0;
+}
+
+details.section > summary {
+  cursor: pointer;
+}
+
+details.section > summary h3 {
+  display: inline;
+  font-size: 1em;
+}
+
+/* The four states of a payload look different, and each also says what it is in words. */
+.state {
+  font-size: 0.9em;
+  margin: 0.25em 0;
+}
+
+.state.value {
+  color: #1a7f37;
+}
+
+.state.redacted {
+  padding: 0 0.4em;
+  background: #fff8c5;
+  border: 1px dashed #9a6700;
+  color: #6b4a00;
+}
+
+.state.absent {
+  color: #666;
+  font-style: italic;
+}
+
+.state.none {
+  color: #b00020;
+}
+
+.json-children {
+  padding-left: 1.2em;
+  border-left: 1px dotted #ccc;
+}
+
+.json-line,
+.json > summary {
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.json-key {
+  color: #8250df;
+}
+
+.json-string {
+  color: #0a3069;
+}
+
+.json-number {
+  color: #0550ae;
+}
+
+.json-summary {
+  color: #666;
+}
+
+.conversation {
+  padding-left: 1.5em;
+}
+
+.conversation > li {
+  margin-bottom: 0.75em;
+}
+
+.tool-call {
+  border-left: 3px solid #ccc;
+  padding-left: 0.5em;
+  margin: 0.25em 0;
+}
+
+.tool-call.rejected {
+  border-left-color: #b00020;
+}
+
+.tool-call.accepted {
+  border-left-color: #1a7f37;
+}
+
+.reply strong {
+  font-size: 0.85em;
+}
+
+.usage table {
+  width: auto;
+}
