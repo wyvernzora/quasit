@@ -1,0 +1,49 @@
+import { serverUrl } from "./server-url.js";
+
+/** A failure the command prints as it is: one line that quotes nothing the server sent but its status and code. */
+export class ClientError extends Error {}
+
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Send one request to `path` of the server at `server` and resolve with the JSON of a `200` answer, waiting `timeoutMs`
+ * at most for the whole answer. A URL that is not `http:` on a loopback host is refused before any request is sent,
+ * and a redirect is not followed, so no request leaves the machine. Any other status rejects with its code.
+ */
+export async function requestServer(server: string, path: string, timeoutMs: number, body?: string): Promise<unknown> {
+  const base = serverUrl(server);
+  if (!base)
+    throw new ClientError("The server must be an http: URL on localhost or 127.0.0.1, with no user or password");
+  let status: number;
+  let text: string;
+  try {
+    // The signal covers the body too, so a server that trickles it forever is cut off as well.
+    const signal = AbortSignal.timeout(timeoutMs);
+    const sent = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body };
+    const response = await fetch(new URL(path, base), { redirect: "manual", signal, ...sent });
+    status = response.status;
+    // ponytail: the answer is buffered whole and bounded only by the deadline, not by a byte ceiling.
+    text = await response.text();
+  } catch {
+    throw new ClientError("No complete answer came from " + base.origin);
+  }
+  const answer = parsed(text);
+  if (status !== 200) {
+    // Only a code of the API's own shape is printed, so the line stays one line of the API's words.
+    const code =
+      isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
+        ? " " + answer.code
+        : "";
+    throw new ClientError(`The server answered ${String(status)}${code}`);
+  }
+  return answer;
+}

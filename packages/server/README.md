@@ -10,12 +10,13 @@ from outside the process and reads them back.
 ```sh
 quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
+quasit check [--server <url>] [--types <dir>]
 ```
 
-The package's `quasit` executable has these two commands. `serve`, described here, runs the server.
-`list` is the [client's](../client/README.md#list-what-a-workspace-can-call): it asks a running
-server's [HTTP API](#http-api) for everything its workspace can call, and it loads neither the server
-nor the inference driver, which only `serve` imports. From a built checkout, run it
+The package's `quasit` executable has these three commands. `serve`, described here, runs the
+server. `list` and `check` are the [client's](../client/README.md): `list` asks a running server's
+[HTTP API](#http-api) for everything its workspace can call and `check` asks it to check its
+workspace, and neither loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
 as `node packages/server/dist/main.js serve ...`. `--workspace` is required, and the server writes
 nothing under it, so it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole

@@ -1,0 +1,39 @@
+import { parseArgs } from "node:util";
+
+import { checkWorkspace } from "./check-answer.js";
+import { defaultServer } from "./list-command.js";
+import { printable } from "./printable.js";
+import { ClientError } from "./server-request.js";
+import { writeTypes } from "./write-types.js";
+
+export const checkUsage = "Usage: quasit check [--server <url>] [--types <dir>]";
+
+/**
+ * Handle the `check` arguments that follow the executable's command: ask the server to check its workspace, write the
+ * generated declarations into the checkout at `--types` when given, and print the answer without them as indented
+ * JSON. Resolves with 0 when the workspace is clean and 1 when it is not, or prints one line to `error`, nothing to
+ * `log`, and resolves with 1.
+ */
+export async function checkCommand(
+  args: readonly string[],
+  output: Pick<Console, "log" | "error"> = console,
+): Promise<number> {
+  let values: { server: string; types?: string };
+  try {
+    const options = { server: { type: "string", default: defaultServer }, types: { type: "string" } } as const;
+    values = parseArgs({ args: [...args], options, strict: true, allowPositionals: false }).values;
+  } catch {
+    output.error(checkUsage);
+    return 1;
+  }
+  try {
+    const { types, ...answer } = await checkWorkspace(values.server);
+    // A workspace that does not load reports no types, and its generated files are kept until it loads again.
+    if (values.types !== undefined) await writeTypes(values.types, types, answer.ok || Object.keys(types).length > 0);
+    output.log(printable(JSON.stringify(answer, null, 2)));
+    return answer.ok ? 0 : 1;
+  } catch (error) {
+    output.error(error instanceof ClientError ? printable(error.message) : "The workspace could not be checked");
+    return 1;
+  }
+}
