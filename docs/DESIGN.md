@@ -49,7 +49,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Task-backed sources built |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
-| Pin data | [Pinned and mock bindings](#trying-a-workflow) | Proposed |
+| Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
 | Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Deployed commit built, moved forward by a pull |
 
@@ -143,8 +143,8 @@ fails the run before the root starts. Pinned input works for tasks,
 connection tools and host tools alike. A workflow pins a namespace, a
 table or a destination this way and leaves the key to the run. Pinned
 input is distinct from the commit a [run pins](#runs-pin-a-commit) and from
-the [pinned bindings](#trying-a-workflow) that answer a call with a
-captured result.
+the [pinned calls](#trying-a-workflow) of a test run, which answer with a
+recorded result.
 
 ```yaml
 # In the workflow's manifest
@@ -883,22 +883,28 @@ commit.
 
 ### Trying a workflow
 
-Pin a read, run a classifier live and mock a write. Then pin the
-classification, edit the routing code and rerun without contacting a
-provider. The engine applies test bindings throughout the invocation
-tree, including calls made by nested agents.
+A test run tries a workflow with its effects off unless the request
+allows them. Pin a read, let a classifier run and mock a write. Then pin
+the classification, edit the routing code and rerun without contacting a
+provider. The request sets the mode of each call throughout the
+invocation tree, including calls made by nested agents.
 
-| Binding | Behavior |
-| --- | --- |
-| Live / record | Call an authorized target. Record mode also captures an explicitly approved fixture |
-| Pinned | Match the target revision, arguments and call occurrence to a captured result |
-| Mock / stub | Supply a fixed response or a temporary sandboxed implementation |
-| Fail / disabled | Simulate an error or reject unexpected use of a capability |
+| Mode | Applies to | Behavior |
+| --- | --- | --- |
+| Pinned | Any target, a task included | Answer with a recorded result when a recorded call has the same target and exactly the same input |
+| Mocked | Any target, a task included | Answer with a fixed result for any input |
+| Live | A host or connection tool whose target the request names | Call the target |
+| Refused | Every other host or connection call | Fail the call |
 
-Validate substitute outputs too. A missing fixture must fail a pinned call
-without falling through to live execution. Default consequential operations
-to disabled in a draft run. Keep test bindings out of the branch the server
-deploys.
+A task call that is neither pinned nor mocked runs, and the calls it makes
+follow the same rules, so a task call is never refused. A pin matches
+neither the target's revision nor the call's position among others. A mock
+is a fixed answer, and a temporary implementation in code is not planned.
+Substitute outputs are validated against the target's output schema. A
+pin that does not match never makes a call live: a host or connection
+call the request does not name is refused. A test run sends no failure
+notification, and its lease and key-value state is its own and lasts only
+for that run.
 
 ## Trust boundary
 
