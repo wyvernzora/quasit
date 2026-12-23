@@ -129,3 +129,19 @@ test("a mounted TypeScript task is type-checked at its path under the mount, and
   ]);
   expect(Object.keys(answer.types)).toEqual(["tasks/support/lookup/types.d.ts"]);
 });
+
+test("a task may claim a lease with any JSON value, and the values it claims back are not typed as objects", async () => {
+  const claim = binding("claim", "lease/claim");
+  const body = (value: string) =>
+    calling(
+      "{ text: typeof first === 'string' ? first : '' }",
+      `  const { claimed } = await tools.claim({ entries: [{ key: "k", value: ${value} }], ttlSeconds: 60 });\n` +
+        "  const first: unknown = claimed[0];\n",
+    );
+  const files = { ...caller("string", body("input.topic"), claim), ...caller("object", body("{ n: 1 }"), claim) };
+  const answer = await checked((await apiServer(files)).port);
+  expect(answer).toMatchObject({ ok: true, diagnostics: [] });
+  const types = answer.types["tasks/string/types.d.ts"] ?? "";
+  expect(types).toMatch(/\n {4}value\?: unknown;\n/);
+  expect(types).toMatch(/\n {2}claimed: unknown\[\];\n/);
+});
