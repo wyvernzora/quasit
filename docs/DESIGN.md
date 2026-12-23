@@ -453,33 +453,11 @@ it is charged against, such as `maxBytes`. A caught failure of a call that write
 effect. The [driver documentation](../packages/driver-typescript/README.md#failed-calls)
 gives the rules.
 
-This format states every type twice and is temporary. The target is one
-ordinary TypeScript file.
-
-- Imports declare dependencies. Importing another task and calling it is a
-  call through the engine, checked against the callee's real signature.
-  The handwritten `Context` goes away.
-- The input and output schemas come from the function's declared types.
-- Preparation stays static. Loading a task still never executes it.
-
-```ts
-// Sketch of the target format.
-import getTicket from "../get-ticket/task";
-import routeIfOpen from "../route-if-open/task";
-
-/** Choose a queue and route the ticket if it is still open. */
-export default async function routeTicket(input: Input): Promise<Output> {
-  const ticket = await getTicket({ id: input.ticketId });
-  if (!ticket.open) return { queue: ticket.queue, routed: false };
-  return routeIfOpen({ id: ticket.id, version: ticket.version, queue: "general" });
-}
-```
-
-The target format needs a whole-program type check and a bundler in the
-TypeScript task format, where today there is a single-file transpile.
-Four details are [open](#open-questions): constraints that types cannot
-express, union types and the strict subset, which imports become engine
-calls, and where an inference task declares its grants.
+This format states every type twice. The manifest is the source of the
+types. The [editor](#7-web-ide) will manage its data, or a model will
+generate it, so the two files stay the only format. A planned [check](ROADMAP.md#6-add-authoring-operations)
+generates each task's input, output and tool types from the manifests,
+and the generated types will replace the handwritten interfaces.
 
 ### Evaluation
 
@@ -1068,11 +1046,6 @@ acceptable only during development and evaluation.
   connections and tasks. The server refuses a connection named `lease` or
   `kv`, but a task named `lease/claim` still collides with the host tool.
   Should host-provided tools get a reserved namespace?
-- **Types to schemas.** Constraints such as `pattern` and `minimum` have no
-  TypeScript type. Generators emit `$ref` and `anyOf` for unions, which the
-  strict subset rejects.
-- **Imports as calls.** Which imports become engine calls and which
-  are bundled as plain code? How does an inference task declare its grants?
 - **Cost of a call.** Each TypeScript invocation starts a fresh worker.
   Measure it before recommending tasks as small as an n8n IF node.
 - **Foreign evaluation.** A server's schema can stall the engine or
