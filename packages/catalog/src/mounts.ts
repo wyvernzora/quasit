@@ -12,6 +12,9 @@ export interface Mount {
   grants: readonly string[];
 }
 
+/** The directories at the top of tasks/ and of workflows/, by root. */
+export type Taken = Readonly<Record<"tasks" | "workflows", readonly string[]>>;
+
 /** One segment of a name, as a directory under tasks/ must be. */
 function segment(value: string, path: string) {
   if (value.includes("/")) throw new Error("Invalid name at " + path);
@@ -33,21 +36,24 @@ const contains = (outer: string, inner: string) => inner === outer || inner.star
 
 /**
  * Read `mounts.yaml`: a mapping from each namespace to its `path` and optional `grants`. A namespace may not be
- * the name of a directory at the top of tasks/, or a mounted task could take a workspace task's name. No path lies
- * in tasks/ or in another mount's path, since a task read twice would also have a name outside its namespace.
+ * the name of a directory at the top of tasks/ or workflows/, or a mounted task could take a workspace task's name. No
+ * path lies in either root or in another mount's path, since a task read twice would also have a name outside its
+ * namespace.
  */
-export function parseMounts(source: string, taken: readonly string[]): Mount[] {
+export function parseMounts(source: string, taken: Taken): Mount[] {
   const value = parseYaml(source);
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object at /");
   const paths = new Map<string, string>();
   return Object.entries(value).map(([namespace, entry]) => {
     const at = "/" + namespace;
     segment(namespace, at);
-    if (taken.includes(namespace)) throw new Error("The namespace " + namespace + " is a directory of tasks/ at " + at);
+    const root = (["tasks", "workflows"] as const).find(root => taken[root].includes(namespace));
+    if (root) throw new Error("The namespace " + namespace + " is a directory of " + root + "/ at " + at);
     const data = fields(entry, at, ["path", "grants"]);
     // Every component is checked as a name is, so none is empty, `.` or `..` and none reads as a pathspec.
     const path = name(data.path, at + "/path");
-    if (contains("tasks", path)) throw new Error("A mount's path may not lie in tasks/ at " + at + "/path");
+    const inside = ["tasks", "workflows"].find(root => contains(root, path));
+    if (inside) throw new Error("A mount's path may not lie in " + inside + "/ at " + at + "/path");
     const other = [...paths].find(([known]) => contains(known, path) || contains(path, known))?.[1];
     if (other !== undefined)
       throw new Error("The paths of the mounts " + other + " and " + namespace + " overlap at " + at + "/path");

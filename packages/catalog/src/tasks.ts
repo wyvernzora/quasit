@@ -15,9 +15,10 @@ export interface TaskFile {
   readonly text: string;
 }
 
-/** A loaded task and the files it was loaded from, its manifest first. */
+/** A loaded task, the label of its directory and the files it was loaded from, its manifest first. */
 export interface LoadedTask {
   readonly task: TaskRevision;
+  readonly directory: string;
   readonly files: readonly TaskFile[];
 }
 
@@ -50,7 +51,7 @@ async function load(
       { name: "task.yaml", text: metadata },
       { name: file, text },
     ];
-    return { task: { revision, manifest, artifact }, files: read };
+    return { task: { revision, manifest, artifact }, directory, files: read };
   } catch (error) {
     throw new QuasitError(codes.invalid, join(directory, file) + ": " + message(error));
   }

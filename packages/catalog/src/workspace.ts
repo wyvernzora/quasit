@@ -24,6 +24,8 @@ export interface Workspace {
   /** How errors name a path from the workspace root. */
   label(path: string): string;
   tasks(): Promise<Tree>;
+  /** The tree of `workflows/`, or nothing when the workspace has none. */
+  workflows(): Promise<Tree | undefined>;
   /** The text of `mounts.yaml`, or nothing when the workspace has none. */
   mounts(): Promise<string | undefined>;
   mount(path: string): Promise<Tree>;
@@ -38,24 +40,46 @@ async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** One root of the workspace's own tasks, if present, with the directories at its top. */
+async function openRoot(workspace: Workspace, root: "tasks" | "workflows") {
+  const label = workspace.label(root);
+  const tree = await within(label, () => (root === "tasks" ? workspace.tasks() : workspace.workflows()));
+  const listed = tree ? await within(label, () => tree.source.list(tree.root)) : [];
+  return { label, tree, top: listed.filter(({ kind }) => kind === "directory").map(({ name }) => name) };
+}
+
+/** The two roots share one namespace, so a name defined under both fails, naming both directories. */
+function apart(tasks: readonly LoadedTask[], workflows: readonly LoadedTask[], label: string) {
+  const defined = new Map(tasks.map(({ task, directory }) => [task.manifest.name, directory]));
+  for (const { task, directory } of workflows) {
+    const other = defined.get(task.manifest.name);
+    if (other !== undefined)
+      throw new QuasitError(
+        codes.invalid,
+        `${label}: The name ${task.manifest.name} is defined at both ${other} and ${directory}`,
+      );
+  }
+}
+
 /**
- * Load the workspace's own tasks, then those of every mount that `mounts.yaml` names, finding tasks by `names`. The
- * files of each task are kept by its name, as the load read them.
+ * Load the workspace's own tasks from tasks/ and workflows/, then those of every mount that `mounts.yaml` names,
+ * finding tasks by `names`. The files of each task are kept by its name, as the load read them.
  */
 export async function loadWorkspace(formats: Formats, workspace: Workspace, names: readonly string[]) {
-  const tasksLabel = workspace.label("tasks");
-  const own = await within(tasksLabel, () => workspace.tasks());
-  const listed = await within(tasksLabel, () => own.source.list(own.root));
-  const top = listed.filter(({ kind }) => kind === "directory").map(({ name }) => name);
+  const own = await openRoot(workspace, "tasks");
+  const flows = await openRoot(workspace, "workflows");
   const file = workspace.label("mounts.yaml");
   const mounts = await within(file, async () => {
     const source = await workspace.mounts();
-    return source === undefined ? [] : parseMounts(source, top);
+    return source === undefined ? [] : parseMounts(source, { tasks: own.top, workflows: flows.top });
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
-  const tasks: LoadedTask[] = await within(tasksLabel, () =>
-    collect(formats, own.source, own.root, names, undefined, namespaces),
-  );
+  const load = async ({ label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
+    tree ? within(label, () => collect(formats, tree.source, tree.root, names, undefined, namespaces)) : [];
+  const tasks = await load(own);
+  const workflows = await load(flows);
+  apart(tasks, workflows, flows.label);
+  tasks.push(...workflows);
   for (const mount of mounts) {
     const tree = await within(file, () => workspace.mount(mount.path));
     tasks.push(

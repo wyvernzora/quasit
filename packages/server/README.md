@@ -49,7 +49,7 @@ variable named under `secret`, so never put a secret where a name belongs.
 With `--ref <name>`, `--workspace` names a git repository, bare or not, and the server runs exactly
 what one commit holds, the [deployed commit](#deploying). The first start resolves `<name>`, a branch,
 a tag or a full object name, to a commit, and every start reads every workspace file from the
-deployed commit's object store: `tasks/` and
+deployed commit's object store: `tasks/`, `workflows/` and
 [`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
 `quasit.yaml` and `connections.yaml` from the commit's root. The working tree and the index are
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
@@ -66,7 +66,7 @@ reserved connection names and mount names.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
 commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
-`<first 12 characters of the commit>:tasks/<path>`. A shallow repository fails with
+`<first 12 characters of the commit>:tasks/<path>`, or `:workflows/<path>` for a workflow. A shallow repository fails with
 `<path> is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
 so clone without `--depth` and do not fetch with it.
 
@@ -185,10 +185,10 @@ neither storage option, so pass `DATABASE_URL` with `--env`, or give a command t
 `--memory`. The database must be reachable from the container, for example on a Docker network
 that both containers join. It needs two mounts:
 
-| Mount          | Holds                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------- |
-| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it, so mount it `ro` |
-| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place          |
+| Mount          | Holds                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| `/workspace`   | The workspace, with its `tasks/` and any `workflows/` directory. The server only reads it, so mount it `ro` |
+| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place                               |
 
 A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
 
@@ -1017,8 +1017,8 @@ duplicate keys. An unknown key or a wrong type fails start-up with a message tha
 A workspace can mount another repository's directory of tasks, normally a git submodule, under a
 namespace with `mounts.yaml` at its root, as the [catalog](../catalog/README.md#mounts) describes.
 The server reads the mounts with the tasks and needs no setting for them. A mounted task binds only
-tools in its own namespace or granted to it, and declares no trigger; tasks under `tasks/` may bind
-mounted tasks.
+tools in its own namespace or granted to it, and declares no trigger; tasks under `tasks/` and
+`workflows/` may bind mounted tasks.
 
 A mount's namespace may not be the name of a connection, `kv` or `lease`. A mounted task may bind
 anything inside its own namespace without a grant, so a namespace equal to a tool source's name
@@ -1032,7 +1032,7 @@ while the server runs fails every run, as a broken task file does, until the fil
 
 `quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
 either; with `--ref` a [pull](#pull-a-newer-commit) that changes either restarts it. The inference driver also opens once, without a list of models. Tasks are read again for
-every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
+every run, so a task added or changed under `tasks/`, `workflows/` or a mount runs without a restart. A task's
 saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
