@@ -39,6 +39,11 @@ export interface InvokeOptions {
    * schema tier, for example over stores that only this run uses.
    */
   readonly tools?: readonly HostTool[];
+  /**
+   * The catalog this run reads its tasks from, once, in place of the engine's, for example a workspace under changes
+   * that no other run sees. The whole call tree resolves against its snapshot.
+   */
+  readonly tasks?: TaskCatalog;
 }
 
 export interface RunResult {

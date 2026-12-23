@@ -110,6 +110,13 @@ every bind rule see what any other run sees, and a run cannot gain a tool this w
 or one that is not valid, fails the run with `invalid` before it is admitted. Other runs keep the
 engine's tools.
 
+### A run's own tasks
+
+Pass `tasks`, a `TaskCatalog`, to `invoke` or `start` to have one run read its tasks from that
+catalog in place of the engine's, for example a workspace with changes no other run should see.
+The run takes one snapshot of it, and its whole call tree resolves against that snapshot. Drivers,
+tools, sources, the policy and the limits are the engine's. Other runs read the engine's catalog.
+
 ## Tool sources
 
 Pass `sources` to `createEngine` for tools that an external server publishes.
