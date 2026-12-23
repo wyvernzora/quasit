@@ -5,17 +5,20 @@ export const listTimeoutMs = 5000;
 
 /**
  * The tools a source lists within `timeoutMs` as a run registers them, or undefined when it fails, does not answer in
- * time or lists what a run refuses as a whole. Its error is dropped, because it can carry a URL or a credential.
+ * time, is stopped by `signal` or lists what a run refuses as a whole. Its error is dropped, because it can carry a URL or a credential.
  */
-export async function listed(source: ToolSource, timeoutMs: number) {
+export async function listed(source: ToolSource, timeoutMs: number, signal?: AbortSignal) {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<undefined>(resolve => {
     // Settled before the abort, so a source that answers from its abort listener is still late.
-    timer = setTimeout(() => {
+    const give = () => {
       resolve(undefined);
       controller.abort();
-    }, timeoutMs);
+    };
+    timer = setTimeout(give, timeoutMs);
+    signal?.addEventListener("abort", give, { once: true });
+    if (signal?.aborted) give();
   });
   try {
     const tools = await Promise.race([source.list(controller.signal), late]);

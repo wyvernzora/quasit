@@ -1,4 +1,4 @@
-import type { WorkspaceCatalog } from "@quasit/catalog";
+import type { OverlayCatalog } from "@quasit/catalog";
 import type { Connections } from "@quasit/connections";
 import { codes, QuasitError } from "@quasit/core";
 
@@ -13,7 +13,7 @@ import type { WorkspaceFiles } from "./workspace-files.js";
 export interface LoadedWorkspace {
   readonly config: WorkspaceConfig;
   /** The catalog every run reads its tasks from, without the mount and task name check that `checkedCatalog` adds. */
-  readonly tasks: WorkspaceCatalog;
+  readonly tasks: OverlayCatalog;
   /** The number of tasks the files held when they were read. */
   readonly size: number;
   readonly triggers: readonly ServerTrigger[];

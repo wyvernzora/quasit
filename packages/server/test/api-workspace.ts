@@ -4,15 +4,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { onTestFinished } from "vitest";
 
 import type { RunSummary, TaskDriver } from "@quasit/core";
-import { type LogEntry, openServer, type Server } from "@quasit/server";
+import { type LogEntry, openServer, type Server, type ServerHost } from "@quasit/server";
 
 import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
 
 /**
  * Open a server with the API on a free port and the fake inference driver, or the driver given, with the environment
- * given. It is closed when the test finishes.
+ * and other host settings given. It is closed when the test finishes.
  */
-export async function apiServer(files: Record<string, string> = echo, driver?: TaskDriver, env = {}) {
+export async function apiServer(
+  files: Record<string, string> = echo,
+  driver?: TaskDriver,
+  env = {},
+  settings: Partial<Pick<ServerHost, "overlays" | "checkLimits">> = {},
+) {
   const workspace = await serverWorkspace(files);
   const fake = fakeInference();
   const entries: LogEntry[] = [];
@@ -23,6 +28,7 @@ export async function apiServer(files: Record<string, string> = echo, driver?: T
     apiPort: 0,
     inference: () => Promise.resolve(driver ?? fake.driver),
     log: entry => entries.push(entry),
+    ...settings,
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
   if (server.apiPort === undefined) throw new Error("No API port");

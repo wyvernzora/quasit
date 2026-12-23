@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import type { GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { checkRoute, type CheckRoute } from "./api-check.js";
 import { fail, failure } from "./api-failure.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
@@ -15,6 +16,8 @@ import type { Pull } from "./pull-answer.js";
 export interface ApiRoutes extends RunRoutes {
   /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
   readonly contracts: () => Promise<ContractList>;
+  /** Answers `POST /check`, when given. */
+  readonly check?: CheckRoute;
 }
 
 /** The only hostnames a `Host` header may name, so that a page whose name resolves to this machine is refused. */
@@ -58,6 +61,10 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
     ["/runs/:runId", "GET, HEAD"],
     ["/contracts", "GET, HEAD"],
   ];
+  if (routes.check) {
+    checkRoute(app, routes.check, routes.log, routes.track);
+    paths.push(["/check", "POST"]);
+  }
   if (pull) {
     pullRoute(app, pull);
     paths.push(["/pull", "POST"]);

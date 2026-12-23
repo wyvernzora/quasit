@@ -1,0 +1,69 @@
+import type { OverlaidSnapshot } from "@quasit/catalog";
+import {
+  type BindingCheck,
+  checkBindings,
+  type BindingChecks,
+  type TaskRevision,
+  type ToolBinding,
+} from "@quasit/core";
+import type { CheckTask, ToolTypes } from "@quasit/driver-typescript";
+
+import { type Diagnostic, yamlPositions } from "./check-diagnostics.js";
+
+/** A binding that could not be checked, because its target's connection could not be asked. */
+export interface Unverified {
+  readonly file: string;
+  readonly alias: string;
+  readonly target: string;
+}
+
+/** A TypeScript task to type-check, where its files lie and the bindings its types name. */
+export interface TypedTask {
+  readonly directory: string;
+  readonly job: CheckTask;
+  readonly at: ReturnType<typeof yamlPositions>;
+}
+
+const text = (snapshot: OverlaidSnapshot, name: string, file: string) =>
+  snapshot.files.get(name)?.find(entry => entry.name === file)?.text ?? "";
+
+/** What a caller sees of a binding: the target's contract once it binds, and nothing known otherwise. */
+function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck | undefined): ToolTypes {
+  if (check?.status !== "bound") return { alias, description: "" };
+  const { description, input, output } = check.contract;
+  return { alias, description, input, output, pinned: Object.keys(pins) };
+}
+
+/**
+ * Check every binding of a loaded workspace as a run would bind it. A binding that fails is a diagnostic at its entry
+ * of `tools` in `task.yaml`, or at its `with` when a pin is at fault. Each TypeScript task is returned for type-checking.
+ */
+export function checkWorkspaceTasks(snapshot: OverlaidSnapshot, bindings: Omit<BindingChecks, "tasks">) {
+  const { tasks, directories } = snapshot;
+  const checks = checkBindings({ ...bindings, tasks });
+  const diagnostics: Diagnostic[] = [];
+  const unverified: Unverified[] = [];
+  const typed: TypedTask[] = [];
+  for (const [name, task] of tasks) {
+    const directory = directories?.get(name) ?? name;
+    const file = directory + "/task.yaml";
+    const at = yamlPositions(text(snapshot, name, "task.yaml"));
+    const results = checks.get(name) ?? [];
+    const tools = task.manifest.tools ?? [];
+    tools.forEach(({ alias, target }, index) => {
+      const result = results[index];
+      if (result?.status === "unverified") unverified.push({ file, alias, target });
+      if (result?.status !== "failed") return;
+      const { code, message, pin } = result;
+      diagnostics.push({ file, ...at(["tools", index, ...(pin ? ["with"] : [])]), code, message });
+    });
+    if (isTypeScript(task)) {
+      const types = tools.map((binding, index) => toolTypes(binding, results[index]));
+      const { input, output } = task.manifest;
+      typed.push({ directory, at, job: { source: text(snapshot, name, "task.ts"), input, output, tools: types } });
+    }
+  }
+  return { diagnostics, unverified, typed };
+}
+
+const isTypeScript = (task: TaskRevision) => task.manifest.driver === "typescript";

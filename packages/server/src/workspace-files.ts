@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { filesystemCatalog, type WorkspaceCatalog, type WorkspaceSnapshot } from "@quasit/catalog";
+import { filesystemCatalog, type OverlayCatalog, type WorkspaceSnapshot } from "@quasit/catalog";
 
 import { taskFormats } from "./drivers.js";
 import { optionalText } from "./optional-text.js";
@@ -11,7 +11,7 @@ import { workspaceConfig, type WorkspaceConfig } from "./workspace-config.js";
 export interface WorkspaceFiles {
   readonly config: WorkspaceConfig;
   /** The catalog that every run reads its tasks from. */
-  readonly tasks: WorkspaceCatalog;
+  readonly tasks: OverlayCatalog;
   /** The tasks at start-up, from which the triggers are read. */
   readonly snapshot: WorkspaceSnapshot;
   /** The text of `connections.yaml`, or undefined without one. Start-up reads it once the tasks have been checked. */

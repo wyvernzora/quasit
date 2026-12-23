@@ -495,7 +495,7 @@ passes two checks before anything else:
 Every response the API writes carries `Cache-Control: no-store` and a JSON body. `HEAD` answers
 with the headers `GET` would send and no body. A failure's body is `{ "code": "<code>" }`, with `"runId"` when the
 engine gave the failed start a run ID. It never carries a message from a task, a connection, a
-library or the engine.
+library or the engine; the one message it carries is the catalog's refusal of an overlay.
 
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
 to `{}`, and no other key is allowed. Once the engine has admitted the run, the API answers `202`
@@ -571,22 +571,92 @@ in flight. Tasks that cannot be read are answered as a run's start is answered f
 catalog's code, such as `400` `invalid` for a broken task file, and without a `runId`; then no
 connection is asked.
 
+`POST /check` checks the workspace a run started now would read, the working tree or the deployed
+commit, without running anything, and answers what it found. Its body is `{}`, or with `--overlays`
+`{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md) of changed task files by
+their paths from the workspace root, checked in place of those files for that request alone; no
+other key is allowed. Without `--overlays` a body with `overlay` is refused with `403`
+`overlays_off` before the overlay or anything else is read. An overlay the catalog refuses is
+answered `400` with `{ "code": "invalid", "message": "<the catalog's message>" }`, which names the
+path at fault; it is the only failure body that carries a message. The body may be as large as an
+overlay at the catalog's default limits when every byte of its text is sent as a six-byte JSON
+escape: 26,214,400 bytes.
+
+```sh
+curl -sS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8081/check
+```
+
+The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, types, commit? }`:
+
+- `diagnostics` holds each problem as `{ file, line?, column?, code, message }`, sorted by file and
+  then position. `file` is a path from the workspace root, for a [mounted task](#mounted-tasks) one
+  under its mount's `path`, and `line` and `column` count from 1. `ok` is true when it is empty.
+- `unreachable` and `unusable` are what `GET /contracts` would answer, from the same live listing
+  with the same deadline.
+- `unverified` holds each binding whose target lies in an unreachable connection's namespace, as
+  `{ file, alias, target }`. Nothing about such a binding can be known, so it is no diagnostic, and
+  its tool is typed as taking and returning `unknown`.
+- `types` holds the generated declarations of each TypeScript task under `tasks/` or
+  `workflows/`, by the path to write them at, `<root>/<task directory>/types.d.ts`. Its first line
+  is the marker the [TypeScript driver](../driver-typescript/README.md#generated-types) writes. A
+  mounted task's types are not returned, since a checkout does not own its files.
+- `commit` names the commit that was checked, only when the server runs one, also when the
+  workspace does not load. It is the commit the load read, even when a pull lands during the check.
+
+What is checked, in order:
+
+1. The workspace loads, under the overlay. A workspace the catalog refuses is still answered `200`,
+   with one diagnostic for the file the catalog names, at the position its error gives when it
+   gives one, with `ok` false and no types. The catalog stops at its first problem, so only that
+   one is reported. It refuses some binding faults itself, so they come out this way, without a
+   position: an invalid or repeated alias, a mounted task's target outside the mount's grants and a
+   task named inside the namespace of a connection or of the server's own tools, which would make a
+   target ambiguous.
+2. Every binding of every task, mounted and inference tasks included, binds as a run would bind it,
+   by the engine's own binding steps: the target exists, a recorded `revision` and `expected`
+   contract match, the server grants it, there is no cycle and the pins are valid against the
+   target's input. A binding that fails is a diagnostic in its task's `task.yaml` at its entry of
+   `tools`, or at its `with` when a pin is at fault, with the code a run of that task fails with.
+   Every failing binding is reported, not only the first. A tool named in `unusable` fails as its
+   connection, `unavailable`, as in a run.
+3. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
+   `Context`, whose `tools` has one read-only function per binding, typed from the target's
+   contract with the pinned properties taken out.
+4. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
+   DOM and no Node, both as itself and through its default export against
+   `(input: Input, context: Context) => Output | Promise<Output>`. A problem is a diagnostic in
+   `task.ts` with TypeScript's position, code `TS<number>` and message, and one of the default
+   export's shape is placed at the default export. A tool whose schemas cannot be converted is a
+   diagnostic `untyped` at its binding and is typed as unknown.
+
+No task code runs, no task, tool or model is called, no run starts and nothing is written to the
+workspace, the repository or the store. Connections are asked for their tools as `GET /contracts`
+asks, and the answer and the log quote no connection's text beyond tool names, descriptions and
+schemas. Generating the types and type-checking run in a worker thread, so a check never holds up a
+run in flight, and one worker runs at a time while the checks behind it wait in line. A check has 60 seconds from
+its arrival for all of it, loading, listing and its wait in line included, and its worker's heap for long-lived objects is capped at
+512 MiB; past the deadline it answers `504` `timeout` and past the memory cap `413` `limit`. A
+client that goes away stops its check, its listing and its worker, and so does shutdown. A check that stops is logged as
+`check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
+embedding host can set both bounds as `checkLimits`.
+
 | Status | Code                     | When                                                                                                                                                                                                                                                           |
 | ------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, a run, a run's task source or a pull                                                                                                                                                                                           |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source, a pull or a check                                                                                                                                                                                  |
 | `202`  |                          | A run was started                                                                                                                                                                                                                                              |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts`                                             |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts`             |
 | `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                           |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                 |
 | `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts` or `/pull`; `Allow` lists the methods                                                                                                                                  |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/check` or `/pull`; `Allow` lists the methods                                                                                                                        |
 | `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                           |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, or the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest                                                                        |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                   |
 | `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                        |
 | `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                      |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                 |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                    |
 | `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                           |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`                                                                                                                                                                                                             |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check passes its deadline                                                                                                                                                                             |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,

@@ -35,6 +35,21 @@ function hostEntry(tool: HostTool, kind: "host" | "connection"): ListedTool {
 }
 
 /**
+ * Ask every source for its tools at once, each under its own deadline, as a run would register them: by source name,
+ * what it listed, or undefined when it could not be asked. Also the sources that could not be asked and the listed
+ * tools whose contract the engine cannot compile, both sorted. Once `signal` aborts, a source not yet answered counts
+ * as one that could not be asked, and its listing is stopped.
+ */
+export async function sourceListing(sources: readonly ToolSource[], timeoutMs = listTimeoutMs, signal?: AbortSignal) {
+  const lists = await Promise.all(sources.map(source => listed(source, timeoutMs, signal)));
+  const tools = new Map(sources.map(({ name }, index) => [name, lists[index]]));
+  const unreachable = sources.filter((_, index) => !lists[index]).map(({ name }) => name);
+  unreachable.sort();
+  const unusable = lists.flatMap(list => list ?? []).filter(tool => !usable(tool));
+  return { tools, unreachable, unusable: unusable.map(({ contract }) => contract.name).sort() };
+}
+
+/**
  * List every callable a run started now could bind: the tasks of a fresh catalog snapshot, the server's own tools and
  * the tools each connection lists live, all connections at once and each under its own deadline. No list is cached, and
  * no tool, task or model is called. A catalog that cannot be read rejects before any connection is asked.
@@ -47,20 +62,17 @@ export function contractLister(
 ) {
   return async (): Promise<ContractList> => {
     const { tasks, commit } = await catalog.snapshot();
-    const lists = await Promise.all(sources.map(source => listed(source, timeoutMs)));
+    const listing = await sourceListing(sources, timeoutMs);
     const entries: ListedTool[] = Array.from(tasks, ([name, { manifest }]) => {
       const { driver, description, input, output } = manifest;
       return { name, kind: "task", driver, description, input, output };
     });
     for (const tool of tools) entries.push(hostEntry(tool, "host"));
-    const unusable: string[] = [];
-    for (const tool of lists.flatMap(list => list ?? []))
-      if (usable(tool)) entries.push(hostEntry(tool, "connection"));
-      else unusable.push(tool.contract.name);
-    unusable.sort();
+    const unusable = new Set(listing.unusable);
+    for (const tool of [...listing.tools.values()].flatMap(list => list ?? []))
+      if (!unusable.has(tool.contract.name)) entries.push(hostEntry(tool, "connection"));
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const unreachable = sources.filter((_, index) => !lists[index]).map(({ name }) => name);
-    unreachable.sort();
-    return { tools: entries, unreachable, unusable, ...(commit !== undefined && { commit }) };
+    const { unreachable } = listing;
+    return { tools: entries, unreachable, unusable: listing.unusable, ...(commit !== undefined && { commit }) };
   };
 }
