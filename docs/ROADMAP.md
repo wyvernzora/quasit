@@ -206,35 +206,82 @@ the sidecar keeps a submodule's store only with the commit synced last: the serv
 start again on its deployed commit until that record was reset by hand. And the pull does
 not bind a candidate's tools, so a binding that can only fail is found by its run.
 
-## 6. Give workspace authors developer tools
+## 6. Add authoring operations
 
-The first version is git deployment plus tools for writing a workspace. The full
-requirements of this phase are still to be determined.
+Every authoring operation is an operation of the server over a set of files, so the
+command-line client added here and the [editor](#9-edit-in-the-browser) added later call
+the same endpoints and hold no logic of their own. Tasks keep the two files, `task.yaml`
+beside `task.ts` or `task.md`, and their types are generated from the manifest.
 
-- Type-check a workspace.
-- Generate types for host tools and for connection tools. Commit a contract snapshot for
-  each connection so imported connection tools carry types.
-- Write tasks as single files. Treat an import of another task as a call through the
-  engine and check it against the callee's signature. Derive input and output schemas from
-  the function's types. Keep preparation static.
-- Resolve the [open details](DESIGN.md#open-questions) first: constraints that types
-  cannot express, union types, which imports are calls and where an inference task
-  declares its grants.
-- Convert the example and every ported workflow. Remove the two-file format.
+- Add a `workflows/` root beside `tasks/`, in one namespace with it. Only a task under
+  `workflows/` may declare triggers. A task may keep saved cases in a `cases/` directory.
+- Let the operations below accept an overlay: files that replace, add to or delete from
+  what the server reads. The server accepts an overlay only when the operator opts in.
+- List everything a workspace can call, its tasks, host tools and connection tools, with
+  their contracts. Read the contracts of connection tools live.
+- Check a workspace: validate the manifests, bind every tool grant, generate each task's
+  input, output and tool types and type-check every `task.ts`. Answer with the position of
+  each problem. Report a connection that cannot be reached and leave its grants unverified.
+- Add [test runs](DESIGN.md#trying-a-workflow). A call to any target, a task included, is
+  pinned when a recorded call has its target and exactly its input, and mocked when the
+  request gives a fixed answer for any input. Otherwise a task call runs, and a host or
+  connection call is live when the request names its target and refused if not. A test
+  run has lease and key-value state of its own and sends no failure notification.
+- Add cases. A case is a file in the task's `cases/` directory that holds the input, the
+  live targets, the pins, the mocks and the expected output. Save one from a trace and
+  replay it as a regression test.
+- Add a thin command-line client for all of the above.
 
-**Exit test** — Passing the wrong shape to an imported task is a type error. A result
-that violates the derived schema is rejected at runtime. Loading a workspace executes
-no task code. The type check passes with every external server unreachable. A changed
-tool description appears as a diff when the snapshot is refreshed.
+**Exit test** — A model with a checkout, the client and a development server ports one
+existing workflow unaided. No write reaches a live service while it works. A wrong
+argument shape is reported with its position. The finished workflow has a saved case that
+passes with every call pinned and every service unreachable.
 
 ## 7. View runs in the browser
 
 - Add a read-only run viewer over the server's
   [run API](../packages/server/README.md#http-api). Show each run's trace beside the
-  source it executed.
+  source it executed, and the mode of each call in a test run's trace.
 
 **Exit test** — After the deployed commit has moved on, an old run's trace opens beside
 the source of its tasks at the run's commit. Viewing a run makes no tool or model call.
+
+## 8. Publish from the server
+
+A change goes live through an action on the server, not through a merge elsewhere followed
+by a pull. Git stays the store of history, and every run still pins a commit. This phase
+changes how [deployment](DESIGN.md#deploying) works today and needs a design of its own
+before it starts.
+
+- Keep drafts on the server. A draft is a named set of changed files over the deployed
+  commit.
+- Add an API that reads the workspace at the deployed commit and in a draft.
+- Publish as a server action. Check the draft as a
+  [pull](../packages/server/README.md#pull-a-newer-commit) checks its candidate today, write
+  it as one commit on top of the deployed commit and deploy that commit. Refuse a draft
+  built on an older deployed commit until it is refreshed.
+- Let the server own its repository. A remote, when one is configured, is a mirror.
+- Take tasks that another repository owns as published files.
+- Authenticate the API before it leaves loopback.
+
+**Exit test** — A publish adds exactly one commit and deploys it. A draft built on an older
+deployed commit is refused. A run started before a publish finishes on its original
+commit. An old run's source still reads at its commit after later publishes.
+
+## 9. Edit in the browser
+
+The editor in the browser becomes the main way to change workflows. A model does most of
+the authoring, and the editor manages manifest data.
+
+- Add a file tree, a code editor that shows the server's types and diagnostics, and forms
+  for manifest data.
+- Add a test panel that shows each call's mode before a run and defaults every host and
+  connection call to refused. Save a test as a case.
+- Compare two runs. Show a diff before publish.
+
+**Exit test** — In the browser alone, open a past run, start a draft from it, pin a read
+and mock a write through nested calls, rerun with zero external effects, save the case
+and publish. The publish adds exactly one commit.
 
 ## Migrate one workflow at a time
 
@@ -279,24 +326,6 @@ These wait until a workflow needs them or the migration is complete.
   [namespace](DESIGN.md#open-questions).
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
-- **Fetching as a workflow** — Fetching the workspace repository and calling the pull
-  could itself become a scheduled workflow in Quasit, in place of an outside job or
-  sidecar. Today the server contacts no remote.
-
-### Edit in the browser
-
-Work after the first version, on top of the run viewer.
-
-- Add [pinned and mock bindings](DESIGN.md#trying-a-workflow) to the engine.
-- Add draft branches: save as a commit, test the draft's head, publish as a squash-merge
-  and push. Decide whether to refuse a publish while the server is behind the remote.
-- Expire a merged draft together with the traces of its test runs.
-- Show, on publish, the files in the workflow's dependency closure that differ from the
-  deployed commit.
-
-**Exit test** — Pin a read and mock a write through nested calls, then rerun with zero
-external effects. A publish adds exactly one commit. A merged draft and its traces are
-removed together.
 
 ### Monitor provider sign-in health
 
