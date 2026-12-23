@@ -428,7 +428,8 @@ store can delay shutdown indefinitely even after the caller has returned.
 A run cut off by a host crash never records an outcome. At start-up, before
 admitting work, the host calls `store.interruptUnfinished()`. It marks every
 such run `interrupted`, seals it and returns its summary at most once, so the
-host can notify about each one. A crash or error after a run is marked but
+host can notify about each one. A summary's `status` is one of `runStatuses`:
+an outcome, `running` or `interrupted`. A crash or error after a run is marked but
 before the host acts on the result loses that run's report. If a run cannot be
 loaded, the call rejects and marks nothing. Call it only while no other process
 or store instance holds a writer for an unfinished run. The engine never calls

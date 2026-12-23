@@ -28,6 +28,7 @@ export type { TriggerState, TriggerStore } from "./trigger-store.js";
 export type { LeaseStore } from "./lease-store.js";
 export type { KeyValueEntry, KeyValueListOptions, KeyValueStore } from "./key-value-store.js";
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
+export { runStatuses } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
 export type { Answer, CallMode, TestPlan } from "./test-plan.js";
