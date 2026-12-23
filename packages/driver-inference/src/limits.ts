@@ -3,8 +3,8 @@ import { codes, QuasitError } from "@quasit/core";
 /** The per-prompt ceilings a host gets when it sets none. Frozen because the package exports it. */
 export const defaults = Object.freeze({
   timeoutMs: 1800000,
-  maxTurns: 64,
-  maxToolCalls: 128,
+  maxTurns: 10000,
+  maxToolCalls: 100000,
   maxCorrections: 2,
   maxOutputBytes: 262144,
 });
