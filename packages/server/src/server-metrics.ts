@@ -70,11 +70,13 @@ export function serverMetrics(): ServerMetrics {
         throw error;
       }
       const failed = (error: unknown) => (code(error) === codes.cancelled ? "cancelled" : "failed");
+      // A run that reads its own tasks, as one under an overlay does, has a task name a client chose.
+      const label = options?.tasks === undefined ? task : "<overlay>";
       void handle.result
         .then(() => "succeeded", failed)
         .then(outcome => {
-          runs.inc({ task, outcome });
-          durations.observe({ task }, (performance.now() - begun) / 1000);
+          runs.inc({ task: label, outcome });
+          durations.observe({ task: label }, (performance.now() - begun) / 1000);
         });
       return handle;
     };

@@ -70,6 +70,8 @@ interface Options {
   readonly workspace?: string;
   /** Open the health port on a free port. */
   readonly healthPort?: boolean;
+  /** Open the API on a free port, letting a request carry an overlay. */
+  readonly overlays?: boolean;
   /** The environment, for the secrets that `connections.yaml` names. */
   readonly env?: Record<string, string>;
   /** Keep history and leases in the database this names, instead of in memory. */
@@ -128,6 +130,7 @@ export async function triggerServer(files: Record<string, string>, options: Opti
       ? { env: { ...options.env, DATABASE_URL: options.url } }
       : { memory: true, env: options.env ?? {} }),
     ...(options.healthPort && { healthPort: 0 }),
+    ...(options.overlays && { apiPort: 0, overlays: true }),
     inference: () => Promise.resolve(driver),
     triggers: store,
     log,

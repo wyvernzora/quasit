@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import type { GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { checkRoute, type CheckRoute } from "./api-check.js";
+import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
 import { fail, failure } from "./api-failure.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
@@ -54,7 +54,16 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
       return fail(c, "unsupported_media_type");
     await next();
   });
-  runRoutes(app, routes);
+  // A run's body can then carry an overlay, so it is read up to the ceiling a check's is, or the server's if higher.
+  const overlays = routes.check?.overlays === true;
+  const loadTimeoutMs = routes.check?.timeoutMs;
+  const ceiling = Math.max(routes.maxBytes, checkMaxBytes);
+  runRoutes(
+    app,
+    overlays
+      ? { ...routes, overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) }
+      : routes,
+  );
   app.get("/contracts", async c => c.json(await routes.contracts()));
   const paths: [string, string][] = [
     ["/runs", "GET, HEAD, POST"],

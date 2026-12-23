@@ -922,7 +922,9 @@ Substitute outputs are validated against the target's output schema. A
 pin that does not match never makes a call live: a host or connection
 call the request does not name is refused. A test run sends no failure
 notification, and its lease and key-value state is its own and lasts only
-for that run.
+for that run. On a server started with `--overlays`, a test run can carry
+an overlay of changed task files, and its whole tree runs against the
+workspace as the overlay changes it, which no other run sees.
 
 ## Trust boundary
 

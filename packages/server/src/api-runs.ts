@@ -1,18 +1,28 @@
 import type { Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import type { OverlayCatalog } from "@quasit/catalog";
 import { codes, type Engine, type RunHandle, type RunReader, type RunSummary, type TaskCatalog } from "@quasit/core";
 
 import { fail, failure } from "./api-failure.js";
 import type { Notifier } from "./failure-notifier.js";
+import { overlaidTasks } from "./run-overlay.js";
 import { jsonBody, runRequest } from "./run-request.js";
+import { isObject } from "./test-plan-request.js";
 import { code } from "./trigger-poll.js";
 import type { LogEntry } from "./trigger-run.js";
 
 export interface RunRoutes {
   readonly engine: Engine;
-  /** Checked for the task before a run starts, because the engine refuses an unknown task as `unavailable`. */
-  readonly tasks: TaskCatalog;
+  /**
+   * Checked for the task before a run starts, because the engine refuses an unknown task as `unavailable`. With
+   * `overlays`, it also loads the workspace under a test run's overlay.
+   */
+  readonly tasks: TaskCatalog & Partial<Pick<OverlayCatalog, "overlaid">>;
+  /** Whether a test run may carry an overlay, as `--overlays` allows. */
+  readonly overlays?: boolean;
+  /** How long loading the tasks under an overlay may take, a check's deadline unless given. */
+  readonly loadTimeoutMs?: number;
   readonly reader: RunReader;
   readonly notifier: Notifier;
   readonly log: (entry: LogEntry) => void;
@@ -34,19 +44,28 @@ export const globalRequest: MiddlewareHandler = async (c, next) => {
 };
 
 /** `POST /runs` starts a run without waiting for it. `GET /runs` and `GET /runs/<runId>` only read history. */
-export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, track, maxBytes }: RunRoutes) {
+export function runRoutes(app: Hono, routes: RunRoutes) {
+  const { engine, tasks, reader, notifier, log, track, maxBytes } = routes;
+  const overlaid = routes.overlays === true ? tasks.overlaid : undefined;
   const limited = bodyLimit({ maxSize: maxBytes, onError: c => fail(c, codes.limit) });
   app.post("/runs", globalRequest, limited, async c => {
-    const parsed = runRequest(await jsonBody(c));
+    const body = await jsonBody(c);
+    const given = isObject(body) && Object.hasOwn(body, "overlay");
+    // Decided before anything in the body is read, as `POST /check` decides it.
+    if (given && !overlaid) return fail(c, "overlays_off");
+    const parsed = runRequest(body);
     if (!("request" in parsed)) return fail(c, codes.invalid, parsed);
     const { task, input, test } = parsed.request;
+    const own = given && overlaid ? await overlaidTasks(c, body, overlaid, routes.loadTimeoutMs) : undefined;
+    if (own && "answer" in own) return own.answer;
     // A catalog that cannot be read leaves the answer, and the failed run it records, to the engine.
-    const snapshot = await tasks.snapshot().catch(() => undefined);
+    const snapshot = own ? own.snapshot : await tasks.snapshot().catch(() => undefined);
     if (snapshot && !snapshot.tasks.has(task)) return fail(c, "not_found");
     let handle: RunHandle;
     try {
-      // A normal run is started exactly as it always was.
-      handle = await (test ? engine.start(task, input, { test }) : engine.start(task, input));
+      // A normal run is started exactly as it always was. A test run with an overlay reads only the overlaid tasks.
+      const read = own && { tasks: { snapshot: () => Promise.resolve(own.snapshot) } };
+      handle = await (test ? engine.start(task, input, { test, ...read }) : engine.start(task, input));
     } catch (error) {
       return failure(c, error);
     }
@@ -76,8 +95,9 @@ export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, tra
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
     if (!trace) return fail(c, "not_found");
-    const { runId, task, startedAt, status, commit, test, events, incompleteTail } = trace;
-    const run = { runId, task, startedAt, status, ...(commit !== undefined && { commit }), ...(test && { test }) };
+    const { runId, task, startedAt, status, commit, test, overlayDigest, events, incompleteTail } = trace;
+    const pinned = { ...(commit !== undefined && { commit }), ...(overlayDigest !== undefined && { overlayDigest }) };
+    const run = { runId, task, startedAt, status, ...pinned, ...(test && { test }) };
     return c.json({ run, events, ...(incompleteTail && { incompleteTail }) });
   });
 }

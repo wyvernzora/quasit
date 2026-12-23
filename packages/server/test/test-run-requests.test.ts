@@ -71,9 +71,9 @@ test.each([
 test.each([
   ["alone", { task: "echo", overlay: {} }],
   ["with a test", { task: "echo", test: {}, overlay: {} }],
-])("an overlay %s is refused as any unknown member is", async (_, body) => {
+])("without --overlays an overlay %s is refused as overlays_off", async (_, body) => {
   const { server, got } = await send(JSON.stringify(body));
-  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect({ status: got.status, json: got.json }).toEqual({ status: 403, json: { code: "overlays_off" } });
   expect(await runs(server)).toEqual([]);
 });
 

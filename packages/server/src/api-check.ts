@@ -16,6 +16,8 @@ export interface CheckRoute {
   /** Whether a request may carry an overlay, as `--overlays` allows. */
   readonly overlays: boolean;
   readonly check: (overlay: Overlay, signal: AbortSignal) => Promise<CheckAnswer>;
+  /** A check's deadline in milliseconds, which also bounds the load under a test run's overlay. */
+  readonly timeoutMs?: number;
 }
 
 /**
