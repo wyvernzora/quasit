@@ -16,10 +16,15 @@ export interface RunHeader {
   readonly overlayDigest?: string;
 }
 
-export type RunOutcome = "succeeded" | "failed" | "cancelled";
+const outcomes = ["succeeded", "failed", "cancelled"] as const;
+
+export type RunOutcome = (typeof outcomes)[number];
+
+/** Every status a run summary can carry, so code that checks one at run time needs no list of its own. */
+export const runStatuses = [...outcomes, "running", "interrupted"] as const;
 
 export interface RunSummary extends RunHeader {
-  readonly status: RunOutcome | "running" | "interrupted";
+  readonly status: (typeof runStatuses)[number];
 }
 
 /** Absent payloads, redacted values and JSON null remain distinguishable. */
