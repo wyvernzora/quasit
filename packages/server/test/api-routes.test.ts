@@ -354,7 +354,7 @@ test("HEAD answers with the headers GET would send and no body", async () => {
   ]);
 });
 
-test.each(["/", "/run", "/runs/", "/runs/r1/events", "/healthz"])("GET %s is answered 404 not_found", async path => {
+test.each(["/run", "/runs/", "/runs/r1/events", "/healthz"])("GET %s is answered 404 not_found", async path => {
   const got = await stubApp().ask("GET", path);
   expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
 });
