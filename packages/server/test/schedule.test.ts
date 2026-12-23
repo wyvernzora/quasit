@@ -86,7 +86,7 @@ test("a time is skipped while a run is active, also after its timeout until the 
   clocks("2027-01-01T00:00:30.000Z");
   const held = Promise.withResolvers<JsonObject>();
   const files = scheduled('{ cron: "* * * * *" }');
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { timeoutMs: 90000 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { timeoutMs: 90000 }\n";
   // The first run ignores its cancellation and holds until released.
   const t = await scheduleServer(files, { handlers: { flow: () => (t.calls("flow") === 1 ? held.promise : {}) } });
   onTestFinished(() => {
@@ -182,7 +182,7 @@ test("a refused run leaves the trigger firing at the next matching time", async 
   clocks("2027-01-01T00:00:30.000Z");
   const files = scheduled('{ cron: "* * * * *" }');
   const t = await scheduleServer(files);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(30000);
   await t.settle();
   expect(t.entries).toMatchObject([

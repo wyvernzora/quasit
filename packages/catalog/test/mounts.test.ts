@@ -294,10 +294,11 @@ describe("a mounted task, confined from a working tree and from a commit alike",
   });
 
   it("refuses a trigger, and accepts an empty list of them", async () => {
-    expect(await load(metadata + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n")).toEqual({
+    const trigger = metadata + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n";
+    expect(await load(trigger, [], metadata)).toEqual({
       error: "QuasitError: vendor/bundle/get/task.yaml: A mounted task cannot declare triggers",
     });
-    expect(await load(metadata + "triggers: []\n")).toHaveProperty("tasks");
+    expect(await load(metadata + "triggers: []\n", [], metadata)).toHaveProperty("tasks");
   });
 
   it("keeps a name it declares inside its namespace", async () => {
@@ -308,11 +309,12 @@ describe("a mounted task, confined from a working tree and from a commit alike",
     expect(tasks.tasks.has("tickets/renamed")).toBe(true);
   });
 
-  it("leaves a workspace task with the same bindings and a trigger alone", async () => {
+  it("leaves a workflow with the same bindings and a trigger alone", async () => {
     const outside = mounts(tickets);
     const manifest = bind("kv/get") + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n";
-    const { disk, commit: committed } = await both(at("support/x", { ...task, "task.yaml": manifest }), {
+    const { disk, commit: committed } = await both(at("own", task), {
       ...outside,
+      ...at("workflows/support/x", { ...task, "task.yaml": manifest }),
       ...bundle("vendor/bundle/get", task),
     });
     expect(committed).toHaveProperty("tasks");

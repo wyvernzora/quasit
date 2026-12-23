@@ -58,11 +58,11 @@ test.each([
 test("start-up fails for a schedule trigger on a workflow whose input declares no items", async () => {
   const { opened } = await open({
     ...triggerFiles({}),
-    "tasks/flow/task.yaml": fakeTask("flow", {
+    "workflows/flow/task.yaml": fakeTask("flow", {
       input: "{ type: object, properties: { item: {} } }",
       extra: 'triggers: [{ source: schedule, with: { cron: "* * * * *" } }]',
     }),
-    "tasks/flow/task.md": "Handle.\n",
+    "workflows/flow/task.md": "Handle.\n",
   });
   await expect(opened).rejects.toMatchObject({
     code: codes.invalid,

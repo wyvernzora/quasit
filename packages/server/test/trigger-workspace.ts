@@ -29,8 +29,8 @@ export function triggerFiles(workflows: Record<string, string>, source = itemsOu
   };
   for (const [name, triggers] of Object.entries(workflows)) {
     const input = "{ type: object, properties: { items: { type: array } }, required: [items] }";
-    files[`tasks/${name}/task.yaml`] = fakeTask(name, { input, extra: "triggers: " + triggers + "\n" });
-    files[`tasks/${name}/task.md`] = "Handle.\n";
+    files[`workflows/${name}/task.yaml`] = fakeTask(name, { input, extra: "triggers: " + triggers + "\n" });
+    files[`workflows/${name}/task.md`] = "Handle.\n";
   }
   return files;
 }

@@ -82,7 +82,7 @@ test("a run that times out notifies once with its code", async () => {
   });
   const held = Promise.withResolvers<JsonObject>();
   const files = every();
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { timeoutMs: 300 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { timeoutMs: 300 }\n";
   const t = await triggerServer(files, {
     handlers: { claim: sequence({ items: [1] }), flow: () => held.promise },
   });
@@ -173,7 +173,7 @@ test("a run refused on five ticks in a row notifies once, and again after an adm
   const files = every();
   const t = await triggerServer(files, { handlers: { claim: () => ({ items: [1] }) } });
   await t.until(() => t.count("run finished") === 1);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   for (const refused of [1, 2, 3, 4, 5]) {
     await vi.advanceTimersByTimeAsync(minute);
     await t.until(() => t.count("run refused") === refused);
@@ -182,7 +182,7 @@ test("a run refused on five ticks in a row notifies once, and again after an adm
   await put(t.workspace, files);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("run finished") === 2);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("notification sent") === 2);
   await t.server.close({ graceMs: minute });
@@ -217,7 +217,7 @@ test("a schedule trigger whose run is refused at five times in a row notifies on
   clocks("2027-01-01T00:00:30.000Z");
   const files = notifying(scheduled('{ cron: "* * * * *" }'));
   const t = await scheduleServer(files);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(30000);
   for (let time = 1; time <= 5; time++) {
     if (time > 1) await vi.advanceTimersByTimeAsync(minute);
@@ -227,7 +227,7 @@ test("a schedule trigger whose run is refused at five times in a row notifies on
   await put(t.workspace, files);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("run finished") === 1);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("notification sent") === 2);
   await t.server.close({ graceMs: minute });
@@ -293,7 +293,7 @@ test("without onFailure a failed run, a failed poll and a refused run start noth
   await t.until(() => t.count("run finished") === 1);
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("poll failed") === 1);
-  await rm(join(t.workspace, "tasks/flow"), { recursive: true });
+  await rm(join(t.workspace, "workflows/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(minute);
   await t.until(() => t.count("run refused") === 1);
   await t.server.close({ graceMs: minute });
@@ -498,7 +498,7 @@ test.each([
   ["its run is refused", () => ({ claim: () => ({ items: ["more than five bytes"] }) }), "run refused"],
 ])("a trigger declared on the failure task notifies nothing when %s", async (_, handlers, msg) => {
   const files = notifying(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }), "flow");
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
   const t = await triggerServer(files, { handlers: handlers() });
   await t.until(() => t.count(msg) === 1);
   await t.server.close({ graceMs: minute });
@@ -510,7 +510,7 @@ test("two triggers on one workflow whose runs are refused notify once each", asy
   const files = notifying(
     triggerFiles({ flow: "[{ source: claim, every: 60 }, { id: again, source: claim, every: 60 }]" }),
   );
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
   const t = await triggerServer(files, { handlers: { claim: () => ({ items: ["more than five bytes"] }) } });
   await t.until(() => t.count("notification sent") === 2);
   await t.server.close({ graceMs: minute });

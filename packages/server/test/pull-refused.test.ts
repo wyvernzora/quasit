@@ -43,11 +43,20 @@ test.each([
   [
     "a trigger on a missing source",
     {
-      "tasks/flow/task.yaml": manifest("triggers: [{ source: nope, every: 60 }]\n"),
-      "tasks/flow/task.ts": "export default () => ({});\n",
+      "workflows/flow/task.yaml": manifest("triggers: [{ source: nope, every: 60 }]\n"),
+      "workflows/flow/task.ts": "export default () => ({});\n",
     },
     [],
     "Trigger 0 of flow: Unknown source task nope",
+  ],
+  [
+    "a trigger declared under tasks/",
+    {
+      "tasks/flow/task.yaml": manifest('triggers: [{ source: schedule, with: { cron: "0 0 1 1 *" } }]\n'),
+      "tasks/flow/task.ts": "export default () => ({});\n",
+    },
+    [],
+    /^[0-9a-f]{12}:tasks\/flow\/task\.yaml: A task under tasks\/ cannot declare triggers; triggers belong under workflows\/$/,
   ],
   ["an onFailure that names no task", {}, ["tasks/notify"], "quasit.yaml: No task named notify at /onFailure"],
   ["a broken quasit.yaml", { "quasit.yaml": "onFailure: [\n" }, [], /^quasit\.yaml: Invalid YAML /],

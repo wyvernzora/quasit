@@ -15,8 +15,8 @@ function files(sources: string[], workflows: Record<string, string>) {
     all[`tasks/${source}/task.md`] = "Poll.\n";
   }
   for (const [name, triggers] of Object.entries(workflows)) {
-    all[`tasks/${name}/task.yaml`] = fakeTask(name, { input: items, extra: "triggers: " + triggers + "\n" });
-    all[`tasks/${name}/task.md`] = "Handle.\n";
+    all[`workflows/${name}/task.yaml`] = fakeTask(name, { input: items, extra: "triggers: " + triggers + "\n" });
+    all[`workflows/${name}/task.md`] = "Handle.\n";
   }
   return all;
 }

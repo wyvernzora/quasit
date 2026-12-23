@@ -51,9 +51,9 @@ const yaml = first["tasks/echo/task.yaml"];
 test("a run's tasks are read at its commit after the deployed commit has moved on", async () => {
   const p = await pullServer();
   const before = await p.server.engine.invoke("echo", {});
-  const yearly = [base["tasks/yearly/task.yaml"], base["tasks/yearly/task.ts"]] as const;
+  const yearly = [base["workflows/yearly/task.yaml"], base["workflows/yearly/task.ts"]] as const;
   const second = echoing("second");
-  const to = await p.advance(second, ["tasks/yearly"]);
+  const to = await p.advance(second, ["workflows/yearly"]);
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
   const after = await p.server.engine.invoke("echo", {});
   expect(await answer(source(p.port, before.runId, "echo"))).toEqual(

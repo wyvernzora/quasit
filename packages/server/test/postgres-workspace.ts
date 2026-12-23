@@ -20,8 +20,8 @@ export function countingFiles(every: number) {
     "tasks/claim/task.yaml": typescript(object, items),
     "tasks/claim/task.ts":
       "export default ({ cursor }: { cursor?: number }) => ({ items: [cursor ?? 0], cursor: (cursor ?? 0) + 1 });\n",
-    "tasks/flow/task.yaml": typescript(items, object, `triggers: [{ source: claim, every: ${String(every)} }]\n`),
-    "tasks/flow/task.ts": "export default ({ items }: { items: unknown[] }) => ({ items });\n",
+    "workflows/flow/task.yaml": typescript(items, object, `triggers: [{ source: claim, every: ${String(every)} }]\n`),
+    "workflows/flow/task.ts": "export default ({ items }: { items: unknown[] }) => ({ items });\n",
   };
 }
 

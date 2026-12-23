@@ -78,7 +78,7 @@ test("a run that times out holds its trigger until the workflow execution has st
   fakeClocks();
   const held = Promise.withResolvers<JsonObject>();
   const files = triggerFiles({ flow });
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + limited;
+  files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + limited;
   const t = await triggerServer(files, {
     healthPort: true,
     handlers: {

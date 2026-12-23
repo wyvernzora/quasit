@@ -65,7 +65,8 @@ submodule entry there fails the load from a commit, while a working tree reads a
 submodule as a plain directory, as it does under `tasks/`.
 Both roots are walked alike and share one namespace: `workflows/triage/review/` and
 `tasks/triage/classify/` hold the tasks `triage/review` and `triage/classify`, which may call each
-other like any two tasks. A workflow is a task in every other respect.
+other like any two tasks. Only a workflow may declare [triggers](#manifest); a workflow is a task
+in every other respect.
 
 ```text
 workflows/
@@ -180,7 +181,8 @@ function it returns fails the snapshot. Each driver documents its own format:
 
 ## Manifest
 
-For example, put the following in `support/route-ticket/task.yaml` under `tasks/`.
+For example, put the following in `support/route-ticket/task.yaml` under `workflows/`, since it
+declares triggers.
 
 ```yaml
 description: Choose a queue for each claimed ticket
@@ -230,7 +232,10 @@ settings fail validation, including a key that only another format adds.
   run binds it. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
-- Optional `triggers` entries name a `source`, like a tool target. `every` is optional and, when
+- Optional `triggers` entries name a `source`, like a tool target. Only a task under `workflows/`
+  may declare them: one under `tasks/` fails the load with
+  `<file>: A task under tasks/ cannot declare triggers; triggers belong under workflows/`, and a
+  mounted task is [confined](#confinement). An empty list is none. `every` is optional and, when
   present, a whole number of seconds from 1 to 2147483; the manifest leaves it out when it is
   absent. `with` is an optional mapping of settings, default `{}`, and `overlap` an optional
   boolean, default `false`. The manifest carries both defaults. The catalog checks only the

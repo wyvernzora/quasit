@@ -45,7 +45,7 @@ async function openRoot(workspace: Workspace, root: "tasks" | "workflows") {
   const label = workspace.label(root);
   const tree = await within(label, () => (root === "tasks" ? workspace.tasks() : workspace.workflows()));
   const listed = tree ? await within(label, () => tree.source.list(tree.root)) : [];
-  return { label, tree, top: listed.filter(({ kind }) => kind === "directory").map(({ name }) => name) };
+  return { root, label, tree, top: listed.filter(({ kind }) => kind === "directory").map(({ name }) => name) };
 }
 
 /** The two roots share one namespace, so a name defined under both fails, naming both directories. */
@@ -74,8 +74,12 @@ export async function loadWorkspace(formats: Formats, workspace: Workspace, name
     return source === undefined ? [] : parseMounts(source, { tasks: own.top, workflows: flows.top });
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
-  const load = async ({ label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
-    tree ? within(label, () => collect(formats, tree.source, tree.root, names, undefined, namespaces)) : [];
+  const load = async ({ root, label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
+    tree
+      ? within(label, () =>
+          collect(formats, tree.source, tree.root, names, undefined, namespaces, root === "workflows"),
+        )
+      : [];
   const tasks = await load(own);
   const workflows = await load(flows);
   apart(tasks, workflows, flows.label);
