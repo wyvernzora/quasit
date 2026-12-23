@@ -1,6 +1,8 @@
 import { codes, QuasitError, type TaskCatalog, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
 import { parseMounts } from "./mounts.js";
+import type { Overlay } from "./overlay.js";
+import { overlayRoots } from "./overlay-roots.js";
 import type { Source } from "./source.js";
 import { collect, type LoadedTask, message, type Formats, type TaskFile } from "./tasks.js";
 
@@ -23,6 +25,8 @@ export interface Tree {
 export interface Workspace {
   /** How errors name a path from the workspace root. */
   label(path: string): string;
+  /** How a tree of the workspace names the directory at a path from its root, whether or not it holds one. */
+  directory(path: string): string;
   tasks(): Promise<Tree>;
   /** The tree of `workflows/`, or nothing when the workspace has none. */
   workflows(): Promise<Tree | undefined>;
@@ -63,9 +67,15 @@ function apart(tasks: readonly LoadedTask[], workflows: readonly LoadedTask[], l
 
 /**
  * Load the workspace's own tasks from tasks/ and workflows/, then those of every mount that `mounts.yaml` names,
- * finding tasks by `names`. The files of each task are kept by its name, as the load read them.
+ * finding tasks by `names`. The files of each task are kept by its name, as the load read them. An overlay changes
+ * only the two roots; `mounts.yaml` and the mounts are read from the workspace itself.
  */
-export async function loadWorkspace(formats: Formats, workspace: Workspace, names: readonly string[]) {
+export async function loadWorkspace(
+  formats: Formats,
+  workspace: Workspace,
+  names: readonly string[],
+  overlay?: Overlay,
+) {
   const own = await openRoot(workspace, "tasks");
   const flows = await openRoot(workspace, "workflows");
   const file = workspace.label("mounts.yaml");
@@ -74,6 +84,7 @@ export async function loadWorkspace(formats: Formats, workspace: Workspace, name
     return source === undefined ? [] : parseMounts(source, { tasks: own.top, workflows: flows.top });
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
+  if (overlay) overlayRoots(workspace, overlay, namespaces, names, [own, flows]);
   const load = async ({ root, label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
     tree
       ? within(label, () =>

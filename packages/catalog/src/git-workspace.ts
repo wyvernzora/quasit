@@ -42,6 +42,7 @@ export function gitWorkspace(repository: GitRepository, commit: string, markers:
   const prefix = commit.slice(0, 12) + ":";
   return {
     label: path => prefix + path,
+    directory: path => prefix + path,
     async tasks() {
       return treeSource(repository, commit, markers, "tasks", await repository.tree(commit, "tasks"));
     },

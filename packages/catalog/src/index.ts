@@ -1,5 +1,6 @@
 export { filesystemCatalog } from "./filesystem-catalog.js";
 export { gitCatalog } from "./git-catalog.js";
+export type { OverlaidSnapshot, OverlayCatalog } from "./overlay-roots.js";
 export {
   overlayDigest,
   overlayLimits,

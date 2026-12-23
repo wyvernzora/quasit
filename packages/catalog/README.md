@@ -291,6 +291,52 @@ A refusal is a `QuasitError` with `codes.invalid`. One that concerns an entry na
 caller that records which overlay a load used. The same entries in any order give the same
 digest; a different text, path or deletion gives a different one.
 
+Both catalogs load their workspace under an overlay with `overlaid(overlay)`, which resolves to an
+`OverlaidSnapshot`: a snapshot, `mounts` included, that also holds `files`, the files each task was
+loaded from by its name, as [`taskSources`](#reading-a-commit) gives them for a commit. The
+working-tree catalog reads the tree as it is at that moment; the commit catalog reads the commit
+it loaded, not where its ref points now, and its snapshot names that commit. Each call loads
+afresh and keeps nothing, and `snapshot()` never sees an overlay, even one in flight.
+
+```ts
+const overlay = parseOverlay(await request.json(), formats);
+const { tasks, files } = await catalog.overlaid(overlay);
+```
+
+The result is what an ordinary load of a workspace holding the changed files gives, refusals
+included, with each error naming the file as the base reader names it:
+
+- A text replaces a file or adds one, with any directories on the way, so it can add a task,
+  a namespace or a `workflows/` the workspace lacks. A task is named, validated and hashed as any
+  other, so the same files give the same revision from an overlay, a working tree or a commit.
+- Deleting a file that does not exist changes nothing, even in a directory that holds nothing
+  to load, which still fails the load. Deleting one of a task's two files leaves the broken task
+  the same directory would.
+- A directory of the workspace is gone under an overlay, as a commit holding the changes would no
+  longer hold it, if and only if all of these hold: the overlay writes no file at or below it; it
+  deletes every task file the directory holds; a namespace, one that holds no task file, holds
+  nothing but directories, since a README keeps a namespace as it would in a commit, while a
+  task's other files, such as a README, and its `cases/` go with the task; every other directory
+  in it is gone by the same rule; something was removed, a task file of its own or a directory in
+  it; and nothing in it that the walk would check is a symbolic link. So deleting both files of a
+  task removes it with its leftovers, and a namespace left with nothing at all goes too. A task
+  below a deleted task stays, and the directory becomes its namespace, without the `cases/` of
+  the task it held. Each directory of the workspace is still listed at most once per load.
+- Only regular files change. A symbolic link stays where it is, on the way to an overlay's file,
+  at its name or in a deleted task's directory, and fails the load as it would without the
+  overlay. A file where the overlay needs a directory fails the load with
+  `Expected a directory: <path>`.
+- `mounts.yaml` and the mounts are read from the workspace alone. A path whose first directory
+  is a namespace that `mounts.yaml` mounts, under either root, fails the load with
+  `<path>: An overlay cannot change the mounted namespace <namespace>`, and the mounted tasks load
+  from their mount as before.
+- `tasks/` stays required: an overlay cannot add it to a workspace that has none. It also stays a
+  root when an overlay deletes its last task, so such a load gives no tasks from `tasks/`, where
+  a commit without `tasks/` would be refused.
+- Paths are case-sensitive in both readers, as in a commit, also on a file system that ignores
+  case: `tasks/X/task.yaml` over an existing `tasks/x` writes to another directory, `X`.
+- Nothing is written anywhere: the working tree, the repository and its refs stay as they were.
+
 ## Reading a commit
 
 `gitCatalog` reads `tasks/` with one `ls-tree` and its task files with one `cat-file --batch`

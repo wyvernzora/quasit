@@ -30,18 +30,20 @@ export async function committed(files: Files, outside: Files = {}) {
   return { root, put, head, repository: await gitRepository(root) };
 }
 
+/** A load's result, or its refusal with each of `prefixes` taken out. */
+export async function settle(load: () => Promise<unknown>, prefixes: string[]) {
+  try {
+    return { tasks: await load() };
+  } catch (error) {
+    expect(error).toMatchObject({ code: codes.invalid });
+    return { error: prefixes.reduce((text, prefix) => text.replaceAll(prefix, ""), String(error)) };
+  }
+}
+
 /** Both sources' results for the same files, with each source's own path prefix taken out. */
 export async function both(files: Files, outside: Files = {}) {
   const { root, head, repository } = await committed(files, outside);
   const real = await realpath(root);
-  const settle = async (load: () => Promise<unknown>, prefixes: string[]) => {
-    try {
-      return { tasks: await load() };
-    } catch (error) {
-      expect(error).toMatchObject({ code: codes.invalid });
-      return { error: prefixes.reduce((text, prefix) => text.replaceAll(prefix, ""), String(error)) };
-    }
-  };
   const disk = await settle(() => filesystemCatalog(formats, root).snapshot(), [real + "/", root + "/"]);
   const commit = await settle(
     async () => (await gitCatalog(formats, repository, head)).snapshot(),
