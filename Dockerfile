@@ -9,6 +9,8 @@ COPY . .
 # pnpm-workspace.yaml sets ignoreScripts, and the flag repeats it: no dependency lifecycle script runs.
 RUN corepack pnpm install --frozen-lockfile --ignore-scripts
 RUN corepack pnpm exec tsc -b packages/server
+# The web page is bundled, so the server package carries only its built files, not React or CodeMirror.
+RUN corepack pnpm --filter @quasit/web exec vite build
 # Copy the server with its built workspace packages and only their production dependencies to /app.
 # Deploy copies workspace packages only when they are injected, which this flag sets for the deploy
 # alone; the versions still come from the frozen lockfile.

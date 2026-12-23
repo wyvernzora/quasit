@@ -1,5 +1,6 @@
 # Send only what the image build reads: the workspace manifests, the lockfile, the TypeScript
-# configuration, each package's manifest, TypeScript project and sources, and the dependency patch.
+# configuration, each package's manifest, TypeScript project and sources, the web page's build
+# configuration and the dependency patch.
 # Everything else stays out, including .git, node_modules, build outputs, tests, READMEs,
 # workspaces, run history, environment files, local scratch directories and any stray file under
 # packages/.
@@ -12,6 +13,7 @@
 !packages/*/package.json
 !packages/*/tsconfig.json
 !packages/*/src/
+!packages/web/vite.config.mjs
 !packages/driver-inference/patches/
 
 # Inside what is let through, drop what the build makes or must never see.
