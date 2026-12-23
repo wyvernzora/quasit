@@ -65,10 +65,14 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
       : routes,
   );
   app.get("/contracts", async c => c.json(await routes.contracts()));
+  // A client learns what the server runs without paying for a live listing. Only a server that runs a commit names one,
+  // and its catalog holds that commit loaded, so the snapshot costs nothing.
+  app.get("/commit", async c => c.json(repository ? { commit: (await routes.tasks.snapshot()).commit } : {}));
   const paths: [string, string][] = [
     ["/runs", "GET, HEAD, POST"],
     ["/runs/:runId", "GET, HEAD"],
     ["/contracts", "GET, HEAD"],
+    ["/commit", "GET, HEAD"],
   ];
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);
