@@ -1,13 +1,14 @@
-import { codes, QuasitError, type TaskCatalog, type TaskRevision, type TaskSnapshot } from "@quasit/core";
+import { codes, QuasitError, type TaskCatalog, type TaskSnapshot } from "@quasit/core";
 
 import { parseMounts } from "./mounts.js";
 import type { Overlay } from "./overlay.js";
 import { overlayRoots } from "./overlay-roots.js";
 import type { Source } from "./source.js";
-import { collect, type LoadedTask, message, type Formats, type TaskFile } from "./tasks.js";
+import { loaded, type Placed } from "./task-directories.js";
+import { collect, type LoadedTask, message, type Formats } from "./tasks.js";
 
 /** A snapshot that also names the namespaces `mounts.yaml` mounted, so a host can check them against its own names. */
-export interface WorkspaceSnapshot extends TaskSnapshot {
+export interface WorkspaceSnapshot extends TaskSnapshot, Placed {
   readonly mounts: readonly string[];
 }
 
@@ -101,6 +102,5 @@ export async function loadWorkspace(
       ...(await within(workspace.label(mount.path), () => collect(formats, tree.source, tree.root, names, mount))),
     );
   }
-  const files = new Map<string, readonly TaskFile[]>(tasks.map(({ task, files }) => [task.manifest.name, files]));
-  return { tasks: tasks.map(({ task }): TaskRevision => task), files, mounts: namespaces };
+  return loaded(tasks, workflows, mounts);
 }

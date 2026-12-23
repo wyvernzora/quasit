@@ -25,7 +25,7 @@ export async function loadCommit(formats: Formats, repository: GitRepository, co
     throw new QuasitError(codes.invalid, root + ": " + message(error));
   }
   await catalog.snapshot();
-  return { catalog, mounts: loaded.mounts, files: loaded.files };
+  return { catalog, mounts: loaded.mounts, files: loaded.files, directories: loaded.directories };
 }
 
 /**
@@ -39,8 +39,8 @@ export async function gitCatalog(formats: Formats, repository: GitRepository, co
   return {
     snapshot: async () => ({ ...(await catalog.snapshot()), mounts }),
     async overlaid(overlay) {
-      const loaded = await loadCommit(formats, repository, resolved, overlay);
-      return { ...(await loaded.catalog.snapshot()), mounts: loaded.mounts, files: loaded.files };
+      const { catalog, ...loaded } = await loadCommit(formats, repository, resolved, overlay);
+      return { ...(await catalog.snapshot()), ...loaded };
     },
   };
 }

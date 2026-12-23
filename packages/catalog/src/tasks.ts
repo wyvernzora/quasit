@@ -19,6 +19,8 @@ export interface TaskFile {
 export interface LoadedTask {
   readonly task: TaskRevision;
   readonly directory: string;
+  /** The directory's path under the root it was walked from, with `/` separators. */
+  readonly path: string;
   readonly files: readonly TaskFile[];
 }
 
@@ -55,7 +57,7 @@ async function load(
       { name: "task.yaml", text: metadata },
       { name: file, text },
     ];
-    return { task: { revision, manifest, artifact }, directory, files: read };
+    return { task: { revision, manifest, artifact }, directory, path: name, files: read };
   } catch (error) {
     throw new QuasitError(codes.invalid, join(directory, file) + ": " + message(error));
   }

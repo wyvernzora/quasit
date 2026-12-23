@@ -129,6 +129,21 @@ describe("a load under an overlay, from a working tree and from a commit alike",
     await expect(filesystemCatalog(formats, linked).snapshot()).rejects.toMatchObject({ message: real });
   });
 
+  it("names each task's directory from the workspace root, whatever the task is named", async () => {
+    const renamed = { ...task, "task.yaml": metadata + "name: elsewhere\n" };
+    const outside = { "mounts.yaml": "tickets: { path: vendor/bundle }\n", ...at("vendor/bundle/a/get", task) };
+    const overlay = { ...into("tasks/ns/y", renamed), ...into("workflows/flow", task) };
+    const { disk, commit } = await overlaid(at("x", task), outside, overlay);
+    const expected = {
+      x: "tasks/x",
+      elsewhere: "tasks/ns/y",
+      flow: "workflows/flow",
+      "tickets/a/get": "vendor/bundle/a/get",
+    };
+    expect(Object.fromEntries(loaded(disk).directories ?? [])).toEqual(expected);
+    expect(Object.fromEntries(loaded(commit).directories ?? [])).toEqual(expected);
+  });
+
   it("changes nothing when it is empty", async () => {
     const result = await expectWritten({ ...at("x", task), ...at("ns/y", task) }, at("workflows/z", task), {});
     expect(keys(result)).toEqual(["ns/y", "x", "z"]);
