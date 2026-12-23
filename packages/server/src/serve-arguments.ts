@@ -1,12 +1,13 @@
 import { resolve } from "node:path";
 
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 /** The longest grace in whole seconds that a Node timer can wait. */
 const maxGraceSeconds = 2147483;
 
 const valued = ["--workspace", "--ref", "--grace-seconds", "--health-port", "--api-port"];
+const bare = ["--memory", "--overlays"];
 
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
@@ -16,7 +17,7 @@ export function parse(args: readonly string[]) {
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i] ?? "";
     if (flags.has(flag)) return undefined;
-    if (flag === "--memory") {
+    if (bare.includes(flag)) {
       flags.set(flag, "");
       continue;
     }
@@ -36,6 +37,7 @@ export function parse(args: readonly string[]) {
     graceSeconds: Number(grace),
     ...(ref !== undefined && { ref }),
     ...(flags.has("--memory") && { memory: true }),
+    ...(flags.has("--overlays") && { overlays: true }),
     ...(port !== undefined && { healthPort: Number(port) }),
     ...(apiPort !== undefined && { apiPort: Number(apiPort) }),
   };

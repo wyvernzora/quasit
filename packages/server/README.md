@@ -8,7 +8,7 @@ from outside the process and reads them back.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
 ```
 
@@ -20,7 +20,9 @@ as `node packages/server/dist/main.js serve ...`. `--workspace` is required, and
 nothing under it, so it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
 number of seconds and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
-[HTTP API](#http-api). No command, any other command, and for `serve` an unknown flag, a repeated
+[HTTP API](#http-api). `--overlays` lets a request to the API carry an overlay, changed task files
+that the server loads in place of the workspace's for that request alone; without it a request that
+carries one is refused before anything is loaded. No command, any other command, and for `serve` an unknown flag, a repeated
 flag, a bad value or a value that starts with `--` print the usage line of `serve` to stderr and exit
 with status 2.
 
@@ -39,7 +41,8 @@ is kept: give one`.
 The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"memory"}`,
 where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
-says where run history is kept: `postgres` or `memory`. With `--ref` the line also carries `ref`, as
+says where run history is kept: `postgres` or `memory`. With `--overlays` the line also carries
+`"overlays":true`, and without it has no `overlays`, so overlays are off. With `--ref` the line also carries `ref`, as
 given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
 message only when Quasit wrote it, such as a field path in `connections.yaml`, the workflow and

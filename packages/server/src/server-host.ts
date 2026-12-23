@@ -17,6 +17,11 @@ export interface ServerHost {
    * non-empty `DATABASE_URL` in `env` must be given: start-up refuses neither and both.
    */
   readonly memory?: boolean;
+  /**
+   * Let a request to the HTTP API carry an overlay of changed task files, which the server loads in place of what it
+   * reads for that request alone. Without it, a request that carries one is refused before anything is loaded.
+   */
+  readonly overlays?: boolean;
   /** Answer `/healthz` and `/metrics` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
   readonly healthPort?: number;
   /**
