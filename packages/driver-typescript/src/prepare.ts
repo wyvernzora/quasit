@@ -23,7 +23,7 @@ function limit(n: number, maximum = 2147483647) {
 }
 
 /** Zero refuses every call. */
-function cap(n: number | undefined, unset: number) {
+export function cap(n: number | undefined, unset: number) {
   if (n === undefined) return unset;
   if (!Number.isInteger(n) || n < 0) throw new SandboxError("invalid");
   return n;

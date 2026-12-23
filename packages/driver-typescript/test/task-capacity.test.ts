@@ -20,12 +20,17 @@ function setup(body: string, reply: JsonObject = {}) {
 }
 
 /** A task under the engine's and the driver's default limits, unless `limits` lowers the engine's. */
-function defaults(body: string, limits: Partial<TaskLimits> = {}, reply: JsonObject = {}) {
+function defaults(
+  body: string,
+  limits: Partial<TaskLimits> = {},
+  reply: JsonObject = {},
+  driver = createTypeScriptDriver(),
+) {
   const source = `export default async (input, {tools}) => { ${body} }`;
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(reply);
   const host = { contract: { ...contract, input: object, output: object }, execute };
   const root = task("root", source, { tools: [lookup] });
-  return { engine: engineFor([root], [host], createTypeScriptDriver(), limits), execute };
+  return { engine: engineFor([root], [host], driver, limits), execute };
 }
 
 const thousand = "for (let i = 0; i < 1000; i++) await tools.read({}); return {};";
@@ -40,6 +45,33 @@ test("under maxToolCalls of 5 the sixth call fails the task with limit after fiv
   const { engine, execute } = defaults(thousand, { maxToolCalls: 5 });
   await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
   expect(execute).toHaveBeenCalledTimes(5);
+});
+
+test.each([Infinity, 200000.5])("a driver maxCalls of %s is refused as invalid", async maxCalls => {
+  const { engine, execute } = defaults(thousand, {}, {}, createTypeScriptDriver({ maxCalls }));
+  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.invalid });
+  expect(execute).not.toHaveBeenCalled();
+});
+
+test("a driver maxCalls below the invocation's budget is the cap that applies", async () => {
+  const { engine, execute } = defaults(thousand, {}, {}, createTypeScriptDriver({ maxCalls: 3 }));
+  await expect(engine.invoke("root", {})).rejects.toMatchObject(nativeLimit);
+  expect(execute).toHaveBeenCalledTimes(3);
+});
+
+test.each([Infinity])("a driver maxToolBytes of %s is refused as invalid", async maxToolBytes => {
+  const { engine, execute } = defaults(thousand, {}, {}, createTypeScriptDriver({ maxToolBytes }));
+  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.invalid });
+  expect(execute).not.toHaveBeenCalled();
+});
+
+test("a driver maxToolBytes below the invocation's byte budget is the total that applies", async () => {
+  const body = `const large = { x: "x".repeat(${String(mib - 16)}) };
+    for (let i = 0; i < 3; i++) await tools.read(large);
+    return {};`;
+  const { engine, execute } = defaults(body, {}, {}, createTypeScriptDriver({ maxToolBytes: 2 * mib }));
+  await expect(engine.invoke("root", {})).rejects.toMatchObject(nativeLimit);
+  expect(execute).toHaveBeenCalledTimes(2);
 });
 
 test("the task can catch the engine's refusal of the first call past the budget, but not of the next", async () => {
