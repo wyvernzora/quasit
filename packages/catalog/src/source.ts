@@ -47,8 +47,12 @@ export async function* directories(
   }
 }
 
-export function decode(bytes: Uint8Array, file: string) {
-  const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+/** The rule every task file's text meets, however it was read. */
+export function checkText(value: string, file: string) {
   if (!value.trim() || value.includes("\0")) throw new Error("Expected nonempty text in " + file);
   return value;
+}
+
+export function decode(bytes: Uint8Array, file: string) {
+  return checkText(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes), file);
 }

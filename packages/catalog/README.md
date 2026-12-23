@@ -253,6 +253,44 @@ resolved manifest and the prepared artifact. Later edits leave previously return
 frozen. Use a stable, reviewed checkout during loading. A scan reads individual files and
 does not provide an atomic filesystem transaction across edits.
 
+## Overlays
+
+An overlay is a set of task files, sent with a request, that replace, add to or delete from a
+workspace for one load, so a server can check and try changed files before they are deployed. It
+arrives over an API, so `parseOverlay(value, formats, limits?)` validates it completely before
+anything is loaded and resolves to an `Overlay`, the only value a load accepts. Its JSON is one
+object mapping a path from the workspace root to the file's text, or to `null` to delete the file:
+
+```json
+{ "tasks/triage/classify/task.yaml": "description: ...\n", "workflows/triage/review/task.ts": null }
+```
+
+- A path has `/` separators and is `tasks` or `workflows`, then one or more directory names that
+  follow the rules for a name, then a task file: `task.yaml` or the implementation file of one of
+  `formats`. Nothing else is addressable: not `mounts.yaml`, `quasit.yaml`, `connections.yaml` or
+  any other file, not a directory named `cases` anywhere on the path, so a task's saved cases and
+  a task inside a namespace named `cases` are out of reach, and not a path with a leading `/`, an
+  empty, `.` or `..` segment, a backslash or a NUL.
+- A path holds at most 32 directory names below its root and at most 1,024 UTF-8 bytes, as
+  `overlayPaths.maxDirectories` and `overlayPaths.maxBytes` say. Both are fixed, since a load
+  walks each directory on a path one call deeper.
+- No path may be a directory of another, as `tasks/x/task.yaml` is of
+  `tasks/x/task.yaml/y/task.yaml`: the refusal names both, the first such pair in path order.
+- A text follows the rule for a file read from disk, nonempty after trimming and free of NUL, and
+  must be well-formed Unicode, without a lone surrogate. A deletion is exactly `null`.
+- An empty object changes nothing. Anything but a plain object is refused, and so is any value
+  other than text or `null`.
+- `limits` holds `maxEntries`, the most paths, and `maxBytes`, the most UTF-8 bytes of all texts
+  together. Either defaults to `overlayLimits`: 512 paths, room for a draft of 256 tasks, and
+  4 MiB, far more than any task's two files need and small enough to keep a request in memory.
+
+A refusal is a `QuasitError` with `codes.invalid`. One that concerns an entry names its path, as
+`Overlay "<path>": <problem>`; one that concerns the whole value reads `Overlay: <problem>`.
+
+`overlayDigest(overlay)` is the SHA-256, in hex, of the overlay's entries in path order, for a
+caller that records which overlay a load used. The same entries in any order give the same
+digest; a different text, path or deletion gives a different one.
+
 ## Reading a commit
 
 `gitCatalog` reads `tasks/` with one `ls-tree` and its task files with one `cat-file --batch`
