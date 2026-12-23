@@ -893,7 +893,7 @@ working tree like any other: the next run reads it, and a trigger is not registe
 ### Web page
 
 The API's port also serves the [web page](../web/README.md) at `/ui/`, where an operator reads runs
-and their traces, edits task files as an overlay, checks them, starts test runs and, with `--save`,
+and their traces beside the code that ran, edits task files as an overlay, checks them, starts test runs and, with `--save`,
 saves them. `GET /` and `GET /ui` redirect there with `302`. The page's files pass the same `Host`
 check as the API and carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`, so the page loads

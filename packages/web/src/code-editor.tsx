@@ -5,6 +5,8 @@ import { type Diagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef } from "react";
 
+import { editability } from "./editability.js";
+
 /** A problem to show at a line, and a column on it when known, both counted from 1. */
 export interface Mark {
   readonly line?: number | undefined;
@@ -47,7 +49,7 @@ export function CodeEditor({ path, text, onChange, marks = [], goTo }: Props) {
     const listener = EditorView.updateListener.of(update => {
       if (update.docChanged) changed.current?.(update.state.doc.toString());
     });
-    const editable = EditorView.editable.of(changed.current !== undefined);
+    const editable = editability(changed.current !== undefined);
     const extensions = [basicSetup, language(path), lintGutter(), editable, listener];
     const created = new EditorView({ parent: host.current, doc: text, extensions });
     view.current = created;
