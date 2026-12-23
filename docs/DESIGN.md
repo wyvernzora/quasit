@@ -926,6 +926,16 @@ for that run. On a server started with `--overlays`, a test run can carry
 an overlay of changed task files, and its whole tree runs against the
 workspace as the overlay changes it, which no other run sees.
 
+A case keeps a test run as a regression test: a file in the task's
+`cases/` directory holding the input, the live targets, the answers and
+the expected output. The client saves one from the trace of a run that
+succeeded, with an answer for every call a replay answers, so it replays
+with every service away and asks no model, except when the root task is
+itself an inference task, which always runs. It replays every case of a
+workspace with nothing live, failing a case whose run fails or whose
+output differs. Cases are committed with the workspace; the server never
+reads them.
+
 ## Trust boundary
 
 The operator supplies trusted model choices, instructions, tasks,
