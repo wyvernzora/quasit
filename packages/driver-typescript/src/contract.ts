@@ -14,5 +14,7 @@ export interface SandboxOptions {
     memoryBytes?: number;
     /** Calls past this many fail the invocation with `limit`. Unset allows any number. */
     maxCalls?: number;
+    /** Total UTF-8 bytes of the tool arguments, and apart from them of the replies, one invocation can exchange. */
+    maxToolBytes?: number;
   };
 }

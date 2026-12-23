@@ -23,8 +23,8 @@ function limit(n: number, maximum = 2147483647) {
 }
 
 /** Zero refuses every call. */
-function calls(n: number | undefined) {
-  if (n === undefined) return Infinity;
+function cap(n: number | undefined, unset: number) {
+  if (n === undefined) return unset;
   if (!Number.isInteger(n) || n < 0) throw new SandboxError("invalid");
   return n;
 }
@@ -46,7 +46,8 @@ export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptio
     input: serialize(input),
     names: serialize(entries.map(([name]) => name)),
     memoryBytes: limit(limits.memoryBytes ?? 16 * maxBytes, 256 * maxBytes),
-    maxCalls: calls(limits.maxCalls),
+    maxCalls: cap(limits.maxCalls, Infinity),
+    maxToolBytes: cap(limits.maxToolBytes, 4 * maxBytes),
     now: Date.now(),
   };
   return {

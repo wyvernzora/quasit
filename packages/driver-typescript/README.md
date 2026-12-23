@@ -103,7 +103,10 @@ time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sand
 message caps return `limit` even with a larger engine budget. The adapter sets the sandbox's
 `maxCalls` one above the invocation's remaining `maxToolCalls` when it starts, so the engine's
 budget is the one that applies: the first call past it is refused by the engine and rejects in the
-task, which can catch it, and a call after that fails the invocation with `limit`.
+task, which can catch it, and a call after that fails the invocation with `limit`. It sets
+`maxToolBytes` one message, 1 MiB, above the invocation's remaining `maxBytes`, which the engine
+charges for every argument and reply it admits, so the engine decides how the first argument that
+crosses the budget fails. The sandbox stops only arguments after that.
 
 The [engine](../core#run-budgets-and-cancellation) counts each input and output
 once against the shared UTF-8 JSON byte budget. It checks depth and calls at dispatch.
@@ -211,11 +214,15 @@ The example shows the default limits. These three must be positive integers when
   and host tools use additional memory. Worker V8 old space has a separate 64 MiB setting. A worker
   shares the host process and provides no OS-level memory quota or protection against engine bugs.
 - Source, aliases and individual JSON messages each have a 1 MiB UTF-8 limit. JSON depth is bounded
-  at 64. One invocation can send 4 MiB total arguments and receive 4 MiB total replies.
+  at 64.
 
 `maxCalls` bounds the tool calls one invocation can make. The worker refuses the call past it before
 it leaves the guest and the invocation fails with `limit`. Unset allows any number of calls, and zero
-refuses every call. It must be a nonnegative integer when specified.
+refuses every call. `maxToolBytes` bounds the total UTF-8 bytes of the tool arguments one invocation
+sends, 4 MiB by default, and separately the total of the replies it receives. Replies the guest has
+not read yet wait in the worker's queue, in the host process and outside the QuickJS heap, so a
+guest that keeps its worker busy while fast tools answer could otherwise pile up replies far past
+its memory limit. Both must be nonnegative integers when specified.
 
 Pass an `AbortSignal` as `signal` to cancel. The parent aborts the tool signal, drops late replies and
 awaits `worker.terminate()` before returning or rejecting. Termination stops the entire worker even

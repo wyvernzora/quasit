@@ -54,6 +54,58 @@ test("the task can catch the engine's refusal of the first call past the budget,
   expect(execute).toHaveBeenCalledTimes(10);
 });
 
+test.each(["arguments", "replies"])(
+  "a task's tool %s can total more than 4 MiB within its byte budget",
+  async direction => {
+    const { engine, execute } = setup(
+      `const large = { x: "x".repeat(${String(mib - 16)}) };
+    for (let i = 0; i < 5; i++) await tools.read(input.arguments ? large : {});
+    return {};`,
+      direction === "replies" ? { x: "x".repeat(mib - 16) } : {},
+    );
+    await expect(engine.invoke("root", { arguments: direction === "arguments" })).resolves.toMatchObject({
+      output: {},
+    });
+    expect(execute).toHaveBeenCalledTimes(5);
+  },
+);
+
+test("arguments of calls the engine refuses still count toward the byte budget in the sandbox", async () => {
+  const { engine, execute } = defaults(
+    `const x = "x".repeat(1048000);
+    for (let i = 0; i < 4; i++) try { await tools.read({ x }); } catch {}
+    return {};`,
+    { maxDepth: 0, maxBytes: 2 * mib },
+  );
+  await expect(engine.invoke("root", {})).rejects.toMatchObject(nativeLimit);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+test("an argument a child sends past the run's byte budget fails the whole run, even when its parent catches", async () => {
+  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue({});
+  const host = { contract: { ...contract, input: object, output: object }, execute };
+  const parent = task(
+    "root",
+    "export default async (input, {tools}) => { try { return await tools.child({}); } catch (e) { return { caught: e.code }; } }",
+    { tools: [{ alias: "child", target: "child" }] },
+  );
+  const child = task("child", "export default (input, {tools}) => tools.read({ text: 'x'.repeat(89) })", {
+    tools: [lookup],
+  });
+  const engine = engineFor([parent, child], [host], createTypeScriptDriver(), { maxBytes: 64 });
+  await expect(engine.invoke("root", {})).rejects.toMatchObject(nativeLimit);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+test("a task catches the engine's refusal of a call whose argument is larger than the byte budget left", async () => {
+  const { engine, execute } = defaults(
+    "try { await tools.read({ text: 'x'.repeat(89) }); return {}; } catch (e) { return { refused: e.code }; }",
+    { maxToolCalls: 0, maxBytes: 64 },
+  );
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: { refused: codes.limit } });
+  expect(execute).not.toHaveBeenCalled();
+});
+
 test("distinguishes oversized JSON messages from malformed tool arguments", async () => {
   const large = { x: "夏".repeat(350000) };
   const { engine, execute } = setup(

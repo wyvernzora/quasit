@@ -115,6 +115,7 @@ test("pre-cancelled and invalid limits never start guest work", async () => {
     { memoryBytes: 2 ** 32 },
     { maxCalls: -1 },
     { maxCalls: 1.5 },
+    { maxToolBytes: -1 },
   ]) {
     await expect(runSandbox({ ...job, limits })).rejects.toMatchObject({ code: "invalid" });
   }
