@@ -15,6 +15,8 @@ export interface RunSummary {
 export interface RunAnswer {
   readonly run: RunSummary;
   readonly events: readonly RunEvent[];
+  /** The run store reports a partial write at the end of the trace. */
+  readonly incompleteTail?: true;
 }
 
 export interface FilesAnswer {
@@ -86,3 +88,6 @@ export function describe(error: unknown) {
 export function named(prefix: string, name: string) {
   return prefix + name.split("/").map(encodeURIComponent).join("/");
 }
+
+/** The path of a run, its ID escaped as one segment, as the server names it. */
+export const runPath = (runId: string) => "/runs/" + encodeURIComponent(runId);
