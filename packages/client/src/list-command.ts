@@ -1,18 +1,13 @@
 import { parseArgs } from "node:util";
 
-import { ClientError, listContracts } from "./list-contracts.js";
+import { listContracts } from "./list-contracts.js";
+import { printable } from "./printable.js";
+import { ClientError } from "./server-request.js";
 
 export const listUsage = "Usage: quasit list [--server <url>]";
 
-/** DEL, the C1 controls, among them the 8-bit CSI, and the bidirectional controls, which JSON leaves unescaped. */
-const unsafe = /[\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
-
-/** Escape what a terminal could act on in foreign text, such as a tool description. Only strings hold such characters. */
-const printable = (json: string) =>
-  json.replace(unsafe, character => "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
-
 /** Where `quasit serve --api-port 8081` answers, as the container image runs it. */
-const defaultServer = "http://127.0.0.1:8081";
+export const defaultServer = "http://127.0.0.1:8081";
 
 /**
  * Handle the `list` arguments that follow the executable's command: print the server's contracts as indented JSON and
