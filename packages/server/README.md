@@ -499,7 +499,7 @@ engine gave the failed start a run ID. It never carries a message from a task, a
 library or the engine; the one message it carries is the catalog's refusal of an overlay.
 
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
-to `{}`, and no other key is allowed. Once the engine has admitted the run, the API answers `202`
+to `{}`, and `test`, which makes the run a [test run](#test-runs), is the only other key allowed. Once the engine has admitted the run, the API answers `202`
 with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
 The body is read only up to `limits.maxBytes` from `quasit.yaml` or else 1,048,576 bytes, the API's
 own default and smaller than the engine's default budget. It is counted while it is read, so a
@@ -507,10 +507,10 @@ chunked body without a `Content-Length` is cut off too. A client that is still s
 reset instead of the `413`.
 
 `GET /runs?limit=<n>` answers `{ "runs": [...] }`, the run summaries `{ runId, task, startedAt,
-status, commit? }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer
+status, commit?, test? }` newest first by `startedAt`, at most `limit` of them. `limit` is an integer
 from 1 to 500 and defaults to 50. Each request reads every run summary in history.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit? }, "events": [...] }`,
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit?, test? }, "events": [...] }`,
 with the trace events exactly as the [run history](../core/README.md#run-history) records them,
 and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
@@ -641,23 +641,23 @@ client that goes away stops its check, its listing and its worker, and so does s
 `check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
 embedding host can set both bounds as `checkLimits`.
 
-| Status | Code                     | When                                                                                                                                                                                                                                                           |
-| ------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, a run, a run's task source, a pull or a check                                                                                                                                                                                  |
-| `202`  |                          | A run was started                                                                                                                                                                                                                                              |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts`             |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                           |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                 |
-| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/check` or `/pull`; `Allow` lists the methods                                                                                                                        |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                           |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                   |
-| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                        |
-| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                      |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                 |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                    |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                           |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check passes its deadline                                                                                                                                                                             |
+| Status | Code                     | When                                                                                                                                                                                                                                                                                                 |
+| ------ | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source, a pull or a check                                                                                                                                                                                                                        |
+| `202`  |                          | A run was started                                                                                                                                                                                                                                                                                    |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses, `limit` is out of range, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                 |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                       |
+| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or one the repository no longer holds                                       |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/check` or `/pull`; `Allow` lists the methods                                                                                                                                                              |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                                                                 |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                                                         |
+| `415`  | `unsupported_media_type` | A `POST` that is not `application/json`                                                                                                                                                                                                                                                              |
+| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                            |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                       |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, or a pull cannot store the deployed commit                                                                                                                                                          |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                                                                 |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check passes its deadline                                                                                                                                                                                                                   |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -682,6 +682,68 @@ with its `runId` and `task`, and `run finished` with the `runId`, the `task` and
 `succeeded` or the failure code, at `level: "error"` for a failure. The input is never logged. When
 `onFailure` is set, a failed run is reported as [`run failed`](#failure-notification), unless it is
 a run of the failure task itself.
+
+### Test runs
+
+A test run tries a task with its effects off unless the request turns them on. Send `test` beside
+`task` and `input`:
+
+```json
+{
+  "task": "support/triage",
+  "input": { "id": "T-1" },
+  "test": {
+    "live": ["tickets/get", "kv/*"],
+    "answers": {
+      "tickets/classify": [{ "input": { "message": "..." }, "output": { "category": "order" } }],
+      "tickets/route": [{ "output": { "applied": true } }]
+    }
+  }
+}
+```
+
+`{}` is a valid `test`: nothing live and no answers. `live` lists targets, the names a manifest
+gives as `target`, each exact or `<prefix>/*` as a mount's `grants` are written. `answers` maps a
+target, a task, a connection's tool or one of the server's own, to a list of entries: an entry with
+`input` is a recorded call, and one without is the fixed answer for any input, at most one per
+target. The engine decides every call of the run's tree, nested tasks and an inference task's model
+included, on the input the target receives once a binding's `with` properties are merged, as the
+[core](../core/README.md#test-runs) describes: a call is `pinned` when a recorded entry has its
+input, else `mocked` when the target has a fixed answer, else a task call runs, else a connection or
+server tool call is `live` when `live` names it and `refused` otherwise. The root task always runs,
+and so do the model requests of an inference task that runs.
+
+An answer is checked against the target's contract and counts against the run's limits as the call
+would. A refused call is never made: it fails with `tool`, which the calling task can catch as any
+failed call, and a model reads, and the trace keeps as `errorText`, `Refused in a test run. Name it
+in live or give it an answer: <target>`, capped at 1,024 characters. Nothing becomes callable that a
+normal run of the task could not call: grants, mount confinement and every bind rule apply to `live` and to `answers`. An
+answer for a target the run never binds is no error. A connection that cannot list its tools still
+binds the tools the run needs from it when each has an answer, so a run recorded from a trace
+replays with every service away, as the core describes. Such a tool keeps its binding's `with`, and
+its binding's `expected` schemas, when it has them, are the contract it is bound with.
+
+A test run's [`lease/*`](#leases) and [`kv/*`](#key-value-store) calls, when `live` names them, act
+on a lease store and a key-value store created for that run alone and dropped when it ends, in
+memory whatever the server keeps history in. This holds for every test run of the server, whether
+`POST /runs` or its `engine` starts it. A lease a test run claims is free to every other run,
+a lease another run holds is free to the test run, and nothing a test run writes survives it.
+
+A failed test run sends no [failure notification](#failure-notification), and a trigger never
+starts one. Its `run started` and `run finished` log lines carry `test: true`. It is recorded in
+history like any run: its summary and its `run` carry `test: true`, and each call's start in its
+trace carries `mode`, `pinned`, `mocked`, `live` or `refused`, none for a task call that ran, and
+`unlisted: true` for a tool bound without its connection. A run without `test` gains none of these
+keys. The response to `POST /runs` is the same for both.
+
+`test` is validated before a run is admitted, and a malformed one is answered `400` with
+`{ "code": "invalid", "member": "<pointer>" }`, where `member` is a JSON Pointer to what is wrong,
+such as `/test/live/2` or `/test/answers/tickets~1route/0/output`. A target is text of at most
+1,024 UTF-8 bytes, well-formed, without control characters or `*`, made of nonempty segments
+joined by `/`, and a `live` entry is at most 1,024 bytes with its `/*`; an entry has `output`, a JSON object, an optional `input`, a JSON object, and no other
+key. `live` holds at most 1,024 targets, and `answers` at most 10,000 entries in all. The whole body
+is held to the route's byte ceiling like any other, `limits.maxBytes` or else 1,048,576 bytes. Any
+other unknown key, `overlay` included, is refused as before, with no `member`.
 
 The listener opens together with the health check, after the inference driver and the engine and
 before the unfinished runs are marked, so a port that cannot be bound fails start-up with

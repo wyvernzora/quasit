@@ -5,8 +5,10 @@ import { type Overlay, overlayLimits } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { fail, failure } from "./api-failure.js";
-import { globalRequest, isObject, jsonBody } from "./api-runs.js";
+import { globalRequest } from "./api-runs.js";
 import { requestOverlay } from "./overlay-request.js";
+import { jsonBody } from "./run-request.js";
+import { isObject } from "./test-plan-request.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { CheckAnswer } from "./workspace-check.js";
 

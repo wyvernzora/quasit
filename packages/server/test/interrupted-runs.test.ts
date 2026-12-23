@@ -104,6 +104,18 @@ test("start-up marks an unfinished run as interrupted and reports it once, and a
   expect(await notices(second.server)).toHaveLength(1);
 });
 
+test("an unfinished test run is marked and not reported, beside a normal one that is", async () => {
+  const workspace = await crashed(notifying({}), "flow");
+  await inMemoryRunStore().create({ runId: "left-test", task: "flow", startedAt: 2, test: true });
+  const t = await triggerServer({}, { workspace });
+  await t.until(() => t.count("notification sent") === 1);
+  await t.server.close({ graceMs: minute });
+  expect((await inMemoryRunStore().read("left-test"))?.status).toBe("interrupted");
+  expect(await marked()).toBe(true);
+  const reported = (await recorded(t.server, "ops/notify")).map(notice => notice.input);
+  expect(reported).toStrictEqual([{ event: "run interrupted", workflow: "flow", runId: "left-1" }]);
+});
+
 test("an unfinished run of the failure task itself is marked and not reported", async () => {
   const workspace = await crashed(notifying({}), "ops/notify");
   const t = await triggerServer({}, { workspace });
