@@ -1032,7 +1032,8 @@ while the server runs fails every run, as a broken task file does, until the fil
 
 `quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
 either; with `--ref` a [pull](#pull-a-newer-commit) that changes either restarts it. The inference driver also opens once, without a list of models. Tasks are read again for
-every run, so a task added or changed under `tasks/` or a mount runs without a restart. The catalog accepts
+every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
+saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
 not know, or whose provider has no credentials, fails only its own run. The `quasit` executable

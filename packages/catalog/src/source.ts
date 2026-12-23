@@ -40,7 +40,9 @@ export async function* directories(
   }
   if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
   if (files.size || (name && !children.length)) yield { directory, name, files };
-  for (const child of children.sort()) {
+  // A task keeps its saved test cases in `cases/`, which is neither a task nor a namespace.
+  const walked = files.size ? children.filter(child => child !== "cases") : children;
+  for (const child of walked.sort()) {
     yield* directories(source, join(directory, child), markers, name ? name + "/" + child : child);
   }
 }
