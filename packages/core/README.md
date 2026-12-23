@@ -226,6 +226,9 @@ included, that is not a plan of the shape above with no other member anywhere, o
 entries without `input` for one target, fails the run with `invalid` before it is admitted. Each
 option is read once when the run starts, from the options object or its prototypes.
 
+A test run records the conversation of every inference invocation that runs, as if
+`history.captureConversation` were `true`. An answered call never runs and records none.
+
 Each call's start in a test run's trace carries its `mode`. A task call that ran carries none, and
 neither does any call of a run without `test`. An answered task call is recorded with the task's
 name, driver and revision.
@@ -543,7 +546,8 @@ a partial tail or a partial usage report. With no reports, usage stays absent.
 ### Capture an inference conversation
 
 Enable `history.captureConversation: true` on the engine to record the
-conversation for each inference invocation. Read it after the run
+conversation for each inference invocation. A test run records it
+whatever the setting says. Read it after the run
 using the classifier's invocation ID from the tree.
 
 ```ts

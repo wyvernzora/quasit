@@ -711,7 +711,9 @@ included, on the input the target receives once a binding's `with` properties ar
 [core](../core/README.md#test-runs) describes: a call is `pinned` when a recorded entry has its
 input, else `mocked` when the target has a fixed answer, else a task call runs, else a connection or
 server tool call is `live` when `live` names it and `refused` otherwise. The root task always runs,
-and so do the model requests of an inference task that runs.
+and so do the model requests of an inference task that runs. A test run records the conversation of
+every inference task that runs, nested ones included, whatever `captureConversation` says in
+[`quasit.yaml`](#workspace-configuration). An answered inference task never runs and records none.
 
 An answer is checked against the target's contract and counts against the run's limits as the call
 would. A refused call is never made: it fails with `tool`, which the calling task can catch as any
@@ -1161,6 +1163,8 @@ captureConversation: true
 | `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false` |
 | `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8       |
 | `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                  |
+
+A [test run](#test-runs) records every conversation whatever `captureConversation` says.
 
 Each limit given replaces the engine's [default ceiling](../core/README.md#run-budgets-and-cancellation) for
 every run, higher or lower. A manifest can still only lower it for its subtree, except
