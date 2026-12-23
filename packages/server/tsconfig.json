@@ -8,6 +8,9 @@
       "path": "../catalog"
     },
     {
+      "path": "../client"
+    },
+    {
       "path": "../connections"
     },
     {

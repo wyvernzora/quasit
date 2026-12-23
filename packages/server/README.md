@@ -9,15 +9,20 @@ from outside the process and reads them back.
 
 ```sh
 quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit list [--server <url>]
 ```
 
-The package's `quasit` executable has this one command. From a built checkout, run it as
-`node packages/server/dist/main.js serve ...`. `--workspace` is required, and the server writes
+The package's `quasit` executable has these two commands. `serve`, described here, runs the server.
+`list` is the [client's](../client/README.md#list-what-a-workspace-can-call): it asks a running
+server's [HTTP API](#http-api) for everything its workspace can call, and it loads neither the server
+nor the inference driver, which only `serve` imports. From a built checkout, run it
+as `node packages/server/dist/main.js serve ...`. `--workspace` is required, and the server writes
 nothing under it, so it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
 number of seconds and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
-[HTTP API](#http-api). Any other command, an unknown flag, a repeated flag, a bad value or a value
-that starts with `--` prints the usage line to stderr and exits with status 2.
+[HTTP API](#http-api). No command, any other command, and for `serve` an unknown flag, a repeated
+flag, a bad value or a value that starts with `--` print the usage line of `serve` to stderr and exit
+with status 2.
 
 Run history, trigger state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
 one of two places, and the server writes no file for any of them:

@@ -45,6 +45,7 @@ The [tickets example](examples/tickets/README.md) routes a support ticket throug
 | [`@quasit/driver-mcp`](packages/driver-mcp/README.md)               | Connection driver that publishes the tools an MCP server lists              |
 | [`@quasit/store-postgres`](packages/store-postgres/README.md)       | Run and trigger stores on a Postgres server                                 |
 | [`@quasit/server`](packages/server/README.md)                       | The `quasit serve` host that holds one engine for a workspace               |
+| [`@quasit/client`](packages/client/README.md)                       | The command-line client of the server's HTTP API, such as `quasit list`     |
 
 ## Development
 

@@ -1,19 +1,43 @@
 #!/usr/bin/env node
-import { createInferenceDriver } from "@quasit/driver-inference";
+import { listCommand } from "@quasit/client";
 
-import { serveCommand } from "./serve-command.js";
+/** The commands of the client, by the first argument. Anything else is the server's, which prints its usage. */
+const clientCommands = new Map([["list", listCommand]]);
 
-const authPath = process.env.QUASIT_AUTH_PATH;
-// A reader that goes away fails later writes. The command drops those lines and keeps draining.
-process.stdout.on("error", () => undefined);
-try {
-  process.exitCode = await serveCommand(process.argv.slice(2), {
-    env: process.env,
-    signals: process,
-    inference: options => createInferenceDriver({ ...options, ...(authPath && { authPath }) }),
+const args = process.argv.slice(2);
+const client = clientCommands.get(args[0] ?? "");
+
+/** A client command prints its answer once, so a reader that goes away before it has all of it fails the command. */
+async function runClient(command: (args: readonly string[]) => Promise<number>) {
+  // A pipe's write usually fails after the command has resolved, so the failure replaces its status then.
+  process.stdout.once("error", () => {
+    process.exitCode = 1;
+    console.error("The answer could not be written to stdout");
   });
-} catch {
-  // The failure may quote foreign text, so only a fixed line is printed.
-  console.error("The server failed");
-  process.exitCode = 1;
+  const status = await command(args.slice(1));
+  process.exitCode ??= status;
 }
+
+/** The server is loaded only to serve, so a client command does not pay for the inference driver. */
+async function runServer() {
+  const authPath = process.env.QUASIT_AUTH_PATH;
+  // A reader that goes away fails later writes. The command drops those lines and keeps draining.
+  process.stdout.on("error", () => undefined);
+  try {
+    const [{ createInferenceDriver }, { serveCommand }] = await Promise.all([
+      import("@quasit/driver-inference"),
+      import("./serve-command.js"),
+    ]);
+    process.exitCode = await serveCommand(args, {
+      env: process.env,
+      signals: process,
+      inference: options => createInferenceDriver({ ...options, ...(authPath && { authPath }) }),
+    });
+  } catch {
+    // The failure may quote foreign text, so only a fixed line is printed.
+    console.error("The server failed");
+    process.exitCode = 1;
+  }
+}
+
+await (client ? runClient(client) : runServer());

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
+import { apiServer, call } from "./api-workspace.js";
 import { echo, serverWorkspace } from "./server-workspace.js";
 
 const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
@@ -61,6 +62,24 @@ test("quasit serve drains and exits 0 when its stdout reader goes away", async (
   expect(stderr).toBe("");
   expect(code).toBe(0);
 }, 5000);
+
+test("quasit list prints the contracts of a running server and exits 0", async () => {
+  const { port } = await apiServer();
+  const child = spawn(process.execPath, [main, "list", "--server", `http://127.0.0.1:${String(port)}`], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+  const [code] = (await once(child, "exit")) as [number | null];
+  const answered = await call(port, "GET", "/contracts");
+  expect({ code, stdout, stderr }).toEqual({
+    code: 0,
+    stdout: JSON.stringify(answered.json, null, 2) + "\n",
+    stderr: "",
+  });
+}, 10000);
 
 test.each([[[]], [["run", "echo"]], [["runs", "list"]], [["demo", "open"]], [["serve"]]])(
   "quasit %j prints the usage and exits 2",
