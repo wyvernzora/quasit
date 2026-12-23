@@ -993,8 +993,12 @@ ceiling. The inference driver has its own per-prompt ceilings of 30 minutes, 10,
 and 100,000 tool calls, the same as the engine's defaults. When the file sets `timeoutMs`,
 `maxModelRequests` or `maxToolCalls`, the server raises the matching driver ceiling to that value, up
 to 2147483647, and never lowers it, so the engine's limit is the one that applies.
-A TypeScript task can make as many tool calls as `maxToolCalls` leaves it. The call past that fails
-with `limit`, which the task can catch, and a call after that fails the task with `limit`.
+A TypeScript task can make at most the tool calls `maxToolCalls` leaves it when it starts, plus one.
+Each call the engine refuses fails with `limit`, which the task can catch; when other tasks in the
+run spend the budget after it starts, it can catch several. Each live TypeScript task holds a worker
+of about 14 MiB: 73 live workers measured 1.1 GB resident. `maxConcurrency` bounds one invocation's
+calls, not the run's, so a tree that fans out at every level multiplies, and only `maxToolCalls`,
+`maxDepth` and each invocation's `maxConcurrency` bound how many workers are live at once.
 
 Every inference task holds one session while it runs, and a task that finds all of them in use waits
 for one, first in, first out, within its caller's deadline. Its own timeout starts again once it has
