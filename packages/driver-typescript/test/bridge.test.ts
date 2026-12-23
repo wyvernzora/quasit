@@ -85,15 +85,29 @@ test("invalid tool arguments and replies cannot cross the bridge", async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-test("rejects excessive queued calls and oversized messages", async () => {
-  const tools = { send: () => null };
-  for (const body of [
-    "for (let i = 0; i < 129; i++) tools.send({}); return true;",
-    "return tools.send({ text: 'x'.repeat(1048576) });",
-  ]) {
-    const result = runSandbox({ source: `export default (_, {tools}) => { ${body} }`, input: {}, tools });
-    await expect(result).rejects.toMatchObject({ code: "limit" });
-  }
+test("maxCalls refuses a queued call past it with limit before it reaches the tool", async () => {
+  const send = vi.fn(() => null);
+  const source = "export default (_, {tools}) => { for (let i = 0; i < 4; i++) tools.send({}); return true; }";
+  const result = runSandbox({ source, input: {}, tools: { send }, limits: { maxCalls: 3 } });
+  await expect(result).rejects.toMatchObject({ code: "limit" });
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+test("without maxCalls 200 calls succeed", async () => {
+  const send = vi.fn(() => null);
+  const result = runSandbox({
+    source: "export default (_, {tools}) => Promise.all(Array.from({ length: 200 }, () => tools.send({})))",
+    input: {},
+    tools: { send },
+  });
+  await expect(result).resolves.toHaveLength(200);
+  expect(send).toHaveBeenCalledTimes(200);
+});
+
+test("rejects an oversized message", async () => {
+  const source = "export default (_, {tools}) => tools.send({ text: 'x'.repeat(1048576) })";
+  const result = runSandbox({ source, input: {}, tools: { send: () => null } });
+  await expect(result).rejects.toMatchObject({ code: "limit" });
 });
 
 test.each(["arguments", "replies"])("enforces the independent 4 MiB total for tool %s", async direction => {

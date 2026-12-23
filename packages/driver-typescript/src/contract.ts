@@ -12,5 +12,7 @@ export interface SandboxOptions {
     cpuMs?: number;
     timeoutMs?: number;
     memoryBytes?: number;
+    /** Calls past this many fail the invocation with `limit`. Unset allows any number. */
+    maxCalls?: number;
   };
 }

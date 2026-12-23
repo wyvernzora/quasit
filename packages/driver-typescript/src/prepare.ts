@@ -22,6 +22,13 @@ function limit(n: number, maximum = 2147483647) {
   return n;
 }
 
+/** Zero refuses every call. */
+function calls(n: number | undefined) {
+  if (n === undefined) return Infinity;
+  if (!Number.isInteger(n) || n < 0) throw new SandboxError("invalid");
+  return n;
+}
+
 function isRecord(value: unknown) {
   if (value === null || typeof value !== "object") return false;
   const prototype = Reflect.getPrototypeOf(value);
@@ -39,6 +46,7 @@ export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptio
     input: serialize(input),
     names: serialize(entries.map(([name]) => name)),
     memoryBytes: limit(limits.memoryBytes ?? 16 * maxBytes, 256 * maxBytes),
+    maxCalls: calls(limits.maxCalls),
     now: Date.now(),
   };
   return {

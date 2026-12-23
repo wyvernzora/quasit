@@ -100,7 +100,10 @@ before you retry it.
 
 The adapter uses the shorter of the sandbox timeout and the invocation's remaining
 time. A zero deadline returns `timeout` immediately. CPU exhaustion and the sandbox's
-fixed call and message caps return `limit` even with a larger engine budget.
+message caps return `limit` even with a larger engine budget. The adapter sets the sandbox's
+`maxCalls` one above the invocation's remaining `maxToolCalls` when it starts, so the engine's
+budget is the one that applies: the first call past it is refused by the engine and rejects in the
+task, which can catch it, and a call after that fails the invocation with `limit`.
 
 The [engine](../core#run-budgets-and-cancellation) counts each input and output
 once against the shared UTF-8 JSON byte budget. It checks depth and calls at dispatch.
@@ -188,12 +191,13 @@ rejection, which carries only the generic message `Tool failed` and a `code` to 
 private: the code of a `QuasitError` the tool threw, otherwise `tool`. If the entry point rejects
 with such a rejection, or returns while one is unhandled, `runSandbox` rejects with the error the
 tool threw. If it rejects with anything else, the invocation fails with `execution`. A non-object
-JSON argument or an invalid tool reply ends the invocation with `bridge`. Exceeding a fixed call, JSON depth or byte cap
-returns `limit`, even when a task allows a larger budget. The guest cannot catch these failures.
+JSON argument or an invalid tool reply ends the invocation with `bridge`. Exceeding `maxCalls`
+returns `limit`. So does exceeding the JSON depth or a byte cap, even when a task allows a larger
+budget. The guest cannot catch these failures.
 
 ## Bounds and disposal
 
-The example shows the default limits. All three must be positive integers when specified.
+The example shows the default limits. These three must be positive integers when specified.
 
 - `cpuMs` bounds active worker time during guest execution. After loading WASM, initializing QuickJS
   and preparing the tool context and input, the worker signals readiness. The parent records the
@@ -207,7 +211,11 @@ The example shows the default limits. All three must be positive integers when s
   and host tools use additional memory. Worker V8 old space has a separate 64 MiB setting. A worker
   shares the host process and provides no OS-level memory quota or protection against engine bugs.
 - Source, aliases and individual JSON messages each have a 1 MiB UTF-8 limit. JSON depth is bounded
-  at 64. One invocation can send 128 tool calls, with 4 MiB total arguments and 4 MiB total replies.
+  at 64. One invocation can send 4 MiB total arguments and receive 4 MiB total replies.
+
+`maxCalls` bounds the tool calls one invocation can make. The worker refuses the call past it before
+it leaves the guest and the invocation fails with `limit`. Unset allows any number of calls, and zero
+refuses every call. It must be a nonnegative integer when specified.
 
 Pass an `AbortSignal` as `signal` to cancel. The parent aborts the tool signal, drops late replies and
 awaits `worker.terminate()` before returning or rejecting. Termination stops the entire worker even

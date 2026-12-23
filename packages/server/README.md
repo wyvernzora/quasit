@@ -993,8 +993,8 @@ ceiling. The inference driver has its own per-prompt ceilings of 30 minutes, 10,
 and 100,000 tool calls, the same as the engine's defaults. When the file sets `timeoutMs`,
 `maxModelRequests` or `maxToolCalls`, the server raises the matching driver ceiling to that value, up
 to 2147483647, and never lowers it, so the engine's limit is the one that applies.
-The TypeScript driver caps one task invocation at 128 tool calls whatever the limits say: the
-129th call fails the invocation with `limit`, even when `maxToolCalls` is higher.
+A TypeScript task can make as many tool calls as `maxToolCalls` leaves it. The call past that fails
+with `limit`, which the task can catch, and a call after that fails the task with `limit`.
 
 Every inference task holds one session while it runs, and a task that finds all of them in use waits
 for one, first in, first out, within its caller's deadline. Its own timeout starts again once it has

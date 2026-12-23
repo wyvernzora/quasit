@@ -5,6 +5,7 @@ export interface Job {
   input: string;
   names: string;
   memoryBytes: number;
+  maxCalls: number;
   /** Milliseconds since the epoch when the host started this invocation. */
   now: number;
 }
@@ -27,7 +28,6 @@ interface MessageFailure {
 export type Report =
   "ready" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
 
-export const maxCalls = 128;
 export const maxBytes = 1024 * 1024;
 
 export const maxToolBytes = 4 * maxBytes;
