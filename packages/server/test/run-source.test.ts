@@ -79,6 +79,16 @@ test("a task whose name holds slashes is read through the rest of the path", asy
   expect(await answer(source(p.port, runId, "support"))).toEqual(notFound);
 });
 
+test("a workflow's files are read at a run's commit, by its name below workflows/", async () => {
+  const implementation = "export default () => ({ reviewed: true });\n";
+  const flow = { "workflows/triage/review/task.yaml": manifest(), "workflows/triage/review/task.ts": implementation };
+  const p = await pullServer({ ...base, ...flow });
+  const { runId } = await p.server.engine.invoke("triage/review", {});
+  expect(await answer(source(p.port, runId, "triage/review"))).toEqual(
+    files("triage/review", p.head, manifest(), implementation),
+  );
+});
+
 test("the route answers GET and HEAD, and lists them for any other method", async () => {
   const p = await pullServer();
   const { runId } = await p.server.engine.invoke("echo", {});

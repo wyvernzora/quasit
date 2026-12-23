@@ -208,20 +208,25 @@ describe("git processes", () => {
     process.env.PATH = saved;
   });
 
-  it("are one ls-tree and one cat-file for tasks/, and one ls-tree for mounts.yaml, whatever the number of files", async () => {
-    const { head, repository } = await committed({ ...at("a", task), ...at("b", task), ...at("c/d", task) });
-    const bin = await scratch();
-    const record = join(bin, "calls");
-    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f8 >> "${record}"\nexec ${real} "$@"\n`);
-    await chmod(join(bin, "git"), 0o755);
-    process.env.PATH = bin + ":" + (saved ?? "");
-    await gitCatalog(formats, repository, head);
-    expect((await readFile(record, "utf8")).trim().split("\n")).toEqual([
-      "rev-parse",
-      "ls-tree",
-      "cat-file",
-      "ls-tree",
-    ]);
-  });
+  it.each([
+    ["without workflows/", {}, ["rev-parse", "ls-tree", "cat-file", "ls-tree", "ls-tree"]],
+    [
+      "with workflows/",
+      { ...at("workflows/e", task), ...at("workflows/f/g", task) },
+      ["rev-parse", "ls-tree", "cat-file", "ls-tree", "cat-file", "ls-tree"],
+    ],
+  ])(
+    "are one ls-tree and one cat-file for each root, and one ls-tree for mounts.yaml, whatever the number of files, %s",
+    async (_, outside, calls) => {
+      const { head, repository } = await committed({ ...at("a", task), ...at("b", task), ...at("c/d", task) }, outside);
+      const bin = await scratch();
+      const record = join(bin, "calls");
+      const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+      await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f8 >> "${record}"\nexec ${real} "$@"\n`);
+      await chmod(join(bin, "git"), 0o755);
+      process.env.PATH = bin + ":" + (saved ?? "");
+      await gitCatalog(formats, repository, head);
+      expect((await readFile(record, "utf8")).trim().split("\n")).toEqual(calls);
+    },
+  );
 });

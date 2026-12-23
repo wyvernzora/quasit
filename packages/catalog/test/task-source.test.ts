@@ -39,6 +39,14 @@ it("returns a workspace task's manifest and implementation byte for byte, found 
   expect(await taskSource(repository, head, "support")).toBeUndefined();
 });
 
+it("returns a workflow's files, found by its name below workflows/", async () => {
+  const { head, repository } = await committed(at("x", task), {
+    ...at("workflows/triage/review", { "task.yaml": metadata, "task.txt": exact }),
+  });
+  expect(await taskSource(repository, head, "triage/review")).toEqual(files(metadata, exact));
+  expect(await taskSource(repository, head, "workflows/triage/review")).toBeUndefined();
+});
+
 it("returns a mounted task from a plain directory of the commit", async () => {
   const { head, repository } = await committed(at("own", task), {
     "mounts.yaml": "tickets:\n  path: vendor/bundle\n",

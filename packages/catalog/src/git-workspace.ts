@@ -45,6 +45,11 @@ export function gitWorkspace(repository: GitRepository, commit: string, markers:
     async tasks() {
       return treeSource(repository, commit, markers, "tasks", await repository.tree(commit, "tasks"));
     },
+    async workflows() {
+      const entries = await repository.tree(commit, "workflows");
+      if (!entries.some(({ path }) => path === "workflows")) return undefined;
+      return treeSource(repository, commit, markers, "workflows", entries);
+    },
     mount: path => mountTree(repository, commit, path, markers),
     async mounts() {
       const file = "mounts.yaml";

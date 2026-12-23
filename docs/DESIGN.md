@@ -587,9 +587,19 @@ The workspace is a git repository. Git holds authored content. A
 │       └── classify-message/
 │           ├── task.yaml
 │           └── task.md
+├── workflows/                  the tasks that triggers start
+│   └── support/
+│       └── triage/
+│           ├── task.yaml
+│           └── task.ts
 └── vendor/
     └── tickets-service/        submodule of the service's repository
 ```
+
+`workflows/` is optional and laid out like `tasks/`. The two roots share
+one namespace, and the root's name is not part of a task's name, so the
+workflow above is `support/triage`, which calls and is called like any
+other task.
 
 The server reads a workspace in one of two modes and writes nothing under
 it in either. Loading a task never executes its code. Names and targets

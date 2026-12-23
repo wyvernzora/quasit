@@ -1,8 +1,8 @@
 # @quasit/catalog
 
 `filesystemCatalog(formats, workspace = process.cwd())` returns a
-[`TaskCatalog`](../core/src/task-catalog.ts) for `<workspace>/tasks/`. Inject it into a host and
-take one snapshot per run. The catalog never imports or executes a task.
+[`TaskCatalog`](../core/src/task-catalog.ts) for `<workspace>/tasks/` and
+`<workspace>/workflows/`. Inject it into a host and take one snapshot per run. The catalog never imports or executes a task.
 
 `formats` maps each driver name a manifest may use to that driver's
 [`TaskFormat`](../core/src/task.ts): its implementation file, its extra manifest keys and how
@@ -21,8 +21,8 @@ const route = tasks.get('support/route-ticket');
 
 A snapshot names no commit, because the catalog reads a working tree.
 
-`gitCatalog(formats, repository, commit)` reads the same layout from `tasks/` at one commit of
-a [git repository](#git-repositories) instead, and resolves to a `TaskCatalog` whose every
+`gitCatalog(formats, repository, commit)` reads the same layout from `tasks/` and `workflows/`
+at one commit of a [git repository](#git-repositories) instead, and resolves to a `TaskCatalog` whose every
 snapshot holds those tasks and the commit's full object name. It loads the whole tree once,
 eagerly: a commit never changes, so there is nothing to refresh. A load that fails rejects.
 
@@ -57,10 +57,30 @@ tasks/
       task.md
 ```
 
-Names default to the directory relative to `tasks/`, with slash separators. An optional
-`name` overrides the logical name. Names must be unique. Each segment of a name, directory
-or binding target starts with an ASCII letter, digit, underscore or hyphen and may also
-contain dots after that. Names and targets never select files.
+A workspace may also have `workflows/`, laid out the same way, for the tasks that
+[triggers](#manifest) start. Without it there are no workflows; only an entry spelled exactly
+`workflows` counts, also on a file system that ignores case. A `workflows` that is a file or a
+symbolic link fails the load from either reader, as it would at `tasks/`, which stays required. A
+submodule entry there fails the load from a commit, while a working tree reads a checked-out
+submodule as a plain directory, as it does under `tasks/`.
+Both roots are walked alike and share one namespace: `workflows/triage/review/` and
+`tasks/triage/classify/` hold the tasks `triage/review` and `triage/classify`, which may call each
+other like any two tasks. A workflow is a task in every other respect.
+
+```text
+workflows/
+  triage/
+    review/
+      task.yaml
+      task.ts
+```
+
+Names default to the directory relative to its root, `tasks/` or `workflows/`, with slash
+separators; the root's name is not part of it. An optional `name` overrides the logical name.
+Names must be unique. A name defined under both roots fails the load, naming both directories:
+`<workflows>: The name <name> is defined at both <tasks/directory> and <workflows/directory>`.
+Each segment of a name, directory or binding target starts with an ASCII letter, digit,
+underscore or hyphen and may also contain dots after that. Names and targets never select files.
 
 A task keeps its saved test cases in a directory named `cases` beside its files. The walk skips a
 `cases` directory directly inside a directory that holds task files, in a working tree and in a
@@ -84,13 +104,13 @@ tickets:
 ```
 
 - Each key is a namespace. It follows the rules for a directory name under `tasks/`, so it is
-  one segment, and it may not be the name of a directory at the top of `tasks/`, which would let a
-  mounted task take a workspace task's name.
+  one segment, and it may not be the name of a directory at the top of `tasks/` or `workflows/`,
+  which would let a mounted task take a workspace task's name.
 - `path` is required: a path from the workspace root with `/` separators, each component of which
   follows the same rules, so none is empty, `.` or `..` and the path cannot start with `/`. It
-  names a directory laid out like `tasks/`. It may not be `tasks` or lie under it, and no mount's
-  path may equal or lie under another's, since a task read twice would also be named outside its
-  namespace.
+  names a directory laid out like `tasks/`. It may not be `tasks` or `workflows` or lie under
+  either, and no mount's path may equal or lie under another's, since a task read twice would
+  also be named outside its namespace.
 - `grants` is optional: a list of tool names, each either exact or `<prefix>/*`, which covers every
   name that starts with `<prefix>/`.
 
@@ -139,8 +159,8 @@ treats a mounted task like any other.
   otherwise the load fails naming the file, the alias and the target. `tickets-api/*` covers
   `tickets-api/get` but neither `tickets-api` nor `tickets-api-admin/get`.
 
-Tasks under `tasks/` are not confined and may bind mounted tasks, but since a mounted task binds
-anything inside its own namespace without a grant, none may take a name there:
+Tasks under `tasks/` and `workflows/` are not confined and may bind mounted tasks, but since a
+mounted task binds anything inside its own namespace without a grant, none may take a name there:
 `<file>: The name <name> lies inside the namespace of the mount <namespace>`. A grant of a key-value tool such
 as `kv/get` lets the bundle use any key-value namespace, because the namespace is pinned by the
 bundle's own manifest through `with`.
@@ -230,13 +250,17 @@ does not provide an atomic filesystem transaction across edits.
 
 ## Reading a commit
 
-`gitCatalog` reads the tree with one `ls-tree` and the task files with one `cat-file --batch`
-per load. The working tree and the index are never read, so a bare repository works. The
-rules match a working tree's, with errors naming each file as `<first 12 characters of the
-commit>:tasks/<path>`:
+`gitCatalog` reads `tasks/` with one `ls-tree` and its task files with one `cat-file --batch`
+per load, then asks one more `ls-tree` for `workflows/` and, when the commit holds task files
+there, reads them with one more `cat-file --batch`. The working tree and the index are never
+read, so a bare repository works. The rules match a working tree's, with errors naming each file
+as `<first 12 characters of the commit>:tasks/<path>` or `:workflows/<path>`:
 
-- A symbolic link anywhere under `tasks/`, `tasks/` itself included, fails the load.
-- A submodule entry under `tasks/` fails the load, unless it lies in a task's skipped `cases/`.
+- A symbolic link anywhere under `tasks/` or `workflows/`, either root itself included, fails the
+  load, except inside a task's skipped `cases/`, where nothing is checked. A link named `cases`
+  itself still fails.
+- A submodule entry under either root fails the load, unless it is a task's skipped `cases/`
+  itself, which a working tree shows as a directory, or lies inside one.
 - A task file must be a regular blob, executable or not; its text must be strict UTF-8,
   nonempty after trimming and free of NUL.
 - Directory names follow the same rules as on disk.
