@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
-import { parseCase, type RunAnswer, runCommand } from "@quasit/client";
+import { parseCase, type RunAnswer, runCommand, testCommand } from "@quasit/client";
 
 import { caseServer, caseWorkspace, captured, fixtureConnection, unreachableModel } from "./case-workspace.js";
 
@@ -65,4 +65,28 @@ test("a case saved from a run replays with the connection stopped and the model 
     ["fixture/conditional-route", "pinned"],
   ]);
   expect(called).toHaveLength(3);
+});
+
+test("a case replays with the connection stopped when the classifier has a tool it never called", async () => {
+  const { called, mcp } = await fixtureConnection();
+  const workspace = await caseWorkspace(mcp.url);
+  const manifest = join(workspace, "tasks/support/classify-message/task.yaml");
+  await appendFile(manifest, "  - alias: escalate\n    target: fixture/escalate\n");
+  const recording = await caseServer(workspace);
+  const args = ["support/route-ticket", "--workspace", workspace, "--input", '{"id":"open"}', "--live", "fixture/*"];
+  expect((await captured(runCommand, [...args, "--server", recording, "--save-case", "open"])).status).toBe(0);
+  const saved = parseCase(await readFile(join(workspace, "tasks/support/route-ticket/cases/open.json"), "utf8"));
+  expect("case" in saved && Object.keys(saved.case.answers).sort()).toEqual([
+    "fixture/conditional-route",
+    "fixture/get-ticket",
+    "support/classify-message",
+  ]);
+  expect(called).not.toContain("escalate");
+  await mcp.stop();
+  const replaying = await caseServer(workspace, unreachableModel);
+  expect(await captured(testCommand, ["--workspace", workspace, "--server", replaying])).toEqual({
+    status: 0,
+    log: ["ok support/route-ticket open"],
+    error: [],
+  });
 });

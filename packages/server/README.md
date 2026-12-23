@@ -12,12 +12,14 @@ quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-
 quasit list [--server <url>]
 quasit check [--server <url>] [--types <dir>]
 quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
+quasit test [<task>...] [--server <url>] [--workspace <dir>]
 ```
 
 The package's `quasit` executable has these commands. `serve`, described here, runs the
-server. `list`, `check` and `run` are the [client's](../client/README.md): `list` asks a running server's
+server. `list`, `check`, `run` and `test` are the [client's](../client/README.md): `list` asks a running server's
 [HTTP API](#http-api) for everything its workspace can call, `check` asks it to check its
-workspace and `run` starts a [test run](#test-runs) and waits for it, and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
+workspace, `run` starts a [test run](#test-runs) and waits for it and `test` replays the saved
+cases, and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
 as `node packages/server/dist/main.js serve ...`. The `--workspace` of `serve` is required, and the server writes
 nothing under it, so it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole

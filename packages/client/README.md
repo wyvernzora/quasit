@@ -157,6 +157,32 @@ server's `limits.maxBytes` must allow it. A root task that is itself an inferenc
 model. A saved case holds live data, what each service and model answered, and is committed with
 the workspace: keeping secrets and personal data out of it is its author's job.
 
+## Replay the cases
+
+```sh
+quasit test [<task>...] [--server <url>] [--workspace <dir>]
+```
+
+The command finds every `cases/*.json` of a task under `tasks/` and `workflows/` of the workspace,
+or only those of the tasks named, and replays them one after another, sorted by task and name. A
+root that is a symbolic link is not searched and the search follows no link below either root, so
+it reads nothing outside the workspace, and mounted tasks, which lie outside both roots, have no
+cases. Each case is a test run with the case's input and answers and no live target, whatever the
+case names, waited for as `run` waits. It passes when the run succeeded and, when the case has
+`expect`, its root output equals it as the engine compares inputs.
+
+Each case prints one line, `ok <task> <name>` or `FAIL <task> <name>`, and a failure prints its
+reasons below it, indented: the run that failed with its failure code and the target of the first
+call that failed, the expected and the actual output, each with its keys sorted, or why the case
+file could not be used. Whatever goes wrong with one case, such as a malformed file, a directory
+whose manifest names another task or JSON nested too deep to send, fails that case only. A task or
+case name holding a character JSON escapes is printed JSON-quoted, a failure code is printed only
+when it has the API's shape, and every control in a reason is escaped, so nothing from the server
+or the checkout acts on the terminal. The command exits with
+1 when a case failed or a task named has no case, which it reports on stderr, and with 0 otherwise.
+A workspace without a single case prints `No case was found under tasks/ or workflows/` and exits
+with 0.
+
 ## Call it from code
 
 `listContracts(server, timeoutMs?)` resolves with the listing, or rejects with a `ClientError` whose
@@ -168,4 +194,4 @@ exit status. `checkWorkspace(server, timeoutMs?)` and `checkCommand(args, output
 resolves with the ID of the run that `POST /runs` started with `body`, `readRun(server, runId)` with
 the answer of `GET /runs/<runId>`, and `waitForRun(server, runId)` with that answer once the run has
 ended, reading as `run` does. `parseCase(text)` returns `{ case }` or `{ fault }` with the
-reason, and `caseText(case)` is the text a case is saved as.
+reason, and `caseText(case)` is the text a case is saved as. `testCommand(args, output?)` is `test`.
