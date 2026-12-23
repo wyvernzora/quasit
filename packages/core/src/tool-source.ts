@@ -18,6 +18,18 @@ export function namespace(name: string) {
   return slash > 0 && slash < name.length - 1 ? name.slice(0, slash) : undefined;
 }
 
+/**
+ * The tools a source listed, by name, as a run registers them. Throws when one is invalid or repeated or is named outside
+ * the source's namespace, which a run that asks the source treats as the whole source failing.
+ */
+export function sourceTools(source: string, tools: readonly HostTool[]): ReadonlyMap<string, HostTool> {
+  const hosts = hostRegistry(tools);
+  for (const name of hosts.keys())
+    if (namespace(name) !== source)
+      throw new QuasitError(codes.invalid, "Tool outside its source's namespace: " + name);
+  return hosts;
+}
+
 /** Namespaces never overlap each other or a static tool, so a run's merged tools cannot collide. */
 export function toolRegistry(tools: readonly HostTool[], sources: readonly ToolSource[]) {
   const hosts = hostRegistry(tools);

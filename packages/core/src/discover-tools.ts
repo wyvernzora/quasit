@@ -1,12 +1,12 @@
 import { addAbortListener } from "node:events";
 
 import type { TaskRevision } from "./task.js";
-import { bindTools, hostRegistry } from "./bind-tools.js";
+import { bindTools } from "./bind-tools.js";
 import type { Deadline } from "./deadline.js";
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
 import type { resolveTask } from "./resolve-task.js";
-import { namespace, type SourceRegistry, type ToolSource } from "./tool-source.js";
+import { namespace, type SourceRegistry, sourceTools, type ToolSource } from "./tool-source.js";
 
 type RunBindings = Parameters<typeof bindTools>[1];
 
@@ -35,9 +35,7 @@ async function ask(name: string, list: ToolSource["list"], deadline: Deadline<Js
   try {
     const tools = await Promise.race([list(signal), stopped.promise]);
     deadline.check();
-    const hosts = hostRegistry(tools);
-    for (const tool of hosts.keys()) if (namespace(tool) !== name) throw new TypeError("Outside namespace");
-    return hosts;
+    return sourceTools(name, tools);
   } catch {
     deadline.check();
     throw new QuasitError(codes.unavailable, "Tool source unavailable: " + name);

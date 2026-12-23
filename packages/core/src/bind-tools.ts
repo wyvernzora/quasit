@@ -26,13 +26,16 @@ export function hostRegistry(tools: readonly HostTool[]) {
   return hosts;
 }
 
+/** Compile a tool's input and output schemas as a run that binds it does, by its schema tier. Throws if either fails. */
+export function compileContract(tool: HostTool) {
+  const compile = tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema;
+  return { input: compile(tool.contract.input, "/input"), output: compile(tool.contract.output, "/output") };
+}
+
 /** A contract that a source listed is the source's fault. Its error can carry server text, so only the name shows. */
 function bindHost(tool: HostTool, source: string | undefined) {
-  const compile = tool.schemaTier === "foreign" ? compileForeignSchema : compileSchema;
   try {
-    const input = compile(tool.contract.input, "/input");
-    const output = compile(tool.contract.output, "/output");
-    return { tool, input, output };
+    return { tool, ...compileContract(tool) };
   } catch (error) {
     if (source === undefined) throw error;
     throw new QuasitError(codes.unavailable, "Tool source unavailable: " + source);

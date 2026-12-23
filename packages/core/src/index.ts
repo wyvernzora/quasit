@@ -30,8 +30,8 @@ export type { KeyValueEntry, KeyValueListOptions, KeyValueStore } from "./key-va
 export type { Payload, RunEvent, RunHeader, RunOutcome, RunSummary, RunTrace } from "./run-trace.js";
 export { createEngine } from "./create-engine.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine.js";
-export type { ToolPolicy, ToolTarget } from "./bind-tools.js";
-export type { ToolSource } from "./tool-source.js";
+export { compileContract, type ToolPolicy, type ToolTarget } from "./bind-tools.js";
+export { namespace, sourceTools, type ToolSource } from "./tool-source.js";
 export { RunError } from "./run-error.js";
 export { runReader } from "./run-reader.js";
 export type { HistoryOptions } from "./history.js";
