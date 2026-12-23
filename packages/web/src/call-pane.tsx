@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { type Answer, answerOf } from "./answers.js";
 import type { RunSummary } from "./api.js";
 import { Status } from "./call-row.js";
@@ -25,10 +27,15 @@ interface Props {
   readonly setOpen: (open: OpenSections) => void;
   readonly onSelect: (id: string) => void;
   readonly onAnswer: (target: string, answer: Answer) => void;
+  /** The code the call ran, beside the sections on a wide pane and below them on a narrow one. */
+  readonly source: ReactNode;
 }
 
-/** The selected call: what it got and gave or how it failed, its conversation, and what it cost. All of it is text. */
-export function CallPane({ run, incompleteTail, call, open, setOpen, onSelect, onAnswer }: Props) {
+/**
+ * The selected call: what it got and gave or how it failed, its conversation, what it cost, and beside them the code
+ * it ran. All of it is text.
+ */
+export function CallPane({ run, incompleteTail, call, open, setOpen, onSelect, onAnswer, source }: Props) {
   const answer = answerOf(call);
   const failed = call.status === "failed" || call.status === "cancelled";
   const note = noConversation(call, run.test === true);
@@ -54,20 +61,25 @@ export function CallPane({ run, incompleteTail, call, open, setOpen, onSelect, o
           </button>
         </p>
       )}
-      <DetailSection title="Input" {...section("input")}>
-        <PayloadView state={inputState(call)} />
-      </DetailSection>
-      <DetailSection title={failed ? "Failure" : "Output"} {...section("output")}>
-        {failed ? <FailureView call={call} onSelect={onSelect} /> : <PayloadView state={outputState(call)} />}
-      </DetailSection>
-      {call.driver === "inference" && (
-        <DetailSection title="Conversation" {...section("conversation")}>
-          {note ? <p className="state absent">{note}</p> : <ConversationView messages={call.messages} />}
-        </DetailSection>
-      )}
-      <DetailSection title="Usage and timing" {...section("usage")}>
-        <UsageView call={call} incompleteTail={incompleteTail} />
-      </DetailSection>
+      <div className="call-columns">
+        <div className="trace-side">
+          <DetailSection title="Input" {...section("input")}>
+            <PayloadView state={inputState(call)} />
+          </DetailSection>
+          <DetailSection title={failed ? "Failure" : "Output"} {...section("output")}>
+            {failed ? <FailureView call={call} onSelect={onSelect} /> : <PayloadView state={outputState(call)} />}
+          </DetailSection>
+          {call.driver === "inference" && (
+            <DetailSection title="Conversation" {...section("conversation")}>
+              {note ? <p className="state absent">{note}</p> : <ConversationView messages={call.messages} />}
+            </DetailSection>
+          )}
+          <DetailSection title="Usage and timing" {...section("usage")}>
+            <UsageView call={call} incompleteTail={incompleteTail} />
+          </DetailSection>
+        </div>
+        <div className="code-side">{source}</div>
+      </div>
     </div>
   );
 }

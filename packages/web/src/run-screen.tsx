@@ -9,8 +9,10 @@ import { FailureSummary } from "./failure-summary.js";
 import { usePoll } from "./hooks.js";
 import { runHash } from "./route.js";
 import { RunHeader } from "./run-header.js";
+import { SourceView } from "./source-view.js";
 import { type Call, callTree } from "./trace.js";
 import { reveal } from "./tree-nav.js";
+import { useSources } from "./use-sources.js";
 
 interface Props {
   readonly runId: string;
@@ -29,6 +31,7 @@ export function RunScreen({ runId, invocationId, onAnswer }: Props) {
   const trace = usePoll(() => get<RunAnswer>(runPath(runId)), 2000, running, runId);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<OpenSections>(firstOpen);
+  const { sources, load } = useSources(runId);
   const status = trace.data?.run.status;
   if (status !== undefined && (status === "running") !== running) setRunning(status === "running");
   const calls = trace.data ? callTree(trace.data.events, trace.data.run.status) : [];
@@ -71,6 +74,15 @@ export function RunScreen({ runId, invocationId, onAnswer }: Props) {
             {...{ run, call, open, setOpen, onAnswer }}
             incompleteTail={trace.data.incompleteTail === true}
             onSelect={select}
+            source={
+              <SourceView
+                {...{ run, calls, call, sources, load }}
+                open={open.source === true}
+                onToggle={now => {
+                  setOpen({ ...open, source: now });
+                }}
+              />
+            }
           />
         ) : (
           selected !== undefined && <p className="note">The trace has no call {selected} yet.</p>

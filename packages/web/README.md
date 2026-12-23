@@ -73,6 +73,13 @@ the first two start open:
   report gave shown as unknown and a sum marked incomplete while a call below has not finished. The
   trace does not count model requests; for an inference call the section counts the model replies in
   the conversation and the provider retries, and lists every retry.
+- **Source**, beside the others when the pane is wide and below them when it is narrow: the files of
+  the call's task at the run's commit from `GET /runs/<runId>/source/<task>`, `task.yaml` and the
+  implementation as two tabs, each read-only in CodeMirror with its file's language. For a host or
+  connection call it is the task that made the call, labelled as such. The files are asked for when
+  the section is opened, once per task while the run is open. When there is nothing to show it says
+  why: the run was a test run under an overlay, whose changed files history does not keep; the run
+  pinned no commit because the server read a working tree; or the server's refusal.
 
 **Use as answer** adds the selected call to the test plan as an answer. It is offered only for a host,
 connection or inference call that succeeded and whose input and output were both recorded whole, as

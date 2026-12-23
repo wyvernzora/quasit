@@ -219,6 +219,9 @@ importers:
       '@codemirror/lint':
         specifier: 6.9.8
         version: 6.9.8
+      '@codemirror/state':
+        specifier: 6.7.6
+        version: 6.7.6
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
