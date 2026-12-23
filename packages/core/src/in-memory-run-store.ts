@@ -11,14 +11,19 @@ interface StoredRun {
 /** The object name of a commit in a SHA-1 or a SHA-256 repository, as every adapter checks it. */
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
+/** A SHA-256 digest, as every adapter checks an overlay's. */
+const digest = /^[0-9a-f]{64}$/;
+
 /** Commit each write synchronously so concurrent appends retain submission order. */
 export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
     create(header) {
-      const { runId, task, startedAt, commit, test } = header;
+      const { runId, task, startedAt, commit, test, overlayDigest } = header;
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
+      if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
+        return Promise.reject(new QuasitError(codes.invalid, "Overlay digest is not a hexadecimal SHA-256 digest"));
       if (runs.has(runId)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
       const summary = runSummary({
         runId,
@@ -27,6 +32,7 @@ export function inMemoryRunStore(): RunStore {
         status: "running",
         ...(commit !== undefined && { commit }),
         ...(test === true && { test }),
+        ...(overlayDigest !== undefined && { overlayDigest }),
       });
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();

@@ -14,6 +14,7 @@ export class RunWriter {
   private failed = false;
   private finished = false;
   private commit: string | undefined;
+  private overlayDigest: string | undefined;
   private test = false;
 
   get historyIncomplete() {
@@ -52,14 +53,15 @@ export class RunWriter {
     });
   }
 
-  /** Record the commit of the run's snapshot in its header, also when its task then fails to resolve. */
+  /** Record the commit and overlay of the run's snapshot in its header, also when its task then fails to resolve. */
   pin(snapshot: TaskSnapshot) {
     this.commit = snapshot.commit;
+    this.overlayDigest = snapshot.overlayDigest;
     return snapshot;
   }
 
   create(task: string) {
-    const { history, runId, startedAt, commit, test } = this;
+    const { history, runId, startedAt, commit, test, overlayDigest } = this;
     if (!history || this.created) return;
     this.created = true;
     const header = {
@@ -68,6 +70,7 @@ export class RunWriter {
       startedAt,
       ...(commit !== undefined && { commit }),
       ...(test && { test: true as const }),
+      ...(overlayDigest !== undefined && { overlayDigest }),
     };
     this.enqueue(() => history.store.create(header));
   }

@@ -316,6 +316,12 @@ The header of a [test run](#test-runs), and so its summary and trace, records `t
 when the run fails before its task resolves. Any other run's header has no `test` key, and a store
 keeps the key only with the value `true`.
 
+A snapshot can also name `overlayDigest`, the SHA-256 digest of changes its tasks were read under,
+as a host's catalog for [a run's own tasks](#a-runs-own-tasks) may. The run's header, summary and
+trace then record it, the same way as `commit`, and any other run has no `overlayDigest` key. A
+store accepts only 64 lowercase hexadecimal characters and rejects any other value with
+`codes.invalid`.
+
 ```ts
 const store = inMemoryRunStore();
 const visible = new Set<string>();

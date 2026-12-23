@@ -1,22 +1,14 @@
-import { codes, QuasitError, type RunOutcome, type RunStore, type RunSummary } from "@quasit/core";
+import { codes, QuasitError, type RunStore } from "@quasit/core";
 
 import { failure, guarded, validText } from "./failure.js";
 import type { Queryable } from "./queryable.js";
-
-interface RunRow {
-  run_id: string;
-  task: string;
-  started_at: number;
-  outcome: RunOutcome | null;
-  interrupted: boolean;
-  commit: string | null;
-  test: boolean;
-}
-
-const columns = "run_id, task, started_at, outcome, interrupted, commit, test";
+import { columns, type RunRow, summary } from "./run-row.js";
 
 /** The object name of a commit in a SHA-1 or a SHA-256 repository, as every adapter checks it. */
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** A SHA-256 digest, as every adapter checks an overlay's. */
+const digest = /^[0-9a-f]{64}$/;
 
 // The run's row lock orders appends from every connection and instance. A sealed or unknown run matches no row.
 const appendEvent = `WITH run AS (
@@ -25,7 +17,8 @@ const appendEvent = `WITH run AS (
   RETURNING events
 ) INSERT INTO quasit_run_events (run_id, seq, event) SELECT $1, events, $2 FROM run`;
 
-const createRun = "INSERT INTO quasit_runs (run_id, task, started_at, commit, test) VALUES ($1, $2, $3, $4, $5)";
+const createRun = `INSERT INTO quasit_runs (run_id, task, started_at, commit, test, overlay_digest)
+VALUES ($1, $2, $3, $4, $5, $6)`;
 const listRuns = `SELECT ${columns} FROM quasit_runs ORDER BY started_at DESC, run_id DESC`;
 const markRuns = `UPDATE quasit_runs SET interrupted = true WHERE outcome IS NULL AND NOT interrupted RETURNING ${columns}`;
 
@@ -33,18 +26,6 @@ const markRuns = `UPDATE quasit_runs SET interrupted = true WHERE outcome IS NUL
 // longer than the query timeout. One statement, so the summary and the events come from one snapshot.
 const readRun = `SELECT ${columns}, event FROM quasit_runs LEFT JOIN quasit_run_events USING (run_id)
 WHERE run_id = $1 ORDER BY seq`;
-
-function summary({ run_id, task, started_at, outcome, interrupted, commit, test }: RunRow): RunSummary {
-  const status = outcome ?? (interrupted ? "interrupted" : "running");
-  return {
-    runId: run_id,
-    task,
-    startedAt: started_at,
-    status,
-    ...(commit !== null && { commit }),
-    ...(test && { test }),
-  };
-}
 
 /** Each statement is atomic on its own, so several instances and connections can share the tables. */
 export function postgresRunStore(db: Queryable): RunStore {
@@ -57,12 +38,14 @@ export function postgresRunStore(db: Queryable): RunStore {
   }
 
   return {
-    async create({ runId, task, startedAt, commit, test }) {
+    async create({ runId, task, startedAt, commit, test, overlayDigest }) {
       validText(runId, task);
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         throw new QuasitError(codes.invalid, "Commit is not a hexadecimal object name");
+      if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
+        throw new QuasitError(codes.invalid, "Overlay digest is not a hexadecimal SHA-256 digest");
       try {
-        await db.query(createRun, [runId, task, startedAt, commit ?? null, test === true]);
+        await db.query(createRun, [runId, task, startedAt, commit ?? null, test === true, overlayDigest ?? null]);
       } catch (error) {
         if ((error as { code?: unknown }).code === "23505") throw new QuasitError(codes.invalid, "Duplicate run");
         throw failure(error);
