@@ -54,7 +54,7 @@ export function serverDeployment(deploying: Deploying) {
     commit: now.commit,
     counts: () => ({ tasks: now.tasks, triggers: now.triggers }),
     apply(candidate: LoadedWorkspace) {
-      catalog.replace(checkedCatalog(candidate.tasks, connections));
+      catalog.replace(checkedCatalog(candidate.tasks, connections, candidate.commit));
       deploying.scheduler()?.replace(candidate.triggers);
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size, triggers: candidate.triggers.length });
     },

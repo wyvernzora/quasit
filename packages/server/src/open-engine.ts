@@ -1,7 +1,12 @@
-import type { Connections } from "@quasit/connections";
-import { createEngine, type Engine, type TaskCatalog } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/driver-typescript";
+import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
 
+import type { OverlayCatalog } from "@quasit/catalog";
+import type { Connections } from "@quasit/connections";
+import { createEngine, type Engine } from "@quasit/core";
+import { checkLimits, createTypeScriptDriver } from "@quasit/driver-typescript";
+
+import type { CheckRoute } from "./api-check.js";
 import { contractLister } from "./contract-list.js";
 import { inferenceOptions } from "./inference-options.js";
 import { keyValueTools } from "./key-value-tools.js";
@@ -10,6 +15,7 @@ import type { ServerHost } from "./server-host.js";
 import type { ServerStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { toolPolicy } from "./tool-policy.js";
+import { workspaceChecker } from "./workspace-check.js";
 import type { WorkspaceConfig } from "./workspace-config.js";
 
 /** The longest timer Node accepts. The run's deadline ends a TypeScript task well before it. */
@@ -19,30 +25,33 @@ export const unbounded = 2147483647;
  * Open the inference driver and hold one engine over the workspace. Every binding a manifest requests is granted, unless
  * it binds a key-value tool without pinning its namespace, and every captured field is kept, because a single operator
  * owns the workspace and its history. If the driver cannot be opened, the connections and then the stores are closed
- * before the failure is rethrown. The driver is returned too, so the server can read its `stats()`, and so is the lister
- * of `GET /contracts`, over the same catalog, tools and sources as the engine.
+ * before the failure is rethrown. The driver is returned too, so the server can read its `stats()`, and so are the lister
+ * of `GET /contracts` and the check of `POST /check`, over the same catalog, drivers, tools and sources as the engine.
  */
 export async function openEngine(
   host: ServerHost,
   config: WorkspaceConfig,
-  tasks: TaskCatalog,
+  tasks: OverlayCatalog,
   connections: Connections,
   stores: ServerStores,
 ): Promise<{
   engine: Engine;
   inference: Awaited<ReturnType<ServerHost["inference"]>>;
   contracts: ReturnType<typeof contractLister>;
+  check: CheckRoute;
 }> {
   try {
     const inference = await stage("The inference driver could not be opened", () =>
       host.inference(inferenceOptions(config)),
     );
     const tools = [...leaseTools(stores.leases), ...keyValueTools(stores.keyValues)];
+    const drivers = { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference };
+    const { sources } = connections;
     const engine = createEngine({
       tasks,
-      drivers: { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference },
+      drivers,
       tools,
-      sources: connections.sources,
+      sources,
       policy: toolPolicy,
       limits: config.limits,
       history: {
@@ -52,7 +61,19 @@ export async function openEngine(
         capture: () => true,
       },
     });
-    return { engine, inference, contracts: contractLister(tasks, tools, connections.sources) };
+    const base = resolve(host.workspace);
+    const roots = [base + "/", (await realpath(base)) + "/"];
+    const checking = {
+      catalog: tasks,
+      drivers,
+      tools,
+      sources,
+      policy: toolPolicy,
+      roots,
+      limits: host.checkLimits ?? checkLimits,
+    };
+    const check = { overlays: host.overlays === true, check: workspaceChecker(checking) };
+    return { engine, inference, contracts: contractLister(tasks, tools, sources), check };
   } catch (error) {
     await connections.close();
     await stores.close().catch(() => undefined);

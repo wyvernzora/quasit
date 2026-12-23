@@ -29,7 +29,7 @@ export interface RunRoutes {
   readonly maxBytes: number;
 }
 
-const isObject = (value: unknown): value is JsonObject =>
+export const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** `{ task, input? }` with no other key, or undefined. */
@@ -43,7 +43,7 @@ function runRequest(body: unknown) {
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** The body as JSON, or undefined when it is not UTF-8 JSON. */
-async function jsonBody(c: Context) {
+export async function jsonBody(c: Context) {
   try {
     return JSON.parse(utf8.decode(await c.req.arrayBuffer())) as unknown;
   } catch {

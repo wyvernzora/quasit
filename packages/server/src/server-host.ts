@@ -1,5 +1,6 @@
 import type { Engine, TaskDriver, TriggerStore } from "@quasit/core";
 import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inference";
+import type { CheckLimits } from "@quasit/driver-typescript";
 
 import type { LogEntry } from "./trigger-run.js";
 
@@ -22,6 +23,8 @@ export interface ServerHost {
    * reads for that request alone. Without it, a request that carries one is refused before anything is loaded.
    */
   readonly overlays?: boolean;
+  /** How long one `POST /check` may take, its wait in line included, and its worker's memory. Defaults to 60 s, 512 MiB. */
+  readonly checkLimits?: CheckLimits;
   /** Answer `/healthz` and `/metrics` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */
   readonly healthPort?: number;
   /**
