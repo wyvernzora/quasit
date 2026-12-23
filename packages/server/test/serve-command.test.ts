@@ -459,6 +459,28 @@ test.each(["0", "65535"])("--api-port %s is accepted as is", port => {
   expect(parse(["serve", "--workspace", "w", "--api-port", port])?.apiPort).toBe(Number(port));
 });
 
+test("--overlays turns overlays on, and without it they are off", () => {
+  expect(parse(["serve", "--overlays", "--workspace", "w"])?.overlays).toBe(true);
+  expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("overlays");
+});
+
+test("with --overlays the ready line says that overlays are on", async () => {
+  const workspace = await serverWorkspace(echo);
+  const lines: string[] = [];
+  const ready = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    ready.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--overlays"], {}, { log });
+  await ready.promise;
+  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", overlays: true },
+  ]);
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+});
+
 test("--ref is passed on as given, and without it there is no ref", () => {
   expect(parse(["serve", "--workspace", "w", "--ref", "release/v1"])?.ref).toBe("release/v1");
   expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("ref");
@@ -689,11 +711,14 @@ test.each([
   [["serve", "--workspace", "w", "--ref", "main", "--ref", "v1"]],
   [["serve", "--workspace", "w", "--ref", "--memory"]],
   [["serve", "--ref", "main", "--memory"]],
+  [["serve", "--workspace", "w", "--overlays", "--overlays"]],
+  [["serve", "--workspace", "w", "--overlays", "yes"]],
+  [["serve", "--workspace", "w", "--overlays=true"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
+    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);
