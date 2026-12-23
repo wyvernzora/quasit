@@ -1,6 +1,9 @@
 import { serverUrl } from "./server-url.js";
 
-/** A failure the command prints as it is: one line that quotes nothing the server sent but its status and code. */
+/**
+ * A failure the command prints as it is: one line that quotes nothing the server sent but its status and code, and the
+ * message of a `400`, quoted as JSON.
+ */
 export class ClientError extends Error {}
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -49,6 +52,10 @@ export async function requestServer(
       isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
         ? " " + answer.code
         : "";
+    // The one message the API sends is the catalog's refusal of an overlay or of the workspace under it, which names the
+    // path at fault. It is quoted as JSON, so it stays one line and its controls are escaped.
+    if (status === 400 && code === " invalid" && isObject(answer) && typeof answer.message === "string")
+      throw new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message));
     if (status === 403 && code === " overlays_off")
       throw new ClientError(
         "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",

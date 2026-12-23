@@ -4,7 +4,8 @@ The command-line client of the server's [HTTP API](../server/README.md#http-api)
 operation is an operation of the server, so the client holds no logic of its own: a command sends
 requests and prints the answers, `check` also writes the answer's generated types and `run` waits
 for the run it starts. The `quasit` executable of [`@quasit/server`](../server/README.md)
-runs the client's commands, and the package depends on nothing but Node.
+runs the client's commands, and the package depends on Node and on `yaml`, which reads the `name` of
+a task's manifest.
 
 ## List what a workspace can call
 
@@ -84,7 +85,7 @@ The command starts a [test run](../server/README.md#test-runs) of `<task>` with
 `--live` names its target, as `<target>` or `<prefix>/*`, or a case answers it. There is no flag
 for a normal run, whose effects are on; send `POST /runs` without `test` for that, as with `curl`.
 `--input` gives the input as JSON and `--input-file` reads it from a file; either must be an
-object, and the input defaults to `{}`. `--case <name>` reads the task's [case](#cases) and runs
+object whose numbers are finite, and the input defaults to `{}`. `--case <name>` reads the task's [case](#cases) and runs
 with its input, live targets and answers: `--input` or `--input-file` replaces its input and each
 `--live` adds a target. `run` does not compare the output with the case's `expect`.
 
@@ -102,8 +103,11 @@ told and answered, and a refused call shows as a call with `mode: "refused"` tha
 
 `--workspace` names the root of a checkout of the workspace and defaults to the current directory.
 It is read to find a case and to [send its changes](#send-a-checkouts-changes). A task's cases are found by its directory, `tasks/<task>/` or
-`workflows/<task>/`, whichever holds a `task.yaml`, so a task whose manifest gives it a `name`
-other than its directory cannot have cases. The URL rule, the refusal of a redirect and the failure
+`workflows/<task>/`, whichever holds a `task.yaml`, and a case of a directory whose manifest gives
+another `name` is refused, since it would run that other task; a manifest that is not YAML is left
+to the server, which refuses it. No directory from the workspace
+down to the case file, nor the file, may be a symbolic link, so no case is read or written outside
+the workspace. The URL rule, the refusal of a redirect and the failure
 lines of `list` apply to every request, and a usage error prints the command's usage line.
 
 ## Cases
@@ -126,7 +130,8 @@ a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
 
 `input` is the run's input and defaults to `{}`. `live` and `answers` are the members of the
 run's [`test`](../server/README.md#test-runs) and default to none. `expect`, when present, is the
-root output the run must produce. Any other member fails the case. The client checks only the
+root output the run must produce. Any other member, or a number too large to be finite, such as
+`1e400`, fails the case. The client checks only the
 shape; the server checks each target and answer when the case runs.
 
 ### Save a case
@@ -216,6 +221,10 @@ configuration, without its file system monitor and without taking optional locks
   directory is what runs, whatever directory the client is in.
 - A server started without `--overlays` refuses an overlay, and the command fails with
   `The server answered 403 overlays_off: start it with --overlays to send a checkout's changes`.
+- An overlay the server cannot load, such as a task file of the checkout that is not valid YAML,
+  fails the command with the server's message quoted as JSON, which names the file at fault:
+  `The server answered 400 invalid: "<commit>:tasks/echo/task.yaml: Invalid YAML ..."`. `test`
+  prints it as the reason of each case. `check` reports such a file as a diagnostic instead.
 
 Files outside the two roots, such as `quasit.yaml`, `connections.yaml` and `mounts.yaml`, are not
 sent: the server reads its own. A pull that lands between the question and the request applies
