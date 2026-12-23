@@ -24,7 +24,8 @@ export interface TypedTask {
   readonly at: ReturnType<typeof yamlPositions>;
 }
 
-const text = (snapshot: OverlaidSnapshot, name: string, file: string) =>
+/** The text of the file `file` of the task `name`, or empty when the task has none. */
+export const text = (snapshot: OverlaidSnapshot, name: string, file: string) =>
   snapshot.files.get(name)?.find(entry => entry.name === file)?.text ?? "";
 
 /** What a caller sees of a binding: the target's contract once it binds, and nothing known otherwise. */

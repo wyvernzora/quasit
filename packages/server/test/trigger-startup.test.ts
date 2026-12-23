@@ -52,6 +52,37 @@ test.each([
   expect(open).not.toHaveBeenCalled();
 });
 
+test.each([
+  [
+    "a missing source and an input without items",
+    {
+      ...triggerFiles({}),
+      "workflows/flow/task.yaml": fakeTask("flow", {
+        input: "{ type: object, properties: { item: {} } }",
+        extra: "triggers: [{ source: support/missing, every: 60 }]",
+      }),
+      "workflows/flow/task.md": "Handle.\n",
+    },
+    "Trigger 0 of flow: Unknown source task support/missing",
+  ],
+  [
+    "a missing source and an ID another trigger has",
+    triggerFiles({
+      flow: "[{ id: main, source: claim, every: 60 }, { id: main, source: support/missing, every: 60 }]",
+    }),
+    "Trigger 1 of flow: Unknown source task support/missing",
+  ],
+])("start-up fails for a trigger with %s with the source's problem", async (_, files, message) => {
+  const workspace = await serverWorkspace(files);
+  const opened = openServer({
+    workspace,
+    memory: true,
+    env: {},
+    inference: () => Promise.resolve(fakeInference().driver),
+  });
+  await expect(opened).rejects.toMatchObject({ code: codes.invalid, message });
+});
+
 const minutely = 'with: { cron: "* * * * *" }';
 
 test.each([
