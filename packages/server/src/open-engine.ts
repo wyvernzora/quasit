@@ -14,6 +14,7 @@ import { leaseTools } from "./lease-tools.js";
 import type { ServerHost } from "./server-host.js";
 import type { ServerStores } from "./server-stores.js";
 import { stage } from "./stages.js";
+import { testRunEngine } from "./test-run-tools.js";
 import { toolPolicy } from "./tool-policy.js";
 import { workspaceChecker } from "./workspace-check.js";
 import type { WorkspaceConfig } from "./workspace-config.js";
@@ -27,6 +28,7 @@ export const unbounded = 2147483647;
  * owns the workspace and its history. If the driver cannot be opened, the connections and then the stores are closed
  * before the failure is rethrown. The driver is returned too, so the server can read its `stats()`, and so are the lister
  * of `GET /contracts` and the check of `POST /check`, over the same catalog, drivers, tools and sources as the engine.
+ * Each test run, however it is started, gets lease and key-value tools of its own.
  */
 export async function openEngine(
   host: ServerHost,
@@ -73,7 +75,7 @@ export async function openEngine(
       limits: host.checkLimits ?? checkLimits,
     };
     const check = { overlays: host.overlays === true, check: workspaceChecker(checking) };
-    return { engine, inference, contracts: contractLister(tasks, tools, sources), check };
+    return { engine: testRunEngine(engine), inference, contracts: contractLister(tasks, tools, sources), check };
   } catch (error) {
     await connections.close();
     await stores.close().catch(() => undefined);

@@ -21,8 +21,8 @@ const statuses: Readonly<Record<string, ContentfulStatusCode>> = {
   [codes.timeout]: 504,
 };
 
-/** Answer `{ code }` and the run it is about, if any. A body never carries a message. */
-export function fail(c: Context, code: string, run: { runId?: string } = {}) {
+/** Answer `{ code }` and the run or the request member it is about, if any. A body never carries a message. */
+export function fail(c: Context, code: string, run: { runId?: string; member?: string } = {}) {
   const status = statuses[code];
   return status === undefined ? c.json({ code: codes.internal, ...run }, 500) : c.json({ code, ...run }, status);
 }

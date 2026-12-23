@@ -1,18 +1,11 @@
-import type { Context, Hono, MiddlewareHandler } from "hono";
+import type { Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import {
-  codes,
-  type Engine,
-  type JsonObject,
-  type RunHandle,
-  type RunReader,
-  type RunSummary,
-  type TaskCatalog,
-} from "@quasit/core";
+import { codes, type Engine, type RunHandle, type RunReader, type RunSummary, type TaskCatalog } from "@quasit/core";
 
 import { fail, failure } from "./api-failure.js";
 import type { Notifier } from "./failure-notifier.js";
+import { jsonBody, runRequest } from "./run-request.js";
 import { code } from "./trigger-poll.js";
 import type { LogEntry } from "./trigger-run.js";
 
@@ -27,28 +20,6 @@ export interface RunRoutes {
   readonly track: (work: Promise<void>) => void;
   /** The largest body `POST /runs` reads, counted while reading. */
   readonly maxBytes: number;
-}
-
-export const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** `{ task, input? }` with no other key, or undefined. */
-function runRequest(body: unknown) {
-  if (!isObject(body) || Object.keys(body).some(key => key !== "task" && key !== "input")) return undefined;
-  const { task, input = {} } = body;
-  return typeof task === "string" && isObject(input) ? { task, input } : undefined;
-}
-
-/** Malformed UTF-8 is refused rather than read as replacement characters the client did not send. */
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
-/** The body as JSON, or undefined when it is not UTF-8 JSON. */
-export async function jsonBody(c: Context) {
-  try {
-    return JSON.parse(utf8.decode(await c.req.arrayBuffer())) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -66,25 +37,28 @@ export const globalRequest: MiddlewareHandler = async (c, next) => {
 export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, track, maxBytes }: RunRoutes) {
   const limited = bodyLimit({ maxSize: maxBytes, onError: c => fail(c, codes.limit) });
   app.post("/runs", globalRequest, limited, async c => {
-    const request = runRequest(await jsonBody(c));
-    if (!request) return fail(c, codes.invalid);
-    const { task, input } = request;
+    const parsed = runRequest(await jsonBody(c));
+    if (!("request" in parsed)) return fail(c, codes.invalid, parsed);
+    const { task, input, test } = parsed.request;
     // A catalog that cannot be read leaves the answer, and the failed run it records, to the engine.
     const snapshot = await tasks.snapshot().catch(() => undefined);
     if (snapshot && !snapshot.tasks.has(task)) return fail(c, "not_found");
     let handle: RunHandle;
     try {
-      handle = await engine.start(task, input);
+      // A normal run is started exactly as it always was.
+      handle = await (test ? engine.start(task, input, { test }) : engine.start(task, input));
     } catch (error) {
       return failure(c, error);
     }
     const { runId } = handle;
-    log({ level: "info", msg: "run started", runId, task });
-    notifier.watch(task, handle);
+    log({ level: "info", msg: "run started", runId, task, ...(test && { test: true }) });
+    // A failed test run notifies nobody.
+    if (!test) notifier.watch(task, handle);
     const finished = handle.result.then(() => "succeeded", code);
     track(
       finished.then(outcome => {
-        log({ level: outcome === "succeeded" ? "info" : "error", msg: "run finished", runId, task, outcome });
+        const level = outcome === "succeeded" ? "info" : "error";
+        log({ level, msg: "run finished", runId, task, outcome, ...(test && { test: true }) });
       }),
     );
     return c.json({ runId }, 202);
@@ -102,8 +76,8 @@ export function runRoutes(app: Hono, { engine, tasks, reader, notifier, log, tra
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
     if (!trace) return fail(c, "not_found");
-    const { runId, task, startedAt, status, commit, events, incompleteTail } = trace;
-    const run = { runId, task, startedAt, status, ...(commit !== undefined && { commit }) };
+    const { runId, task, startedAt, status, commit, test, events, incompleteTail } = trace;
+    const run = { runId, task, startedAt, status, ...(commit !== undefined && { commit }), ...(test && { test }) };
     return c.json({ run, events, ...(incompleteTail && { incompleteTail }) });
   });
 }

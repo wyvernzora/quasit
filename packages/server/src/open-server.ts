@@ -49,8 +49,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const maxBytes = config.limits.maxBytes ?? defaultMaxBytes;
   let closing = false;
   const keyValues = stores.lockedKeyValues;
-  const closed = () => closing;
-  const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: closed };
+  const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: () => closing };
   // Read only by a pull, which the API answers once the scheduler has started.
   const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
   const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes, contracts, check };
@@ -67,8 +66,9 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await release(health, api);
     throw error;
   }
-  // Reported before any trigger starts.
-  for (const { task, runId } of interrupted) notifier.send({ event: "run interrupted", workflow: task, runId });
+  // Reported before any trigger starts. A test run is marked and never reported, as a failed one is not.
+  for (const { task, runId, test } of interrupted)
+    if (!test) notifier.send({ event: "run interrupted", workflow: task, runId });
   const scheduler = startScheduler(counted, loaded.triggers, stores.triggers, log, notifier, metrics.poll);
   health.open();
   api.open();
