@@ -40,7 +40,16 @@ export function engineTools(tools: readonly HostTool[], sources: Parameters<type
 }
 
 // Every option, which the type checks, so one added to InvokeOptions is read too.
-const every = { revision: 0, record: 0, signal: 0, onUncertainEffect: 0, onEvent: 0, test: 0, tools: 0 } as const;
+const every = {
+  revision: 0,
+  record: 0,
+  signal: 0,
+  onUncertainEffect: 0,
+  onEvent: 0,
+  test: 0,
+  tools: 0,
+  tasks: 0,
+} as const;
 const optionKeys = Object.keys(every satisfies Record<keyof InvokeOptions, 0>) as (keyof InvokeOptions)[];
 
 /**
