@@ -481,6 +481,25 @@ test("with --overlays the ready line says that overlays are on", async () => {
   await expect(serving.code).resolves.toBe(0);
 });
 
+test("--save turns saving on and the ready line says so, and without it saving is off", async () => {
+  expect(parse(["serve", "--save", "--workspace", "w"])?.save).toBe(true);
+  expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("save");
+  const workspace = await serverWorkspace(echo);
+  const lines: string[] = [];
+  const ready = Promise.withResolvers<undefined>();
+  const log = (line: string) => {
+    lines.push(line);
+    ready.resolve(undefined);
+  };
+  const serving = start(["serve", "--workspace", workspace, "--memory", "--save"], {}, { log });
+  await ready.promise;
+  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
+    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", save: true },
+  ]);
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+});
+
 test("--ref is passed on as given, and without it there is no ref", () => {
   expect(parse(["serve", "--workspace", "w", "--ref", "release/v1"])?.ref).toBe("release/v1");
   expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("ref");
@@ -714,11 +733,13 @@ test.each([
   [["serve", "--workspace", "w", "--overlays", "--overlays"]],
   [["serve", "--workspace", "w", "--overlays", "yes"]],
   [["serve", "--workspace", "w", "--overlays=true"]],
+  [["serve", "--workspace", "w", "--save", "--save"]],
+  [["serve", "--workspace", "w", "--save", "yes"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
+    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);

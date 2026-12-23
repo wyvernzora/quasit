@@ -47,18 +47,18 @@ test("answers the files of the workspace's own tasks by their paths, read again 
   const first = await call(port, "GET", "/files");
   expect(first.status).toBe(200);
   expect(first.headers["cache-control"]).toBe("no-store");
-  expect(first.json).toEqual({ files: sorted(own), overlays: false });
+  expect(first.json).toEqual({ files: sorted(own), overlays: false, save: false });
   expect(Object.keys((first.json as { files: object }).files)).toEqual(Object.keys(sorted(own)));
   const changed = code.replace("...input", "...input, changed: true");
   const added = { "tasks/added/task.yaml": manifest, "tasks/added/task.ts": code };
   await put(workspace, { "tasks/support/echo/task.ts": changed, ...added });
   const files = sorted({ ...own, "tasks/support/echo/task.ts": changed, ...added });
-  expect((await call(port, "GET", "/files")).json).toEqual({ files, overlays: false });
+  expect((await call(port, "GET", "/files")).json).toEqual({ files, overlays: false, save: false });
 });
 
 test("says that overlays are allowed when the server allows them", async () => {
   const { port } = await apiServer(own, undefined, {}, { overlays: true });
-  expect((await call(port, "GET", "/files")).json).toEqual({ files: sorted(own), overlays: true });
+  expect((await call(port, "GET", "/files")).json).toEqual({ files: sorted(own), overlays: true, save: false });
 });
 
 test("answers a workspace the catalog refuses with the catalog's message", async () => {
@@ -80,5 +80,10 @@ test("with --ref answers the files of the deployed commit and names it, whatever
   await put(root, { "tasks/support/echo/task.ts": code.replace("...input", "...input, later: true") });
   commit(root);
   await put(root, { "tasks/support/echo/task.yaml": "description: [\n" });
-  expect((await call(port, "GET", "/files")).json).toEqual({ files: sorted(own), commit: head, overlays: false });
+  expect((await call(port, "GET", "/files")).json).toEqual({
+    files: sorted(own),
+    commit: head,
+    overlays: false,
+    save: false,
+  });
 });

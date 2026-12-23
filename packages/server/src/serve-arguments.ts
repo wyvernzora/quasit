@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 /** The longest grace in whole seconds that a Node timer can wait. */
 const maxGraceSeconds = 2147483;
 
 const valued = ["--workspace", "--ref", "--grace-seconds", "--health-port", "--api-port"];
-const bare = ["--memory", "--overlays"];
+const bare = ["--memory", "--overlays", "--save"];
 
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
@@ -38,6 +38,7 @@ export function parse(args: readonly string[]) {
     ...(ref !== undefined && { ref }),
     ...(flags.has("--memory") && { memory: true }),
     ...(flags.has("--overlays") && { overlays: true }),
+    ...(flags.has("--save") && { save: true }),
     ...(port !== undefined && { healthPort: Number(port) }),
     ...(apiPort !== undefined && { apiPort: Number(apiPort) }),
   };

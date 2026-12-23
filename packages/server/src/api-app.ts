@@ -10,6 +10,7 @@ import { fail, failure } from "./api-failure.js";
 import { filesRoute } from "./api-files.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
+import { saveRoute } from "./api-save.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
 import type { Pull } from "./pull-answer.js";
@@ -59,12 +60,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
   const overlays = routes.check?.overlays === true;
   const loadTimeoutMs = routes.check?.timeoutMs;
   const ceiling = Math.max(routes.maxBytes, checkMaxBytes);
-  runRoutes(
-    app,
-    overlays
-      ? { ...routes, overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) }
-      : routes,
-  );
+  const own = { overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) };
+  runRoutes(app, overlays ? { ...routes, ...own } : routes);
   app.get("/contracts", async c => c.json(await routes.contracts()));
   // A client learns what the server runs without paying for a live listing. Only a server that runs a commit names one,
   // and its catalog holds that commit loaded, so the snapshot costs nothing.
@@ -82,8 +79,12 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
   // The files are read as an overlay's load reads them, so only a catalog that loads overlays answers them.
   const { overlaid } = routes.tasks;
   if (routes.check && overlaid) {
-    filesRoute(app, { overlaid, overlays, ...(loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs }) });
-    paths.push(["/files", "GET, HEAD"]);
+    const { save } = routes.check;
+    const timeout = loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs };
+    const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }) };
+    filesRoute(app, files);
+    saveRoute(app, files);
+    paths.push(["/files", "GET, HEAD, POST"]);
   }
   if (pull) {
     pullRoute(app, pull);
