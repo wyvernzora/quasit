@@ -1,0 +1,90 @@
+import { expect, test, vi } from "vitest";
+
+import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader, type TaskCatalog } from "@quasit/core";
+
+import { apiApp } from "../src/api-app.js";
+import { settingsKeeper } from "../src/settings-keeper.js";
+
+/** The API's app over stubs, with the settings kept in `store`. */
+function settingsApp(store = inMemoryKeyValueStore()) {
+  const app = apiApp(
+    {
+      engine: {} as Engine,
+      tasks: {} as TaskCatalog,
+      reader: runReader(inMemoryRunStore(), () => true),
+      notifier: { send: vi.fn(), watch: vi.fn() },
+      log: vi.fn(),
+      track: () => undefined,
+      maxBytes: 64,
+      contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
+      settings: settingsKeeper(store),
+    },
+    () => true,
+  );
+  /** One request. A stream is sent without a length, as a chunked upload is, unless `length` declares one. */
+  return async (method: string, body?: string | ReadableStream, length?: number) => {
+    const declared = length === undefined ? {} : { "content-length": String(length) };
+    const headers = { host: "localhost:8080", "content-type": "application/json", ...declared };
+    const stream = body instanceof ReadableStream && { duplex: "half" as const };
+    const response = await app.request("/settings", {
+      method,
+      headers,
+      ...(body !== undefined && { body }),
+      ...stream,
+    });
+    return [response.status, await response.json()] as const;
+  };
+}
+
+/** `text` as a stream of 64 KiB chunks, with the number of chunks read from it so far. */
+function chunks(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  const read = { count: 0 };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        const start = read.count++ * 65536;
+        if (start >= bytes.length) controller.close();
+        else controller.enqueue(bytes.subarray(start, start + 65536));
+      },
+      // Nothing is read ahead of the reader, so the count is what was asked for.
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, read, length: bytes.length };
+}
+
+const large = JSON.stringify({ version: 0, settings: { server: { onFailure: "x".repeat(1048576) } } });
+
+test("a body that declares a length over 1 MiB is answered 413 limit before any of it is read", async () => {
+  const ask = settingsApp();
+  const body = chunks(large);
+  expect(await ask("PUT", body.stream, body.length)).toEqual([413, { code: codes.limit }]);
+  expect(body.read.count).toBe(0);
+  expect(await ask("GET")).toMatchObject([200, { version: 0 }]);
+});
+
+test("a chunked body over 1 MiB is answered 413 limit once 1 MiB of it has been read", async () => {
+  const ask = settingsApp();
+  const body = chunks(large);
+  expect(await ask("PUT", body.stream)).toEqual([413, { code: codes.limit }]);
+  // Counted while reading: the chunk that passes 1 MiB is the last one read.
+  expect(body.read.count).toBe(17);
+  const fits = JSON.stringify({ version: 0, settings: { server: { onFailure: "x".repeat(1048000) } } });
+  expect(await ask("PUT", fits)).toMatchObject([200, { version: 1 }]);
+});
+
+test("a store that cannot be read or written is answered 503 unavailable", async () => {
+  const store = inMemoryKeyValueStore();
+  const ask = settingsApp(store);
+  const write = JSON.stringify({ version: 0, settings: {} });
+  const set = vi.spyOn(store, "set").mockRejectedValueOnce(new Error("connection terminated"));
+  expect(await ask("PUT", write)).toEqual([503, { code: codes.unavailable }]);
+  expect(set).toHaveBeenCalledOnce();
+  expect(await ask("GET")).toEqual([200, { version: 0, settings: { workflows: [], connections: {}, server: {} } }]);
+  vi.spyOn(store, "get").mockRejectedValueOnce(new Error("connection terminated"));
+  expect(await ask("GET")).toEqual([503, { code: codes.unavailable }]);
+  vi.spyOn(store, "get").mockRejectedValueOnce(new Error("connection terminated"));
+  expect(await ask("PUT", write)).toEqual([503, { code: codes.unavailable }]);
+  expect(await ask("PUT", write)).toMatchObject([200, { version: 1 }]);
+});

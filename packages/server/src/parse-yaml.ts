@@ -8,7 +8,8 @@ function invalid({ code, linePos }: YAMLError) {
   return new Error(`Invalid YAML (${code})${at}`);
 }
 
-function json(value: unknown): value is Json {
+/** JSON that survives a round trip: finite numbers, plain objects and arrays of them. */
+export function json(value: unknown): value is Json {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value !== "object") return Number.isFinite(value);
   if (Array.isArray(value)) return value.every(json);
