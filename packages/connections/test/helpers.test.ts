@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { baseUrl, credential } from "@quasit/connections";
+import { baseUrl, credential, SecretError } from "@quasit/connections";
 
 it.each(["https://user@t.example", "https://:placeholder@t.example"])("rejects a URL with credentials: %s", href => {
   expect(() => baseUrl(href, "/c/url")).toThrow(
@@ -26,6 +26,29 @@ it("rejects an environment variable name that starts with a digit, even if the v
 
 it.each([" x", "x "])("rejects a secret with whitespace at either end: %j", value => {
   expect(() => credential({ header: "X-Key", secret: "A" }, { A: value }, "c", "/c/auth")).toThrow(
-    new Error("Environment variable A for connection c is not a valid header value"),
+    new SecretError(
+      "secret_invalid",
+      "/c/auth/secret",
+      "Environment variable A for connection c is not a valid header value",
+    ),
   );
+});
+
+it.each([
+  ["unset", {}, "secret_missing", "is missing or empty"],
+  ["empty", { A: "" }, "secret_missing", "is missing or empty"],
+  ["not a header value", { A: "x\ny" }, "secret_invalid", "is not a valid header value"],
+])("names a secret that is %s by a code and the path of its entry", (_, env, code, rule) => {
+  let thrown: unknown;
+  try {
+    credential({ header: "X-Key", secret: "A" }, env, "c", "/c/auth");
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(SecretError);
+  expect(thrown).toMatchObject({
+    code,
+    path: "/c/auth/secret",
+    message: "Environment variable A for connection c " + rule,
+  });
 });
