@@ -8,12 +8,20 @@ import { ClientError, isObject, requestServer } from "./server-request.js";
 export type Overlay = Record<string, string | null>;
 
 /** The commit the server runs, or undefined when it reads a working tree. */
-async function serverCommit(server: string) {
+export async function serverCommit(server: string) {
   const answer = await requestServer(server, "/commit", 30_000);
   const commit = isObject(answer) ? answer.commit : null;
   if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)))
     return commit;
   throw new ClientError("The server's answer is not a commit");
+}
+
+/** The real path of `checkout` when it is the top of a git checkout, or undefined otherwise. */
+export async function checkoutRoot(checkout: string) {
+  const top = await checkoutGit(checkout, ["rev-parse", "--show-toplevel"], [128]);
+  const root = await realpath(checkout).catch(() => undefined);
+  // Only git's final newline is taken off, since a path may end in a space.
+  return root !== undefined && top?.toString("utf8").replace(/\n$/, "") === root ? root : undefined;
 }
 
 /**
@@ -34,12 +42,10 @@ async function text(path: string) {
  * that are not ignored, each as the overlay rule accepts it: a text, or `null` for a deleted file. A submodule that
  * differs cannot be sent, and is a warning.
  */
-async function difference(checkout: string, commit: string, warn: (line: string) => void) {
+export async function difference(checkout: string, commit: string, warn: (line: string) => void) {
   const short = commit.slice(0, 12);
-  const top = await checkoutGit(checkout, ["rev-parse", "--show-toplevel"], [128]);
-  const root = await realpath(checkout).catch(() => undefined);
-  // Only git's final newline is taken off, since a path may end in a space.
-  if (root === undefined || top?.toString("utf8").replace(/\n$/, "") !== root) {
+  const root = await checkoutRoot(checkout);
+  if (root === undefined) {
     warn(`${checkout} is not the top of a git checkout, so the server runs its commit ${short} unchanged`);
     return {};
   }

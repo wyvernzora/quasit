@@ -1,0 +1,36 @@
+import { type CheckAnswer, isCheck } from "./check-answer.js";
+import { ClientError, isObject } from "./server-request.js";
+
+/** What each refusal of a draft's write or publish means, and what to do about it. */
+const meanings: Record<string, string> = {
+  "409 stale":
+    "the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again",
+  "409 behind": "commits reached the branch that no pull has deployed, so pull on the server first",
+  "409 conflict": "another writer changed the draft meanwhile, so try again",
+  "404 not_found": "another writer removed the draft meanwhile, so try again",
+  "403 publish_off": "start it with --publish to publish a checkout's changes",
+  "503 closed": "the server is shutting down, so try again once it runs",
+  "413 limit":
+    "the changes or the message are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less",
+  "503 unavailable": "the server could not read or write its store or its branch, so read its log, then try again",
+};
+
+/** A publish the server's check refused, with the check's answer, which the command prints as `check` prints one. */
+export class RejectedCheck extends ClientError {
+  constructor(readonly check: Omit<CheckAnswer, "types">) {
+    super("The server answered 422 rejected: the checkout's changes do not pass the server's check");
+  }
+}
+
+/** `error` as the line that explains a refusal of a request to a draft's routes, or as it is for any other failure. */
+export function explained(error: unknown): unknown {
+  if (!(error instanceof ClientError) || !error.refusal) return error;
+  const { status, answer } = error.refusal;
+  const code = isObject(answer) && typeof answer.code === "string" ? answer.code : "";
+  const named = `${String(status)} ${code}`;
+  if (named === "422 rejected" && isObject(answer) && isCheck(answer.check)) return new RejectedCheck(answer.check);
+  if (named === "422 rejected" && isObject(answer) && typeof answer.message === "string")
+    return new ClientError("The server answered 422 rejected: " + JSON.stringify(answer.message));
+  const meaning = meanings[named];
+  return meaning === undefined ? error : new ClientError(`The server answered ${named}: ${meaning}`);
+}

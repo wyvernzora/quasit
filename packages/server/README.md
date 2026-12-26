@@ -15,13 +15,15 @@ quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input
 quasit test [<task>...] [--server <url>] [--workspace <dir>]
 quasit settings export [--server <url>]
 quasit settings apply <file> [--server <url>]
+quasit publish --message <text> [--server <url>] [--workspace <dir>] [--draft <name>]
 ```
 
 The package's `quasit` executable has these commands. `serve`, described here, runs the
-server. `list`, `check`, `run`, `test` and `settings` are the [client's](../client/README.md): `list` asks a running server's
+server. `list`, `check`, `run`, `test`, `settings` and `publish` are the [client's](../client/README.md): `list` asks a running server's
 [HTTP API](#http-api) for everything its workspace can call, `check` asks it to check its
 workspace, `run` starts a [test run](#test-runs) and waits for it, `test` replays the saved
-cases and `settings` exports or applies the [settings document](#settings), and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
+cases, `settings` exports or applies the [settings document](#settings) and `publish`
+[publishes](#publish-a-draft) a checkout's changes, and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
 as `node packages/server/dist/main.js serve ...`. The `--workspace` of `serve` is required, and the server writes
 nothing under it unless `--save` or `--publish` lets it, so without either it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole

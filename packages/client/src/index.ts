@@ -8,6 +8,7 @@ export { type Case, type CaseAnswer, caseText, parseCase } from "./case-file.js"
 export { type RunAnswer, readRun, startRun, type TraceEvent, waitForRun } from "./run-answer.js";
 export { runCommand, runUsage } from "./run-command.js";
 export { testCommand, testUsage } from "./test-command.js";
+export { publishCommand, publishUsage } from "./publish-command.js";
 export { overlayPath } from "./overlay-path.js";
 export { type AppliedSettings, applySettings, readSettings, type StoredSettings } from "./settings-answer.js";
 export { settingsCommand, settingsUsage } from "./settings-command.js";
