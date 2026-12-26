@@ -2,9 +2,16 @@ import { serverUrl } from "./server-url.js";
 
 /**
  * A failure the command prints as it is: one line that quotes nothing the server sent but its status and code, and the
- * message of a `400`, quoted as JSON.
+ * message of a `400`, quoted as JSON. A refusal by the server keeps its status and answer, so a command can explain it.
  */
-export class ClientError extends Error {}
+export class ClientError extends Error {
+  constructor(
+    message: string,
+    readonly refusal?: { readonly status: number; readonly answer: unknown },
+  ) {
+    super(message);
+  }
+}
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -56,13 +63,15 @@ export async function requestServer(
         : "";
     // The one message the API sends is the catalog's refusal of an overlay or of the workspace under it, which names the
     // path at fault. It is quoted as JSON, so it stays one line and its controls are escaped.
+    const refusal = { status, answer };
     if (status === 400 && code === " invalid" && isObject(answer) && typeof answer.message === "string")
-      throw new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message));
+      throw new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message), refusal);
     if (status === 403 && code === " overlays_off")
       throw new ClientError(
         "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",
+        refusal,
       );
-    throw new ClientError(`The server answered ${String(status)}${code}`);
+    throw new ClientError(`The server answered ${String(status)}${code}`, refusal);
   }
   return answer;
 }

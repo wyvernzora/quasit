@@ -30,9 +30,10 @@ const isDiagnostic = (value: unknown) =>
   isObject(value) && strings(value, ["file", "code", "message"]) && position(value.line) && position(value.column);
 const isUnverified = (value: unknown) => isObject(value) && strings(value, ["file", "alias", "target"]);
 
-function isAnswer(value: unknown): value is CheckAnswer {
+/** Whether `value` is a check's answer without its `types`, as a publish that the check refuses holds it. */
+export function isCheck(value: unknown): value is Omit<CheckAnswer, "types"> {
   if (!isObject(value)) return false;
-  const { ok, diagnostics, unreachable, unusable, unverified, types, commit } = value;
+  const { ok, diagnostics, unreachable, unusable, unverified, commit } = value;
   return (
     typeof ok === "boolean" &&
     Array.isArray(diagnostics) &&
@@ -41,10 +42,14 @@ function isAnswer(value: unknown): value is CheckAnswer {
     isNames(unusable) &&
     Array.isArray(unverified) &&
     unverified.every(isUnverified) &&
-    isObject(types) &&
-    Object.values(types).every(text => typeof text === "string") &&
     (commit === undefined || typeof commit === "string")
   );
+}
+
+function isAnswer(value: unknown): value is CheckAnswer {
+  if (!isCheck(value)) return false;
+  const { types } = value as { types?: unknown };
+  return isObject(types) && Object.values(types).every(text => typeof text === "string");
 }
 
 /**

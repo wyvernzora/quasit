@@ -731,8 +731,10 @@ stays the store of history, and every run still pins a commit.
 - **Workflows.** Implemented. A publish that would leave an enabled
   [workflow](#workflows) without its task or its source, or with fixed
   input the task no longer accepts, is refused.
-- **Saved cases.** The client replays them before it publishes. The
-  server still never reads them.
+- **Saved cases.** Implemented. The client replays them before it
+  publishes, as
+  [`quasit publish`](../packages/client/README.md#publish-a-checkouts-changes)
+  describes. The server still never reads them.
 
 Publishing covers task files, which is all the repository is to hold
 apart from mounts. A commit made elsewhere, such as the bump of a
