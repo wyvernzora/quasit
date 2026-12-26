@@ -119,3 +119,9 @@ test("each session cap the settings apply is given to the running driver, and un
   await store(port, {});
   expect(setMaxSessions.mock.calls).toEqual([[2], [5], [undefined]]);
 });
+
+test("a publisher whose name and email the catalog accepts is stored as given", async () => {
+  const { port } = await apiServer(files);
+  const publisher = { name: "Ops Team", email: "ops@example.invalid" };
+  expect(await store(port, { publisher })).toMatchObject({ settings: { server: { publisher } }, problems: [] });
+});
