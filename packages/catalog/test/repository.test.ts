@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { gitRepository } from "@quasit/catalog";
+import { GitError, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { commit, feed, git, init, scratch } from "../../../test/git-fixture.js";
@@ -295,6 +295,22 @@ it("carries git's own first line when a command fails", async () => {
   });
 });
 
+it("marks the error of a failed git command, and only that, as a GitError", async () => {
+  const { root, first, repository } = await history();
+  await expect(repository.resolve("nowhere")).rejects.toBeInstanceOf(GitError);
+  await expect(repository.branch("nowhere")).rejects.toBeInstanceOf(GitError);
+  // The catalog's own refusals are not git's.
+  for (const refused of [repository.resolve("main:tasks"), repository.holds("0123")]) {
+    await expect(refused).rejects.toMatchObject({ code: codes.invalid });
+    await expect(refused).rejects.not.toBeInstanceOf(GitError);
+  }
+  await writeFile(join(root, ".git/objects/info/alternates"), join(root, "gone") + "\n");
+  await expect(repository.holds(first)).rejects.toBeInstanceOf(GitError);
+  git(root, "config", "core.repositoryformatversion", "1");
+  git(root, "config", "extensions.futureThing", "on");
+  await expect(repository.shallow()).rejects.toBeInstanceOf(GitError);
+});
+
 describe("hardening", () => {
   it("runs no program that the repository's own config names", async () => {
     const { root, first, repository } = await history();
@@ -399,6 +415,7 @@ describe("the environment git runs in", () => {
       code: codes.invalid,
       message: "git merge-base: error: Could not read x",
     });
+    await expect(repository.isAncestor(first, second)).rejects.toBeInstanceOf(GitError);
   });
 
   it("is only PATH and the hardening variables, with the hardening flags before every command", async () => {

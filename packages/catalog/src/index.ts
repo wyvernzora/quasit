@@ -2,6 +2,7 @@ export { name as taskName } from "./fields.js";
 export { filesystemCatalog } from "./filesystem-catalog.js";
 export { identityRule, messageRule, type CommitIdentity, type CommitRequest } from "./commit-fields.js";
 export { gitCatalog, overlaidCommit } from "./git-catalog.js";
+export { GitError } from "./git.js";
 export type { OverlaidSnapshot, OverlayCatalog } from "./overlay-roots.js";
 export { overlayDigest, overlayLimits, parseOverlay, type Overlay, type OverlayLimits } from "./overlay.js";
 export { overlayPath, overlayPaths } from "./overlay-path.js";
