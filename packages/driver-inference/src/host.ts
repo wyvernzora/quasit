@@ -17,7 +17,8 @@ export function createHost(backend: Backend, options: InferenceDriverOptions): S
   const opening = new Set<Promise<Session>>();
   const metrics = new Metrics();
   const { stats } = metrics;
-  const pool = new SessionPool(boundedInteger("maxSessions", options.maxSessions ?? 8), stats);
+  const sessionsCap = (maxSessions = 8) => boundedInteger("maxSessions", maxSessions);
+  const pool = new SessionPool(sessionsCap(options.maxSessions), stats);
   let closing = false;
   const closed = Promise.withResolvers<undefined>();
 
@@ -64,6 +65,9 @@ export function createHost(backend: Backend, options: InferenceDriverOptions): S
     ...inferenceTasks(backend.models, createSession),
     models: structuredClone(backend.models),
     stats: () => structuredClone(stats),
+    setMaxSessions(maxSessions) {
+      pool.resize(sessionsCap(maxSessions));
+    },
     createSession: options => createSession(options),
     async run({ prompt, outputSchema, signal, onUpdate, ...options }) {
       const input = {
