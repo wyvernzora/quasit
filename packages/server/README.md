@@ -23,7 +23,7 @@ server. `list`, `check`, `run`, `test` and `settings` are the [client's](../clie
 workspace, `run` starts a [test run](#test-runs) and waits for it, `test` replays the saved
 cases and `settings` exports or applies the [settings document](#settings), and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
 as `node packages/server/dist/main.js serve ...`. The `--workspace` of `serve` is required, and the server writes
-nothing under it unless `--save` lets it, so without `--save` it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
+nothing under it unless `--save` or `--publish` lets it, so without either it can be read-only. Without `--ref` it is a working tree; with `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
 number of seconds and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
 [HTTP API](#http-api). `--overlays` lets a request to the API carry an overlay, changed task files
@@ -32,9 +32,12 @@ carries one is refused before anything is loaded. `--save` lets [`POST /files`](
 checked overlay into the working tree; a server that runs a commit has no working tree to write, so
 `--save` with `--ref` fails start-up with
 `--save writes the working tree, and a server that runs a commit has none`. `--publish` lets the
-server keep [drafts](#drafts) of changed task files on its deployed commit, so it needs `--ref`, and
+server keep [drafts](#drafts) of changed task files on its deployed commit and
+[publish](#publish-a-draft) them as commits on its branch, so it needs `--ref`, and
 `--ref` must then name a local branch, such as `main`, `refs/heads/main` or a `HEAD` that is on a
-branch. The branch is resolved once, at start-up; a tag, an object name or a detached `HEAD` fails
+branch. The branch is resolved once, at start-up, which runs its commit when no deployed commit is
+stored, and every later [pull](#pull-a-newer-commit) follows it: a `HEAD` or another symbolic ref
+that then points at another branch changes nothing until the next start. A tag, an object name or a detached `HEAD` fails
 start-up with `--publish moves a branch, and --ref "<name>" names none`, and a `--ref` that names
 no commit fails as it does without `--publish`, with `Not a commit: "<name>": …`.
 `--settings` stores a
@@ -116,7 +119,8 @@ deployed commit's object store: `tasks/` and
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
 clone, gives the same server. The repository is read with the catalog's
 [hardened `git` calls](../catalog/README.md#git-repositories), so the `git` executable must be on
-`PATH`. Nothing contacts a remote.
+`PATH`. Nothing contacts a remote. Without `--publish` the server never writes the repository; with
+it, only a [publish](#publish-a-draft) does, writing objects and moving the branch.
 
 Every start-up check applies to what was read from the commit
 unchanged, with the same messages: mount names and task
@@ -136,12 +140,14 @@ the server runs: runs started after the move still record and run the deployed c
 
 ## Deploying
 
-With `--ref` the server remembers the commit it runs, the deployed commit, in its
+With `--ref` the server remembers the commit it runs, the deployed commit, which a
+[pull](#pull-a-newer-commit) moves, and with `--publish` a [publish](#publish-a-draft) too, in its
 [key-value store](#key-value-store), under the key `commit` of the namespace `quasit/deployment`.
 The key-value tools take only a namespace that matches their pattern, which has no `/`, so no task
 can read or change this entry.
 
-At start-up, a store without the entry deploys the commit that `--ref` names then, and, when its
+At start-up, a store without the entry deploys the commit that `--ref` names then, or with
+`--publish` [the branch it names](#run-the-server), and, when its
 files load, stores it as the last step of start-up, once the engine, the metrics, the listeners and the marking of unfinished
 runs have succeeded. A start that fails before then stores nothing, so the next start resolves the
 ref again, and a write that fails fails start-up. A store with the entry runs that commit, even when
@@ -156,7 +162,8 @@ so the entry never names a commit after another server has taken the lock.
 
 ### Pull a newer commit
 
-`POST /pull` on the [HTTP API](#http-api) deploys what the ref names now. The route exists only with
+`POST /pull` on the [HTTP API](#http-api) deploys what the ref names now, or with `--publish` what
+the branch resolved at start-up names now. The route exists only with
 `--ref`; without it the path answers `404` `not_found`. It takes no input: send no body or `{}`,
 which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
 a body of only whitespace included, is answered `400` `invalid`. The server never
@@ -244,12 +251,16 @@ neither storage option, so pass `DATABASE_URL` with `--env`, or give a command t
 `--memory`. The database must be reachable from the container, for example on a Docker network
 that both containers join. It needs two mounts:
 
-| Mount          | Holds                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------- |
-| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it, so mount it `ro` |
-| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place          |
+| Mount          | Holds                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it unless it publishes, so mount it `ro` |
+| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place                              |
 
 A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
+
+A server that [publishes](#publish-a-draft) writes its repository, so mount it read-write and owned
+by `node`. The catalog builds each commit's tree in a temporary index under the temporary directory,
+so with `--read-only` keep the tmpfs at `/tmp`: that is where it goes.
 
 The API listens on the container's loopback interface only, so publishing port 8081 does not reach
 it. Call it from inside the container, which has `node` but no `curl`, or from a container that
@@ -297,14 +308,19 @@ API inside the container, checks that a second server on the same database is re
 the run from a new server with `--read-only` for the root filesystem, the workspace mounted
 read-only and no writable mount but `/credentials`, so any other write would fail the run. That
 check makes no model request, so it does not show that one writes no temporary file: keep the
-tmpfs at `/tmp` shown above.
+tmpfs at `/tmp` shown above. Last, a server with `--ref` and `--publish`, a read-only root, that
+tmpfs and a repository volume it owns, publishes a draft with the image's own `git`, and the script
+checks that `GET /commit`, a run started afterwards and the branch name the new commit, with the
+publisher of the settings as its author.
 
 ### Run a commit from a sidecar
 
 To run committed tasks in a container, keep a full clone beside the server, for example with a
 [git-sync](https://github.com/kubernetes/git-sync) sidecar on a shared volume, and serve it with
 `--ref`. The server never fetches, so the sidecar is what brings new commits, and the server runs one
-only once it is [deployed](#deploying).
+only once it is [deployed](#deploying). This recipe mounts the repository read-only and lets the
+sidecar move `HEAD`, so the server cannot [publish](#publish-a-draft) in it: a server that publishes
+owns its repository.
 
 ```sh
 docker volume create quasit-repository
@@ -942,9 +958,10 @@ until the save is repeated or the files are put right by hand.
 A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps drafts. A draft
 is a name, the [deployed commit](#deploying) it was made on, as `base`, and a set of changed task
 files in the shape of the [catalog's overlay](../catalog/README.md#overlays): each path from the
-workspace root to the file's text, or to `null` for a deletion. The server only keeps drafts: it
-does not check one against the workspace, run it or write it to the repository, so a draft may
-hold files that do not load, since it is work in progress. With `--ref` and without `--publish`
+workspace root to the file's text, or to `null` for a deletion. A write
+does not check the draft against the workspace or run it, so a draft may hold files that do not
+load, since it is work in progress; only a [publish](#publish-a-draft) checks it and writes it to
+the repository. With `--ref` and without `--publish`
 every route below is refused with `403` `publish_off` before a body is read; without `--ref` none
 exists, and each is `404` `not_found`.
 
@@ -985,6 +1002,104 @@ for its name or its body, as `conflict` or as the 65th draft, as `draft refused`
 which is answered `413` `limit` before the route reads it, as for `PUT /settings`, and a request
 refused as `publish_off` are not logged. No entry quotes a file's
 text.
+
+### Publish a draft
+
+`POST /drafts/<name>/publish` turns a [draft](#drafts) into a commit on the branch `--ref` names and
+deploys that commit, with no restart. The route exists where the other drafts' routes do and is
+refused as they are: `403` `publish_off` without `--publish`, before a body is read, and `404`
+`not_found` without `--ref` and for a name that breaks the name rule. The body is exactly
+`{ "version", "message" }`, read up to 64 KiB, and a larger one is `413` `limit`: `version` is the
+draft's version that the publisher read, and `message` the commit message, stored as given. A body
+of another shape is `400` with `{ "code": "invalid", "message" }` and a message that names a path and
+the rule, such as `Unknown field in /` or `Expected text at /message`.
+
+A publish runs in the queue that [pulls](#pull-a-newer-commit) and [settings writes](#settings)
+share, one at a time, so neither is checked against a state the other is about to change. It takes
+these steps in order, and a refusal at any of them leaves the deployed commit, the branch, the draft
+and what runs exactly as they were:
+
+1. Once shutdown has begun it is `503` `closed`.
+2. A name that holds no draft is `404` `not_found`, and a `version` that is not the stored one
+   `409` `conflict`, so a publisher publishes exactly what it read.
+3. A draft made on another commit than the deployed one is `409` `stale`.
+4. The repository is checked again not to be shallow, as a pull checks, and refused `422` `rejected`
+   with `The workspace is a shallow clone, …` if it is. The branch must be at the deployed commit; otherwise it is `409` `behind`: commits
+   arrived that no pull has deployed, and a pull comes first.
+5. A `message` that the catalog would not [write](../catalog/README.md#writing-a-commit), an empty
+   one, one with a NUL, or one that is not well-formed Unicode or holds a noncharacter, is `400`
+   `invalid` with the rule, as in `Expected text at /message`. So is a draft with no file:
+   `The draft changes nothing: it holds no file`.
+6. The workspace is checked under the draft's overlay exactly as [`POST /check`](#http-api) checks
+   it, its load, every binding and the types, holding the connections as a check does. A check
+   that is not `ok` is `422` with `{ "code": "rejected", "check": { "ok", "diagnostics",
+"unreachable", "unusable", "unverified" } }`, the check's diagnostics exactly as `POST /check`
+   answers them, without `types`: each names its file and position, and its message can quote the
+   source, as there, such as `Cannot find name 'x'.`. The log line quotes none of it. A check that stops, past its deadline or its memory
+   limit or because the client went away, is answered and logged as `POST /check` answers it.
+7. The draft is written as one commit whose only parent is the deployed commit, with the catalog's
+   [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft
+   set or removed, the [publisher](#server-settings) of the settings as author and committer, the
+   message as given, and no signature. A commit the catalog refuses is `422` with
+   `{ "code": "rejected", "message" }` and the catalog's sentence: files that change nothing, a path
+   that is no regular file in the parent, or a repository whose config defines hooks. A git command
+   that fails, as in a repository that cannot be written, is `422` with
+   `The commit could not be written`.
+8. The new commit passes the pull's own gate: its files are loaded from the commit itself, as
+   start-up would, and it must break neither the [failure task](#failure-notification) nor an enabled
+   workflow that works now. A refusal is `422` `{ "code": "rejected", "message" }` with the reason,
+   as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. The commit is not always what
+   the check saw: deleting a task's files under an overlay takes its whole directory, but the
+   commit keeps the rest of it, such as its `cases/`, and such a commit does not load. Deleting every
+   task of the workspace also passes the check and is refused here, with
+   `<commit>:tasks: No such directory: <commit>:tasks`.
+9. Once shutdown has begun meanwhile it is `503` `closed`.
+10. The branch moves from the deployed commit to the new one only if it is still at the deployed
+    commit; one that moved meanwhile is `409` `behind`, and a branch that cannot be moved `503`
+    `unavailable`.
+11. The new commit is stored as the [deployed commit](#deploying). A store that fails is `503`
+    `unavailable`, and the branch is then one commit ahead of the deployed commit, which the log
+    line says; a pull deploys it.
+12. The server switches as a pull switches: runs that start from then on read the new commit and
+    record it, a run in flight finishes on its own commit, and the failure task and the workflows
+    are worked out again over the new tasks.
+13. The draft is deleted, unless a write has replaced it while the publish ran, which then stays. A
+    deletion that fails is logged as `draft not deleted` and changes nothing else.
+
+A publish answers `200` with `{ "commit", "previous", "draft" }`: the new deployed commit, the one
+before and the draft's name. No answer of a publish quotes what git printed or names a path on disk.
+Where a git command fails, in step 4, 7 or 8, the `message` is a fixed sentence for the step, such
+as `The ref could not be resolved` for a branch deleted behind the server, `The commit could not
+be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's own
+first line, as for a pull. Every other answer is `{ "code" }`, with a `message` for `invalid` and
+for `rejected` in step 4, by the commit or by the gate, and a `check` for `rejected` by the check.
+Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
+client as no answer at all, as a pull does; its log line says `closed`. Each publish but one whose
+check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no
+`publish refused`. The line is `published` with `draft`, `from`, `to` and the `tasks` and
+`workflows` the server runs now, or `publish refused` at `level: "error"` with `code`, `draft`,
+`from`, `to` when a commit was written, and `reason`, a sentence that may name a file but never quotes a file's text, a secret or a
+value of the settings. A refused publish sends no [failure notification](#failure-notification):
+its caller has the answer.
+
+A publish works over a deployed commit whose files [do not load](#a-workspace-that-does-not-load)
+and repairs it: the check and the gate judge the result, and the problem is cleared as after a pull.
+A commit that a refused publish wrote stays in the object store, unreachable, until git collects
+it; the server does not collect it. With `--memory` the deployed commit is not remembered, so the
+next start deploys what the branch names, which the publish moved.
+
+What publishing asks of a deployment:
+
+- The repository must be writable by the server: `objects/` and the branch, and the temporary
+  index that the catalog builds the tree in needs a writable temporary directory. In a
+  [container](#run-in-a-container) with a read-only root, that is the tmpfs at `/tmp`.
+- A server that publishes owns its repository. The [sidecar recipe](#run-a-commit-from-a-sidecar)
+  mounts the repository read-only and moves `HEAD` itself, so a server run that way cannot publish.
+- The server never pushes. The commits it writes exist only in its repository until something
+  fetches them from there.
+- In a repository with a working tree, the working tree and the index are not updated. A
+  checked-out branch that a publish moves therefore shows the publish there as uncommitted changes
+  that undo it. A bare repository has no such state.
 
 ### Web page
 
@@ -1471,13 +1586,13 @@ an empty object, every setting has its default.
 }
 ```
 
-| Key                   | Meaning                                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer                                                   |
-| `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false`                                          |
-| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8                                                |
-| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                                                           |
-| `publisher`           | Optional. `{ "name", "email" }`, both required: the author and committer of each commit a publish writes. Default `Quasit <quasit@localhost>` |
+| Key                   | Meaning                                                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer                                                                       |
+| `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false`                                                              |
+| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8                                                                    |
+| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                                                                               |
+| `publisher`           | Optional. `{ "name", "email" }`, both required: the author and committer of each commit a [publish](#publish-a-draft) writes. Default `Quasit <quasit@localhost>` |
 
 A [test run](#test-runs) records every conversation whatever `captureConversation` says.
 
@@ -1514,7 +1629,8 @@ Every setting applies without a restart, once a write is stored. A run takes the
 ends. `POST /runs` reads its body up to the `maxBytes` applied when the request arrives. A changed
 `maxSessions` reaches the running inference driver at once: a lowered cap closes no session, and a
 waiting task gets one only once fewer than the new cap are open. An unset `maxSessions` is the
-default, 8.
+default, 8. A publish reads `publisher` when it writes its commit, so a change applies to the next
+publish.
 
 ## Settings
 
@@ -1686,10 +1802,11 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 [credential file](../driver-inference/README.md#openai-codex-oauth).
 
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
-from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit).
+from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit) or a
+[publish](#publish-a-draft).
 
 The [workflows](#workflows) are checked against the tasks at start-up, on every settings write, on
-every pull and after every [save](#save-files). Any other change to the working tree is not checked
+every pull and publish and after every [save](#save-files). Any other change to the working tree is not checked
 against them: a workflow whose task no longer fits fails its runs until a write, a save or a restart
 checks it.
 
@@ -1729,7 +1846,9 @@ requests, except a [key-value](#key-value-store) binding that pins no namespace,
 a trusted workspace and protect the [database](#database) like the data it holds. The [HTTP API](#http-api) extends the same trust to
 every process on the machine that can reach its port. With `--save` that includes
 [`POST /files`](#save-files), which writes task files into the working tree:
-whoever reaches the loopback port can change the code every later run executes. The
+whoever reaches the loopback port can change the code every later run executes. With `--publish`
+the same goes for [publishing](#publish-a-draft), which also writes commits to the repository and
+moves its branch. The
 [web page](#web-page) is served from the same port and authenticates nobody either: whoever can open
 it in a browser can do everything the API allows.
 
@@ -1737,7 +1856,7 @@ it in a browser can do everything the API allows.
 
 `openServer({ workspace, ref, memory, settings, overlays, save, publish, healthPort, apiPort, env, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
-`workspace`, as `--ref` does, and `overlays`, `save` and `publish` are `--overlays`, `--save` and `--publish`; start-up refuses `publish` without `ref` with
+`workspace`, as `--ref` does, and `overlays`, `save` and `publish` are `--overlays`, `--save` and `--publish`; Start-up refuses `publish` without `ref` with
 `--publish keeps drafts of a deployed commit, and a working tree has none`, and with a `ref` that
 names no local branch as `--publish` does. `memory: true` keeps history and workflow state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).

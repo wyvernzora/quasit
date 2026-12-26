@@ -14,9 +14,10 @@ Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
 Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
 today, and so does running and deploying a
-[git commit](#4-workspace-and-versioning). OpenAPI connections,
+[git commit](#4-workspace-and-versioning), and
+[publishing](#publishing) a draft made on the deployed commit. OpenAPI connections,
 [deployment settings](#deployment-settings) kept by the server,
-[publishing](#publishing) and the [web IDE](#7-web-ide) are proposals.
+the rest of publishing and the [web IDE](#7-web-ide) are proposals.
 The [roadmap](ROADMAP.md) orders them. Verify implementation status in
 the source.
 
@@ -54,7 +55,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
-| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Deployed commit built, moved forward by a pull |
+| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish; a draft made on an older commit proposed |
 
 ## Concepts
 
@@ -623,8 +624,9 @@ The workspace is a git repository. Git holds authored content. A
 What starts a task on its own is a [workflow](#workflows) in the
 settings, never a file.
 
-The server reads a workspace in one of two modes. It writes nothing under
-a commit, and writes a working tree only by a save when `--save` is set.
+The server reads a workspace in one of two modes. It writes a repository
+only by a publish when `--publish` is set, and a working tree only by a
+save when `--save` is set.
 Loading a task never executes its code. Names and targets
 never select files.
 
@@ -666,8 +668,9 @@ hash of both files, the resolved manifest and the prepared artifact.
 
 ### Deploying
 
-The server contacts no remote, holds no deploy key and never writes the
-repository. Something else keeps a full clone fetched: an operator, a
+The server contacts no remote and holds no deploy key, and it writes the
+repository only to [publish](#publishing) a draft, with `--publish`.
+Something else keeps a full clone fetched: an operator, a
 scheduled job or a
 [sidecar](../packages/server/README.md#run-a-commit-from-a-sidecar). The
 server then needs no credential and no SSH client, and the gate is the
@@ -694,24 +697,27 @@ that moves the deployed commit.
 The pull is the gate where a later check, such as an automated audit
 before deployment, would sit.
 
-Deployment today is this pull, of a commit that reaches the repository
-from outside. [Publishing](#publishing) is to become the usual way.
+A commit reaches the gate in one of two ways: a pull of one that reached
+the repository from outside, or a [publish](#publishing) of a draft,
+which the server writes itself and deploys through the same steps.
 
 Changing a task changes it for every workflow that calls it, as with any
 shared function.
 
 ### Publishing
 
-Proposed, and ordered in the
-[roadmap](ROADMAP.md#9-publish-from-the-server). A change to the tasks
-goes live through an action of the server. Git stays the store of
-history, and every run still pins a commit.
+Proposed as a whole, and ordered in the
+[roadmap](ROADMAP.md#9-publish-from-the-server); the bullets marked
+implemented exist, as the server's
+[Publish a draft](../packages/server/README.md#publish-a-draft) describes.
+A change to the tasks goes live through an action of the server. Git
+stays the store of history, and every run still pins a commit.
 
 - **Draft.** A draft is a name, the deployed commit it was made on and a
   set of changed task files, in the shape an overlay has. The server
   keeps it in its database. Drafts are implemented, as the
   [server](../packages/server/README.md#drafts) describes.
-- **Publish.** The server checks the draft as a workspace check does,
+- **Publish.** Implemented. The server checks the draft as a workspace check does,
   types included, and refuses it on any error. It then writes the draft
   as one commit on top of the deployed commit and deploys that commit as
   a pull does, so runs in flight finish on their own commit. The commit
@@ -722,7 +728,7 @@ history, and every run still pins a commit.
   changes has changed since its commit. Otherwise the publish is refused
   and names those files, and each is resolved by taking one side whole.
   The server merges nothing.
-- **Workflows.** A publish that would leave an enabled
+- **Workflows.** Implemented. A publish that would leave an enabled
   [workflow](#workflows) without its task or its source, or with fixed
   input the task no longer accepts, is refused.
 - **Saved cases.** The client replays them before it publishes. The
