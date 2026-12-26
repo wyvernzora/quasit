@@ -37,6 +37,8 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
 async function openSource(host: ServerHost, choice: HistoryChoice) {
   if (host.save === true && host.ref !== undefined)
     throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
+  if (host.publish === true && host.ref === undefined)
+    throw new QuasitError(codes.invalid, "--publish keeps drafts of a deployed commit, and a working tree has none");
   if (host.ref === undefined) {
     const loaded = await treeWorkspace(host.workspace);
     const stores = await openStores(choice, host.triggers);

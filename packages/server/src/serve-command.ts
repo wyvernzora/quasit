@@ -1,3 +1,4 @@
+import type { ApiOptions } from "./api-options.js";
 import { jsonLines } from "./json-lines.js";
 import { openServer } from "./open-server.js";
 import { parse, usage } from "./serve-arguments.js";
@@ -9,7 +10,7 @@ type Signal = "SIGTERM" | "SIGINT";
 
 export interface ServeHost extends Omit<
   ServerHost,
-  "workspace" | "ref" | "memory" | "settings" | "overlays" | "save" | "healthPort" | "apiPort" | "triggers" | "log"
+  "workspace" | "ref" | "memory" | "settings" | keyof ApiOptions | "healthPort" | "apiPort" | "triggers" | "log"
 > {
   /** `process` in production. The first signal drains, a second cancels what is still running. */
   readonly signals: {
@@ -73,9 +74,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     try {
       // A listener that is not asked for has an undefined port, which is left out of the line.
       const { commit, tasks, workflows, history, healthPort, apiPort } = server;
-      const { ref, overlays, save } = settings;
+      const { ref, overlays, save, publish } = settings;
       const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
-      write({ ...ready, healthPort, apiPort });
+      write({ ...ready, publish, healthPort, apiPort });
       const database = endings(server, stop);
       react(server);
       await stop.promise;

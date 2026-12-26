@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 /** The longest grace in whole seconds that a Node timer can wait. */
 const maxGraceSeconds = 2147483;
 
 const valued = ["--workspace", "--ref", "--settings", "--grace-seconds", "--health-port", "--api-port"];
-const bare = ["--memory", "--overlays", "--save"];
+const bare = ["--memory", "--overlays", "--save", "--publish"];
 
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
@@ -29,6 +29,8 @@ export function parse(args: readonly string[]) {
   const [workspace, ref, settings] = [flags.get("--workspace"), flags.get("--ref"), flags.get("--settings")];
   // A server with a database keeps the settings it was given, so a file is only for one that keeps them in memory.
   if (settings !== undefined && !flags.has("--memory")) return undefined;
+  // Drafts are made on the deployed commit, which only a server that runs a commit has.
+  if (flags.has("--publish") && ref === undefined) return undefined;
   const grace = flags.get("--grace-seconds") ?? "25";
   if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) return undefined;
   const [port, apiPort] = [flags.get("--health-port"), flags.get("--api-port")];
@@ -42,6 +44,7 @@ export function parse(args: readonly string[]) {
     ...(settings !== undefined && { settings: resolve(settings) }),
     ...(flags.has("--overlays") && { overlays: true }),
     ...(flags.has("--save") && { save: true }),
+    ...(flags.has("--publish") && { publish: true }),
     ...(port !== undefined && { healthPort: Number(port) }),
     ...(apiPort !== undefined && { apiPort: Number(apiPort) }),
   };

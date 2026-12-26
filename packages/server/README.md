@@ -8,7 +8,7 @@ from outside the process and reads them back.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
 quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
@@ -31,9 +31,11 @@ that the server loads in place of the workspace's for that request alone; withou
 carries one is refused before anything is loaded. `--save` lets [`POST /files`](#save-files) write a
 checked overlay into the working tree; a server that runs a commit has no working tree to write, so
 `--save` with `--ref` fails start-up with
-`--save writes the working tree, and a server that runs a commit has none`. `--settings` stores a
+`--save writes the working tree, and a server that runs a commit has none`. `--publish` lets the
+server keep [drafts](#drafts) of changed task files on its deployed commit, so it needs `--ref`.
+`--settings` stores a
 [settings file](#settings) at start-up and needs `--memory`. No command, any other command, and for `serve` an unknown flag, a repeated
-flag, a bad value or a value that starts with `--` print the usage line of `serve` to stderr and exit
+flag, a bad value, a value that starts with `--` or `--publish` without `--ref` print the usage line of `serve` to stderr and exit
 with status 2.
 
 Run history, workflow state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
@@ -54,7 +56,7 @@ where `tasks` counts the tasks found at start-up, 0 for a [workspace that does n
 [settings](#settings), broken ones included, and `history`
 says where run history is kept: `postgres` or `memory`. With `--overlays` the line also carries
 `"overlays":true`, and without it has no `overlays`, so overlays are off. With `--save` it carries
-`"save":true` in the same way. With `--ref` the line also carries `ref`, as
+`"save":true` in the same way, and with `--publish` `"publish":true`. With `--ref` the line also carries `ref`, as
 given, and `commit`, the full object name of the [deployed commit](#deploying), or of the commit
 start-up read when its files do not load. A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
@@ -739,26 +741,27 @@ client that goes away stops its check, its listing and its worker, and so does s
 `check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
 embedding host can set both bounds as `checkLimits`.
 
-| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, a run, a run's task source, the commit, the workspace's files, a pull, a check, the settings or a file of the [web page](#web-page)                                                                                                                                                                                                                                                                 |
-| `202`  |                          | A run was started                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                             |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document that breaks a rule, a `GET /runs` parameter is malformed as above, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` or `/files` |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                |
-| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                      |
-| `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                                                                                                                  |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/files`, `/check`, `/pull` or `/settings`; `Allow` lists the methods                                                                                                                                                                                                                                                           |
-| `409`  | `conflict`               | A `PUT /settings` names a version other than the one stored                                                                                                                                                                                                                                                                                                                                                                         |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                            |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                                                                                                                                                                                        |
-| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                    |
-| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                               |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                      |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings cannot be read or stored                                                                                                                                                                                                                                                  |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                           |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files passes its deadline                                                                                                                                                                                                                                                                                                        |
+| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`  |                          | A list of runs or of contracts, a run, a run's task source, the commit, the workspace's files, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, or a file of the [web page](#web-page)                                                                                                                                                                                                                                                            |
+| `202`  |                          | A run was started                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document that breaks a rule, a draft whose name, body or overlay is refused, a `GET /runs` parameter is malformed as above, the engine refuses to start the run with `invalid`, or the tasks cannot be read for `/contracts` or `/files` |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `403`  | `publish_off`            | `/drafts` or `/drafts/<name>` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `404`  | `not_found`              | No such path, `/pull`, `/drafts` and a run's task source without `--ref` included, no draft of that name, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                                                                                                                                |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/files`, `/check`, `/pull`, `/settings`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                                                              |
+| `409`  | `conflict`               | A `PUT /settings` or a draft's write names a version other than the one stored                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                            |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory, or a draft would be the 65th                                                                                                                                                                                                                             |
+| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                               |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings or the drafts cannot be read or stored                                                                                                                                                                                                                                                                                    |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                           |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files passes its deadline                                                                                                                                                                                                                                                                                                                                                        |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -929,6 +932,55 @@ for example on a full disk, or whose files cannot be read back afterwards, answe
 and is not undone: the files written and deleted before the failure stay so, the file it was writing
 keeps its old text or stays absent, and no temporary file is left. The workspace may then not load
 until the save is repeated or the files are put right by hand.
+
+### Drafts
+
+A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps drafts. A draft
+is a name, the [deployed commit](#deploying) it was made on, as `base`, and a set of changed task
+files in the shape of the [catalog's overlay](../catalog/README.md#overlays): each path from the
+workspace root to the file's text, or to `null` for a deletion. The server only keeps drafts: it
+does not check one against the workspace, run it or write it to the repository, so a draft may
+hold files that do not load, since it is work in progress. With `--ref` and without `--publish`
+every route below is refused with `403` `publish_off` before a body is read; without `--ref` none
+exists, and each is `404` `not_found`.
+
+- `GET /drafts` answers `200` with `{ "drafts": [{ "name", "version", "base", "paths": [...] }] }`,
+  ordered by name, each draft's `paths` sorted, and no file's text.
+- `GET /drafts/<name>` answers `200` with `{ "name", "version", "base", "overlay" }`. A name that
+  holds no draft, or that breaks the name rule, is `404` `not_found`.
+- `PUT /drafts/<name>` takes `{ "version", "overlay" }` and nothing else, and answers `200` with
+  `{ "name", "version", "base" }`. `version` 0 creates the draft, on the commit `GET /commit`
+  names at that moment, including a commit whose files do not load. Any other version replaces
+  the draft's whole file set and keeps its `base`. Each write gives the draft a new `version`,
+  taken from one sequence for all drafts, so a draft's versions grow but not by one, and a version
+  is never given twice, also after a draft is deleted and created again under the same name. A write that names any version but the stored one, 0 for a draft that does
+  not exist, is refused with `409` `conflict` and no message, so a client never overwrites a write
+  it has not read; of two writes made on one version exactly one applies.
+- `DELETE /drafts/<name>` answers `200` with `{}` once the draft is gone, and `404` `not_found` when
+  there was none. It names no version.
+
+A name is 1 to 63 characters of `a-z`, `0-9` and `-`, and does not start with `-`. A `PUT` to any
+other name is refused `400` with `{ "code": "invalid", "message": "A draft name is 1 to 63
+characters of a-z, 0-9 and -, and does not start with -" }`. The overlay is validated as the
+catalog validates one, with the server's task formats and the default limits, and by nothing else;
+an empty overlay is accepted. One the catalog refuses is answered `400` with the catalog's message,
+and a body of another shape with a message that names a path and the rule, as for
+[`PUT /settings`](#settings), such as `Unknown field in /`; no message quotes a file's text. The body
+is read up to the ceiling `POST /check` reads, and a larger one is `413` `limit`. The server keeps at
+most 64 drafts: creating one more is refused with `413` `limit`.
+
+Drafts live in the server's [key-value store](#key-value-store), one entry per draft under its name
+in the namespace `quasit/drafts`, and the last version given under the key `last` of
+`quasit/draft-versions`. No task can bind either namespace. With `--memory` they are lost when the
+server stops and in the [database](#database) they survive a restart. Writes and deletions run one
+at a time, and shutdown waits for one under way. A store that cannot be read or written is answered
+`503` `unavailable`. Each write is logged as `draft stored` with the `name` and the `version`, each
+deletion as `draft deleted` with the `name`, and each write the route itself refuses, as `invalid`
+for its name or its body, as `conflict` or as the 65th draft, as `draft refused` at
+`level: "error"` with its `code` and a `reason`, the message for `invalid`. A body over the ceiling,
+which is answered `413` `limit` before the route reads it, as for `PUT /settings`, and a request
+refused as `publish_off` are not logged. No entry quotes a file's
+text.
 
 ### Web page
 
@@ -1290,6 +1342,11 @@ fails, such as a database that does not answer, fails the call with `tool` and n
 With `--memory` entries are lost when the server stops; in the [database](#database) they are kept
 across a restart, and expiry follows the server's clock. Each `kv/set` also removes every expired
 entry, so they do not accumulate.
+
+The server keeps its own entries in namespaces with a `/`, out of every task's reach: the
+[deployed commit](#deploying) in `quasit/deployment`, the [settings document](#settings) in
+`quasit/settings`, the [drafts](#drafts) in `quasit/drafts` and the last version given to a draft in
+`quasit/draft-versions`.
 
 The namespace `kv` belongs to these tools, so a [connection](#connections) named `kv` is refused
 with `Reserved for the server's own tools: the connection name at /settings/connections/kv`, and
@@ -1667,9 +1724,10 @@ it in a browser can do everything the API allows.
 
 ## Embed the host
 
-`openServer({ workspace, ref, memory, settings, overlays, save, healthPort, apiPort, env, inference, triggers, log })` opens
+`openServer({ workspace, ref, memory, settings, overlays, save, publish, healthPort, apiPort, env, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
-`workspace`, as `--ref` does, and `overlays` and `save` are `--overlays` and `--save`. `memory: true` keeps history and workflow state in memory, and exactly
+`workspace`, as `--ref` does, and `overlays`, `save` and `publish` are `--overlays`, `--save` and `--publish`; start-up refuses `publish` without `ref` with
+`--publish keeps drafts of a deployed commit, and a working tree has none`. `memory: true` keeps history and workflow state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
 without `memory` start-up refuses it.

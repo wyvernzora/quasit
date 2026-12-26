@@ -4,6 +4,7 @@ import type { KeyValueStore } from "@quasit/core";
 import type { catalogHolder } from "./catalog-holder.js";
 import { connectionGate } from "./connection-gate.js";
 import type { ConnectionHolder } from "./connection-holder.js";
+import { draftsKeeper } from "./drafts-keeper.js";
 import type { Notifier } from "./failure-notifier.js";
 import { checkedCatalog } from "./mount-names.js";
 import { pullGate } from "./pull-gate.js";
@@ -98,5 +99,6 @@ export function serverDeployment(deploying: Deploying) {
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
   });
-  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit }, reread };
+  const drafts = host.publish === true ? draftsKeeper(deploying.keyValues) : undefined;
+  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit, drafts }, reread };
 }
