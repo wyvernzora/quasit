@@ -1,22 +1,21 @@
 import { expect, it } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { connectionsOf } from "@quasit/connections";
 import { httpConnection } from "@quasit/driver-http";
 
 const drivers = { http: httpConnection };
 
-const valid = `
-tickets-api:
-  driver: http
-  baseUrl: https://tickets.internal.example/api
-  auth: { header: Authorization, secret: TICKETS_TOKEN }
-policy_v2:
-  driver: http
-  baseUrl: https://policy.internal.example
-`;
+const valid = {
+  "tickets-api": {
+    driver: "http",
+    baseUrl: "https://tickets.internal.example/api",
+    auth: { header: "Authorization", secret: "TICKETS_TOKEN" },
+  },
+  policy_v2: { driver: "http", baseUrl: "https://policy.internal.example" },
+};
 
 it("loads each HTTP connection as a source with one request tool and no network access", async () => {
-  const { sources, close } = loadConnections(valid, { TICKETS_TOKEN: "Bearer t0ken" }, drivers);
+  const { sources, close } = connectionsOf(valid, { TICKETS_TOKEN: "Bearer t0ken" }, drivers);
   expect(sources.map(source => source.name)).toEqual(["tickets-api", "policy_v2"]);
   const listed = await Promise.all(sources.map(source => source.list(AbortSignal.abort())));
   expect(listed.map(tools => tools.map(tool => [tool.contract.name, tool.driver, tool.schemaTier]))).toEqual([
@@ -29,25 +28,25 @@ it("loads each HTTP connection as a source with one request tool and no network 
 it.each([
   [
     "an unknown key",
-    "tickets-api: { driver: http, baseUrl: 'https://t.example', retries: 2 }",
+    { "tickets-api": { driver: "http", baseUrl: "https://t.example", retries: 2 } },
     "Unknown field in /tickets-api",
   ],
   [
     "an unknown auth key",
-    "t: { driver: http, baseUrl: 'https://t.example', auth: { header: K, secret: A, v: x } }",
+    { t: { driver: "http", baseUrl: "https://t.example", auth: { header: "K", secret: "A", v: "x" } } },
     "Unknown field in /t/auth",
   ],
   [
     "a header the tool sets",
-    "t: { driver: http, baseUrl: 'https://t.example', auth: { header: Content-Type, secret: A } }",
+    { t: { driver: "http", baseUrl: "https://t.example", auth: { header: "Content-Type", secret: "A" } } },
     "/t/auth/header",
   ],
-  ["a non-URL base", "t: { driver: http, baseUrl: tickets }", "/t/baseUrl"],
-  ["a base with credentials", "t: { driver: http, baseUrl: 'https://u:p@t.example' }", "/t/baseUrl"],
-  ["a base with a query", "t: { driver: http, baseUrl: 'https://t.example/?a=1' }", "/t/baseUrl"],
-  ["a non-HTTP base", "t: { driver: http, baseUrl: 'file:///etc' }", "/t/baseUrl"],
+  ["a non-URL base", { t: { driver: "http", baseUrl: "tickets" } }, "/t/baseUrl"],
+  ["a base with credentials", { t: { driver: "http", baseUrl: "https://u:p@t.example" } }, "/t/baseUrl"],
+  ["a base with a query", { t: { driver: "http", baseUrl: "https://t.example/?a=1" } }, "/t/baseUrl"],
+  ["a non-HTTP base", { t: { driver: "http", baseUrl: "file:///etc" } }, "/t/baseUrl"],
 ])("rejects %s", (_, source, problem) => {
-  expect(() => loadConnections(source, { A: "x" }, drivers)).toThrow(problem);
+  expect(() => connectionsOf(source, { A: "x" }, drivers)).toThrow(problem);
 });
 
 it.each([
@@ -58,7 +57,7 @@ it.each([
 ])("names the variable and connection but no value when the secret is %s", (_, env) => {
   let message = "";
   try {
-    loadConnections(valid, env, drivers);
+    connectionsOf(valid, env, drivers);
   } catch (error) {
     message = String(error);
   }

@@ -2,23 +2,11 @@ import type { Json } from "@quasit/core";
 
 import type { Connection, ConnectionDriver, Connections } from "./connection.js";
 import { object } from "./fields.js";
-import { parseYaml } from "./parse-yaml.js";
 
 /**
- * Load `connections.yaml` source. Each entry's `driver` names one of `drivers`, which build it.
- * Secrets are read from `env` now, so a missing one fails here.
- * An empty file yields no connections. Close the result after closing the engine.
- */
-export function loadConnections(
-  source: string,
-  env: Readonly<Record<string, string | undefined>>,
-  drivers: Readonly<Record<string, ConnectionDriver>>,
-): Connections {
-  return connectionsOf(parseYaml(source) ?? {}, env, drivers);
-}
-
-/**
- * Build the connections of an object that holds what `connections.yaml` does, for a host that keeps them elsewhere.
+ * Build the connections of an object that maps each name to its entry. Each entry's `driver` names one of `drivers`,
+ * which build it. Secrets are read from `env` now, so a missing one fails here. Close the result after closing the
+ * engine.
  * Every path in an error and every entry's path start with `base`, the object's JSON Pointer.
  */
 export function connectionsOf(
