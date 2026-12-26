@@ -498,7 +498,11 @@ never touched. A caller moves a branch to the commit with [`advance`](#moving-a-
   message that holds a NUL reject. A name, an email or a message that is not well-formed Unicode,
   such as one with a lone surrogate, or that holds a noncharacter such as U+FFFF or U+FDD0,
   rejects too: git would store the first as U+FFFD and re-encode the second. All of these are
-  `codes.invalid` and are checked before anything is written.
+  `codes.invalid` and are checked before anything is written. `identityRule(value)` and
+  `messageRule(message)` answer the rule a name or an email, and a message, breaks, such as
+  `Expected text`, or `undefined` for one that passes, so a caller can check a value before it
+  asks for a commit; `commit` refuses with `Commit author name: `, `Commit author email: ` or
+  `Commit message: ` before the same rule.
 
 The tree is built in a temporary index, in a directory that `mkdtemp` makes under the operating
 system's temporary directory and that is removed afterwards, also when the call fails: the

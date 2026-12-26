@@ -28,25 +28,31 @@ const dropped = /^[ .,:;"\\']|[ .,:;"\\']$/;
 const altered = (value: string) => !value.isWellFormed() || /\p{Noncharacter_Code_Point}/u.test(value);
 const unicode = "Expected well-formed Unicode text with no noncharacter";
 
-function checkIdentity(field: string, value: string) {
-  const reason = !value
-    ? "Expected text"
-    : corrupting.test(value)
-      ? "Expected no control character, < or >"
-      : altered(value)
-        ? unicode
-        : dropped.test(value)
-          ? "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop"
-          : "";
-  if (reason) throw new QuasitError(codes.invalid, "Commit " + field + ": " + reason);
+/** The rule a name or an email breaks as a commit's author and committer, if it breaks one. */
+export function identityRule(value: string) {
+  if (!value) return "Expected text";
+  if (corrupting.test(value)) return "Expected no control character, < or >";
+  if (altered(value)) return unicode;
+  if (dropped.test(value))
+    return "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop";
+  return undefined;
+}
+
+/** The rule a commit message breaks, if it breaks one. */
+export function messageRule(message: string) {
+  if (!message) return "Expected text";
+  // Git refuses one as well, but only after the tree is written and with no word of which field holds it.
+  if (message.includes("\0")) return "Expected no NUL";
+  return altered(message) ? unicode : undefined;
 }
 
 /** Refuse what would corrupt the commit object or change what it says, before anything is written. */
 export function checkCommit({ author, message }: CommitRequest) {
-  checkIdentity("author name", author.name);
-  checkIdentity("author email", author.email);
-  if (!message) throw new QuasitError(codes.invalid, "Commit message: Expected text");
-  // Git refuses one as well, but only after the tree is written and with no word of which field holds it.
-  if (message.includes("\0")) throw new QuasitError(codes.invalid, "Commit message: Expected no NUL");
-  if (altered(message)) throw new QuasitError(codes.invalid, "Commit message: " + unicode);
+  const fields = [
+    ["author name", identityRule(author.name)],
+    ["author email", identityRule(author.email)],
+    ["message", messageRule(message)],
+  ] as const;
+  for (const [field, rule] of fields)
+    if (rule !== undefined) throw new QuasitError(codes.invalid, "Commit " + field + ": " + rule);
 }
