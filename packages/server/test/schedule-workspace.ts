@@ -11,7 +11,7 @@ export function clocks(start: string) {
   });
 }
 
-/** The workspace files for a workflow `flow` with one schedule trigger, given its `with` and further keys as YAML. */
+/** The workspace files for a task `flow` started by one schedule, given its `with` and further keys as YAML. */
 export function scheduled(settings: string, extra = "") {
   return triggerFiles({ flow: `[{ source: schedule, with: ${settings}${extra} }]` });
 }

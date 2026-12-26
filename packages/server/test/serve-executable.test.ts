@@ -36,7 +36,7 @@ test("quasit serve stays up until SIGTERM and then exits 0", async () => {
     .split("\n")
     .map(line => JSON.parse(line) as Record<string, unknown>);
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory" },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);

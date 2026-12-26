@@ -9,12 +9,11 @@ import { apiGuard } from "./api-guard.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
-import { settingsRoute } from "./api-settings.js";
+import { type SettingsRoute, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
 import { pageRoute } from "./page-route.js";
 import type { Pull } from "./pull-answer.js";
-import type { SettingsKeeper } from "./settings-keeper.js";
 
 export interface ApiRoutes extends RunRoutes {
   /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
@@ -24,7 +23,7 @@ export interface ApiRoutes extends RunRoutes {
   /** The directory of the built web page, served at `/ui/` when given. */
   readonly page?: string | undefined;
   /** Answers `GET` and `PUT /settings`, when given. */
-  readonly settings?: SettingsKeeper;
+  readonly settings?: SettingsRoute;
 }
 
 /**

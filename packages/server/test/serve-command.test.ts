@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { readdir } from "node:fs/promises";
 import { createServer } from "node:net";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -15,7 +15,7 @@ import { serveCommand } from "../src/serve-command.js";
 
 import { echoing, repository } from "./ref-workspace.js";
 import { echo, fakeInference, inference, put, serverWorkspace } from "./server-workspace.js";
-import { triggerFiles } from "./trigger-workspace.js";
+import { named, settingsFile, triggerFiles } from "./trigger-workspace.js";
 
 const opened = vi.hoisted(() => ({
   server: Promise.withResolvers<Server>(),
@@ -111,7 +111,7 @@ test("serve reports ready and the first signal drains admitted work before it ex
   const serving = start(["serve", "--workspace", workspace, "--memory"]);
   const run = await held(serving);
   expect(serving.events()).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory" },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory" },
   ]);
   expect(serving.source.count()).toBe(2);
   serving.source.send("SIGTERM");
@@ -153,7 +153,7 @@ test("a signal during start-up stops the server once it is ready", async () => {
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
 });
 
-test("a signal during start-up stops the server before any trigger polls", async () => {
+test("a signal during start-up stops the server before any workflow polls", async () => {
   const workspace = await serverWorkspace(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
   const fake = fakeInference();
   const claims: string[] = [];
@@ -171,7 +171,7 @@ test("a signal during start-up stops the server before any trigger polls", async
     },
   };
   const serving = start(
-    ["serve", "--workspace", workspace, "--memory"],
+    ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
     {},
     {
       inference() {
@@ -299,7 +299,7 @@ test("a driver that fails to close is logged by its stage without its message", 
   expect(connections.closed).toBe(1);
 });
 
-test("the ready line counts the triggers and trigger events are JSON lines", async () => {
+test("the ready line counts the workflows and their events are JSON lines", async () => {
   // The fake driver answers the source with `{}`, so every poll fails for want of an items array.
   const workspace = await serverWorkspace(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
   const lines: string[] = [];
@@ -308,13 +308,17 @@ test("the ready line counts the triggers and trigger events are JSON lines", asy
     lines.push(line);
     if (line.includes("poll failed")) failed.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
+    {},
+    { log },
+  );
   await failed.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 1, history: "memory" },
-    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
+    { level: "info", msg: "ready", workspace, tasks: 2, workflows: 1, history: "memory" },
+    { level: "error", msg: "poll failed", ...named("flow#claim"), error: codes.invalid },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
@@ -334,7 +338,11 @@ test("notifications are JSON lines without a payload", async () => {
     lines.push(line);
     if (line.includes("notification sent")) sent.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
+    {},
+    { log },
+  );
   await sent.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
@@ -344,13 +352,13 @@ test("notifications are JSON lines without a payload", async () => {
   for await (const run of engine.runs.list()) if (run.task === "notify") notified.push(run.runId);
   expect(notified).toHaveLength(1);
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 3, triggers: 1, history: "memory" },
-    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.invalid },
+    { level: "info", msg: "ready", workspace, tasks: 3, workflows: 1, history: "memory" },
+    { level: "error", msg: "poll failed", ...named("flow#claim"), error: codes.invalid },
     {
       level: "info",
       msg: "notification sent",
       event: "source failing",
-      trigger: "flow#claim",
+      ...named("flow#claim"),
       notificationRunId: notified[0],
     },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
@@ -358,7 +366,7 @@ test("notifications are JSON lines without a payload", async () => {
   ]);
 });
 
-test("the ready line counts schedule triggers, whose events are JSON lines without the expression or zone", async () => {
+test("the ready line counts scheduled workflows, whose events are JSON lines without the expression or zone", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(new Date("2027-01-01T00:00:30.000Z"));
   onTestFinished(() => {
@@ -376,7 +384,11 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
     if (line.includes("ready")) ready.resolve(undefined);
     if (line.includes("run finished")) finished.resolve(undefined);
   };
-  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
+    {},
+    { log },
+  );
   await ready.promise;
   await vi.advanceTimersByTimeAsync(30000);
   await finished.promise;
@@ -385,9 +397,9 @@ test("the ready line counts schedule triggers, whose events are JSON lines witho
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const runId = events[1]?.runId;
   expect(events).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 2, triggers: 2, history: "memory" },
-    { level: "info", msg: "run started", trigger: "flow#schedule", runId },
-    { level: "info", msg: "run finished", trigger: "flow#schedule", runId, outcome: "succeeded" },
+    { level: "info", msg: "ready", workspace, tasks: 2, workflows: 2, history: "memory" },
+    { level: "info", msg: "run started", ...named("flow#schedule"), runId },
+    { level: "info", msg: "run finished", ...named("flow#schedule"), runId, outcome: "succeeded" },
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
@@ -404,7 +416,7 @@ test("a relative workspace is resolved against the working directory", async () 
     msg: "ready",
     workspace,
     tasks: 1,
-    triggers: 0,
+    workflows: 0,
     history: "memory",
   });
 });
@@ -422,7 +434,7 @@ test("with --health-port the ready line carries the port, which answers until sh
   const { healthPort } = await opened.server.promise;
   expect(healthPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", healthPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", healthPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(healthPort)}/healthz`, { headers: { connection: "close" } });
   expect(await answer.text()).toBe("ok\n");
@@ -443,7 +455,7 @@ test("with --api-port the ready line carries the port, which answers until shutd
   const { apiPort } = await opened.server.promise;
   expect(apiPort).toEqual(expect.any(Number));
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", apiPort },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", apiPort },
   ]);
   const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } });
   expect(await answer.json()).toEqual({ runs: [] });
@@ -475,7 +487,7 @@ test("with --overlays the ready line says that overlays are on", async () => {
   const serving = start(["serve", "--workspace", workspace, "--memory", "--overlays"], {}, { log });
   await ready.promise;
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", overlays: true },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", overlays: true },
   ]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
@@ -494,7 +506,7 @@ test("--save turns saving on and the ready line says so, and without it saving i
   const serving = start(["serve", "--workspace", workspace, "--memory", "--save"], {}, { log });
   await ready.promise;
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, triggers: 0, history: "memory", save: true },
+    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", save: true },
   ]);
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
@@ -518,7 +530,7 @@ test("with --ref the ready line carries the ref and the commit it resolved to", 
     ref: "main",
     commit: head,
     tasks: 1,
-    triggers: 0,
+    workflows: 0,
     history: "memory",
   });
   const tree = start(["serve", "--workspace", root, "--memory"]);
@@ -530,7 +542,7 @@ test("with --ref the ready line carries the ref and the commit it resolved to", 
     msg: "ready",
     workspace: root,
     tasks: 1,
-    triggers: 0,
+    workflows: 0,
     history: "memory",
   });
 });
@@ -594,7 +606,7 @@ test("--memory keeps run history in memory and writes nothing under the workspac
     msg: "ready",
     workspace,
     tasks: 1,
-    triggers: 0,
+    workflows: 0,
     history: "memory",
   });
   expect((await engine.runs.read(runId))?.status).toBe("succeeded");

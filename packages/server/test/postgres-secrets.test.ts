@@ -8,6 +8,7 @@ import { serveCommand } from "../src/serve-command.js";
 
 import { countingFiles } from "./postgres-workspace.js";
 import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
+import { workspaceSettings } from "./trigger-workspace.js";
 
 /** Serve the workspace with the URL as `DATABASE_URL`. `stop()` sends SIGTERM and resolves with the exit status. */
 function serve(workspace: string, url: string, args: string[] = []) {
@@ -71,6 +72,7 @@ withPostgres("secrets with a database", () => {
 
   it("appear in no log line or API response when a query fails", async () => {
     const workspace = await serverWorkspace({ ...echo, ...countingFiles(1) });
+    await workspaceSettings(workspace, databaseUrl(database, role));
     const serving = serve(workspace, databaseUrl(database, role), ["--api-port", "0"]);
     await expect.poll(() => serving.events()[0]?.msg).toBe("ready");
     const { apiPort, history } = serving.events()[0] ?? {};

@@ -12,15 +12,19 @@ import { commit } from "../../../test/git-fixture.js";
 import { call } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
 import { fakeInference, put } from "./server-workspace.js";
+import { settingsFile, settingsOf, workflow, workspaceSettings } from "./trigger-workspace.js";
 
 export const manifest = (extra = "", input = "{ type: object }") =>
   `description: Test\ndriver: typescript\ninput: ${input}\noutput: { type: object }\n${extra}`;
 export const http = "{ driver: http, baseUrl: http://127.0.0.1:9 }";
 const items = "{ type: object, properties: { items: { type: array } } }";
 
+/** The workflow that starts `yearly`. */
+export const yearly = workflow("yearly", "yearly", { source: "schedule", with: { cron: "0 0 1 1 *" } });
+
 /**
  * A workspace whose `echo` says `first`, with a failure task `notify` that returns its notice, a connection `api` that
- * nothing calls and a workflow `yearly` whose schedule does not fire during a test.
+ * nothing calls and a task `yearly` that the settings start on a schedule that does not fire during a test.
  */
 export const base = {
   ...echoing("first"),
@@ -28,8 +32,9 @@ export const base = {
   "connections.yaml": `api: ${http}\n`,
   "tasks/notify/task.yaml": manifest(),
   "tasks/notify/task.ts": "export default (input: object) => input;\n",
-  "workflows/yearly/task.yaml": manifest('triggers: [{ source: schedule, with: { cron: "0 0 1 1 *" } }]\n', items),
+  "workflows/yearly/task.yaml": manifest("", items),
   "workflows/yearly/task.ts": "export default () => ({});\n",
+  [settingsFile]: settingsOf([yearly]),
 };
 
 /** Wait for a condition that the server's own work changes, failing after 20 seconds. */
@@ -58,6 +63,7 @@ export async function pullServer(
     workspace: root,
     ref: "main",
     memory: true,
+    ...(await workspaceSettings(root)),
     env: {},
     apiPort: 0,
     inference: () => Promise.resolve(fake.driver),
@@ -83,10 +89,10 @@ export async function pullServer(
   }
   /** Expect the server to run `head` exactly as it did at start-up. */
   async function unchanged(tasks = 3) {
-    expect({ commit: server.commit, tasks: server.tasks, triggers: server.triggers }).toEqual({
+    expect({ commit: server.commit, tasks: server.tasks, workflows: server.workflows }).toEqual({
       commit: head,
       tasks,
-      triggers: 1,
+      workflows: 1,
     });
     await expect(server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "first" } });
   }

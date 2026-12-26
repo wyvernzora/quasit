@@ -72,6 +72,6 @@ test("a failed test run notifies nobody, and a failed normal run still does", as
     { timeout: 20_000 },
   );
   expect(await notices(server)).toEqual([
-    { event: "run failed", workflow: "support/broken", runId: normal.runId, code: codes.internal },
+    { event: "run failed", task: "support/broken", runId: normal.runId, code: codes.internal },
   ]);
 });

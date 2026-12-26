@@ -1,20 +1,20 @@
-import { type TickContext, triggerRuns } from "./trigger-run.js";
+import { named, type TickContext, triggerRuns } from "./trigger-run.js";
 import type { ScheduleTrigger } from "./triggers.js";
 
 /**
- * Start one run of the workflow at each time the trigger's expression names after now, with that time as the only
+ * Start one run of the workflow's task at each time the trigger's expression names after now, with that time as the only
  * item. A time that falls while a run the trigger started is active is skipped, unless the trigger allows overlap. A
  * timer that wakes after several due times fires once, for the latest, and the trigger waits for the next time after
  * that. Returns the function that stops it.
  */
 export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
-  const { id, schedule } = trigger;
-  const runs = triggerRuns(id, trigger.workflow, context);
+  const { schedule } = trigger;
+  const runs = triggerRuns(trigger, context);
   let timer: NodeJS.Timeout | undefined;
   let next = schedule.nextRun(new Date());
   function fire(scheduledAt: Date) {
     if (!trigger.overlap && runs.active()) {
-      context.log({ level: "info", msg: "tick skipped", trigger: id, reason: "running" });
+      context.log({ level: "info", msg: "tick skipped", ...named(trigger), reason: "running" });
       return;
     }
     const started = runs.launch([{ scheduledAt: scheduledAt.toISOString() }]);

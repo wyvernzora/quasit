@@ -34,7 +34,7 @@ withPostgres("the settings document on a Postgres database", (url, database) => 
     };
     const first = await open();
     const settings = {
-      workflows: [{ name: "tickets-quick", task: "support/sweep-tickets", trigger: { source: "s" }, enabled: true }],
+      workflows: [{ name: "tickets-quick", task: "support/sweep-tickets", trigger: { source: "s" }, enabled: false }],
     };
     const stored = await call(first.port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
     expect(stored.status).toBe(200);

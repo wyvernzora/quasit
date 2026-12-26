@@ -3,10 +3,12 @@ import { codes, type KeyValueStore } from "@quasit/core";
 
 import { storeDeployed } from "./deployment.js";
 import type { Notifier } from "./failure-notifier.js";
+import type { Queue } from "./one-at-a-time.js";
 import { closedIf, type Pull, type PullAnswer, type Pulled, Refusal } from "./pull-answer.js";
 import { candidateCommit, configChanged, loadCandidate, refuseRewrite } from "./pull-candidate.js";
 import { describe } from "./stages.js";
 import type { LogEntry } from "./trigger-run.js";
+import type { WorkflowGate } from "./workflow-gate.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
 
 export interface GateHost {
@@ -23,22 +25,26 @@ export interface GateHost {
   readonly notifier: Notifier;
   /** Whether shutdown has begun. */
   readonly closing: () => boolean;
-  /** The numbers of tasks and triggers the server runs now. */
-  readonly counts: () => { tasks: number; triggers: number };
-  /** Make the runs that start from now on, and the triggers, use the candidate. */
+  /** The numbers of tasks and enabled workflows the server runs now. */
+  readonly counts: () => { tasks: number; workflows: number };
+  /** The queue that pulls share with settings writes. */
+  readonly queue: Queue;
+  /** The first enabled workflow that runs now and that the candidate's tasks would break. */
+  readonly breaks: WorkflowGate["breaks"];
+  /** Make the runs that start from now on, and the workflows, use the candidate. */
   readonly apply: (candidate: LoadedWorkspace) => void;
   /** Ask for a restart, which applies a stored commit whose configuration the running server cannot change. */
   readonly restart: () => void;
 }
 
 /**
- * Move the deployed commit forward to what the ref names now, only to a commit that passes every check start-up makes.
- * Pulls run one at a time. A refusal changes nothing, and is logged and notified.
+ * Move the deployed commit forward to what the ref names now, only to a commit that passes every check start-up makes
+ * and breaks no enabled workflow that runs now. Pulls run one at a time, in the queue settings writes share. A refusal
+ * changes nothing, and is logged and notified.
  */
 export function pullGate(host: GateHost) {
   const { repository, log } = host;
   let deployed = host.commit;
-  let queue = Promise.resolve();
   let restarting = false;
   /** Why no further pull can apply, if none can. */
   const ending = () => (restarting ? "The server is restarting" : host.closing() ? "The server is closing" : undefined);
@@ -64,6 +70,8 @@ export function pullGate(host: GateHost) {
     }
     await refuseRewrite(repository, from, to);
     const candidate = await loadCandidate(repository, to, host.env);
+    const broken = host.breaks(candidate.snapshot);
+    if (broken) throw new Refusal("rejected", `Workflow ${broken.id}: ${broken.problem.message}`, to);
     const restart = await configChanged(repository, from, to);
     const late = ending();
     if (late !== undefined) throw new Refusal(codes.closed, late, to);
@@ -83,15 +91,12 @@ export function pullGate(host: GateHost) {
     /** Pull once every pull asked for before has ended. Never rejects. */
     pull: ((answered = Promise.resolve()) => {
       // A connection that ended before the answer was written still lets the restart go ahead.
-      const settled = answered.then(
-        () => undefined,
-        () => undefined,
-      );
-      const pulled = queue.then(() => attempt(settled)).catch((error: unknown) => refused(closedIf(ending(), error)));
-      queue = pulled.then(() => undefined);
-      return pulled;
+      const settled = answered.catch(() => undefined);
+      return host.queue.run(() => attempt(settled)).catch((error: unknown) => refused(closedIf(ending(), error)));
     }) satisfies Pull,
-    /** Resolves once every pull asked for has ended. */
-    drain: () => queue,
+    /** Resolves once every pull and settings write asked for has ended. */
+    drain: host.queue.drain,
+    /** Whether a pull has stored a commit that only a restart applies. */
+    restarting: () => restarting,
   };
 }

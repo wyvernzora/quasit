@@ -5,7 +5,9 @@ import { expect, test, vi } from "vitest";
 import type { KeyValueStore } from "@quasit/core";
 
 import { echoing, serveAt } from "./ref-workspace.js";
-import { http, manifest, pullServer } from "./pull-workspace.js";
+import { call } from "./api-workspace.js";
+import { base, http, manifest, pullServer, yearly } from "./pull-workspace.js";
+import { workflow } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -32,7 +34,7 @@ test.each([
   expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, changed: true, restart: true }]);
   // The counts the server runs until the restart, not the candidate's four tasks.
   expect(p.seen("pulled")).toEqual([
-    { level: "info", msg: "pulled", from: p.head, to, tasks: 3, triggers: 1, restart: true },
+    { level: "info", msg: "pulled", from: p.head, to, tasks: 3, workflows: 1, restart: true },
   ]);
   const waited = sleep(5000).then(() => "still running");
   await expect(Promise.race([p.server.restart.then(() => "restarting"), waited])).resolves.toBe("restarting");
@@ -59,4 +61,19 @@ test("a candidate whose configuration change is itself invalid is refused and as
   expect(restarted).toBe(false);
   await expect(stored()).resolves.toEqual({ value: p.head });
   await p.unchanged();
+});
+
+test("a settings write once a pull has asked for a restart is refused as closed and stores nothing", async () => {
+  kv.shared = undefined;
+  const daily = {
+    "tasks/daily/task.yaml": manifest("", "{ type: object, properties: { items: { type: array } } }"),
+    "tasks/daily/task.ts": "export default () => ({});\n",
+  };
+  const p = await pullServer({ ...base, ...daily });
+  await p.advance({ "connections.yaml": `api: ${http}\nother: ${http}\n` }, ["tasks/daily"]);
+  expect((await p.pull()).json).toMatchObject({ changed: true, restart: true });
+  const workflows = [yearly, workflow("daily", "daily", { source: "schedule", with: { cron: "0 0 1 1 *" } })];
+  const put = await call(p.port, "PUT", "/settings", JSON.stringify({ version: 1, settings: { workflows } }));
+  expect([put.status, put.json]).toEqual([503, { code: "closed" }]);
+  expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 1, problems: [] });
 });

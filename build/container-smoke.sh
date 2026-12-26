@@ -173,27 +173,36 @@ within 120 docker exec "$database" pg_isready --host 127.0.0.1 --username postgr
   fail "Postgres did not accept connections within 120 s"
 url="postgres://postgres:$password@db:5432/postgres"
 
-# 6. A TypeScript source polled every second triggers a TypeScript workflow, with the workspace
-#    read-only, history in the database and the health port published. The run reads back through
-#    the API from inside the container.
+# 6. A workflow set through PUT /settings polls a TypeScript source every second and starts a
+#    TypeScript task, with the workspace read-only, history in the database and the health port
+#    published. The run reads back through the API from inside the container.
 polled=$(workspace polled)
 items='{ type: object, properties: { items: { type: array } }, required: [items] }'
 mkdir -p "$polled/tasks/claim" "$polled/workflows/flow"
 printf 'description: Claim one item\ndriver: typescript\ninput: { type: object }\noutput: %s\n' "$items" \
   >"$polled/tasks/claim/task.yaml"
 echo 'export default () => ({ items: [1] });' >"$polled/tasks/claim/task.ts"
-printf 'description: Count the items\ndriver: typescript\ninput: %s\noutput: { type: object }\n%s\n' "$items" \
-  'triggers: [{ source: claim, every: 1 }]' >"$polled/workflows/flow/task.yaml"
+printf 'description: Count the items\ndriver: typescript\ninput: %s\noutput: { type: object }\n' "$items" \
+  >"$polled/workflows/flow/task.yaml"
 echo 'export default (input: { items: unknown[] }) => ({ count: input.items.length });' >"$polled/workflows/flow/task.ts"
 chmod -R a+rX "$polled"
 chmod -R a-w "$polled"
 start first --network "$net" -p 127.0.0.1::8080 -e DATABASE_URL="$url" -v "$polled:/workspace:ro" "$image"
 first=$server
 wait_healthy "$first" 60
+ready "$first" '.msg == "ready" and .history == "postgres" and .workflows == 0' >/dev/null ||
+  fail "the ready line does not say history postgres and no workflows"
+# The database is new, so the stored settings are at version 0, and the workflow gets its ID from
+# the server.
+settings='{"version":0,"settings":{"workflows":[{"name":"flow","task":"flow","trigger":{"source":"claim","every":1},"enabled":true}]}}'
+stored=$(docker exec "$first" node -e "fetch('http://127.0.0.1:8081/settings', { method: 'PUT',
+  headers: { 'content-type': 'application/json' }, body: process.argv[1] }).then(async r => console.log(r.status, await r.text()))" \
+  "$settings") || fail "PUT /settings failed inside the container"
+[[ "$stored" == "200 "* ]] && echo "${stored#200 }" | jq -e \
+  '.version == 1 and .problems == [] and (.settings.workflows | length == 1 and .[0].enabled)' >/dev/null ||
+  fail "PUT /settings answered $stored, not the stored workflow without problems"
 within 30 logged "$first" '.msg == "run finished" and .outcome == "succeeded"' ||
   fail "no run finished with outcome succeeded within 30 s"
-ready "$first" '.msg == "ready" and .history == "postgres" and .triggers == 1' >/dev/null ||
-  fail "the ready line does not say history postgres"
 run_id=$(docker logs "$first" 2>/dev/null | jq -r --slurp \
   'map(select(.msg == "run finished" and .outcome == "succeeded"))[0].runId')
 read=$(api "$first" "/runs/$run_id") || fail "GET /runs/$run_id failed inside the container"
@@ -204,7 +213,7 @@ status=$(curl -sS --max-time 5 -o "$tmp/healthz" -w '%{http_code}' "http://$addr
   fail "GET /healthz through $address got no answer"
 [ "$status" = 200 ] || fail "GET /healthz answered status $status, not 200"
 printf 'ok\n' | cmp -s - "$tmp/healthz" || fail "GET /healthz answered '$(cat "$tmp/healthz")', not exactly ok and a newline"
-pass "on Postgres a polled trigger ran as $run_id, which the API reads back, and /healthz answers on $address"
+pass "on Postgres the workflow set through the API ran as $run_id, which the API reads back, and /healthz answers on $address"
 # The run is counted on /metrics, which shares the health port, under its task name and outcome,
 # and the exposition does not quote the run's ID. The sample must be exactly that series and one
 # positive integer, with no timestamp, so that NaN or a value of 0 never passes.
@@ -262,13 +271,15 @@ done
 pass "a fresh volume is node's with mode 700, the server created $auth, and it kept uid 1000 and mode 600"
 
 # 9. Once the first server has stopped, a new one on the same database lists its run. It runs with a
-#    read-only root filesystem, no writable /tmp and no writable mount but /credentials, and its own
-#    trigger still runs the workflow.
+#    read-only root filesystem, no writable /tmp and no writable mount but /credentials, and runs
+#    the workflow the database keeps without its being set again.
 docker stop -t 30 "$first" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$first")" = 0 ] || fail "the first server did not exit with 0"
 start restarted --read-only --network "$net" -e DATABASE_URL="$url" -v "$polled:/workspace:ro" \
   -v "$credentials:/credentials" "$image"
 wait_healthy "$server" 60
+ready "$server" '.msg == "ready" and .history == "postgres" and .workflows == 1' >/dev/null ||
+  fail "the restarted server's ready line does not say history postgres and one workflow"
 within 30 logged "$server" '.msg == "run finished" and .outcome == "succeeded"' ||
   fail "no run finished with outcome succeeded within 30 s on a read-only root filesystem"
 listed=$(api "$server" "/runs?limit=500") || fail "GET /runs failed inside the restarted container"
@@ -276,7 +287,7 @@ echo "$listed" | jq -e --arg id "$run_id" 'any(.runs[]; .runId == $id and .statu
   fail "the restarted server does not list run $run_id as succeeded"
 docker stop -t 30 "$server" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$server")" = 0 ] || fail "the read-only server did not exit with 0"
-pass "after a restart on the database, a read-only server lists run $run_id and runs the workflow"
+pass "after a restart on the database, a read-only server lists run $run_id and runs the stored workflow"
 
 # 10. The image holds no PGlite, which only the database tests use, and no /state directory.
 found=$(docker run --rm --network none --entrypoint sh "$image" -c 'find /app -iname "*pglite*" | head -n 5')

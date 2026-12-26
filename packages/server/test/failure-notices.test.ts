@@ -24,7 +24,16 @@ import { startScheduler } from "../src/scheduler.js";
 import { notices, notifying, recorded } from "./failure-workspace.js";
 import { clocks, scheduled, scheduleServer } from "./schedule-workspace.js";
 import { put } from "./server-workspace.js";
-import { fakeTask, fakeTimers, gate, triggerFiles, triggerServer } from "./trigger-workspace.js";
+import {
+  fakeTask,
+  fakeTimers,
+  gate,
+  named,
+  stateKey,
+  triggerFiles,
+  triggerServer,
+  workflowId,
+} from "./trigger-workspace.js";
 
 const minute = 60000;
 
@@ -51,12 +60,20 @@ test("a failed triggered run starts one run of the failure task with exactly the
   await t.until(() => t.count("notification sent") === 1);
   const runId = String(t.entries[0]?.runId);
   const [notice] = await recorded(t.server, "ops/notify");
-  expect(notice?.input).toStrictEqual({ event: "run failed", workflow: "flow", runId, code: codes.tool });
+  const sent = { event: "run failed", task: "flow", runId, code: codes.tool, ...named("flow#claim") };
+  expect(notice?.input).toStrictEqual(sent);
   expect(notice?.status).toBe("succeeded");
-  expect(t.inputs.notify).toStrictEqual([{ event: "run failed", workflow: "flow", runId, code: codes.tool }]);
+  expect(t.inputs.notify).toStrictEqual([sent]);
   expect(t.entries.slice(1)).toEqual([
-    { level: "error", msg: "run finished", trigger: "flow#claim", runId, outcome: codes.tool },
-    { level: "info", msg: "notification sent", event: "run failed", runId, notificationRunId: notice?.runId },
+    { level: "error", msg: "run finished", ...named("flow#claim"), runId, outcome: codes.tool },
+    {
+      level: "info",
+      msg: "notification sent",
+      event: "run failed",
+      runId,
+      ...named("flow#claim"),
+      notificationRunId: notice?.runId,
+    },
   ]);
   // The next run succeeds and notifies nothing.
   await vi.advanceTimersByTimeAsync(minute);
@@ -95,10 +112,9 @@ test("a run that times out notifies once with its code", async () => {
   await vi.advanceTimersByTimeAsync(300);
   await t.until(() => t.count("notification sent") === 1);
   const runId = String(t.entries[0]?.runId);
-  expect(t.inputs.notify).toStrictEqual([{ event: "run failed", workflow: "flow", runId, code: codes.timeout }]);
-  expect(await notices(t.server)).toStrictEqual([
-    { event: "run failed", workflow: "flow", runId, code: codes.timeout },
-  ]);
+  const sent = { event: "run failed", task: "flow", runId, code: codes.timeout, ...named("flow#claim") };
+  expect(t.inputs.notify).toStrictEqual([sent]);
+  expect(await notices(t.server)).toStrictEqual([sent]);
 });
 
 test("a run that ends cancelled notifies once with its code", async () => {
@@ -110,7 +126,7 @@ test("a run that ends cancelled notifies once with its code", async () => {
   expect((await t.server.engine.runs.read(runId))?.status).toBe("cancelled");
   await t.server.close({ graceMs: minute });
   expect(await notices(t.server)).toStrictEqual([
-    { event: "run failed", workflow: "flow", runId, code: codes.cancelled },
+    { event: "run failed", task: "flow", runId, code: codes.cancelled, ...named("flow#claim") },
   ]);
 });
 
@@ -128,18 +144,18 @@ test("a source that fails five polls in a row notifies once, and again after a s
   expect(t.count("poll failed")).toBe(6);
   const notice = {
     event: "source failing",
-    workflow: "flow",
-    trigger: "flow#claim",
+    task: "flow",
+    ...named("flow#claim"),
     source: "claim",
     code: "unavailable",
   };
   expect(await notices(t.server)).toStrictEqual([notice, notice]);
-  expect(t.entries.filter(entry => entry.msg === "notification sent").map(entry => entry.trigger)).toEqual([
-    "flow#claim",
-    "flow#claim",
+  expect(t.entries.filter(entry => entry.msg === "notification sent").map(entry => entry.workflow)).toEqual([
+    workflowId("flow#claim"),
+    workflowId("flow#claim"),
   ]);
   // Every failed poll is still recorded in the trigger state.
-  expect(await t.states.get("flow#claim")).toMatchObject({ error: codes.unavailable });
+  expect(await t.states.get(stateKey("flow#claim"))).toMatchObject({ error: codes.unavailable });
 });
 
 test("a cancelled poll notifies nothing and does not reset the rule", async () => {
@@ -159,7 +175,7 @@ test("a cancelled poll notifies nothing and does not reset the rule", async () =
   await closing;
   expect(first.entries.map(entry => entry.msg)).toEqual(["poll failed", "notification sent", "poll cancelled"]);
   expect(await notices(first.server)).toHaveLength(1);
-  expect(await store.get("flow#claim")).toMatchObject({ error: codes.unavailable });
+  expect(await store.get(stateKey("flow#claim"))).toMatchObject({ error: codes.unavailable });
   // The state still records the failure, so the next failed poll is no change and notifies nothing.
   const second = await triggerServer(every(), { store, handlers: { claim: fail(codes.unavailable) } });
   await second.until(() => second.count("poll failed") === 1);
@@ -190,15 +206,15 @@ test("a run refused on five ticks in a row notifies once, and again after an adm
   expect(refusals).toHaveLength(6);
   const notice = (runId: string | undefined) => ({
     event: "run refused",
-    workflow: "flow",
-    trigger: "flow#claim",
+    task: "flow",
+    ...named("flow#claim"),
     runId,
     code: codes.unavailable,
   });
   const sent = await notices(t.server);
   expect(sent).toHaveLength(2);
   expect(sent).toEqual(expect.arrayContaining([notice(refusals[0]), notice(refusals[5])]));
-  // Each line names the trigger, the refused run and the failure task's run that history holds for that notice.
+  // Each line names the workflow, the refused run and the failure task's run that history holds for that notice.
   const runs = await recorded(t.server, "ops/notify");
   const notified = (runId: string | undefined) => runs.find(run => (run.input as JsonObject).runId === runId)?.runId;
   const line = (runId: string | undefined) => ({
@@ -206,14 +222,14 @@ test("a run refused on five ticks in a row notifies once, and again after an adm
     msg: "notification sent",
     event: "run refused",
     runId,
-    trigger: "flow#claim",
+    ...named("flow#claim"),
     notificationRunId: notified(runId),
   });
   expect(notified(refusals[0])).toEqual(expect.any(String));
   expect(t.entries.filter(entry => entry.msg === "notification sent")).toEqual([line(refusals[0]), line(refusals[5])]);
 });
 
-test("a schedule trigger whose run is refused at five times in a row notifies once, and again after an admitted run", async () => {
+test("a schedule whose run is refused at five times in a row notifies once, and again after an admitted run", async () => {
   clocks("2027-01-01T00:00:30.000Z");
   const files = notifying(scheduled('{ cron: "* * * * *" }'));
   const t = await scheduleServer(files);
@@ -232,9 +248,9 @@ test("a schedule trigger whose run is refused at five times in a row notifies on
   await t.until(() => t.count("notification sent") === 2);
   await t.server.close({ graceMs: minute });
   const sent = (await notices(t.server)) as JsonObject[];
-  expect(sent.map(({ event, workflow, trigger, code }) => ({ event, workflow, trigger, code }))).toEqual([
-    { event: "run refused", workflow: "flow", trigger: "flow#schedule", code: codes.unavailable },
-    { event: "run refused", workflow: "flow", trigger: "flow#schedule", code: codes.unavailable },
+  expect(sent.map(({ event, task, workflow, name, code }) => ({ event, task, workflow, name, code }))).toEqual([
+    { event: "run refused", task: "flow", ...named("flow#schedule"), code: codes.unavailable },
+    { event: "run refused", task: "flow", ...named("flow#schedule"), code: codes.unavailable },
   ]);
   expect(t.count("run refused")).toBe(6);
   const refusals = t.entries.filter(entry => entry.msg === "run refused").map(entry => entry.runId);
@@ -259,6 +275,7 @@ test.each([
     msg: "notification failed",
     event: "run failed",
     runId,
+    ...named("flow#claim"),
     notificationRunId: failed?.runId,
     error: code,
   });
@@ -270,7 +287,7 @@ test.each([
   expect(t.count("notification failed")).toBe(1);
 });
 
-test("a failing run of the failure task itself, started by its own trigger, notifies nothing", async () => {
+test("a failing run of the failure task itself, started by a workflow, notifies nothing", async () => {
   fakeTimers();
   const files = notifying(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }), "flow");
   const t = await triggerServer(files, { handlers: { claim: () => ({ items: [1] }), flow: fail(codes.tool) } });
@@ -299,10 +316,16 @@ test("without onFailure a failed run, a failed poll and a refused run start noth
   await t.server.close({ graceMs: minute });
   const runId = String(t.entries[0]?.runId);
   expect(t.entries).toEqual([
-    { level: "info", msg: "run started", trigger: "flow#claim", runId },
-    { level: "error", msg: "run finished", trigger: "flow#claim", runId, outcome: codes.tool },
-    { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.unavailable },
-    { level: "error", msg: "run refused", trigger: "flow#claim", runId: t.entries[3]?.runId, error: codes.unavailable },
+    { level: "info", msg: "run started", ...named("flow#claim"), runId },
+    { level: "error", msg: "run finished", ...named("flow#claim"), runId, outcome: codes.tool },
+    { level: "error", msg: "poll failed", ...named("flow#claim"), error: codes.unavailable },
+    {
+      level: "error",
+      msg: "run refused",
+      ...named("flow#claim"),
+      runId: t.entries[3]?.runId,
+      error: codes.unavailable,
+    },
   ]);
   const runs: string[] = [];
   for await (const summary of t.server.engine.runs.list()) runs.push(summary.task);
@@ -332,7 +355,7 @@ test("no notification log line holds a payload, a message, an item or a setting"
     level: "error",
     msg: "notification failed",
     event: "source failing",
-    trigger: "flow#claim",
+    ...named("flow#claim"),
     notificationRunId: (await recorded(t.server, "ops/notify")).find(run => run.status === "failed")?.runId,
     error: codes.tool,
   });
@@ -379,12 +402,13 @@ test("a run that fails after close was called logs notification failed and start
   await closing;
   const runId = String(t.entries[0]?.runId);
   expect(t.entries.slice(1)).toEqual([
-    { level: "error", msg: "run finished", trigger: "flow#claim", runId, outcome: codes.tool },
+    { level: "error", msg: "run finished", ...named("flow#claim"), runId, outcome: codes.tool },
     {
       level: "error",
       msg: "notification failed",
       event: "run failed",
       runId,
+      ...named("flow#claim"),
       notificationRunId: refused[0],
       error: codes.closed,
     },
@@ -406,7 +430,7 @@ test("stopping the scheduler and draining the notifier waits for a notification 
   );
   const engine = { start } as unknown as Engine;
   const schedule = new Cron("* * * * *", { mode: "5-part", fixedTimeRule: "no-wildcard", timezone: "UTC" });
-  const trigger = { id: "flow#schedule", workflow: "flow", overlap: false, schedule };
+  const trigger = { id: "flow#schedule", name: "flow", task: "flow", input: {}, overlap: false, config: "", schedule };
   const entries: LogEntry[] = [];
   const log = (entry: LogEntry) => {
     entries.push(entry);
@@ -436,6 +460,8 @@ test("stopping the scheduler and draining the notifier waits for a notification 
     msg: "notification sent",
     event: "run failed",
     runId: "r1",
+    workflow: "flow#schedule",
+    name: "flow",
     notificationRunId: "n1",
   });
   settled.resolve(undefined);
@@ -463,7 +489,7 @@ test("a close while the trigger state is being read skips the poll, writes nothi
   const closing = t.server.close({ graceMs: minute });
   read.resolve(undefined);
   await closing;
-  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", trigger: "flow#claim" }]);
+  expect(t.entries).toEqual([{ level: "info", msg: "poll cancelled", ...named("flow#claim") }]);
   expect(writes).toEqual([]);
   expect(t.calls("claim")).toBe(0);
   expect(t.calls("notify")).toBe(0);
@@ -488,6 +514,7 @@ test("a notification the engine refuses logs the ID of the run that history hold
     msg: "notification failed",
     event: "run failed",
     runId: t.entries[0]?.runId,
+    ...named("flow#claim"),
     notificationRunId: unresolved[0]?.runId,
     error: codes.unavailable,
   });
@@ -496,7 +523,7 @@ test("a notification the engine refuses logs the ID of the run that history hold
 test.each([
   ["its source fails", () => ({ claim: fail(codes.unavailable) }), "poll failed"],
   ["its run is refused", () => ({ claim: () => ({ items: ["more than five bytes"] }) }), "run refused"],
-])("a trigger declared on the failure task notifies nothing when %s", async (_, handlers, msg) => {
+])("a workflow that starts the failure task notifies nothing when %s", async (_, handlers, msg) => {
   const files = notifying(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }), "flow");
   files["workflows/flow/task.yaml"] = String(files["workflows/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
   const t = await triggerServer(files, { handlers: handlers() });
@@ -506,7 +533,7 @@ test.each([
   expect(t.calls("flow")).toBe(0);
 });
 
-test("two triggers on one workflow whose runs are refused notify once each", async () => {
+test("two workflows on one task whose runs are refused notify once each", async () => {
   const files = notifying(
     triggerFiles({ flow: "[{ source: claim, every: 60 }, { id: again, source: claim, every: 60 }]" }),
   );
@@ -515,7 +542,7 @@ test("two triggers on one workflow whose runs are refused notify once each", asy
   await t.until(() => t.count("notification sent") === 2);
   await t.server.close({ graceMs: minute });
   const sent = (await notices(t.server)) as JsonObject[];
-  expect(sent.map(notice => notice.trigger).sort()).toEqual(["flow#again", "flow#claim"]);
+  expect(sent.map(notice => notice.name).sort()).toEqual(["flow#again", "flow#claim"]);
   expect(sent.every(notice => notice.event === "run refused" && notice.code === codes.limit)).toBe(true);
 });
 
@@ -543,7 +570,7 @@ test("the work that watch hands to track stays pending until a failed run's noti
   await turns();
   expect(start).toHaveBeenCalledWith("ops/notify", {
     event: "run failed",
-    workflow: "flow",
+    task: "flow",
     runId: "r1",
     code: "tool",
   });

@@ -5,6 +5,7 @@ import type { ServerHost } from "./server-host.js";
 import { type HistoryChoice, openStores } from "./server-stores.js";
 import { settingsFile } from "./settings-file.js";
 import { settingsKeeper } from "./settings-keeper.js";
+import { stage } from "./stages.js";
 import { commitRepository, filesAt } from "./workspace-commit.js";
 import { treeFiles } from "./workspace-files.js";
 import { loadWorkspace } from "./workspace-load.js";
@@ -14,7 +15,7 @@ import { loadWorkspace } from "./workspace-load.js";
  * broken file fails start-up before the database is opened. With a ref the stores open first, because they hold the
  * commit to run. A failure closes whatever this has opened before it is rethrown. `deploy` stores the commit when no
  * commit was stored, which start-up does as its last step. `settings` keeps the settings document, which
- * a settings file the host names starts at version 1.
+ * a settings file the host names starts at version 1, and `stored` is the document start-up runs.
  */
 export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   // Read before anything is opened, so a file that is refused leaves nothing to close.
@@ -23,7 +24,12 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   const settings = settingsKeeper(opened.stores.lockedKeyValues);
   // Only in memory, where a write cannot fail.
   if (first) await settings.replace(0, first);
-  return { ...opened, settings };
+  const stored = await stage("The settings could not be read", () => settings.read()).catch(async (error: unknown) => {
+    await opened.loaded.connections.close();
+    await opened.stores.close().catch(() => undefined);
+    throw error;
+  });
+  return { ...opened, settings, stored };
 }
 
 async function openSource(host: ServerHost, choice: HistoryChoice) {

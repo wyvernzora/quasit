@@ -2,7 +2,7 @@ import { type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
 import { catalogHolder } from "./catalog-holder.js";
-import { serverNotifier } from "./failure-notifier.js";
+import { notifyInterrupted, serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
 import { checkedCatalog } from "./mount-names.js";
@@ -22,12 +22,12 @@ import { openWorkspace } from "./open-workspace.js";
  */
 const defaultMaxBytes = 1048576;
 
-/** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
+/** Open the host for one workspace: its engine, health check, API and workflows. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const { loaded, stores, repository, deploy, settings } = await openWorkspace(host, choice);
+  const { loaded, stores, repository, deploy, settings, stored } = await openWorkspace(host, choice);
   const { config, connections } = loaded;
-  const now: Running = { commit: loaded.commit, tasks: loaded.size, triggers: loaded.triggers.length };
+  const now: Running = { commit: loaded.commit, tasks: loaded.size };
   const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections, loaded.commit), host.workspace);
   const { engine, inference, contracts, check } = await openEngine(host, config, catalog, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. */
@@ -50,10 +50,10 @@ export async function openServer(host: ServerHost): Promise<Server> {
   let closing = false;
   const keyValues = stores.lockedKeyValues;
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: () => closing };
-  // Read only by a pull, which the API answers once the scheduler has started.
-  const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
-  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes, contracts, check, settings };
-  const api = apiListener(host.apiPort, routes, deployment.pull, repository);
+  const deployment = serverDeployment({ ...deploying, keeper: settings, stored, scheduler: () => scheduler });
+  const { workflows } = deployment;
+  const own = { reader, notifier, log, maxBytes, contracts, check, settings: { keeper: settings, workflows } };
+  const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, deployment.pull, repository);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
   try {
@@ -66,10 +66,10 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await release(health, api);
     throw error;
   }
-  // Reported before any trigger starts. A test run is marked and never reported, as a failed one is not.
-  for (const { task, runId, test } of interrupted)
-    if (!test) notifier.send({ event: "run interrupted", workflow: task, runId });
-  const scheduler = startScheduler(counted, loaded.triggers, stores.triggers, log, notifier, metrics.poll);
+  // Reported before any workflow starts.
+  notifyInterrupted(notifier, interrupted);
+  const scheduler = startScheduler(counted, [], stores.triggers, log, notifier, metrics.poll);
+  workflows.apply(loaded.snapshot);
   health.open();
   api.open();
   const shut = serverClose({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores });
@@ -90,8 +90,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
     get tasks() {
       return now.tasks;
     },
-    get triggers() {
-      return now.triggers;
+    get workflows() {
+      return workflows.count();
     },
     history: stores.history,
     healthPort: health.port,

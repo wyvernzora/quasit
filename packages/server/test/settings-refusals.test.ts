@@ -44,6 +44,11 @@ test.each<[string, unknown, string]>([
   ["a name with a control character", at(0, { name: "tickets\u0007" }), name],
   ["a name with white space in front", at(0, { name: " tickets" }), name],
   ["a name with white space behind", at(0, { name: "tickets " }), name],
+  [
+    "a name that is not well-formed Unicode",
+    at(0, { name: "tickets\ud800" }),
+    "Expected well-formed Unicode text at /settings/workflows/0/name",
+  ],
   ["a repeated name", { workflows: [workflow(), workflow()] }, "Duplicate workflow name at /settings/workflows/1/name"],
   ["a task that is not a task name", at(1, { task: "support/../x" }), "Invalid name at /settings/workflows/1/task"],
   ["no task", at(0, { task: undefined }), "Expected nonempty text at /settings/workflows/0/task"],

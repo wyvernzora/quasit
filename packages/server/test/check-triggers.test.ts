@@ -33,13 +33,13 @@ const cases: Record<string, () => Case> = {
   "an unknown source": () => {
     const files = flow("[{ source: claim, every: 60 }, { source: support/missing, every: 60 }]");
     const text = files["workflows/flow/task.yaml"];
-    const message = "Trigger 1 of flow: Unknown source task support/missing";
+    const message = "Trigger 1 of flow: Unknown source task";
     return { files, diagnostics: [problem(text, "{ source: support/missing", message)] };
   },
   "a source whose output declares no items array": () => {
     const files = { ...flow("[{ source: claim, every: 60 }]"), "tasks/claim/task.yaml": fakeTask("claim") };
     const text = files["workflows/flow/task.yaml"];
-    const message = "Trigger 0 of flow: The output schema of claim declares no items array";
+    const message = "Trigger 0 of flow: The output schema of the source task declares no items array";
     return { files, diagnostics: [problem(text, "{ source: claim", message)] };
   },
   "a task source without every": () => {
@@ -47,7 +47,7 @@ const cases: Record<string, () => Case> = {
     const text = files["workflows/flow/task.yaml"];
     return {
       files,
-      diagnostics: [problem(text, "{ source: claim", "Trigger 0 of flow: The source task claim needs every")],
+      diagnostics: [problem(text, "{ source: claim", "Trigger 0 of flow: A task source needs every")],
     };
   },
   "a workflow input without items": () => {
@@ -65,7 +65,7 @@ const cases: Record<string, () => Case> = {
       files,
       diagnostics: [
         problem(text, "{ source: schedule", "Trigger 0 of flow: Expected five cron fields or a nickname"),
-        problem(text, "{ id: b", "Trigger 1 of flow: Unknown schedule setting zone"),
+        problem(text, "{ id: b", "Trigger 1 of flow: Unknown schedule setting"),
       ],
     };
   },
@@ -82,18 +82,8 @@ const cases: Record<string, () => Case> = {
     return {
       files,
       diagnostics: [
-        problem(
-          first,
-          "{ source",
-          "Trigger 0 of first: Unknown source task support/missing",
-          "workflows/first/task.yaml",
-        ),
-        problem(
-          second,
-          "{ source",
-          "Trigger 0 of second: The source task claim needs every",
-          "workflows/second/task.yaml",
-        ),
+        problem(first, "{ source", "Trigger 0 of first: Unknown source task", "workflows/first/task.yaml"),
+        problem(second, "{ source", "Trigger 0 of second: A task source needs every", "workflows/second/task.yaml"),
       ],
     };
   },
@@ -150,6 +140,6 @@ test("with --ref an overlaid trigger on a missing source is reported, and the go
   const answer = await checked(port, { overlay: { "workflows/flow/task.yaml": missing } });
   expect(answer).toMatchObject({
     ok: false,
-    diagnostics: [problem(missing, "{ source", "Trigger 0 of flow: Unknown source task support/missing")],
+    diagnostics: [problem(missing, "{ source", "Trigger 0 of flow: Unknown source task")],
   });
 });

@@ -8,7 +8,7 @@ import type { RunStore } from "@quasit/core";
 import { commit, git, init, scratch } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
-import { base, manifest, pullServer } from "./pull-workspace.js";
+import { base, manifest, pullServer, yearly as yearlyFlow } from "./pull-workspace.js";
 import { echoing, repository, serveAt } from "./ref-workspace.js";
 import { put } from "./server-workspace.js";
 
@@ -54,6 +54,9 @@ test("a run's tasks are read at its commit after the deployed commit has moved o
   const yearly = [base["workflows/yearly/task.yaml"], base["workflows/yearly/task.ts"]] as const;
   const second = echoing("second");
   const to = await p.advance(second, ["workflows/yearly"]);
+  // A pull that deletes a task an enabled workflow starts is refused, so the workflow is paused first.
+  const paused = { workflows: [{ ...yearlyFlow, enabled: false }] };
+  expect((await call(p.port, "PUT", "/settings", JSON.stringify({ version: 1, settings: paused }))).status).toBe(200);
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
   const after = await p.server.engine.invoke("echo", {});
   expect(await answer(source(p.port, before.runId, "echo"))).toEqual(

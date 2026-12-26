@@ -3,7 +3,15 @@ import { expect, test } from "vitest";
 import { codes } from "@quasit/core";
 
 import { labelValues, sample, scrapeUntil } from "./metrics-workspace.js";
-import { fakeTask, itemsOutput, triggerServer } from "./trigger-workspace.js";
+import {
+  fakeTask,
+  itemsOutput,
+  named,
+  settingsFile,
+  triggerServer,
+  workflowId,
+  workflowSettings,
+} from "./trigger-workspace.js";
 
 const items = "{ type: object, properties: { items: { type: array } }, required: [items] }";
 
@@ -14,16 +22,18 @@ function files(sources: string[], workflows: Record<string, string>) {
     all[`tasks/${source}/task.yaml`] = fakeTask(source, { output: itemsOutput });
     all[`tasks/${source}/task.md`] = "Poll.\n";
   }
-  for (const [name, triggers] of Object.entries(workflows)) {
-    all[`workflows/${name}/task.yaml`] = fakeTask(name, { input: items, extra: "triggers: " + triggers + "\n" });
+  for (const name of Object.keys(workflows)) {
+    all[`workflows/${name}/task.yaml`] = fakeTask(name, { input: items });
     all[`workflows/${name}/task.md`] = "Handle.\n";
   }
+  all[settingsFile] = workflowSettings(workflows);
   return all;
 }
 
-const polls = (trigger: string, outcome: string) => ["quasit_trigger_polls_total", { trigger, outcome }] as const;
+const polls = (name: string, outcome: string) =>
+  ["quasit_trigger_polls_total", { workflow: workflowId(name), outcome }] as const;
 
-test("polls are counted by trigger and outcome, and a poll is not a run", async () => {
+test("polls are counted by workflow and outcome, and a poll is not a run", async () => {
   const workspace = files(["full", "none", "broken"], {
     a: "[{ source: full, every: 3600 }]",
     b: "[{ source: none, every: 3600 }]",
@@ -46,7 +56,9 @@ test("polls are counted by trigger and outcome, and a poll is not a run", async 
       ([name, labels]) => sample(got, name, labels) === 1,
     ),
   );
-  expect(labelValues(text, "quasit_trigger_polls_total", "trigger")).toEqual(new Set(["a#full", "b#none", "c#broken"]));
+  expect(labelValues(text, "quasit_trigger_polls_total", "workflow")).toEqual(
+    new Set(["a#full", "b#none", "c#broken"].map(workflowId)),
+  );
   expect(labelValues(text, "quasit_trigger_polls_total", "outcome")).toEqual(new Set(["items", "empty", "failed"]));
   // Only the workflow's run is a run. The polls of its source and of the other two sources are not.
   expect(labelValues(text, "quasit_runs_total", "task")).toEqual(new Set(["a"]));
@@ -64,7 +76,7 @@ test("a poll that times out is counted as failed at once, while its source still
   });
   try {
     await until(() => entries.some(entry => entry.msg === "poll failed"));
-    expect(entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#slow", error: codes.timeout }]);
+    expect(entries).toEqual([{ level: "error", msg: "poll failed", ...named("flow#slow"), error: codes.timeout }]);
     // The handler ignores the abort, so the source's execution has not stopped.
     const text = await scrapeUntil(server.healthPort ?? 0, got => sample(got, ...polls("flow#slow", "failed")) === 1);
     expect(labelValues(text, "quasit_trigger_polls_total", "outcome")).toEqual(new Set(["failed"]));
@@ -78,7 +90,7 @@ test("a tick whose trigger store fails is counted as a failed poll", async () =>
   const workspace = files(["full"], { flow: "[{ source: full, every: 3600 }]" });
   const { server, until, entries, calls } = await triggerServer(workspace, { healthPort: true, store });
   await until(() => entries.length === 1);
-  expect(entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#full", error: codes.internal }]);
+  expect(entries).toEqual([{ level: "error", msg: "poll failed", ...named("flow#full"), error: codes.internal }]);
   const text = await scrapeUntil(server.healthPort ?? 0, got => sample(got, ...polls("flow#full", "failed")) === 1);
   expect(labelValues(text, "quasit_trigger_polls_total", "outcome")).toEqual(new Set(["failed"]));
   expect(calls("full")).toBe(0);
