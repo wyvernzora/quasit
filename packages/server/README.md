@@ -50,21 +50,55 @@ is kept: give one`.
 
 The command writes one JSON object per line to stdout. At start-up it prints
 `{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"workflows":0,"history":"memory"}`,
-where `tasks` counts the tasks found at start-up, `workflows` the enabled [workflows](#workflows) of the
+where `tasks` counts the tasks found at start-up, 0 for a [workspace that does not load](#a-workspace-that-does-not-load), `workflows` the enabled [workflows](#workflows) of the
 [settings](#settings), broken ones included, and `history`
 says where run history is kept: `postgres` or `memory`. With `--overlays` the line also carries
 `"overlays":true`, and without it has no `overlays`, so overlays are off. With `--save` it carries
 `"save":true` in the same way. With `--ref` the line also carries `ref`, as
-given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
+given, and `commit`, the full object name of the [deployed commit](#deploying), or of the commit
+start-up read when its files do not load. A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
 message only when Quasit wrote it, such as a field path in a
 [settings file](#settings). A workflow that does not fit the tasks fails nothing: it is
-[broken](#broken-workflows), and the server starts with the others. Any other failure, for example from the inference driver or the
+[broken](#broken-workflows), and the server starts with the others. Nor do the workspace's
+files: a workspace that does not load starts with no tasks. Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
 from the workspace files except names: the keys each format defines, connection names that pass
 the name rule, task names and the environment variable named under `secret`, so never put a secret
 where a name belongs. An unknown key or a connection name that breaks the rule is reported by the
 path of the object that holds it, never by itself.
+
+### A workspace that does not load
+
+Start-up fails only for what the API could not repair: a wrong option, a `--settings` file
+included, a workspace directory or git repository that cannot be opened, a ref that names no commit,
+a deployed commit the repository does not hold, a database or a port that cannot be opened. It never
+fails for what lies under the workspace. When the tasks do not load, because the catalog refuses a
+file or a mount or task name is [taken](#mounted-tasks) by the server's own tools, or because a
+file, a directory or a git object under the workspace cannot be read, such as `tasks/` or a task
+file without permission or a missing or corrupt git object, the server goes on with no tasks. The workspace is
+one unit, so one broken task leaves every task out. `GET /settings` and a successful `PUT /settings`
+then list first in `problems`
+`{ "path": "/workspace", "code": "workspace_invalid", "message": "<the refusal>" }`, where the message
+is the catalog's: it names the file by its path from the workspace root, or at a commit as
+`<first 12 characters of the commit>:<path>`, and can quote a key or a name from a file. The server
+logs one `{"level":"error","msg":"workspace broken","code":"workspace_invalid","message":...}` line
+when the workspace stops loading, and none while it stays so. Over no tasks the rules of the settings
+give the rest: every enabled workflow is [broken](#broken-workflows) and starts nothing, the
+[failure task](#failure-notification) is broken and nothing is notified, and a run, a check or a
+listing fails by itself with the catalog's refusal. A settings write is weighed over no tasks too: an
+enabled workflow or a failure task that is new or changed is refused as naming an unknown task, and
+everything else is stored.
+
+The tasks are loaded again wherever the settings are worked out over them. A server that runs a
+commit loads them at start-up and at each [pull](#pull-a-newer-commit). A first start whose commit
+does not load does not store it as the deployed commit, so the next start resolves the ref again; a
+stored commit that stops loading stays stored. `POST /pull` loads what the ref names then, the same
+commit included: one that loads is deployed with no restart, and one that does not is refused and
+changes nothing. Over a working tree the tasks are read again for every run, so a run
+works as soon as the files are right, and the settings are worked out again at the next settings
+write, stored or refused as `invalid`, and after each successful [save](#save-files), before it is answered. A
+tree that stops loading while the server runs is found at the next of these in the same way.
 
 ## Run a commit
 
@@ -83,16 +117,16 @@ unchanged, with the same messages: mount names and task
 names. A [failure task](#failure-notification) that names no task of the commit is broken, as it is
 over a working tree.
 
-Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
-commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
+Start-up fails, naming the cause, for a path that is not a git repository and a name that is not a
+commit, as in `Not a commit: "main": ...`. A commit whose tasks do not load
+[starts with none](#a-workspace-that-does-not-load), naming the file as
 `<first 12 characters of the commit>:tasks/<path>`. A shallow repository fails with
 `<path> is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
 so clone without `--depth` and do not fetch with it.
 
 Every run then records the commit, which the run's trace and `GET /runs` [show](#http-api) as
-`commit`, and the `ready` line carries `ref` and `commit`. A branch that moves changes nothing,
-neither while the server runs nor at a restart: runs started after the move still record and run the
-deployed commit.
+`commit`, and the `ready` line carries `ref` and `commit`. A branch that moves changes nothing while
+the server runs: runs started after the move still record and run the deployed commit.
 
 ## Deploying
 
@@ -101,8 +135,8 @@ With `--ref` the server remembers the commit it runs, the deployed commit, in it
 The key-value tools take only a namespace that matches their pattern, which has no `/`, so no task
 can read or change this entry.
 
-At start-up, a store without the entry deploys the commit that `--ref` names then, and stores it as
-the last step of start-up, once the engine, the metrics, the listeners and the marking of unfinished
+At start-up, a store without the entry deploys the commit that `--ref` names then, and, when its
+files load, stores it as the last step of start-up, once the engine, the metrics, the listeners and the marking of unfinished
 runs have succeeded. A start that fails before then stores nothing, so the next start resolves the
 ref again, and a write that fails fails start-up. A store with the entry runs that commit, even when
 the ref has moved since, so a restart never deploys a commit by accident. A stored commit that the repository
@@ -134,13 +168,15 @@ The pull is a gate. It takes these steps in order, and a refusal at any of them 
 exactly as it was:
 
 1. It checks again that the repository is not shallow and resolves the ref. A ref that names the
-   deployed commit is answered at once, with `changed: false`.
+   deployed commit is answered at once, with `changed: false`, unless that commit's files do not
+   load.
 2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
-   deployed commit only moves forward.
+   deployed commit only moves forward. The step is skipped only while the deployed commit's files do
+   not load and it is not stored, as after a first start on such a commit.
 3. It loads the whole candidate as start-up would: its tasks and mounts,
    and the mount and task names, which must not take the name of a
-   [working connection](#connections). Anything
-   start-up would refuse is refused as `rejected`. So is a candidate that lacks the task a working
+   [working connection](#connections). A candidate that does not
+   load is refused as `rejected`. So is a candidate that lacks the task a working
    [failure task](#failure-notification) names, with the reason
    `Unknown task at /settings/server/onFailure`, and one whose tasks would
    [break](#broken-workflows) an enabled workflow that works now, with a reason that names the
@@ -157,7 +193,8 @@ exactly as it was:
    poll and run read the candidate's tasks.
 
 A pull answers `200` with `{ "commit", "previous", "changed" }`: the deployed commit
-now, the one before and whether the pull moved it. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
+now, the one before and whether the pull deployed a commit. A pull of a deployed commit whose files
+did not load and now do answers `changed: true` with `previous` equal to `commit`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
 `unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
 no message. Each pull logs one line: `pulled` with `from`, `to` and the `tasks` and `workflows` it runs
 now, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
@@ -302,17 +339,17 @@ docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --r
   worktree, whatever `--git-gc` says. An older commit of the submodule stays readable only while a
   branch or tag of the submodule's repository reaches it. If the submodule's history is rewritten
   and nothing there still reaches the old commits, the mounted tasks of every earlier workspace
-  commit are gone: the running server goes on with what it loaded, but it cannot start again on
-  its deployed commit, and the source of earlier runs answers `500` when it is next loaded. [Reset](#reset-the-deployed-commit) the
-  deployed commit to start on the commit synced last.
+  commit are gone: the running server goes on with what it loaded, but on its deployed commit it
+  starts again [with no tasks](#a-workspace-that-does-not-load) until a pull loads the commit synced
+  last, and the source of earlier runs answers `500` when it is next loaded.
 - `--ref HEAD` names the commit synced last when it is read. To pin one instead, give a full
   object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
 - Start-up fails until the sidecar has published its first commit, that is until the `current`
   link exists, so start the server after that or give it a restart policy, as
   `--restart unless-stopped` does above. git-sync also moves `HEAD` before it has fetched a changed
-  submodule and published the link, so a server started in that moment can refuse a mount whose
-  submodule commit has not arrived yet; starting it again succeeds.
+  submodule and published the link, so a server started in that moment can find a mount whose
+  submodule commit has not arrived yet and start with no tasks; a pull or a restart then loads it.
 
 ## Database
 
@@ -607,7 +644,9 @@ catalog's code, such as `400` `invalid` for a broken task file, and without a `r
 connection is asked.
 
 `GET /commit` answers `{ "commit": "<object name>" }`, the [deployed commit](#deploying) that a run
-started now would read, when the server runs a commit, and `{}` when it reads a working tree. It
+started now would read, when the server runs a commit, and `{}` when it reads a working tree. While
+the commit's files [do not load](#a-workspace-that-does-not-load) it is the commit start-up read,
+from which a pull moves, and which a run started now is refused for. It
 reads no task file and asks no connection, so a client can learn cheaply what the server runs, as
 the [client](../client/README.md) does before it sends a checkout's changes as an overlay.
 
@@ -712,10 +751,10 @@ embedding host can set both bounds as `checkLimits`.
 | `404`  | `not_found`              | No such path, `/pull` and a run's task source without `--ref` included, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                                                                                                                  |
 | `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/files`, `/check`, `/pull` or `/settings`; `Allow` lists the methods                                                                                                                                                                                                                                                           |
 | `409`  | `conflict`               | A `PUT /settings` names a version other than the one stored                                                                                                                                                                                                                                                                                                                                                                         |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit                                                                                                                                                                                                                                                                                                                                                |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                            |
 | `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, or a check's worker runs out of memory                                                                                                                                                                                                        |
 | `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                    |
-| `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                                                                                                                                                           |
+| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                               |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                      |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings cannot be read or stored                                                                                                                                                                                                                                                  |
 | `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                           |
@@ -879,16 +918,17 @@ Nothing is written until the overlay has passed every check:
    message that names what would be left, since the workspace would no longer load. Remove those
    by hand.
 
-So a save that is refused, and one that succeeds, leaves a workspace that loads.
+So a save that is refused, and one that succeeds, leaves a workspace that loads. Once a save has
+written, the [settings](#settings) are worked out again over the tasks it wrote before it is
+answered, so a save that repairs a [workspace that does not load](#a-workspace-that-does-not-load)
+clears its problem and starts the workflows that fit.
 
 Each file is written under a temporary name in its own directory and renamed over its path, so a
 run never reads half a file. Saves run one at a time. A save that fails once it has begun to write,
 for example on a full disk, or whose files cannot be read back afterwards, answers `500` `internal`
 and is not undone: the files written and deleted before the failure stay so, the file it was writing
 keeps its old text or stays absent, and no temporary file is left. The workspace may then not load
-until the save is repeated or the files are put right by hand. A save is an edit of the
-working tree like any other: the next run reads it, and the workflows are not checked again, as
-[What is read when](#what-is-read-when) says.
+until the save is repeated or the files are put right by hand.
 
 ### Web page
 
@@ -976,8 +1016,9 @@ An enabled workflow that fails the check against the tasks the server runs now i
 nothing, and it stays `enabled` in the document, which the server never rewrites on its own. A
 stored document or a `--settings` file whose workflow names a task the workspace lacks does not stop
 start-up; the server starts with the others, so the settings can be repaired through the API. Which
-workflows are broken is worked out again at start-up, for every stored document and for every
-[pull](#pull-a-newer-commit), so a workflow starts by itself once its task or the workflow is fixed.
+workflows are broken is worked out again at start-up, for every settings write, stored or refused as `invalid`,
+for every [pull](#pull-a-newer-commit) and after every [save](#save-files), so a workflow starts by itself once
+its task or the workflow is fixed.
 
 Each workflow that becomes broken logs one `workflow broken` line at `level: "error"`, with
 `workflow`, `name` and the rule's `code`, and is [reported](#failure-notification) once. One that
@@ -1457,8 +1498,9 @@ it. A document of a few hundred kilobytes is fine: the store sets no size limit 
 write's body is read up to 1,048,576 bytes.
 
 `GET /settings` answers `200` with `{ "version": <n>, "settings": { ... }, "problems": [...] }`, where
-`problems` lists the [broken workflows](#broken-workflows), [connections](#connections) and
-[failure task](#failure-notification) and is empty when none is. `PUT /settings`
+`problems` lists a [workspace that does not load](#a-workspace-that-does-not-load) first, then the
+[broken workflows](#broken-workflows), [connections](#connections) and
+[failure task](#failure-notification), and is empty when none is. `PUT /settings`
 takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
 document; `problems` is not part of the document and is refused inside `settings`. Writes run one
 at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
@@ -1545,7 +1587,8 @@ mounted task may bind anything inside its own namespace without a grant, so a na
 tool source's name would hand the bundle all of that source's tools. The check fails with
 `mounts.yaml: The mount name <name> is taken by a connection` or
 `mounts.yaml: The mount name <name> is taken by the server's own tools`, and it runs on every read
-of the workspace, not only at start-up: start-up fails for `kv` and `lease`, and a taken name added
+of the workspace, not only at start-up: for `kv` and `lease` the workspace
+[does not load](#a-workspace-that-does-not-load), and a taken name added
 to `mounts.yaml` while the server runs fails every run, as a broken task file does, until the file
 is fixed. A connection whose name a mount deployed at start-up takes is broken instead.
 
@@ -1567,8 +1610,9 @@ The [connections](#connections) and [server settings](#server-settings) change w
 with no restart. The inference driver opens once, without a list of models. Tasks are read again for
 every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
 saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
-the tasks only as a whole: the server does not start while any task is invalid, and a broken task
-file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
+the tasks only as a whole: while any task is invalid the server runs
+[none](#a-workspace-that-does-not-load), and a broken task file added while it runs makes every run
+fail until the file is fixed. A task whose model Pi does
 not know, or whose provider has no credentials, fails only its own run. The `quasit` executable
 passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 [credential file](../driver-inference/README.md#openai-codex-oauth).
@@ -1576,9 +1620,10 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
 from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit).
 
-The [workflows](#workflows) are checked against the tasks at start-up, on every settings write and on
-every pull. A change to the working tree, a [save](#save-files) included, is not checked against
-them: a workflow whose task no longer fits fails its runs until a write or a restart checks it.
+The [workflows](#workflows) are checked against the tasks at start-up, on every settings write, on
+every pull and after every [save](#save-files). Any other change to the working tree is not checked
+against them: a workflow whose task no longer fits fails its runs until a write, a save or a restart
+checks it.
 
 A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` with one, loads
 the tasks afresh with the overlay over the working tree or the deployed commit, once for that run,
@@ -1640,8 +1685,8 @@ with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for workflow state and defaults to the database's,
 or with `memory` to a store in memory. The optional `log` receives each workflow, notification, API
 run and pull event, and `database lost`, as an object. An exception it throws, or a promise it returns that
-rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
-`undefined` without one, the counts of the tasks and the enabled workflows it runs as `tasks` and `workflows`, which a
+rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying), or the commit
+start-up read when its files do not load, as `commit`, or `undefined` without one, the counts of the tasks and the enabled workflows it runs as `tasks` and `workflows`, which a
 [pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
 `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and
 `close({ graceMs })`,
