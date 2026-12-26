@@ -5,7 +5,7 @@ operation is an operation of the server, so the client holds no logic of its own
 requests and prints the answers, `check` also writes the answer's generated types and `run` waits
 for the run it starts. The `quasit` executable of [`@quasit/server`](../server/README.md)
 runs the client's commands, and the package depends on Node and on `yaml`, which reads the `name` of
-a task's manifest.
+a task's manifest and a settings file.
 
 ## List what a workspace can call
 
@@ -190,6 +190,49 @@ or the checkout acts on the terminal. The command exits with
 A workspace without a single case prints `No case was found under tasks/` and exits
 with 0.
 
+## Move the settings
+
+```sh
+quasit settings export [--server <url>]
+quasit settings apply <file> [--server <url>]
+```
+
+The two commands move a server's [settings document](../server/README.md#settings), its workflows,
+connections and server settings, to a file and from a file to a server. `export` asks for
+[`GET /settings`](../server/README.md#settings) and prints its `settings` object, and nothing else,
+as indented JSON with the escaping `list` uses, and exits with status 0. The answer's `version` and
+`problems` are not part of it, and every workflow keeps its ID, so the output redirected to a file
+has the format that `quasit serve --memory --settings <file>` and `settings apply` read. The format
+is all they share: `apply` is a settings write, so the server refuses a file that holds an enabled
+workflow or a connection that is broken on it and that it does not already hold unchanged, such as
+an enabled workflow whose task its workspace lacks, while `serve --settings` starts with that
+document and lists the workflow among its `problems`.
+
+`apply` reads `<file>` as JSON or YAML, by the rules of a `--settings` file: JSON-compatible YAML
+with string keys, finite numbers and no alias. It then reads the server's current `version` with
+`GET /settings` and sends `PUT /settings` with that version and the file's content as `settings`,
+which replaces the whole document: whatever the file leaves out is gone. The client does not check
+the document; the server does, and its answer is the result. A stored document prints
+`{ "version": <new version>, "problems": [...] }` as indented JSON and exits with status 0, whatever
+`problems` holds, since the document is stored. A file that cannot be read fails with
+`The settings file "<file>" could not be read`, and one that cannot be parsed with
+`"<file>": Invalid YAML (<code>) at line <n>, column <n>` or
+`"<file>": Expected JSON-compatible YAML with finite numbers and no alias`. The name is quoted as
+JSON, so a control in it is escaped and the line stays one line. Neither line quotes the file's
+content, in case an operator put a secret in it by mistake, and no request is sent for either.
+
+Both share the URL rule, the refusal of a redirect, the deadline and the failure lines of `list`;
+`apply` has the deadline for each of its two requests. A refusal prints one line on stderr and
+nothing on stdout and exits with status 1:
+
+| Line                                                                                                    | When                                                                                 |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `Usage: quasit settings export [--server <url>] \| quasit settings apply <file> [--server <url>]`       | No or an unknown subcommand, a missing or second file argument, or an unknown option |
+| `The server answered 400 invalid: "<path and rule>"`                                                    | The server refused the document, with its message quoted as JSON                     |
+| `The server answered 409 conflict: the settings changed after they were read, so run the command again` | Another write was stored between `apply`'s read and its write, so nothing changed    |
+| `The server's answer is not a settings document`                                                        | A `200` of `GET /settings` without a whole-number `version` or a `settings` object   |
+| `The server's answer is not a stored settings document`                                                 | A `200` of `PUT /settings` without a whole-number `version` or a `problems` list     |
+
 ## Send a checkout's changes
 
 A server that [runs a commit](../server/README.md#run-a-commit) does not see the checkout the
@@ -242,3 +285,6 @@ resolves with the ID of the run that `POST /runs` started with `body`, `readRun(
 the answer of `GET /runs/<runId>`, and `waitForRun(server, runId)` with that answer once the run has
 ended, reading as `run` does. `parseCase(text)` returns `{ case }` or `{ fault }` with the
 reason, and `caseText(case)` is the text a case is saved as. `testCommand(args, output?)` is `test`.
+`settingsCommand(args, output?)` is `settings`. `readSettings(server, timeoutMs?)` resolves with the
+`version` and `settings` of `GET /settings`, and `applySettings(server, settings, timeoutMs?)` writes
+`settings` over that version and resolves with the new `version` and the `problems`.
