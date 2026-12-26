@@ -16,6 +16,8 @@ import type { WorkflowGate } from "./workflow-gate.js";
 export interface SettingsRoute {
   readonly keeper: SettingsKeeper;
   readonly workflows: Pick<WorkflowGate, "write" | "problems">;
+  /** Work out the settings again over the tasks a save has written, when the server saves. Never rejects. */
+  readonly reread?: () => Promise<void>;
 }
 
 /** The largest body `PUT /settings` reads, counted while reading. A document of a few hundred kilobytes fits. */

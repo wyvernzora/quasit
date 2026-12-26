@@ -69,8 +69,16 @@ export function serverDeployment(deploying: Deploying) {
   const gate = connectionGate(connections, deploying.log, deploying.notifier);
   const parts = settingsParts(gate, deploying.server);
   const workflows = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
+  /** Work out the settings again over the tasks a save has changed, unless the read fails or shutdown has begun. */
+  const reread = () =>
+    workflows.queue
+      .run(async () => {
+        const found = await deployed();
+        if (!deploying.closing()) workflows.apply(found);
+      })
+      .catch(() => undefined);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
-    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined };
+    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, reread };
   const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
@@ -90,5 +98,5 @@ export function serverDeployment(deploying: Deploying) {
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
   });
-  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit } };
+  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit }, reread };
 }

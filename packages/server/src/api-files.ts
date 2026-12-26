@@ -16,6 +16,8 @@ export interface FilesRoute {
   readonly timeoutMs?: number;
   /** The working tree that `POST /files` writes into, as `--save` allows. Without it, a save is refused. */
   readonly save?: string;
+  /** Work out the settings again over the tasks a save has written, which never rejects. */
+  readonly saved?: () => Promise<void>;
 }
 
 /**
