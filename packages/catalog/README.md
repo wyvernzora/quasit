@@ -116,7 +116,8 @@ tickets:
   name that starts with `<prefix>/`.
 
 Use a single YAML mapping, as for a manifest. An unknown key, a value of the wrong type and a
-`path` refused above fail the snapshot with an error that names `mounts.yaml` and the field;
+`path` refused above fail the snapshot with an error that names `mounts.yaml` and the field, an
+unknown key by the object that holds it;
 a duplicate namespace fails as a duplicate key. Without the file there are no mounts.
 
 A task at `<path>/<relative>` of the mount `<namespace>` is named `<namespace>/<relative>`, and
@@ -220,7 +221,9 @@ triggers:
 Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Every
 manifest requires a `driver` registered in `formats`, a `description` and explicit object-root
 `input` and `output` schemas from the [core subset](../core/src/compile-schema.ts). Unknown
-settings fail validation, including a key that only another format adds.
+settings fail validation, including a key that only another format adds. An unknown key is
+reported as `Unknown field in <path>`, the path of the object that holds it, never by the key
+itself, which could be anything.
 
 - Optional `tools` entries request a target by name. Each alias must be unique, with 1–64
   ASCII letters, digits, underscores or hyphens. `submit_response` is reserved. Add a
