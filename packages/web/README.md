@@ -70,7 +70,7 @@ the first two start open:
   given, the correction after it and the accepted answer. A prompt sent again because the model
   answered without submitting is marked. Without a conversation the section says why, as far as the
   trace tells: the test plan answered the call, or it ended before its first prompt, or outside a
-  test run the conversation is kept only when `quasit.yaml` sets `captureConversation: true`.
+  test run the conversation is kept only when the settings set `server.captureConversation: true`.
 - **Usage and timing**: the start, the time waited for a slot, the duration, the token counts the
   call reported and those of its whole subtree, each category the trace records, with a count no
   report gave shown as unknown and a sum marked incomplete while a call below has not finished. The
