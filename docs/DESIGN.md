@@ -107,10 +107,10 @@ be used is left out and reported where it is edited and in the log, the
 rest runs, and the part left out is used again once it is right. A
 change that would break something that works is refused when it is made,
 which costs no availability. Today start-up still refuses a workspace
-it cannot load, and a server setting or a settings file it cannot
-read. A workflow that does not fit the tasks and a connection that
-cannot be used are left out and reported, and the server starts with
-the rest.
+it cannot load and a settings file it cannot read. A workflow that
+does not fit the tasks, a connection that cannot be used and a failure
+task that names no task are left out and reported, and the server
+starts with the rest.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -337,8 +337,9 @@ without receiving the service credential. Children do not inherit their
 parent's credentials or tool list.
 
 Bound elapsed time, call depth, tool calls, model requests, tokens and
-bytes. A workspace states its ceilings, higher than the defaults if needed,
-in the `quasit.yaml` that the server loads at start-up. A manifest can lower
+bytes. A deployment states its ceilings, higher than the defaults if needed,
+in its [server settings](#deployment-settings), which bind each run that
+starts once they are stored. A manifest can lower
 the limits for its entire subtree, apart from `maxConcurrency`, which counts
 one invocation's own calls in flight, to tasks and host tools alike. A
 manifest sets it for its own calls, up to the workspace ceiling.
@@ -598,7 +599,6 @@ The workspace is a git repository. Git holds authored content. A
 
 ```text
 <workspace>/
-├── quasit.yaml
 ├── mounts.yaml
 ├── tasks/
 │   └── support/
@@ -628,7 +628,7 @@ never select files.
 
 ### What the repository is for
 
-Implemented, except that `quasit.yaml` is still to leave. The repository
+Implemented. The repository
 holds only what needs versions: the tasks. What a deployment runs and
 what it reaches is operations. It changes on its own schedule, and it
 leaves the repository for the server's
@@ -638,7 +638,7 @@ leaves the repository for the server's
 | --- | --- |
 | The triggers in a manifest | Every task's `task.yaml` and implementation, trigger source tasks included |
 | `connections.yaml` | Saved cases |
-| `quasit.yaml`, still to leave | `mounts.yaml` and the bundles it mounts |
+| `quasit.yaml` | `mounts.yaml` and the bundles it mounts |
 
 With no trigger in a manifest the `workflows/` root marked nothing, so
 it went too and left one `tasks/` root. Nothing in the repository can
@@ -680,9 +680,7 @@ that moves the deployed commit.
 - **Checked.** The candidate must pass every start-up check. A refusal
   changes nothing.
 - **Live.** Tasks and triggers switch while the server runs, and runs in
-  flight finish on their commit. A change to `quasit.yaml` stores the
-  commit and restarts the server, which applies that file only at
-  start-up.
+  flight finish on their commit. A pull never restarts the server.
 
 The pull is the gate where a later check, such as an automated audit
 before deployment, would sit.
@@ -879,19 +877,22 @@ protocol and no durable resume.
 
 ### Failures
 
-The host runs the task that `quasit.yaml` names as `onFailure` when a run
-that a trigger or the API started fails, when a triggered run is refused,
+The host runs the task that the server settings name as `onFailure`
+when a run that a trigger or the API started fails, when a triggered run is refused,
 when a source starts failing, and at start-up for each run that a previous process left
 unfinished. Its input names the event, the workflow, the run, the
 trigger or both, the source of a failing source, and the error code of
 every event but an interrupted run, and holds no message or payload. Every failed
 poll is recorded, but only a change of state notifies: a source that stays
 down notifies once, and so does a trigger whose batch is refused on every
-tick. A failure of the failure task itself is only logged.
+tick. A failure of the failure task itself is only logged. A failure
+task that names no deployed task is listed as a problem and logged
+once, and nothing is notified until a task of that name is deployed.
 
 ## 6. Operational state
 
-Proposed, apart from the run, trigger, lease and key-value stores.
+Proposed, apart from the run, trigger, lease and key-value stores and
+the [deployment settings](#deployment-settings).
 
 ### Stores
 
@@ -916,9 +917,9 @@ atomic creation and ordered persistence.
 
 ### Deployment settings
 
-Proposed for the server settings; workflows and connections are kept
-so now. The server keeps what a deployment runs and reaches, apart
-from the code, and no commit holds any of it.
+Implemented, apart from the author of published commits, which comes
+with [publishing](#publishing). The server keeps what a deployment
+runs and reaches, apart from the code, and no commit holds any of it.
 
 | Setting | Content |
 | --- | --- |

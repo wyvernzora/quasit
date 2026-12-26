@@ -242,7 +242,7 @@ object mapping a path from the workspace root to the file's text, or to `null` t
 
 - A path has `/` separators and is `tasks`, then one or more directory names that
   follow the rules for a name, then a task file: `task.yaml` or the implementation file of one of
-  `formats`. Nothing else is addressable: not `mounts.yaml`, `quasit.yaml`, `connections.yaml` or
+  `formats`. Nothing else is addressable: not `mounts.yaml`, `connections.yaml` or
   any other file, not a directory named `cases` anywhere on the path, so a task's saved cases and
   a task inside a namespace named `cases` are out of reach, and not a path with a leading `/`, an
   empty, `.` or `..` segment, a backslash or a NUL.

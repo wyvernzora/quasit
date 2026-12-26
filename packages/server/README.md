@@ -57,7 +57,7 @@ says where run history is kept: `postgres` or `memory`. With `--overlays` the li
 `"save":true` in the same way. With `--ref` the line also carries `ref`, as
 given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
-message only when Quasit wrote it, such as a field path in `quasit.yaml` or in a
+message only when Quasit wrote it, such as a field path in a
 [settings file](#settings). A workflow that does not fit the tasks fails nothing: it is
 [broken](#broken-workflows), and the server starts with the others. Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
@@ -72,19 +72,16 @@ With `--ref <name>`, `--workspace` names a git repository, bare or not, and the 
 what one commit holds, the [deployed commit](#deploying). The first start resolves `<name>`, a branch,
 a tag or a full object name, to a commit, and every start reads every workspace file from the
 deployed commit's object store: `tasks/` and
-[`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
-`quasit.yaml` from the commit's root. The working tree and the index are
+[`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit). The working tree and the index are
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
 clone, gives the same server. The repository is read with the catalog's
 [hardened `git` calls](../catalog/README.md#git-repositories), so the `git` executable must be on
 `PATH`. Nothing contacts a remote.
 
-A `quasit.yaml` at the commit's root that is absent means what it means in a working tree: the
-defaults. One that is a symbolic link, a directory or
-a submodule entry fails start-up naming the file, as in
-`Symlink not allowed: 0123456789ab:quasit.yaml`, and its text must be valid UTF-8. Every start-up check applies to what was read from the commit
-unchanged, with the same messages: [`onFailure`](#failure-notification), mount names and task
-names.
+Every start-up check applies to what was read from the commit
+unchanged, with the same messages: mount names and task
+names. A [failure task](#failure-notification) that names no task of the commit is broken, as it is
+over a working tree.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
 commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
@@ -141,33 +138,29 @@ exactly as it was:
 2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
    deployed commit only moves forward.
 3. It loads the whole candidate as start-up would: its tasks and mounts,
-   `quasit.yaml` with `onFailure`, and the mount and task names, which must not take the name of a
+   and the mount and task names, which must not take the name of a
    [working connection](#connections). Anything
-   start-up would refuse is refused as `rejected`. So is a candidate whose tasks would
+   start-up would refuse is refused as `rejected`. So is a candidate that lacks the task a working
+   [failure task](#failure-notification) names, with the reason
+   `Unknown task at /settings/server/onFailure`, and one whose tasks would
    [break](#broken-workflows) an enabled workflow that works now, with a reason that names the
    workflow's ID and the rule, as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. A
-   workflow that is already broken refuses nothing.
+   failure task or a workflow that is already broken refuses nothing.
 4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
    `unavailable`, and nothing switches.
-5. If the text of `quasit.yaml` differs between the deployed commit and the
-   candidate, an absent file differing from a present one, the server cannot apply the candidate
-   while running, because it reads that file only at start-up. It answers with `restart: true`
-   and goes on running what it ran until it closes. The serve command then logs
-   `{"level":"info","msg":"restarting"}`, shuts down as for a first signal, with the grace period,
-   and exits with status 0, so that the supervisor starts it again, on the stored commit. Every
-   later pull is refused as `closed`.
-6. Otherwise it switches while running. Runs that start from then on, whoever starts them, read the
+5. It switches while running. Runs that start from then on, whoever starts them, read the
    candidate's tasks and record its commit. A run in flight keeps the tasks it started with, its
-   nested calls included, and finishes on its own commit. The workflows are checked again against
-   the candidate's tasks, so a broken one that the candidate fixes starts, as at start-up. A
+   nested calls included, and finishes on its own commit. The failure task and the workflows are
+   checked again against the candidate's tasks, so a broken failure task whose task the candidate
+   adds is notified from then on, and a broken workflow that the candidate fixes starts, as at start-up. A
    workflow that was running goes on with its timer, its cursor and any poll in flight, and its next
    poll and run read the candidate's tasks.
 
-A pull answers `200` with `{ "commit", "previous", "changed", "restart" }`: the deployed commit
-now, the one before, whether the pull moved it and whether only a restart applies it. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
-`unavailable`, and `503` `closed` once shutdown has begun or a pull has asked for a restart. Like every answer of the API it carries
-no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `workflows` it runs
-now, which with `restart: true` are still those of `from`, and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
+A pull answers `200` with `{ "commit", "previous", "changed" }`: the deployed commit
+now, the one before and whether the pull moved it. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
+`unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
+no message. Each pull logs one line: `pulled` with `from`, `to` and the `tasks` and `workflows` it runs
+now, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
 and `reason`, a sentence that may name a file but never a secret or a value from
 the connections. A refusal other than `closed` is also [reported](#failure-notification) as
 `pull refused`. A pull that was still reading the repository when shutdown began is refused as
@@ -317,9 +310,7 @@ docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --r
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
 - Start-up fails until the sidecar has published its first commit, that is until the `current`
   link exists, so start the server after that or give it a restart policy, as
-  `--restart unless-stopped` does above. That policy also starts the server again after a
-  [pull](#pull-a-newer-commit) that needs a restart, which exits with status 0 and so would not be
-  restarted by `on-failure`. git-sync also moves `HEAD` before it has fetched a changed
+  `--restart unless-stopped` does above. git-sync also moves `HEAD` before it has fetched a changed
   submodule and published the link, so a server started in that moment can refuse a mount whose
   submodule commit has not arrived yet; starting it again succeeds.
 
@@ -521,7 +512,8 @@ the workspace it loads, a [save](#save-files)'s refusal of a path and the refusa
 to `{}`. `test`, which makes the run a [test run](#test-runs), and with `--overlays` `overlay`, which
 a test run [runs under](#a-test-run-under-an-overlay), are the only other keys allowed. Once the engine has admitted the run, the API answers `202`
 with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
-The body is read only up to `limits.maxBytes` from `quasit.yaml` or else 1,048,576 bytes, the API's
+The body is read only up to the `limits.maxBytes` of the [server settings](#server-settings) applied
+when the request arrives, or else 1,048,576 bytes, the API's
 own default and smaller than the engine's default budget. With `--overlays` it is read up to the
 26,214,400 bytes `POST /check` allows, or the `limits.maxBytes` if that is larger. It is counted while it is read, so a
 chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
@@ -627,7 +619,7 @@ every task file of the workspace a run started now would read, the working tree 
 workspace root, the path an [overlay](#a-test-run-under-an-overlay) names it with, and the paths are
 sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
 implementation file under `tasks/`. A [mounted task](#mounted-tasks)'s files, a
-task's saved cases and any other file, such as a README, `quasit.yaml` or `mounts.yaml`, are
+task's saved cases and any other file, such as a README or `mounts.yaml`, are
 not included. `overlays` and `save` say whether the server was started with `--overlays` and with
 `--save`. The workspace is
 read afresh for each request, with the checks every load gets. The answer waits for the read at
@@ -726,7 +718,7 @@ embedding host can set both bounds as `checkLimits`.
 | `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                                                                                                                                                           |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                      |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings cannot be read or stored                                                                                                                                                                                                                                                  |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for, or a settings write once a restart was asked for                                                                                                                                                                                                                                                              |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                           |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files passes its deadline                                                                                                                                                                                                                                                                                                        |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
@@ -783,7 +775,7 @@ input, else `mocked` when the target has a fixed answer, else a task call runs, 
 server tool call is `live` when `live` names it and `refused` otherwise. The root task always runs,
 and so do the model requests of an inference task that runs. A test run records the conversation of
 every inference task that runs, nested ones included, whatever `captureConversation` says in
-[`quasit.yaml`](#workspace-configuration). An answered inference task never runs and records none.
+the [server settings](#server-settings). An answered inference task never runs and records none.
 
 An answer is checked against the target's contract and counts against the run's limits as the call
 would. A refused call is never made: it fails with `tool`, which the calling task can catch as any
@@ -1134,7 +1126,7 @@ cancelled or is interrupted keeps the leases it took. The time-to-live must cove
 from the claim to the end of the work on the item, so that the lease cannot expire while the work
 goes on. A polled source claims during its poll, before the workflow's run is admitted. The run can
 then take as long as its task took to open, which can include waiting for capacity, plus its
-timeout, the `timeoutMs` [limit](#workspace-configuration). A run that fails without releasing
+timeout, the `timeoutMs` [limit](#server-settings). A run that fails without releasing
 keeps its item claimed until the lease expires, and the item is delivered again at the first poll
 after that, so the time-to-live is also the delay before the item is tried again. With `--memory`
 leases are lost when the server stops; in the [database](#database) they are kept across a
@@ -1229,7 +1221,7 @@ follow, `next` is the last key returned: pass it as `after`, with the same `pref
 page. When none follow, there is no `next`. Paging this way returns every key once, apart from keys
 set or deleted between the calls, and an entry whose time-to-live runs out between them is not
 returned. Every input and output counts against the run's `maxBytes`
-[budget](../core/README.md#run-budgets-and-cancellation), 64 MiB unless `quasit.yaml` sets another,
+[budget](../core/README.md#run-budgets-and-cancellation), 64 MiB unless the [server settings](#server-settings) set another,
 so a page of large values can exhaust it. That fails the whole run with `limit`, not only the call,
 even when the task catches the call's failure; give a smaller `limit` when values are large.
 
@@ -1296,14 +1288,24 @@ export default async function checkItem({ id }: { id: string }, { tools }) {
 
 ## Failure notification
 
-```yaml
-# quasit.yaml
-onFailure: ops/notify-failure
+```json
+{ "server": { "onFailure": "ops/notify-failure" } }
 ```
 
-`onFailure` names a task in the workspace, the failure task. Start-up fails with a message that names
-`/onFailure` when the value is not a task name or no task of that name exists at start-up. Without
-`onFailure` the server reports nothing and logs only the lines described above.
+`onFailure` in the [server settings](#server-settings) names a task, the failure task. Each notice
+goes to the failure task the settings name when it is sent. Without `onFailure` the server reports
+nothing and logs only the lines described above.
+
+A failure task that names no deployed task is broken. Start-up never fails for one, so the settings
+can be repaired through the API, and nothing is notified while it is broken. Whether it is broken
+is worked out again at start-up, for every stored document and for every
+[pull](#pull-a-newer-commit). When it becomes broken the server logs one `failure task broken` line at
+`level: "error"` with `code` `unknown_task`, and `problems` lists it as
+`{ "path": "/settings/server/onFailure", "code": "unknown_task", "message": "Unknown task at /settings/server/onFailure" }`.
+A `PUT` refuses `400` `invalid` a failure task that is new or changed and names no task, with
+`Unknown task at /settings/server/onFailure`; a broken one sent back unchanged is stored and stays
+broken. A pull is refused when its candidate lacks the task a working failure task names, and not
+for one that is already broken.
 
 The server reports a failure by starting one ordinary recorded run of the failure task. Its input is
 exactly one of these objects, with no error message, payload, item, cursor or setting:
@@ -1353,16 +1355,18 @@ them, the failure task's own run as `notificationRunId` when there is one and, f
 `error` code. Nothing retries a notification. A run that fails after shutdown has begun cannot notify,
 because the engine admits nothing, and the attempt logs `notification failed` with `closed`.
 
-## Workspace configuration
+## Server settings
 
-The server reads an optional `quasit.yaml` at the workspace root. Without the file, or with an empty
-one, every setting has its default.
+`server` of the [settings document](#settings) holds the server's own settings. Without it, or with
+an empty object, every setting has its default.
 
-```yaml
-limits:
-  timeoutMs: 3600000
-  maxTokens: 4000000
-captureConversation: true
+```json
+{
+  "server": {
+    "limits": { "timeoutMs": 3600000, "maxTokens": 4000000 },
+    "captureConversation": true
+  }
+}
 ```
 
 | Key                   | Meaning                                                                                              |
@@ -1377,10 +1381,10 @@ A [test run](#test-runs) records every conversation whatever `captureConversatio
 Each limit given replaces the engine's [default ceiling](../core/README.md#run-budgets-and-cancellation) for
 every run, higher or lower. A manifest can still only lower it for its subtree, except
 `maxConcurrency`: a manifest sets that for its own invocation, and a child can go back up to the
-ceiling. The inference driver has its own per-prompt ceilings of 30 minutes, 10,000 model requests
-and 100,000 tool calls, the same as the engine's defaults. When the file sets `timeoutMs`,
-`maxModelRequests` or `maxToolCalls`, the server raises the matching driver ceiling to that value, up
-to 2147483647, and never lowers it, so the engine's limit is the one that applies.
+ceiling. The server opens the inference driver with its per-prompt ceilings at the largest it
+accepts, 2147483647, so the run's limits are the ones that apply, whatever the settings set now or
+later. A limit left unset is the engine's default ceiling, so an inference task is then held to
+30 minutes, 10,000 model requests and 100,000 tool calls per run.
 A TypeScript task can make at most the tool calls `maxToolCalls` leaves it when it starts, plus one.
 Each call the engine refuses fails with `limit`, which the task can catch; when other tasks in the
 run spend the budget after it starts, it can catch several. Each live TypeScript task holds a worker
@@ -1396,15 +1400,19 @@ invocation has in flight, not the run: a task fanning out to inference tasks hol
 sessions, and each of them can call further inference tasks of its own. Several runs share the cap
 too. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at the same time.
 
-The file must be JSON-compatible YAML: no aliases, custom tags or duplicate keys. An unknown key fails start-up with a message that names `quasit.yaml` and the path
-of the object that holds it, never the key, and a wrong type with one that names the key path. A YAML error names its code, line and column instead.
+Every setting applies without a restart, once a write is stored. A run takes the limits and
+`captureConversation` applied when it starts and keeps them, its nested calls included, until it
+ends. `POST /runs` reads its body up to the `maxBytes` applied when the request arrives. A changed
+`maxSessions` reaches the running inference driver at once: a lowered cap closes no session, and a
+waiting task gets one only once fewer than the new cap are open. An unset `maxSessions` is the
+default, 8.
 
 ## Settings
 
 The server keeps one settings document: the workflows a deployment runs, the connections it
 reaches and its server settings, changed through the [HTTP API](#http-api) with no commit and no
-restart. The server runs the document's [workflows](#workflows) and [connections](#connections).
-Server settings still come from `quasit.yaml`.
+restart. The server runs the document's [workflows](#workflows), [connections](#connections) and
+[server settings](#server-settings).
 
 ```json
 {
@@ -1436,8 +1444,7 @@ space at either end, unique among the workflows, a `task` name, one `trigger` wi
 shape, an optional `input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
 workflows; a workflow written without one is given one, and one that is sent is kept.
 `connections` maps each connection's name to its [entry](../connections/README.md#entries) and
-`server` holds what `quasit.yaml` does, checked by the same rules, and in addition `onFailure` must
-be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
+`server` holds the [server settings](#server-settings), where `onFailure` must be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
 [Workflows](#workflows) describes. A connection is checked as [Connections](#connections) describes,
 which contacts nothing. Every other key is refused, and everything else is kept
 as sent.
@@ -1450,8 +1457,8 @@ it. A document of a few hundred kilobytes is fine: the store sets no size limit 
 write's body is read up to 1,048,576 bytes.
 
 `GET /settings` answers `200` with `{ "version": <n>, "settings": { ... }, "problems": [...] }`, where
-`problems` lists the [broken workflows](#broken-workflows) and [connections](#connections) and is
-empty when none is. `PUT /settings`
+`problems` lists the [broken workflows](#broken-workflows), [connections](#connections) and
+[failure task](#failure-notification) and is empty when none is. `PUT /settings`
 takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
 document; `problems` is not part of the document and is refused inside `settings`. Writes run one
 at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
@@ -1470,7 +1477,6 @@ exactly one applies. It answers:
   that breaks the name rule as `Invalid connection name at /settings/connections`. So a secret
   pasted where a name belongs, or as a key, reaches no answer and no log line.
 - `503` `unavailable` when the store cannot be read or written.
-- `503` `closed` once a [pull](#pull-a-newer-commit) has asked for a restart. Nothing is stored.
 
 [`quasit settings export`](../client/README.md#move-the-settings) prints a server's document, and
 [`quasit settings apply <file>`](../client/README.md#move-the-settings) writes a file's document
@@ -1557,9 +1563,8 @@ instead. A task named exactly
 
 ## What is read when
 
-`quasit.yaml` is read once at start-up. Restart the server after changing it; with `--ref` a
-[pull](#pull-a-newer-commit) that changes it restarts it. The [connections](#connections) change
-with the settings, with no restart. The inference driver also opens once, without a list of models. Tasks are read again for
+The [connections](#connections) and [server settings](#server-settings) change with the settings,
+with no restart. The inference driver opens once, without a list of models. Tasks are read again for
 every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
 saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
@@ -1591,8 +1596,7 @@ execution to stop. A poll that had already returned items when shutdown began ha
 with `closed`, which is logged as `run refused`, gives the previous cursor back and does not fail
 the shutdown. Shutdown waits for failure task runs the way it waits for the runs of workflows. The command
 prints a `stopping` line, a `cancelling` line for a second signal and `stopped` at the end, then
-exits with status 0. A [pull](#pull-a-newer-commit) that needs a restart starts the same shutdown
-with a `restarting` line instead of `stopping`. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
+exits with status 0. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
 down, and after `stopped` when the [database](#database) was lost. With a database, it closes last.
 A line that cannot be written, for example after the reader of stdout has gone, is dropped and the
 drain goes on.
@@ -1627,8 +1631,10 @@ without `memory` start-up refuses it.
 `env` holds the secrets the [connections](#connections) name and [`DATABASE_URL`](#database). The
 optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
-inference driver options derived from `quasit.yaml`, opens the driver once, and the engine closes
-it; when the driver has `stats()`, the metrics read it. The engine always has the
+inference driver options, its per-prompt ceilings at the largest it accepts and the `maxSessions` of
+the [server settings](#server-settings) stored at start-up, opens the driver once, and the engine closes
+it; when the driver has `stats()`, the metrics read it, and when it has `setMaxSessions`, each
+`maxSessions` applied later reaches it. The engine always has the
 [lease tools](#leases) and the [key-value tools](#key-value-store), over the database's stores or,
 with `memory`, stores in memory. The
 optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for workflow state and defaults to the database's,
@@ -1637,9 +1643,7 @@ run and pull event, and `database lost`, as an object. An exception it throws, o
 rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
 `undefined` without one, the counts of the tasks and the enabled workflows it runs as `tasks` and `workflows`, which a
 [pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
-`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace,
-`restart`, a promise that resolves once a [pull](#pull-a-newer-commit) has stored a commit that only a
-restart applies and its answer has been written, while the server goes on until it is closed, and
+`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and
 `close({ graceMs })`,
 which stops the workflows and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats` and
