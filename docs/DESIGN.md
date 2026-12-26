@@ -14,9 +14,11 @@ Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
 Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
 today, and so does running and deploying a
-[git commit](#4-workspace-and-versioning). OpenAPI connections and the
-[web IDE](#7-web-ide) are proposals. The [roadmap](ROADMAP.md) orders
-them. Verify implementation status in the source.
+[git commit](#4-workspace-and-versioning). OpenAPI connections,
+[deployment settings](#deployment-settings) kept by the server,
+[publishing](#publishing) and the [web IDE](#7-web-ide) are proposals.
+The [roadmap](ROADMAP.md) orders them. Verify implementation status in
+the source.
 
 The previous [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1)
 includes the standalone worker, client SDK, protocol and n8n integration.
@@ -39,14 +41,15 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 
 | n8n | Quasit | Status |
 | --- | --- | --- |
-| Workflow | TypeScript task that calls other tasks | Built |
+| Workflow | TypeScript task that calls other tasks, started by a [workflow](#workflows) the server keeps | Task built. The workflow record is proposed |
 | Node, custom node | Task, or a tool published by a [connection](#3-connections) | Tasks built |
 | Expressions, item linking | Plain TypeScript | Built |
 | AI Agent with an output parser | Inference task with granted tools and an output schema | Built |
 | Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
-| Trigger nodes | [Trigger sources](#5-triggers) declared with the workflow | Task-backed sources built |
+| Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Task-backed sources built, declared in the manifest today |
+| Active switch | A workflow's `enabled` setting | Proposed |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
@@ -62,12 +65,13 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Contract | A name, a description, an input schema and an output schema |
 | Connection | A host-owned link to an external system that publishes tools |
 | Driver | What runs a tool: `typescript`, `inference`, `http`, `mcp` or the host itself |
-| Workflow | A task that composes other tools |
+| Workflow | What starts a task on its own: the task, one trigger, fixed input and whether it is enabled. Today a task under `workflows/` that declares triggers |
 | Trigger source | A tool that returns the items a workflow should process |
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
 | Session | Disposable driver state for an invocation, such as a conversation |
-| Workspace | The git repository that holds tasks and configuration |
+| Workspace | The git repository that holds tasks. Today it also holds configuration |
+| Deployment setting | A workflow, a connection or a server setting. The server keeps it, and no commit holds it |
 
 ## Architecture
 
@@ -555,6 +559,10 @@ policy:
   service are deleted.
 - **Secrets.** Read static secrets from the host's environment by
   reference. Refreshing third-party OAuth credentials is out of scope.
+- **Definition.** Today the workspace's `connections.yaml` defines the
+  connections, and the server reads it at start-up. A connection is to
+  become a [deployment setting](#deployment-settings), changed through
+  the server with no commit and no restart.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
   can alter behaviour with no workspace change. The planned workspace
@@ -611,6 +619,25 @@ never select files.
 - **Commit.** With `--ref`, the server reads every file from one commit's
   object store and never reads the working tree, so a bare clone works.
 
+### What the repository is for
+
+Proposed. The repository is to hold only what needs versions: the tasks.
+What a deployment runs and what it reaches is operations. It changes on
+its own schedule, and it is to leave the repository for the server's
+[deployment settings](#deployment-settings).
+
+| Leaves the repository | Stays |
+| --- | --- |
+| The triggers in a workflow's manifest | Every task's `task.yaml` and implementation, trigger source tasks included |
+| `connections.yaml` | Saved cases |
+| `quasit.yaml` | `mounts.yaml` and the bundles it mounts |
+
+With no trigger in a manifest the `workflows/` root marks nothing, so it
+goes too and leaves one `tasks/` root. Nothing in the repository can
+then start a run on its own. A deployed commit still identifies all the
+code a run executed, and a run records the [workflow](#workflows) that
+started it.
+
 ### Runs pin a commit
 
 With `--ref`, every run records the full object name of the commit it
@@ -653,13 +680,43 @@ The pull is the gate where a later check, such as an automated audit
 before deployment, would sit.
 
 Deployment today is this pull, of a commit that reaches the repository
-from outside. The [roadmap](ROADMAP.md#8-publish-from-the-server) plans
-publishing as an action of the server instead: it writes a draft as one
-commit on top of the deployed commit, in a repository it owns, and
-deploys that commit.
+from outside. [Publishing](#publishing) is to become the usual way.
 
 Changing a task changes it for every workflow that calls it, as with any
 shared function.
+
+### Publishing
+
+Proposed, and ordered in the
+[roadmap](ROADMAP.md#9-publish-from-the-server). A change to the tasks
+goes live through an action of the server. Git stays the store of
+history, and every run still pins a commit.
+
+- **Draft.** A draft is a name, the deployed commit it was made on and a
+  set of changed task files, in the shape an overlay has. The server
+  keeps it in its database.
+- **Publish.** The server checks the draft as a workspace check does,
+  types included, and refuses it on any error. It then writes the draft
+  as one commit on top of the deployed commit and deploys that commit as
+  a pull does, so runs in flight finish on their own commit. The commit
+  carries the author the server is configured with and the message the
+  publisher gives, and it is not signed.
+- **A draft made on an older commit.** Publishing one draft leaves the
+  others behind. Such a draft moves forward by itself when no file it
+  changes has changed since its commit. Otherwise the publish is refused
+  and names those files, and each is resolved by taking one side whole.
+  The server merges nothing.
+- **Workflows.** A publish that would leave an enabled
+  [workflow](#workflows) without its task or its source, or with fixed
+  input the task no longer accepts, is refused.
+- **Saved cases.** The client replays them before it publishes. The
+  server still never reads them.
+
+Publishing covers task files, which is all the repository is to hold
+apart from mounts. A commit made elsewhere, such as the bump of a
+mounted bundle's submodule, still arrives through the pull, which stays.
+The commits the server writes exist only in its own repository until
+something pushes them to another.
 
 ### External tasks
 
@@ -710,6 +767,66 @@ not polled and has no cursor.
   The source `schedule` always means the builtin one. A webhook source can
   follow when a workflow needs one.
 
+### Workflows
+
+Proposed. A workflow is what starts a task on its own. It is a
+[deployment setting](#deployment-settings) and not a file, so pausing
+one or changing its interval takes no commit.
+
+| Part | Content |
+| --- | --- |
+| ID | Assigned by the server when the workflow is created and never changed. Keys the trigger's cursor and identifies the workflow in history |
+| Name | A label for people, shown in logs and failure notices. Renaming a workflow disturbs neither its cursor nor its history |
+| Task | The task each run starts |
+| Trigger | Exactly one: a source, its interval or schedule, whether runs may overlap and the source's settings |
+| Input | Fixed values for some of the task's input properties |
+| Enabled | Whether the trigger fires |
+
+- **One trigger.** A second trigger on the same task is a second
+  workflow, with its own name, switch and cursor.
+- **Fixed input.** Several workflows can start one task and tell it what
+  kind of run this is, such as an hourly quick pass and a daily deep
+  one. The trigger supplies `items`, the workflow supplies the fixed
+  values, and the task receives both as its input. A fixed property
+  cannot also come from the trigger. The values are JSON and never
+  expressions: code that reshapes data belongs in a task.
+- **No ambient identity.** A task is not told which workflow started it.
+  What it needs to know arrives as input, so a test run and a saved case
+  supply it like any other value, and renaming a workflow changes no
+  behaviour. History records the workflow of each run it started.
+- **Checked against the code.** The server checks a workflow when it is
+  set and again whenever the deployed commit moves: the task and the
+  source exist, the source has the shape of a trigger source, the fixed
+  values fit the task's input schema, and that schema requires nothing
+  beyond them and `items`. A workflow that fails is refused, and so is a
+  commit that would break an enabled one.
+- **Two steps.** A new task runs on its own only once a workflow names
+  it, as n8n separates saving a workflow from activating it.
+
+```yaml
+# Two workflows on one task (sketch of an exported settings file)
+workflows:
+  - id: 0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11
+    name: tickets-quick
+    task: support/sweep-tickets
+    trigger:
+      source: schedule
+      with: { cron: "0 * * * *" }
+    input: { mode: quick }
+    enabled: true
+  - id: 7a3e52c4-1b8d-4e0a-b6f1-93d2c5a0e4f7
+    name: tickets-deep
+    task: support/sweep-tickets
+    trigger:
+      source: schedule
+      with: { cron: "0 3 * * *" }
+    input: { mode: deep }
+    enabled: true
+```
+
+### Triggers in a manifest
+
+Implemented, and to be replaced by [workflows](#workflows).
 Declare triggers with the workflow, so deploying a workflow deploys its
 triggers. A workflow can have several. At start-up the host checks only
 the structure: a source task exists and its output schema declares an
@@ -809,6 +926,35 @@ The engine assigns run and invocation IDs, orders events, redacts
 payloads and applies retention policy. The store owns serialization,
 atomic creation and ordered persistence.
 
+### Deployment settings
+
+Proposed. The server keeps what a deployment runs and reaches, apart
+from the code, and no commit holds any of it.
+
+| Setting | Content |
+| --- | --- |
+| [Workflow](#workflows) | A task, one trigger, fixed input and whether it is enabled |
+| [Connection](#3-connections) | A name, a driver, an address and the name of the environment variable that holds its secret |
+| Server | Run limits, the number of inference sessions, conversation capture, the [failure task](#failures) and the author of published commits |
+
+- **Where.** In the database, beside the trigger state, behind a store
+  interface with an in-memory adapter like the other stores. The API
+  reads and changes them. The client exports them to a file and applies
+  a file, for backup and to seed a server, and a server started with
+  `--memory` can read such a file at start-up. An exported workflow
+  carries its ID, so a server that applies the file keeps it.
+- **Secrets.** A setting never holds a secret, only the name of the
+  environment variable to read it from, as `connections.yaml` does now.
+- **Applied while running.** A change takes no restart. A run in flight
+  keeps the connections and limits it started with, as it keeps its
+  commit.
+- **Checked.** A setting that names a task is checked against the
+  deployed tasks when it is set and whenever the deployed commit moves.
+  A connection that deployed tasks bind cannot be deleted.
+- **No history.** A setting has a current value only. The repository
+  alone then no longer says what a deployment runs. The exported file
+  does.
+
 ### Leases
 
 The server registers two host tools for every workspace over its
@@ -882,7 +1028,7 @@ condition and stop admitting new work until space is available.
 
 ## 7. Web IDE
 
-Proposed, and ordered in the [roadmap](ROADMAP.md#9-edit-in-the-browser).
+Proposed, and ordered in the [roadmap](ROADMAP.md#10-edit-in-the-browser).
 The editor in the browser is to be the main way to change workflows, and
 a model is to do most of the authoring. Every authoring operation is an
 operation of the server over a set of files, so the editor and a
@@ -890,7 +1036,8 @@ command-line client call the same endpoints and hold no logic of their
 own. A draft is a named set of changed files that the server keeps over
 the deployed commit, and publishing writes it as one commit on top of
 that commit. The IDE edits tasks in a draft. Nothing authored in a
-browser runs with host privileges.
+browser runs with host privileges. The page also lists the
+[workflows](#workflows) and switches each on and off.
 
 The loop to support is the one n8n offers on its canvas: run one step, see
 its output, pin data and write the next step against real values. Show
