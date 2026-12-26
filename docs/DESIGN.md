@@ -100,17 +100,21 @@ loopback and reads its trace back.
 **The server stays up.** Proposed. The server is a web tool, and its API
 and page are where a mistake is repaired, so a mistake must not take
 them away. Start-up fails only for what they could not repair: a wrong
-option, or a database, repository or port that cannot be opened.
+option, a `--settings` file included, since it is an option's value, a
+workspace directory, repository or database that cannot be opened, a
+ref that names no commit, a deployed commit the repository does not
+hold, or a port that cannot be opened.
 Everything the server reads as content can be wrong without stopping it:
 a workflow, a connection, a server setting or a task file. What cannot
 be used is left out and reported where it is edited and in the log, the
 rest runs, and the part left out is used again once it is right. A
 change that would break something that works is refused when it is made,
-which costs no availability. Today start-up still refuses a workspace
-it cannot load and a settings file it cannot read. A workflow that
+which costs no availability. A workflow that
 does not fit the tasks, a connection that cannot be used and a failure
 task that names no task are left out and reported, and the server
-starts with the rest.
+starts with the rest. A workspace whose files do not load, or cannot
+be read, is one with no tasks: the server starts with none and reports
+why.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -667,7 +671,9 @@ server then needs no credential and no SSH client, and the gate is the
 same whoever fetched.
 
 The deployed commit is the server's own record of what it runs, kept in
-its database. The first start deploys the commit the ref names. Later
+its database. The first start deploys the commit the ref names, and
+records it only if its files load, so until then each start resolves
+the ref again. Later
 starts run the stored commit even when the ref has moved, so a restart
 never deploys by accident. A dry run in memory starts with no record and
 deploys the ref's commit every time.
@@ -675,10 +681,10 @@ deploys the ref's commit every time.
 A [pull](../packages/server/README.md#pull-a-newer-commit) is the gate
 that moves the deployed commit.
 
-- **Forward only.** A commit that does not descend from the deployed one
+- **Forward only.** A commit that does not descend from the recorded one
   is refused and reported, because recorded runs point at its history.
-- **Checked.** The candidate must pass every start-up check. A refusal
-  changes nothing.
+- **Checked.** The candidate's files must load and break nothing that
+  works. A refusal changes nothing.
 - **Live.** Tasks and triggers switch while the server runs, and runs in
   flight finish on their commit. A pull never restarts the server.
 
