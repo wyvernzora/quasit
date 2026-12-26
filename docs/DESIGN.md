@@ -4,9 +4,9 @@
 > not to eat your face.
 
 **Design draft.** Quasit is a single-host workflow automation system in the
-shape of n8n, with code in place of the canvas. A workflow is a TypeScript
-function. A node is anything with a name, a description and input and output
-schemas.
+shape of n8n, with code in place of the canvas. A workflow is a setting
+that starts a task. A node is anything with a name, a description and input
+and output schemas.
 
 The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
 HTTP and MCP [connections](#3-connections), the server with its HTTP API and
@@ -166,7 +166,7 @@ the [pinned calls](#trying-a-workflow) of a test run, which answer with a
 recorded result.
 
 ```yaml
-# In the workflow's manifest
+# In a task's manifest
 tools:
   - alias: save_note
     target: kv/set
@@ -616,8 +616,9 @@ The workspace is a git repository. Git holds authored content. A
 What starts a task on its own is a [workflow](#workflows) in the
 settings, never a file.
 
-The server reads a workspace in one of two modes and writes nothing under
-it in either. Loading a task never executes its code. Names and targets
+The server reads a workspace in one of two modes. It writes nothing under
+a commit, and writes a working tree only by a save when `--save` is set.
+Loading a task never executes its code. Names and targets
 never select files.
 
 - **Working tree.** For development, the server reads the files on disk.
@@ -627,20 +628,21 @@ never select files.
 
 ### What the repository is for
 
-Proposed. The repository is to hold only what needs versions: the tasks.
-What a deployment runs and what it reaches is operations. It changes on
-its own schedule, and it is to leave the repository for the server's
+Implemented, except that `quasit.yaml` is still to leave. The repository
+holds only what needs versions: the tasks. What a deployment runs and
+what it reaches is operations. It changes on its own schedule, and it
+leaves the repository for the server's
 [deployment settings](#deployment-settings).
 
-| Leaves the repository | Stays |
+| Has left the repository | Stays |
 | --- | --- |
-| The triggers in a workflow's manifest | Every task's `task.yaml` and implementation, trigger source tasks included |
+| The triggers in a manifest | Every task's `task.yaml` and implementation, trigger source tasks included |
 | `connections.yaml` | Saved cases |
-| `quasit.yaml` | `mounts.yaml` and the bundles it mounts |
+| `quasit.yaml`, still to leave | `mounts.yaml` and the bundles it mounts |
 
-With no trigger in a manifest the `workflows/` root marks nothing, so it
-goes too and leaves one `tasks/` root. Nothing in the repository can
-then start a run on its own. A deployed commit still identifies all the
+With no trigger in a manifest the `workflows/` root marked nothing, so
+it went too and left one `tasks/` root. Nothing in the repository can
+start a run on its own. A deployed commit still identifies all the
 code a run executed, and a run records the [workflow](#workflows) that
 started it.
 
