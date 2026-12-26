@@ -43,8 +43,7 @@ export interface Deploying {
 
 /**
  * What keeps the scheduler on the stored workflows and the runs on the stored connections over the tasks the server
- * runs, the pull gate of a server that runs a commit, which a working tree has none of, and the promise that resolves
- * once a pull asks for a restart. A pull that passes swaps the catalog in one assignment and then moves the scheduler
+ * runs, and the pull gate of a server that runs a commit, which a working tree has none of. A pull that passes swaps the catalog in one assignment and then moves the scheduler
  * and the connections to the same settings over the candidate's tasks. The mount and task names are checked against
  * the connections that work at that moment.
  */
@@ -55,13 +54,10 @@ export function serverDeployment(deploying: Deploying) {
   const run = (next: Parameters<Scheduler["replace"]>[0]) => {
     deploying.scheduler().replace(next);
   };
-  let restarting = () => false;
   const gate = connectionGate(connections, deploying.log, deploying.notifier);
-  const hosted = { ...deploying, deployed, run, connections: gate, restarting: () => restarting() };
-  const workflows = workflowGate(hosted, deploying.stored);
-  const restart = Promise.withResolvers<undefined>();
+  const workflows = workflowGate({ ...deploying, deployed, run, connections: gate }, deploying.stored);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
-    return { pull: undefined, drain: workflows.queue.drain, restart: restart.promise, workflows, connections: gate };
+    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate };
   const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
@@ -78,10 +74,6 @@ export function serverDeployment(deploying: Deploying) {
       workflows.apply(candidate.snapshot);
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
-    restart: () => {
-      restart.resolve(undefined);
-    },
   });
-  ({ restarting } = pulls);
-  return { ...pulls, restart: restart.promise, workflows, connections: gate };
+  return { ...pulls, workflows, connections: gate };
 }

@@ -87,10 +87,8 @@ test("a run in flight finishes on its commit, and a run started after the pull r
   await p.fake.holding(1);
   const to = await p.advance(echoing("second"));
   const answer = await p.pull();
-  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, changed: true, restart: false }]);
-  expect(p.seen("pulled")).toEqual([
-    { level: "info", msg: "pulled", from: p.head, to, tasks: 5, workflows: 1, restart: false },
-  ]);
+  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, changed: true }]);
+  expect(p.seen("pulled")).toEqual([{ level: "info", msg: "pulled", from: p.head, to, tasks: 5, workflows: 1 }]);
   expect(p.server.commit).toBe(to);
   await expect(stored()).resolves.toEqual({ value: to });
   p.fake.release();
@@ -131,7 +129,7 @@ test("a workflow broken for want of its tasks starts once a pull adds them, and 
     "tasks/flow/task.yaml": manifest("", "{ type: object, properties: { items: { type: array } } }"),
     "tasks/flow/task.ts": "export default () => ({});\n",
   });
-  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true });
   expect([p.server.tasks, p.server.workflows]).toEqual([5, 2]);
   await until(() => p.seen("run finished").some(entry => entry.workflow === workflowId("flow#claim")));
   const [run] = (await runs(p.server)).filter(summary => summary.task === "flow");
@@ -153,7 +151,7 @@ test("a pull that leaves a broken workflow broken is not refused for it, and rep
     { level: "error", msg: "workflow broken", ...named("lost"), code: "unknown_task" },
   ]);
   const to = await p.advance(echoing("second"));
-  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true });
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
   expect(p.seen("workflow broken")).toHaveLength(1);
   const problems = [
@@ -172,10 +170,10 @@ test("two pulls at once apply in order, and each answers for its own candidate",
   // Asked of the gate itself, so it is asked before the first pull ends.
   const next = gates.last?.pull();
   held.release();
-  expect((await first).json).toEqual({ commit: second, previous: p.head, changed: true, restart: false });
-  await expect(next).resolves.toEqual({ commit: third, previous: second, changed: true, restart: false });
+  expect((await first).json).toEqual({ commit: second, previous: p.head, changed: true });
+  await expect(next).resolves.toEqual({ commit: third, previous: second, changed: true });
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "third" } });
-  expect((await p.pull()).json).toEqual({ commit: third, previous: third, changed: false, restart: false });
+  expect((await p.pull()).json).toEqual({ commit: third, previous: third, changed: false });
 });
 
 test("a store that cannot keep the candidate refuses the pull as unavailable, notified, and nothing switches", async () => {
@@ -230,7 +228,7 @@ test("shutdown waits for a pull in flight before it closes the stores", async ()
   expect(closed).toBe(false);
   held.release();
   await expect(closing).resolves.toBe(true);
-  await expect(pulled).resolves.toEqual({ commit: to, previous: p.head, changed: true, restart: false });
+  await expect(pulled).resolves.toEqual({ commit: to, previous: p.head, changed: true });
   await expect(stored()).resolves.toEqual({ value: to });
 });
 
@@ -240,7 +238,7 @@ test("/pull answers only POST with no body or an empty object, and without a ref
   expect([get.status, get.headers.allow, get.json]).toEqual([405, "POST", { code: "method_not_allowed" }]);
   expect((await p.pull('{"force":true}')).json).toEqual({ code: "invalid" });
   expect((await p.pull("[]")).status).toBe(400);
-  const same = { commit: p.head, previous: p.head, changed: false, restart: false };
+  const same = { commit: p.head, previous: p.head, changed: false };
   expect(await p.pull("{}")).toMatchObject({ status: 200, json: same });
   expect(await p.pull()).toMatchObject({ status: 200, json: same });
   // An empty object padded past 1,024 bytes, so only the size refuses it.

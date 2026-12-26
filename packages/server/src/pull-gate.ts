@@ -5,7 +5,7 @@ import { storeDeployed } from "./deployment.js";
 import type { Notifier } from "./failure-notifier.js";
 import type { Queue } from "./one-at-a-time.js";
 import { closedIf, type Pull, type PullAnswer, type Pulled, Refusal } from "./pull-answer.js";
-import { candidateCommit, configChanged, loadCandidate, refuseRewrite } from "./pull-candidate.js";
+import { candidateCommit, loadCandidate, refuseRewrite } from "./pull-candidate.js";
 import { describe } from "./stages.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { WorkflowGate } from "./workflow-gate.js";
@@ -33,8 +33,6 @@ export interface GateHost {
   readonly breaks: WorkflowGate["breaks"];
   /** Make the runs that start from now on, and the workflows, use the candidate. */
   readonly apply: (candidate: LoadedWorkspace) => void;
-  /** Ask for a restart, which applies a stored commit whose configuration the running server cannot change. */
-  readonly restart: () => void;
 }
 
 /**
@@ -45,9 +43,8 @@ export interface GateHost {
 export function pullGate(host: GateHost) {
   const { repository, log } = host;
   let deployed = host.commit;
-  let restarting = false;
   /** Why no further pull can apply, if none can. */
-  const ending = () => (restarting ? "The server is restarting" : host.closing() ? "The server is closing" : undefined);
+  const ending = () => (host.closing() ? "The server is closing" : undefined);
   function refused(refusal: Refusal): Pulled {
     const { code, reason, to } = refusal;
     const named = { from: deployed, ...(to !== undefined && { to }) };
@@ -56,7 +53,7 @@ export function pullGate(host: GateHost) {
     if (code !== codes.closed) host.notifier.send({ event: "pull refused", code, ...named });
     return { code };
   }
-  async function attempt(answered: Promise<unknown>): Promise<PullAnswer> {
+  async function attempt(): Promise<PullAnswer> {
     const from = deployed;
     const ended = ending();
     if (ended !== undefined) throw new Refusal(codes.closed, ended);
@@ -65,38 +62,27 @@ export function pullGate(host: GateHost) {
     const resumed = ending();
     if (resumed !== undefined) throw new Refusal(codes.closed, resumed, to);
     if (to === from) {
-      log({ level: "info", msg: "pulled", from, to, ...host.counts(), restart: false });
-      return { commit: to, previous: from, changed: false, restart: false };
+      log({ level: "info", msg: "pulled", from, to, ...host.counts() });
+      return { commit: to, previous: from, changed: false };
     }
     await refuseRewrite(repository, from, to);
     const candidate = await loadCandidate(repository, to, host.working());
     const broken = host.breaks(candidate.snapshot);
     if (broken) throw new Refusal("rejected", `Workflow ${broken.id}: ${broken.problem.message}`, to);
-    const restart = await configChanged(repository, from, to);
     const late = ending();
     if (late !== undefined) throw new Refusal(codes.closed, late, to);
     await storeDeployed(host.keyValues, to).catch((error: unknown) => {
       throw new Refusal(codes.unavailable, describe(error, "The deployed commit could not be stored"), to);
     });
     deployed = to;
-    // The running server keeps its commit until the restart, which runs the stored one.
-    restarting = restart;
-    if (restart) void answered.then(host.restart);
-    else host.apply(candidate);
-    // What the server runs now: the candidate once switched, and until a restart the commit it ran before.
-    log({ level: "info", msg: "pulled", from, to, ...host.counts(), restart });
-    return { commit: to, previous: from, changed: true, restart };
+    host.apply(candidate);
+    log({ level: "info", msg: "pulled", from, to, ...host.counts() });
+    return { commit: to, previous: from, changed: true };
   }
   return {
     /** Pull once every pull asked for before has ended. Never rejects. */
-    pull: ((answered = Promise.resolve()) => {
-      // A connection that ended before the answer was written still lets the restart go ahead.
-      const settled = answered.catch(() => undefined);
-      return host.queue.run(() => attempt(settled)).catch((error: unknown) => refused(closedIf(ending(), error)));
-    }) satisfies Pull,
+    pull: (() => host.queue.run(attempt).catch((error: unknown) => refused(closedIf(ending(), error)))) satisfies Pull,
     /** Resolves once every pull and settings write asked for has ended. */
     drain: host.queue.drain,
-    /** Whether a pull has stored a commit that only a restart applies. */
-    restarting: () => restarting,
   };
 }

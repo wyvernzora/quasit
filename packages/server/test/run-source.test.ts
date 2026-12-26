@@ -57,7 +57,7 @@ test("a run's tasks are read at its commit after the deployed commit has moved o
   // A pull that deletes a task an enabled workflow starts is refused, so the workflow is paused first.
   const paused = { workflows: [{ ...yearlyFlow, enabled: false }] };
   expect((await call(p.port, "PUT", "/settings", JSON.stringify({ version: 1, settings: paused }))).status).toBe(200);
-  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true });
   const after = await p.server.engine.invoke("echo", {});
   expect(await answer(source(p.port, before.runId, "echo"))).toEqual(
     files("echo", p.head, yaml, first["tasks/echo/task.ts"]),

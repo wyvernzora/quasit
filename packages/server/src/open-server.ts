@@ -97,7 +97,6 @@ export async function openServer(host: ServerHost): Promise<Server> {
     healthPort: health.port,
     apiPort: api.port,
     lost,
-    restart: deployment.restart,
     close,
   };
 }
