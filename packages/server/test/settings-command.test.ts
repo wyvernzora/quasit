@@ -101,6 +101,26 @@ test("an export is a --settings file that gives a new server the same document, 
   expect(got.json).toEqual({ version: 1, settings: from.settings, problems: [] });
 });
 
+test("settings exported from one server and applied to one with none give it the same document", async () => {
+  const from = await source();
+  const exported = await succeeding(from.port, ["export"]);
+  const to = await apiServer(files, undefined, env);
+  const applied = await succeeding(to.port, ["apply", await file(exported)]);
+  expect(JSON.parse(applied)).toEqual({ version: 1, problems: [] });
+  const got = await call(to.port, "GET", "/settings");
+  expect([exported, applied, got.text].filter(text => text.includes(token))).toEqual([]);
+  expect(got.json).toEqual({ version: 1, settings: from.settings, problems: [] });
+});
+
+test("apply replaces the whole document, so what the file leaves out is gone", async () => {
+  const to = await source();
+  const applied = await succeeding(to.port, ["apply", await file("server: { captureConversation: false }")]);
+  expect(JSON.parse(applied)).toEqual({ version: 2, problems: [] });
+  const got = await call(to.port, "GET", "/settings");
+  const settings = { workflows: [], connections: {}, server: { captureConversation: false } };
+  expect(got.json).toEqual({ version: 2, settings, problems: [] });
+});
+
 test("the quasit executable runs the client's settings command", async () => {
   const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
   const child = spawn(process.execPath, [main, "settings"], { stdio: ["ignore", "pipe", "pipe"] });
