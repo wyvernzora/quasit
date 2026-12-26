@@ -14,6 +14,8 @@ export interface RunHeader {
   readonly test?: true;
   /** The digest of the changes the run's tasks were read under, when its catalog snapshot names one. */
   readonly overlayDigest?: string;
+  /** The workflow that started the run, by its ID and by its name when the run started. */
+  readonly workflow?: { readonly id: string; readonly name: string };
 }
 
 const outcomes = ["succeeded", "failed", "cancelled"] as const;

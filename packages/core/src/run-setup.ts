@@ -49,6 +49,7 @@ const every = {
   test: 0,
   tools: 0,
   tasks: 0,
+  workflow: 0,
 } as const;
 const optionKeys = Object.keys(every satisfies Record<keyof InvokeOptions, 0>) as (keyof InvokeOptions)[];
 

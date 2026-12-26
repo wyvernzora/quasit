@@ -523,13 +523,14 @@ own default and smaller than the engine's default budget. With `--overlays` it i
 chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
 reset instead of the `413`.
 
-`GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&after=<cursor>` answers
+`GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&workflow=<id>&after=<cursor>` answers
 `{ "runs": [...], "next"?: "<cursor>" }`, the run summaries `{ runId, task, startedAt, status, commit?, test?,
-overlayDigest? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
+overlayDigest?, workflow? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
 the order is total and the same on every request. It holds at most `limit` of them. `limit` is an integer from 1 to 500
 and defaults to 50. Every other parameter is optional and narrows the list, all of them together: `task` keeps the runs
 of exactly that task, `status` the runs with that status, one of `succeeded`, `failed`, `cancelled`, `running` and
-`interrupted`, and `test=true` only [test runs](#test-runs), `test=false` only the others.
+`interrupted`, `test=true` only [test runs](#test-runs), `test=false` only the others, and `workflow` the runs
+that the [workflow](#settings) with that ID started, whatever it was named when they started.
 
 `next` is present exactly when at least one more matching run follows the last one in `runs`. Sending it back as
 `after`, with the same filters, answers the page after that run. A cursor is opaque: build none and read none, only
@@ -543,13 +544,15 @@ neither `true` nor `false` and an `after` the server cannot read or longer than 
 `invalid`. Parameters the route does not know are ignored. Each request reads every run summary in history and
 filters and pages them in the server, so its cost grows with history whatever the filters and the page.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit?, test?, overlayDigest? }, "events": [...] }`,
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, commit?, test?, overlayDigest?, workflow? }, "events": [...] }`,
 with the trace events exactly as the [run history](../core/README.md#run-history) records them,
 and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
 endpoints include `commit`, the commit the run's tasks were read at, only for a run that recorded
 one, and leave the key out otherwise. A run records one when the server
-[runs a commit](#run-a-commit), and none when it reads a working tree. A read only reads history:
+[runs a commit](#run-a-commit), and none when it reads a working tree. Both include `workflow`,
+`{ "id", "name" }`, for a run that a workflow started: the workflow's ID and its name when the run
+started. Any other run has no `workflow` key. A read only reads history:
 it never calls a task, a tool or a model.
 
 `GET /runs/<runId>/source/<task>` answers `{ "task", "commit", "files": [{ "name", "text" }, ...] }`,

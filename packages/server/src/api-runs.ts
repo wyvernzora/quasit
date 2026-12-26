@@ -96,9 +96,9 @@ export function runRoutes(app: Hono, routes: RunRoutes) {
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
     if (!trace) return fail(c, "not_found");
-    const { runId, task, startedAt, status, commit, test, overlayDigest, events, incompleteTail } = trace;
+    const { runId, task, startedAt, status, commit, test, overlayDigest, workflow, events, incompleteTail } = trace;
     const pinned = { ...(commit !== undefined && { commit }), ...(overlayDigest !== undefined && { overlayDigest }) };
-    const run = { runId, task, startedAt, status, ...pinned, ...(test && { test }) };
+    const run = { runId, task, startedAt, status, ...pinned, ...(test && { test }), ...(workflow && { workflow }) };
     return c.json({ run, events, ...(incompleteTail && { incompleteTail }) });
   });
 }

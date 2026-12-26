@@ -204,6 +204,35 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of others) expect(Object.keys(run ?? {})).not.toContain("overlayDigest");
   });
 
+  it("keeps a run's workflow through its end and an interruption, and gives any other run no workflow key", async () => {
+    const store = await setup();
+    const workflow = { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" };
+    const ended = { ...header, workflow };
+    const open = { ...header, runId: "run-2", workflow: { ...workflow, name: "tickets-backlog" } };
+    const plain = { ...header, runId: "run-3" };
+    for (const run of [ended, open, plain]) await store.create(run);
+    await store.append(ended.runId, end);
+    expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    const summaries = await listed(store);
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
+    expect(others).toHaveLength(2);
+    for (const run of others) expect(Object.keys(run ?? {})).not.toContain("workflow");
+  });
+
+  it("hands out a copy of an interrupted run's workflow, so changing it changes no stored run", async () => {
+    const store = await setup();
+    const open = { ...header, workflow: { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" } };
+    await store.create(open);
+    const [marked] = await store.interruptUnfinished();
+    if (marked?.workflow) (marked.workflow as { name: string }).name = "changed";
+    expect(marked?.workflow?.name).toBe("changed");
+    expect(await store.read(open.runId)).toMatchObject({ workflow: open.workflow });
+    expect(await listed(store)).toContainEqual({ ...open, status: "interrupted" });
+  });
+
   it.each([
     ["uppercase", sha256.toUpperCase()],
     ["of a SHA-1 length", sha1],
