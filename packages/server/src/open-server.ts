@@ -25,7 +25,7 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and triggers. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const { loaded, stores, repository, deploy } = await openWorkspace(host, choice);
+  const { loaded, stores, repository, deploy, settings } = await openWorkspace(host, choice);
   const { config, connections } = loaded;
   const now: Running = { commit: loaded.commit, tasks: loaded.size, triggers: loaded.triggers.length };
   const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections, loaded.commit), host.workspace);
@@ -52,7 +52,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: () => closing };
   // Read only by a pull, which the API answers once the scheduler has started.
   const deployment = serverDeployment({ ...deploying, scheduler: () => scheduler });
-  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes, contracts, check };
+  const routes = { engine: counted, tasks: catalog, reader, notifier, log, maxBytes, contracts, check, settings };
   const api = apiListener(host.apiPort, routes, deployment.pull, repository);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
