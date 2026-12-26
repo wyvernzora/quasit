@@ -4,10 +4,8 @@ import type { KeyValueStore } from "@quasit/core";
 import type { catalogHolder } from "./catalog-holder.js";
 import { connectionGate } from "./connection-gate.js";
 import type { ConnectionHolder } from "./connection-holder.js";
-import { draftsKeeper } from "./drafts-keeper.js";
+import { commitDeployment } from "./commit-deployment.js";
 import type { Notifier } from "./failure-notifier.js";
-import { checkedCatalog } from "./mount-names.js";
-import { pullGate } from "./pull-gate.js";
 import type { ServerHost } from "./server-host.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { Scheduler } from "./scheduler.js";
@@ -55,12 +53,11 @@ export interface Deploying {
 
 /**
  * What keeps the scheduler on the stored workflows and the runs on the stored connections over the tasks the server
- * runs, and the pull gate of a server that runs a commit, which a working tree has none of. A pull that passes swaps the catalog in one assignment and then moves the scheduler
- * and the connections to the same settings over the candidate's tasks. The mount and task names are checked against
- * the connections that work at that moment.
+ * runs, and the pull gate of a server that runs a commit, which a working tree has none of. The mount and task names
+ * are checked against the connections that work at that moment.
  */
 export function serverDeployment(deploying: Deploying) {
-  const { host, repository, now, catalog, connections } = deploying;
+  const { host, repository, now, connections } = deploying;
   let { tasks } = deploying.loaded;
   const read = () => (repository === undefined ? treeSnapshot(host.workspace, tasks) : tasks.snapshot());
   const deployed = () => deployedTasks(read, host.workspace);
@@ -80,25 +77,15 @@ export function serverDeployment(deploying: Deploying) {
       .catch(() => undefined);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
     return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, reread };
-  const pulls = pullGate({
+  const commits = commitDeployment({
     ...deploying,
-    workspace: host.workspace,
-    ref: host.ref,
     repository,
-    working: connections.names,
+    ref: host.ref,
     commit: now.commit,
-    empty: deploying.loaded.snapshot.problem !== undefined,
-    recorded: deploying.recorded,
-    counts: () => ({ tasks: now.tasks, workflows: workflows.count() }),
-    queue: workflows.queue,
-    breaks: next => deploying.server.breaks(next) ?? workflows.breaks(next),
-    apply(candidate: LoadedWorkspace) {
-      ({ tasks } = candidate);
-      catalog.replace(checkedCatalog(tasks, connections.names, candidate.commit));
-      workflows.apply(candidate.snapshot);
-      Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
+    workflows,
+    swap: next => {
+      tasks = next;
     },
   });
-  const drafts = host.publish === true ? draftsKeeper(deploying.keyValues) : undefined;
-  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit, drafts }, reread };
+  return { ...commits, workflows, connections: gate, reread };
 }
