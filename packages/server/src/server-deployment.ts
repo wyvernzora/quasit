@@ -1,6 +1,7 @@
 import type { GitRepository } from "@quasit/catalog";
 import type { KeyValueStore } from "@quasit/core";
 
+import type { CheckRoute } from "./api-check.js";
 import type { catalogHolder } from "./catalog-holder.js";
 import { connectionGate } from "./connection-gate.js";
 import type { ConnectionHolder } from "./connection-holder.js";
@@ -36,6 +37,10 @@ export interface Deploying {
   readonly loaded: LoadedWorkspace;
   /** Whether an earlier start stored the commit of `loaded` as the deployed commit. */
   readonly recorded: boolean;
+  /** With `--publish`, the full name of the branch `--ref` names, which a publish moves. */
+  readonly branch?: string | undefined;
+  /** The check of `POST /check`, which a publish runs over its draft. Without it nothing publishes. */
+  readonly check?: CheckRoute["check"];
   /** The connections of the stored settings, which every run, check and listing holds while it lasts. */
   readonly connections: ConnectionHolder;
   /** The server settings of the stored settings, which every run reads as it starts. */
@@ -80,7 +85,7 @@ export function serverDeployment(deploying: Deploying) {
   const commits = commitDeployment({
     ...deploying,
     repository,
-    ref: host.ref,
+    ref: deploying.branch ?? host.ref,
     commit: now.commit,
     workflows,
     swap: next => {

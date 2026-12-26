@@ -69,10 +69,11 @@ export function draftsKeeper(store: KeyValueStore) {
         return draft;
       });
     },
-    /** Delete the draft, resolving whether there was one. */
-    delete(name: string) {
+    /** Delete the draft, only at `version` when one is given, resolving whether it was deleted. */
+    delete(name: string, version?: number) {
       return queued(async () => {
-        if (!(await read(name))) return false;
+        const stored = await read(name);
+        if (!stored || (version !== undefined && stored.version !== version)) return false;
         await store.delete(draftsNamespace, name);
         return true;
       });

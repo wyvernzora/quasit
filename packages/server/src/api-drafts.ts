@@ -15,6 +15,7 @@ import type { LogEntry } from "./trigger-run.js";
 export const draftPaths: [string, string][] = [
   ["/drafts", "GET, HEAD"],
   ["/drafts/:name", "GET, HEAD, PUT, DELETE"],
+  ["/drafts/:name/publish", "POST"],
 ];
 
 /**

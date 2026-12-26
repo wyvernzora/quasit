@@ -43,13 +43,17 @@ export function deployer(host: DeployerHost) {
     /** Whether the deployed commit's files did not load. */
     empty: () => empty,
     ending,
-    /** Deploy `to`, or reject with the `Refusal` of the step that refused it. */
-    async deploy(to: string) {
+    /**
+     * Deploy `to`, or reject with the `Refusal` of the step that refused it. `before` runs once `to` has passed every
+     * check, before it is stored, and a rejection there changes nothing either: a publish moves its branch there.
+     */
+    async deploy(to: string, before: () => Promise<void> = () => Promise.resolve()) {
       const candidate = await loadCandidate(host.repository, to, host.working());
       const broken = host.breaks(candidate.snapshot);
       if (broken !== undefined) throw new Refusal("rejected", broken, to);
       const late = ending();
       if (late !== undefined) throw new Refusal(codes.closed, late, to);
+      await before();
       await storeDeployed(host.keyValues, to).catch((error: unknown) => {
         throw new Refusal(codes.unavailable, describe(error, "The deployed commit could not be stored"), to);
       });

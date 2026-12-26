@@ -7,6 +7,7 @@ import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
 import { filesRoute } from "./api-files.js";
 import { apiGuard } from "./api-guard.js";
+import { publishRoute } from "./api-publish.js";
 import { pullRoute } from "./api-pull.js";
 import { type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
@@ -16,6 +17,7 @@ import type { ContractList } from "./contract-list.js";
 import type { DraftsKeeper } from "./drafts-keeper.js";
 import { pageRoute } from "./page-route.js";
 import type { Pull } from "./pull-answer.js";
+import type { Publish } from "./publish-gate.js";
 
 export interface ApiRoutes extends RunRoutes {
   /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
@@ -30,12 +32,13 @@ export interface ApiRoutes extends RunRoutes {
 
 /**
  * What a server that runs a commit reads: its repository, the commit it runs now, which a pull moves, and with
- * `--publish` where it keeps its drafts.
+ * `--publish` where it keeps its drafts and what publishes one.
  */
 export interface CommitSource {
   readonly repository: GitRepository;
   readonly commit: () => string | undefined;
   readonly drafts?: DraftsKeeper | undefined;
+  readonly publish?: Publish | undefined;
 }
 
 /**
@@ -87,6 +90,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
     sourceRoute(app, routes.reader, source.repository);
     paths.push([sourcePath, "GET, HEAD"]);
     draftsRoute(app, source.drafts, source.commit, routes.log, routes.track);
+    publishRoute(app, source.publish, routes.log, routes.track);
     paths.push(...draftPaths);
   }
   pageRoute(app, routes.page);

@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { type Overlay, overlayLimits } from "@quasit/catalog";
@@ -31,6 +31,13 @@ export const checkMaxBytes = 6 * overlayLimits.maxBytes + 1048576;
 /** The ways a check stops short of an answer, each logged. */
 const stopped: readonly string[] = [codes.timeout, codes.limit, codes.cancelled];
 
+/** Answer a check that failed, logging one that stopped with its reason, which is all the entry holds. */
+export function checkFailure(c: Context, error: unknown, log: (entry: LogEntry) => void) {
+  if (error instanceof QuasitError && stopped.includes(error.code))
+    log({ level: "error", msg: "check stopped", reason: error.code });
+  return failure(c, error);
+}
+
 /**
  * `POST /check` takes `{}` or `{ overlay }` and answers what the check found. It stops when its client goes away. A
  * check that stops is logged with its reason, which is all the entry holds.
@@ -58,9 +65,7 @@ export function checkRoute(
     try {
       return c.json(await work);
     } catch (error) {
-      if (error instanceof QuasitError && stopped.includes(error.code))
-        log({ level: "error", msg: "check stopped", reason: error.code });
-      return failure(c, error);
+      return checkFailure(c, error, log);
     }
   });
 }
