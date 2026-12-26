@@ -12,15 +12,20 @@ import { commit } from "../../../test/git-fixture.js";
 import { call } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
 import { fakeInference, put } from "./server-workspace.js";
-import { settingsFile, settingsOf, workflow, workspaceSettings } from "./trigger-workspace.js";
+import { settingsFile, workflow, workspaceSettings } from "./trigger-workspace.js";
 
 export const manifest = (extra = "", input = "{ type: object }") =>
   `description: Test\ndriver: typescript\ninput: ${input}\noutput: { type: object }\n${extra}`;
-export const http = "{ driver: http, baseUrl: http://127.0.0.1:9 }";
 const items = "{ type: object, properties: { items: { type: array } } }";
 
 /** The workflow that starts `yearly`. */
 export const yearly = workflow("yearly", "yearly", { source: "schedule", with: { cron: "0 0 1 1 *" } });
+
+/** The connection `api` that nothing calls. */
+export const api = { driver: "http", baseUrl: "http://127.0.0.1:9" };
+
+/** The settings document of `base`, with `connections` in place of its own. */
+export const pullSettings = (connections: JsonObject = { api }) => JSON.stringify({ workflows: [yearly], connections });
 
 /**
  * A workspace whose `echo` says `first`, with a failure task `notify` that returns its notice, a connection `api` that
@@ -29,12 +34,11 @@ export const yearly = workflow("yearly", "yearly", { source: "schedule", with: {
 export const base = {
   ...echoing("first"),
   "quasit.yaml": "onFailure: notify\n",
-  "connections.yaml": `api: ${http}\n`,
   "tasks/notify/task.yaml": manifest(),
   "tasks/notify/task.ts": "export default (input: object) => input;\n",
   "tasks/yearly/task.yaml": manifest("", items),
   "tasks/yearly/task.ts": "export default () => ({});\n",
-  [settingsFile]: settingsOf([yearly]),
+  [settingsFile]: pullSettings(),
 };
 
 /** Wait for a condition that the server's own work changes, failing after 20 seconds. */

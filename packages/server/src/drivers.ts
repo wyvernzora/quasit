@@ -11,7 +11,7 @@ export const taskFormats: Readonly<Record<string, TaskFormat>> = {
   inference: inferenceTask,
 };
 
-/** The connection drivers this host knows, by the name a `connections.yaml` entry gives as `driver`. */
+/** The connection drivers this host knows, by the name a connection of the settings gives as `driver`. */
 export const connectionDrivers: Readonly<Record<string, ConnectionDriver>> = {
   http: httpConnection,
   mcp: mcpConnection,

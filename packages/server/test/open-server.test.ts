@@ -3,29 +3,20 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { codes, inMemoryTriggerStore, type TriggerStore } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
-import { echo, fakeInference, inference, put, serve, serverWorkspace } from "./server-workspace.js";
+import { connections, idle } from "./connection-spy.js";
+import { echo, fakeInference, inference, put, serve, serverWorkspace, settingsFile } from "./server-workspace.js";
 import { triggerFiles, triggerServer } from "./trigger-workspace.js";
 
-const connections = vi.hoisted(() => ({ closed: 0 }));
+vi.mock("@quasit/connections", async original =>
+  (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>()),
+);
 
-vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
-  return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
-      return {
-        ...loaded,
-        close() {
-          connections.closed++;
-          return loaded.close();
-        },
-      };
-    },
-  };
-});
-
-const hold = { "tasks/hold/task.yaml": inference("fake/hold"), "tasks/hold/task.md": "Wait.\n" };
+/** A task that holds until released, and one connection that nothing calls. */
+const hold = {
+  "tasks/hold/task.yaml": inference("fake/hold"),
+  "tasks/hold/task.md": "Wait.\n",
+  [settingsFile]: JSON.stringify({ connections: idle }),
+};
 
 test("one engine runs two runs at the same time and both finish", async () => {
   const workspace = await serverWorkspace(hold);
@@ -40,7 +31,7 @@ test("one engine runs two runs at the same time and both finish", async () => {
 });
 
 test("close lets an admitted run finish within the grace and refuses new runs", async () => {
-  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...hold });
   const { server, fake } = await serve(workspace);
   const run = await server.engine.start("hold", {});
   await fake.holding(1);
@@ -59,7 +50,7 @@ test("close lets an admitted run finish within the grace and refuses new runs", 
 });
 
 test("a run that outlasts the grace is cancelled and the connections close once", async () => {
-  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...hold });
   const { server, fake } = await serve(workspace);
   const run = await server.engine.start("hold", {});
   await fake.holding(1);
@@ -121,7 +112,9 @@ test("close waits for trigger work when the engine fails to close, and still rej
     },
   };
   const failure = new Error("Driver failed");
-  const files = { ...triggerFiles({ flow: "[{ source: claim, every: 60 }]" }), "connections.yaml": "" };
+  const files = triggerFiles({ flow: "[{ source: claim, every: 60 }]" });
+  const settings = JSON.parse(files[settingsFile] ?? "{}") as object;
+  files[settingsFile] = JSON.stringify({ ...settings, connections: idle });
   const t = await triggerServer(files, {
     store,
     closeDriver: () => Promise.reject(failure),
@@ -148,24 +141,14 @@ test("close waits for trigger work when the engine fails to close, and still rej
   expect(connections.closed).toBe(1);
 });
 
-test("an inference opener that rejects fails start-up and closes the connections", async () => {
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
-  connections.closed = 0;
+test("an inference opener that rejects fails start-up before any connection is built", async () => {
+  const workspace = await serverWorkspace({ ...hold });
+  connections.built = 0;
   const failure = new Error("No inference");
-  await expect(openServer({ workspace, memory: true, env: {}, inference: () => Promise.reject(failure) })).rejects.toBe(
-    failure,
-  );
-  expect(connections.closed).toBe(1);
-});
-
-test("a connection that takes a reserved name fails start-up and closes the connections", async () => {
-  const connection = "kv:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n";
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": connection });
-  connections.closed = 0;
-  await expect(
-    openServer({ workspace, memory: true, env: {}, inference: () => Promise.resolve(fakeInference().driver) }),
-  ).rejects.toMatchObject({ code: codes.invalid });
-  expect(connections.closed).toBe(1);
+  const settings = workspace + "/" + settingsFile;
+  const opening = openServer({ workspace, memory: true, settings, env: {}, inference: () => Promise.reject(failure) });
+  await expect(opening).rejects.toBe(failure);
+  expect(connections.built).toBe(0);
 });
 
 test("a refused model fails only its run while a TypeScript task still runs", async () => {

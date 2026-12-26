@@ -13,9 +13,11 @@ import {
 import { openServer } from "@quasit/server";
 
 import { serveCommand } from "../src/serve-command.js";
+import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
 
+import { connections } from "./connection-spy.js";
 import { notices, notifying, recorded } from "./failure-workspace.js";
-import { fakeInference, serverWorkspace } from "./server-workspace.js";
+import { connectionSettings, fakeInference, serverWorkspace, settingsFile } from "./server-workspace.js";
 import { fakeTask, gate, triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 const history = vi.hoisted(() => ({
@@ -25,7 +27,6 @@ const history = vi.hoisted(() => ({
   /** The one run store of the test, which every server it opens keeps history in, as a database would be shared. */
   shared: undefined as RunStore | undefined,
 }));
-const connections = vi.hoisted(() => ({ closed: 0 }));
 
 vi.mock("@quasit/core", async original => {
   const actual = await original<typeof import("@quasit/core")>();
@@ -44,27 +45,14 @@ vi.mock("@quasit/core", async original => {
   };
 });
 
-vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
-  return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
-      return {
-        ...loaded,
-        close() {
-          connections.closed++;
-          return loaded.close();
-        },
-      };
-    },
-  };
-});
+vi.mock("@quasit/connections", async original =>
+  (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>()),
+);
 
 beforeEach(() => {
   history.interrupt = undefined;
   history.shared = undefined;
-  connections.closed = 0;
+  connections.built = 0;
 });
 
 const minute = 60000;
@@ -102,6 +90,36 @@ test("start-up marks an unfinished run as interrupted and reports it once, and a
   await second.server.close({ graceMs: minute });
   expect(second.entries).toEqual([]);
   expect(await notices(second.server)).toHaveLength(1);
+});
+
+test("a failure task that binds a connection's tool delivers the start-up notice through it", async () => {
+  let looked = 0;
+  const mcp = await serveMcp([
+    {
+      definition: { name: "lookup", inputSchema: { type: "object" } },
+      call: () => {
+        looked++;
+        return text("found");
+      },
+    },
+  ]);
+  const files = notifying({});
+  files["tasks/ops/notify/task.yaml"] = fakeTask("notify", {
+    extra: "tools:\n  - alias: lookup\n    target: policy/lookup\n",
+  });
+  files[settingsFile] = connectionSettings(`policy: { driver: mcp, url: "${mcp.url}" }`);
+  const workspace = await crashed(files, "flow");
+  const t = await triggerServer(
+    {},
+    {
+      workspace,
+      handlers: { notify: (_input, _signal, invocation) => invocation.call("lookup", {}) },
+    },
+  );
+  await t.until(() => t.count("notification sent") + t.count("notification failed") === 1);
+  await t.server.close({ graceMs: minute });
+  expect(t.entries.map(({ msg, error }) => [msg, error])).toEqual([["notification sent", undefined]]);
+  expect(looked).toBe(1);
 });
 
 test("an unfinished test run is marked and not reported, beside a normal one that is", async () => {
@@ -148,7 +166,7 @@ test("a store that cannot mark the unfinished runs fails start-up by its stage a
   });
   const failure = Object.assign(new Error("EACCES: permission denied, open '/private'"), { code: "EACCES" });
   history.interrupt = () => Promise.reject(failure);
-  const workspace = await crashed({ ...notifying(triggerFiles({ flow })), "connections.yaml": "" }, "flow");
+  const workspace = await crashed({ ...notifying(triggerFiles({ flow })) }, "flow");
   const fake = fakeInference();
   const lines: string[] = [];
   const code = await serveCommand(["serve", "--workspace", workspace, "--memory"], {
@@ -161,7 +179,7 @@ test("a store that cannot mark the unfinished runs fails start-up by its stage a
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
     { level: "error", msg: "start-up failed", workspace, error: "Unfinished runs could not be marked (EACCES)" },
   ]);
-  expect(connections.closed).toBe(1);
+  expect(connections.built).toBe(0);
   expect(fake.closed).toBe(1);
   expect(vi.getTimerCount()).toBe(0);
   expect(await marked()).toBe(false);

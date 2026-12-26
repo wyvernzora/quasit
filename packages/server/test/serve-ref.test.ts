@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
@@ -11,7 +11,7 @@ import { commit, git, scratch } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
 import { echoing, repository, serveAt } from "./ref-workspace.js";
-import { put } from "./server-workspace.js";
+import { connectionSettings, put, settingsFile } from "./server-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -73,7 +73,6 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
     const { root } = await repository({
       ...echoing("commit"),
       "quasit.yaml": "limits: { maxBytes: 1000 }\n",
-      "connections.yaml": `api: { driver: http, baseUrl: "${url}" }\n`,
       "tasks/call/task.yaml": manifest("tools: [{ alias: api, target: api/request }]\n"),
       "tasks/call/task.ts":
         "export default async (_: object, { tools }) => ({ status: (await tools.api({ method: 'GET', path: '/' })).status });\n",
@@ -86,16 +85,17 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
     await put(root, {
       ...echoing("tree"),
       "quasit.yaml": "limits: { maxBytes: 4000000 }\n",
-      "connections.yaml": `other: { driver: http, baseUrl: "${url}" }\n`,
       "mounts.yaml": "elsewhere: { path: vendor/missing }\n",
     });
+    const settings = join(root, settingsFile);
+    await writeFile(settings, connectionSettings(`api: { driver: http, baseUrl: "${url}" }\n`));
     let workspace = root;
     if (kind !== "a repository whose working tree changed") {
       workspace = join(await scratch(), "bare.git");
       git(root, "clone", "-q", "--bare", root, workspace);
     }
 
-    const { server } = await serveAt(workspace, "main");
+    const { server } = await serveAt(workspace, "main", undefined, settings);
     expect(server.tasks).toBe(3);
     await expect(server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "commit" } });
     await expect(server.engine.invoke("echo", { text: "x".repeat(2000) })).rejects.toMatchObject({
@@ -107,20 +107,13 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
 );
 
 test("the configuration in force is the ref's, not HEAD's", async () => {
-  const [ours, theirs] = [await service(200), await service(418)];
-  const configured = (maxBytes: number, url: string) => ({
-    "quasit.yaml": `limits: { maxBytes: ${String(maxBytes)} }\n`,
-    "connections.yaml": `api: { driver: http, baseUrl: "${url}" }\n`,
-  });
+  const configured = (maxBytes: number) => ({ "quasit.yaml": `limits: { maxBytes: ${String(maxBytes)} }\n` });
   const { root, head: release } = await repository({
     ...echoing("release"),
-    ...configured(1000, ours),
-    "tasks/call/task.yaml": manifest("tools: [{ alias: api, target: api/request }]\n"),
-    "tasks/call/task.ts":
-      "export default async (_: object, { tools }) => ({ status: (await tools.api({ method: 'GET', path: '/' })).status });\n",
+    ...configured(1000),
   });
   git(root, "branch", "release");
-  await put(root, configured(4000000, theirs));
+  await put(root, configured(4000000));
   expect(commit(root)).not.toBe(release);
 
   const { server } = await serveAt(root, "release");
@@ -128,7 +121,6 @@ test("the configuration in force is the ref's, not HEAD's", async () => {
   await expect(server.engine.invoke("echo", { text: "x".repeat(2000) })).rejects.toMatchObject({
     code: codes.limit,
   });
-  await expect(server.engine.invoke("call", {})).resolves.toMatchObject({ output: { status: 200 } });
 });
 
 test("a branch, an annotated tag and a full object name each name the commit that runs", async () => {

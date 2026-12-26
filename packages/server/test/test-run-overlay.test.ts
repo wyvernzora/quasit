@@ -7,7 +7,7 @@ import { openServer } from "@quasit/server";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
-import { fakeInference, put } from "./server-workspace.js";
+import { connectionSettings, fakeInference, put, settingsFile } from "./server-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -18,7 +18,7 @@ const files = {
   ...echoing("base"),
   "tasks/caller/task.yaml": typescript("tools:\n  - alias: echo\n    target: echo\n"),
   "tasks/caller/task.ts": "export default (input: object, { tools }: any) => tools.echo(input);\n",
-  "connections.yaml": "crm:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n",
+  [settingsFile]: connectionSettings("crm:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n"),
 };
 const replaced = { "tasks/echo/task.ts": echoing("overlay")["tasks/echo/task.ts"] };
 
@@ -170,7 +170,7 @@ test("history records an overlay's digest for its run alone, the same for the sa
 });
 
 test("the source of a run under an overlay is not found, and a run of the commit's own tasks has it", async () => {
-  const { root } = await repository({ ...files, "connections.yaml": "" });
+  const { root } = await repository({ ...files });
   const server = await openServer({
     workspace: root,
     ref: "main",

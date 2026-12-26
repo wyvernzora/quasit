@@ -27,29 +27,25 @@ export async function refuseRewrite(repository: GitRepository, from: string, to:
 }
 
 /**
- * Load the candidate as start-up would and close its connections, which loading opened without contacting anything.
- * Anything start-up refuses is refused here.
+ * Load the candidate as start-up would. Anything start-up refuses is refused here, and so is a mount or task name that
+ * one of the working `connections` takes.
  */
 export async function loadCandidate(
   repository: GitRepository,
   to: string,
-  env: Readonly<Record<string, string | undefined>>,
+  connections: readonly string[],
 ): Promise<LoadedWorkspace> {
   try {
-    const candidate = await loadWorkspace(await filesAt(repository, to), env);
-    await candidate.connections.close();
-    return candidate;
+    return loadWorkspace(await filesAt(repository, to), connections);
   } catch (error) {
     throw new Refusal("rejected", describe(error, "The candidate could not be loaded"), to);
   }
 }
 
-/** Whether `quasit.yaml` or `connections.yaml` differs as text between the two commits, absent included. */
+/** Whether `quasit.yaml` differs as text between the two commits, absent included. */
 export async function configChanged(repository: GitRepository, from: string, to: string) {
   try {
-    for (const file of ["quasit.yaml", "connections.yaml"])
-      if ((await rootFile(repository, from, file)) !== (await rootFile(repository, to, file))) return true;
-    return false;
+    return (await rootFile(repository, from, "quasit.yaml")) !== (await rootFile(repository, to, "quasit.yaml"));
   } catch (error) {
     throw new Refusal("rejected", describe(error, "The configuration could not be compared"), to);
   }

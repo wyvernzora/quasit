@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 
 import { call } from "./api-workspace.js";
-import { base, manifest, pullServer, until, yearly } from "./pull-workspace.js";
+import { api, base, manifest, pullServer, until, yearly } from "./pull-workspace.js";
 import { workflow } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
@@ -85,6 +85,51 @@ test("a pull made while a settings write is storing its document is checked agai
   expect(p.seen("pull refused")[0]?.reason).toBe(
     `Workflow ${daily.id as string}: Unknown task at /settings/workflows/1/task`,
   );
+  expect(p.server.commit).toBe(p.head);
+  expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 2, problems: [] });
+});
+
+/** A candidate's mount of a bundle as `wiki`, which a connection of that name would hand every tool of it. */
+const wiki = {
+  "mounts.yaml": "wiki: { path: vendor/wiki }\n",
+  "vendor/wiki/echo/task.yaml": manifest(),
+  "vendor/wiki/echo/task.ts": "export default (input: object) => input;\n",
+};
+/** Add the connection `wiki` beside `api`. */
+const connect = (port: number) =>
+  call(
+    port,
+    "PUT",
+    "/settings",
+    JSON.stringify({ version: 1, settings: { workflows: [yearly], connections: { api, wiki: api } } }),
+  );
+
+test("a connection write made while a pull is storing a commit that mounts its name is refused", async () => {
+  const p = await pullServer();
+  const to = await p.advance(wiki);
+  const [pulled, written] = await interleave(
+    "quasit/deployment",
+    () => p.pull(),
+    () => connect(p.port),
+  );
+  expect(pulled.json).toMatchObject({ commit: to, changed: true });
+  const message = "A deployed mount takes the name of the connection at /settings/connections/wiki";
+  expect([written.status, written.json]).toEqual([400, { code: "invalid", message }]);
+  expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 1, problems: [] });
+});
+
+test("a pull that mounts a connection's name, made while the write that adds it is storing, is refused", async () => {
+  const p = await pullServer();
+  await p.advance(wiki);
+  const [written, pulled] = await interleave(
+    "quasit/settings",
+    () => connect(p.port),
+    () => p.pull(),
+  );
+  expect(written.status).toBe(200);
+  expect([pulled.status, pulled.json]).toEqual([422, { code: "rejected" }]);
+  await until(() => p.seen("pull refused").length === 1);
+  expect(p.seen("pull refused")[0]?.reason).toBe("mounts.yaml: The mount name wiki is taken by a connection");
   expect(p.server.commit).toBe(p.head);
   expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 2, problems: [] });
 });

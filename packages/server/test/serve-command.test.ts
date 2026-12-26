@@ -14,7 +14,8 @@ import { commit } from "../../../test/git-fixture.js";
 import { serveCommand } from "../src/serve-command.js";
 
 import { echoing, repository } from "./ref-workspace.js";
-import { echo, fakeInference, inference, put, serverWorkspace } from "./server-workspace.js";
+import { connectionSettings, echo, fakeInference, inference, put, serverWorkspace } from "./server-workspace.js";
+import { connections, idle } from "./connection-spy.js";
 import { named, settingsFile, triggerFiles } from "./trigger-workspace.js";
 
 const opened = vi.hoisted(() => ({
@@ -22,7 +23,6 @@ const opened = vi.hoisted(() => ({
   /** Replaces the opened server as the command sees it. */
   wrap: undefined as ((server: Server) => Server) | undefined,
 }));
-const connections = vi.hoisted(() => ({ closed: 0 }));
 
 vi.mock("../src/open-server.js", async original => {
   const actual = await original<typeof import("../src/open-server.js")>();
@@ -36,24 +36,17 @@ vi.mock("../src/open-server.js", async original => {
   };
 });
 
-vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
-  return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
-      return {
-        ...loaded,
-        close() {
-          connections.closed++;
-          return loaded.close();
-        },
-      };
-    },
-  };
-});
+vi.mock("@quasit/connections", async original =>
+  (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>()),
+);
 
 const hold = { "tasks/hold/task.yaml": inference("fake/hold"), "tasks/hold/task.md": "Wait.\n" };
+/** Files with one connection that nothing calls in their settings, which `withSettings` starts with. */
+const connected = (files: Record<string, string>) => ({
+  ...files,
+  [settingsFile]: JSON.stringify({ connections: idle }),
+});
+const withSettings = (workspace: string) => ["--settings", join(workspace, settingsFile)];
 
 /** Signals delivered by the test instead of the operating system. */
 function signals() {
@@ -83,6 +76,7 @@ interface Overrides {
 function start(args: string[], env: Record<string, string> = {}, overrides: Overrides = {}) {
   opened.server = Promise.withResolvers<Server>();
   opened.wrap = undefined;
+  connections.built = 0;
   connections.closed = 0;
   const lines: string[] = [];
   const errors: string[] = [];
@@ -185,46 +179,41 @@ test("a signal during start-up stops the server before any workflow polls", asyn
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
 });
 
-test("a start-up failure exits 1 with a message that quotes no secret", async () => {
+test("a connection whose secret is no header value is broken, and no line quotes a secret", async () => {
   const workspace = await serverWorkspace({
     ...echo,
-    "connections.yaml": [
-      "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: API_KEY } }",
-      "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: BAD_KEY } }",
-    ].join("\n"),
+    [settingsFile]: connectionSettings(
+      [
+        "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: API_KEY } }",
+        "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: BAD_KEY } }",
+      ].join("\n"),
+    ),
   });
   const env = { API_KEY: "private-api-key", BAD_KEY: "private\nbad-key" };
-  const serving = start(["serve", "--workspace", workspace, "--memory"], env);
+  const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)], env);
+  await opened.server.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events().filter(event => event.msg === "connection broken")).toEqual([
+    { level: "error", msg: "connection broken", name: "bad", code: "secret_invalid" },
+  ]);
+  for (const value of ["private-api-key", "bad-key"]) expect(serving.lines.join("\n")).not.toContain(value);
+});
+
+test.each(["quasit.yaml"])("the start-up failure for invalid YAML in %s quotes no value", async file => {
+  const workspace = await serverWorkspace({ ...echo, [file]: "key: FAKE_SECRET\nkey: x\n" });
+  const serving = start(["serve", "--workspace", workspace, "--memory"]);
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([
     {
       level: "error",
       msg: "start-up failed",
       workspace,
-      error: "connections.yaml: Environment variable BAD_KEY for connection bad is not a valid header value",
+      error: file + ": Invalid YAML (DUPLICATE_KEY) at line 2, column 1",
     },
   ]);
-  for (const value of ["private-api-key", "bad-key"]) expect(serving.lines.join("\n")).not.toContain(value);
-  expect(serving.source.count()).toBe(0);
+  expect(serving.lines.join("\n")).not.toContain("FAKE_SECRET");
 });
-
-test.each(["quasit.yaml", "connections.yaml"])(
-  "the start-up failure for invalid YAML in %s quotes no value",
-  async file => {
-    const workspace = await serverWorkspace({ ...echo, [file]: "key: FAKE_SECRET\nkey: x\n" });
-    const serving = start(["serve", "--workspace", workspace, "--memory"]);
-    await expect(serving.code).resolves.toBe(1);
-    expect(serving.events()).toEqual([
-      {
-        level: "error",
-        msg: "start-up failed",
-        workspace,
-        error: file + ": Invalid YAML (DUPLICATE_KEY) at line 2, column 1",
-      },
-    ]);
-    expect(serving.lines.join("\n")).not.toContain("FAKE_SECRET");
-  },
-);
 
 const secret = "private-env-value";
 
@@ -249,7 +238,7 @@ test.each([
 });
 
 test("a driver whose stats cannot be read fails start-up by its stage and is closed", async () => {
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...echo });
   const fake = fakeInference();
   const driver = Object.defineProperty({ ...fake.driver }, "stats", {
     get() {
@@ -262,7 +251,7 @@ test("a driver whose stats cannot be read fails start-up by its stage and is clo
     { inference: () => Promise.resolve(driver) },
   );
   await expect(serving.code).resolves.toBe(1);
-  expect({ driver: fake.closed, connections: connections.closed }).toEqual({ driver: 1, connections: 1 });
+  expect({ driver: fake.closed, connections: connections.built }).toEqual({ driver: 1, connections: 0 });
   expect(serving.events()).toEqual([
     { level: "error", msg: "start-up failed", workspace, error: "The metrics could not be set up" },
   ]);
@@ -279,11 +268,11 @@ test("a quasit.yaml that cannot be read is logged by its stage and code", async 
 });
 
 test("a driver that fails to close is logged by its stage without its message", async () => {
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const workspace = await serverWorkspace(connected(echo));
   const fake = fakeInference();
   const driver = { ...fake.driver, close: () => Promise.reject(new Error("boom " + secret)) };
   const serving = start(
-    ["serve", "--workspace", workspace, "--memory"],
+    ["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)],
     {},
     { inference: () => Promise.resolve(driver) },
   );
@@ -579,14 +568,14 @@ test("a health port in use fails start-up by its stage and closes the engine, it
   taken.listen(0);
   await once(taken, "listening");
   const { port } = taken.address() as { port: number };
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...echo });
   const serving = start(["serve", "--workspace", workspace, "--memory", "--health-port", String(port)]);
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([
     { level: "error", msg: "start-up failed", workspace, error: "The health port could not be opened (EADDRINUSE)" },
   ]);
   expect(serving.fake.closed).toBe(1);
-  expect(connections.closed).toBe(1);
+  expect(connections.built).toBe(0);
   expect(serving.source.count()).toBe(0);
 });
 
@@ -633,7 +622,7 @@ test.each([
     "DATABASE_URL and --memory both choose where run history is kept: give one",
   ],
 ])("a start with %s fails with exit 1 before it opens anything", async (_, flags, env, error) => {
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...echo });
   let drivers = 0;
   const serving = start(["serve", "--workspace", workspace, ...flags], env, {
     inference: () => {
@@ -644,17 +633,17 @@ test.each([
   await expect(serving.code).resolves.toBe(1);
   expect(serving.events()).toEqual([{ level: "error", msg: "start-up failed", workspace, error }]);
   expect(serving.errors).toEqual([]);
-  expect({ drivers, connections: connections.closed }).toEqual({ drivers: 0, connections: 0 });
+  expect({ drivers, connections: connections.built }).toEqual({ drivers: 0, connections: 0 });
   expect(serving.lines.join("\n")).not.toContain("planted");
   expect(serving.source.count()).toBe(0);
 });
 
 test("a log that cannot be written changes nothing and the server still drains and closes once", async () => {
-  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const workspace = await serverWorkspace(connected(hold));
   const log = () => {
     throw new Error("write EPIPE");
   };
-  const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
+  const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)], {}, { log });
   const run = await held(serving);
   serving.source.send("SIGTERM");
   serving.fake.release();
@@ -669,9 +658,9 @@ test("a log that rejects leaves no unhandled rejection and the server still drai
   const unhandled = vi.fn();
   process.on("unhandledRejection", unhandled);
   try {
-    const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+    const workspace = await serverWorkspace(connected(hold));
     const log = () => Promise.reject(new Error("write EPIPE"));
-    const serving = start(["serve", "--workspace", workspace, "--memory"], {}, { log });
+    const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)], {}, { log });
     const run = await held(serving);
     serving.source.send("SIGTERM");
     serving.fake.release();
@@ -687,9 +676,9 @@ test("a log that rejects leaves no unhandled rejection and the server still drai
 });
 
 test("an unexpected failure after start-up closes the server before the command settles", async () => {
-  const workspace = await serverWorkspace({ ...hold, "connections.yaml": "" });
+  const workspace = await serverWorkspace(connected(hold));
   const failure = new Error("Unexpected");
-  const serving = start(["serve", "--workspace", workspace, "--memory"]);
+  const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)]);
   opened.wrap = server => ({
     ...server,
     get tasks(): number {

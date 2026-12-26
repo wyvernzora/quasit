@@ -29,11 +29,12 @@ export async function repository(files: Record<string, string>) {
  * Open a server over `workspace` at `ref`, or over its working tree without one, with the API on a free port and the
  * fake inference driver. It is closed when the test finishes.
  */
-export async function serveAt(workspace: string, ref?: string, fake = fakeInference()) {
+export async function serveAt(workspace: string, ref?: string, fake = fakeInference(), settings?: string) {
   const server = await openServer({
     workspace,
     ...(ref !== undefined && { ref }),
     memory: true,
+    ...(settings !== undefined && { settings }),
     env: {},
     apiPort: 0,
     inference: () => Promise.resolve(fake.driver),

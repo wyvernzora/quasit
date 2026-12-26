@@ -5,6 +5,7 @@ import type { JsonObject, RunEvent } from "@quasit/core";
 import { serve } from "../../driver-mcp/test/server.js";
 
 import { call, settledRun } from "./api-workspace.js";
+import { connectionSettings, settingsFile } from "./server-workspace.js";
 
 const typescript = (tools: string) =>
   `description: Test run task\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\ntools:\n${tools}`;
@@ -23,7 +24,9 @@ export async function syncWorkspace() {
     response.writeHead(201, { "content-type": "application/json" }).end('{"note":7}');
   });
   const files = {
-    "connections.yaml": `catalog:\n  driver: http\n  baseUrl: ${catalog.origin}\ncrm:\n  driver: http\n  baseUrl: ${crm.origin}\n`,
+    [settingsFile]: connectionSettings(
+      `catalog:\n  driver: http\n  baseUrl: ${catalog.origin}\ncrm:\n  driver: http\n  baseUrl: ${crm.origin}\n`,
+    ),
     "tasks/support/flow/task.yaml": typescript(binding("sync", "support/sync")),
     "tasks/support/flow/task.ts": "export default (input, { tools }) => tools.sync(input);\n",
     "tasks/support/sync/task.yaml": typescript(binding("read", "catalog/request") + binding("write", "crm/request")),
@@ -41,7 +44,7 @@ export async function syncWorkspace() {
 export function stateFiles(gate: string) {
   const kv = ["get", "set"].map(tool => binding(tool, "kv/" + tool, "    with: { namespace: notes }\n")).join("");
   return {
-    "connections.yaml": `gate:\n  driver: http\n  baseUrl: ${gate}\n`,
+    [settingsFile]: connectionSettings(`gate:\n  driver: http\n  baseUrl: ${gate}\n`),
     "tasks/call/task.yaml": typescript(binding("claim", "lease/claim") + kv),
     "tasks/call/task.ts": `export default async ({ calls }, { tools }) => {
   const outputs = [];

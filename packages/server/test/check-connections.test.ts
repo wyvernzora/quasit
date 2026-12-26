@@ -16,6 +16,7 @@ import { secret } from "../../driver-mcp/test/server.js";
 
 import { apiServer, call } from "./api-workspace.js";
 import { at, binding, checked, imports, manifest } from "./check-workspace.js";
+import { connectionSettings, settingsFile } from "./server-workspace.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -46,7 +47,7 @@ test("a binding into an unreachable connection is unverified and typed unknown, 
   const search =
     'export default async (_: Input, { tools }: Context): Promise<Output> => {\n  const { hits }: { hits: number } = await tools.search({ q: "a" });\n  await tools.thing({ any: hits });\n  return {};\n};\n';
   const files: Record<string, string> = {
-    "connections.yaml": mcp("down", down.url) + mcp("wiki", wiki.url),
+    [settingsFile]: connectionSettings(mcp("down", down.url) + mcp("wiki", wiki.url)),
     ...caller(
       "search",
       binding("search", "wiki/search") + binding("thing", "down/thing") + binding("gone", "nowhere"),
@@ -131,7 +132,7 @@ test("hostile schemas read no file, ask no server, execute nothing, and each is 
   );
   const names = Object.keys(tools);
   const files: Record<string, string> = {
-    "connections.yaml": mcp("evil", served.url),
+    [settingsFile]: connectionSettings(mcp("evil", served.url)),
     ...caller("evil", names.map(name => binding(name, "evil/" + name)).join("")),
   };
   const { port, entries } = await apiServer(files, undefined, env);

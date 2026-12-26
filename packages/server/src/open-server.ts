@@ -25,15 +25,14 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and workflows. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
-  const { loaded, stores, repository, deploy, settings, stored } = await openWorkspace(host, choice);
-  const { config, connections } = loaded;
+  const { loaded, stores, repository, deploy, settings, stored, connections } = await openWorkspace(host, choice);
+  const { config } = loaded;
   const now: Running = { commit: loaded.commit, tasks: loaded.size };
-  const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections, loaded.commit), host.workspace);
+  const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections.names, loaded.commit), host.workspace);
   const { engine, inference, contracts, check } = await openEngine(host, config, catalog, connections, stores);
-  /** Close what start-up has opened, before its failure is rethrown. */
+  /** Close what start-up has opened, before its failure is rethrown. No connection is built before start-up ends. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
-    await connections.close();
     await stores.close().catch(() => undefined);
   }
   const { metrics, counted } = await stage("The metrics could not be set up", () => measured(engine, inference)).catch(
@@ -50,7 +49,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   let closing = false;
   const keyValues = stores.lockedKeyValues;
   const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: () => closing };
-  const deployment = serverDeployment({ ...deploying, keeper: settings, stored, scheduler: () => scheduler });
+  const { tasks } = loaded;
+  const deployment = serverDeployment({ ...deploying, tasks, keeper: settings, stored, scheduler: () => scheduler });
   const { workflows } = deployment;
   const own = { reader, notifier, log, maxBytes, contracts, check, settings: { keeper: settings, workflows } };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, deployment.pull, repository);
@@ -66,10 +66,10 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await release(health, api);
     throw error;
   }
-  // Reported before any workflow starts.
-  notifyInterrupted(notifier, interrupted);
   const scheduler = startScheduler(counted, [], stores.triggers, log, notifier, metrics.poll);
   workflows.apply(loaded.snapshot);
+  // After the connections are offered, which a failure task may bind.
+  notifyInterrupted(notifier, interrupted);
   health.open();
   api.open();
   const shut = serverClose({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores });

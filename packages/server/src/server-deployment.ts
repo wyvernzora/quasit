@@ -1,8 +1,9 @@
-import type { GitRepository } from "@quasit/catalog";
-import type { Connections } from "@quasit/connections";
+import type { GitRepository, OverlayCatalog } from "@quasit/catalog";
 import type { KeyValueStore } from "@quasit/core";
 
 import type { catalogHolder } from "./catalog-holder.js";
+import { connectionGate } from "./connection-gate.js";
+import type { ConnectionHolder } from "./connection-holder.js";
 import type { Notifier } from "./failure-notifier.js";
 import { checkedCatalog } from "./mount-names.js";
 import { pullGate } from "./pull-gate.js";
@@ -25,8 +26,10 @@ export interface Deploying {
   readonly repository: GitRepository | undefined;
   readonly now: Running;
   readonly catalog: ReturnType<typeof catalogHolder>;
-  /** The connections the server runs with, which a pull that applies while running leaves unchanged. */
-  readonly connections: Connections;
+  /** The tasks `catalog` checks, which a write is weighed over as they are, so a name they take breaks no write. */
+  readonly tasks: OverlayCatalog;
+  /** The connections of the stored settings, which every run, check and listing holds while it lasts. */
+  readonly connections: ConnectionHolder;
   readonly keyValues: KeyValueStore;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
@@ -39,34 +42,39 @@ export interface Deploying {
 }
 
 /**
- * What keeps the scheduler on the stored workflows over the tasks the server runs, the pull gate of a server that runs a
- * commit, which a working tree has none of, and the promise that resolves once a pull asks for a restart. A pull that passes swaps the catalog in one assignment and then moves the scheduler to the
- * same workflows over the candidate's tasks. The mount and task names are checked against the running connections,
- * which are the candidate's, because a pull that changes `connections.yaml` needs a restart.
+ * What keeps the scheduler on the stored workflows and the runs on the stored connections over the tasks the server
+ * runs, the pull gate of a server that runs a commit, which a working tree has none of, and the promise that resolves
+ * once a pull asks for a restart. A pull that passes swaps the catalog in one assignment and then moves the scheduler
+ * and the connections to the same settings over the candidate's tasks. The mount and task names are checked against
+ * the connections that work at that moment.
  */
 export function serverDeployment(deploying: Deploying) {
   const { host, repository, now, catalog, connections } = deploying;
-  const tasks = async () => (await catalog.snapshot()).tasks;
+  let tasks = deploying.tasks;
+  const deployed = () => tasks.snapshot();
   const run = (next: Parameters<Scheduler["replace"]>[0]) => {
     deploying.scheduler().replace(next);
   };
   let restarting = () => false;
-  const workflows = workflowGate({ ...deploying, tasks, run, restarting: () => restarting() }, deploying.stored);
+  const gate = connectionGate(connections, deploying.log, deploying.notifier);
+  const hosted = { ...deploying, deployed, run, connections: gate, restarting: () => restarting() };
+  const workflows = workflowGate(hosted, deploying.stored);
   const restart = Promise.withResolvers<undefined>();
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
-    return { pull: undefined, drain: workflows.queue.drain, restart: restart.promise, workflows };
-  const gate = pullGate({
+    return { pull: undefined, drain: workflows.queue.drain, restart: restart.promise, workflows, connections: gate };
+  const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
     ref: host.ref,
     repository,
-    env: host.env,
+    working: connections.names,
     commit: now.commit,
     counts: () => ({ tasks: now.tasks, workflows: workflows.count() }),
     queue: workflows.queue,
     breaks: workflows.breaks,
     apply(candidate: LoadedWorkspace) {
-      catalog.replace(checkedCatalog(candidate.tasks, connections, candidate.commit));
+      ({ tasks } = candidate);
+      catalog.replace(checkedCatalog(tasks, connections.names, candidate.commit));
       workflows.apply(candidate.snapshot);
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
@@ -74,6 +82,6 @@ export function serverDeployment(deploying: Deploying) {
       restart.resolve(undefined);
     },
   });
-  ({ restarting } = gate);
-  return { ...gate, restart: restart.promise, workflows };
+  ({ restarting } = pulls);
+  return { ...pulls, restart: restart.promise, workflows, connections: gate };
 }

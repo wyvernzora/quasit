@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 
-import { codes } from "@quasit/core";
+import { codes, type JsonObject } from "@quasit/core";
 
 import { labelValues, sample, scrapeUntil } from "./metrics-workspace.js";
+import { connectionSettings } from "./server-workspace.js";
 import {
   fakeTask,
   itemsOutput,
@@ -107,10 +108,10 @@ const planted = {
 };
 
 test("the exposition holds no secret, connection setting, item, payload, cursor, setting, message or run ID", async () => {
-  const workspace = {
-    ...files(["claim"], { flow: `[{ source: claim, every: 3600, with: { queue: ${planted.setting} } }]` }),
-    "connections.yaml": `tickets:\n  driver: http\n  baseUrl: https://${planted.host}.invalid/api\n  auth: { header: Authorization, secret: PLANTED_TOKEN }\n`,
-  };
+  const flows = files(["claim"], { flow: `[{ source: claim, every: 3600, with: { queue: ${planted.setting} } }]` });
+  const { workflows } = JSON.parse(flows[settingsFile] ?? "{}") as { workflows: JsonObject[] };
+  const tickets = `tickets:\n  driver: http\n  baseUrl: https://${planted.host}.invalid/api\n  auth: { header: Authorization, secret: PLANTED_TOKEN }\n`;
+  const workspace = { ...flows, [settingsFile]: connectionSettings(tickets, workflows) };
   const { server, until, count, entries, inputs } = await triggerServer(workspace, {
     healthPort: true,
     env: { PLANTED_TOKEN: planted.secret },

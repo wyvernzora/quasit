@@ -11,7 +11,8 @@ import { openServer } from "../src/open-server.js";
 import { describe } from "../src/stages.js";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
-import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { connections, idle } from "./connection-spy.js";
+import { echo, fakeInference, inference, serverWorkspace, settingsFile } from "./server-workspace.js";
 
 const secret = "planted-secret-91be";
 
@@ -21,9 +22,8 @@ const mocks = vi.hoisted(() => ({
     ((actual: () => Promise<readonly RunSummary[]>) => Promise<readonly RunSummary[]>) | undefined,
   /** When set, every listing of the run store waits for this first. */
   listing: undefined as Promise<unknown> | undefined,
-  /** When set, `connections.yaml` loads one source, `vault`, whose listing rejects with this error. */
+  /** When set, every connection the server builds lists its tools by rejecting with this error. */
   failing: undefined as Error | undefined,
-  closed: 0,
   /** The one run store of the test, which every server it opens keeps history in. */
   shared: undefined as RunStore | undefined,
 }));
@@ -50,20 +50,14 @@ vi.mock("@quasit/core", async original => {
 });
 
 vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
+  const spied = (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>());
   return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
+    ...spied,
+    connectionsOf(...args: Parameters<typeof spied.connectionsOf>) {
+      const built = spied.connectionsOf(...args);
       const failing = mocks.failing;
-      const vault = { name: "vault", list: () => Promise.reject(failing ?? new Error()) };
-      return {
-        sources: failing ? [vault] : loaded.sources,
-        close() {
-          mocks.closed++;
-          return loaded.close();
-        },
-      };
+      if (!failing) return built;
+      return { ...built, sources: built.sources.map(({ name }) => ({ name, list: () => Promise.reject(failing) })) };
     },
   };
 });
@@ -72,7 +66,8 @@ beforeEach(() => {
   mocks.interrupt = undefined;
   mocks.failing = undefined;
   mocks.listing = undefined;
-  mocks.closed = 0;
+  connections.built = 0;
+  connections.closed = 0;
   mocks.shared = undefined;
 });
 
@@ -88,7 +83,12 @@ function listeners() {
   return { servers, find, calls: () => listen.mock.calls };
 }
 
-const hold = { "tasks/hold/task.yaml": inference("fake/hold"), "tasks/hold/task.md": "Wait.\n" };
+/** A task that holds until released, and one connection that nothing calls. */
+const hold = {
+  "tasks/hold/task.yaml": inference("fake/hold"),
+  "tasks/hold/task.md": "Wait.\n",
+  [settingsFile]: JSON.stringify({ connections: idle }),
+};
 
 test("the API listens on 127.0.0.1 only", async () => {
   const listening = listeners();
@@ -176,7 +176,7 @@ test("an API port in use fails start-up by its stage, closes what was opened and
   taken.listen(0, "127.0.0.1");
   await once(taken, "listening");
   const { port } = taken.address() as { port: number };
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": "" });
+  const workspace = await serverWorkspace({ ...echo });
   await inMemoryRunStore().create({ runId: "left-1", task: "echo", startedAt: 1 });
   const listening = listeners();
   const fake = fakeInference();
@@ -193,14 +193,14 @@ test("an API port in use fails start-up by its stage, closes what was opened and
   // The health check, which had opened, and the API, which could not.
   expect(listening.calls()).toEqual([[0], [port, "127.0.0.1"]]);
   expect(listening.servers().map(server => server.listening)).toEqual([false, false]);
-  expect([fake.closed, mocks.closed]).toEqual([1, 1]);
+  expect([fake.closed, connections.built]).toEqual([1, 0]);
   const left = await inMemoryRunStore().interruptUnfinished();
   expect(left.map(run => run.runId)).toEqual(["left-1"]);
 });
 
 test("shutdown closes the API before admission stops and drains a run it started within the grace", async () => {
   const listening = listeners();
-  const { server, fake, port, entries } = await apiServer({ ...hold, "connections.yaml": "" });
+  const { server, fake, port, entries } = await apiServer({ ...hold });
   const { runId } = (await call(port, "POST", "/runs", '{"task":"hold"}')).json as { runId: string };
   await fake.holding(1);
   // A request still being answered, which is not idle: its handler waits on a history listing that never ends.
@@ -228,25 +228,25 @@ test("shutdown closes the API before admission stops and drains a run it started
   await expect(call(port, "GET", "/runs")).rejects.toMatchObject({ code: "ECONNREFUSED" });
   await sleep(20);
   expect(closed).toBe(false);
-  expect(mocks.closed).toBe(0);
+  expect(connections.closed).toBe(0);
   fake.release();
   await closing;
   expect((await server.engine.runs.read(runId))?.status).toBe("succeeded");
   expect(entries.at(-1)).toEqual({ level: "info", msg: "run finished", runId, task: "hold", outcome: "succeeded" });
-  expect(mocks.closed).toBe(1);
+  expect(connections.closed).toBe(1);
 });
 
 test("no answer quotes a secret that a task throws or a connection fails with, and none allows another origin", async () => {
   mocks.failing = new Error(secret);
   const typescript = "driver: typescript\ninput: { type: object }\noutput: { type: object }\n";
   const files = {
-    "connections.yaml": "",
     "tasks/thrower/task.yaml": "description: Throw\n" + typescript,
     "tasks/thrower/task.ts": `export default () => {\n  throw new Error(${JSON.stringify(secret)});\n};\n`,
     "tasks/leaky/task.yaml":
       "description: Read the vault\n" + typescript + "tools: [{ alias: read, target: vault/read }]\n",
     "tasks/leaky/task.ts":
       "export default async (input: object, { tools }: { tools: { read(input: object): Promise<object> } }) =>\n  tools.read({});\n",
+    [settingsFile]: JSON.stringify({ connections: { vault: idle.api } }),
   };
   const { port, entries } = await apiServer(files);
   const answers = [];

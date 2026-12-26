@@ -10,6 +10,7 @@ import { openServer } from "@quasit/server";
 import { serveMcp, type McpTool } from "../../driver-mcp/test/mcp-server.js";
 
 import { call, settledRun } from "./api-workspace.js";
+import { connectionSettings, settingsFile } from "./server-workspace.js";
 import { classifierSteps } from "./ticket-engine.js";
 import { ticketFixture, type Scenario } from "./ticket-fixture.js";
 import { ticketWorkspace } from "./ticket-workspace.js";
@@ -32,10 +33,12 @@ async function fixtureServer(id: Scenario) {
 async function ticketServer(id: Scenario) {
   const { fixture, server: mcp } = await fixtureServer(id);
   const workspace = await ticketWorkspace();
-  await writeFile(join(workspace, "connections.yaml"), `fixture:\n  driver: mcp\n  url: ${mcp.url}\n`);
+  const settings = join(workspace, settingsFile);
+  await writeFile(settings, connectionSettings(`fixture:\n  driver: mcp\n  url: ${mcp.url}\n`));
   const server = await openServer({
     workspace,
     memory: true,
+    settings,
     env: {},
     apiPort: 0,
     inference: options => createScriptedDriver(classifierSteps, options),

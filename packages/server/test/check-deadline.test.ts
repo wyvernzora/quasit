@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import { type OverlaidSnapshot, type OverlayCatalog, parseOverlay } from "@quasit/catalog";
-import type { Connections } from "@quasit/connections";
 import { codes, QuasitError, type ToolSource } from "@quasit/core";
 
 import { catalogHolder } from "../src/catalog-holder.js";
@@ -33,8 +32,10 @@ function silentSource() {
   return { source, signals };
 }
 
-const checker = (catalog: OverlayCatalog, sources: ToolSource[], timeoutMs = 60_000) =>
-  workspaceChecker({ catalog, sources, roots: [], drivers: {}, limits: limits(timeoutMs) });
+const checker = (catalog: OverlayCatalog, sources: ToolSource[], timeoutMs = 60_000) => {
+  const connections = () => ({ sources, broken: new Set<string>(), release: () => undefined });
+  return workspaceChecker({ catalog, connections, roots: [], drivers: {}, limits: limits(timeoutMs) });
+};
 
 test("a check whose client has already gone away loads and lists nothing", async () => {
   const { catalog, loads } = heldCatalog();
@@ -68,7 +69,7 @@ test("the deadline and the client's going away each stop a listing that does not
 });
 
 test("a refused load names the commit it read, though a pull replaces the catalog while it loads", async () => {
-  const connections = { sources: [] } as unknown as Connections;
+  const connections = () => [];
   const first = heldCatalog();
   const holder = catalogHolder(checkedCatalog(first.catalog, connections, "a".repeat(40)), "/workspace");
   const checking = checker(holder, [])(none, never);

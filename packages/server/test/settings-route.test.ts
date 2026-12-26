@@ -3,14 +3,17 @@ import { expect, test, vi } from "vitest";
 import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader, type TaskCatalog } from "@quasit/core";
 
 import { apiApp } from "../src/api-app.js";
+import { connectionGate } from "../src/connection-gate.js";
+import { connectionHolder } from "../src/connection-holder.js";
 import { settingsKeeper } from "../src/settings-keeper.js";
 import { workflowGate } from "../src/workflow-gate.js";
 
 /** The API's app over stubs, with the settings kept in `store`. */
 function settingsApp(store = inMemoryKeyValueStore()) {
   const keeper = settingsKeeper(store);
-  const tasks = () => Promise.resolve(new Map());
+  const deployed = () => Promise.resolve({ tasks: new Map(), mounts: [] });
   const notifier = { send: vi.fn(), watch: vi.fn() };
+  const connections = connectionGate(connectionHolder({}), vi.fn(), notifier);
   const stored = { version: 0, settings: { workflows: [], connections: {}, server: {} } };
   const app = apiApp(
     {
@@ -25,7 +28,7 @@ function settingsApp(store = inMemoryKeyValueStore()) {
       settings: {
         keeper,
         workflows: workflowGate(
-          { keeper, tasks, log: vi.fn(), notifier, run: vi.fn(), restarting: () => false },
+          { keeper, deployed, connections, log: vi.fn(), notifier, run: vi.fn(), restarting: () => false },
           stored,
         ),
       },

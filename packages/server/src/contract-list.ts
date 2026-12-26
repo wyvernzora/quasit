@@ -1,5 +1,6 @@
 import type { HostTool, JsonObject, TaskCatalog, ToolSource } from "@quasit/core";
 
+import type { Lease } from "./connection-lease.js";
 import { listed, listTimeoutMs, usable } from "./source-listing.js";
 
 /** One callable, under the name a manifest's `target` gives. */
@@ -51,18 +52,20 @@ export async function sourceListing(sources: readonly ToolSource[], timeoutMs = 
 
 /**
  * List every callable a run started now could bind: the tasks of a fresh catalog snapshot, the server's own tools and
- * the tools each connection lists live, all connections at once and each under its own deadline. No list is cached, and
- * no tool, task or model is called. A catalog that cannot be read rejects before any connection is asked.
+ * the tools each connection lists live, all connections at once and each under its own deadline, over the connections
+ * `acquire` holds until the listing ends. No list is cached, and no tool, task or model is called. A catalog that
+ * cannot be read rejects before any connection is asked.
  */
 export function contractLister(
   catalog: TaskCatalog,
   tools: readonly HostTool[],
-  sources: readonly ToolSource[],
+  acquire: () => Lease,
   timeoutMs = listTimeoutMs,
 ) {
   return async (): Promise<ContractList> => {
     const { tasks, commit } = await catalog.snapshot();
-    const listing = await sourceListing(sources, timeoutMs);
+    const held = acquire();
+    const listing = await sourceListing(held.sources, timeoutMs).finally(held.release);
     const entries: ListedTool[] = Array.from(tasks, ([name, { manifest }]) => {
       const { driver, description, input, output } = manifest;
       return { name, kind: "task", driver, description, input, output };

@@ -32,5 +32,5 @@ export async function filesAt(repository: GitRepository, commit: string): Promis
   );
   const tasks = await stage("The tasks could not be read", () => gitCatalog(taskFormats, repository, commit));
   const snapshot = await stage("The tasks could not be read", () => tasks.snapshot());
-  return { config, tasks, snapshot, connections: () => rootFile(repository, commit, "connections.yaml") };
+  return { config, tasks, snapshot };
 }
