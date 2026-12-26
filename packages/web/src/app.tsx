@@ -6,8 +6,9 @@ import { useStored } from "./hooks.js";
 import { route } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
+import { WorkflowsView } from "./workflows-view.js";
 
-/** The two views, kept mounted so that switching keeps what each holds, with the test plan they share. */
+/** The three views, kept mounted so that switching keeps what each holds, with the test plan they share. */
 export function App() {
   const [at, setAt] = useState(() => route(location.hash));
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
@@ -46,6 +47,9 @@ export function App() {
         <a href="#editor" className={at.view === "editor" ? "current" : ""}>
           Editor
         </a>
+        <a href="#workflows" className={at.view === "workflows" ? "current" : ""}>
+          Workflows
+        </a>
         <span className="notice">{notice}</span>
       </nav>
       <main className="runs" hidden={at.view !== "runs"}>
@@ -53,6 +57,9 @@ export function App() {
       </main>
       <main hidden={at.view !== "editor"}>
         <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
+      </main>
+      <main hidden={at.view !== "workflows"}>
+        <WorkflowsView active={at.view === "workflows"} />
       </main>
     </>
   );

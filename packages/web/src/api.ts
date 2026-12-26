@@ -80,6 +80,12 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   return answer<T>(await fetch(path, { method: "POST", headers, body: JSON.stringify(body) }));
 }
 
+/** `PUT` JSON to a path of the API. */
+export async function put<T>(path: string, body: unknown): Promise<T> {
+  const headers = { "Content-Type": "application/json" };
+  return answer<T>(await fetch(path, { method: "PUT", headers, body: JSON.stringify(body) }));
+}
+
 /** A failure as one line of text: the API's code and message, or the error's own message. */
 export function describe(error: unknown) {
   if (error instanceof ApiError) return error.message === error.code ? error.code : error.code + ": " + error.message;

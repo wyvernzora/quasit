@@ -84,7 +84,8 @@ button.call,
 .driver,
 .meta,
 .note,
-.directory {
+.directory,
+.status.off {
   color: #666;
 }
 
@@ -92,11 +93,13 @@ button.call,
 .status.failed,
 .status.interrupted,
 .status.cancelled,
+.status.broken,
 .deleted {
   color: #b00020;
 }
 
 .status.succeeded,
+.status.on,
 .ok {
   color: #1a7f37;
 }
@@ -491,4 +494,24 @@ button.tab {
 button.tab.selected {
   background: #dbe9ff;
   border-color: #0969da;
+}
+
+.workflows {
+  padding: 1em;
+}
+
+.workflow-table td {
+  vertical-align: top;
+}
+
+.workflow-table td p {
+  margin: 0.2em 0 0;
+}
+
+.workflow-table span.status {
+  white-space: nowrap;
+}
+
+.problems > li {
+  margin-bottom: 0.25em;
 }
