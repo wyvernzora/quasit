@@ -29,6 +29,15 @@ export async function loadCommit(formats: Formats, repository: GitRepository, co
 }
 
 /**
+ * Load the tasks/ tree and every mount at `commit` under `overlay`, afresh, as `gitCatalog`'s `overlaid` does. The
+ * commit's own files need not load, so an overlay can be judged by itself over a commit that does not.
+ */
+export async function overlaidCommit(formats: Formats, repository: GitRepository, commit: string, overlay: Overlay) {
+  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, overlay);
+  return { ...(await catalog.snapshot()), ...loaded };
+}
+
+/**
  * Load the tasks/ tree and every mount at one commit, eagerly and once: a commit never changes, so there is
  * nothing to refresh. Every snapshot returns those tasks and the commit's full object name. A load under an overlay
  * reads that commit afresh each time and names it too.
@@ -38,9 +47,6 @@ export async function gitCatalog(formats: Formats, repository: GitRepository, co
   const { commit: resolved = commit } = await catalog.snapshot();
   return {
     snapshot: async () => ({ ...(await catalog.snapshot()), mounts }),
-    async overlaid(overlay) {
-      const { catalog, ...loaded } = await loadCommit(formats, repository, resolved, overlay);
-      return { ...(await catalog.snapshot()), ...loaded };
-    },
+    overlaid: overlay => overlaidCommit(formats, repository, resolved, overlay),
   };
 }
