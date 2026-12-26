@@ -32,7 +32,11 @@ carries one is refused before anything is loaded. `--save` lets [`POST /files`](
 checked overlay into the working tree; a server that runs a commit has no working tree to write, so
 `--save` with `--ref` fails start-up with
 `--save writes the working tree, and a server that runs a commit has none`. `--publish` lets the
-server keep [drafts](#drafts) of changed task files on its deployed commit, so it needs `--ref`.
+server keep [drafts](#drafts) of changed task files on its deployed commit, so it needs `--ref`, and
+`--ref` must then name a local branch, such as `main`, `refs/heads/main` or a `HEAD` that is on a
+branch. The branch is resolved once, at start-up; a tag, an object name or a detached `HEAD` fails
+start-up with `--publish moves a branch, and --ref "<name>" names none`, and a `--ref` that names
+no commit fails as it does without `--publish`, with `Not a commit: "<name>": …`.
 `--settings` stores a
 [settings file](#settings) at start-up and needs `--memory`. No command, any other command, and for `serve` an unknown flag, a repeated
 flag, a bad value, a value that starts with `--` or `--publish` without `--ref` print the usage line of `serve` to stderr and exit
@@ -1734,7 +1738,8 @@ it in a browser can do everything the API allows.
 `openServer({ workspace, ref, memory, settings, overlays, save, publish, healthPort, apiPort, env, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
 `workspace`, as `--ref` does, and `overlays`, `save` and `publish` are `--overlays`, `--save` and `--publish`; start-up refuses `publish` without `ref` with
-`--publish keeps drafts of a deployed commit, and a working tree has none`. `memory: true` keeps history and workflow state in memory, and exactly
+`--publish keeps drafts of a deployed commit, and a working tree has none`, and with a `ref` that
+names no local branch as `--publish` does. `memory: true` keeps history and workflow state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
 without `memory` start-up refuses it.
