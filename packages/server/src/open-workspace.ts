@@ -45,6 +45,9 @@ async function openSource(host: ServerHost, choice: HistoryChoice) {
     return { loaded, stores, repository: undefined, recorded: false, deploy: () => Promise.resolve() };
   }
   const repository = await commitRepository(host.workspace);
+  // Resolved once, before the stores open: a publish moves this branch, and a tag or an object name is no branch.
+  if (host.publish === true && (await repository.branch(host.ref)) === undefined)
+    throw new QuasitError(codes.invalid, `--publish moves a branch, and --ref ${JSON.stringify(host.ref)} names none`);
   const stores = await openStores(choice, host.triggers);
   try {
     const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, host.ref);
