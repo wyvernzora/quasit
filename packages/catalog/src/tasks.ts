@@ -30,7 +30,6 @@ async function load(
   { directory, name, files }: Directory,
   mount?: Mount,
   mounted: readonly string[] = [],
-  workflows = false,
 ): Promise<LoadedTask> {
   let file = "task.yaml";
   try {
@@ -39,9 +38,6 @@ async function load(
     const { manifest, format, options } = parseManifest(metadata, mount ? mount.namespace + "/" + name : name, formats);
     if (mount) confine(manifest, mount);
     else outside(manifest, mounted);
-    // What runs on its own is found in one place, so a plain task cannot quietly start running on a schedule.
-    if (!mount && !workflows && manifest.triggers?.length)
-      throw new Error("A task under tasks/ cannot declare triggers; triggers belong under workflows/");
     const prepare = format.prepare(options);
     const found = [...new Set(Object.values(formats).map(entry => entry.file))].filter(name => files.has(name));
     if (found.length > 1) throw new Error("Found both " + found.join(" and "));
@@ -74,8 +70,7 @@ export function markers(formats: Formats) {
 
 /**
  * Walk the tasks directory `root` of a source and load every task in it, named under the mount's namespace if any.
- * Without a mount, no task may be named inside one of the `mounted` namespaces, and only a walk of `workflows`
- * accepts triggers.
+ * Without a mount, no task may be named inside one of the `mounted` namespaces.
  */
 export async function collect(
   formats: Formats,
@@ -84,10 +79,9 @@ export async function collect(
   names: readonly string[],
   mount?: Mount,
   mounted: readonly string[] = [],
-  workflows = false,
 ) {
   const tasks: LoadedTask[] = [];
   for await (const entry of directories(source, root, names))
-    tasks.push(await load(formats, source, entry, mount, mounted, workflows));
+    tasks.push(await load(formats, source, entry, mount, mounted));
   return tasks;
 }

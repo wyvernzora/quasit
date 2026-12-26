@@ -17,8 +17,8 @@ function validName(value: Json | undefined): value is string {
 
 /**
  * The workflows of a settings document, at the JSON Pointer `path`, each kept as sent and given a new ID when it has
- * none. The task and the trigger are checked by the rules a manifest's are, by shape alone: whether the task exists
- * or the trigger fits its source is not asked.
+ * none. The task's name and the trigger are checked by shape alone: whether the task exists or the trigger fits its
+ * source is not asked here.
  */
 export function settingsWorkflows(value: Json | undefined, path: string): JsonObject[] {
   if (value === undefined) return [];
@@ -43,7 +43,7 @@ export function settingsWorkflows(value: Json | undefined, path: string): JsonOb
     if (names.has(name)) throw new Error("Duplicate workflow name at " + at + "/name");
     names.add(name);
     taskName(data.task, at + "/task");
-    trigger(data.trigger ?? null, at + "/trigger", false);
+    trigger(data.trigger ?? null, at + "/trigger");
     if (data.input !== undefined && !isObject(data.input)) throw new Error("Expected an object at " + at + "/input");
     if (typeof data.enabled !== "boolean") throw new Error("Expected a boolean at " + at + "/enabled");
     return { id, ...data };

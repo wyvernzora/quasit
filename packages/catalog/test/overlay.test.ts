@@ -12,7 +12,6 @@ import { at, both, committed, settle, task, write, type Files } from "./both.js"
 import { expectWritten, loaded, overlaid } from "./overlaid.js";
 import { code, formats, metadata, note } from "./workspace.js";
 
-const triggered = metadata + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n";
 const other = "export default () => ({ changed: true })";
 const keys = (result: { tasks?: unknown }) => [...loaded(result).tasks.keys()];
 /** The overlay entries that write `files` into `directory`, a path from the workspace root. */
@@ -108,9 +107,8 @@ describe("a load under an overlay, from a working tree and from a commit alike",
   });
 
   it("adds workflows/ to a workspace that has none", async () => {
-    const result = await expectWritten(at("x", task), {}, into("workflows/flow", { ...task, "task.yaml": triggered }));
+    const result = await expectWritten(at("x", task), {}, into("workflows/flow", task));
     expect(keys(result)).toEqual(["x", "flow"]);
-    expect(loaded(result).tasks.get("flow")?.manifest.triggers).toHaveLength(1);
   });
 
   it("names a workflows/ root that only it creates as each reader names one that exists", async () => {
@@ -242,13 +240,6 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
       {},
       into("workflows/x", task),
       "workflows: The name x is defined at both tasks/x and workflows/x",
-    ],
-    [
-      "triggers under tasks/",
-      at("x", task),
-      {},
-      { "tasks/x/task.yaml": triggered },
-      "tasks/x/task.yaml: A task under tasks/ cannot declare triggers; triggers belong under workflows/",
     ],
     [
       "a task named inside a mounted namespace",
