@@ -355,8 +355,9 @@ map. A commit the repository does not hold, and one whose tasks do not load, rej
 
 ## Git repositories
 
-`gitRepository(path)` opens a repository. It reads, and writes only through `commit`, as
-[writing a commit](#writing-a-commit) describes. If `<path>/.git` is a directory, that
+`gitRepository(path)` opens a repository. It reads, and writes only through `commit` and
+`advance`, as [writing a commit](#writing-a-commit) and [moving a branch](#moving-a-branch)
+describe. If `<path>/.git` is a directory, that
 is the git directory; otherwise `<path>` must itself hold `HEAD` and `objects`, as a bare
 repository does. A `.git` file, as in a linked worktree or a submodule checkout, is refused:
 give the repository's root. The working tree is never read.
@@ -372,6 +373,7 @@ give the repository's root. The working tree is never read.
 | `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
 | `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`                        |
 | `commit(request)`                  | The full object name of a new commit of an overlay over a parent, moving no ref    |
+| `advance(ref, from, to)`           | Whether the branch moved from `from` to `to`, as it does only if it was at `from`  |
 
 A name that is not a commit, such as a blob, a range or an unknown ref, rejects with
 `QuasitError` and `codes.invalid`, and so does an ancestry question about a commit the
@@ -394,8 +396,10 @@ rejects as it does for `resolve`. Once the name resolves, `branch` asks
 Every call runs `git` without a shell, through one function. The reads use only `rev-parse`,
 `merge-base --is-ancestor`, `ls-tree` and `cat-file`, and none of them writes. `commit` also
 runs `config`, to look for hooks, then `hash-object`, `read-tree`, `update-index`, `write-tree`
-and `commit-tree`, which write objects and a temporary index outside the repository. No call
-contacts a remote. The repository is treated as untrusted, so each call is pinned as follows.
+and `commit-tree`, which write objects and a temporary index outside the repository, and
+`advance` runs `check-ref-format`, `symbolic-ref`, `config` and `for-each-ref`, which read, and
+`update-ref`, which moves one branch. No call contacts a remote. The repository is treated as
+untrusted, so each call is pinned as follows.
 
 - The environment is `PATH` and the variables below, nothing else; no `HOME`, so no user config.
   `commit` adds `GIT_INDEX_FILE`, naming its temporary index, and `GIT_AUTHOR_NAME`,
@@ -423,17 +427,22 @@ contacts a remote. The repository is treated as untrusted, so each call is pinne
   explicit `--git-dir`, but that exemption is not documented, so the setting stays.
 - `-c core.fsmonitor=false` keeps a monitor the repository's config names from running.
 - `-c core.hooksPath=/dev/null` points git at a hooks directory that holds nothing. Plumbing runs
-  no hook of its own accord, but writing an index runs `post-index-change` from the repository's
-  `hooks/`, or from wherever its `core.hooksPath` points.
+  no hook of its own accord, but writing an index runs `post-index-change` and `update-ref` runs
+  `reference-transaction`, from the repository's `hooks/` or wherever its `core.hooksPath` points.
   That covers hook files only. Git also runs hooks that config defines, with
-  `hook.<name>.command` and `hook.<name>.event`, whatever `core.hooksPath` says, so `commit`
-  refuses with `codes.invalid` a repository whose config, includes followed, holds any `hook.`
-  key, before it writes anything; no setting is quoted.
+  `hook.<name>.command` and `hook.<name>.event`, whatever `core.hooksPath` says, so `commit` and
+  `advance` refuse with `codes.invalid` a repository whose config, includes followed, holds any
+  `hook.` key, before they write anything; no setting is quoted.
 - `-c i18n.commitEncoding=UTF-8` keeps a repository's config from adding an `encoding` header to
   a commit, which would tell readers to decode its UTF-8 message as something else.
 - `-c core.splitIndex=false` keeps `commit`'s temporary index whole. With the repository's
   config asking for a split index, git writes the shared part into the git directory and expires
   the repository's own shared index there, which breaks the repository's index.
+- `-c core.filesRefLockTimeout=1000` and `-c reftable.lockTimeout=1000` let `update-ref` wait up
+  to a second for a branch, or a reftable, that another writer has locked, in the files and the
+  reftable ref backends, rather than whatever the repository's config says. A branch moved at
+  the same moment then answers `false` once that writer is done instead of failing at once, and
+  a lock that is never released fails after a second instead of hanging forever.
 
 A name is resolved with `rev-parse --verify --end-of-options <name>^{commit}`, so it is
 never read as an option, and every later command receives only full object names. A name that
@@ -457,7 +466,7 @@ installed `git` does not know fails with git's own message.
 `commit({ parent, overlay, author: { name, email }, message })` writes an
 [overlay](#overlays) over a commit's tree as one new commit and resolves to its full object name.
 Nothing but objects is written: no ref moves, and the repository's index and working tree are
-never touched. A caller moves a branch to the commit itself.
+never touched. A caller moves a branch to the commit with [`advance`](#moving-a-branch).
 
 - `parent` is the full object name of a commit the repository holds, and the new commit's only
   parent. Any other value rejects.
@@ -500,3 +509,22 @@ writes the commit with the message on its input. Each call has its own index, so
 once on one repository do not disturb each other. It works in a bare repository and in a
 SHA-256 one. Blobs and trees of a call that rejects may stay in the object store, unreachable,
 until git collects them.
+
+### Moving a branch
+
+`advance(ref, from, to)` moves the local branch `ref`, a full name such as `refs/heads/main`,
+from the commit `from` to the commit `to` with
+`update-ref --no-deref --end-of-options <ref> <to> <from>`, which moves it only if it is at
+`from` when git holds its lock. It resolves `true` when the branch moved and `false` when it was
+elsewhere or did not exist, with nothing changed; of two calls at once from the same commit to
+two different commits, exactly one answers `true`; a call whose `from` and `to` are the same
+commit changes nothing and answers `true` whenever the branch is at it, however many run at
+once. What git says of a branch that is elsewhere differs by ref backend and version, so after
+`update-ref` fails the branch itself is read, by its full name with `for-each-ref`: a failure
+with the branch still at `from`, such as a lock that is never released, rejects with git's
+message. A name outside `refs/heads/`, or one `check-ref-format` refuses, rejects with
+`codes.invalid` before anything is written, and so does a `from` or `to` that is no full object
+name of a commit the repository holds. A branch that is a symbolic ref rejects with
+`codes.invalid`, and `update-ref` runs with `--no-deref`, so nothing but the named ref is
+written even if it turned symbolic in between. `update-ref` writes the branch's reflog where the
+repository keeps one.
