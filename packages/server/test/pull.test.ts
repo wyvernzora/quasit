@@ -250,3 +250,18 @@ test("/pull answers only POST with no body or an empty object, and without a ref
   const answer = await call(tree.port, "POST", "/pull", "");
   expect([answer.status, answer.json]).toEqual([404, { code: "not_found" }]);
 });
+
+test.each([
+  ["adds", base],
+  ["changes", { ...base, "quasit.yaml": "onFailure: notify\n" }],
+])("a pull that %s quasit.yaml changes no setting, and the server runs the candidate", async (_, files) => {
+  const p = await pullServer(files);
+  const before = (await call(p.port, "GET", "/settings")).json;
+  const to = await p.advance({ ...echoing("second"), "quasit.yaml": "onFailure: nope\nlimits: { maxBytes: 1 }\n" });
+  expect((await p.pull()).json).toEqual({ commit: to, previous: p.head, changed: true });
+  expect((await call(p.port, "GET", "/settings")).json).toEqual(before);
+  await expect(p.server.engine.invoke("echo", { text: "longer than a byte" })).resolves.toMatchObject({
+    output: { from: "second" },
+  });
+  expect(p.seen("failure task broken")).toEqual([]);
+});

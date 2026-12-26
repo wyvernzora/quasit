@@ -19,6 +19,18 @@ export const settingsFile = "settings.json";
 export const connectionSettings = (connections: string, workflows: JsonObject[] = []) =>
   JSON.stringify({ workflows, connections: parseYaml(connections) ?? {} });
 
+/** The text of the `settingsFile` among `files`, or of an empty document, with `server` merged into its own. */
+export function serverSettings(files: Record<string, string>, server: JsonObject) {
+  const document = JSON.parse(files[settingsFile] ?? "{}") as { server?: JsonObject };
+  return JSON.stringify({ ...document, server: { ...document.server, ...server } });
+}
+
+/** `files` with `server` merged into the server settings of their `settingsFile`. */
+export const withServer = (files: Record<string, string>, server: JsonObject) => ({
+  ...files,
+  [settingsFile]: serverSettings(files, server),
+});
+
 /** The host's `settings` for the `settingsFile` of the workspace, if it has one. */
 export const settingsOption = (workspace: string) =>
   access(join(workspace, settingsFile)).then(

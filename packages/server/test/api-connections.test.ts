@@ -8,7 +8,7 @@ import { serveMcp, text, type McpTool } from "../../driver-mcp/test/mcp-server.j
 import { secret, serve } from "../../driver-mcp/test/server.js";
 
 import { apiServer, call, settledRun } from "./api-workspace.js";
-import { connectionSettings, echo, settingsFile } from "./server-workspace.js";
+import { connectionSettings, echo, settingsFile, withServer } from "./server-workspace.js";
 
 // An inference task starts a task worker for its tool call, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -107,14 +107,11 @@ test("a parent task classifies through MCP, writes over HTTP and leaves a full t
     { name: "lookup", arguments: { topic: "parcel" } },
     { name: SUBMIT, arguments: { category: "order" } },
   ];
-  const files = {
-    ...classify,
-    ...openTicket,
-    "quasit.yaml": "captureConversation: true\n",
-    [settingsFile]: connectionSettings(
-      `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}${policyConnection(mcp.url)}`,
-    ),
-  };
+  const connections = `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}`;
+  const files = withServer(
+    { ...classify, ...openTicket, [settingsFile]: connectionSettings(connections + policyConnection(mcp.url)) },
+    { captureConversation: true },
+  );
   const env = { TICKETS_TOKEN: secret, TOKEN: secret };
   const { port, entries } = await apiServer(files, await createScriptedDriver(steps), env);
   const { run, events, texts } = await runThrough(port, "support/open-ticket", { message: "Where is my parcel?" });

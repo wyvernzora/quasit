@@ -435,7 +435,7 @@ test("stopping the scheduler and draining the notifier waits for a notification 
   const log = (entry: LogEntry) => {
     entries.push(entry);
   };
-  const notifier = serverNotifier(engine, "ops/notify", log);
+  const notifier = serverNotifier(engine, () => "ops/notify", log);
   const scheduler = startScheduler(engine, [trigger], inMemoryTriggerStore(), log, notifier);
   await vi.advanceTimersByTimeAsync(30000);
   expect(start.mock.calls.map(([task]) => task)).toEqual(["flow", "ops/notify"]);
@@ -556,7 +556,12 @@ test("the work that watch hands to track stays pending until a failed run's noti
     void work.then(() => (entry.done = true));
   };
   const entries: LogEntry[] = [];
-  const notifier = failureNotifier({ start } as unknown as Engine, "ops/notify", entry => entries.push(entry), track);
+  const notifier = failureNotifier(
+    { start } as unknown as Engine,
+    () => "ops/notify",
+    entry => entries.push(entry),
+    track,
+  );
   const result = Promise.withResolvers<RunResult>();
   notifier.watch("flow", { runId: "r1", result: result.promise, settled: Promise.resolve() });
   const turns = async () => {

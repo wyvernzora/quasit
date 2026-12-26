@@ -136,11 +136,12 @@ export async function workspaceSettings(workspace: string, url?: string) {
   if (text === undefined || url === undefined) return text === undefined ? {} : { settings: path };
   const db = await openPostgres(url);
   try {
-    const { workflows = [], connections = {} } = JSON.parse(text) as {
-      workflows?: JsonObject[];
-      connections?: JsonObject;
-    };
-    const settings = { workflows, connections, server: {} };
+    const {
+      workflows = [],
+      connections = {},
+      server = {},
+    } = JSON.parse(text) as { workflows?: JsonObject[]; connections?: JsonObject; server?: JsonObject };
+    const settings = { workflows, connections, server };
     await db.lockedKeyValues.set("quasit/settings", "document", { version: 1, settings });
   } finally {
     await db.close();

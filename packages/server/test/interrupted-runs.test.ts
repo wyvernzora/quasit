@@ -103,11 +103,10 @@ test("a failure task that binds a connection's tool delivers the start-up notice
       },
     },
   ]);
-  const files = notifying({});
+  const files = notifying({ [settingsFile]: connectionSettings(`policy: { driver: mcp, url: "${mcp.url}" }`) });
   files["tasks/ops/notify/task.yaml"] = fakeTask("notify", {
     extra: "tools:\n  - alias: lookup\n    target: policy/lookup\n",
   });
-  files[settingsFile] = connectionSettings(`policy: { driver: mcp, url: "${mcp.url}" }`);
   const workspace = await crashed(files, "flow");
   const t = await triggerServer(
     {},

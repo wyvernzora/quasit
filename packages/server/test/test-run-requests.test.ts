@@ -1,12 +1,12 @@
 import { expect, test, vi } from "vitest";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
-import { echo } from "./server-workspace.js";
+import { echo, withServer } from "./server-workspace.js";
 
 // A run started here starts a TypeScript worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
-const send = async (body: string, files = echo) => {
+const send = async (body: string, files: Record<string, string> = echo) => {
   const { server, port } = await apiServer(files);
   return { server, port, got: await call(port, "POST", "/runs", body) };
 };
@@ -79,7 +79,7 @@ test.each([
 
 test("a test run's body is held to the route's byte ceiling, up to its last byte", async () => {
   const ceiling = 4096;
-  const files = { ...echo, "quasit.yaml": `limits: { maxBytes: ${String(ceiling)} }\n` };
+  const files = withServer(echo, { limits: { maxBytes: ceiling } });
   const sized = (bytes: number) => {
     const body = withTest({ answers: { t: [fixed] } });
     return body.slice(0, -1) + " ".repeat(bytes - Buffer.byteLength(body)) + "}";

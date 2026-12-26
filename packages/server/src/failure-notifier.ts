@@ -43,13 +43,13 @@ function subject(notice: Notice) {
 }
 
 /**
- * Report failures by running the workspace's failure task, `task`. A notice about that task itself is dropped, so a
- * failing failure task logs its failure and starts nothing more. Every run is handed to `track`, which shutdown waits
- * for, and each notification logs `notification sent` or `notification failed`.
+ * Report failures by running the failure task `task` names when the notice is sent, if it names one. A notice about
+ * that task itself is dropped, so a failing failure task logs its failure and starts nothing more. Every run is handed
+ * to `track`, which shutdown waits for, and each notification logs `notification sent` or `notification failed`.
  */
 export function failureNotifier(
   engine: Engine,
-  task: string | undefined,
+  task: () => string | undefined,
   log: (entry: LogEntry) => void,
   track: (work: Promise<void>) => void,
 ): Notifier {
@@ -73,7 +73,9 @@ export function failureNotifier(
     }
   }
   function send(notice: Notice) {
-    if (task !== undefined && !("task" in notice && notice.task === task)) track(deliver(task, notice));
+    const failureTask = task();
+    if (failureTask !== undefined && !("task" in notice && notice.task === failureTask))
+      track(deliver(failureTask, notice));
   }
   return {
     send,
@@ -90,7 +92,7 @@ export function failureNotifier(
 /** The one notifier of a server, for every run it starts, which keeps the notifications that shutdown waits for. */
 export function serverNotifier(
   engine: Engine,
-  task: string | undefined,
+  task: () => string | undefined,
   log: (entry: LogEntry) => void,
 ): ServerNotifier {
   const pending = pendingWork();

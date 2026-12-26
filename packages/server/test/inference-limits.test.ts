@@ -1,10 +1,11 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { codes, type JsonObject } from "@quasit/core";
 import { SUBMIT } from "@quasit/driver-inference";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { openServer } from "@quasit/server";
 
-import { echo, serverWorkspace } from "./server-workspace.js";
+import { echo, serverWorkspace, settingsOption, withServer } from "./server-workspace.js";
 
 /** 70 tool-call turns, more than the old defaults of 64 model requests and 64 turns, then the submission. */
 const script = [
@@ -15,7 +16,7 @@ const script = [
 // Each of the 70 calls starts a task worker, which takes several seconds in all on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
 
-const defaults = {
+const files = {
   ...echo,
   "tasks/long/task.yaml": [
     "description: Call a tool many times",
@@ -28,28 +29,27 @@ const defaults = {
   ].join("\n"),
   "tasks/long/task.md": "Look it up.\n",
 };
-const files = { ...defaults, "quasit.yaml": "limits: { maxModelRequests: 1000, maxToolCalls: 1000 }\n" };
 
-test("without quasit.yaml the default ceilings of the engine and the driver let the run finish", async () => {
-  const workspace = await serverWorkspace(defaults);
-  const server = await openServer({
+/** A server over `files`, with the server settings given, on the scripted driver opened with the server's options. */
+async function serve(server: JsonObject) {
+  const workspace = await serverWorkspace(withServer(files, server));
+  const opened = await openServer({
     workspace,
     memory: true,
+    ...(await settingsOption(workspace)),
     env: {},
     inference: options => createScriptedDriver(script, options),
   });
-  onTestFinished(() => server.close({ graceMs: 0 }));
+  onTestFinished(() => opened.close({ graceMs: 0 }));
+  return opened;
+}
+
+test("with no limit set, the scripted driver opened with the server's ceilings lets a run of 71 model turns finish", async () => {
+  const server = await serve({});
   await expect(server.engine.invoke("long", {})).resolves.toMatchObject({ output: {} });
 });
 
-test("the options derived from the workspace limits let the same run finish", async () => {
-  const workspace = await serverWorkspace(files);
-  const server = await openServer({
-    workspace,
-    memory: true,
-    env: {},
-    inference: options => createScriptedDriver(script, options),
-  });
-  onTestFinished(() => server.close({ graceMs: 0 }));
-  await expect(server.engine.invoke("long", {})).resolves.toMatchObject({ output: {} });
+test("a maxModelRequests the settings set below the run's requests stops it, so the run's limits bind the driver's run", async () => {
+  const server = await serve({ limits: { maxModelRequests: 10 } });
+  await expect(server.engine.invoke("long", {})).rejects.toMatchObject({ code: codes.limit });
 });

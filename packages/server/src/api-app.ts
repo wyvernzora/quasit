@@ -36,7 +36,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
   // A run's body can then carry an overlay, so it is read up to the ceiling a check's is, or the server's if higher.
   const overlays = routes.check?.overlays === true;
   const loadTimeoutMs = routes.check?.timeoutMs;
-  const ceiling = Math.max(routes.maxBytes, checkMaxBytes);
+  const ceiling = () => Math.max(routes.maxBytes(), checkMaxBytes);
   const own = { overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) };
   runRoutes(app, overlays ? { ...routes, ...own } : routes);
   app.get("/contracts", async c => c.json(await routes.contracts()));

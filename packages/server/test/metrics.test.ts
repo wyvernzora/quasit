@@ -7,7 +7,7 @@ import { openServer } from "@quasit/server";
 import { call, settledRun } from "./api-workspace.js";
 import { notifying } from "./failure-workspace.js";
 import { labelValues, sample, scrape, scrapeUntil } from "./metrics-workspace.js";
-import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { echo, fakeInference, inference, serverWorkspace, settingsOption } from "./server-workspace.js";
 
 const failing = {
   "tasks/fail/task.yaml":
@@ -29,6 +29,7 @@ async function metricsServer(files: Record<string, string> = echo, driver: Drive
   const server = await openServer({
     workspace,
     memory: true,
+    ...(await settingsOption(workspace)),
     env: {},
     healthPort: 0,
     apiPort: 0,

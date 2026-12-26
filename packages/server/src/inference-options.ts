@@ -1,30 +1,16 @@
-import { inferenceLimits, type InferenceDriverOptions } from "@quasit/driver-inference";
-
-import type { WorkspaceConfig } from "./workspace-config.js";
+import type { InferenceDriverOptions } from "@quasit/driver-inference";
 
 /** The largest per-prompt ceiling the inference driver accepts. */
 const maximum = 2147483647;
 
-/** Each engine limit and the inference driver's per-prompt ceiling that would otherwise bind first. */
-const ceilings = [
-  ["timeoutMs", "timeoutMs"],
-  ["maxModelRequests", "maxTurns"],
-  ["maxToolCalls", "maxToolCalls"],
-] as const;
-
 /**
- * Raise the inference driver's ceilings to the limits the workspace sets, so the engine's run budget is the one that
- * binds, including when it is lower than the driver's defaults. A limit the workspace leaves unset is not passed.
- * `maxSessions` passes through as given.
+ * Open the inference driver with its per-prompt ceilings that a run's limits also bound at the largest it accepts, so
+ * the engine's run budget is the one that binds, whatever limits the settings set now or later. `maxSessions` passes
+ * through as given.
  */
-export function inferenceOptions({ limits, maxSessions }: WorkspaceConfig): InferenceDriverOptions {
-  const raised: NonNullable<InferenceDriverOptions["limits"]> = {};
-  for (const [engine, driver] of ceilings) {
-    const value = limits[engine];
-    if (value !== undefined) raised[driver] = Math.min(Math.max(inferenceLimits[driver], value), maximum);
-  }
+export function inferenceOptions(maxSessions: number | undefined): InferenceDriverOptions {
   return {
-    ...(Object.keys(raised).length && { limits: raised }),
+    limits: { timeoutMs: maximum, maxTurns: maximum, maxToolCalls: maximum },
     ...(maxSessions !== undefined && { maxSessions }),
   };
 }

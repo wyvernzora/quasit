@@ -1,8 +1,7 @@
-import { codes, type Json, type JsonObject, QuasitError, type TaskLimits } from "@quasit/core";
+import type { Json, JsonObject, TaskLimits } from "@quasit/core";
 
-import { parseYaml } from "./parse-yaml.js";
-
-export interface WorkspaceConfig {
+/** What `server` of a settings document holds, each setting it leaves out at its default. */
+export interface ServerSettings {
   /**
    * Ceilings for every run. A manifest can only lower them for its subtree, except `maxConcurrency`, which it sets
    * for its own invocation alone.
@@ -48,10 +47,10 @@ function limits(value: Json | undefined, base: string): Partial<TaskLimits> {
 }
 
 /**
- * Check an object that holds what `quasit.yaml` does, for a host that keeps it elsewhere. Every path in an error starts
- * with `base`, the object's JSON Pointer.
+ * Check `server` of a settings document by shape alone, whether its failure task exists aside. Every path in an error
+ * starts with `base`, the object's JSON Pointer.
  */
-export function configOf(value: Json, base: string): WorkspaceConfig {
+export function serverSettings(value: Json, base: string): ServerSettings {
   const data = fields(value, base || "/", ["limits", "captureConversation", "maxSessions", "onFailure"]);
   const capture = data.captureConversation === undefined ? false : data.captureConversation;
   if (typeof capture !== "boolean") throw new Error("Expected a boolean at " + base + "/captureConversation");
@@ -62,7 +61,6 @@ export function configOf(value: Json, base: string): WorkspaceConfig {
   )
     throw new Error("Expected an integer from 1 to 2147483647 at " + base + "/maxSessions");
   const { onFailure } = data;
-  // Start-up checks that a task of this name exists, which rejects every string that is not a task name.
   if (onFailure !== undefined && typeof onFailure !== "string")
     throw new Error("Expected a task name at " + base + "/onFailure");
   return {
@@ -71,19 +69,4 @@ export function configOf(value: Json, base: string): WorkspaceConfig {
     ...(maxSessions !== undefined && { maxSessions }),
     ...(onFailure !== undefined && { onFailure }),
   };
-}
-
-function parseConfig(source: string): WorkspaceConfig {
-  const value = parseYaml(source);
-  return value === null ? { limits: {}, captureConversation: false } : configOf(value, "");
-}
-
-/** Parse the text of `quasit.yaml`, or undefined without one. A missing or empty file gives the defaults. */
-export function workspaceConfig(source: string | undefined): WorkspaceConfig {
-  if (source === undefined) return { limits: {}, captureConversation: false };
-  try {
-    return parseConfig(source);
-  } catch (error) {
-    throw new QuasitError(codes.invalid, "quasit.yaml: " + (error as Error).message, { cause: error });
-  }
 }

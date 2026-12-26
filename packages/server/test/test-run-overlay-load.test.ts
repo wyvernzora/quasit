@@ -24,7 +24,7 @@ test("a load under an overlay that stalls past the check's deadline is answered 
       notifier: { send: vi.fn(), watch: vi.fn() },
       log: vi.fn(),
       track: () => undefined,
-      maxBytes: 1048576,
+      maxBytes: () => 1048576,
       contracts: () => Promise.reject(new Error("unused")),
       check: { overlays: true, check: vi.fn(), timeoutMs: 5000 },
     },

@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { asAdmin, withPostgres } from "../../store-postgres/test/database.js";
 
 import { serveProcess } from "./serve-process.js";
-import { serverWorkspace } from "./server-workspace.js";
+import { serverWorkspace, withServer } from "./server-workspace.js";
 import { named, settingsFile, settingsOf, workflow, workspaceSettings } from "./trigger-workspace.js";
 
 const object = "{ type: object }";
@@ -15,16 +15,18 @@ const typescript = (input: string, output: string, extra = "") =>
   `description: Test task\ndriver: typescript\ninput: ${input}\noutput: ${output}\n${extra}`;
 
 /** A source that always returns one item, a workflow it triggers every second that never finishes, and a failure task. */
-const files = {
-  "quasit.yaml": "onFailure: notify\n",
-  "tasks/claim/task.yaml": typescript(object, items),
-  "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-  "tasks/flow/task.yaml": typescript(items, object),
-  "tasks/flow/task.ts": "export default () => new Promise(() => undefined);\n",
-  "tasks/notify/task.yaml": typescript(object, object),
-  "tasks/notify/task.ts": "export default () => ({});\n",
-  [settingsFile]: settingsOf([workflow("flow#claim", "flow", { source: "claim", every: 1 })]),
-};
+const files = withServer(
+  {
+    "tasks/claim/task.yaml": typescript(object, items),
+    "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
+    "tasks/flow/task.yaml": typescript(items, object),
+    "tasks/flow/task.ts": "export default () => new Promise(() => undefined);\n",
+    "tasks/notify/task.yaml": typescript(object, object),
+    "tasks/notify/task.ts": "export default () => ({});\n",
+    [settingsFile]: settingsOf([workflow("flow#claim", "flow", { source: "claim", every: 1 })]),
+  },
+  { onFailure: "notify" },
+);
 
 /** A workspace of `files` whose settings are stored in the database as the first document. */
 async function databaseWorkspace(url: string) {

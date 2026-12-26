@@ -6,10 +6,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
-import { echo } from "./server-workspace.js";
+import { echo, withServer } from "./server-workspace.js";
 
 /** The echo task under a byte ceiling of 64, so a body of a few hundred bytes is over it. */
-const limited = { ...echo, "quasit.yaml": "limits: { maxBytes: 64 }\n" };
+const limited = withServer(echo, { limits: { maxBytes: 64 } });
 
 /** Fail the test if anything, the adapter included, writes to the console. */
 function quietConsole() {
@@ -125,16 +125,25 @@ function postLarge(port: number, body: string) {
 }
 
 test.each([
-  ["refused with 413 when quasit.yaml sets no maxBytes", echo, ["413", "reset"]],
-  [
-    "admitted when quasit.yaml sets a larger maxBytes",
-    { ...echo, "quasit.yaml": "limits: { maxBytes: 4194304 }\n" },
-    ["202"],
-  ],
+  ["refused with 413 when the settings set no maxBytes", echo, ["413", "reset"]],
+  ["admitted when the settings set a larger maxBytes", withServer(echo, { limits: { maxBytes: 4194304 } }), ["202"]],
 ])("a body over 1 MiB is %s", async (_, files, outcomes) => {
   const { server, port } = await apiServer(files);
   expect(outcomes).toContain(await postLarge(port, padded(1048577)));
   if (outcomes[0] === "413") expect(await runs(server)).toEqual([]);
+});
+
+test("the body limit follows the maxBytes the settings set, from the next request on", async () => {
+  const { server, port } = await apiServer();
+  const replace = async (version: number, maxBytes: number) => {
+    const settings = { server: { limits: { maxBytes } } };
+    expect((await call(port, "PUT", "/settings", JSON.stringify({ version, settings }))).status).toBe(200);
+  };
+  await replace(0, 4194304);
+  expect(await postLarge(port, padded(1048577))).toBe("202");
+  await replace(1, 64);
+  expect((await call(port, "POST", "/runs", padded(65), chunked)).json).toEqual({ code: "limit" });
+  expect(await runs(server)).toHaveLength(1);
 });
 
 test("a streamed fetch body is answered 202 and its run succeeds", async () => {

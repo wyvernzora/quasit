@@ -29,7 +29,7 @@ export interface GateHost {
   readonly counts: () => { tasks: number; workflows: number };
   /** The queue that pulls share with settings writes. */
   readonly queue: Queue;
-  /** The first enabled workflow that runs now and that the candidate's tasks would break. */
+  /** Why the candidate's tasks cannot replace what runs now, if they cannot. */
   readonly breaks: WorkflowGate["breaks"];
   /** Make the runs that start from now on, and the workflows, use the candidate. */
   readonly apply: (candidate: LoadedWorkspace) => void;
@@ -37,8 +37,8 @@ export interface GateHost {
 
 /**
  * Move the deployed commit forward to what the ref names now, only to a commit that passes every check start-up makes
- * and breaks no enabled workflow that runs now. Pulls run one at a time, in the queue settings writes share. A refusal
- * changes nothing, and is logged and notified.
+ * and breaks neither the failure task nor an enabled workflow that runs now. Pulls run one at a time, in the queue
+ * settings writes share. A refusal changes nothing, and is logged and notified.
  */
 export function pullGate(host: GateHost) {
   const { repository, log } = host;
@@ -68,7 +68,7 @@ export function pullGate(host: GateHost) {
     await refuseRewrite(repository, from, to);
     const candidate = await loadCandidate(repository, to, host.working());
     const broken = host.breaks(candidate.snapshot);
-    if (broken) throw new Refusal("rejected", `Workflow ${broken.id}: ${broken.problem.message}`, to);
+    if (broken !== undefined) throw new Refusal("rejected", broken, to);
     const late = ending();
     if (late !== undefined) throw new Refusal(codes.closed, late, to);
     await storeDeployed(host.keyValues, to).catch((error: unknown) => {

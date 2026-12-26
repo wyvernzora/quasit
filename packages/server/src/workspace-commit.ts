@@ -1,9 +1,8 @@
-import { gitCatalog, gitRepository, type GitRepository, rootFile } from "@quasit/catalog";
+import { gitCatalog, gitRepository, type GitRepository } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { taskFormats } from "./drivers.js";
 import { stage } from "./stages.js";
-import { workspaceConfig } from "./workspace-config.js";
 import type { WorkspaceFiles } from "./workspace-files.js";
 
 /** Refuse a shallow repository, which answers ancestry wrongly near its boundary. */
@@ -27,10 +26,7 @@ export async function commitRepository(workspace: string) {
  * working tree holds.
  */
 export async function filesAt(repository: GitRepository, commit: string): Promise<WorkspaceFiles> {
-  const config = await stage("quasit.yaml could not be read", async () =>
-    workspaceConfig(await rootFile(repository, commit, "quasit.yaml")),
-  );
   const tasks = await stage("The tasks could not be read", () => gitCatalog(taskFormats, repository, commit));
   const snapshot = await stage("The tasks could not be read", () => tasks.snapshot());
-  return { config, tasks, snapshot };
+  return { tasks, snapshot };
 }

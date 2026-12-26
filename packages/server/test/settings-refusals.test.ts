@@ -24,6 +24,35 @@ const secret = (name: string) => http({ auth: { header: "Authorization", secret:
 const name =
   "Expected 1 to 100 characters, no control character and no white space at either end, at /settings/workflows/0/name";
 
+const limit = (key: string) => "Expected a nonnegative safe integer at /settings/server/limits/" + key;
+const sessions = "Expected an integer from 1 to 2147483647 at /settings/server/maxSessions";
+const failureTask = "Expected a task name at /settings/server/onFailure";
+/** Server settings of a shape no rule allows, and the refusal of each. */
+const serverShapes: [string, unknown, string][] = [
+  ["limits that are a list", { server: { limits: [1] } }, "Expected an object at /settings/server/limits"],
+  ["a limit that is text", { server: { limits: { maxTokens: "4000000" } } }, limit("maxTokens")],
+  ["a fractional limit", { server: { limits: { timeoutMs: 1.5 } } }, limit("timeoutMs")],
+  ["an unsafe limit", { server: { limits: { maxBytes: 9007199254740992 } } }, limit("maxBytes")],
+  ["a null limit", { server: { limits: { maxDepth: null } } }, limit("maxDepth")],
+  [
+    "a null capture",
+    { server: { captureConversation: null } },
+    "Expected a boolean at /settings/server/captureConversation",
+  ],
+  ["fractional sessions", { server: { maxSessions: 1.5 } }, sessions],
+  ["too many sessions", { server: { maxSessions: 2147483648 } }, sessions],
+  ["a session cap that is text", { server: { maxSessions: "8" } }, sessions],
+  ["a null session cap", { server: { maxSessions: null } }, sessions],
+  ["a failure task that is a number", { server: { onFailure: 5 } }, failureTask],
+  ["a failure task that is a list", { server: { onFailure: ["big"] } }, failureTask],
+  ["a null failure task", { server: { onFailure: null } }, failureTask],
+  [
+    "a failure task with an empty part",
+    { server: { onFailure: "ops//notify" } },
+    "Invalid name at /settings/server/onFailure",
+  ],
+];
+
 test.each<[string, unknown, string]>([
   ["a document that is not an object", [], "Expected an object at /settings"],
   ["an unknown top-level key", { triggers: [] }, "Unknown field in /settings"],
@@ -126,6 +155,7 @@ test.each<[string, unknown, string]>([
     { server: { maxSessions: 0 } },
     "Expected an integer from 1 to 2147483647 at /settings/server/maxSessions",
   ],
+  ...serverShapes,
 ])("refuses %s, naming its path, and keeps what was stored", async (_case, settings, message) => {
   const { port, entries } = await apiServer();
   const refused = await call(port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
