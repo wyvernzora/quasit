@@ -70,11 +70,11 @@ test("an inference call without a conversation says why, as far as the trace tel
   expect(noConversation({ ...none, status: "running" }, true)).toMatch(/not sent its first prompt/);
   // Outside a test run the trace cannot tell a call that has not prompted yet from one whose conversation is not kept.
   expect(noConversation({ ...none, status: "running" }, false)).toBe(
-    "None recorded so far: outside a test run a conversation is kept only when quasit.yaml sets captureConversation.",
+    "None recorded so far: outside a test run a conversation is kept only when the settings set server.captureConversation.",
   );
   expect(noConversation(none, true)).toMatch(/ended before its first prompt/);
   expect(noConversation(none, false)).toBe(
-    "Not recorded: outside a test run a conversation is kept only when quasit.yaml sets captureConversation, " +
+    "Not recorded: outside a test run a conversation is kept only when the settings set server.captureConversation, " +
       "and the trace does not say whether it was set.",
   );
 });
