@@ -364,6 +364,7 @@ give the repository's root. The working tree is never read.
 | ---------------------------------- | ---------------------------------------------------------------------------------- |
 | `directory`                        | The git directory every call reads                                                 |
 | `resolve(name)`                    | The full lowercase object name of the commit a ref or object name names            |
+| `branch(name)`                     | The full ref name of the local branch a name names, or `undefined`                 |
 | `holds(commit)`                    | Whether the object store holds that commit                                         |
 | `isAncestor(ancestor, descendant)` | Whether the first commit is reachable from the second                              |
 | `shallow()`                        | Whether the repository is shallow                                                  |
@@ -379,6 +380,12 @@ reports an error on the way, as for a loose object or its directory that cannot 
 a store the repository borrows objects from through `objects/info/alternates` that is gone, so a
 caller can tell a lost commit from most failures. A pack file or pack index that cannot be read
 is the exception: git reports the commit as missing without an error, so `holds` answers `false`.
+`branch` answers `refs/heads/<branch>` for a local branch's name, for `HEAD` on that branch and
+for another symbolic ref to it, and `undefined` for any other name of a commit: a tag, a
+remote-tracking ref, an object name, a revision such as `main~1`, a detached `HEAD`, or a name
+that a tag and a branch share, which git resolves to the tag. A name that names no commit
+rejects as it does for `resolve`. Once the name resolves, `branch` asks
+`rev-parse --verify --symbolic-full-name --end-of-options <name>` for the ref it names.
 `holds`, `tree` and `read` take only full object names, in the repository's own object format:
 40 characters for SHA-1 and 64 for SHA-256.
 

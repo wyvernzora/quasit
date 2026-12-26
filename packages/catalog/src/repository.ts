@@ -3,6 +3,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { blobs } from "./blobs.js";
 import { git } from "./git.js";
 import { locate } from "./locate.js";
+import { names } from "./names.js";
 
 export interface TreeEntry {
   /** The octal mode `ls-tree` prints, such as `100644`, `040000`, `120000` or `160000`. */
@@ -18,6 +19,8 @@ export interface GitRepository {
   readonly directory: string;
   /** The commit a ref or object name points at. */
   resolve(name: string): Promise<string>;
+  /** The full name of the local branch a ref names, or `undefined` for a name of a commit that is no local branch. */
+  branch(name: string): Promise<string | undefined>;
   /** Whether the object store holds this commit, so a lost commit tells apart from a failure to read the store. */
   holds(commit: string): Promise<boolean>;
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
@@ -49,24 +52,11 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
     if (full(commit).length !== length) throw new QuasitError(codes.invalid, "Expected a full object name: " + commit);
     return commit;
   };
-  async function resolve(name: string) {
-    // No ref name or object name holds a colon; git reads one as the index or a path in a tree.
-    if (name.includes(":"))
-      throw new QuasitError(
-        codes.invalid,
-        "Not a commit: " + JSON.stringify(name) + ": a colon names an index entry or a tree path",
-      );
-    try {
-      const { stdout } = await git(directory, ["rev-parse", "--verify", "--end-of-options", name + "^{commit}"]);
-      return named(stdout.toString("utf8").trim());
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new QuasitError(codes.invalid, "Not a commit: " + JSON.stringify(name) + ": " + reason);
-    }
-  }
+  const { resolve, branch } = names(directory, named);
   return {
     directory,
     resolve,
+    branch,
     async holds(commit) {
       // An object git cannot read, or a borrowed store that is gone, also reads as missing, but only with an error.
       const { stdout, stderr } = await git(directory, ["cat-file", "--batch-check"], named(commit) + "\n");
