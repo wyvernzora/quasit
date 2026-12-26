@@ -130,6 +130,6 @@ it("rejects a TypeScript manifest that carries another driver's key", async () =
   const result = catalog.snapshot();
   await expect(result).rejects.toMatchObject({ code: codes.invalid });
   await expect(result).rejects.toThrow("support/x/task.yaml");
-  await expect(result).rejects.toThrow(/model/);
+  await expect(result).rejects.toThrow(/: Unknown field in manifest$/);
   expect(typescriptTask.keys ?? []).toEqual([]);
 });

@@ -73,7 +73,7 @@ describe("a mount, from a working tree and from a commit alike", () => {
     ["a list", ...bad("[]\n", "mounts.yaml: Expected an object at /")],
     ["an empty file", ...bad("", "mounts.yaml: Expected nonempty text in mounts.yaml")],
     ["a scalar mount", ...bad("tickets: x\n", "mounts.yaml: Expected an object at /tickets")],
-    ["an unknown field", ...bad(tickets + "  mode: ro\n", "mounts.yaml: Unknown field /tickets/mode")],
+    ["an unknown field", ...bad(tickets + "  mode: ro\n", "mounts.yaml: Unknown field in /tickets")],
     ["a missing path", ...bad("tickets: { grants: [] }\n", "mounts.yaml: Expected nonempty text at /tickets/path")],
     ["a numeric path", ...bad("tickets: { path: 5 }\n", "mounts.yaml: Expected nonempty text at /tickets/path")],
     [

@@ -14,7 +14,7 @@ it.each([
   ["non-object", "[]", /object/],
   ["missing description", metadata.replace("Route a ticket", " "), /description/],
   ["unsupported driver", metadata.replace("plain", "shell"), /driver/],
-  ["unknown field", metadata + "tool: []", /\/tool/],
+  ["unknown field", metadata + "tool: []", /: Unknown field in manifest$/],
   ["missing schema", metadata.split("output:")[0] ?? "", /output/],
   ["non-object schema", metadata.replace("object", "array"), /input/],
   ["unsupported schema", metadata.replace("type: object", "type: object, default: {}"), /input\/default/],
@@ -26,14 +26,14 @@ it.each([
   ["invalid limit", metadata + "limits: { maxDepth: -1 }", /maxDepth/],
   ["noninteger", metadata + "limits: { maxToolCalls: 1.5 }", /maxToolCalls/],
   ["quoted number", metadata + 'limits: { maxTokens: "1" }', /maxTokens/],
-  ["unknown limit", metadata + "limits: { timeout: 2 }", /limits\/timeout/],
+  ["unknown limit", metadata + "limits: { timeout: 2 }", /: Unknown field in \/limits$/],
   ["invalid tools", metadata + "tools: {}", /tools/],
   ["invalid binding", metadata + "tools: [{ alias: x, target: ../outside }]", /target/],
   ["missing alias", metadata + "tools: [{ target: x }]", /alias/],
   ["duplicate aliases", metadata + "tools: [{ alias: a, target: x }, { alias: a, target: y }]", /Duplicate tool/],
   ["reserved alias", metadata + "tools: [{ alias: submit_response, target: x }]", /reserved/],
   ["invalid expected", metadata + "tools: [{ alias: x, target: a, expected: {} }]", /expected\/input/],
-  ["another driver's key", metadata + "tone: x", /tone/],
+  ["another driver's key", metadata + "tone: x", /: Unknown field in manifest$/],
   ["scalar manifest", "Route a ticket", /: Expected an object at manifest$/],
   ["null binding", metadata + "tools: [~]", /Expected an object at \/tools\/0$/],
   ["blank description", metadata.replace("Route a ticket", "' '"), /Expected nonempty text at \/description$/],
@@ -85,7 +85,7 @@ it.each([
     "unknown expected field",
     metadata +
       "tools: [{ alias: x, target: a, expected: { input: { type: object }, output: { type: object }, error: {} } }]",
-    /Unknown field \/tools\/0\/expected\/error$/,
+    /Unknown field in \/tools\/0\/expected$/,
   ],
   [
     "missing expected output",
@@ -103,7 +103,7 @@ it.each([
   [
     "an unknown trigger field",
     metadata + "triggers: [{ source: x, every: 1, cron: '* * * * *' }]",
-    /Unknown field \/triggers\/0\/cron$/,
+    /Unknown field in \/triggers\/0$/,
   ],
   [
     "a missing trigger source",

@@ -30,7 +30,7 @@ it("keeps a driver's own keys off other drivers' manifests", async () => {
   const { catalog, put } = await shellWorkspace();
   await put("x/task.yaml", metadata + "interpreter: bash\n");
   await put("x/task.txt", code);
-  await expect(catalog.snapshot()).rejects.toThrow("Unknown field manifest/interpreter");
+  await expect(catalog.snapshot()).rejects.toThrow("Unknown field in manifest");
 });
 
 it("names every registered driver when a manifest asks for another", async () => {

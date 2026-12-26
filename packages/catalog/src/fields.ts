@@ -3,7 +3,8 @@ import { compileSchema, type Json, type JsonObject } from "@quasit/core";
 export function fields(value: Json | undefined, path: string, allowed: string[]): JsonObject {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object at " + path);
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) throw new Error("Unknown field " + path + "/" + key);
+    // Named by the object that holds it: a key the format does not define may be anything, a pasted secret included.
+    if (!allowed.includes(key)) throw new Error("Unknown field in " + path);
   }
   return value;
 }
