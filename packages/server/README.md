@@ -8,7 +8,7 @@ from outside the process and reads them back.
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
 quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
@@ -29,7 +29,8 @@ that the server loads in place of the workspace's for that request alone; withou
 carries one is refused before anything is loaded. `--save` lets [`POST /files`](#save-files) write a
 checked overlay into the working tree; a server that runs a commit has no working tree to write, so
 `--save` with `--ref` fails start-up with
-`--save writes the working tree, and a server that runs a commit has none`. No command, any other command, and for `serve` an unknown flag, a repeated
+`--save writes the working tree, and a server that runs a commit has none`. `--settings` stores a
+[settings file](#settings) at start-up and needs `--memory`. No command, any other command, and for `serve` an unknown flag, a repeated
 flag, a bad value or a value that starts with `--` print the usage line of `serve` to stderr and exit
 with status 2.
 
@@ -1412,6 +1413,15 @@ run one at a time, so of two written on one version exactly one applies. It answ
   pasted where a name belongs, or as a key, reaches no answer and no log line.
 - `503` `unavailable` when the store cannot be read or written.
 
+A server that keeps history in memory starts with the empty document, or with
+`--settings <file>` with the file's: start-up stores it as version 1. The file holds the
+`settings` object, in the JSON-compatible YAML of `connections.yaml`, so JSON works too. A file
+that is missing, cannot be read or breaks a rule fails start-up with a message that names the
+file and, for a rule, the path in it, such as
+`/srv/quasit/settings.yaml: Duplicate workflow name at /workflows/1/name`, and quotes no value
+and no key the format does not define. A database
+keeps the document it was given, so `--settings` without `--memory` is a usage error.
+
 ## Mounted tasks
 
 A workspace can mount another repository's directory of tasks, normally a git submodule, under a
@@ -1496,10 +1506,12 @@ it in a browser can do everything the API allows.
 
 ## Embed the host
 
-`openServer({ workspace, ref, memory, overlays, save, healthPort, apiPort, env, inference, triggers, log })` opens
+`openServer({ workspace, ref, memory, settings, overlays, save, healthPort, apiPort, env, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
 `workspace`, as `--ref` does, and `overlays` and `save` are `--overlays` and `--save`. `memory: true` keeps history and trigger state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
+The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
+without `memory` start-up refuses it.
 `env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
 optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the

@@ -19,6 +19,11 @@ export interface ServerHost {
    */
   readonly memory?: boolean;
   /**
+   * A file holding a settings document, in JSON-compatible YAML, that start-up stores as the first one, version 1. Only
+   * with `memory`, because a database keeps the document it was given.
+   */
+  readonly settings?: string;
+  /**
    * Let a request to the HTTP API carry an overlay of changed task files, which the server loads in place of what it
    * reads for that request alone. Without it, a request that carries one is refused before anything is loaded.
    */

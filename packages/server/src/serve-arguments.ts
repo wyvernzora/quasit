@@ -1,12 +1,12 @@
 import { resolve } from "node:path";
 
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 /** The longest grace in whole seconds that a Node timer can wait. */
 const maxGraceSeconds = 2147483;
 
-const valued = ["--workspace", "--ref", "--grace-seconds", "--health-port", "--api-port"];
+const valued = ["--workspace", "--ref", "--settings", "--grace-seconds", "--health-port", "--api-port"];
 const bare = ["--memory", "--overlays", "--save"];
 
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
@@ -26,7 +26,9 @@ export function parse(args: readonly string[]) {
     if (!valued.includes(flag) || !value || value.startsWith("--")) return undefined;
     flags.set(flag, value);
   }
-  const [workspace, ref] = [flags.get("--workspace"), flags.get("--ref")];
+  const [workspace, ref, settings] = [flags.get("--workspace"), flags.get("--ref"), flags.get("--settings")];
+  // A server with a database keeps the settings it was given, so a file is only for one that keeps them in memory.
+  if (settings !== undefined && !flags.has("--memory")) return undefined;
   const grace = flags.get("--grace-seconds") ?? "25";
   if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) return undefined;
   const [port, apiPort] = [flags.get("--health-port"), flags.get("--api-port")];
@@ -37,6 +39,7 @@ export function parse(args: readonly string[]) {
     graceSeconds: Number(grace),
     ...(ref !== undefined && { ref }),
     ...(flags.has("--memory") && { memory: true }),
+    ...(settings !== undefined && { settings: resolve(settings) }),
     ...(flags.has("--overlays") && { overlays: true }),
     ...(flags.has("--save") && { save: true }),
     ...(port !== undefined && { healthPort: Number(port) }),
