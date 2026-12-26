@@ -39,7 +39,10 @@ export function credential(value: Json, env: Readonly<Record<string, string | un
   if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) || header.toLowerCase() === "content-type")
     throw new Error("Invalid header name at " + path + "/header");
   const variable = text(auth.secret, path + "/secret");
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable))
-    throw new Error("Invalid environment variable name at " + path + "/secret");
+  // Whoever writes the entry also chooses where the value goes, so only variables set aside for connections are sent.
+  if (!/^QUASIT_SECRET_[A-Za-z0-9_]+$/.test(variable))
+    throw new Error(
+      "Expected the name of an environment variable that starts with QUASIT_SECRET_ at " + path + "/secret",
+    );
   return { header, secret: secret(env, variable, name, path + "/secret") } satisfies Credential;
 }

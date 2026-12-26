@@ -229,7 +229,7 @@ docker run --detach --name quasit --stop-timeout 35 --read-only --tmpfs /tmp \
   --volume "$PWD/my-workspace:/workspace:ro" \
   --volume quasit-credentials:/credentials \
   --publish 127.0.0.1:8080:8080 \
-  --env DATABASE_URL --env API_KEY \
+  --env DATABASE_URL --env QUASIT_SECRET_TICKETS_TOKEN \
   example/quasit-server
 ```
 
@@ -1471,7 +1471,7 @@ restart. The server runs the document's [workflows](#workflows), [connections](#
     "tickets-api": {
       "driver": "http",
       "baseUrl": "https://tickets.internal.example",
-      "auth": { "header": "Authorization", "secret": "TICKETS_TOKEN" }
+      "auth": { "header": "Authorization", "secret": "QUASIT_SECRET_TICKETS_TOKEN" }
     }
   },
   "server": { "limits": { "timeoutMs": 3600000 }, "captureConversation": true }
@@ -1562,7 +1562,7 @@ is worked out again at start-up, for every stored document and for every
 `problems`, beside the [broken workflows](#broken-workflows), lists each as
 `{ "path": "/settings/connections/<name>/...", "code", "message" }`, where `code` is
 `secret_missing`, `secret_invalid`, `taken_by_mount` or `taken_by_task`, and the message, such as
-`Environment variable TICKETS_TOKEN for connection tickets-api is missing or empty at /settings/connections/tickets-api/auth/secret`,
+`Environment variable QUASIT_SECRET_TICKETS_TOKEN for connection tickets-api is missing or empty at /settings/connections/tickets-api/auth/secret`,
 names the connection and the variable but no value.
 
 A `PUT` refuses `400` `invalid` a connection that is new or changed and would be broken, and the

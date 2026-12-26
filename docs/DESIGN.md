@@ -552,7 +552,7 @@ connections:
   tickets-api:
     driver: http
     baseUrl: https://tickets.internal.example
-    auth: { header: Authorization, secret: TICKETS_TOKEN }
+    auth: { header: Authorization, secret: QUASIT_SECRET_TICKETS_TOKEN }
   policy:
     driver: mcp
     url: https://policy.internal.example/mcp
@@ -579,7 +579,10 @@ connections:
   entry changes driver and the handwritten HTTP wrapper tasks for that
   service are deleted.
 - **Secrets.** Read static secrets from the host's environment by
-  reference. Refreshing third-party OAuth credentials is out of scope.
+  reference, only from variables whose names start with `QUASIT_SECRET_`.
+  Whoever writes a connection also chooses where its secret is sent, so
+  no other variable of the host's environment can be sent anywhere.
+  Refreshing third-party OAuth credentials is out of scope.
 - **Definition.** A connection is a
   [deployment setting](#deployment-settings), changed through the server
   with no commit and no restart.
@@ -941,7 +944,8 @@ runs and reaches, apart from the code, and no commit holds any of it.
   `--memory` can read such a file at start-up. An exported workflow
   carries its ID, so a server that applies the file keeps it.
 - **Secrets.** A setting never holds a secret, only the name of the
-  environment variable to read it from, as a connection does now.
+  `QUASIT_SECRET_` environment variable to read it from, as a connection
+  does now.
 - **Applied while running.** A change takes no restart. A run in flight
   keeps the connections and limits it started with, as it keeps its
   commit.

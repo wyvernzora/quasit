@@ -183,12 +183,12 @@ test("a connection whose secret is no header value is broken, and no line quotes
     ...echo,
     [settingsFile]: connectionSettings(
       [
-        "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: API_KEY } }",
-        "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: BAD_KEY } }",
+        "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: QUASIT_SECRET_API_KEY } }",
+        "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: QUASIT_SECRET_BAD_KEY } }",
       ].join("\n"),
     ),
   });
-  const env = { API_KEY: "private-api-key", BAD_KEY: "private\nbad-key" };
+  const env = { QUASIT_SECRET_API_KEY: "private-api-key", QUASIT_SECRET_BAD_KEY: "private\nbad-key" };
   const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)], env);
   await opened.server.promise;
   serving.source.send("SIGTERM");

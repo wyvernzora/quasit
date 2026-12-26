@@ -42,8 +42,8 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
 });
 
 function engineFor(url: string, args: JsonObject, target = "policy/lookup", run?: TaskDriver["open"]) {
-  const config = { policy: { driver: "mcp", url, auth: { header: "Authorization", secret: "TOKEN" } } };
-  const connections = connectionsOf(config, { TOKEN: secret }, { mcp: mcpConnection });
+  const config = { policy: { driver: "mcp", url, auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" } } };
+  const connections = connectionsOf(config, { QUASIT_SECRET_TOKEN: secret }, { mcp: mcpConnection });
   const open = vi.fn<TaskDriver["open"]>(
     run ??
       ((artifact, _, invocation) =>

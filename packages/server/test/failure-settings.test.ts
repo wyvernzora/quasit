@@ -95,7 +95,11 @@ test.each([
 const settled = (settings: JsonObject) => ({ ...files, [settingsFile]: JSON.stringify(settings) });
 
 test("a connection broken at start-up beside a missing failure task attempts no notification", async () => {
-  const api = { driver: "http", baseUrl: "http://127.0.0.1:9", auth: { header: "Authorization", secret: "UNSET" } };
+  const api = {
+    driver: "http",
+    baseUrl: "http://127.0.0.1:9",
+    auth: { header: "Authorization", secret: "QUASIT_SECRET_UNSET" },
+  };
   const { server, entries } = await apiServer(settled({ connections: { api }, server: { onFailure: "ops/missing" } }));
   await server.close({ graceMs: 60_000 });
   expect(entries.map(entry => entry.msg)).toEqual(expect.arrayContaining(["connection broken", "failure task broken"]));
