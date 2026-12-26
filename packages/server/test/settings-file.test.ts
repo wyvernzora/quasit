@@ -127,6 +127,21 @@ test.each<[string, string | undefined, (file: string) => string]>([
   ["a YAML error", "workflows: [\n", file => `${file}: Invalid YAML (BAD_INDENT) at line 2, column 1`],
   ["an empty file", "", file => `${file}: Expected an object at /`],
   [
+    "a duplicate key",
+    `server:\n  onFailure: ${secret}\n  onFailure: x\n`,
+    file => `${file}: Invalid YAML (DUPLICATE_KEY) at line 3, column 3`,
+  ],
+  [
+    "an alias",
+    `server: &s { onFailure: ${secret} }\nconnections: *s\n`,
+    file => `${file}: Alias resolution is disabled`,
+  ],
+  [
+    "a custom tag",
+    `server: { onFailure: !secret ${secret} }\n`,
+    file => `${file}: Invalid YAML (TAG_RESOLVE_FAILED) at line 1, column 22`,
+  ],
+  [
     "a repeated workflow name",
     yaml.replace("tickets-full", "tickets-quick"),
     file => `${file}: Duplicate workflow name at /workflows/1/name`,

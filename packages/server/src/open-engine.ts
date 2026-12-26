@@ -15,24 +15,25 @@ import type { ServerStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { testRunEngine } from "./test-run-tools.js";
 import { toolPolicy } from "./tool-policy.js";
+import type { ServerSettings } from "./settings-server.js";
 import { workspaceChecker } from "./workspace-check.js";
-import type { WorkspaceConfig } from "./workspace-config.js";
 
 /** The longest timer Node accepts. The run's deadline ends a TypeScript task well before it. */
 export const unbounded = 2147483647;
 
 /**
- * Open the inference driver and hold one engine over the workspace. Every binding a manifest requests is granted, unless
- * it binds a key-value tool without pinning its namespace, and every captured field is kept, because a single operator
- * owns the workspace and its history. If the driver cannot be opened, the connections and then the stores are closed
- * before the failure is rethrown. The driver is returned too, so the server can read its `stats()`, and so are the lister
- * of `GET /contracts` and the check of `POST /check`, over the same catalog, drivers and tools as the engine. Each run,
- * check and listing holds the connections it started with until it ends. Each test run, however it is started, gets
- * lease and key-value tools of its own.
+ * Open the inference driver and hold one engine over the workspace. Every binding a manifest requests is granted,
+ * unless it binds a key-value tool without pinning its namespace, and every captured field is kept, because a single
+ * operator owns the workspace and its history. Each run takes its limits and conversation capture from the `settings`
+ * applied when it starts, and the driver is opened with the cap on sessions they hold then. If the driver cannot be
+ * opened, the connections and then the stores are closed before the failure is rethrown. The driver is returned too, so
+ * the server can read its `stats()`, and so are the lister of `GET /contracts` and the check of `POST /check`, over the
+ * same catalog, drivers and tools as the engine. Each run, check and listing holds the connections it started with
+ * until it ends. Each test run, however it is started, gets lease and key-value tools of its own.
  */
 export async function openEngine(
   host: ServerHost,
-  config: WorkspaceConfig,
+  settings: () => ServerSettings,
   tasks: OverlayCatalog,
   connections: ConnectionHolder,
   stores: ServerStores,
@@ -44,7 +45,7 @@ export async function openEngine(
 }> {
   try {
     const inference = await stage("The inference driver could not be opened", () =>
-      host.inference(inferenceOptions(config)),
+      host.inference(inferenceOptions(settings().maxSessions)),
     );
     const tools = [...leaseTools(stores.leases), ...keyValueTools(stores.keyValues)];
     const drivers = { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference };
@@ -53,10 +54,10 @@ export async function openEngine(
       drivers,
       tools,
       policy: toolPolicy,
-      limits: config.limits,
+      limits: () => settings().limits,
       history: {
         store: stores.runs,
-        captureConversation: config.captureConversation,
+        captureConversation: () => settings().captureConversation,
         canRead: () => true,
         capture: () => true,
       },

@@ -60,7 +60,7 @@ export function startScheduler(
 ): Scheduler {
   const pending = pendingWork();
   const { track } = pending;
-  const reporter = notifier ?? failureNotifier(engine, undefined, log, track);
+  const reporter = notifier ?? failureNotifier(engine, () => undefined, log, track);
   const shared = { engine, store, log, track, notifier: reporter, poll, state: triggerStates() };
   /**
    * Start one trigger, and return what stops it. Every run is refused once the server closes, so a poll still in flight

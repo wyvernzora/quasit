@@ -4,6 +4,7 @@ import { inMemoryTriggerStore, type JsonObject, type TriggerStore } from "@quasi
 
 import { call } from "./api-workspace.js";
 import { notifying } from "./failure-workspace.js";
+import { withServer } from "./server-workspace.js";
 import {
   fakeTask,
   fakeTimers,
@@ -251,7 +252,7 @@ const problem = {
 
 test("a server started with a broken and a sound workflow comes up, runs the sound one and reports the other once", async () => {
   const t = await triggerServer(
-    { ...files, [settingsFile]: settingsOf([broken, sound]) },
+    withServer({ ...files, [settingsFile]: settingsOf([broken, sound]) }, { onFailure: "ops/notify" }),
     {
       api: true,
       handlers: { claim: () => ({ items: [1] }) },
@@ -262,7 +263,7 @@ test("a server started with a broken and a sound workflow comes up, runs the sou
   const got = await call(t.server.apiPort ?? 0, "GET", "/settings");
   expect(got.json).toEqual({
     version: 1,
-    settings: { workflows: [broken, sound], connections: {}, server: {} },
+    settings: { workflows: [broken, sound], connections: {}, server: { onFailure: "ops/notify" } },
     problems: [problem],
   });
   expect(t.entries.filter(entry => entry.msg === "workflow broken")).toEqual([

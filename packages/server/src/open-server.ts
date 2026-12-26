@@ -10,6 +10,7 @@ import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";
 import { type Running, serverDeployment } from "./server-deployment.js";
+import { serverGate } from "./server-gate.js";
 import type { Server, ServerHost } from "./server-host.js";
 import { measured } from "./server-metrics.js";
 import { historyOf } from "./server-stores.js";
@@ -17,7 +18,7 @@ import { stage } from "./stages.js";
 import { openWorkspace } from "./open-workspace.js";
 
 /**
- * The body limit of `POST /runs` when `quasit.yaml` sets no `maxBytes`. It is the API's own and smaller than the
+ * The body limit of `POST /runs` when the settings set no `maxBytes`. It is the API's own and smaller than the
  * engine's default budget, because the API authenticates nobody and parsing a body costs far more than its size.
  */
 const defaultMaxBytes = 1048576;
@@ -26,10 +27,11 @@ const defaultMaxBytes = 1048576;
 export async function openServer(host: ServerHost): Promise<Server> {
   const choice = historyOf(host);
   const { loaded, stores, repository, deploy, settings, stored, connections } = await openWorkspace(host, choice);
-  const { config } = loaded;
+  const log = logSink(host.log ?? (() => 0));
+  const server = serverGate(stored.settings.server, log, max => inference.setMaxSessions?.(max));
   const now: Running = { commit: loaded.commit, tasks: loaded.size };
   const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections.names, loaded.commit), host.workspace);
-  const { engine, inference, contracts, check } = await openEngine(host, config, catalog, connections, stores);
+  const { engine, inference, contracts, check } = await openEngine(host, server.settings, catalog, connections, stores);
   /** Close what start-up has opened, before its failure is rethrown. No connection is built before start-up ends. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
@@ -41,16 +43,14 @@ export async function openServer(host: ServerHost): Promise<Server> {
       throw error;
     },
   );
-  const log = logSink(host.log ?? (() => 0));
-  const notifier = serverNotifier(counted, config.onFailure, log);
+  const notifier = serverNotifier(counted, server.onFailure, log);
   const health = healthCheck(host.healthPort, metrics.registry);
   const reader = runReader(stores.runs, () => true);
-  const maxBytes = config.limits.maxBytes ?? defaultMaxBytes;
+  const maxBytes = () => server.settings().limits.maxBytes ?? defaultMaxBytes;
   let closing = false;
-  const keyValues = stores.lockedKeyValues;
-  const deploying = { host, repository, now, catalog, connections, keyValues, log, notifier, closing: () => closing };
-  const { tasks } = loaded;
-  const deployment = serverDeployment({ ...deploying, tasks, keeper: settings, stored, scheduler: () => scheduler });
+  const deploying = { host, repository, now, catalog, connections, log, notifier, closing: () => closing };
+  const kept = { tasks: loaded.tasks, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
+  const deployment = serverDeployment({ ...deploying, ...kept, scheduler: () => scheduler });
   const { workflows } = deployment;
   const own = { reader, notifier, log, maxBytes, contracts, check, settings: { keeper: settings, workflows } };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, deployment.pull, repository);

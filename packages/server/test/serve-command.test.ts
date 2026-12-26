@@ -13,7 +13,7 @@ import { parse } from "../src/serve-arguments.js";
 import { serveCommand } from "../src/serve-command.js";
 
 import { echoing, repository } from "./ref-workspace.js";
-import { connectionSettings, echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { connectionSettings, echo, fakeInference, inference, serverWorkspace, withServer } from "./server-workspace.js";
 import { connections, idle } from "./connection-spy.js";
 import { named, settingsFile, triggerFiles } from "./trigger-workspace.js";
 
@@ -199,21 +199,6 @@ test("a connection whose secret is no header value is broken, and no line quotes
   for (const value of ["private-api-key", "bad-key"]) expect(serving.lines.join("\n")).not.toContain(value);
 });
 
-test.each(["quasit.yaml"])("the start-up failure for invalid YAML in %s quotes no value", async file => {
-  const workspace = await serverWorkspace({ ...echo, [file]: "key: FAKE_SECRET\nkey: x\n" });
-  const serving = start(["serve", "--workspace", workspace, "--memory"]);
-  await expect(serving.code).resolves.toBe(1);
-  expect(serving.events()).toEqual([
-    {
-      level: "error",
-      msg: "start-up failed",
-      workspace,
-      error: file + ": Invalid YAML (DUPLICATE_KEY) at line 2, column 1",
-    },
-  ]);
-  expect(serving.lines.join("\n")).not.toContain("FAKE_SECRET");
-});
-
 const secret = "private-env-value";
 
 test.each([
@@ -255,15 +240,6 @@ test("a driver whose stats cannot be read fails start-up by its stage and is clo
     { level: "error", msg: "start-up failed", workspace, error: "The metrics could not be set up" },
   ]);
   expect(serving.lines.join("\n")).not.toContain(secret);
-});
-
-test("a quasit.yaml that cannot be read is logged by its stage and code", async () => {
-  const workspace = await serverWorkspace({ ...echo, "quasit.yaml/placeholder": "" });
-  const serving = start(["serve", "--workspace", workspace, "--memory"]);
-  await expect(serving.code).resolves.toBe(1);
-  expect(serving.events()).toEqual([
-    { level: "error", msg: "start-up failed", workspace, error: "quasit.yaml could not be read (EISDIR)" },
-  ]);
 });
 
 test("a driver that fails to close is logged by its stage without its message", async () => {
@@ -314,12 +290,12 @@ test("the ready line counts the workflows and their events are JSON lines", asyn
 
 test("notifications are JSON lines without a payload", async () => {
   // The fake driver answers the source with `{}`, so the poll fails and the failure task runs with the notice.
-  const workspace = await serverWorkspace({
+  const files = {
     ...triggerFiles({ flow: "[{ source: claim, every: 60 }]" }),
     "tasks/notify/task.yaml": inference("fake/now"),
     "tasks/notify/task.md": "Notify.\n",
-    "quasit.yaml": "onFailure: notify\n",
-  });
+  };
+  const workspace = await serverWorkspace(withServer(files, { onFailure: "notify" }));
   const lines: string[] = [];
   const sent = Promise.withResolvers<undefined>();
   const log = (line: string) => {

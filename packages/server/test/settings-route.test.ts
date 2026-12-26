@@ -5,7 +5,9 @@ import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader,
 import { apiApp } from "../src/api-app.js";
 import { connectionGate } from "../src/connection-gate.js";
 import { connectionHolder } from "../src/connection-holder.js";
+import { serverGate } from "../src/server-gate.js";
 import { settingsKeeper } from "../src/settings-keeper.js";
+import { settingsParts } from "../src/settings-parts.js";
 import { workflowGate } from "../src/workflow-gate.js";
 
 /** The API's app over stubs, with the settings kept in `store`. */
@@ -13,7 +15,10 @@ function settingsApp(store = inMemoryKeyValueStore()) {
   const keeper = settingsKeeper(store);
   const deployed = () => Promise.resolve({ tasks: new Map(), mounts: [] });
   const notifier = { send: vi.fn(), watch: vi.fn() };
-  const connections = connectionGate(connectionHolder({}), vi.fn(), notifier);
+  const parts = settingsParts(
+    connectionGate(connectionHolder({}), vi.fn(), notifier),
+    serverGate({}, vi.fn(), vi.fn()),
+  );
   const stored = { version: 0, settings: { workflows: [], connections: {}, server: {} } };
   const app = apiApp(
     {
@@ -23,11 +28,11 @@ function settingsApp(store = inMemoryKeyValueStore()) {
       notifier: { send: vi.fn(), watch: vi.fn() },
       log: vi.fn(),
       track: () => undefined,
-      maxBytes: 64,
+      maxBytes: () => 64,
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
       settings: {
         keeper,
-        workflows: workflowGate({ keeper, deployed, connections, log: vi.fn(), notifier, run: vi.fn() }, stored),
+        workflows: workflowGate({ keeper, deployed, parts, log: vi.fn(), notifier, run: vi.fn() }, stored),
       },
     },
     () => true,
@@ -81,7 +86,14 @@ test("a chunked body over 1 MiB is answered 413 limit once 1 MiB of it has been 
   expect(await ask("PUT", body.stream)).toEqual([413, { code: codes.limit }]);
   // Counted while reading: the chunk that passes 1 MiB is the last one read.
   expect(body.read.count).toBe(17);
-  const fits = JSON.stringify({ version: 0, settings: { server: { onFailure: "x".repeat(1048000) } } });
+  const workflow = {
+    name: "n",
+    task: "t",
+    trigger: { source: "s" },
+    input: { note: "x".repeat(1048000) },
+    enabled: false,
+  };
+  const fits = JSON.stringify({ version: 0, settings: { workflows: [workflow] } });
   expect(await ask("PUT", fits)).toMatchObject([200, { version: 1 }]);
 });
 

@@ -5,7 +5,7 @@ import { json } from "./parse-yaml.js";
 import { settingsConnections } from "./settings-connections.js";
 import { settingsWorkflows } from "./settings-workflows.js";
 import { isObject } from "./test-plan-request.js";
-import { configOf } from "./workspace-config.js";
+import { serverSettings } from "./settings-server.js";
 
 /** What a deployment runs and reaches, which the server keeps in place of workspace files. */
 export interface Settings extends JsonObject {
@@ -38,7 +38,7 @@ export async function settingsDocument(value: Json | undefined, base: string): P
     const connections = await settingsConnections(given("connections"), base + "/connections");
     const server = given("server");
     if (!isObject(server)) throw new Error("Expected an object at " + base + "/server");
-    configOf(server, base + "/server");
+    serverSettings(server, base + "/server");
     // Shape alone, so whether the task exists is not asked, but its name must be one.
     if (server.onFailure !== undefined) taskName(server.onFailure, base + "/server/onFailure");
     return { workflows, connections, server };

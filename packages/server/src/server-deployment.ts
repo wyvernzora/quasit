@@ -10,7 +10,9 @@ import { pullGate } from "./pull-gate.js";
 import type { ServerHost } from "./server-host.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { Scheduler } from "./scheduler.js";
+import type { ServerGate } from "./server-gate.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
+import { settingsParts } from "./settings-parts.js";
 import { workflowGate } from "./workflow-gate.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
 
@@ -30,6 +32,8 @@ export interface Deploying {
   readonly tasks: OverlayCatalog;
   /** The connections of the stored settings, which every run, check and listing holds while it lasts. */
   readonly connections: ConnectionHolder;
+  /** The server settings of the stored settings, which every run reads as it starts. */
+  readonly server: ServerGate;
   readonly keyValues: KeyValueStore;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
@@ -55,7 +59,8 @@ export function serverDeployment(deploying: Deploying) {
     deploying.scheduler().replace(next);
   };
   const gate = connectionGate(connections, deploying.log, deploying.notifier);
-  const workflows = workflowGate({ ...deploying, deployed, run, connections: gate }, deploying.stored);
+  const parts = settingsParts(gate, deploying.server);
+  const workflows = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
     return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate };
   const pulls = pullGate({
@@ -67,7 +72,7 @@ export function serverDeployment(deploying: Deploying) {
     commit: now.commit,
     counts: () => ({ tasks: now.tasks, workflows: workflows.count() }),
     queue: workflows.queue,
-    breaks: workflows.breaks,
+    breaks: next => deploying.server.breaks(next) ?? workflows.breaks(next),
     apply(candidate: LoadedWorkspace) {
       ({ tasks } = candidate);
       catalog.replace(checkedCatalog(tasks, connections.names, candidate.commit));

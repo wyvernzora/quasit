@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { onTestFinished } from "vitest";
 
-import type { RunSummary, TaskDriver } from "@quasit/core";
+import type { RunSummary } from "@quasit/core";
 import { type LogEntry, openServer, type Server, type ServerHost } from "@quasit/server";
 
 import { echo, fakeInference, serverWorkspace, settingsOption } from "./server-workspace.js";
@@ -14,7 +14,7 @@ import { echo, fakeInference, serverWorkspace, settingsOption } from "./server-w
  */
 export async function apiServer(
   files: Record<string, string> = echo,
-  driver?: TaskDriver,
+  driver?: Awaited<ReturnType<ServerHost["inference"]>>,
   env = {},
   settings: Partial<Pick<ServerHost, "overlays" | "save" | "checkLimits" | "healthPort">> = {},
 ) {

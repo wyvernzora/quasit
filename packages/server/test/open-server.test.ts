@@ -4,7 +4,16 @@ import { codes, inMemoryTriggerStore, type TriggerStore } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
 import { connections, idle } from "./connection-spy.js";
-import { echo, fakeInference, inference, put, serve, serverWorkspace, settingsFile } from "./server-workspace.js";
+import {
+  echo,
+  fakeInference,
+  inference,
+  put,
+  serve,
+  serverWorkspace,
+  settingsFile,
+  withServer,
+} from "./server-workspace.js";
 import { triggerFiles, triggerServer } from "./trigger-workspace.js";
 
 vi.mock("@quasit/connections", async original =>
@@ -170,11 +179,11 @@ test("a task added after start-up runs without a restart", async () => {
 });
 
 test.each([
-  [undefined, false],
-  ["captureConversation: true\n", true],
-])("quasit.yaml %j sets conversation capture to %s", async (config, captured) => {
+  [{}, false],
+  [{ captureConversation: true }, true],
+])("server settings %j set conversation capture to %s", async (given, captured) => {
   const files = { "tasks/chat/task.yaml": inference("fake/chat"), "tasks/chat/task.md": "Chat.\n" };
-  const workspace = await serverWorkspace(config === undefined ? files : { ...files, "quasit.yaml": config });
+  const workspace = await serverWorkspace(withServer(files, given));
   const fake = fakeInference();
   const { server } = await serve(workspace, fake);
   const { runId } = await server.engine.invoke("chat", {});

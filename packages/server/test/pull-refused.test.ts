@@ -5,7 +5,9 @@ import type { KeyValueStore } from "@quasit/core";
 import { git } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
-import { manifest, pullServer, yearly } from "./pull-workspace.js";
+import { recorded } from "./failure-workspace.js";
+import { base, manifest, pullServer, until, yearly } from "./pull-workspace.js";
+import { withServer } from "./server-workspace.js";
 import { workflowId } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
@@ -48,8 +50,7 @@ test.each([
     ["tasks/yearly"],
     `Workflow ${workflowId("yearly")}: Unknown task at /settings/workflows/0/task`,
   ],
-  ["an onFailure that names no task", {}, ["tasks/notify"], "quasit.yaml: No task named notify at /onFailure"],
-  ["a broken quasit.yaml", { "quasit.yaml": "onFailure: [\n" }, [], /^quasit\.yaml: Invalid YAML /],
+  ["no task the failure task names", {}, ["tasks/notify"], "Unknown task at /settings/server/onFailure"],
   [
     "a mount named like a connection",
     { "mounts.yaml": "api: { path: vendor/bundle }\n", ...bundle() },
@@ -95,4 +96,32 @@ test("a pull refused for deleting the task of an enabled workflow passes once th
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true });
   expect([p.server.commit, p.server.workflows]).toEqual([to, 0]);
   expect(p.seen("workflow broken")).toEqual([]);
+});
+
+test("a candidate that leaves a broken failure task broken passes, and one that adds its task makes it work", async () => {
+  const p = await pullServer(withServer(base, { onFailure: "late" }));
+  const broken = { path: "/settings/server/onFailure", code: "unknown_task", message: expect.any(String) as string };
+  const problems = async () => ((await call(p.port, "GET", "/settings")).json as { problems: unknown[] }).problems;
+  expect(await problems()).toEqual([broken]);
+  const untouched = await p.advance({
+    "tasks/other/task.yaml": manifest(),
+    "tasks/other/task.ts": "export default () => ({});\n",
+  });
+  expect((await p.pull()).json).toMatchObject({ commit: untouched, changed: true });
+  expect(await problems()).toEqual([broken]);
+  const added = await p.advance({
+    "tasks/late/task.yaml": manifest(),
+    "tasks/late/task.ts": "export default (input: object) => input;\n",
+    "tasks/boom/task.yaml": manifest(),
+    "tasks/boom/task.ts": 'export default () => { throw new Error("boom"); };\n',
+  });
+  expect((await p.pull()).json).toMatchObject({ commit: added, changed: true });
+  expect(await problems()).toEqual([]);
+  expect(p.seen("failure task broken")).toHaveLength(1);
+  // The repaired failure task receives the next notice.
+  const { runId } = (await call(p.port, "POST", "/runs", '{"task":"boom"}')).json as { runId: string };
+  await until(() => p.seen("notification sent").length > 0 || p.seen("notification failed").length > 0);
+  await p.server.close({ graceMs: 60_000 });
+  const inputs = (await recorded(p.server, "late")).map(run => run.input);
+  expect(inputs).toEqual([{ event: "run failed", task: "boom", runId, code: expect.any(String) as string }]);
 });

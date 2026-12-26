@@ -1,8 +1,12 @@
 import type { Server } from "@quasit/server";
 
+import { serverSettings, settingsFile } from "./server-workspace.js";
 import { fakeTask } from "./trigger-workspace.js";
 
-/** The failure task `ops/notify`, run by the fake driver as model `notify`, and the `quasit.yaml` that names it. */
+/**
+ * The failure task `ops/notify`, run by the fake driver as model `notify`, and the settings that name `onFailure` as
+ * the failure task, added to those the files hold.
+ */
 export function notifying(
   files: Record<string, string>,
   onFailure = "ops/notify",
@@ -12,7 +16,7 @@ export function notifying(
     ...files,
     "tasks/ops/notify/task.yaml": fakeTask("notify", { input }),
     "tasks/ops/notify/task.md": "Notify.\n",
-    "quasit.yaml": `onFailure: ${onFailure}\n`,
+    [settingsFile]: serverSettings(files, { onFailure }),
   };
 }
 

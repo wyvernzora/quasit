@@ -58,7 +58,7 @@ test("a body over the ceiling is refused 413 limit before it is checked, and not
       notifier: { send: vi.fn(), watch: vi.fn() },
       log: vi.fn(),
       track: () => undefined,
-      maxBytes: 64,
+      maxBytes: () => 64,
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
       check: { overlays: true, check },
     },

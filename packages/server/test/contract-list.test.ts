@@ -51,7 +51,7 @@ function app(sources: readonly ToolSource[], ready = true, catalog: TaskCatalog 
     notifier: { send: vi.fn(), watch: vi.fn() },
     log,
     track: () => undefined,
-    maxBytes: 64,
+    maxBytes: () => 64,
     contracts: contractLister(catalog, [], held(sources)),
   };
   const served = apiApp(routes, () => ready);

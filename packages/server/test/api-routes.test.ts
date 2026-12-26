@@ -56,7 +56,7 @@ function stubApp(stubs: Stubs = {}) {
       notifier: { send: vi.fn(), watch: vi.fn() },
       log: vi.fn(),
       track: () => undefined,
-      maxBytes: 64,
+      maxBytes: () => 64,
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
     },
     () => stubs.ready ?? true,

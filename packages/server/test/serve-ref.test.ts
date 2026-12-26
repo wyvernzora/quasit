@@ -5,8 +5,6 @@ import { join } from "node:path";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { codes } from "@quasit/core";
-
 import { commit, git, scratch } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
@@ -72,7 +70,6 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
     const url = await service();
     const { root } = await repository({
       ...echoing("commit"),
-      "quasit.yaml": "limits: { maxBytes: 1000 }\n",
       "tasks/call/task.yaml": manifest("tools: [{ alias: api, target: api/request }]\n"),
       "tasks/call/task.ts":
         "export default async (_: object, { tools }) => ({ status: (await tools.api({ method: 'GET', path: '/' })).status });\n",
@@ -84,7 +81,6 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
     await rm(join(root, "tasks/call"), { recursive: true });
     await put(root, {
       ...echoing("tree"),
-      "quasit.yaml": "limits: { maxBytes: 4000000 }\n",
       "mounts.yaml": "elsewhere: { path: vendor/missing }\n",
     });
     const settings = join(root, settingsFile);
@@ -98,30 +94,10 @@ test.each(["a repository whose working tree changed", "a bare clone of it"])(
     const { server } = await serveAt(workspace, "main", undefined, settings);
     expect(server.tasks).toBe(3);
     await expect(server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "commit" } });
-    await expect(server.engine.invoke("echo", { text: "x".repeat(2000) })).rejects.toMatchObject({
-      code: codes.limit,
-    });
     await expect(server.engine.invoke("call", {})).resolves.toMatchObject({ output: { status: 200 } });
     await expect(server.engine.invoke("bundle/echo", {})).resolves.toMatchObject({ output: { mounted: true } });
   },
 );
-
-test("the configuration in force is the ref's, not HEAD's", async () => {
-  const configured = (maxBytes: number) => ({ "quasit.yaml": `limits: { maxBytes: ${String(maxBytes)} }\n` });
-  const { root, head: release } = await repository({
-    ...echoing("release"),
-    ...configured(1000),
-  });
-  git(root, "branch", "release");
-  await put(root, configured(4000000));
-  expect(commit(root)).not.toBe(release);
-
-  const { server } = await serveAt(root, "release");
-  expect(server.commit).toBe(release);
-  await expect(server.engine.invoke("echo", { text: "x".repeat(2000) })).rejects.toMatchObject({
-    code: codes.limit,
-  });
-});
 
 test("a branch, an annotated tag and a full object name each name the commit that runs", async () => {
   const { root, head: first } = await repository(echoing("first"));

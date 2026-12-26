@@ -7,7 +7,7 @@ import { openServer } from "@quasit/server";
 
 import { apiServer, call, runs, settledRun } from "./api-workspace.js";
 import { echoing, repository } from "./ref-workspace.js";
-import { connectionSettings, fakeInference, put, settingsFile } from "./server-workspace.js";
+import { connectionSettings, fakeInference, put, settingsFile, withServer } from "./server-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -193,7 +193,7 @@ test("the source of a run under an overlay is not found, and a run of the commit
 });
 
 test("with --overlays a run's body may be as large as a check's, and without it the ceiling stays", async () => {
-  const small = { ...files, "quasit.yaml": "limits: { maxBytes: 4096 }\n" };
+  const small = withServer(files, { limits: { maxBytes: 4096 } });
   const padding = "//" + "x".repeat(2 * 1048576) + "\n";
   const big = { "tasks/echo/task.ts": echoing("big")["tasks/echo/task.ts"] + padding };
   const on = await apiServer(small, undefined, {}, { overlays: true });
@@ -210,7 +210,7 @@ test("with --overlays a run's body may be as large as a check's, and without it 
 
 test("with --overlays a run's body may be as large as the workspace's ceiling when it is above a check's", async () => {
   const { port } = await apiServer(
-    { ...files, "quasit.yaml": "limits: { maxBytes: 30000000 }\n" },
+    withServer(files, { limits: { maxBytes: 30000000 } }),
     undefined,
     {},
     {

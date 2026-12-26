@@ -4,6 +4,9 @@ import type { CheckLimits } from "@quasit/driver-typescript";
 
 import type { LogEntry } from "./trigger-run.js";
 
+/** What the server reads from, and changes on, an inference driver that has them. */
+type InferenceControls = Pick<InferenceDriver, "stats" | "setMaxSessions">;
+
 export interface ServerHost {
   /** A working tree, or with `ref` a git repository, bare or not. */
   readonly workspace: string;
@@ -49,10 +52,11 @@ export interface ServerHost {
    */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
-   * Opens the inference driver once, for every model a task may name, with the options derived from `quasit.yaml`.
-   * The engine closes it. When the driver has `stats`, as the inference driver does, `/metrics` reads it at each scrape.
+   * Opens the inference driver once, for every model a task may name, with the cap on sessions of the stored settings.
+   * The engine closes it. When the driver has `stats`, as the inference driver does, `/metrics` reads it at each scrape,
+   * and when it has `setMaxSessions` each cap the settings apply later is given to it.
    */
-  readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver & { stats?: InferenceDriver["stats"] }>;
+  readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver & Partial<InferenceControls>>;
   /**
    * Each trigger's cursor and last poll, by trigger ID. Defaults to the database's store with `DATABASE_URL`, and with
    * `memory` to a store that the process loses when it ends.

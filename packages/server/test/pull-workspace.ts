@@ -25,15 +25,16 @@ export const yearly = workflow("yearly", "yearly", { source: "schedule", with: {
 export const api = { driver: "http", baseUrl: "http://127.0.0.1:9" };
 
 /** The settings document of `base`, with `connections` in place of its own. */
-export const pullSettings = (connections: JsonObject = { api }) => JSON.stringify({ workflows: [yearly], connections });
+export const pullSettings = (connections: JsonObject = { api }) =>
+  JSON.stringify({ workflows: [yearly], connections, server: { onFailure: "notify" } });
 
 /**
- * A workspace whose `echo` says `first`, with a failure task `notify` that returns its notice, a connection `api` that
- * nothing calls and a task `yearly` that the settings start on a schedule that does not fire during a test.
+ * A workspace whose `echo` says `first`, with a failure task `notify`, which the settings name and which returns its
+ * notice, a connection `api` that nothing calls and a task `yearly` that the settings start on a schedule that does not
+ * fire during a test.
  */
 export const base = {
   ...echoing("first"),
-  "quasit.yaml": "onFailure: notify\n",
   "tasks/notify/task.yaml": manifest(),
   "tasks/notify/task.ts": "export default (input: object) => input;\n",
   "tasks/yearly/task.yaml": manifest("", items),

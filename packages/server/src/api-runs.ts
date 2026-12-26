@@ -29,8 +29,8 @@ export interface RunRoutes {
   readonly log: (entry: LogEntry) => void;
   /** Keeps the outcome log of each run started, so shutdown can wait for it. */
   readonly track: (work: Promise<void>) => void;
-  /** The largest body `POST /runs` reads, counted while reading. */
-  readonly maxBytes: number;
+  /** The largest body `POST /runs` reads, counted while reading, as it is when each request arrives. */
+  readonly maxBytes: () => number;
 }
 
 /**
@@ -48,7 +48,8 @@ export const globalRequest: MiddlewareHandler = async (c, next) => {
 export function runRoutes(app: Hono, routes: RunRoutes) {
   const { engine, tasks, reader, notifier, log, track, maxBytes } = routes;
   const overlaid = routes.overlays === true ? tasks.overlaid : undefined;
-  const limited = bodyLimit({ maxSize: maxBytes, onError: c => fail(c, codes.limit) });
+  const limited: MiddlewareHandler = (c, next) =>
+    bodyLimit({ maxSize: maxBytes(), onError: answer => fail(answer, codes.limit) })(c, next);
   app.post("/runs", globalRequest, limited, async c => {
     const body = await jsonBody(c);
     const given = isObject(body) && Object.hasOwn(body, "overlay");
