@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { checkCommand, listCommand, runCommand, testCommand } from "@quasit/client";
+import { checkCommand, listCommand, runCommand, settingsCommand, testCommand } from "@quasit/client";
 
 /** The commands of the client, by the first argument. Anything else is the server's, which prints its usage. */
 const clientCommands = new Map([
@@ -7,6 +7,7 @@ const clientCommands = new Map([
   ["check", checkCommand],
   ["run", runCommand],
   ["test", testCommand],
+  ["settings", settingsCommand],
 ]);
 
 const args = process.argv.slice(2);
