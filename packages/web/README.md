@@ -112,6 +112,6 @@ Check, Test run and Save are disabled.
   pending is kept.
 - **Contracts** lists the contracts from `GET /contracts`.
 
-The task of the open file is its directory's path under `tasks/` or `workflows/`, or the `name` its
+The task of the open file is its directory's path under `tasks/`, or the `name` its
 `task.yaml` gives on a line of its own; the panel lets another name be typed. The page shows every text it receives as text: it builds no markup, link or code
 from a task, a run or a message.

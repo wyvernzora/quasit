@@ -69,7 +69,7 @@ path of the object that holds it, never by itself.
 With `--ref <name>`, `--workspace` names a git repository, bare or not, and the server runs exactly
 what one commit holds, the [deployed commit](#deploying). The first start resolves `<name>`, a branch,
 a tag or a full object name, to a commit, and every start reads every workspace file from the
-deployed commit's object store: `tasks/`, `workflows/` and
+deployed commit's object store: `tasks/` and
 [`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
 `quasit.yaml` and `connections.yaml` from the commit's root. The working tree and the index are
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
@@ -86,7 +86,7 @@ reserved connection names, mount names and task names.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
 commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
-`<first 12 characters of the commit>:tasks/<path>`, or `:workflows/<path>` for a workflow. A shallow repository fails with
+`<first 12 characters of the commit>:tasks/<path>`. A shallow repository fails with
 `<path> is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
 so clone without `--depth` and do not fetch with it.
 
@@ -206,10 +206,10 @@ neither storage option, so pass `DATABASE_URL` with `--env`, or give a command t
 `--memory`. The database must be reachable from the container, for example on a Docker network
 that both containers join. It needs two mounts:
 
-| Mount          | Holds                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `/workspace`   | The workspace, with its `tasks/` and any `workflows/` directory. The server only reads it, so mount it `ro` |
-| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place                               |
+| Mount          | Holds                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it, so mount it `ro` |
+| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place          |
 
 A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
 
@@ -624,7 +624,7 @@ every task file of the workspace a run started now would read, the working tree 
 [deployed commit](#deploying), which `commit` then names. Each file is keyed by its path from the
 workspace root, the path an [overlay](#a-test-run-under-an-overlay) names it with, and the paths are
 sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
-implementation file under `tasks/` and `workflows/`. A [mounted task](#mounted-tasks)'s files, a
+implementation file under `tasks/`. A [mounted task](#mounted-tasks)'s files, a
 task's saved cases and any other file, such as a README, `quasit.yaml` or `connections.yaml`, are
 not included. `overlays` and `save` say whether the server was started with `--overlays` and with
 `--save`. The workspace is
@@ -661,8 +661,8 @@ The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, 
 - `unverified` holds each binding whose target lies in an unreachable connection's namespace, as
   `{ file, alias, target }`. Nothing about such a binding can be known, so it is no diagnostic, and
   its tool is typed as taking and returning `unknown`.
-- `types` holds the generated declarations of each TypeScript task under `tasks/` or
-  `workflows/`, by the path to write them at, `<root>/<task directory>/types.d.ts`. Its first line
+- `types` holds the generated declarations of each TypeScript task under `tasks/`, by the path to
+  write them at, `tasks/<task directory>/types.d.ts`. Its first line
   is the marker the [TypeScript driver](../driver-typescript/README.md#generated-types) writes. A
   mounted task's types are not returned, since a checkout does not own its files.
 - `commit` names the commit that was checked, only when the server runs one, also when the
@@ -855,7 +855,7 @@ other admitted run.
 `POST /files` takes `{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md)
 of changed task files, and writes it into the working tree: a text replaces or creates its file, with
 the directories on the way, and `null` deletes it, after which each directory the deletions leave
-empty is removed, up to but not including `tasks/` and `workflows/`. It answers `200` with what
+empty is removed, up to but not including `tasks/`. It answers `200` with what
 `GET /files` would answer then. Without `--save` it is refused with `403` `save_off` before the
 body is read. The body is `{ "overlay" }` alone, read up to the ceiling `POST /check` reads; any
 other shape is `400` `invalid`. `--overlays` is not needed.
@@ -1478,8 +1478,8 @@ keeps the document it was given, so `--settings` without `--memory` is a usage e
 A workspace can mount another repository's directory of tasks, normally a git submodule, under a
 namespace with `mounts.yaml` at its root, as the [catalog](../catalog/README.md#mounts) describes.
 The server reads the mounts with the tasks and needs no setting for them. A mounted task binds only
-tools in its own namespace or granted to it; tasks under `tasks/` and `workflows/` may bind mounted
-tasks, and a workflow may start one.
+tools in its own namespace or granted to it; tasks under `tasks/` may bind mounted tasks, and a
+workflow may start one.
 
 A mount's namespace may not be the name of a connection, `kv` or `lease`. A mounted task may bind
 anything inside its own namespace without a grant, so a namespace equal to a tool source's name
@@ -1503,7 +1503,7 @@ depending on what else the run binds. The check fails with
 
 `quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
 either; with `--ref` a [pull](#pull-a-newer-commit) that changes either restarts it. The inference driver also opens once, without a list of models. Tasks are read again for
-every run, so a task added or changed under `tasks/`, `workflows/` or a mount runs without a restart. A task's
+every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
 saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
 file added while it runs makes every run fail until the file is fixed. A task whose model Pi does
