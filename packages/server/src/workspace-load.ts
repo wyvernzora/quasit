@@ -40,10 +40,10 @@ export async function treeWorkspace(workspace: string): Promise<LoadedWorkspace>
   return { tasks, size: snapshot.tasks.size, snapshot, commit: undefined };
 }
 
-/** The workspace at `commit` that start-up runs. When its files do not load, every run is refused with the reason. */
+/** The workspace at `commit` that start-up runs. When its files do not load, a run without an overlay is refused. */
 export async function commitWorkspace(repository: GitRepository, commit: string, workspace: string) {
   const files = filesAt(repository, commit);
   const snapshot = await deployedTasks(async () => (await files).snapshot, workspace);
-  const tasks = snapshot.problem ? refusedCatalog(snapshot.problem) : (await files).tasks;
+  const tasks = snapshot.problem ? refusedCatalog(snapshot.problem, repository, commit) : (await files).tasks;
   return { tasks, size: snapshot.tasks.size, snapshot, commit } satisfies LoadedWorkspace;
 }
