@@ -2,8 +2,9 @@ import { expect, test } from "vitest";
 
 import { route, runHash, workflowRunsHash } from "../src/route.js";
 
-test("a hash names the editor, or the runs with a run and one of its calls", () => {
+test("a hash names the editor, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#editor")).toEqual({ view: "editor" });
+  expect(route("#workflows")).toEqual({ view: "workflows" });
   expect(route("")).toEqual({ view: "runs" });
   expect(route("#runs")).toEqual({ view: "runs" });
   expect(route("#runs/r-1")).toEqual({ view: "runs", runId: "r-1", invocationId: undefined });
