@@ -17,8 +17,8 @@ Without `--overlays` the editor can check and run the files only as they are sav
 `--save` it cannot save, and says so.
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
-page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts` and `/commit` to
-`127.0.0.1:8081`:
+page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit` and
+`/settings` to `127.0.0.1:8081`:
 
 ```sh
 corepack pnpm --filter @quasit/web dev
@@ -31,8 +31,11 @@ the selected call. It only reads: every request it makes is a `GET`.
 
 The run list shows each run's task, status, start, whether it is a test run and its commit, 50 at a
 time, newest first, and refreshes every 3 seconds. It can be narrowed to a task's exact name, a
-status, and test runs or the others. The server filters and pages: the filters are sent to
-`GET /runs` as `task`, `status` and `test`, and **Older** asks for the page after the `next` cursor
+status, and test runs or the others. The URL `#runs?workflow=<id>`, which the
+[workflows view](#workflows) links to, narrows it to the runs that workflow started and clears the
+other filters; the filter shows the workflow's ID with **Clear**, and stays while a run is opened.
+The server filters and pages: the filters are sent to `GET /runs` as `task`, `status`, `test` and
+`workflow`, and **Older** asks for the page after the `next` cursor
 the last answer gave, as `after`, and is disabled when the answer gave none; **Newer** goes back. The
 runs answered are narrowed by the filters again, in case a server ignores them.
 
@@ -84,6 +87,30 @@ the first two start open:
 **Use as answer** adds the selected call to the test plan as an answer. It is offered only for a host,
 connection or inference call that succeeded and whose input and output were both recorded whole, as
 JSON objects with no field redacted.
+
+## Workflows
+
+The workflows view, `#workflows`, lists the workflows of the server's
+[settings document](../server/README.md#settings), one row each in the document's order: a switch,
+the name, the task, the trigger in words (a schedule as its cron expression and zone, a source task
+as `polls <source> every <n> s`), the fixed input as compact JSON, and a link to the workflow's
+runs. A workflow switched on reads as `on`, or as `broken` when the server lists a problem for it,
+whose message the row shows; a workflow switched off reads as `off`. Each state is a word and a
+glyph as well as a colour. With no workflow the view says so. Below the table, each problem that
+is no workflow's, such as a connection whose secret is unset, is listed with its path and message.
+
+The view reads `GET /settings` when it is opened and on **Reload**, and does not poll. A switch
+sends `PUT /settings` with the version and the document last read, changed only in that
+workflow's `enabled`, so every other field, those the page does not know included, goes back as
+read. A stored write shows the answer's document and problems. A `409` `conflict` means the
+document changed elsewhere: the view says that the switch was not applied and reads the document
+again, once, and does not retry. Only when that read succeeds does it show the new document as the
+current one; when it fails, the view says the settings could not be read again and shows the
+failure beside the document it had. Any other refusal, such as `400` `invalid` for switching on a workflow
+whose task is missing, leaves the switch as the server holds it and shows the message on the row.
+The view sends one request at a time: while a read or a write is in flight, every switch and
+**Reload** are disabled, and opening the view again starts no read, since the request in flight
+brings the document. The view creates, edits, deletes and reorders no workflow.
 
 ## Editor
 
