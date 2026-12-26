@@ -168,6 +168,17 @@ test("named tasks replay only their cases, and a named task without one fails th
   expect(bodies.map(({ task }) => task)).toEqual(["b", "b"]);
 });
 
+test("a named task without a case asks the server for nothing, since no case needs the checkout's changes", async () => {
+  const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
+  const workspace = await directory({ "tasks/a/task.yaml": yaml, "tasks/a/cases/one.json": "{}" });
+  expect(await capture(testCommand, ["c", "--workspace", workspace])).toEqual({
+    status: 1,
+    log: [],
+    error: ['No case was found for "c"'],
+  });
+  expect(fetching).not.toHaveBeenCalled();
+});
+
 test("a workspace without a case exits 0 with a note and sends nothing", async () => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
   // A tasks/ that is a link is not searched, as the catalog refuses it, and workflows/ is not searched at all.
