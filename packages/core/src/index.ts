@@ -35,6 +35,7 @@ export type { Answer, CallMode, TestPlan } from "./test-plan.js";
 export { compileContract, type ToolPolicy, type ToolTarget } from "./bind-tools.js";
 export { type BindingCheck, type BindingChecks, checkBindings } from "./check-bindings.js";
 export { namespace, sourceTools, type ToolSource } from "./tool-source.js";
+export { pinSchema } from "./pin-input.js";
 export { RunError } from "./run-error.js";
 export { runReader } from "./run-reader.js";
 export type { HistoryOptions } from "./history.js";

@@ -44,19 +44,12 @@ function isObject(value: Json | undefined): value is JsonObject {
 }
 
 /**
- * Check a binding's pins against its target's input schema with the target's own compiler and return the alias's
- * bound tool. The pin lives on a copy, so the cached target and every other alias of it stay as they are. The error
- * names only the alias, because a source's schema can carry server text.
+ * The schema a caller sees once `pins` are fixed, checked with the compiler of the schema's tier: the schema must be an
+ * object schema whose meaning removing a property cannot change, declare every pinned key and accept the values. Throws
+ * a plain error that says nothing about the schema or the values when they do not fit.
  */
-export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonObject, tier?: SchemaTier): BoundTool {
-  const pins = binding.with;
-  if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) return bound;
-  const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
-  if ("tool" in bound && "untyped" in bound.tool) {
-    // A tool bound without its source and without an expected contract: the values are fixed, unchecked.
-    if (!isObject(pins)) throw failure;
-    return { ...bound, pin: { values: snapshotJson(pins).data, input: schema } };
-  }
+export function pinSchema(schema: JsonObject, pins: Json, tier?: SchemaTier): Pin {
+  const failure = new Error("The pinned values do not fit the schema");
   const compile = tier === "foreign" ? compileForeignSchema : compileSchema;
   const { properties, required, ...rest } = schema;
   if (schema.type !== "object" || !isObject(properties) || !isObject(pins)) throw failure;
@@ -76,7 +69,28 @@ export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonO
     // The values hold every pinned key, and `required` can name keys that only the caller sends.
     if (!compile({ ...rest, properties })(values)) throw failure;
     compile(narrowed);
-    return { ...bound, pin: { values, input: narrowed } };
+    return { values, input: narrowed };
+  } catch {
+    throw failure;
+  }
+}
+
+/**
+ * Check a binding's pins against its target's input schema with the target's own compiler and return the alias's
+ * bound tool. The pin lives on a copy, so the cached target and every other alias of it stay as they are. The error
+ * names only the alias, because a source's schema can carry server text.
+ */
+export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonObject, tier?: SchemaTier): BoundTool {
+  const pins = binding.with;
+  if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) return bound;
+  const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
+  if ("tool" in bound && "untyped" in bound.tool) {
+    // A tool bound without its source and without an expected contract: the values are fixed, unchecked.
+    if (!isObject(pins)) throw failure;
+    return { ...bound, pin: { values: snapshotJson(pins).data, input: schema } };
+  }
+  try {
+    return { ...bound, pin: pinSchema(schema, pins, tier) };
   } catch {
     throw failure;
   }
