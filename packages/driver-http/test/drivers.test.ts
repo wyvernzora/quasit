@@ -7,7 +7,7 @@ it.each([
   [
     "an HTTP entry that also says type",
     "t: { driver: http, type: http, baseUrl: 'https://t.example' }",
-    "field /t/type",
+    "Unknown field in /t",
   ],
 ])("rejects %s", (_, source, problem) => {
   expect(() => loadConnections(source, {}, { http: httpConnection })).toThrow(problem);

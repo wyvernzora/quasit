@@ -11,7 +11,7 @@ it.each([
   [
     "an unknown MCP key",
     "policy: { driver: mcp, url: 'https://p.example/mcp', baseUrl: 'https://p.example' }",
-    "/policy/baseUrl",
+    "Unknown field in /policy",
   ],
   ["an MCP entry without a URL", "policy: { driver: mcp }", "/policy/url"],
   ["a non-URL MCP endpoint", "policy: { driver: mcp, url: policy }", "/policy/url"],
