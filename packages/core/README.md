@@ -268,6 +268,9 @@ exactly or by `<prefix>/*`, or the run ran out of time asking, the run fails as 
 ## Run budgets and cancellation
 
 Set `limits` on `createEngine` to choose ceilings for each root invocation.
+A function in their place is called once as each run starts, so a host can
+change them while the engine runs, and a run keeps the ceilings it started
+with.
 A manifest can lower them for its entire subtree, except `maxConcurrency`,
 which each invocation takes from its own manifest under the engine's ceiling.
 Each read of `invocation.limits` returns a snapshot of remaining capacity
@@ -574,8 +577,9 @@ a partial tail or a partial usage report. With no reports, usage stays absent.
 ### Capture an inference conversation
 
 Enable `history.captureConversation: true` on the engine to record the
-conversation for each inference invocation. A test run records it
-whatever the setting says. Read it after the run
+conversation for each inference invocation. A function in its place is
+called once as each run starts, and the run keeps its answer. A test run
+records it whatever the setting says. Read it after the run
 using the classifier's invocation ID from the tree.
 
 ```ts

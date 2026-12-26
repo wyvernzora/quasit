@@ -33,11 +33,15 @@ export class RunWriter {
   }
 
   /**
-   * Turn recording off, or mark the run a test run or a workflow's run in its header, as the request asks. A test run
-   * records every conversation, whatever the history says. Call before the first write.
+   * Turn recording off, or mark the run a test run or a workflow's run in its header, as the request asks. Whether the
+   * history captures conversations is read here, once for the run. A test run records every conversation, whatever the
+   * history says. Call before the first write.
    */
   follow<T extends { record?: boolean; test?: unknown; workflow?: { id: string; name: string } }>(request: T) {
     if (request.record === false) this.#history = undefined;
+    const capture = this.#history?.captureConversation;
+    if (this.#history && typeof capture === "function")
+      this.#history = { ...this.#history, captureConversation: capture() };
     this.test = request.test !== undefined;
     const { workflow } = request;
     if (workflow) this.workflow = { id: workflow.id, name: workflow.name };
