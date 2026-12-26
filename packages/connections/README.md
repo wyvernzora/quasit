@@ -48,8 +48,10 @@ policy:
 ```
 
 The file must be JSON-compatible YAML: no aliases, custom tags or non-finite numbers. Unknown keys,
-unregistered drivers and duplicate keys fail the load. Each driver documents its own keys:
-[`http`](../driver-http/README.md) and [`mcp`](../driver-mcp/README.md).
+unregistered drivers and duplicate keys fail the load. An unknown key is reported as
+`Unknown field in <path>`, the path of the object that holds it, never by the key itself, which
+could be anything. Each driver documents its own keys: [`http`](../driver-http/README.md) and
+[`mcp`](../driver-mcp/README.md).
 
 The loader reads each secret from `env` and sends its value verbatim as the named header. A missing
 or empty variable fails the load with an error that names the variable and the connection. A value

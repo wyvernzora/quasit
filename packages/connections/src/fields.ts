@@ -8,7 +8,8 @@ export function object(value: Json | undefined, path: string): JsonObject {
 export function fields(value: Json | undefined, path: string, allowed: string[]) {
   const data = object(value, path);
   for (const key of Object.keys(data)) {
-    if (!allowed.includes(key)) throw new Error("Unknown field " + path + "/" + key);
+    // Named by the object that holds it: a key the format does not define may be anything, a pasted secret included.
+    if (!allowed.includes(key)) throw new Error("Unknown field in " + path);
   }
   return data;
 }

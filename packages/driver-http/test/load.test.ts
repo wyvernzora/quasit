@@ -27,11 +27,15 @@ it("loads each HTTP connection as a source with one request tool and no network 
 });
 
 it.each([
-  ["an unknown key", "tickets-api: { driver: http, baseUrl: 'https://t.example', retries: 2 }", "/tickets-api/retries"],
+  [
+    "an unknown key",
+    "tickets-api: { driver: http, baseUrl: 'https://t.example', retries: 2 }",
+    "Unknown field in /tickets-api",
+  ],
   [
     "an unknown auth key",
     "t: { driver: http, baseUrl: 'https://t.example', auth: { header: K, secret: A, v: x } }",
-    "/t/auth/v",
+    "Unknown field in /t/auth",
   ],
   [
     "a header the tool sets",
