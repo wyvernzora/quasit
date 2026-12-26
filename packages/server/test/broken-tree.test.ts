@@ -89,6 +89,14 @@ test("a refused settings write works out again what the tree breaks, so problems
   expect((await settings(port)).problems).toEqual([]);
 });
 
+test("a save that repairs the tree works the settings out again before it is answered", async () => {
+  const { port } = await apiServer({ ...files, ...bad }, undefined, {}, { save: true });
+  expect((await settings(port)).problems.map(problem => problem.path)).toEqual(["/workspace", broken.path]);
+  const saved = await call(port, "POST", "/files", JSON.stringify({ overlay: { "tasks/bad/task.yaml": null } }));
+  expect(saved.status).toBe(200);
+  expect((await settings(port)).problems).toEqual([]);
+});
+
 test("a missing mount starts with the problem, whose message holds no path of the server's disk", async () => {
   const { port, workspace } = await apiServer({ ...files, "mounts.yaml": "lib:\n  path: vendor/lib\n" });
   const [problem] = (await settings(port)).problems;

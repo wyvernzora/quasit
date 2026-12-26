@@ -18,7 +18,8 @@ import { isObject } from "./test-plan-request.js";
  * `POST /files` takes `{ overlay }` and writes it into the working tree, then answers as `GET /files` does. Without
  * `--save` it is refused as `save_off` before the body is read. The workspace must load under the overlay, with the
  * checks every load gets and a check's deadline, before anything is written, so a refused save writes nothing. Saves run one at a time, so each is
- * checked against what the one before it wrote.
+ * checked against what the one before it wrote. Once a save has written, the settings are worked out again over the
+ * tasks it wrote, before it is answered.
  */
 export function saveRoute(app: Hono, route: FilesRoute) {
   const { overlaid, save, timeoutMs = checkLimits.timeoutMs } = route;
@@ -39,6 +40,7 @@ export function saveRoute(app: Hono, route: FilesRoute) {
     const saving = tail.then(async () => {
       await bounded(deadline, c.req.raw.signal, () => overlaid(overlay));
       await writeOverlay(save, overlay);
+      await route.saved?.();
     });
     tail = saving.catch(() => undefined);
     try {
