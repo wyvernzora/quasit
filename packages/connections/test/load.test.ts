@@ -16,8 +16,12 @@ it.each([
 });
 
 it.each([
-  ["a multi-segment name", "tickets/api: { driver: echo, baseUrl: 'https://t.example' }", "/tickets/api"],
-  ["a name with a dot", "tickets.api: { driver: echo, baseUrl: 'https://t.example' }", "/tickets.api"],
+  [
+    "a multi-segment name",
+    "tickets/api: { driver: echo, baseUrl: 'https://t.example' }",
+    "Invalid connection name at /",
+  ],
+  ["a name with a dot", "tickets.api: { driver: echo, baseUrl: 'https://t.example' }", "Invalid connection name at /"],
   ["an unknown driver", "policy: { driver: grpc, url: 'https://policy.example/mcp' }", "/policy/driver"],
   ["a missing driver", "policy: { baseUrl: 'https://policy.example' }", "/policy/driver"],
   [
