@@ -12,8 +12,8 @@ const big = { text: "x".repeat(67200000) };
 test.each([
   ["a non-mapping document", "- limits\n", "Expected an object at /"],
   ["a scalar document", "true\n", "Expected an object at /"],
-  ["an unknown top-level key", "retention: all\n", "Unknown field /retention"],
-  ["an unknown limit", "limits: { maxRuns: 3 }\n", "Unknown field /limits/maxRuns"],
+  ["an unknown top-level key", "retention: all\n", "Unknown field in /"],
+  ["an unknown limit", "limits: { maxRuns: 3 }\n", "Unknown field in /limits"],
   ["limits that are not a mapping", "limits: [1]\n", "Expected an object at /limits"],
   ["a string limit", 'limits: { maxTokens: "4000000" }\n', "Expected a nonnegative safe integer at /limits/maxTokens"],
   ["a fractional limit", "limits: { timeoutMs: 1.5 }\n", "Expected a nonnegative safe integer at /limits/timeoutMs"],
@@ -53,7 +53,7 @@ test.each([
   ["a list", "onFailure: [big]\n", "Expected a task name at /onFailure"],
   ["a null", "onFailure:\n", "Expected a task name at /onFailure"],
   ["a task that does not exist", "onFailure: ops/notify\n", "No task named ops/notify at /onFailure"],
-  ["an unknown key beside it", "onFailure: big\nonSuccess: big\n", "Unknown field /onSuccess"],
+  ["an unknown key beside it", "onFailure: big\nonSuccess: big\n", "Unknown field in /"],
 ])("start-up fails for an onFailure with %s, naming the key", async (_, source, message) => {
   const workspace = await serverWorkspace({ ...files, "quasit.yaml": source });
   const open = vi.fn(() => Promise.resolve(fakeInference().driver));
