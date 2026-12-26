@@ -6,7 +6,6 @@ export { overlayDigest, overlayLimits, parseOverlay, type Overlay, type OverlayL
 export { overlayPath, overlayPaths } from "./overlay-path.js";
 export { gitRepository, type GitRepository, type TreeEntry } from "./repository.js";
 export { trigger } from "./requests.js";
-export { rootFile } from "./root-file.js";
 export { taskSources } from "./task-source.js";
 export type { TaskFile } from "./tasks.js";
 export type { WorkspaceCatalog, WorkspaceSnapshot } from "./workspace.js";
