@@ -341,14 +341,6 @@ entry, then, for each store it tries, one `rev-parse` that reads the store's obj
 that looks for the commit, and finally `ls-tree` and `cat-file --batch` in the store. A path that
 ends at the submodule entry needs no second `ls-tree`.
 
-`rootFile(repository, commit, file)` reads one more file at the root of a commit, such as a host's
-own configuration beside `tasks/`, with one `ls-tree` and one `cat-file --batch`. `commit` is a full
-object name, as for `tree` and `read`. It resolves to the file's text, or to `undefined` when the
-commit has no entry of that name. The entry must be a regular blob, executable or not, and its
-bytes strict UTF-8, which may be empty. A symbolic link, a directory, a submodule entry or bytes
-that are not UTF-8 reject with `QuasitError` and `codes.invalid`, naming the file as
-`<first 12 characters of the commit>:<file>`.
-
 `taskSources(formats, repository, commit)` returns the files that define every task at a commit,
 for a reader that must show the code a run executed after the deployed commit has moved on: a map
 from each task's name to `[{ name, text }, ...]`, its `task.yaml` first and then its one
