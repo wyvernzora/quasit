@@ -1,6 +1,6 @@
 # Quasit
 
-Quasit is a workflow engine for workflows written as code, built to replace an n8n instance. A workspace holds tasks, each a `tasks/<name>/task.yaml` manifest with one implementation file, and workflows, the tasks that triggers start, laid out the same way under `workflows/`, and a `connections.yaml` for external systems. A task is a tool with a contract, and it composes other tools by calling them.
+Quasit is a workflow engine for workflows written as code, built to replace an n8n instance. A workspace holds tasks, each a `tasks/<name>/task.yaml` manifest with one implementation file, optionally `workflows/`, laid out the same way for the tasks that the workflows in the server's settings start, and a `connections.yaml` for external systems. A task is a tool with a contract, and it composes other tools by calling them.
 
 A driver runs each tool. The `typescript` and `inference` task drivers run what the workspace wrote. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and can record every call of a run in a trace. The server holds one engine for a workspace, starts runs from its triggers and an HTTP API, and keeps run history in Postgres or in memory.
 

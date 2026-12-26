@@ -2,7 +2,7 @@
 
 The long-lived host for one workspace. It holds one [engine](../core/README.md) for the whole process
 instead of one per command, and it registers the task and connection drivers that every host uses.
-[Triggers](#triggers) start runs on the engine it holds, and the [HTTP API](#http-api) starts runs
+[Workflows](#workflows) start runs on the engine it holds, and the [HTTP API](#http-api) starts runs
 from outside the process and reads them back.
 
 ## Run the server
@@ -34,10 +34,10 @@ checked overlay into the working tree; a server that runs a commit has no workin
 flag, a bad value or a value that starts with `--` print the usage line of `serve` to stderr and exit
 with status 2.
 
-Run history, trigger state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
+Run history, workflow state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
 one of two places, and the server writes no file for any of them:
 
-- With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Trigger
+- With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Workflow
   cursors, leases, key-value entries and run history survive a restart.
 - With `--memory`, in memory. All are lost when the process ends, so this suits a dry run.
 
@@ -47,16 +47,17 @@ the server stops`. With both it fails with `DATABASE_URL and --memory both choos
 is kept: give one`.
 
 The command writes one JSON object per line to stdout. At start-up it prints
-`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"triggers":0,"history":"memory"}`,
-where `tasks` counts the tasks found at start-up, `triggers` the triggers they declare and `history`
+`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"workflows":0,"history":"memory"}`,
+where `tasks` counts the tasks found at start-up, `workflows` the enabled [workflows](#workflows) of the
+[settings](#settings), broken ones included, and `history`
 says where run history is kept: `postgres` or `memory`. With `--overlays` the line also carries
 `"overlays":true`, and without it has no `overlays`, so overlays are off. With `--save` it carries
 `"save":true` in the same way. With `--ref` the line also carries `ref`, as
 given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
-message only when Quasit wrote it, such as a field path in `connections.yaml`, the workflow and
-index of a trigger that does not fit its source, or the workflow and indexes of two triggers that
-share an [ID](#triggers). Any other failure, for example from the inference driver or the
+message only when Quasit wrote it, such as a field path in `connections.yaml` or in a
+[settings file](#settings). A workflow that does not fit the tasks fails nothing: it is
+[broken](#broken-workflows), and the server starts with the others. Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
 from the workspace files except names: the keys each format defines, connection names that pass
 the name rule, task names and the environment variable named under `secret`, so never put a secret
@@ -80,7 +81,7 @@ A file at the commit's root that is absent means what it means in a working tree
 `quasit.yaml` and no connections for `connections.yaml`. One that is a symbolic link, a directory or
 a submodule entry fails start-up naming the file, as in
 `Symlink not allowed: 0123456789ab:quasit.yaml`, and its text must be valid UTF-8. Every start-up check applies to what was read from the commit
-unchanged, with the same messages: [triggers](#triggers), [`onFailure`](#failure-notification),
+unchanged, with the same messages: [`onFailure`](#failure-notification),
 reserved connection names, mount names and task names.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
@@ -121,7 +122,9 @@ so the entry never names a commit after another server has taken the lock.
 which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
 a body of only whitespace included, is answered `400` `invalid`. The server never
 contacts a remote, so something else, such as the [sidecar](#run-a-commit-from-a-sidecar), keeps the
-repository fetched. Pulls run one at a time, and a pull asked for while another runs waits for it.
+repository fetched. Pulls run one at a time, in one queue with [settings writes](#settings), and a
+pull or a write asked for while another runs waits for it, so neither is checked against a state
+the other is about to change.
 From inside the container:
 
 ```sh
@@ -135,10 +138,13 @@ exactly as it was:
    deployed commit is answered at once, with `changed: false`.
 2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
    deployed commit only moves forward.
-3. It loads the whole candidate as start-up would: its tasks and mounts, its triggers,
+3. It loads the whole candidate as start-up would: its tasks and mounts,
    `quasit.yaml` with `onFailure`, `connections.yaml` with the server's environment, which contacts
    nothing, and then closes those connections, the reserved names and the mount and task names. Anything
-   start-up would refuse is refused as `rejected`.
+   start-up would refuse is refused as `rejected`. So is a candidate whose tasks would
+   [break](#broken-workflows) an enabled workflow that works now, with a reason that names the
+   workflow's ID and the rule, as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. A
+   workflow that is already broken refuses nothing.
 4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
    `unavailable`, and nothing switches.
 5. If the text of `quasit.yaml` or of `connections.yaml` differs between the deployed commit and the
@@ -150,19 +156,15 @@ exactly as it was:
    later pull is refused as `closed`.
 6. Otherwise it switches while running. Runs that start from then on, whoever starts them, read the
    candidate's tasks and record its commit. A run in flight keeps the tasks it started with, its
-   nested calls included, and finishes on its own commit. The triggers move to the candidate's: a
-   removed trigger fires no more, a new one starts as at start-up and one that keeps its
-   [ID](#triggers) starts its interval or schedule again from then. Polls in flight for the old
-   triggers are cancelled, even one whose source has already returned items: it starts no run,
-   leaves the trigger's state as it was before the tick, putting the previous cursor back if it had
-   already stored the new one, and logs `poll cancelled`. The runs they started go on. A trigger
-   that keeps its ID still skips while a run it started before is active, unless it allows
-   overlap, and its next poll continues from the cursor it had before.
+   nested calls included, and finishes on its own commit. The workflows are checked again against
+   the candidate's tasks, so a broken one that the candidate fixes starts, as at start-up. A
+   workflow that was running goes on with its timer, its cursor and any poll in flight, and its next
+   poll and run read the candidate's tasks.
 
 A pull answers `200` with `{ "commit", "previous", "changed", "restart" }`: the deployed commit
 now, the one before, whether the pull moved it and whether only a restart applies it. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
 `unavailable`, and `503` `closed` once shutdown has begun or a pull has asked for a restart. Like every answer of the API it carries
-no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `triggers` it runs
+no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `workflows` it runs
 now, which with `restart: true` are still those of `from`, and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
 and `reason`, a sentence that may name a file but never a secret or a value from
 `connections.yaml`. A refusal other than `closed` is also [reported](#failure-notification) as
@@ -248,7 +250,7 @@ every second during the first 30 seconds until the container first reports healt
 seconds, so the container reports healthy only once start-up has completed. A command that drops
 `--health-port 8080` also needs `--no-healthcheck`.
 Publish the port only where a probe or a scraper from outside needs it, because whoever reaches it
-can read the task names and trigger IDs in the metrics.
+can read the task names and workflow IDs in the metrics.
 
 `build/container-smoke.sh <image>` checks an image with Docker, `curl` and `jq` and no model
 provider. It starts the server with `--memory` and with no storage option, then on a Postgres
@@ -322,10 +324,10 @@ docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --r
 ## Database
 
 When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
-history, trigger state, [leases](#leases) and [key-value entries](#key-value-store) in that
+history, workflow state, [leases](#leases) and [key-value entries](#key-value-store) in that
 database through [`@quasit/store-postgres`](../store-postgres/README.md), tested against
 Postgres 19. The ready line
-says `"history":"postgres"`, and trigger cursors, leases and key-value entries survive a restart.
+says `"history":"postgres"`, and workflow cursors, leases and key-value entries survive a restart.
 
 The connection string is a secret, like the variables that `connections.yaml` names. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
@@ -363,7 +365,7 @@ connection was lost earlier in start-up, for example while the inference driver 
 marking fails and marks nothing, so a server that has taken the lock meanwhile keeps its runs.
 Start-up then fails with `Lost the database lock`, or with `Database request failed` if the
 connection went silent instead, and the server exits with status 1 without printing `ready`,
-starting a trigger or answering an API request or a health probe with anything but `503`.
+starting a workflow or answering an API request or a health probe with anything but `503`.
 
 A database that fails while the lock connection survives is not fatal. Each statement is bounded
 by a 5-second statement timeout, which the client backs with its own a second later, and a new
@@ -371,10 +373,10 @@ connection by a 5-second connection timeout. Parameters in `DATABASE_URL` take p
 `statement_timeout` or `query_timeout` there changes these bounds or, with `0`, breaks them, as
 the [store](../store-postgres/README.md#timeouts) describes. A write that fails with the
 client's timeout may still be applied by the database later, since giving up does not cancel a
-statement already sent: a run or event reported as failed may be in history, and an older trigger
+statement already sent: a run or event reported as failed may be in history, and an older workflow
 cursor can be stored after a newer one, so a source must tolerate seeing items again. A run whose
 history cannot be written fails or is refused as with any history store, `GET /runs` answers
-`503` `unavailable`, and a trigger whose state cannot be read or written logs `poll failed` with
+`503` `unavailable`, and a workflow whose state cannot be read or written logs `poll failed` with
 `internal` and ticks again at its next interval.
 
 At shutdown the database closes last, after the engine has drained and the connections have
@@ -403,7 +405,7 @@ its runs or the version is ever in its response. The same port serves [`/metrics
 down. It does not mean that a provider, a connection or a trigger source works.
 
 The listener opens after the inference driver and the engine and before the unfinished runs are
-[marked](#failure-notification). It answers `200` only once they are marked and the triggers have
+[marked](#failure-notification). It answers `200` only once they are marked and the workflows have
 started, just before the `ready` line. A port that cannot be bound, for example because it is in
 use, fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
 and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
@@ -419,23 +421,23 @@ body until start-up has completed, any other method gets `405` with `Allow: GET,
 response carries `Cache-Control: no-store`, and any other path, including `/metrics/` or one with a
 query, gets `404`.
 
-| Metric                                     | Type      | Labels               | Counts                                                                     |
-| ------------------------------------------ | --------- | -------------------- | -------------------------------------------------------------------------- |
-| `quasit_runs_total`                        | counter   | `task`, `outcome`    | Runs the server started that have finished                                 |
-| `quasit_run_duration_seconds`              | histogram | `task`               | Seconds from asking for each of those runs to its result                   |
-| `quasit_run_refusals_total`                | counter   | `code`               | Starts the engine refused, by error code                                   |
-| `quasit_trigger_polls_total`               | counter   | `trigger`, `outcome` | Ticks of triggers on a source task                                         |
-| `quasit_inference_sessions_active`         | gauge     |                      | Inference sessions that are opening, active or idle                        |
-| `quasit_inference_sessions_waiting`        | gauge     |                      | Inference session requests waiting for a free session                      |
-| `quasit_inference_sessions_opened_total`   | counter   |                      | Inference sessions opened                                                  |
-| `quasit_inference_prompts_completed_total` | counter   |                      | Inference prompts that succeeded                                           |
-| `quasit_inference_prompts_failed_total`    | counter   |                      | Inference prompts that failed, including those cancelled or timed out      |
-| `quasit_inference_prompts_cancelled_total` | counter   |                      | Inference prompts cancelled or timed out, which are also counted as failed |
-| `quasit_inference_prompt_seconds_total`    | counter   |                      | Seconds spent in inference prompts, summed                                 |
+| Metric                                     | Type      | Labels                | Counts                                                                     |
+| ------------------------------------------ | --------- | --------------------- | -------------------------------------------------------------------------- |
+| `quasit_runs_total`                        | counter   | `task`, `outcome`     | Runs the server started that have finished                                 |
+| `quasit_run_duration_seconds`              | histogram | `task`                | Seconds from asking for each of those runs to its result                   |
+| `quasit_run_refusals_total`                | counter   | `code`                | Starts the engine refused, by error code                                   |
+| `quasit_trigger_polls_total`               | counter   | `workflow`, `outcome` | Ticks of workflows on a source task                                        |
+| `quasit_inference_sessions_active`         | gauge     |                       | Inference sessions that are opening, active or idle                        |
+| `quasit_inference_sessions_waiting`        | gauge     |                       | Inference session requests waiting for a free session                      |
+| `quasit_inference_sessions_opened_total`   | counter   |                       | Inference sessions opened                                                  |
+| `quasit_inference_prompts_completed_total` | counter   |                       | Inference prompts that succeeded                                           |
+| `quasit_inference_prompts_failed_total`    | counter   |                       | Inference prompts that failed, including those cancelled or timed out      |
+| `quasit_inference_prompts_cancelled_total` | counter   |                       | Inference prompts cancelled or timed out, which are also counted as failed |
+| `quasit_inference_prompt_seconds_total`    | counter   |                       | Seconds spent in inference prompts, summed                                 |
 
-A run counts once its result is known, whoever started it: a trigger, the [API](#http-api) or a
+A run counts once its result is known, whoever started it: a workflow, the [API](#http-api) or a
 [failure notification](#failure-notification). `outcome` is `succeeded`, `failed` or `cancelled`,
-as history records it, so a timeout is `failed`. A poll of a trigger's source runs without a run
+as history records it, so a timeout is `failed`. A poll of a workflow's source runs without a run
 record and is not a run, and neither is a task that a run calls. A run that a program embedding the
 server starts on its `engine` is not counted. A start the engine refuses is counted in
 `quasit_run_refusals_total` by its code, such as `limit`, `timeout` or `unavailable`, and
@@ -449,16 +451,16 @@ its task, because an overlay can name tasks the workspace does not have.
 The histogram's buckets are 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800 and 3600
 seconds.
 
-Each tick of a trigger on a source task is counted under the [trigger's ID](#triggers) with one
+Each tick of a workflow on a source task is counted under the [workflow's ID](#workflows) with one
 `outcome`: `items` when the poll returned items, whether or not their run was admitted, `empty`
 when it returned none, `failed` for a failed poll or trigger store, `cancelled` when shutdown or a
-[pull](#pull-a-newer-commit) cancelled it, and `skipped_polling` or `skipped_running` for a skipped
+[settings write](#workflows) that changed or removed the workflow cancelled it, and `skipped_polling` or `skipped_running` for a skipped
 tick. A
 [schedule](#schedules) is not polled, so it has no samples here.
 
 Only [shutdown](#shutdown) refuses a start as `closed` and cancels a run, and by then the listener
 that serves `/metrics` has closed, so a scrape never shows a `closed` refusal or a `cancelled` run.
-A scrape shows a `cancelled` poll only after a pull has moved the triggers.
+A scrape shows a `cancelled` poll only after a settings write has changed or removed a workflow.
 
 The `quasit_inference_` metrics copy the inference driver's
 [`stats()`](../driver-inference/README.md#limits-and-metrics) at each scrape, counted since the
@@ -466,10 +468,10 @@ driver opened at start-up. The `prompts` counters count each prompt once. A scra
 starts no run, no session and no model request, refreshes no credential and sends no database
 query.
 
-Label values are only task names and trigger IDs from the workspace, `<overlay>`, the outcomes above and Quasit
-error codes, so their number is bounded by the workspace's tasks and triggers. The metrics never
+Label values are only task names from the workspace, workflow IDs from the settings, `<overlay>`, the outcomes above
+and Quasit error codes, so their number is bounded by the workspace's tasks and the workflows. The metrics never
 hold a payload, an item, a cursor, an item identifier, a run ID, a secret, a connection setting, a
-URL or an error message. Task names and trigger IDs are visible to whoever can reach the health
+URL or an error message. Task names and workflow IDs are visible to whoever can reach the health
 port, which listens on every interface, so firewall or leave unpublished a port whose names should
 stay private. Each server counts on a registry of its own, from zero at start-up; no process
 metrics are exported.
@@ -682,17 +684,10 @@ What is checked, in order:
    `tools`, or at its `with` when a pin is at fault, with the code a run of that task fails with.
    Every failing binding is reported, not only the first. A tool named in `unusable` fails as its
    connection, `unavailable`, as in a run.
-3. Every trigger passes the checks [start-up](#triggers) makes, by the same rules, whether or not
-   the server would load the files that declare it: a server that runs a commit loads an overlay
-   only for a check or a test run, never as start-up or a pull does, and registers no trigger of
-   it. A trigger that fails is a diagnostic
-   `invalid` in its workflow's `task.yaml` at its entry of `triggers`, with the message start-up
-   fails with. Every failing trigger is reported, not only the first, and none needs a
-   connection.
-4. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
+3. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
    `Context`, whose `tools` has one read-only function per binding, typed from the target's
    contract with the pinned properties taken out.
-5. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
+4. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
    DOM and no Node, both as itself and through its default export against
    `(input: Input, context: Context) => Output | Promise<Output>`. A problem is a diagnostic in
    `task.ts` with TypeScript's position, code `TS<number>` and message, and one of the default
@@ -728,7 +723,7 @@ embedding host can set both bounds as `checkLimits`.
 | `422`  | `rejected`               | A pull's candidate fails a start-up check                                                                                                                                                                                                                                                                                                                                                                                           |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                      |
 | `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings cannot be read or stored                                                                                                                                                                                                                                                  |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for                                                                                                                                                                                                                                                                                                                |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun or a restart was asked for, or a settings write once a restart was asked for                                                                                                                                                                                                                                                              |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files passes its deadline                                                                                                                                                                                                                                                                                                        |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
@@ -740,7 +735,7 @@ The task name is checked against the workspace before the engine sees it, so an 
 nothing in history. The `404` is decided on a snapshot of the tasks taken just before the start,
 so a task removed in between is answered as the engine's refusal, `503` `unavailable`, with a
 recorded failed run. When the tasks cannot be read, as while a broken task file is in place, the
-check is skipped and the engine answers, with a recorded failed run as for a triggered run.
+check is skipped and the engine answers, with a recorded failed run as for a workflow's run.
 
 A run the engine refuses to start is still recorded as failed in history, where it can appear a
 moment after the answer, and the body names it as `runId`. There are two exceptions. A closing
@@ -749,7 +744,7 @@ that history itself could not be written, the body still carries the `runId` the
 no run is stored under it. A run whose input the task's schema rejects is admitted: it is
 answered `202` and then fails.
 
-A run started through the API is logged like a triggered run but without `trigger`: `run started`
+A run started through the API is logged like a workflow's run but without `workflow` and `name`: `run started`
 with its `runId` and `task`, and `run finished` with the `runId`, the `task` and an `outcome` of
 `succeeded` or the failure code, at `level: "error"` for a failure. The input is never logged. When
 `onFailure` is set, a failed run is reported as [`run failed`](#failure-notification), unless it is
@@ -807,7 +802,7 @@ memory whatever the server keeps history in. This holds for every test run of th
 `POST /runs` or its `engine` starts it. A lease a test run claims is free to every other run,
 a lease another run holds is free to the test run, and nothing a test run writes survives it.
 
-A failed test run sends no [failure notification](#failure-notification), and a trigger never
+A failed test run sends no [failure notification](#failure-notification), and a workflow never
 starts one. Its `run started` and `run finished` log lines carry `test: true`. It is recorded in
 history like any run: its summary and its `run` carry `test: true`, and each call's start in its
 trace carries `mode`, `pinned`, `mocked`, `live` or `refused`, none for a task call that ran, and
@@ -831,9 +826,8 @@ root, in exactly the shape `POST /check` takes. The run executes the workspace a
 changes it: the task named by `task`, which can be one the overlay adds, and every call of its tree
 bind and run against the tasks loaded under the overlay, with the checks every load gets, such as a
 task name inside a connection's namespace or a mount's grants. Nothing else sees the overlaid
-tasks: deployed runs, triggers, `GET /contracts`, `POST /check` without an overlay and every later
-run read the workspace as it is, and a trigger an overlaid task declares never registers. It is a
-test run in every other respect.
+tasks: deployed runs, workflows, `GET /contracts`, `POST /check` without an overlay and every later
+run read the workspace as it is. It is a test run in every other respect.
 
 Without `--overlays` a body with `overlay` is refused `403` `overlays_off` before anything else in
 it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "member":
@@ -898,7 +892,7 @@ for example on a full disk, or whose files cannot be read back afterwards, answe
 and is not undone: the files written and deleted before the failure stay so, the file it was writing
 keeps its old text or stays absent, and no temporary file is left. The workspace may then not load
 until the save is repeated or the files are put right by hand. A save is an edit of the
-working tree like any other: the next run reads it, and a trigger is not registered again, as
+working tree like any other: the next run reads it, and the workflows are not checked again, as
 [What is read when](#what-is-read-when) says.
 
 ### Web page
@@ -914,131 +908,171 @@ can be injected. The page is read from the build of `@quasit/web` that the serve
 on, found once at start-up; when that build is missing, the server starts as usual and `/ui/` is
 `404` `not_found`.
 
-## Triggers
+## Workflows
 
-A workflow, a task under `workflows/`, can declare triggers in its manifest. The server then polls
-each trigger's source task and starts one run of the workflow for each poll that returns items. A
-task under `tasks/` that declares any fails the load, so start-up fails and, with `--ref`, a
-[pull](#pull-a-newer-commit) of such a candidate is refused as `rejected`:
-`<file>: A task under tasks/ cannot declare triggers; triggers belong under workflows/`. A
-[mounted task](#mounted-tasks) declares none either. The source
-`schedule` is built in and starts runs at the times a cron expression names instead; see
-[Schedules](#schedules).
+A workflow starts a task on its own. Workflows are kept in the [settings document](#settings), not
+in the workspace, and are changed through `PUT /settings` with no commit and no restart. Each names
+a `task`, one `trigger`, an optional fixed `input` and whether it is `enabled`, and has an `id` that
+names it in history, log lines, failure notices and metrics whatever it is called. The server runs
+one trigger for each enabled workflow. A trigger on a source task polls that task and starts one
+run of the workflow's task for each poll that returns items. The source `schedule` is built in and
+starts runs at the times a cron expression names instead; see [Schedules](#schedules). A disabled
+workflow has no timer, polls nothing and starts nothing; runs it started before go on to their end.
 
-```yaml
-triggers:
-  - source: support/claim-tickets
-    every: 60 # seconds
-    with: { leaseSeconds: 600 }
-    overlap: false
-  - id: backlog
-    source: support/claim-tickets
-    every: 3600
-    with: { leaseSeconds: 600, queue: backlog }
+```json
+{
+  "id": "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11",
+  "name": "tickets-quick",
+  "task": "support/sweep-tickets",
+  "trigger": { "source": "support/claim-tickets", "every": 60, "with": { "leaseSeconds": 600 } },
+  "input": { "mode": "quick" },
+  "enabled": true
+}
 ```
 
-A source task has a fixed shape. Its input is `{ settings, cursor? }`, where `settings` is the
-trigger's `with` and `cursor` is what the source returned last; the first poll has no `cursor` key.
-Its output is `{ items: [...], cursor? }`. The workflow's run receives `{ items }`, the whole list
-from one poll. Start-up fails, naming the workflow and the index of the trigger, when the source
-does not exist, when its output schema does not declare `properties.items` with `type: array`, when
-the workflow's input schema does not declare `properties.items`, or when the trigger has no `every`.
-The check goes no further. [`POST /check`](#http-api) reports each of these as a diagnostic
-instead, as it does two triggers that share an ID and invalid schedule settings.
-The engine validates the workflow's input when each run starts, and a mismatch fails that run.
+`every` is in seconds and `overlap` defaults to `false`. A source task has a fixed shape. Its input
+is `{ settings, cursor? }`, where `settings` is the trigger's `with` and `cursor` is what the source
+returned last; the first poll has no `cursor` key. Its output is `{ items: [...], cursor? }`. The
+run starts the workflow's task with its fixed input and `items`, the whole list from one poll, as
+in `{ "mode": "quick", "items": [...] }`, and records the workflow, as `GET /runs` and
+`GET /runs/<runId>` [show](#http-api). The engine validates the task's input when each run starts,
+and a mismatch fails that run. Two workflows can start one task, each with its own input.
 
-A trigger's ID is `<workflow>#<key>`, where the key is the trigger's `id` when it has one and
-otherwise its source: the two triggers above are `<workflow>#support/claim-tickets` and
-`<workflow>#backlog`, and a schedule without an `id` is `<workflow>#schedule`. The ID names the
-trigger in log lines and failure notices, and trigger state is stored under it. Changing a
-trigger's `id`, or its source when it has no `id`, therefore starts that trigger with no cursor
-when the new ID was never used. With a [database](#database), state stored under the old ID is
-kept, so changing back to an earlier ID resumes the cursor stored under it. Reordering a
-workflow's triggers or adding one changes nothing for the others. Two triggers of one workflow
-with the same key cannot be told apart, so start-up fails, naming the workflow and the indexes of
-both, when two of them share a source and neither has an `id`, when two have the same `id`, or
-when an `id` equals the source of another trigger of the workflow. Give one of them an `id`.
+A settings write checks each enabled workflow against the tasks the server runs now, before
+anything is stored: the task exists and its input schema declares `properties.items`; the fixed
+input holds no `items`, which only the trigger supplies; the task's input schema accepts the fixed
+input by the rule a binding's pinned `with` is checked by; the schema requires no property beyond
+`items` and those the input fixes; and the trigger fits its source. A task source exists, its
+output schema declares `properties.items` with `type: array`, and the trigger has `every`; a
+schedule has no `every` and valid [settings](#schedules). A workflow that breaks a rule is refused
+`400` `invalid` with the rule and its path, such as
+`Unknown source task at /settings/workflows/0/trigger/source`, which quotes no value. Each rule has
+a code, which [`problems`](#broken-workflows) and the log name: `unknown_task`,
+`input_without_items`, `input_holds_items`, `input_refused`, `input_incomplete`, `unknown_source`,
+`source_without_items`, `every_missing`, `every_unexpected` and `schedule_invalid`. A disabled
+workflow is checked for its shape only.
+
+The pinned-input rule refuses a fixed input over a schema with any of the top-level keywords `$ref`,
+`const`, `enum`, `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else`, `dependencies`,
+`dependentRequired`, `dependentSchemas`, `patternProperties`, `propertyNames`, `minProperties` and
+`maxProperties`, so a task whose input schema uses one takes no fixed input. A workflow with no
+fixed input is not checked against those keywords, so such a schema can refuse every input it is
+given, and each run it refuses fails as `invalid`.
+
+A stored document replaces the running triggers before the `PUT` is answered. A workflow whose task,
+input and trigger are unchanged goes on with its timer, its cursor and any poll in flight, under its
+new name when it was renamed. Key order and defaults spelled out, such as `overlap: false` or
+`with: {}`, are no change. A workflow that is new, changed or enabled starts as at start-up, and
+one that is removed or disabled stops. A poll in flight of a workflow that changed or stopped is
+cancelled, even one whose source has already returned items: it starts no run, leaves the state as
+it was before the tick, putting the previous cursor back if it had already stored the new one, and
+logs `poll cancelled`. The runs it started go on, and a workflow that is changed still skips while
+a run it started before is active, unless it allows overlap.
+
+State is stored per workflow ID and source. A rename changes no state and stops nothing. A changed
+interval, `with` or `overlap` keeps the cursor, and a changed source starts that source without one.
+With a [database](#database), state stored under the old source is kept, so changing back resumes
+the cursor stored under it.
+
+### Broken workflows
+
+An enabled workflow that fails the check against the tasks the server runs now is broken: it starts
+nothing, and it stays `enabled` in the document, which the server never rewrites on its own. A
+stored document or a `--settings` file whose workflow names a task the workspace lacks does not stop
+start-up; the server starts with the others, so the settings can be repaired through the API. Which
+workflows are broken is worked out again at start-up, for every stored document and for every
+[pull](#pull-a-newer-commit), so a workflow starts by itself once its task or the workflow is fixed.
+
+Each workflow that becomes broken logs one `workflow broken` line at `level: "error"`, with
+`workflow`, `name` and the rule's `code`, and is [reported](#failure-notification) once. One that
+stays broken across a later write or pull is not reported again. `GET /settings` and a successful
+`PUT /settings` list what the server cannot run as `problems`, each
+`{ "path": "/settings/workflows/<i>/...", "code", "message" }`, with the first rule it breaks.
+Breakage blocks no other change: a `PUT` refuses only an enabled workflow that fails the check and
+is new or differs in any field from the stored workflow with its ID, so a broken workflow sent back
+unchanged is stored and stays broken. A pull is refused only when an enabled workflow that works now
+would break.
+
+### Polling
 
 The paragraphs from here to [Schedules](#schedules) are about triggers on a source task. A
-schedule is not polled and has no cursor. Each trigger on a source task ticks once at start-up and
-then every `every` seconds, measured between tick starts.
-The first tick runs just after the server has opened, so a signal received during start-up stops
-the server before any poll. Triggers with the same interval tick together. Missed ticks are not
-replayed. A tick is skipped while the trigger's previous poll, or the start of the run it found
-items for, is still in flight. Unless the trigger sets `overlap: true`, a tick is also skipped while
-a run the trigger started is still active, and it does not poll, because a poll would claim items
-that cannot run yet. A poll or a run holds its trigger until its execution has stopped, not just
-until its result is known: after a timeout, `poll failed` or `run finished` is logged at once, but
-the trigger keeps skipping while a driver that ignores cancellation is still running. A poll or run
-that never stops keeps its trigger skipping until the server restarts.
+schedule is not polled and has no cursor. Each workflow on a source task ticks once when it starts,
+at start-up or when a stored document starts it, and then every `every` seconds, measured between
+tick starts. The first tick at start-up runs just after the server has opened, so a signal received
+during start-up stops the server before any poll. Missed ticks are not replayed. A tick is skipped
+while the workflow's previous poll, or the start of the run it found items for, is still in
+flight. Unless the trigger sets `overlap: true`, a tick is also skipped while a run the workflow
+started is still active, and it does not poll, because a poll would claim items that cannot run
+yet. A poll or a run holds its workflow until its execution has stopped, not just until its result
+is known: after a timeout, `poll failed` or `run finished` is logged at once, but the workflow
+keeps skipping while a driver that ignores cancellation is still running. A poll or run that never
+stops keeps its workflow skipping until the server restarts.
 Otherwise a tick does this:
 
 1. It invokes the source with the stored cursor and without a run record, so polls leave nothing in
    history.
-2. It stores the trigger's state as soon as the poll returns: the cursor the poll returned, or the
+2. It stores the workflow's state as soon as the poll returns: the cursor the poll returned, or the
    previous one if it returned none, and the time of the poll. A poll that fails, or whose output has
    no `items` array (`invalid`), keeps the previous cursor and records its error code.
-3. If the poll returned items, it starts one recorded run of the workflow with them. An empty poll
-   starts nothing.
+3. If the poll returned items, it starts one recorded run of the workflow's task with them. An empty
+   poll starts nothing.
 
 A trigger store that fails to read or write ends the tick as a failed poll with `internal`, and no
 run starts. A store that never answers holds its tick, and with it the shutdown. The
 [database](#database)'s store gives up after its statement timeout instead.
 
 The cursor is stored before the run starts. A run that the engine refuses before it starts, for
-example because the server is closing, the workflow was removed or its input is over a byte limit,
+example because the server is closing, the task was removed or its input is over a byte limit,
 gets the previous cursor back, so the next poll is asked for the same items again. A run that was
-admitted and then fails, for any reason including a timeout or an input that the workflow's
+admitted and then fails, for any reason including a timeout or an input that the task's
 schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
 redeliver items after a crash. A source must therefore make unfinished items discoverable again by
 itself, for example through a lease that expires. A source that relies on its cursor alone can skip
-a batch. With `--memory`, trigger state lives in memory, so a restart loses every
-cursor and the next poll starts without one. With one, the next poll continues from the stored
-cursor. Triggers are read once at start-up, from the same catalog snapshot as the task count, so
-changing a trigger needs a restart, or with `--ref` a [pull](#pull-a-newer-commit). Task code is still
-read live for every poll and run.
+a batch. With `--memory`, workflow state lives in memory, so a restart loses every
+cursor and the next poll starts without one. With a database, the next poll continues from the
+stored cursor. Task code is read live for every poll and run.
 
-Each trigger event is one JSON line with the [trigger's ID](#triggers) as `trigger`:
+Each event of a workflow is one JSON line with its ID as `workflow` and its name now as `name`:
 `poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
 `runId` and an `outcome` of `succeeded` or the failure code, `run refused` with the `runId` and
 `error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`
-or `running`, and `poll cancelled` when shutdown or a pull cancels a poll in flight. Failures are
-logged at `level: "error"`; a cancelled poll is not a failure and is logged at `level: "info"`.
+or `running`, and `poll cancelled` when shutdown or a settings write that changes or stops the
+workflow cancels a poll in flight. Failures are logged at `level: "error"`; a cancelled poll is not
+a failure and is logged at `level: "info"`.
 No line holds a payload, an item, a cursor or a setting. A failed poll is also recorded in the
-trigger's state, and a failed run is kept in history. A [failure task](#failure-notification) can
+workflow's state, and a failed run is kept in history. A [failure task](#failure-notification) can
 report both.
 
 ### Schedules
 
-```yaml
-triggers:
-  - source: schedule
-    with: { cron: '0 * * * *', timezone: America/Los_Angeles }
-    overlap: false
+```json
+{ "source": "schedule", "with": { "cron": "0 * * * *", "timezone": "America/Los_Angeles" } }
 ```
 
 The source `schedule` always means this builtin source, even when the workspace has a task named
-`schedule`. At each time the expression matches, the server starts one run of the workflow with
+`schedule`. At each time the expression matches, the server starts one run of the workflow's task with
 `{ items: [{ scheduledAt }] }`, where `scheduledAt` is that time as an ISO 8601 string in UTC, such
 as `"2027-01-01T08:00:00.000Z"`. It is the time the expression names, not the moment the timer
-woke. The workflow's input schema must declare `items`, as for any trigger. A schedule trigger has
-no `every`, no cursor and no trigger state.
+woke. The task's input schema must declare `items`, as for any trigger. A schedule has no `every`,
+no cursor and no state.
 
-A schedule does not fire at start-up: the first run is at the first matching time after the server
-starts. Times missed while the process was stalled are not replayed. The trigger fires once, for the
-latest of them, and then waits for the next time. A time that falls while a run the trigger started
+A schedule does not fire when it starts: the first run is at the first matching time after the
+server starts, or after a stored document starts it. Times missed while the process was stalled are
+not replayed. The schedule fires once, for the latest of them, and then waits for the next time. A
+time that falls while a run the workflow started
 is still active is skipped and logged as `tick skipped` with reason `running`, unless `overlap` is
 true, and it is not made up later. The skip is decided when the timer wakes: if the server was
 stalled past a time and the run ended meanwhile, the run for the latest due time starts. As for a
-polled trigger, a run stays active until its execution has stopped. A refused run is logged as
-`run refused` and the trigger fires again at the next time. The trigger logs `run started`,
-`run finished`, `run refused` and `tick skipped` with its ID, never with its expression or zone.
+polled workflow, a run stays active until its execution has stopped. A refused run is logged as
+`run refused` and the schedule fires again at the next time. The workflow logs `run started`,
+`run finished`, `run refused` and `tick skipped` with its ID and name, never with its expression or
+zone.
 
 `with` takes `cron`, which is required, and `timezone`, and no other key. `timezone` is a zone name
 the runtime knows, such as `Europe/Stockholm`, and defaults to `UTC` whatever the zone of the
 machine. `cron` is five fields, minute, hour, day of month, month and day of week, or one of the
 nicknames `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`.
-Start-up fails, naming the workflow and the index, for `every`, for any other key, for an unknown or
+A write is refused, at the path of the setting, for `every`, for any other key, for an unknown or
 empty zone, for an expression with another number of fields or with a `:`, for one that the cron
 library rejects and for one that never matches, such as `0 0 31 2 *`. The fields take numbers,
 ranges, lists, steps, `*`, and month and day names. When both the day of month and the day of week
@@ -1271,38 +1305,45 @@ The server reports a failure by starting one ordinary recorded run of the failur
 exactly one of these objects, with no error message, payload, item, cursor or setting:
 
 ```text
-{ "event": "run failed", "workflow": "<task>", "runId": "<run ID>", "code": "<error code>" }
-{ "event": "run refused", "workflow": "<task>", "trigger": "<trigger ID>", "runId": "<run ID>", "code": "<error code>" }
-{ "event": "source failing", "workflow": "<task>", "trigger": "<trigger ID>", "source": "<source task>", "code": "<error code>" }
-{ "event": "run interrupted", "workflow": "<task>", "runId": "<run ID>" }
+{ "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "workflow": "<workflow ID>", "name": "<workflow name>" }
+{ "event": "run refused", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "runId": "<run ID>", "code": "<error code>" }
+{ "event": "source failing", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "source": "<source task>", "code": "<error code>" }
+{ "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "workflow": "<workflow ID>", "name": "<workflow name>" }
+{ "event": "workflow broken", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<rule code>" }
 { "event": "pull refused", "code": "<refusal code>", "from": "<deployed commit>", "to": "<candidate commit>" }
 ```
 
-- `run failed`: a run that a trigger or the [HTTP API](#http-api) started ends with any error,
+`task`, where a notice has it, is the task the run ran or the workflow starts. A notice about a run
+that a workflow started carries the workflow's ID as `workflow` and its `name` when the run started;
+any other run's notice has neither.
+
+- `run failed`: a run that a workflow or the [HTTP API](#http-api) started ends with any error,
   including `timeout` and `cancelled`. Each run notifies once, when its result is known.
-- `run refused`: the engine does not admit a run that a trigger asked for. `runId` is present when the
-  refusal carries one. Only the change to refusing notifies: after the first refusal, a trigger
-  notifies again only once one of its runs has been admitted, because a polled trigger asks for the
+- `run refused`: the engine does not admit a run that a workflow asked for. `runId` is present when the
+  refusal carries one. Only the change to refusing notifies: after the first refusal, a workflow
+  notifies again only once one of its runs has been admitted, because a polled workflow asks for the
   same batch on every tick.
-- `source failing`: a poll fails while the trigger's stored state holds no error from the poll
+- `source failing`: a poll fails while the workflow's stored state holds no error from the poll
   before. A source that stays down notifies once, and the first failure after a successful poll
   notifies again. A poll that shutdown cancels changes nothing. A poll that fails with `cancelled`
   for any other reason is a failed poll like any other.
 - `run interrupted`: a run in history has no outcome at start-up, because the process that ran it
-  ended without recording one, for example when it was killed. Before any trigger starts and before
+  ended without recording one, for example when it was killed. Before any workflow starts and before
   the engine admits work, the server marks each such run as interrupted and starts one notification
   for it. Start-up fails, naming this stage, if the runs cannot be marked. A run is marked once, so
   a later start does not report it again, and a server that stops after marking a run and before
   its notification has run loses that report.
+- `workflow broken`: an enabled workflow has become [broken](#broken-workflows). `code` is the rule's.
+  It notifies once, and again only after the workflow has been fixed or disabled in between.
 - `pull refused`: a [pull](#pull-a-newer-commit) is refused with `not_fast_forward`, `rejected` or
   `unavailable`. `to` is present once the ref has been resolved. Every refusal notifies.
 
-Nothing about the failure task's own workflow is reported, whether its run was started by a
-notification, by a trigger declared on it or through the API, so a failing failure task produces log lines and no
+Nothing whose `task` is the failure task is reported, whether its run was started by a
+notification, by a workflow or through the API, so a failing failure task produces log lines and no
 further run. Each notification logs `notification sent` at `level: "info"` or `notification failed`
-at `level: "error"`, with the `event`, the `runId` and `trigger` it is about where it has them, the
-failure task's own run as `notificationRunId` when there is one and, for a failure, the `error`
-code. Nothing retries a notification. A run that fails after shutdown has begun cannot notify,
+at `level: "error"`, with the `event`, the `runId`, `workflow` and `name` it is about where it has
+them, the failure task's own run as `notificationRunId` when there is one and, for a failure, the
+`error` code. Nothing retries a notification. A run that fails after shutdown has begun cannot notify,
 because the engine admits nothing, and the attempt logs `notification failed` with `closed`.
 
 ## Workspace configuration
@@ -1356,7 +1397,7 @@ of the object that holds it, never the key, and a wrong type with one that names
 
 The server keeps one settings document: the workflows a deployment runs, the connections it
 reaches and its server settings, changed through the [HTTP API](#http-api) with no commit and no
-restart. Nothing reads the document yet: triggers still come from manifests, connections from
+restart. The server runs the document's [workflows](#workflows). Connections still come from
 `connections.yaml` and server settings from `quasit.yaml`.
 
 ```json
@@ -1384,12 +1425,13 @@ restart. Nothing reads the document yet: triggers still come from manifests, con
 
 Each of the three keys may be left out of a write and is always present in an answer, as `[]`, `{}`
 and `{}`. A workflow has a `name` of 1 to 100 characters with no control character and no white
-space at either end, unique among the workflows, a `task` name, one `trigger` checked as a
-manifest's [`triggers`](../catalog/README.md#manifest) entry is but without `id`, an optional
-`input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
+space at either end, unique among the workflows, a `task` name, one `trigger` with `source`, `every`,
+`with` and `overlap`, checked as the [catalog](../catalog/README.md#manifest) checks a trigger's
+shape, an optional `input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
 workflows; a workflow written without one is given one, and one that is sent is kept.
 `connections` holds what `connections.yaml` does and `server` what `quasit.yaml` does, checked by
-the same rules, and in addition `onFailure` must be a task name. Only the shape is checked: no task is looked up, no connection
+the same rules, and in addition `onFailure` must be a task name. Every workflow's shape is checked,
+and an enabled workflow's fit to the tasks as [Workflows](#workflows) describes. No connection is
 opened and no environment variable read. Every other key is refused, and everything else is kept
 as sent.
 
@@ -1400,29 +1442,35 @@ server's key-value store, in memory or in the [database](#database), under a nam
 it. A document of a few hundred kilobytes is fine: the store sets no size limit on a value, and a
 write's body is read up to 1,048,576 bytes.
 
-`GET /settings` answers `200` with `{ "version": <n>, "settings": { ... } }`. `PUT /settings`
-takes the same shape, with the version the client read, and replaces the whole document. Writes
-run one at a time, so of two written on one version exactly one applies. It answers:
+`GET /settings` answers `200` with `{ "version": <n>, "settings": { ... }, "problems": [...] }`, where
+`problems` lists the [broken workflows](#broken-workflows) and is empty when none is. `PUT /settings`
+takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
+document; `problems` is not part of the document and is refused inside `settings`. Writes run one
+at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
+exactly one applies. It answers:
 
-- `200` with the new version and the document as stored, IDs given, logged as `settings stored`
-  with the version.
+- `200` with the new version, the document as stored, IDs given, and `problems`, logged as
+  `settings stored` with the version.
 - `409` `{ "code": "conflict" }` when `version` is not the one stored now. Nothing changes.
 - `400` `{ "code": "invalid", "message": "<path and rule>" }` for a body or a document that
-  breaks a rule, such as `Duplicate workflow name at /settings/workflows/1/name`, logged as
+  breaks a rule, such as `Duplicate workflow name at /settings/workflows/1/name`, or an enabled
+  workflow that the [check](#workflows) refuses, logged as
   `settings refused` with the message as `reason`. The message names the JSON path and the rule
   and never quotes a value from the document, nor a key the format does not define: an unknown
   key is reported as `Unknown field in <path>`, the object that holds it, and a connection name
   that breaks the name rule as `Invalid connection name at /settings/connections`. So a secret
   pasted where a name belongs, or as a key, reaches no answer and no log line.
 - `503` `unavailable` when the store cannot be read or written.
+- `503` `closed` once a [pull](#pull-a-newer-commit) has asked for a restart. Nothing is stored.
 
 A server that keeps history in memory starts with the empty document, or with
 `--settings <file>` with the file's: start-up stores it as version 1. The file holds the
 `settings` object, in the JSON-compatible YAML of `connections.yaml`, so JSON works too. A file
-that is missing, cannot be read or breaks a rule fails start-up with a message that names the
+that is missing, cannot be read or breaks a shape rule fails start-up with a message that names the
 file and, for a rule, the path in it, such as
 `/srv/quasit/settings.yaml: Duplicate workflow name at /workflows/1/name`, and quotes no value
-and no key the format does not define. A database
+and no key the format does not define. A workflow of the file that does not fit the tasks is
+[broken](#broken-workflows) and fails nothing. A database
 keeps the document it was given, so `--settings` without `--memory` is a usage error.
 
 ## Mounted tasks
@@ -1430,8 +1478,8 @@ keeps the document it was given, so `--settings` without `--memory` is a usage e
 A workspace can mount another repository's directory of tasks, normally a git submodule, under a
 namespace with `mounts.yaml` at its root, as the [catalog](../catalog/README.md#mounts) describes.
 The server reads the mounts with the tasks and needs no setting for them. A mounted task binds only
-tools in its own namespace or granted to it, and declares no trigger; tasks under `tasks/` and
-`workflows/` may bind mounted tasks.
+tools in its own namespace or granted to it; tasks under `tasks/` and `workflows/` may bind mounted
+tasks, and a workflow may start one.
 
 A mount's namespace may not be the name of a connection, `kv` or `lease`. A mounted task may bind
 anything inside its own namespace without a grant, so a namespace equal to a tool source's name
@@ -1466,21 +1514,25 @@ passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
 When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
 from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit).
 
+The [workflows](#workflows) are checked against the tasks at start-up, on every settings write and on
+every pull. A change to the working tree, a [save](#save-files) included, is not checked against
+them: a workflow whose task no longer fits fails its runs until a write or a restart checks it.
+
 A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` with one, loads
 the tasks afresh with the overlay over the working tree or the deployed commit, once for that run,
 and keeps nothing of that load.
 
 ## Shutdown
 
-The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every trigger and
+The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every workflow and
 admission at once. Runs already admitted, including those the API started, get the grace period to
 finish. Then the server cancels what is left, waits for it to stop and closes the connections. A
 second signal cancels the remaining runs at once. A poll still in flight is cancelled at once,
 because every run is refused from then on: its source's signal aborts, it is logged as `poll
-cancelled` and the trigger's state is left as it was. Shutdown still waits for the source's
+cancelled` and the workflow's state is left as it was. Shutdown still waits for the source's
 execution to stop. A poll that had already returned items when shutdown began has its run refused
 with `closed`, which is logged as `run refused`, gives the previous cursor back and does not fail
-the shutdown. Shutdown waits for failure task runs the way it waits for triggered runs. The command
+the shutdown. Shutdown waits for failure task runs the way it waits for the runs of workflows. The command
 prints a `stopping` line, a `cancelling` line for a second signal and `stopped` at the end, then
 exits with status 0. A [pull](#pull-a-newer-commit) that needs a restart starts the same shutdown
 with a `restarting` line instead of `stopping`. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
@@ -1489,7 +1541,7 @@ A line that cannot be written, for example after the reader of stdout has gone, 
 drain goes on.
 
 The server waits for cancelled work to stop. A run whose driver ignores cancellation keeps `close`,
-and the process, waiting indefinitely, and so does a trigger whose state store never answers. The supervisor's kill is the backstop, and history then
+and the process, waiting indefinitely, and so does a workflow whose state store never answers. The supervisor's kill is the backstop, and history then
 shows the run as interrupted. The next start marks it, and reports it as `run interrupted` when
 `onFailure` is set and the run is not one of the failure task's own.
 Set the supervisor's kill timeout above `--grace-seconds`, with room
@@ -1511,7 +1563,7 @@ it in a browser can do everything the API allows.
 
 `openServer({ workspace, ref, memory, settings, overlays, save, healthPort, apiPort, env, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
-`workspace`, as `--ref` does, and `overlays` and `save` are `--overlays` and `--save`. `memory: true` keeps history and trigger state in memory, and exactly
+`workspace`, as `--ref` does, and `overlays` and `save` are `--overlays` and `--save`. `memory: true` keeps history and workflow state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
 without `memory` start-up refuses it.
@@ -1522,16 +1574,16 @@ inference driver options derived from `quasit.yaml`, opens the driver once, and 
 it; when the driver has `stats()`, the metrics read it. The engine always has the
 [lease tools](#leases) and the [key-value tools](#key-value-store), over the database's stores or,
 with `memory`, stores in memory. The
-optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for trigger state and defaults to the database's,
-or with `memory` to a store in memory. The optional `log` receives each trigger, notification, API
+optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for workflow state and defaults to the database's,
+or with `memory` to a store in memory. The optional `log` receives each workflow, notification, API
 run and pull event, and `database lost`, as an object. An exception it throws, or a promise it returns that
 rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying) as `commit`, or
-`undefined` without one, the task and trigger counts of what it runs, which a
+`undefined` without one, the counts of the tasks and the enabled workflows it runs as `tasks` and `workflows`, which a
 [pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
 `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace,
 `restart`, a promise that resolves once a [pull](#pull-a-newer-commit) has stored a commit that only a
 restart applies and its answer has been written, while the server goes on until it is closed, and
 `close({ graceMs })`,
-which stops the triggers and drains as described above. Each call returns the same promise, and a
+which stops the workflows and drains as described above. Each call returns the same promise, and a
 later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
 `connectionDrivers` and `workspaceConnections` are the driver registrations the server uses.

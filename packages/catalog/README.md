@@ -57,16 +57,16 @@ tasks/
       task.md
 ```
 
-A workspace may also have `workflows/`, laid out the same way, for the tasks that
-[triggers](#manifest) start. Without it there are no workflows; only an entry spelled exactly
+A workspace may also have `workflows/`, laid out the same way, for the tasks that workflows
+start. Without it there are no workflows; only an entry spelled exactly
 `workflows` counts, also on a file system that ignores case. A `workflows` that is a file or a
 symbolic link fails the load from either reader, as it would at `tasks/`, which stays required. A
 submodule entry there fails the load from a commit, while a working tree reads a checked-out
 submodule as a plain directory, as it does under `tasks/`.
 Both roots are walked alike and share one namespace: `workflows/triage/review/` and
 `tasks/triage/classify/` hold the tasks `triage/review` and `triage/classify`, which may call each
-other like any two tasks. Only a workflow may declare [triggers](#manifest); a workflow is a task
-in every other respect.
+other like any two tasks. A task under `workflows/` is a task in every respect; what starts it is
+the host's, not the manifest's.
 
 ```text
 workflows/
@@ -156,7 +156,6 @@ and refuses the whole snapshot if one breaks a rule. Nothing is checked later, a
 treats a mounted task like any other.
 
 - A `name` in its manifest must start with `<namespace>/`.
-- It declares no trigger: `<file>: A mounted task cannot declare triggers`. An empty list is none.
 - Each tool's `target` starts with `<namespace>/` or is covered by one of the mount's `grants`;
   otherwise the load fails naming the file, the alias and the target. `tickets-api/*` covers
   `tickets-api/get` but neither `tickets-api` nor `tickets-api-admin/get`.
@@ -182,8 +181,8 @@ function it returns fails the snapshot. Each driver documents its own format:
 
 ## Manifest
 
-For example, put the following in `support/route-ticket/task.yaml` under `workflows/`, since it
-declares triggers.
+For example, put the following in `support/route-ticket/task.yaml` under `workflows/`, for a
+workflow to start it with the items it claims.
 
 ```yaml
 description: Choose a queue for each claimed ticket
@@ -212,10 +211,6 @@ tools:
 limits:
   timeoutMs: 10000
   maxToolCalls: 10
-triggers:
-  - source: support/claim-tickets
-    every: 60
-    with: { leaseSeconds: 600, limit: 10 }
 ```
 
 Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Every
@@ -235,24 +230,15 @@ itself, which could be anything.
   run binds it. The host resolves targets and decides which requests to grant.
 - Optional `limits` accepts nonnegative safe integers for `timeoutMs`, `maxDepth`,
   `maxConcurrency`, `maxToolCalls`, `maxModelRequests`, `maxTokens` and `maxBytes`.
-- Optional `triggers` entries name a `source`, like a tool target. Only a task under `workflows/`
-  may declare them: one under `tasks/` fails the load with
-  `<file>: A task under tasks/ cannot declare triggers; triggers belong under workflows/`, and a
-  mounted task is [confined](#confinement). An empty list is none. `every` is optional and, when
-  present, a whole number of seconds from 1 to 2147483; the manifest leaves it out when it is
-  absent. `with` is an optional mapping of settings, default `{}`, and `overlap` an optional
-  boolean, default `false`. The manifest carries both defaults. The catalog checks only the
-  shape and does not know which sources the host provides itself. The host resolves the sources,
-  requires `every` for a source that is a task and polls those. An optional `id` of 1–64
-  lowercase letters, digits or hyphens, not starting with a hyphen, tells apart triggers of one
-  workflow that share a source; the manifest carries it only when present. The catalog does not
-  check that IDs are unique; the host does.
 
-A host that keeps task names or triggers outside a manifest checks them by the same rules:
-`taskName(value, path)` returns a valid task name or throws, and `trigger(value, path, withId)`
-returns one trigger as a `triggers` entry gives it, or throws. With `withId` false it refuses an
-`id` key as unknown. Each error names `path` and quotes no value and no key the format does not
-define.
+A host checks the task names and triggers it keeps outside a manifest by the catalog's rules:
+`taskName(value, path)` returns a valid task name or throws, and `trigger(value, path)` returns one
+trigger or throws. A trigger names a `source`, like a tool target, and takes no other key than
+`every`, `with` and `overlap`. `every` is optional and, when present, a whole number of seconds
+from 1 to 2147483; the trigger leaves it out when it is absent. `with` is an optional mapping of
+settings, default `{}`, and `overlap` an optional boolean, default `false`. The trigger carries both
+defaults. The catalog checks only the shape and does not know which sources the host provides
+itself. Each error names `path` and quotes no value and no key the format does not define.
 
 ## Revisions
 

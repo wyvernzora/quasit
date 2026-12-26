@@ -41,15 +41,15 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 
 | n8n | Quasit | Status |
 | --- | --- | --- |
-| Workflow | TypeScript task that calls other tasks, started by a [workflow](#workflows) the server keeps | Task built. The workflow record is proposed |
+| Workflow | TypeScript task that calls other tasks, started by a [workflow](#workflows) the server keeps | Built |
 | Node, custom node | Task, or a tool published by a [connection](#3-connections) | Tasks built |
 | Expressions, item linking | Plain TypeScript | Built |
 | AI Agent with an output parser | Inference task with granted tools and an output schema | Built |
 | Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
-| Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Task-backed sources built, declared in the manifest today |
-| Active switch | A workflow's `enabled` setting | Proposed |
+| Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Built |
+| Active switch | A workflow's `enabled` setting | Built |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
@@ -65,7 +65,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Contract | A name, a description, an input schema and an output schema |
 | Connection | A host-owned link to an external system that publishes tools |
 | Driver | What runs a tool: `typescript`, `inference`, `http`, `mcp` or the host itself |
-| Workflow | What starts a task on its own: the task, one trigger, fixed input and whether it is enabled. Today a task under `workflows/` that declares triggers |
+| Workflow | What starts a task on its own: the task, one trigger, fixed input and whether it is enabled |
 | Trigger source | A tool that returns the items a workflow should process |
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
@@ -107,7 +107,9 @@ be used is left out and reported where it is edited and in the log, the
 rest runs, and the part left out is used again once it is right. A
 change that would break something that works is refused when it is made,
 which costs no availability. Today start-up still refuses a workspace
-it cannot load, and a connection or setting it cannot read.
+it cannot load, and a connection, a server setting or a settings file
+it cannot read. A workflow that does not fit the tasks is left out and
+reported, and the server starts with the rest.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -607,7 +609,7 @@ The workspace is a git repository. Git holds authored content. A
 │       └── classify-message/
 │           ├── task.yaml
 │           └── task.md
-├── workflows/                  the tasks that triggers start
+├── workflows/                  the tasks that workflows start
 │   └── support/
 │       └── triage/
 │           ├── task.yaml
@@ -619,8 +621,8 @@ The workspace is a git repository. Git holds authored content. A
 `workflows/` is optional and laid out like `tasks/`. The two roots share
 one namespace, and the root's name is not part of a task's name, so the
 workflow above is `support/triage`, which calls and is called like any
-other task. Only a task under `workflows/` may declare
-[triggers](#5-triggers), so a plain task cannot start running on its own.
+other task. The root only groups tasks: what starts a task on its own
+is a [workflow](#workflows) in the settings, never a file.
 
 The server reads a workspace in one of two modes and writes nothing under
 it in either. Loading a task never executes its code. Names and targets
@@ -781,7 +783,9 @@ not polled and has no cursor.
 
 ### Workflows
 
-Proposed. A workflow is what starts a task on its own. It is a
+Implemented in the server, which runs the workflows of its settings
+document. The client and the web page do not edit them yet. A workflow
+is what starts a task on its own. It is a
 [deployment setting](#deployment-settings) and not a file, so pausing
 one or changing its interval takes no commit.
 
@@ -812,7 +816,15 @@ one or changing its interval takes no commit.
   values fit the task's input schema, and that schema requires nothing
   beyond them and `items`. A change that fails is refused: a workflow
   when it is set, and a commit that would break an enabled workflow that
-  works.
+  works. The check does not compare the item schema with the task's
+  input. The engine validates the input when each run starts, and a
+  mismatch fails that run. A manual run needs no workflow, because any
+  task can be invoked by hand.
+- **Cursor by ID and source.** The host stores a workflow's cursor and
+  last poll under its ID and its source, so a changed source starts
+  without a cursor, while a changed interval or changed settings keep
+  it. Where that state outlives a restart, state stored under the old
+  source is kept, so changing back resumes the cursor stored under it.
 - **Broken is not disabled.** An enabled workflow that fails the check
   when the server starts is not started, and the server starts without
   it. It stays enabled, the server reports why beside it, and it starts
@@ -839,42 +851,6 @@ workflows:
       with: { cron: "0 3 * * *" }
     input: { mode: deep }
     enabled: true
-```
-
-### Triggers in a manifest
-
-Implemented, and to be replaced by [workflows](#workflows).
-Declare triggers with the workflow, so deploying a workflow deploys its
-triggers. A workflow can have several. At start-up the host checks only
-the structure: a source task exists and its output schema declares an
-`items` array, a schedule's settings are valid, and the workflow's input
-schema declares `items`. It does not
-compare the item schema with the workflow's input. The engine validates
-the input when each run starts, and a mismatch fails that run. A manual
-run needs no trigger, because any task can be invoked by hand.
-
-A trigger's ID is `<workflow>#<key>`, where the key is the trigger's
-optional `id` and otherwise its source, so the triggers below are
-`<workflow>#support/claim-tickets` and `<workflow>#schedule`. The host
-stores a trigger's cursor and last poll under its ID and names the
-trigger by it in logs and failure notices. Reordering a workflow's
-triggers changes nothing, while changing a trigger's `id`, or its source
-when it has no `id`, starts it with no cursor when the new ID was never
-used. Where trigger state outlives a restart, state stored under the
-old ID is kept, so changing back to an earlier ID resumes the cursor
-stored under it. Start-up fails when two triggers of one workflow have
-the same key, so two triggers on one source need an `id` on at least one
-of them.
-
-```yaml
-# In the workflow's manifest
-triggers:
-  - source: support/claim-tickets
-    every: 60 # seconds, required for a task source
-    overlap: true
-    with: { ttlSeconds: 3600, limit: 5 } # passed on to lease/claim
-  - source: schedule # no every
-    with: { cron: "0 * * * *", timezone: Europe/Stockholm }
 ```
 
 ### What the host does
@@ -954,8 +930,9 @@ from the code, and no commit holds any of it.
 | [Connection](#3-connections) | A name, a driver, an address and the name of the environment variable that holds its secret |
 | Server | Run limits, the number of inference sessions, conversation capture, the [failure task](#failures) and the author of published commits |
 
-- **Where.** In the database, beside the trigger state, behind a store
-  interface with an in-memory adapter like the other stores. The API
+- **Where.** In the server's key-value store, in the database or in
+  memory, under a namespace no task can reach, and not behind a store
+  interface of their own. The API
   reads and changes them. The client exports them to a file and applies
   a file, for backup and to seed a server, and a server started with
   `--memory` can read such a file at start-up. An exported workflow

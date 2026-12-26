@@ -442,7 +442,7 @@ it, and readers cannot reach it.
 
 A host that polls trigger sources keeps each trigger's cursor, the time of
 its last poll and the error code of a failed poll in a `TriggerStore`, keyed
-by trigger ID. `set` replaces the whole state, and values are copied on write
+by a string the host chooses; the server uses a workflow's ID and source. `set` replaces the whole state, and values are copied on write
 and on read. `inMemoryTriggerStore()` keeps the state for the life of the
 process, and the engine never touches it.
 
