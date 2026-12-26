@@ -451,7 +451,10 @@ holds a colon is refused before git runs: no ref name or object name holds one, 
 that no ref names. A
 `cat-file --batch` request is always `<commit>:<path>`: a request starting with `:` would read
 the index, and a path holding a newline or a carriage return is refused before it is written.
-A failure carries git's own first line of stderr, never the environment.
+A failure carries git's own first line of stderr, never the environment. It rejects as a
+`GitError`, a `QuasitError` the package exports, so that a caller can tell a failed git command
+from the package's own refusals without matching text: git's line can name paths on disk and
+values from the repository's config, which a caller may not want to pass on.
 
 An `objects/info/alternates` file is honoured, so a repository that borrows objects from
 another store reads them from there. That file, like the repository's config, is in the

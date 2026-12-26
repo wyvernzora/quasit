@@ -4,7 +4,7 @@ import { advance } from "./advance.js";
 import { blobs } from "./blobs.js";
 import { writeCommit } from "./commit.js";
 import type { CommitRequest } from "./commit-fields.js";
-import { git } from "./git.js";
+import { git, GitError } from "./git.js";
 import { locate } from "./locate.js";
 import { names } from "./names.js";
 
@@ -68,7 +68,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
       // An object git cannot read, or a borrowed store that is gone, also reads as missing, but only with an error.
       const { stdout, stderr } = await git(directory, ["cat-file", "--batch-check"], named(commit) + "\n");
       const error = stderr.toString("utf8").trim();
-      if (error) throw new QuasitError(codes.invalid, "git cat-file: " + String(error.split("\n")[0]));
+      if (error) throw new GitError(codes.invalid, "git cat-file: " + String(error.split("\n")[0]));
       // The type is the object's own, so a tag's name is not taken for the commit it points at.
       return stdout.toString("utf8").startsWith(commit + " commit ");
     },
@@ -77,7 +77,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
       const { status, stderr } = await git(directory, ["merge-base", "--is-ancestor", ...commits], "", [0, 1]);
       // A clean "no" is silent; git 2.39 also exits 1 when it cannot read a commit on the way.
       const text = stderr.toString("utf8").trim();
-      if (status === 1 && text) throw new QuasitError(codes.invalid, "git merge-base: " + String(text.split("\n")[0]));
+      if (status === 1 && text) throw new GitError(codes.invalid, "git merge-base: " + String(text.split("\n")[0]));
       return status === 0;
     },
     async shallow() {

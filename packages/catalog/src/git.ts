@@ -5,12 +5,17 @@ import { codes, QuasitError } from "@quasit/core";
 /** Room for one load of a large tasks/ tree in a single `ls-tree` or `cat-file` answer. */
 const maxBuffer = 256 * 1024 * 1024;
 
+/** The error of a git command that failed: its message quotes what git printed, which may name paths on disk. */
+export class GitError extends QuasitError {
+  override name = "GitError";
+}
+
 /**
  * Run one `git` command against a git directory, the only way this package calls git. Most commands only read; the
  * rest write objects, a temporary index that `extra` names, or a ref. The repository is untrusted: its own config must
  * not run a program or change an answer, and nothing from the server's environment but `PATH` and `extra` reaches the
  * child. The README says why each setting is here. Exit statuses outside `statuses` reject with git's first line of
- * stderr.
+ * stderr, as a `GitError`.
  */
 export function git(
   directory: string,
@@ -55,7 +60,7 @@ export function git(
       const line = stderr.toString("utf8").split("\n")[0]?.trim() ?? "";
       const fallback = typeof status === "number" ? "exited with " + String(status) : String(error?.message);
       const reason = line === "" ? fallback : line;
-      reject(new QuasitError(codes.invalid, "git " + String(args[0]) + ": " + reason));
+      reject(new GitError(codes.invalid, "git " + String(args[0]) + ": " + reason));
     });
     // A command that exits before reading its input closes the pipe; its exit status reports why.
     child.stdin?.on("error", () => undefined);

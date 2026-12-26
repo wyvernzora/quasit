@@ -1,6 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import { git } from "./git.js";
+import { git, GitError } from "./git.js";
 
 /** What a ref or object name names in one git directory: its commit, and the local branch it is, if any. */
 export function names(directory: string, named: (commit: string) => string) {
@@ -16,7 +16,7 @@ export function names(directory: string, named: (commit: string) => string) {
       return named(stdout.toString("utf8").trim());
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw new QuasitError(codes.invalid, "Not a commit: " + JSON.stringify(name) + ": " + reason);
+      throw new GitError(codes.invalid, "Not a commit: " + JSON.stringify(name) + ": " + reason);
     }
   }
   async function branch(name: string) {
