@@ -1,13 +1,17 @@
 import type { RunSummary } from "./api.js";
 
-/** What the run list is narrowed to: a task's exact name, a status, and test runs, other runs or both. */
+/**
+ * What the run list is narrowed to: a task's exact name, a status, test runs, other runs or both, and the ID of the
+ * workflow that started the runs.
+ */
 export interface RunFilters {
   readonly task: string;
   readonly status: string;
   readonly test: "all" | "test" | "other";
+  readonly workflow: string;
 }
 
-export const noFilters: RunFilters = { task: "", status: "", test: "all" };
+export const noFilters: RunFilters = { task: "", status: "", test: "all", workflow: "" };
 
 /** How many runs one page of the list asks for. */
 export const pageSize = 50;
@@ -21,6 +25,7 @@ export function listPath(filters: RunFilters, after: string | undefined) {
   if (filters.task.trim()) query.set("task", filters.task.trim());
   if (filters.status) query.set("status", filters.status);
   if (filters.test !== "all") query.set("test", String(filters.test === "test"));
+  if (filters.workflow) query.set("workflow", filters.workflow);
   if (after !== undefined) query.set("after", after);
   return "/runs?" + query.toString();
 }
@@ -32,6 +37,7 @@ export function listPath(filters: RunFilters, after: string | undefined) {
 export function matches(filters: RunFilters, run: RunSummary) {
   if (filters.task.trim() && run.task !== filters.task.trim()) return false;
   if (filters.status && run.status !== filters.status) return false;
+  if (filters.workflow && run.workflow?.id !== filters.workflow) return false;
   return filters.test === "all" || (run.test === true) === (filters.test === "test");
 }
 

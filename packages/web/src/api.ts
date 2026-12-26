@@ -10,6 +10,8 @@ export interface RunSummary {
   readonly commit?: string;
   readonly test?: true;
   readonly overlayDigest?: string;
+  /** The workflow that started the run, by its ID and its name when the run started. */
+  readonly workflow?: { readonly id: string; readonly name: string };
 }
 
 export interface RunAnswer {

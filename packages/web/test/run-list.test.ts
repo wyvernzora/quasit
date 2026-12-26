@@ -13,7 +13,7 @@ const run = (extra: Partial<RunSummary> = {}): RunSummary => ({
 
 test("the list asks for a page, sending only the filters that narrow it", () => {
   expect(listPath(noFilters, undefined)).toBe("/runs?limit=50");
-  const filters = { task: " support/route ticket ", status: "failed", test: "test" } as const;
+  const filters = { task: " support/route ticket ", status: "failed", test: "test", workflow: "" } as const;
   expect(listPath(filters, "c&1")).toBe(
     "/runs?limit=50&task=support%2Froute+ticket&status=failed&test=true&after=c%261",
   );
@@ -28,6 +28,15 @@ test("a run passes the filters by the task's exact name, its status and whether 
   expect(matches({ ...noFilters, test: "test" }, run())).toBe(false);
   expect(matches({ ...noFilters, test: "test" }, run({ test: true }))).toBe(true);
   expect(matches({ ...noFilters, test: "other" }, run({ test: true }))).toBe(false);
+});
+
+test("the list asks for the runs of one workflow, and keeps only the runs it started", () => {
+  const filters = { ...noFilters, workflow: "0d9c1f0e-6f0b" };
+  expect(listPath(filters, undefined)).toBe("/runs?limit=50&workflow=0d9c1f0e-6f0b");
+  expect(matches(filters, run({ workflow: { id: "0d9c1f0e-6f0b", name: "tickets" } }))).toBe(true);
+  expect(matches(filters, run({ workflow: { id: "other", name: "tickets" } }))).toBe(false);
+  expect(matches(filters, run())).toBe(false);
+  expect(matches(noFilters, run({ workflow: { id: "other", name: "tickets" } }))).toBe(true);
 });
 
 test("paging back follows each answer's next, and an answer without one is the end", () => {

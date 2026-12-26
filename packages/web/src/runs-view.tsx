@@ -18,6 +18,7 @@ export function RunsView({ active, at, onAnswer }: Props) {
       <RunListPane
         active={active}
         selected={runId}
+        workflow={at.workflow}
         onOpen={id => {
           location.hash = runHash(id);
         }}
