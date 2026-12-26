@@ -4,8 +4,9 @@ import type { Notifier } from "./failure-notifier.js";
 import type { PollOutcome } from "./server-metrics.js";
 import { code } from "./trigger-poll.js";
 import type { TriggerState } from "./trigger-state.js";
+import type { ServerTrigger } from "./triggers.js";
 
-/** One log line. It names the trigger and never holds a payload, an item, a cursor or a setting. */
+/** One log line. It names the workflow and never holds a payload, an item, a cursor or a setting. */
 export type LogEntry = Readonly<Record<string, string | number | boolean>>;
 
 /** The abort reason of a trigger whose set was replaced, which tells a replacement from a shutdown. */
@@ -24,37 +25,45 @@ export interface TickContext {
    */
   readonly signal: AbortSignal;
   readonly notifier: Notifier;
-  /** Counts each tick of a polled trigger once, by what it did. */
-  readonly poll: (trigger: string, outcome: PollOutcome) => void;
-  /** The state of the trigger with this ID, the same object for every call with the ID. */
+  /** Counts each tick of a polled trigger once, by the workflow's ID and what it did. */
+  readonly poll: (workflow: string, outcome: PollOutcome) => void;
+  /** The state of the workflow with this ID, the same object for every call with the ID. */
   readonly state: (id: string) => TriggerState;
 }
 
+/** What every line and notice about a workflow's trigger names: the workflow's ID and its name now. */
+export function named(trigger: ServerTrigger) {
+  return { workflow: trigger.id, name: trigger.name };
+}
+
 /**
- * Start runs of one trigger's workflow and log their outcomes. A run counts as active from the moment it is asked for
- * until its execution has stopped, even after a timeout settled its result. A refused run never counted. A failed run
- * is notified, and so is the first refusal after an admitted run or start-up, because a refused batch comes back on
- * every tick.
+ * Start runs of one workflow's task with its fixed input and the items, and log their outcomes. A run counts as active
+ * from the moment it is asked for until its execution has stopped, even after a timeout settled its result. A refused
+ * run never counted. A failed run is notified, and so is the first refusal after an admitted run or start-up, because a
+ * refused batch comes back on every tick.
  */
-export function triggerRuns(id: string, workflow: string, { engine, log, track, notifier, state }: TickContext) {
+export function triggerRuns(trigger: ServerTrigger, { engine, log, track, notifier, state }: TickContext) {
+  const { id, task } = trigger;
   const own = state(id);
   /** Start one run with the items. Resolves with whether the engine admitted it, and never rejects. */
   async function launch(items: Json[]) {
     let handle: RunHandle;
     own.running++;
+    // The name when the run starts, which its header keeps after a rename.
+    const workflow = { id, name: trigger.name };
     try {
-      handle = await engine.start(workflow, { items });
+      handle = await engine.start(task, { ...trigger.input, items }, { workflow });
     } catch (error) {
       own.running--;
       const runId = error instanceof RunError ? { runId: error.runId } : {};
-      log({ level: "error", msg: "run refused", trigger: id, ...runId, error: code(error) });
-      if (!own.refusing) notifier.send({ event: "run refused", workflow, trigger: id, ...runId, code: code(error) });
+      log({ level: "error", msg: "run refused", ...named(trigger), ...runId, error: code(error) });
+      if (!own.refusing) notifier.send({ event: "run refused", task, ...named(trigger), ...runId, code: code(error) });
       own.refusing = true;
       return false;
     }
     own.refusing = false;
     const { runId } = handle;
-    log({ level: "info", msg: "run started", trigger: id, runId });
+    log({ level: "info", msg: "run started", ...named(trigger), runId });
     // The run holds the trigger until its execution has stopped. The outcome is logged as soon as it is known.
     track(
       handle.settled.then(() => {
@@ -65,10 +74,10 @@ export function triggerRuns(id: string, workflow: string, { engine, log, track, 
     track(
       finished.then(outcome => {
         const level = outcome === "succeeded" ? "info" : "error";
-        log({ level, msg: "run finished", trigger: id, runId, outcome });
+        log({ level, msg: "run finished", ...named(trigger), runId, outcome });
       }),
     );
-    notifier.watch(workflow, handle);
+    notifier.watch(task, handle, workflow);
     return true;
   }
   return { launch, active: () => own.running > 0 };

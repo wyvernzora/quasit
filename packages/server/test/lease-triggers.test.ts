@@ -5,7 +5,7 @@ import type { Invocation, JsonObject } from "@quasit/core";
 import { asAdmin, withPostgres } from "../../store-postgres/test/database.js";
 
 import { pollFiles } from "./lease-workspace.js";
-import { fakeTimers, triggerServer } from "./trigger-workspace.js";
+import { fakeTimers, stateKey, triggerServer } from "./trigger-workspace.js";
 
 /** One poll of the source: how many workflow runs had started when it began, and what its claim returned. */
 interface Poll {
@@ -72,7 +72,7 @@ function pollCases(open: (options: Options) => Promise<Opened>) {
     await t.until(() => started === 2);
     // Both items are held, so the third poll wins nothing. It is an empty poll: it stores no error and starts no run.
     await tickAndPoll(t);
-    expect(await t.states.get("flow#source")).toEqual({ polledAt: Date.now() });
+    expect(await t.states.get(stateKey("flow#source"))).toEqual({ polledAt: Date.now() });
     // A tick polls only once the one before it has finished, so the fourth poll begins after the third started its run,
     // had it started one.
     await tickAndPoll(t);

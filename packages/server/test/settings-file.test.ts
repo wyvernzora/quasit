@@ -41,7 +41,7 @@ async function withSettings(text: string | undefined) {
   return { workspace, file };
 }
 
-/** Run `quasit serve` with the arguments given until it is ready or has exited, then stop it. */
+/** Run `quasit serve` with the arguments given until it is ready or has exited, and give a way to stop it. */
 async function serve(args: string[]) {
   const lines: string[] = [];
   const errors: string[] = [];
@@ -54,7 +54,7 @@ async function serve(args: string[]) {
     output: {
       log: (line: string) => {
         lines.push(line);
-        ready.resolve(undefined);
+        if ((JSON.parse(line) as { msg?: string }).msg === "ready") ready.resolve(undefined);
       },
       error: (line: string) => errors.push(line),
     },
@@ -68,12 +68,14 @@ async function serve(args: string[]) {
   return { code, events, errors, stop };
 }
 
-test("--settings stores the file as the first document, version 1, with its IDs given", async () => {
+test("--settings stores the file as the first document, version 1, with its IDs given, its broken workflow too", async () => {
   const { workspace, file } = await withSettings(yaml);
   const serving = await serve(["--workspace", workspace, "--memory", "--settings", file, "--api-port", "0"]);
   try {
-    const [ready] = serving.events;
-    expect(ready).toMatchObject({ msg: "ready", apiPort: expect.any(Number) as number });
+    const [broken, ready] = serving.events;
+    const code = "unknown_task";
+    expect(broken).toEqual({ level: "error", msg: "workflow broken", workflow: sentId, name: "tickets-quick", code });
+    expect(ready).toMatchObject({ msg: "ready", apiPort: expect.any(Number) as number, workflows: 1 });
     const got = await call(ready?.apiPort as number, "GET", "/settings");
     const { version, settings } = got.json as { version: number; settings: { workflows: { id: string }[] } };
     expect(version).toBe(1);

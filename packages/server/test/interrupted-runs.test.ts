@@ -87,7 +87,7 @@ test("start-up marks an unfinished run as interrupted and reports it once, and a
   expect((await first.server.engine.runs.read("left-1"))?.status).toBe("interrupted");
   expect(await marked()).toBe(true);
   const [notice] = await recorded(first.server, "ops/notify");
-  expect(notice?.input).toStrictEqual({ event: "run interrupted", workflow: "flow", runId: "left-1" });
+  expect(notice?.input).toStrictEqual({ event: "run interrupted", task: "flow", runId: "left-1" });
   expect(first.entries).toEqual([
     {
       level: "info",
@@ -113,7 +113,7 @@ test("an unfinished test run is marked and not reported, beside a normal one tha
   expect((await inMemoryRunStore().read("left-test"))?.status).toBe("interrupted");
   expect(await marked()).toBe(true);
   const reported = (await recorded(t.server, "ops/notify")).map(notice => notice.input);
-  expect(reported).toStrictEqual([{ event: "run interrupted", workflow: "flow", runId: "left-1" }]);
+  expect(reported).toStrictEqual([{ event: "run interrupted", task: "flow", runId: "left-1" }]);
 });
 
 test("an unfinished run of the failure task itself is marked and not reported", async () => {
@@ -227,8 +227,8 @@ test("several unfinished runs are reported once each, apart from the failure tas
   await t.server.close({ graceMs: minute });
   const sent = (await notices(t.server)).filter(input => input !== undefined) as { runId: string }[];
   expect(sent.sort((a, b) => a.runId.localeCompare(b.runId))).toStrictEqual([
-    { event: "run interrupted", workflow: "flow", runId: "left-1" },
-    { event: "run interrupted", workflow: "other", runId: "left-2" },
+    { event: "run interrupted", task: "flow", runId: "left-1" },
+    { event: "run interrupted", task: "other", runId: "left-2" },
   ]);
   expect(t.count("notification sent")).toBe(2);
 });

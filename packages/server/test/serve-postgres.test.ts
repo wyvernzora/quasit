@@ -7,6 +7,7 @@ import { asAdmin, withPostgres } from "../../store-postgres/test/database.js";
 
 import { serveProcess } from "./serve-process.js";
 import { serverWorkspace } from "./server-workspace.js";
+import { named, settingsFile, settingsOf, workflow, workspaceSettings } from "./trigger-workspace.js";
 
 const object = "{ type: object }";
 const items = "{ type: object, properties: { items: { type: array } }, required: [items] }";
@@ -18,11 +19,19 @@ const files = {
   "quasit.yaml": "onFailure: notify\n",
   "tasks/claim/task.yaml": typescript(object, items),
   "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-  "workflows/flow/task.yaml": typescript(items, object, "triggers: [{ source: claim, every: 1 }]\n"),
+  "workflows/flow/task.yaml": typescript(items, object),
   "workflows/flow/task.ts": "export default () => new Promise(() => undefined);\n",
   "tasks/notify/task.yaml": typescript(object, object),
   "tasks/notify/task.ts": "export default () => ({});\n",
+  [settingsFile]: settingsOf([workflow("flow#claim", "flow", { source: "claim", every: 1 })]),
 };
+
+/** A workspace of `files` whose settings are stored in the database as the first document. */
+async function databaseWorkspace(url: string) {
+  const workspace = await serverWorkspace(files);
+  await workspaceSettings(workspace, url);
+  return workspace;
+}
 
 /** The run as the database holds it. */
 async function stored(database: string, runId: unknown) {
@@ -50,7 +59,7 @@ async function interruptions(database: string) {
 
 withPostgres("quasit serve killed on a database", (url, database) => {
   it("leaves a run that the next server marks interrupted and reports once", async () => {
-    const workspace = await serverWorkspace(files);
+    const workspace = await databaseWorkspace(url());
     const env = { DATABASE_URL: url() };
     const first = serveProcess(workspace, env);
     const [ready, { runId }] = await Promise.all([first.next("ready"), first.next("run started")]);
@@ -66,13 +75,16 @@ withPostgres("quasit serve killed on a database", (url, database) => {
       level: "info",
       msg: "notification sent",
       event: "run interrupted",
+      ...named("flow#claim"),
       runId,
       notificationRunId: (await reports(database))[0]?.notificationRunId,
     });
     expect(await stored(database, runId)).toEqual({ outcome: null, interrupted: true });
     second.child.kill("SIGTERM");
     expect(await second.exit()).toBe(0);
-    expect(await interruptions(database)).toStrictEqual([{ event: "run interrupted", workflow: "flow", runId }]);
+    expect(await interruptions(database)).toStrictEqual([
+      { event: "run interrupted", task: "flow", ...named("flow#claim"), runId },
+    ]);
 
     const third = serveProcess(workspace, env);
     await third.next("ready");
@@ -87,7 +99,7 @@ withPostgres("quasit serve killed on a database", (url, database) => {
 
 withPostgres("a second quasit serve on a database", (url, database) => {
   it("fails start-up with the lock message, quotes no secret and leaves the first serving", async () => {
-    const workspace = await serverWorkspace(files);
+    const workspace = await databaseWorkspace(url());
     const env = { DATABASE_URL: url() };
     const first = serveProcess(workspace, env);
     const { runId } = await first.next("run started");
@@ -113,7 +125,7 @@ withPostgres("a second quasit serve on a database", (url, database) => {
 
 withPostgres("quasit serve losing its database lock", (url, database) => {
   it("logs the loss, cancels its run and exits non-zero", async () => {
-    const workspace = await serverWorkspace(files);
+    const workspace = await databaseWorkspace(url());
     const first = serveProcess(workspace, { DATABASE_URL: url() });
     const { runId } = await first.next("run started");
     const lost = first.next("database lost");

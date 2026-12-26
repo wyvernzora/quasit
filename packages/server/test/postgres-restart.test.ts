@@ -10,6 +10,7 @@ import { asAdmin, databaseUrl, openPool, withPostgres } from "../../store-postgr
 
 import { countingFiles, databaseServer, tree } from "./postgres-workspace.js";
 import { echo, fakeInference, inference, serverWorkspace } from "./server-workspace.js";
+import { named } from "./trigger-workspace.js";
 
 /** The items of every run of the workflow, oldest first. */
 async function flowItems(server: Server) {
@@ -65,7 +66,7 @@ withPostgres("the server on a Postgres database that stops answering", (url, dat
       await t.until("poll failed", 1, 10_000);
       const elapsed = performance.now() - locked;
       expect(t.entries.filter(entry => entry.msg === "poll failed")).toEqual([
-        { level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.internal },
+        { level: "error", msg: "poll failed", ...named("flow#claim"), error: codes.internal },
       ]);
       // At most one tick interval before the read starts, then the timeout, which the client bounds a second later.
       expect(elapsed).toBeGreaterThan(4_000);

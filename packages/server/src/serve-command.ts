@@ -72,9 +72,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     }
     try {
       // A listener that is not asked for has an undefined port, which is left out of the line.
-      const { commit, tasks, triggers, history, healthPort, apiPort } = server;
+      const { commit, tasks, workflows, history, healthPort, apiPort } = server;
       const { ref, overlays, save } = settings;
-      const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, triggers, history, overlays, save };
+      const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
       write({ ...ready, healthPort, apiPort });
       const database = endings(server, write, stop);
       react(server);

@@ -1,7 +1,7 @@
 import type { OverlaidSnapshot } from "@quasit/catalog";
 
 import { type Diagnostic, yamlPositions } from "./check-diagnostics.js";
-import { readTriggers } from "./triggers.js";
+import { readTriggers } from "./manifest-triggers.js";
 import { text } from "./workspace-bindings.js";
 
 /**

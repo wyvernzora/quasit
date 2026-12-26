@@ -110,7 +110,7 @@ test("a failed run started with POST is logged with its code and notifies once, 
   const error = code?.type === "ended" ? code.error : undefined;
   const notifications = (await recorded(server, "ops/notify")).filter(run => run.runId !== own);
   expect(notifications.map(run => run.input)).toEqual([
-    { event: "run failed", workflow: "boom", runId: failed, code: error },
+    { event: "run failed", task: "boom", runId: failed, code: error },
   ]);
   const sent = entries.filter(entry => entry.msg === "notification sent");
   expect(sent).toEqual([

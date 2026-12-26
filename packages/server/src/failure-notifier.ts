@@ -1,22 +1,29 @@
-import { type Engine, RunError, type RunHandle } from "@quasit/core";
+import { type Engine, RunError, type RunHandle, type RunSummary } from "@quasit/core";
 
 import { pendingWork } from "./pending-work.js";
 import { code } from "./trigger-poll.js";
 import type { LogEntry } from "./trigger-run.js";
 
-/** The whole input of one run of the failure task. It holds no message, payload, item, cursor or setting. */
+/**
+ * The whole input of one run of the failure task. It holds no message, payload, item, cursor or setting. A notice about
+ * a run or a trigger of a workflow names the workflow by its ID as `workflow` and by its `name`.
+ */
 export type Notice =
-  | { event: "run failed"; workflow: string; runId: string; code: string }
-  | { event: "run refused"; workflow: string; trigger: string; runId?: string; code: string }
-  | { event: "source failing"; workflow: string; trigger: string; source: string; code: string }
-  | { event: "run interrupted"; workflow: string; runId: string }
+  | { event: "run failed"; task: string; runId: string; code: string; workflow?: string; name?: string }
+  | { event: "run refused"; task: string; workflow: string; name: string; runId?: string; code: string }
+  | { event: "source failing"; task: string; workflow: string; name: string; source: string; code: string }
+  | { event: "run interrupted"; task: string; runId: string; workflow?: string; name?: string }
+  | { event: "workflow broken"; workflow: string; name: string; code: string }
   | { event: "pull refused"; code: string; from: string; to?: string };
 
 export interface Notifier {
   /** Start one run of the failure task with the notice, unless none is configured or the notice is about that task. */
   send(notice: Notice): void;
-  /** Send `run failed` once if the run ends with any error, including a timeout or a cancellation. */
-  watch(workflow: string, handle: RunHandle): void;
+  /**
+   * Send `run failed` once if the run ends with any error, including a timeout or a cancellation, naming the workflow
+   * that started the run when one did.
+   */
+  watch(task: string, handle: RunHandle, workflow?: { id: string; name: string }): void;
 }
 
 export interface ServerNotifier extends Notifier {
@@ -24,12 +31,13 @@ export interface ServerNotifier extends Notifier {
   drain(): Promise<void>;
 }
 
-/** The run, the trigger, or both, that a notice is about. */
+/** The run, the workflow by its ID and name, or both, that a notice is about. */
 function subject(notice: Notice) {
   return {
     event: notice.event,
     ...("runId" in notice && { runId: notice.runId }),
-    ...("trigger" in notice && { trigger: notice.trigger }),
+    ...("workflow" in notice && { workflow: notice.workflow }),
+    ...("name" in notice && { name: notice.name }),
   };
 }
 
@@ -64,13 +72,14 @@ export function failureNotifier(
     }
   }
   function send(notice: Notice) {
-    if (task !== undefined && !("workflow" in notice && notice.workflow === task)) track(deliver(task, notice));
+    if (task !== undefined && !("task" in notice && notice.task === task)) track(deliver(task, notice));
   }
   return {
     send,
-    watch(workflow, handle) {
+    watch(task, handle, workflow) {
+      const named = workflow && { workflow: workflow.id, name: workflow.name };
       const failed = (error: unknown) => {
-        send({ event: "run failed", workflow, runId: handle.runId, code: code(error) });
+        send({ event: "run failed", task, runId: handle.runId, code: code(error), ...named });
       };
       track(handle.result.then(() => undefined, failed));
     },
@@ -85,4 +94,12 @@ export function serverNotifier(
 ): ServerNotifier {
   const pending = pendingWork();
   return { ...failureNotifier(engine, task, log, pending.track), drain: pending.drain };
+}
+
+/** Notify each run start-up marked as interrupted, with the workflow that started it. A test run is not reported. */
+export function notifyInterrupted(notifier: Notifier, interrupted: readonly RunSummary[]) {
+  for (const { task, runId, test, workflow: by } of interrupted) {
+    const named = by && { workflow: by.id, name: by.name };
+    if (!test) notifier.send({ event: "run interrupted", task, runId, ...named });
+  }
 }

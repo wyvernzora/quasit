@@ -88,12 +88,6 @@ test("a commit with an invalid task fails start-up naming the file at the commit
 
 test.each([
   [
-    "a trigger whose source is unknown",
-    flow("triggers: [{ source: nope, every: 60 }]\n"),
-    "Trigger 0 of flow: Unknown source task nope",
-    0,
-  ],
-  [
     "an onFailure task that is missing",
     { "quasit.yaml": "onFailure: nope\n" },
     "quasit.yaml: No task named nope at /onFailure",

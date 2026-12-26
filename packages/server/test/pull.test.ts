@@ -9,8 +9,9 @@ import { commit, git, init, scratch } from "../../../test/git-fixture.js";
 
 import { apiServer, call, runs } from "./api-workspace.js";
 import { echoing } from "./ref-workspace.js";
-import { base, manifest, pullServer, until } from "./pull-workspace.js";
+import { base, manifest, pullServer, until, yearly } from "./pull-workspace.js";
 import { inference, put } from "./server-workspace.js";
+import { named, settingsFile, settingsOf, workflow, workflowId } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -88,7 +89,7 @@ test("a run in flight finishes on its commit, and a run started after the pull r
   const answer = await p.pull();
   expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, changed: true, restart: false }]);
   expect(p.seen("pulled")).toEqual([
-    { level: "info", msg: "pulled", from: p.head, to, tasks: 5, triggers: 1, restart: false },
+    { level: "info", msg: "pulled", from: p.head, to, tasks: 5, workflows: 1, restart: false },
   ]);
   expect(p.server.commit).toBe(to);
   await expect(stored()).resolves.toEqual({ value: to });
@@ -118,22 +119,47 @@ test("a submodule bump changes the mounted tasks only once it is pulled", async 
   await expect(p.server.engine.invoke("bundle/echo", {})).resolves.toMatchObject({ output: { v: "two" } });
 });
 
-test("a trigger the candidate adds starts polling once it is pulled, and its run records the candidate", async () => {
-  const p = await pullServer();
+test("a workflow broken for want of its tasks starts once a pull adds them, and its problem clears", async () => {
+  const flow = workflow("flow#claim", "flow", { source: "claim", every: 3600 });
+  const p = await pullServer({ ...base, [settingsFile]: settingsOf([yearly, flow]) });
+  const problem = { path: "/settings/workflows/1/task", code: "unknown_task" };
+  const settings = async () => (await call(p.port, "GET", "/settings")).json as { problems: unknown[] };
+  expect((await settings()).problems).toEqual([{ ...problem, message: "Unknown task at " + problem.path }]);
   const to = await p.advance({
     "tasks/claim/task.yaml": `description: Claim\ndriver: typescript\ninput: { type: object }\noutput: { type: object, properties: { items: { type: array } } }\n`,
     "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-    "workflows/flow/task.yaml": manifest(
-      "triggers: [{ source: claim, every: 3600 }]\n",
-      "{ type: object, properties: { items: { type: array } } }",
-    ),
+    "workflows/flow/task.yaml": manifest("", "{ type: object, properties: { items: { type: array } } }"),
     "workflows/flow/task.ts": "export default () => ({});\n",
   });
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
-  expect([p.server.tasks, p.server.triggers]).toEqual([5, 2]);
-  await until(() => p.seen("run finished").some(entry => entry.trigger === "flow#claim"));
+  expect([p.server.tasks, p.server.workflows]).toEqual([5, 2]);
+  await until(() => p.seen("run finished").some(entry => entry.workflow === workflowId("flow#claim")));
   const [run] = (await runs(p.server)).filter(summary => summary.task === "flow");
-  expect(run).toMatchObject({ status: "succeeded", commit: to });
+  expect(run).toMatchObject({
+    status: "succeeded",
+    commit: to,
+    workflow: { id: workflowId("flow#claim"), name: "flow#claim" },
+  });
+  expect((await settings()).problems).toEqual([]);
+  expect(p.seen("workflow broken")).toEqual([
+    { level: "error", msg: "workflow broken", ...named("flow#claim"), code: "unknown_task" },
+  ]);
+});
+
+test("a pull that leaves a broken workflow broken is not refused for it, and reports it no further", async () => {
+  const lost = workflow("lost", "missing", { source: "schedule", with: { cron: "0 0 1 1 *" } });
+  const p = await pullServer({ ...base, [settingsFile]: settingsOf([yearly, lost]) });
+  expect(p.seen("workflow broken")).toEqual([
+    { level: "error", msg: "workflow broken", ...named("lost"), code: "unknown_task" },
+  ]);
+  const to = await p.advance(echoing("second"));
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
+  expect(p.seen("workflow broken")).toHaveLength(1);
+  const problems = [
+    { path: "/settings/workflows/1/task", code: "unknown_task", message: "Unknown task at /settings/workflows/1/task" },
+  ];
+  expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 1, problems });
 });
 
 test("two pulls at once apply in order, and each answers for its own candidate", async () => {

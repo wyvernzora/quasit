@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 
 import { onTestFinished, vi } from "vitest";
@@ -10,7 +13,11 @@ import {
   type TriggerStore,
 } from "@quasit/core";
 import { type LogEntry, openServer } from "@quasit/server";
+import { openPostgres } from "@quasit/store-postgres";
 
+import { parseYaml } from "../src/parse-yaml.js";
+
+import { call } from "./api-workspace.js";
 import { serverWorkspace } from "./server-workspace.js";
 
 /** A source's output schema that declares an `items` array without requiring it. */
@@ -21,17 +28,57 @@ export function fakeTask(model: string, { input = "{ type: object }", output = "
   return `description: Fake task\ndriver: inference\nmodel: fake/${model}\ninput: ${input}\noutput: ${output}\n${extra}`;
 }
 
-/** The workspace files for a source task `claim` and the workflows given as name and `triggers` YAML. */
+/** A lower-case UUID that stands for the workflow with this name in every test, so that a test can name it. */
+export function workflowId(name: string) {
+  const hex = createHash("sha256").update(name).digest("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
+}
+
+/** What a log line or a notice about the workflow with this name names it by. */
+export const named = (name: string) => ({ workflow: workflowId(name), name });
+
+/** Where the cursor of the workflow with this name is stored, for its source, by default the key after its `#`. */
+export const stateKey = (name: string, source = name.split("#")[1] ?? "") => workflowId(name) + "#" + source;
+
+/** Where a workspace of these fixtures keeps the settings document its server starts with. */
+export const settingsFile = "settings.json";
+
+/** A workflow of the settings document, enabled unless `extra` says otherwise, with `extra` adding or replacing keys. */
+export function workflow(name: string, task: string, trigger: JsonObject, extra: JsonObject = {}): JsonObject {
+  return { id: workflowId(name), name, task, trigger, enabled: true, ...extra };
+}
+
+/** The settings document that holds these workflows, as the text of `settingsFile`. */
+export const settingsOf = (workflows: JsonObject[]) => JSON.stringify({ workflows });
+
+/**
+ * The settings document, as the text of `settingsFile`, that starts each task given by name from each trigger in its
+ * YAML list: one enabled workflow per trigger, named by the task and the trigger's `id`, or else its source, as
+ * `<task>#<key>`.
+ */
+export function workflowSettings(workflows: Record<string, string>) {
+  const settings: JsonObject[] = [];
+  for (const [name, triggers] of Object.entries(workflows))
+    for (const { id, ...trigger } of parseYaml(triggers) as JsonObject[])
+      settings.push(workflow(name + "#" + ((id ?? trigger.source) as string), name, trigger));
+  return settingsOf(settings);
+}
+
+/**
+ * The workspace files for a source task `claim` and workflow tasks given as name and a YAML list of triggers, with the
+ * `workflowSettings` that start them.
+ */
 export function triggerFiles(workflows: Record<string, string>, source = itemsOutput) {
   const files: Record<string, string> = {
     "tasks/claim/task.yaml": fakeTask("claim", { output: source }),
     "tasks/claim/task.md": "Claim.\n",
   };
-  for (const [name, triggers] of Object.entries(workflows)) {
+  for (const name of Object.keys(workflows)) {
     const input = "{ type: object, properties: { items: { type: array } }, required: [items] }";
-    files[`workflows/${name}/task.yaml`] = fakeTask(name, { input, extra: "triggers: " + triggers + "\n" });
+    files[`workflows/${name}/task.yaml`] = fakeTask(name, { input });
     files[`workflows/${name}/task.md`] = "Handle.\n";
   }
+  files[settingsFile] = workflowSettings(workflows);
   return files;
 }
 
@@ -72,14 +119,36 @@ interface Options {
   readonly healthPort?: boolean;
   /** Open the API on a free port, letting a request carry an overlay. */
   readonly overlays?: boolean;
+  /** Open the API on a free port. */
+  readonly api?: boolean;
   /** The environment, for the secrets that `connections.yaml` names. */
   readonly env?: Record<string, string>;
   /** Keep history and leases in the database this names, instead of in memory. */
   readonly url?: string;
 }
 
+/**
+ * The settings document in the `settingsFile` of the workspace, if it has one. With `url` it is stored in that database
+ * as the first one, because a server with a database is given no settings file.
+ */
+export async function workspaceSettings(workspace: string, url?: string) {
+  const path = join(workspace, settingsFile);
+  const text = await readFile(path, "utf8").catch(() => undefined);
+  if (text === undefined || url === undefined) return text === undefined ? {} : { settings: path };
+  const db = await openPostgres(url);
+  try {
+    const { workflows } = JSON.parse(text) as { workflows: JsonObject[] };
+    const settings = { workflows, connections: {}, server: {} };
+    await db.lockedKeyValues.set("quasit/settings", "document", { version: 1, settings });
+  } finally {
+    await db.close();
+  }
+  return {};
+}
+
 export async function triggerServer(files: Record<string, string>, options: Options = {}) {
   const workspace = options.workspace ?? (await serverWorkspace(files));
+  const settings = await workspaceSettings(workspace, options.url);
   const handlers = { ...options.handlers };
   const inputs: Record<string, JsonObject[]> = {};
   const entries: LogEntry[] = [];
@@ -128,9 +197,10 @@ export async function triggerServer(files: Record<string, string>, options: Opti
     workspace,
     ...(options.url
       ? { env: { ...options.env, DATABASE_URL: options.url } }
-      : { memory: true, env: options.env ?? {} }),
+      : { memory: true, env: options.env ?? {}, ...settings }),
     ...(options.healthPort && { healthPort: 0 }),
     ...(options.overlays && { apiPort: 0, overlays: true }),
+    ...(options.api && { apiPort: 0 }),
     inference: () => Promise.resolve(driver),
     triggers: store,
     log,
@@ -156,7 +226,13 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   }
   const count = (msg: string) => entries.filter(entry => entry.msg === msg).length;
   const calls = (model: string) => inputs[model]?.length ?? 0;
-  return { server, workspace, handlers, inputs, entries, sets, states, until, count, calls, gets: () => gets };
+  /** Replace the stored workflows through `PUT /settings`, over the version stored now. */
+  async function put(workflows: JsonObject[]) {
+    const port = server.apiPort ?? 0;
+    const { version } = (await call(port, "GET", "/settings")).json as { version: number };
+    return call(port, "PUT", "/settings", JSON.stringify({ version, settings: { workflows } }));
+  }
+  return { server, workspace, handlers, inputs, entries, sets, states, until, count, calls, put, gets: () => gets };
 }
 
 /** Fake the scheduler's intervals and the clock. Everything else, including file access, stays real. */

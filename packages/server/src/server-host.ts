@@ -73,8 +73,8 @@ export interface Server {
    * again for every run.
    */
   readonly tasks: number;
-  /** The number of triggers read at start-up, or at the commit pulled last. Otherwise changing one needs a restart. */
-  readonly triggers: number;
+  /** The number of enabled workflows in the stored settings, broken ones included. */
+  readonly workflows: number;
   /** Where run history is kept: in the database that `DATABASE_URL` names, or in memory. */
   readonly history: "postgres" | "memory";
   /** The port the health check listens on, or undefined without one. */

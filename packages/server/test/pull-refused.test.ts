@@ -4,7 +4,9 @@ import type { KeyValueStore } from "@quasit/core";
 
 import { git } from "../../../test/git-fixture.js";
 
-import { http, manifest, pullServer } from "./pull-workspace.js";
+import { call } from "./api-workspace.js";
+import { http, manifest, pullServer, yearly } from "./pull-workspace.js";
+import { workflowId } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -41,13 +43,10 @@ test("a rewritten ref is refused as not a fast-forward, logged and notified, and
 test.each([
   ["an invalid task", { "tasks/bad/task.yaml": "description: Bad\n" }, [], /^[0-9a-f]{12}:tasks\/bad\/task\.yaml: /],
   [
-    "a trigger on a missing source",
-    {
-      "workflows/flow/task.yaml": manifest("triggers: [{ source: nope, every: 60 }]\n"),
-      "workflows/flow/task.ts": "export default () => ({});\n",
-    },
-    [],
-    "Trigger 0 of flow: Unknown source task nope",
+    "no task an enabled workflow starts",
+    {},
+    ["workflows/yearly"],
+    `Workflow ${workflowId("yearly")}: Unknown task at /settings/workflows/0/task`,
   ],
   [
     "a trigger declared under tasks/",
@@ -101,3 +100,15 @@ test.each([
     await p.unchanged();
   },
 );
+
+test("a pull refused for deleting the task of an enabled workflow passes once the workflow is paused", async () => {
+  const p = await pullServer();
+  const to = await p.advance({}, ["workflows/yearly"]);
+  expect((await p.pull()).status).toBe(422);
+  await p.unchanged();
+  const paused = JSON.stringify({ version: 1, settings: { workflows: [{ ...yearly, enabled: false }] } });
+  expect((await call(p.port, "PUT", "/settings", paused)).status).toBe(200);
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect([p.server.commit, p.server.workflows]).toEqual([to, 0]);
+  expect(p.seen("workflow broken")).toEqual([]);
+});

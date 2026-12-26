@@ -4,9 +4,14 @@ import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader,
 
 import { apiApp } from "../src/api-app.js";
 import { settingsKeeper } from "../src/settings-keeper.js";
+import { workflowGate } from "../src/workflow-gate.js";
 
 /** The API's app over stubs, with the settings kept in `store`. */
 function settingsApp(store = inMemoryKeyValueStore()) {
+  const keeper = settingsKeeper(store);
+  const tasks = () => Promise.resolve(new Map());
+  const notifier = { send: vi.fn(), watch: vi.fn() };
+  const stored = { version: 0, settings: { workflows: [], connections: {}, server: {} } };
   const app = apiApp(
     {
       engine: {} as Engine,
@@ -17,7 +22,13 @@ function settingsApp(store = inMemoryKeyValueStore()) {
       track: () => undefined,
       maxBytes: 64,
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
-      settings: settingsKeeper(store),
+      settings: {
+        keeper,
+        workflows: workflowGate(
+          { keeper, tasks, log: vi.fn(), notifier, run: vi.fn(), restarting: () => false },
+          stored,
+        ),
+      },
     },
     () => true,
   );
@@ -81,7 +92,8 @@ test("a store that cannot be read or written is answered 503 unavailable", async
   const set = vi.spyOn(store, "set").mockRejectedValueOnce(new Error("connection terminated"));
   expect(await ask("PUT", write)).toEqual([503, { code: codes.unavailable }]);
   expect(set).toHaveBeenCalledOnce();
-  expect(await ask("GET")).toEqual([200, { version: 0, settings: { workflows: [], connections: {}, server: {} } }]);
+  const empty = { version: 0, settings: { workflows: [], connections: {}, server: {} }, problems: [] };
+  expect(await ask("GET")).toEqual([200, empty]);
   vi.spyOn(store, "get").mockRejectedValueOnce(new Error("connection terminated"));
   expect(await ask("GET")).toEqual([503, { code: codes.unavailable }]);
   vi.spyOn(store, "get").mockRejectedValueOnce(new Error("connection terminated"));

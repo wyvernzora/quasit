@@ -33,6 +33,9 @@ export function settingsWorkflows(value: Json | undefined, path: string): JsonOb
     if (ids.has(id)) throw new Error("Duplicate workflow ID at " + at + "/id");
     ids.add(id);
     const { name } = data;
+    // A lone surrogate survives JSON but no store of text, so a run of the workflow could not be recorded.
+    if (typeof name === "string" && !name.isWellFormed())
+      throw new Error("Expected well-formed Unicode text at " + at + "/name");
     if (!validName(name))
       throw new Error(
         "Expected 1 to 100 characters, no control character and no white space at either end, at " + at + "/name",

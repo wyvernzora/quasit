@@ -5,7 +5,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { codes, type JsonObject } from "@quasit/core";
 
 import { sample, scrape } from "./metrics-workspace.js";
-import { fakeTask, itemsOutput, triggerFiles, triggerServer } from "./trigger-workspace.js";
+import { fakeTask, itemsOutput, named, triggerFiles, triggerServer, workflowId } from "./trigger-workspace.js";
 
 /** Fake the run deadlines too, so a 300 ms timeout passes without real waiting. */
 function fakeClocks() {
@@ -21,7 +21,8 @@ const flow = "[{ source: claim, every: 1 }]";
 /** The trigger's poll counts on the health port, by outcome, with undefined for an outcome it has no sample of. */
 async function polls(port: number | undefined) {
   const { text } = await scrape(port ?? 0);
-  const count = (outcome: string) => sample(text, "quasit_trigger_polls_total", { trigger: "flow#claim", outcome });
+  const count = (outcome: string) =>
+    sample(text, "quasit_trigger_polls_total", { workflow: workflowId("flow#claim"), outcome });
   const [items, failed, polling, running] = ["items", "failed", "skipped_polling", "skipped_running"].map(count);
   return { items, failed, skipped_polling: polling, skipped_running: running };
 }
@@ -51,14 +52,14 @@ test("a poll that times out holds its trigger until the source execution has sto
   await t.until(() => t.calls("claim") === 1);
   await vi.advanceTimersByTimeAsync(300);
   await t.until(() => t.count("poll failed") === 1);
-  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", trigger: "flow#claim", error: codes.timeout }]);
+  expect(t.entries).toEqual([{ level: "error", msg: "poll failed", ...named("flow#claim"), error: codes.timeout }]);
   await vi.advanceTimersByTimeAsync(700);
   await t.until(() => t.count("tick skipped") === 1);
   await vi.advanceTimersByTimeAsync(1000);
   await t.until(() => t.count("tick skipped") === 2);
   expect(t.entries.slice(1)).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
-    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "polling" },
+    { level: "info", msg: "tick skipped", ...named("flow#claim"), reason: "polling" },
+    { level: "info", msg: "tick skipped", ...named("flow#claim"), reason: "polling" },
   ]);
   expect(t.calls("claim")).toBe(1);
   expect(await polls(t.server.healthPort)).toStrictEqual({
@@ -100,8 +101,8 @@ test("a run that times out holds its trigger until the workflow execution has st
   await vi.advanceTimersByTimeAsync(1000);
   await t.until(() => t.count("tick skipped") === 2);
   expect(t.entries.filter(entry => entry.msg === "tick skipped")).toEqual([
-    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
-    { level: "info", msg: "tick skipped", trigger: "flow#claim", reason: "running" },
+    { level: "info", msg: "tick skipped", ...named("flow#claim"), reason: "running" },
+    { level: "info", msg: "tick skipped", ...named("flow#claim"), reason: "running" },
   ]);
   expect(t.calls("claim")).toBe(1);
   expect(await polls(t.server.healthPort)).toStrictEqual({

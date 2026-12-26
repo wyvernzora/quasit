@@ -1,7 +1,7 @@
 import type { JsonObject, RunEvent } from "@quasit/core";
 import type { Server } from "@quasit/server";
 
-import { fakeTask, itemsOutput } from "./trigger-workspace.js";
+import { fakeTask, itemsOutput, settingsFile, workflowSettings } from "./trigger-workspace.js";
 
 const grants = `tools:
   - alias: claim
@@ -45,8 +45,8 @@ export const pollFiles = {
   "tasks/source/task.md": "Poll.\n",
   "workflows/flow/task.yaml": fakeTask("flow", {
     input: "{ type: object, properties: { items: { type: array } }, required: [items] }",
-    extra: "triggers: [{ source: source, every: 60, overlap: true }]\n",
   }),
+  [settingsFile]: workflowSettings({ flow: "[{ source: source, every: 60, overlap: true }]" }),
   "workflows/flow/task.md": "Handle.\n",
   "tasks/free/task.yaml": fakeTask("free", { extra: grants }),
   "tasks/free/task.md": "Release.\n",

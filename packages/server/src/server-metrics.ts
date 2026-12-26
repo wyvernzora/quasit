@@ -22,13 +22,13 @@ export interface ServerMetrics {
    * server code calls it.
    */
   counted(engine: Engine): Engine;
-  /** Count one tick of the polled trigger with this ID. */
-  readonly poll: (trigger: string, outcome: PollOutcome) => void;
+  /** Count one tick of the polled trigger of the workflow with this ID. */
+  readonly poll: (workflow: string, outcome: PollOutcome) => void;
 }
 
 /**
- * The metrics of one server. Labels hold only task names and trigger IDs from the workspace, run outcomes and error
- * codes, so their values are bounded by the workspace and never carry a payload, an item or a message.
+ * The metrics of one server. Labels hold only task names from the workspace, workflow IDs from the settings, run outcomes
+ * and error codes, so their values are bounded and never carry a payload, an item or a message.
  */
 export function serverMetrics(): ServerMetrics {
   const registry = new Registry();
@@ -54,8 +54,8 @@ export function serverMetrics(): ServerMetrics {
   });
   const polls = new Counter({
     name: "quasit_trigger_polls_total",
-    help: "Ticks of polled triggers, by trigger ID and outcome.",
-    labelNames: ["trigger", "outcome"] as const,
+    help: "Ticks of polled triggers, by workflow ID and outcome.",
+    labelNames: ["workflow", "outcome"] as const,
     registers,
   });
   function counted(engine: Engine): Engine {
@@ -85,8 +85,8 @@ export function serverMetrics(): ServerMetrics {
   return {
     registry,
     counted,
-    poll: (trigger, outcome) => {
-      polls.inc({ trigger, outcome });
+    poll: (workflow, outcome) => {
+      polls.inc({ workflow, outcome });
     },
   };
 }

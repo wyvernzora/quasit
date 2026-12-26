@@ -12,13 +12,13 @@ const empty = { workflows: [], connections: {}, server: {} };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sentId = "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11";
 
-/** A workflow of the settings document, with `extra` replacing or adding keys. */
+/** A disabled workflow of the settings document, checked for its shape alone, with `extra` replacing or adding keys. */
 const workflow = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
   task: "support/sweep-tickets",
   trigger: { source: "schedule", with: { cron: "0 * * * *" } },
   input: { mode: "quick" },
-  enabled: true,
+  enabled: false,
   ...extra,
 });
 
@@ -29,7 +29,7 @@ test("a server that has stored no settings answers version 0 and the empty docum
   const { port } = await apiServer();
   const got = await call(port, "GET", "/settings");
   expect(got.status).toBe(200);
-  expect(got.json).toEqual({ version: 0, settings: empty });
+  expect(got.json).toEqual({ version: 0, settings: empty, problems: [] });
   expect(got.headers["cache-control"]).toBe("no-store");
 });
 
@@ -38,8 +38,12 @@ test("a write gives a workflow without an ID a new one, keeps a sent ID and fill
   const sent = { workflows: [workflow("tickets-quick", { id: sentId }), workflow("tickets-full")] };
   const stored = await put(port, 0, sent);
   expect(stored.status).toBe(200);
-  const { version, settings } = stored.json as { version: number; settings: typeof empty & { workflows: unknown[] } };
-  expect(version).toBe(1);
+  const { version, settings, problems } = stored.json as {
+    version: number;
+    settings: typeof empty & { workflows: unknown[] };
+    problems: unknown;
+  };
+  expect([version, problems]).toEqual([1, []]);
   const [kept, given] = settings.workflows as { id: string }[];
   expect(kept).toEqual({ id: sentId, ...workflow("tickets-quick") });
   expect(given?.id).toMatch(uuid);
@@ -52,10 +56,10 @@ test("a write gives a workflow without an ID a new one, keeps a sent ID and fill
 test("each write that names the current version stores the next one", async () => {
   const { port } = await apiServer();
   const server = { limits: { timeoutMs: 3600000 }, captureConversation: true };
-  expect((await put(port, 0, {})).json).toEqual({ version: 1, settings: empty });
-  expect((await put(port, 1, { server })).json).toEqual({ version: 2, settings: { ...empty, server } });
-  expect((await put(port, 2, {})).json).toEqual({ version: 3, settings: empty });
-  expect((await call(port, "GET", "/settings")).json).toEqual({ version: 3, settings: empty });
+  expect((await put(port, 0, {})).json).toEqual({ version: 1, settings: empty, problems: [] });
+  expect((await put(port, 1, { server })).json).toEqual({ version: 2, settings: { ...empty, server }, problems: [] });
+  expect((await put(port, 2, {})).json).toEqual({ version: 3, settings: empty, problems: [] });
+  expect((await call(port, "GET", "/settings")).json).toEqual({ version: 3, settings: empty, problems: [] });
 });
 
 test("a write that names a version other than the current one is a conflict and changes nothing", async () => {
@@ -85,7 +89,7 @@ test("the route follows the API's conventions for methods, media types and hosts
   expect([foreign.status, foreign.json]).toEqual([403, { code: "forbidden" }]);
   const head = await call(port, "HEAD", "/settings");
   expect([head.status, head.text]).toEqual([200, ""]);
-  expect((await call(port, "GET", "/settings")).json).toEqual({ version: 0, settings: empty });
+  expect((await call(port, "GET", "/settings")).json).toEqual({ version: 0, settings: empty, problems: [] });
 });
 
 test("a document of a few hundred kilobytes is stored and read back whole", async () => {
