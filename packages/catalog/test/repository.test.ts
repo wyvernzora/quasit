@@ -70,6 +70,52 @@ describe("resolve", () => {
   });
 });
 
+describe("branch", () => {
+  it("names the local branch of a branch name, of HEAD on it and of a symbolic ref to it", async () => {
+    const { root, repository } = await history();
+    git(root, "symbolic-ref", "refs/heads/alias", "refs/heads/other");
+    expect(await repository.branch("main")).toBe("refs/heads/main");
+    expect(await repository.branch("refs/heads/other")).toBe("refs/heads/other");
+    expect(await repository.branch("HEAD")).toBe("refs/heads/main");
+    expect(await repository.branch("alias")).toBe("refs/heads/other");
+  });
+
+  it("answers nothing for a tag, a remote-tracking ref, an object name, a detached HEAD or a tag a branch shares", async () => {
+    const { root, first, repository } = await history();
+    git(root, "update-ref", "refs/remotes/origin/main", first);
+    expect(await repository.branch("v1")).toBeUndefined();
+    expect(await repository.branch("origin/main")).toBeUndefined();
+    expect(await repository.branch(first)).toBeUndefined();
+    expect(await repository.branch("main~1")).toBeUndefined();
+    // Where a tag and a branch share a name, git resolves the tag.
+    git(root, "tag", "other", "main");
+    expect(await repository.resolve("other")).toBe(git(root, "rev-parse", "refs/tags/other"));
+    expect(await repository.branch("other")).toBeUndefined();
+    git(root, "checkout", "-q", "--detach");
+    expect(await repository.branch("HEAD")).toBeUndefined();
+  });
+
+  it("names a branch whose name ends in a no-break space, not the branch without it", async () => {
+    const { root, first, second, repository } = await history();
+    git(root, "update-ref", "refs/heads/main\u00a0", first);
+    expect(await repository.resolve("main\u00a0")).toBe(first);
+    expect(await repository.branch("main\u00a0")).toBe("refs/heads/main\u00a0");
+    expect(await repository.branch("main")).toBe("refs/heads/main");
+    expect(await repository.resolve("main")).toBe(second);
+  });
+
+  it.each([
+    ["an unknown name", "nowhere"],
+    ["a blob's name", "main:tasks/a.txt"],
+    ["a name beginning with a dash", "--all"],
+  ])("refuses %s as resolve does", async (_, name) => {
+    const { repository } = await history();
+    const result = repository.branch(name);
+    await expect(result).rejects.toMatchObject({ code: codes.invalid });
+    await expect(result).rejects.toThrow("Not a commit: " + JSON.stringify(name));
+  });
+});
+
 describe("object names", () => {
   it("are 64 characters in a SHA-256 repository, where a 40-character prefix is refused", async () => {
     const root = join(await scratch(), "repo");
