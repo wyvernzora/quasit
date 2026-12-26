@@ -1,4 +1,4 @@
-import type { GitRepository, OverlayCatalog } from "@quasit/catalog";
+import type { GitRepository } from "@quasit/catalog";
 import type { KeyValueStore } from "@quasit/core";
 
 import type { catalogHolder } from "./catalog-holder.js";
@@ -14,7 +14,9 @@ import type { ServerGate } from "./server-gate.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import { settingsParts } from "./settings-parts.js";
 import { workflowGate } from "./workflow-gate.js";
+import { treeSnapshot } from "./workspace-files.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
+import { deployedTasks } from "./workspace-problem.js";
 
 /** What the server runs now, which a pull changes. */
 export interface Running {
@@ -28,8 +30,13 @@ export interface Deploying {
   readonly repository: GitRepository | undefined;
   readonly now: Running;
   readonly catalog: ReturnType<typeof catalogHolder>;
-  /** The tasks `catalog` checks, which a write is weighed over as they are, so a name they take breaks no write. */
-  readonly tasks: OverlayCatalog;
+  /**
+   * The workspace start-up runs. A write is weighed over the tasks `catalog` checks as they are, so a connection's name
+   * they take breaks no write, but with the check start-up makes, so files that do not load leave no tasks.
+   */
+  readonly loaded: LoadedWorkspace;
+  /** Whether an earlier start stored the commit of `loaded` as the deployed commit. */
+  readonly recorded: boolean;
   /** The connections of the stored settings, which every run, check and listing holds while it lasts. */
   readonly connections: ConnectionHolder;
   /** The server settings of the stored settings, which every run reads as it starts. */
@@ -53,8 +60,9 @@ export interface Deploying {
  */
 export function serverDeployment(deploying: Deploying) {
   const { host, repository, now, catalog, connections } = deploying;
-  let tasks = deploying.tasks;
-  const deployed = () => tasks.snapshot();
+  let { tasks } = deploying.loaded;
+  const read = () => (repository === undefined ? treeSnapshot(host.workspace, tasks) : tasks.snapshot());
+  const deployed = () => deployedTasks(read, host.workspace);
   const run = (next: Parameters<Scheduler["replace"]>[0]) => {
     deploying.scheduler().replace(next);
   };
@@ -62,7 +70,7 @@ export function serverDeployment(deploying: Deploying) {
   const parts = settingsParts(gate, deploying.server);
   const workflows = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
-    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate };
+    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined };
   const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
@@ -70,6 +78,8 @@ export function serverDeployment(deploying: Deploying) {
     repository,
     working: connections.names,
     commit: now.commit,
+    empty: deploying.loaded.snapshot.problem !== undefined,
+    recorded: deploying.recorded,
     counts: () => ({ tasks: now.tasks, workflows: workflows.count() }),
     queue: workflows.queue,
     breaks: next => deploying.server.breaks(next) ?? workflows.breaks(next),
@@ -80,5 +90,5 @@ export function serverDeployment(deploying: Deploying) {
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
   });
-  return { ...pulls, workflows, connections: gate };
+  return { ...pulls, workflows, connections: gate, source: { repository, commit: () => now.commit } };
 }

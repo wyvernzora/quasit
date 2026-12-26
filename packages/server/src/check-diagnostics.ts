@@ -38,13 +38,22 @@ export async function workspaceRoots(workspace: string) {
   return [base + "/", (await realpath(base).catch(() => base)) + "/"];
 }
 
+/** What a catalog's refusal puts before a path it quotes: the start of the message, white space or a quote. */
+const before = /(?:^|[\s'"])$/;
+
 /**
- * A catalog's refusal with a file of the working tree named by its path from the workspace root, as a check names it. A
- * file of a commit keeps the commit's label, which says where the server read it and nothing about its disk.
+ * A catalog's refusal with each file of the working tree named by its path from the workspace root, as a check names
+ * it: a root is cut only where it begins a path, so a directory named like the root's last segment stays. A file of a
+ * commit keeps the commit's label, which says where the server read it and nothing about its disk.
  */
 export function relativeMessage(message: string, roots: readonly string[]) {
-  const root = roots.find(prefix => message.startsWith(prefix));
-  return root === undefined ? message : message.slice(root.length);
+  // The longer root first, so a root that ends another one never leaves that one's start behind.
+  return [...roots]
+    .sort((a, b) => b.length - a.length)
+    .reduce(
+      (text, root) => text.split(root).reduce((kept, part) => kept + (before.test(kept) ? "" : root) + part),
+      message,
+    );
 }
 
 /**

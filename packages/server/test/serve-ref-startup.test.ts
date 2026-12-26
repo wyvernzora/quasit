@@ -47,10 +47,19 @@ test("a path that is not a repository fails start-up naming it", async () => {
   await refused(workspace, "main", `${workspace} is not a git repository: it has no .git directory, HEAD and objects`);
 });
 
-test("a commit with an invalid task fails start-up naming the file at the commit", async () => {
+test("a commit with an invalid task starts with no tasks, naming the file at the commit, whatever the working tree holds", async () => {
   const { root, head } = await repository({ ...echoing("commit"), "tasks/bad/task.yaml": "description: Bad\n" });
   await put(root, { "tasks/bad/task.yaml": manifest, "tasks/bad/task.ts": "export default () => ({});\n" });
-  await refused(root, "main", head.slice(0, 12) + ":tasks/bad/task.yaml: ");
+  const { server, port } = await serveAt(root, "main");
+  expect([server.commit, server.tasks]).toEqual([head, 0]);
+  const { problems } = (await call(port, "GET", "/settings")).json as { problems: { message: string }[] };
+  expect(problems).toEqual([
+    {
+      path: "/workspace",
+      code: "workspace_invalid",
+      message: expect.stringMatching(`^${head.slice(0, 12)}:tasks/bad/task\\.yaml: `) as string,
+    },
+  ]);
   await serve(root);
 });
 

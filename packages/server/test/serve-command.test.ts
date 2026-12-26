@@ -511,6 +511,29 @@ test("with --ref the ready line carries the ref and the commit it resolved to", 
   });
 });
 
+test("a commit that does not load is logged once as broken before the ready line, which counts no task", async () => {
+  const { root, head } = await repository({ ...echoing("commit"), "tasks/bad/task.yaml": "description: Bad\n" });
+  const serving = start(["serve", "--workspace", root, "--ref", "main", "--memory"]);
+  await opened.server.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  const message = expect.stringMatching(`^${head.slice(0, 12)}:tasks/bad/task\\.yaml: `) as string;
+  expect(serving.events().slice(0, 2)).toEqual([
+    { level: "error", msg: "workspace broken", code: "workspace_invalid", message },
+    {
+      level: "info",
+      msg: "ready",
+      workspace: root,
+      ref: "main",
+      commit: head,
+      tasks: 0,
+      workflows: 0,
+      history: "memory",
+    },
+  ]);
+  expect(serving.events().filter(event => event.msg === "workspace broken")).toHaveLength(1);
+});
+
 test("a health port in use fails start-up by its stage and closes the engine, its driver and the connections", async () => {
   const taken = createServer();
   onTestFinished(() => {
