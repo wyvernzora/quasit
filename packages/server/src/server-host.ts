@@ -2,12 +2,13 @@ import type { Engine, TaskDriver, TriggerStore } from "@quasit/core";
 import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inference";
 import type { CheckLimits } from "@quasit/driver-typescript";
 
+import type { ApiOptions } from "./api-options.js";
 import type { LogEntry } from "./trigger-run.js";
 
 /** What the server reads from, and changes on, an inference driver that has them. */
 type InferenceControls = Pick<InferenceDriver, "stats" | "setMaxSessions">;
 
-export interface ServerHost {
+export interface ServerHost extends ApiOptions {
   /** A working tree, or with `ref` a git repository, bare or not. */
   readonly workspace: string;
   /**
@@ -26,16 +27,6 @@ export interface ServerHost {
    * with `memory`, because a database keeps the document it was given.
    */
   readonly settings?: string;
-  /**
-   * Let a request to the HTTP API carry an overlay of changed task files, which the server loads in place of what it
-   * reads for that request alone. Without it, a request that carries one is refused before anything is loaded.
-   */
-  readonly overlays?: boolean;
-  /**
-   * Let `POST /files` write a checked overlay into the working tree. A server that runs a commit, with `ref`, has no
-   * working tree to write, so start-up refuses both.
-   */
-  readonly save?: boolean;
   /** How long one `POST /check` may take, its wait in line included, and its worker's memory. Defaults to 60 s, 512 MiB. */
   readonly checkLimits?: CheckLimits;
   /** Answer `/healthz` and `/metrics` on this port, on every interface. 0 picks a free port. Without it, nothing listens. */

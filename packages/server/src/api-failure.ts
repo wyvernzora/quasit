@@ -9,6 +9,7 @@ const statuses: Readonly<Record<string, ContentfulStatusCode>> = {
   forbidden: 403,
   overlays_off: 403,
   save_off: 403,
+  publish_off: 403,
   not_found: 404,
   method_not_allowed: 405,
   not_fast_forward: 409,

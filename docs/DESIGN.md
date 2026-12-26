@@ -709,7 +709,8 @@ history, and every run still pins a commit.
 
 - **Draft.** A draft is a name, the deployed commit it was made on and a
   set of changed task files, in the shape an overlay has. The server
-  keeps it in its database.
+  keeps it in its database. Drafts are implemented, as the
+  [server](../packages/server/README.md#drafts) describes.
 - **Publish.** The server checks the draft as a workspace check does,
   types included, and refuses it on any error. It then writes the draft
   as one commit on top of the deployed commit and deploys that commit as

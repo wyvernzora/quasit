@@ -476,6 +476,27 @@ test("--save turns saving on and the ready line says so, and without it saving i
   await expect(serving.code).resolves.toBe(0);
 });
 
+test("--publish beside --ref keeps drafts and the ready line says so, and without it drafts are off", async () => {
+  expect(parse(["serve", "--publish", "--workspace", "w", "--ref", "main"])?.publish).toBe(true);
+  expect(parse(["serve", "--workspace", "w", "--ref", "main"])).not.toHaveProperty("publish");
+  const { root, head } = await repository(echoing("commit"));
+  const serving = start(["serve", "--workspace", root, "--ref", "main", "--memory", "--publish"]);
+  await opened.server.promise;
+  serving.source.send("SIGTERM");
+  await expect(serving.code).resolves.toBe(0);
+  expect(serving.events()[0]).toEqual({
+    level: "info",
+    msg: "ready",
+    workspace: root,
+    ref: "main",
+    commit: head,
+    tasks: 1,
+    workflows: 0,
+    history: "memory",
+    publish: true,
+  });
+});
+
 test("--ref is passed on as given, and without it there is no ref", () => {
   expect(parse(["serve", "--workspace", "w", "--ref", "release/v1"])?.ref).toBe("release/v1");
   expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("ref");
@@ -710,11 +731,15 @@ test.each([
   [["serve", "--workspace", "w", "--overlays=true"]],
   [["serve", "--workspace", "w", "--save", "--save"]],
   [["serve", "--workspace", "w", "--save", "yes"]],
+  [["serve", "--workspace", "w", "--publish"]],
+  [["serve", "--workspace", "w", "--memory", "--publish"]],
+  [["serve", "--workspace", "w", "--ref", "main", "--publish", "--publish"]],
+  [["serve", "--workspace", "w", "--ref", "main", "--publish", "yes"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
   expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
+    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
   ]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);

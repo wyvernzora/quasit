@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { GitRepository } from "@quasit/catalog";
 
 import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
+import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
 import { filesRoute } from "./api-files.js";
 import { apiGuard } from "./api-guard.js";
@@ -12,6 +13,7 @@ import { saveRoute } from "./api-save.js";
 import { type SettingsRoute, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
+import type { DraftsKeeper } from "./drafts-keeper.js";
 import { pageRoute } from "./page-route.js";
 import type { Pull } from "./pull-answer.js";
 
@@ -26,10 +28,14 @@ export interface ApiRoutes extends RunRoutes {
   readonly settings?: SettingsRoute;
 }
 
-/** What a server that runs a commit reads: its repository, and the commit it runs now, which a pull moves. */
+/**
+ * What a server that runs a commit reads: its repository, the commit it runs now, which a pull moves, and with
+ * `--publish` where it keeps its drafts.
+ */
 export interface CommitSource {
   readonly repository: GitRepository;
   readonly commit: () => string | undefined;
+  readonly drafts?: DraftsKeeper | undefined;
 }
 
 /**
@@ -80,6 +86,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   if (source) {
     sourceRoute(app, routes.reader, source.repository);
     paths.push([sourcePath, "GET, HEAD"]);
+    draftsRoute(app, source.drafts, source.commit, routes.log, routes.track);
+    paths.push(...draftPaths);
   }
   pageRoute(app, routes.page);
   for (const [path, allow] of paths)
