@@ -57,8 +57,10 @@ message only when Quasit wrote it, such as a field path in `connections.yaml`, t
 index of a trigger that does not fit its source, or the workflow and indexes of two triggers that
 share an [ID](#triggers). Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
-from the workspace files except names: keys, connection names, task names and the environment
-variable named under `secret`, so never put a secret where a name belongs.
+from the workspace files except names: the keys each format defines, connection names that pass
+the name rule, task names and the environment variable named under `secret`, so never put a secret
+where a name belongs. An unknown key or a connection name that breaks the rule is reported by the
+path of the object that holds it, never by itself.
 
 ## Run a commit
 
@@ -1338,8 +1340,8 @@ sessions, and each of them can call further inference tasks of its own. Several 
 too. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at the same time.
 
 The file accepts the same JSON-compatible YAML as `connections.yaml`: no aliases, custom tags or
-duplicate keys. An unknown key or a wrong type fails start-up with a message that names
-`quasit.yaml` and the key path. A YAML error names its code, line and column instead.
+duplicate keys. An unknown key fails start-up with a message that names `quasit.yaml` and the path
+of the object that holds it, never the key, and a wrong type with one that names the key path. A YAML error names its code, line and column instead.
 
 ## Mounted tasks
 

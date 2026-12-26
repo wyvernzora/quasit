@@ -28,45 +28,54 @@ const limitKeys = [
 function fields(value: Json | undefined, path: string, allowed: readonly string[]): JsonObject {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object at " + path);
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) throw new Error("Unknown field " + path.replace(/\/$/, "") + "/" + key);
+    // Named by the object that holds it: a key the format does not define may be anything, a pasted secret included.
+    if (!allowed.includes(key)) throw new Error("Unknown field in " + path);
   }
   return value;
 }
 
-function limits(value: Json | undefined): Partial<TaskLimits> {
-  const data = fields(value, "/limits", limitKeys);
+function limits(value: Json | undefined, base: string): Partial<TaskLimits> {
+  const data = fields(value, base + "/limits", limitKeys);
   const result: Partial<TaskLimits> = {};
   for (const key of limitKeys) {
     const amount = data[key];
     if (amount === undefined) continue;
     if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0)
-      throw new Error("Expected a nonnegative safe integer at /limits/" + key);
+      throw new Error("Expected a nonnegative safe integer at " + base + "/limits/" + key);
     result[key] = amount;
   }
   return result;
 }
 
-function parseConfig(source: string): WorkspaceConfig {
-  const value = parseYaml(source);
-  if (value === null) return { limits: {}, captureConversation: false };
-  const data = fields(value, "/", ["limits", "captureConversation", "maxSessions", "onFailure"]);
+/**
+ * Check an object that holds what `quasit.yaml` does, for a host that keeps it elsewhere. Every path in an error starts
+ * with `base`, the object's JSON Pointer.
+ */
+export function configOf(value: Json, base: string): WorkspaceConfig {
+  const data = fields(value, base || "/", ["limits", "captureConversation", "maxSessions", "onFailure"]);
   const capture = data.captureConversation === undefined ? false : data.captureConversation;
-  if (typeof capture !== "boolean") throw new Error("Expected a boolean at /captureConversation");
+  if (typeof capture !== "boolean") throw new Error("Expected a boolean at " + base + "/captureConversation");
   const { maxSessions } = data;
   if (
     maxSessions !== undefined &&
     (typeof maxSessions !== "number" || !Number.isInteger(maxSessions) || maxSessions < 1 || maxSessions > 2147483647)
   )
-    throw new Error("Expected an integer from 1 to 2147483647 at /maxSessions");
+    throw new Error("Expected an integer from 1 to 2147483647 at " + base + "/maxSessions");
   const { onFailure } = data;
   // Start-up checks that a task of this name exists, which rejects every string that is not a task name.
-  if (onFailure !== undefined && typeof onFailure !== "string") throw new Error("Expected a task name at /onFailure");
+  if (onFailure !== undefined && typeof onFailure !== "string")
+    throw new Error("Expected a task name at " + base + "/onFailure");
   return {
-    limits: data.limits === undefined ? {} : limits(data.limits),
+    limits: data.limits === undefined ? {} : limits(data.limits, base),
     captureConversation: capture,
     ...(maxSessions !== undefined && { maxSessions }),
     ...(onFailure !== undefined && { onFailure }),
   };
+}
+
+function parseConfig(source: string): WorkspaceConfig {
+  const value = parseYaml(source);
+  return value === null ? { limits: {}, captureConversation: false } : configOf(value, "");
 }
 
 /** Parse the text of `quasit.yaml`, or undefined without one. A missing or empty file gives the defaults. */
