@@ -289,6 +289,10 @@ The server keeps it as [deployment settings](DESIGN.md#deployment-settings).
 - Check each setting that names a task against the deployed tasks when it is set and
   whenever the deployed commit moves. Refuse a commit that would break an enabled workflow
   or the failure task, and refuse to delete a connection that deployed tasks bind.
+- [Keep the server up](DESIGN.md#architecture) whatever the settings and the workspace hold.
+  Leave out a workflow, a connection, a server setting or a workspace that cannot be used,
+  list it with the settings as a problem, and use it again once it is fixed. Fail start-up
+  only for a wrong option or for a database, repository or port that cannot be opened.
 - Let the client export the settings to a file and apply a file. Let a server started with
   `--memory` read one at start-up.
 - List the workflows in the page, with a switch for each.
@@ -299,7 +303,10 @@ its runs. Two workflows start one task with different fixed input, and each run 
 workflow. A workflow whose fixed input the task's schema rejects is refused when it is set.
 A commit that deletes a task an enabled workflow starts is refused at the pull. A connection
 added through the API is called by the next run, and a run in flight finishes on the
-connections it started with. No secret is stored or returned. Settings exported from one
+connections it started with. No secret is stored or returned. A server whose settings hold a
+workflow on a task that does not exist and a connection whose environment variable is unset,
+and whose workspace holds a task file that does not parse, starts, lists each as a problem
+and runs what it can. Settings exported from one
 server and applied to an empty one start the same workflows. The deployed commit holds no
 trigger, connection or server setting.
 
