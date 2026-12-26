@@ -7,7 +7,7 @@ const maxBuffer = 256 * 1024 * 1024;
 
 /**
  * Run one `git` command against a git directory, the only way this package calls git. Most commands only read; the
- * rest write objects and a temporary index that `extra` names. The repository is untrusted: its own config must
+ * rest write objects, a temporary index that `extra` names, or a ref. The repository is untrusted: its own config must
  * not run a program or change an answer, and nothing from the server's environment but `PATH` and `extra` reaches the
  * child. The README says why each setting is here. Exit statuses outside `statuses` reject with git's first line of
  * stderr.
@@ -39,7 +39,9 @@ export function git(
     "core.fsmonitor=false",
     "core.hooksPath=/dev/null",
     "i18n.commitEncoding=UTF-8",
+    "core.filesRefLockTimeout=1000",
     "core.splitIndex=false",
+    "reftable.lockTimeout=1000",
   ];
   const config = settings.flatMap(setting => ["-c", setting]);
   const options = { env, cwd: "/", encoding: "buffer", maxBuffer } as const;

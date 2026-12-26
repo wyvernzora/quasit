@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
+import { advance } from "./advance.js";
 import { blobs } from "./blobs.js";
 import { writeCommit } from "./commit.js";
 import type { CommitRequest } from "./commit-fields.js";
@@ -34,6 +35,8 @@ export interface GitRepository {
   read(commit: string, paths: readonly string[]): Promise<Uint8Array[]>;
   /** Write the overlay over the parent's tree as one new commit, moving no ref, and answer its full object name. */
   commit(request: CommitRequest): Promise<string>;
+  /** Move the local branch `ref` from the commit `from` to `to` only if it is at `from` now, answering whether it moved. */
+  advance(ref: string, from: string, to: string): Promise<boolean>;
 }
 
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -97,6 +100,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
       return blobs(directory, named(commit), paths);
     },
     commit: request => writeCommit(repository, named, request),
+    advance: (ref, from, to) => advance(repository, named, ref, from, to),
   };
   return repository;
 }

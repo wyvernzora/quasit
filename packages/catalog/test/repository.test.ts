@@ -444,7 +444,7 @@ describe("the environment git runs in", () => {
     );
     const args = (await readFile(record + ".args", "utf8")).trim();
     expect(args).toMatch(
-      /^--no-pager --git-dir=(\S+) --work-tree=\/ -c safe\.directory=\1 -c core\.fsmonitor=false -c core\.hooksPath=\/dev\/null -c i18n\.commitEncoding=UTF-8 -c core\.splitIndex=false rev-parse/,
+      /^--no-pager --git-dir=(\S+) --work-tree=\/ -c safe\.directory=\1 -c core\.fsmonitor=false -c core\.hooksPath=\/dev\/null -c i18n\.commitEncoding=UTF-8 -c core\.filesRefLockTimeout=1000 -c core\.splitIndex=false -c reftable\.lockTimeout=1000 rev-parse/,
     );
   });
 });
