@@ -331,6 +331,25 @@ test("GET /runs keeps only the runs of the task, the status and the kind asked f
   expect(await ids("task=a%2Fb")).toEqual(["b2"]);
 });
 
+test("GET /runs keeps only the runs of the workflow asked for, by its ID, whatever the workflow was named", async () => {
+  const id = "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11";
+  const other = "7b0e3a52-2f4c-4f7e-8d55-1c9e0a6b3f21";
+  const { ask } = stubApp({
+    reader: listing([
+      summary("w1", 1, { workflow: { id, name: "tickets-quick" } }),
+      summary("w2", 2, { workflow: { id, name: "tickets-renamed" }, status: "failed" }),
+      summary("o1", 3, { workflow: { id: other, name: "tickets-quick" } }),
+      summary("p1", 4),
+    ]),
+  });
+  const ids = async (query: string) =>
+    ((await ask("GET", "/runs?" + query)).json as { runs: { runId: string }[] }).runs.map(run => run.runId);
+  expect(await ids("workflow=" + id)).toEqual(["w2", "w1"]);
+  expect(await ids("workflow=" + id + "&status=failed")).toEqual(["w2"]);
+  expect(await ids("workflow=" + other)).toEqual(["o1"]);
+  expect(await ids("workflow=tickets-quick")).toEqual([]);
+});
+
 test("GET /runs accepts every status a run summary can carry", async () => {
   const reader = listing(runStatuses.map((status, index) => summary(status, index, { status })));
   const { ask } = stubApp({ reader });
@@ -413,6 +432,8 @@ test.each([
   "test=yes",
   "test=1",
   "test=true&test=false",
+  "workflow=",
+  "workflow=a&workflow=b",
   "after=",
   "after=%21" + cursor([1, "r1"]),
   "after=" + Buffer.from("not json").toString("base64url"),
@@ -487,6 +508,22 @@ test("GET /runs and GET /runs/<runId> show the commit of a run that has one and 
   const plain = await read(unpinned.runId);
   expect(plain).toMatchObject({ runId: unpinned.runId, task: "echo", status: "succeeded" });
   expect(Object.keys(plain)).not.toContain("commit");
+});
+
+test("GET /runs and GET /runs/<runId> show the workflow of a run that has one and no workflow key otherwise", async () => {
+  const store = inMemoryRunStore();
+  const workflow = { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" };
+  await store.create({ runId: "r1", task: "echo", startedAt: 5, workflow });
+  await store.create({ runId: "r2", task: "echo", startedAt: 6 });
+  const { ask } = stubApp({ reader: runReader(store, () => true) });
+  const { runs } = (await ask("GET", "/runs")).json as { runs: { runId: string }[] };
+  expect(runs).toEqual([
+    { runId: "r2", task: "echo", startedAt: 6, status: "running" },
+    { runId: "r1", task: "echo", startedAt: 5, status: "running", workflow },
+  ]);
+  const read = async (runId: string) => ((await ask("GET", "/runs/" + runId)).json as { run: object }).run;
+  expect(await read("r1")).toEqual({ runId: "r1", task: "echo", startedAt: 5, status: "running", workflow });
+  expect(Object.keys(await read("r2"))).not.toContain("workflow");
 });
 
 test("GET /runs/<runId> keeps the reader's warning about a partial write", async () => {

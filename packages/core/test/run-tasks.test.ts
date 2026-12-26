@@ -39,3 +39,17 @@ it("records the overlay digest a run's snapshot names on its header and summary,
   expect(others).toHaveLength(2);
   for (const run of others) expect(Object.keys(run ?? {})).not.toContain("overlayDigest");
 });
+
+it("records the workflow a run is started for on its header and summary, and none for any other run", async () => {
+  const { engine, store } = testEngine([task("root")], {});
+  const workflow = { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" };
+  const named = await engine.invoke("root", {}, { workflow });
+  const plain = await engine.invoke("root", {});
+  expect(await store.read(named.runId)).toMatchObject({ workflow, status: "succeeded" });
+  const summaries = [];
+  for await (const summary of store.list()) summaries.push(summary);
+  expect(summaries).toContainEqual(expect.objectContaining({ runId: named.runId, workflow }));
+  const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
+  expect(others).toHaveLength(2);
+  for (const run of others) expect(Object.keys(run ?? {})).not.toContain("workflow");
+});

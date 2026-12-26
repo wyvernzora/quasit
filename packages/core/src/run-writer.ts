@@ -16,6 +16,7 @@ export class RunWriter {
   private commit: string | undefined;
   private overlayDigest: string | undefined;
   private test = false;
+  private workflow: { id: string; name: string } | undefined;
 
   get historyIncomplete() {
     return !!this.history && (!this.finished || this.failed);
@@ -32,12 +33,14 @@ export class RunWriter {
   }
 
   /**
-   * Turn recording off, or mark the run a test run in its header, as the request asks. A test run records every
-   * conversation, whatever the history says. Call before the first write.
+   * Turn recording off, or mark the run a test run or a workflow's run in its header, as the request asks. A test run
+   * records every conversation, whatever the history says. Call before the first write.
    */
-  follow<T extends { record?: boolean; test?: unknown }>(request: T) {
+  follow<T extends { record?: boolean; test?: unknown; workflow?: { id: string; name: string } }>(request: T) {
     if (request.record === false) this.#history = undefined;
     this.test = request.test !== undefined;
+    const { workflow } = request;
+    if (workflow) this.workflow = { id: workflow.id, name: workflow.name };
     if (this.test && this.#history) this.#history = { ...this.#history, captureConversation: true };
     return request;
   }
@@ -61,7 +64,7 @@ export class RunWriter {
   }
 
   create(task: string) {
-    const { history, runId, startedAt, commit, test, overlayDigest } = this;
+    const { history, runId, startedAt, commit, test, overlayDigest, workflow } = this;
     if (!history || this.created) return;
     this.created = true;
     const header = {
@@ -71,6 +74,7 @@ export class RunWriter {
       ...(commit !== undefined && { commit }),
       ...(test && { test: true as const }),
       ...(overlayDigest !== undefined && { overlayDigest }),
+      ...(workflow && { workflow }),
     };
     this.enqueue(() => history.store.create(header));
   }

@@ -51,6 +51,24 @@ withPostgres("reopening the database", url => {
     }
   });
 
+  it("keeps the workflow of a run's header across close and a new open", async () => {
+    const workflow = { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" };
+    const run = { runId: "named", task: "example", startedAt: 1, workflow };
+    const before = await openPostgres(url(), limits);
+    await before.runs.create(run);
+    await before.close();
+
+    const after = await openPostgres(url(), limits);
+    try {
+      expect(await after.runs.read(run.runId)).toEqual({ ...run, status: "running", events: [] });
+      const summaries = [];
+      for await (const summary of after.runs.list()) summaries.push(summary);
+      expect(summaries).toContainEqual({ ...run, status: "running" });
+    } finally {
+      await after.close();
+    }
+  });
+
   it("keeps a lease across close and a new open", async () => {
     const before = await openPostgres(url(), limits);
     expect(await before.leases.claim(["item-1", "item-2"], 3600, 2)).toEqual([true, true]);

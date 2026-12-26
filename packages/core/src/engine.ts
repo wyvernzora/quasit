@@ -44,6 +44,8 @@ export interface InvokeOptions {
    * that no other run sees. The whole call tree resolves against its snapshot.
    */
   readonly tasks?: TaskCatalog;
+  /** The workflow that starts this run, which its header records. */
+  readonly workflow?: { readonly id: string; readonly name: string };
 }
 
 export interface RunResult {

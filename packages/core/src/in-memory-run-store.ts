@@ -19,7 +19,7 @@ export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
     create(header) {
-      const { runId, task, startedAt, commit, test, overlayDigest } = header;
+      const { runId, task, startedAt, commit, test, overlayDigest, workflow } = header;
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
       if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
@@ -33,6 +33,7 @@ export function inMemoryRunStore(): RunStore {
         ...(commit !== undefined && { commit }),
         ...(test === true && { test }),
         ...(overlayDigest !== undefined && { overlayDigest }),
+        ...(workflow !== undefined && { workflow }),
       });
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();
@@ -46,18 +47,18 @@ export function inMemoryRunStore(): RunStore {
       return Promise.resolve();
     },
     async *list() {
-      for (const run of runs.values()) yield Promise.resolve({ ...run.summary });
+      for (const run of runs.values()) yield Promise.resolve(structuredClone(run.summary));
     },
     read(runId) {
       const run = runs.get(runId);
-      return Promise.resolve(run && { ...run.summary, events: structuredClone(run.events) });
+      return Promise.resolve(run && { ...structuredClone(run.summary), events: structuredClone(run.events) });
     },
     interruptUnfinished() {
       const marked: RunSummary[] = [];
       for (const run of runs.values()) {
         if (run.summary.status !== "running") continue;
         run.summary = { ...run.summary, status: "interrupted" };
-        marked.push({ ...run.summary });
+        marked.push(structuredClone(run.summary));
       }
       return Promise.resolve(marked);
     },

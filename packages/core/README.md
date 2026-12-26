@@ -324,6 +324,9 @@ trace then record it, the same way as `commit`, and any other run has no `overla
 store accepts only 64 lowercase hexadecimal characters and rejects any other value with
 `codes.invalid`.
 
+A host that starts a run for one of its workflows passes `workflow: { id, name }` to `start` or
+`invoke`. The run's header, summary and trace record it, and any other run has no `workflow` key.
+
 ```ts
 const store = inMemoryRunStore();
 const visible = new Set<string>();

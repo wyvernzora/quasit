@@ -24,8 +24,10 @@ export function listQuery(values: (name: string) => string[] | undefined): Query
     if (given === undefined) return { value: undefined };
     return given.length === 1 && given[0] !== "" ? { value: given[0] } : undefined;
   };
-  const [limit, task, status, test, after] = ["limit", "task", "status", "test", "after"].map(one);
-  if (!limit || !task || !status || !test || !after) return undefined;
+  const [limit, task, status, test, workflow, after] = ["limit", "task", "status", "test", "workflow", "after"].map(
+    one,
+  );
+  if (!limit || !task || !status || !test || !workflow || !after) return undefined;
   const count = limit.value ?? "50";
   if (!/^[1-9]\d{0,2}$/.test(count) || Number(count) > 500) return undefined;
   if (status.value !== undefined && !(runStatuses as readonly string[]).includes(status.value)) return undefined;
@@ -35,7 +37,8 @@ export function listQuery(values: (name: string) => string[] | undefined): Query
   const keep = (summary: RunSummary) =>
     (task.value === undefined || summary.task === task.value) &&
     (status.value === undefined || summary.status === status.value) &&
-    (test.value === undefined || (summary.test === true) === (test.value === "true"));
+    (test.value === undefined || (summary.test === true) === (test.value === "true")) &&
+    (workflow.value === undefined || summary.workflow?.id === workflow.value);
   return { limit: Number(count), keep, ...(position && { after: position }) };
 }
 
