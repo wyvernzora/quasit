@@ -117,6 +117,15 @@ catalog in place of the engine's, for example a workspace with changes no other 
 The run takes one snapshot of it, and its whole call tree resolves against that snapshot. Drivers,
 tools, sources, the policy and the limits are the engine's. Other runs read the engine's catalog.
 
+### A run's own sources
+
+Pass `sources` to `invoke` or `start` to have one run ask those [tool sources](#tool-sources) in
+place of the engine's, for example the connections a host holds when the run starts, which the host
+keeps open until the run's `settled` resolves and may then close. The option is read once, when the
+run starts, and the run's whole call tree asks only those sources. They follow the rules of the
+engine's own, and sources that break them fail the run with `invalid` before it is admitted. Other
+runs ask the engine's sources.
+
 ## Tool sources
 
 Pass `sources` to `createEngine` for tools that an external server publishes.

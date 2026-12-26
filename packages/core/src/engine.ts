@@ -14,7 +14,7 @@ export interface EngineOptions {
   readonly tasks: TaskCatalog;
   readonly limits?: Readonly<Partial<TaskLimits>>;
   readonly tools?: readonly HostTool[];
-  /** Asked once per run that names one of their tools. The host owns each source's lifetime. */
+  /** Asked once per run that names one of their tools, unless the run names its own. The host owns each source's lifetime. */
   readonly sources?: readonly ToolSource[];
   /** Without a policy, only tasks requesting no tools can run. */
   readonly policy?: ToolPolicy;
@@ -44,6 +44,11 @@ export interface InvokeOptions {
    * that no other run sees. The whole call tree resolves against its snapshot.
    */
   readonly tasks?: TaskCatalog;
+  /**
+   * The tool sources this run asks, read once when it starts, in place of the engine's, for example the connections a
+   * host held when the run started, which it then keeps open until the run has settled.
+   */
+  readonly sources?: readonly ToolSource[];
   /** The workflow that starts this run, which its header records. */
   readonly workflow?: { readonly id: string; readonly name: string };
 }
