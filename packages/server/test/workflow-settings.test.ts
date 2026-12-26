@@ -26,7 +26,7 @@ const files = notifying({
   ...triggerFiles({ flow: "[]" }),
   "tasks/other/task.yaml": fakeTask("other", { output: itemsOutput }),
   "tasks/other/task.md": "Claim.\n",
-  "workflows/flow/task.yaml": fakeTask("flow", {
+  "tasks/flow/task.yaml": fakeTask("flow", {
     input:
       "{ type: object, properties: { items: { type: array }, mode: { enum: [quick, full] }, note: { type: string } }, required: [items] }",
   }),

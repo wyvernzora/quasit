@@ -31,8 +31,8 @@ vi.mock("@quasit/connections", async original => {
 });
 
 const flow = (extra: string) => ({
-  "workflows/flow/task.yaml": `description: Flow\ndriver: typescript\ninput: { type: object, properties: { items: { type: array } } }\noutput: { type: object }\n${extra}`,
-  "workflows/flow/task.ts": "export default () => ({});\n",
+  "tasks/flow/task.yaml": `description: Flow\ndriver: typescript\ninput: { type: object, properties: { items: { type: array } } }\noutput: { type: object }\n${extra}`,
+  "tasks/flow/task.ts": "export default () => ({});\n",
 });
 const http = "{ driver: http, baseUrl: http://127.0.0.1:9 }";
 const manifest = "description: Test\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n";

@@ -8,12 +8,12 @@ import { guardTarget } from "./save-guard.js";
 import { refuseLeftovers } from "./save-leftovers.js";
 import { refuseFolded } from "./save-names.js";
 
-/** The roots of the workspace's own tasks, which stay even when emptied, as a load needs `tasks/`. */
-const roots = new Set(["tasks", "workflows"]);
-
-/** Remove `directory`, a path from `root`, and each parent below a root, as long as each is empty. */
+/**
+ * Remove `directory`, a path from `root`, and each parent below `tasks/`, as long as each is empty. `tasks/` stays even
+ * when emptied, as a load needs it.
+ */
 async function removeEmptied(root: string, directory: string) {
-  for (let at = directory; !roots.has(at); at = posix.dirname(at)) {
+  for (let at = directory; at !== "tasks"; at = posix.dirname(at)) {
     try {
       await rmdir(join(root, at));
     } catch {

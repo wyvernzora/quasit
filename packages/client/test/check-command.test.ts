@@ -148,11 +148,11 @@ async function listing(root: string) {
   return found;
 }
 
-const tasks = { "tasks/a/task.ts": "a", "workflows/deep/b/task.ts": "b", "tasks/none/task.yaml": "y" };
+const tasks = { "tasks/a/task.ts": "a", "tasks/deep/b/task.ts": "b", "tasks/none/task.yaml": "y" };
 
 test("--types writes exactly the declarations the answer holds, each at its path", async () => {
   const root = await checkout({ ...tasks, "tasks/a/types.d.ts": "old" });
-  const types = { "tasks/a/types.d.ts": typesMarker + "\nA\n", "workflows/deep/b/types.d.ts": typesMarker + "\nB\n" };
+  const types = { "tasks/a/types.d.ts": typesMarker + "\nA\n", "tasks/deep/b/types.d.ts": typesMarker + "\nB\n" };
   const { url } = await answering(200, { ...clean, types });
   expect((await run(["--server", url, "--types", root])).status).toBe(0);
   expect(await listing(root)).toEqual({ ...tasks, ...types });
@@ -162,7 +162,8 @@ test.each([
   ["a .. segment", "tasks/../tasks/a/types.d.ts"],
   ["an absolute path", "/tasks/a/types.d.ts"],
   ["a backslash", "tasks\\a\\types.d.ts"],
-  ["a path outside the two roots", "other/a/types.d.ts"],
+  ["a path outside tasks/", "other/a/types.d.ts"],
+  ["a path under workflows/", "workflows/w/types.d.ts"],
   ["another file name", "tasks/a/task.ts"],
   ["no task directory", "tasks/types.d.ts"],
   ["a directory that does not exist", "tasks/missing/types.d.ts"],
@@ -170,7 +171,7 @@ test.each([
   ["a directory that is a link out of the checkout", "tasks/link/types.d.ts"],
 ])("--types refuses %s before writing anything", async (_, path) => {
   const outside = await checkout({ "task.ts": "elsewhere" });
-  const root = await checkout(tasks);
+  const root = await checkout({ ...tasks, "workflows/w/task.ts": "w" });
   await symlink(outside, join(root, "tasks/link"));
   const types = { "tasks/a/types.d.ts": "first", [path]: "refused" };
   const { url } = await answering(200, { ...clean, types });
@@ -189,6 +190,8 @@ test("--types removes a generated file the answer no longer holds and keeps a ha
     "tasks/gone/task.ts": "g",
     "tasks/gone/types.d.ts": stale,
     "tasks/hand/types.d.ts": "// mine\n",
+    "workflows/w/task.ts": "w",
+    "workflows/w/types.d.ts": stale,
   });
   const failed = await answering(200, {
     ...clean,
@@ -203,6 +206,7 @@ test("--types removes a generated file the answer no longer holds and keeps a ha
   const after = await listing(root);
   expect(after).not.toHaveProperty(["tasks/gone/types.d.ts"]);
   expect(after["tasks/hand/types.d.ts"]).toBe("// mine\n");
+  expect(after["workflows/w/types.d.ts"]).toBe(stale);
 });
 
 test("--types through a link to a directory inside the checkout writes the file and keeps it", async () => {
@@ -217,14 +221,17 @@ test("--types through a link to a directory inside the checkout writes the file 
 test("--types removes nothing outside the checkout, whatever links lie inside it", async () => {
   const stale = typesMarker + "\nold\n";
   const outside = await checkout({ "x/task.ts": "x", "x/types.d.ts": stale, "types.d.ts": stale });
-  const root = await checkout({ "workflows/w/task.ts": "w" });
-  await symlink(outside, join(root, "tasks"));
-  await symlink(join(outside, "x"), join(root, "workflows/x"));
-  await symlink(join(outside, "types.d.ts"), join(root, "workflows/w/types.d.ts"));
+  // tasks/ itself links out of one checkout, and links below tasks/ lead out of the other.
+  const linked = await checkout({ "other/task.ts": "o" });
+  await symlink(outside, join(linked, "tasks"));
+  const root = await checkout({ "tasks/w/task.ts": "w" });
+  await symlink(join(outside, "x"), join(root, "tasks/x"));
+  await symlink(join(outside, "types.d.ts"), join(root, "tasks/w/types.d.ts"));
   const before = await listing(outside);
-  for (const types of [{}, { "workflows/w/types.d.ts": typesMarker + "\nW\n" }]) {
-    const { url } = await answering(200, { ...clean, types });
-    await run(["--server", url, "--types", root]);
-    expect(await listing(outside)).toEqual(before);
-  }
+  for (const at of [linked, root])
+    for (const types of [{}, { "tasks/w/types.d.ts": typesMarker + "\nW\n" }]) {
+      const { url } = await answering(200, { ...clean, types });
+      await run(["--server", url, "--types", at]);
+      expect(await listing(outside)).toEqual(before);
+    }
 });

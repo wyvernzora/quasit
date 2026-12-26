@@ -3,22 +3,15 @@ import { join } from "node:path";
 import { child, goneUnder, type Changes } from "./overlay-gone.js";
 import type { Entry, Source } from "./source.js";
 
-const empty: Source = {
-  list: () => Promise.resolve([]),
-  read: (directory, file) => Promise.reject(new Error("Expected a regular file: " + join(directory, file))),
-};
-
 const below = (path: string, parent: string) => !parent || path.startsWith(parent + "/");
 
 /**
- * The source of one root, labelled `root`, as the base would read with `changes` written to it, or a root the base
- * lacks when there is no base. Only regular files change: a deletion removes one and a text replaces or adds one,
+ * The source of tasks/, labelled `root`, as the base would read with `changes` written to it. Only regular files change: a deletion removes one and a text replaces or adds one,
  * with the directories on the way, while any other entry of that name is left for the walk to refuse. A directory
  * of the base leaves the listing when `goneUnder` says it is gone, and a task's `cases/` also goes when its files do
  * and the directory stays as the namespace of tasks below it. The base is only ever read, each directory once.
  */
-export function overlaySource(base: Source | undefined, root: string, changes: Changes, markers: readonly string[]) {
-  const source = base ?? empty;
+export function overlaySource(source: Source, root: string, changes: Changes, markers: readonly string[]) {
   // Directories the changes create, which the base cannot list.
   const created = new Set<string>();
   const listings = new Map<string, Promise<Entry[]>>();

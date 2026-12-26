@@ -17,13 +17,8 @@ async function place(root: string, path: string) {
   const parts = path.split("/");
   const [top, ...rest] = parts;
   const file = rest.pop();
-  if (
-    (top !== "tasks" && top !== "workflows") ||
-    file !== "types.d.ts" ||
-    !rest.length ||
-    !rest.every(part => segment.test(part))
-  )
-    throw refuse(path, "which is not tasks/ or workflows/, then directory names, then types.d.ts");
+  if (top !== "tasks" || file !== "types.d.ts" || !rest.length || !rest.every(part => segment.test(part)))
+    throw refuse(path, "which is not tasks/, then directory names, then types.d.ts");
   const directory = await realpath(join(root, top, ...rest)).catch(() => undefined);
   if (directory === undefined) throw refuse(path, "whose directory does not exist");
   if (!directory.startsWith(root + sep)) throw refuse(path, "whose directory lies outside the checkout");
@@ -48,8 +43,8 @@ async function generated(path: string) {
  * Write each declaration at its path in the checkout at `checkout`, and remove a generated `types.d.ts` the answer
  * no longer holds. Every path is checked before anything is written: it must be a task directory that exists inside the
  * checkout, through no link out of it, and holds a `task.ts`. Each file is written beside its final name and renamed
- * over it. Removal walks `tasks/` and `workflows/` where they resolve inside the checkout, and follows no link below
- * them. With `prune` false nothing is removed.
+ * over it. Removal walks `tasks/` where it resolves inside the checkout, and follows no link below it. With `prune`
+ * false nothing is removed.
  */
 export async function writeTypes(checkout: string, types: Readonly<Record<string, string>>, prune: boolean) {
   const root = await realpath(checkout).catch(() => {
@@ -63,17 +58,14 @@ export async function writeTypes(checkout: string, types: Readonly<Record<string
     await rename(temporary, target);
   }
   if (!prune) return;
-  // Both sides resolved: the targets are, and so is each top directory, which is skipped when it lies outside. The walk
-  // follows no link below it, so every path it finds is resolved too.
+  // Both sides resolved: the targets are, and so is `tasks/`, which is skipped when it lies outside. The walk follows no
+  // link below it, so every path it finds is resolved too.
   const written = new Set(targets.map(([target]) => target));
-  for (const top of ["tasks", "workflows"]) {
-    const directory = await realpath(join(root, top)).catch(() => undefined);
-    if (!directory?.startsWith(root + sep)) continue;
-    const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch(() => []);
-    for (const entry of entries) {
-      const path = join(entry.parentPath, entry.name);
-      if (entry.name === "types.d.ts" && entry.isFile() && !written.has(path) && (await generated(path)))
-        await rm(path);
-    }
+  const directory = await realpath(join(root, "tasks")).catch(() => undefined);
+  if (!directory?.startsWith(root + sep)) return;
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const path = join(entry.parentPath, entry.name);
+    if (entry.name === "types.d.ts" && entry.isFile() && !written.has(path) && (await generated(path))) await rm(path);
   }
 }

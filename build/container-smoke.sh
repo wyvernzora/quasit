@@ -178,13 +178,13 @@ url="postgres://postgres:$password@db:5432/postgres"
 #    published. The run reads back through the API from inside the container.
 polled=$(workspace polled)
 items='{ type: object, properties: { items: { type: array } }, required: [items] }'
-mkdir -p "$polled/tasks/claim" "$polled/workflows/flow"
+mkdir -p "$polled/tasks/claim" "$polled/tasks/flow"
 printf 'description: Claim one item\ndriver: typescript\ninput: { type: object }\noutput: %s\n' "$items" \
   >"$polled/tasks/claim/task.yaml"
 echo 'export default () => ({ items: [1] });' >"$polled/tasks/claim/task.ts"
 printf 'description: Count the items\ndriver: typescript\ninput: %s\noutput: { type: object }\n' "$items" \
-  >"$polled/workflows/flow/task.yaml"
-echo 'export default (input: { items: unknown[] }) => ({ count: input.items.length });' >"$polled/workflows/flow/task.ts"
+  >"$polled/tasks/flow/task.yaml"
+echo 'export default (input: { items: unknown[] }) => ({ count: input.items.length });' >"$polled/tasks/flow/task.ts"
 chmod -R a+rX "$polled"
 chmod -R a-w "$polled"
 start first --network "$net" -p 127.0.0.1::8080 -e DATABASE_URL="$url" -v "$polled:/workspace:ro" "$image"

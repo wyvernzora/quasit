@@ -83,8 +83,9 @@ async function changedCheckout(name = "checkout") {
     "tasks/a/cases/one.json": '{"input":{}}',
     "tasks/a/cases/two.json": "{}",
     "tasks/staged/task.yaml": yaml,
-    "workflows/w/task.md": "Untracked\n",
-    "workflows/w/notes.txt": "Untracked, not a task file\n",
+    "tasks/w/task.md": "Untracked\n",
+    "tasks/w/notes.txt": "Untracked, not a task file\n",
+    "workflows/v/task.md": "Untracked, outside tasks/\n",
     "tasks/ignored/task.yaml": yaml,
     "quasit.yaml": "maxSessions: 3\n",
   });
@@ -101,7 +102,7 @@ const sent = {
   "tasks/gone/task.ts": null,
   "tasks/later/task.yaml": yaml,
   "tasks/staged/task.yaml": yaml,
-  "workflows/w/task.md": "Untracked\n",
+  "tasks/w/task.md": "Untracked\n",
 };
 
 test("check, run and test send the task files that differ from the server's commit, and nothing else", async () => {

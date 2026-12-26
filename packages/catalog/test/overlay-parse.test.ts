@@ -22,8 +22,8 @@ describe("parseOverlay", () => {
     const value = {
       "tasks/triage/classify/task.yaml": metadata,
       "tasks/triage/classify/task.txt": code,
-      "workflows/triage/review/task.note": "  hi \n",
-      "workflows/a.b/c_d/-e/task.yaml": null,
+      "tasks/triage/review/task.note": "  hi \n",
+      "tasks/a.b/c_d/-e/task.yaml": null,
     };
     expect(Object.fromEntries(parse(value))).toEqual(value);
   });
@@ -34,7 +34,7 @@ describe("parseOverlay", () => {
   });
 
   const segments = "Expected a relative path with no empty, . or .. segment";
-  const roots = "Expected a path under tasks/ or workflows/";
+  const roots = "Expected a path under tasks/";
   const files = "Expected task.yaml, task.txt, task.note in a directory under ";
   it.each([
     ["a leading slash", "/tasks/x/task.yaml", segments],
@@ -48,13 +48,14 @@ describe("parseOverlay", () => {
     ["mounts.yaml", "mounts.yaml", roots],
     ["quasit.yaml", "quasit.yaml", roots],
     ["connections.yaml", "connections.yaml", roots],
-    ["a file under another root", "vendor/bundle/get/task.yaml", roots],
+    ["a file under another directory", "vendor/bundle/get/task.yaml", roots],
+    ["a file under workflows/", "workflows/x/task.yaml", roots],
     ["a root named in another case", "Tasks/x/task.yaml", roots],
     ["a task file directly in a root", "tasks/task.yaml", files + "tasks/"],
-    ["a root alone", "workflows", files + "workflows/"],
+    ["tasks/ alone", "tasks", files + "tasks/"],
     ["a file that is not a task file", "tasks/x/README.md", files + "tasks/"],
     ["a file inside a cases/ directory", "tasks/x/cases/task.yaml", "A path may not lie in a cases/ directory"],
-    ["a nested cases/ directory", "workflows/x/cases/y/task.txt", "A path may not lie in a cases/ directory"],
+    ["a nested cases/ directory", "tasks/x/cases/y/task.txt", "A path may not lie in a cases/ directory"],
     ["a cases/ directory beside task files", "tasks/x/cases/one.json", files + "tasks/"],
     ["an invalid directory name", "tasks/bad name/task.yaml", 'Invalid directory name "bad name"'],
     ["a directory starting with a dot", "tasks/.x/task.yaml", 'Invalid directory name ".x"'],
@@ -104,10 +105,10 @@ describe("parseOverlay", () => {
 
   it("takes a path with as many directories below its root as the limit allows and refuses one more", () => {
     expect(overlayPaths.maxDirectories).toBe(32);
-    const deep = (count: number) => "workflows/" + "d/".repeat(count) + "task.yaml";
+    const deep = (count: number) => "tasks/" + "d/".repeat(count) + "task.yaml";
     expect(parse({ [deep(32)]: metadata }).size).toBe(1);
     expect(refusal({ [deep(33)]: null })).toBe(
-      "Overlay " + JSON.stringify(deep(33)) + ": A path may hold at most 32 directories below workflows/",
+      "Overlay " + JSON.stringify(deep(33)) + ": A path may hold at most 32 directories below tasks/",
     );
   });
 
@@ -179,11 +180,12 @@ describe("overlayPath", () => {
     const deep = "tasks/" + "d/".repeat(overlayPaths.maxDirectories) + "task.yaml";
     const deeper = "tasks/" + "d/".repeat(overlayPaths.maxDirectories + 1) + "task.yaml";
     const long = "tasks/" + "x".repeat(overlayPaths.maxBytes) + "/task.yaml";
-    const paths = ["tasks/a/task.yaml", "workflows/a/b/task.txt", deep, deeper, long, "tasks/cases/task.yaml"];
+    const paths = ["tasks/a/task.yaml", "tasks/a/b/task.txt", deep, deeper, long, "tasks/cases/task.yaml"];
     const more = [
       "tasks/a/cases/task.yaml",
       "tasks/a/README.md",
       "quasit.yaml",
+      "workflows/a/task.yaml",
       "tasks/task.yaml",
       "tasks/A b/task.yaml",
     ];

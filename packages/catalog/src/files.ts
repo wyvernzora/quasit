@@ -49,14 +49,7 @@ export function diskWorkspace(base: string, root: string): Workspace {
   }
   return {
     label: path => join(base, path),
-    directory: path => join(root, path),
     tasks: () => mount("tasks"),
-    async workflows() {
-      // Without workflows/ there are none; anything else there is read as tasks/ would be. Only an entry spelled
-      // exactly so counts, as in a commit, since a case-insensitive file system would also find `Workflows`.
-      const listed = await fileSource.list(root);
-      return listed.some(({ name }) => name === "workflows") ? mount("workflows") : undefined;
-    },
     mount,
     async mounts() {
       try {

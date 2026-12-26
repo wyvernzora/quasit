@@ -138,10 +138,7 @@ test.each([
     ["--save-case", "Bad"],
     'The case name "Bad" must be lowercase letters, digits, - and _, starting with a letter or digit',
   ],
-  [
-    ["--save-case", "ok", "--workspace", "/nonexistent"],
-    'No task.yaml of "a/b" is under tasks/ or workflows/ of /nonexistent',
-  ],
+  [["--save-case", "ok", "--workspace", "/nonexistent"], 'No task.yaml of "a/b" is under tasks/ of /nonexistent'],
 ])("--save-case with %j is refused before the run starts", async (extra, line) => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
   expect(await capture(runCommand, ["a/b", ...extra])).toEqual({ status: 1, log: [], error: [line] });

@@ -30,9 +30,9 @@ async function text(path: string) {
 }
 
 /**
- * The files under `tasks/` and `workflows/` of the checkout that differ from `commit`, committed or not, and the
- * untracked files there that are not ignored, each as the overlay rule accepts it: a text, or `null` for a deleted
- * file. A submodule that differs cannot be sent, and is a warning.
+ * The files under `tasks/` of the checkout that differ from `commit`, committed or not, and the untracked files there
+ * that are not ignored, each as the overlay rule accepts it: a text, or `null` for a deleted file. A submodule that
+ * differs cannot be sent, and is a warning.
  */
 async function difference(checkout: string, commit: string, warn: (line: string) => void) {
   const short = commit.slice(0, 12);
@@ -58,15 +58,7 @@ async function difference(checkout: string, commit: string, warn: (line: string)
       if (changed !== undefined) overlay[path] = changed;
     }
   }
-  const untracked = await checkoutGit(root, [
-    "ls-files",
-    "-z",
-    "--others",
-    "--exclude-standard",
-    "--",
-    "tasks",
-    "workflows",
-  ]);
+  const untracked = await checkoutGit(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", "tasks"]);
   for (const path of fields(untracked ?? Buffer.of()).filter(overlayPath)) {
     const added = await text(join(root, path));
     if (added !== undefined) overlay[path] = added;

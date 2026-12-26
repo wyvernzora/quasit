@@ -20,13 +20,13 @@ const own = {
   "tasks/support/echo/task.ts": code,
   "tasks/support/classify/task.yaml": inference,
   "tasks/support/classify/task.md": prompt,
-  "workflows/daily/task.yaml": manifest,
-  "workflows/daily/task.ts": code,
+  "tasks/daily/task.yaml": manifest,
+  "tasks/daily/task.ts": code,
 };
 
 /**
- * Files a load reads or skips that an overlay cannot name: a mount, a saved case, a task named `cases`, a README and
- * configuration.
+ * Files a load reads or skips that an overlay cannot name: a mount, a saved case, a task named `cases`, a README,
+ * configuration and a task under workflows/, a directory the catalog does not read.
  */
 const others = {
   "mounts.yaml": "bundle:\n  path: vendor/bundle\n",
@@ -38,6 +38,8 @@ const others = {
   "tasks/cases/task.ts": code,
   "tasks/support/echo/README.md": "Echo.\n",
   "quasit.yaml": "captureConversation: false\n",
+  "workflows/flow/task.yaml": manifest,
+  "workflows/flow/task.ts": code,
 };
 
 const sorted = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).sort());
