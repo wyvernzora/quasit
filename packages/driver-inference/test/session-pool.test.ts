@@ -193,6 +193,22 @@ test("a failed open hands its slot to the next waiter", async () => {
   expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 2 });
 });
 
+test("a cap changed while sessions are open closes none, and a lowered one admits a waiter only under it", async () => {
+  const { runtime } = await setup({ maxSessions: 2 });
+  const first = await runtime.createSession(config);
+  const second = await runtime.createSession(config);
+  runtime.setMaxSessions(1);
+  const next = runtime.createSession(config);
+  expect(runtime.stats()).toMatchObject({ active: 2, waiting: 1, closed: 0 });
+  await first.close();
+  expect(runtime.stats()).toMatchObject({ active: 1, waiting: 1 });
+  // Without a value the default of eight applies again, which admits the waiter at once.
+  runtime.setMaxSessions();
+  expect(runtime.stats()).toMatchObject({ active: 2, waiting: 0 });
+  await Promise.all([second.close(), (await next).close()]);
+  expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 3 });
+});
+
 test("an idle session that expires hands its slot to the next waiter", async () => {
   const { runtime } = await setup({ maxSessions: 1, idleMs: 50 });
   await runtime.createSession(config);

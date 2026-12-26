@@ -173,8 +173,10 @@ credentials. They never run this command.
 ## Limits and metrics
 
 Each driver defaults to eight sessions and five minutes of idle time. Configure `maxSessions`,
-`idleMs` and `limits` in `createInferenceDriver`. Each task invocation holds one session until it is
-disposed. Opening, active and idle sessions count toward capacity. A request at capacity waits,
+`idleMs` and `limits` in `createInferenceDriver`. `setMaxSessions` changes the cap while the driver
+runs, or restores the default without a value. It closes no session: past a lowered cap, requests
+wait until enough sessions have ended, and a raised cap admits waiting requests at once. Each task
+invocation holds one session until it is disposed. Opening, active and idle sessions count toward capacity. A request at capacity waits,
 first in, first out across every caller of the driver, and holds no session meanwhile. A task
 invocation's waiting time comes out of its caller's deadline and of its own timeout, which starts
 again once the session opens. A waiter fails as soon as its invocation or its `run` signal stops,

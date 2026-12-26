@@ -14,16 +14,25 @@ const cancelled = () => new QuasitError(codes.cancelled, "Session request cancel
  */
 export class SessionPool {
   readonly #waiting = new Set<Waiter>();
+  #max: number;
 
   constructor(
-    readonly max: number,
+    max: number,
     readonly stats: Metrics["stats"],
-  ) {}
+  ) {
+    this.#max = max;
+  }
+
+  /** Change the cap. No session is closed: past a lowered cap, requests wait until enough sessions have ended. */
+  resize(max: number) {
+    this.#max = max;
+    this.#grant();
+  }
 
   /** Hold a slot. A request whose signal has aborted never keeps one, even when it is granted in the same tick. */
   async take(signal?: AbortSignal) {
     if (signal?.aborted) throw cancelled();
-    if (this.stats.active < this.max) {
+    if (this.stats.active < this.#max) {
       this.stats.active++;
       return;
     }
@@ -49,14 +58,19 @@ export class SessionPool {
 
   /** Hand a freed slot straight to the oldest waiter, so a later request cannot overtake it. */
   release() {
-    const [next] = this.#waiting;
-    if (!next) {
-      this.stats.active--;
-      return;
+    this.stats.active--;
+    this.#grant();
+  }
+
+  /** Give the oldest waiters every slot under the cap. */
+  #grant() {
+    for (const next of this.#waiting) {
+      if (this.stats.active >= this.#max) return;
+      this.#waiting.delete(next);
+      this.stats.waiting--;
+      this.stats.active++;
+      next.resolve(undefined);
     }
-    this.#waiting.delete(next);
-    this.stats.waiting--;
-    next.resolve(undefined);
   }
 
   close() {

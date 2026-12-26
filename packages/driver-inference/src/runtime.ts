@@ -51,6 +51,11 @@ export interface Backend {
 /** The task driver a host registers with the engine, plus its metrics snapshot. */
 export interface InferenceDriver extends TaskDriver {
   stats(): Metrics["stats"];
+  /**
+   * Change the cap on sessions, or restore the default of eight without a value. No session is closed: past a lowered
+   * cap, a request waits until enough sessions have ended, and a raised one admits waiting requests at once.
+   */
+  setMaxSessions(maxSessions?: number): void;
   /** Stop admission, cancel sessions and wait for cleanup and credential writes. */
   close(): Promise<void>;
 }
