@@ -76,7 +76,7 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
       const { ref, overlays, save } = settings;
       const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
       write({ ...ready, healthPort, apiPort });
-      const database = endings(server, write, stop);
+      const database = endings(server, stop);
       react(server);
       await stop.promise;
       try {

@@ -26,7 +26,7 @@ test("removing a connection a deployed task binds is refused, and passes after a
   const renamed = await put(p.port, 1, { other: api });
   expect([renamed.status, renamed.json]).toEqual([400, { code: "invalid", message }]);
   await p.advance({}, ["tasks/call"]);
-  expect((await p.pull()).json).toMatchObject({ changed: true, restart: false });
+  expect((await p.pull()).json).toMatchObject({ changed: true });
   const removed = await put(p.port, 1, {});
   expect([removed.status, (removed.json as JsonObject).version]).toEqual([200, 2]);
 });
@@ -34,12 +34,12 @@ test("removing a connection a deployed task binds is refused, and passes after a
 test.each([
   ["adds", base],
   ["changes", { ...base, "connections.yaml": "api: { driver: http, baseUrl: http://127.0.0.1:9 }\n" }],
-])("a pull that %s connections.yaml asks for no restart and changes no connection", async (_, files) => {
+])("a pull that %s connections.yaml changes no connection", async (_, files) => {
   const p = await pullServer(files);
   const before = await call(p.port, "GET", "/contracts");
   const to = await p.advance({ "connections.yaml": "kv: { driver: nope }\nwiki: { driver: http, baseUrl: x }\n" });
   const pulled = await p.pull();
-  expect([pulled.status, pulled.json]).toEqual([200, { commit: to, previous: p.head, changed: true, restart: false }]);
+  expect([pulled.status, pulled.json]).toEqual([200, { commit: to, previous: p.head, changed: true }]);
   const after = await call(p.port, "GET", "/contracts");
   const names = (answer: typeof after) => (answer.json as { tools: { name: string }[] }).tools.map(tool => tool.name);
   expect(names(after).filter(name => name.startsWith("api/") || name.startsWith("wiki/"))).toEqual(

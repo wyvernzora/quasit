@@ -92,7 +92,7 @@ test("a pull refused for deleting the task of an enabled workflow passes once th
   await p.unchanged();
   const paused = JSON.stringify({ version: 1, settings: { workflows: [{ ...yearly, enabled: false }] } });
   expect((await call(p.port, "PUT", "/settings", paused)).status).toBe(200);
-  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
+  expect((await p.pull()).json).toMatchObject({ commit: to, changed: true });
   expect([p.server.commit, p.server.workflows]).toEqual([to, 0]);
   expect(p.seen("workflow broken")).toEqual([]);
 });

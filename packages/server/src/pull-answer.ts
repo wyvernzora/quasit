@@ -13,19 +13,17 @@ export class Refusal extends Error {
   }
 }
 
-/** The commit deployed now, the one before, whether the pull moved it and whether only a restart applies it. */
+/** The commit deployed now, the one before, and whether the pull moved it. */
 export interface PullAnswer {
   readonly commit: string;
   readonly previous: string;
   readonly changed: boolean;
-  readonly restart: boolean;
 }
 
 /** A pull's answer, or the code it was refused with. */
 export type Pulled = PullAnswer | { readonly code: Refusal["code"] };
 
-/** Pull, and ask for any restart the pull needs once `answered` resolves, so that its answer is not cut off. */
-export type Pull = (answered?: Promise<unknown>) => Promise<Pulled>;
+export type Pull = () => Promise<Pulled>;
 
 /** The pull's refusal, as `closed` if it failed a check after shutdown began, because then nothing could apply. */
 export function closedIf(ended: string | undefined, error: unknown) {

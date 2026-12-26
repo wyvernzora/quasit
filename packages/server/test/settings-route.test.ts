@@ -27,10 +27,7 @@ function settingsApp(store = inMemoryKeyValueStore()) {
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
       settings: {
         keeper,
-        workflows: workflowGate(
-          { keeper, deployed, connections, log: vi.fn(), notifier, run: vi.fn(), restarting: () => false },
-          stored,
-        ),
+        workflows: workflowGate({ keeper, deployed, connections, log: vi.fn(), notifier, run: vi.fn() }, stored),
       },
     },
     () => true,

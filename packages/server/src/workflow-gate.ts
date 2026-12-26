@@ -20,18 +20,12 @@ export interface WorkflowHost {
   readonly connections: ConnectionGate;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
-  /** Whether a restart is pending, after which the tasks a write is checked against are no longer the ones that run. */
-  readonly restarting: () => boolean;
   /** Make the scheduler run these triggers in place of the ones it runs. */
   readonly run: (triggers: readonly ServerTrigger[]) => void;
 }
 
-/**
- * What a settings write did: stored the document, or refused it with a rule, a conflict, an unavailable store or, once a
- * pull has asked for a restart, as closed.
- */
-export type Written =
-  { stored: StoredSettings } | { refused: string } | "conflict" | typeof codes.unavailable | typeof codes.closed;
+/** What a settings write did: stored the document, or refused it with a rule, a conflict or an unavailable store. */
+export type Written = { stored: StoredSettings } | { refused: string } | "conflict" | typeof codes.unavailable;
 
 /**
  * Keep the scheduler on the enabled workflows of the stored settings, `stored` at start-up, and the runs on its
@@ -60,7 +54,6 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
    * or differs from the stored one with its ID, breaks a rule: one that comes back broken and unchanged is stored.
    */
   async function write(version: number, settings: Settings): Promise<Written> {
-    if (host.restarting()) return codes.closed;
     let current: StoredSettings;
     let deployed: Deployed;
     try {

@@ -1,4 +1,4 @@
-import { type GitRepository, rootFile } from "@quasit/catalog";
+import type { GitRepository } from "@quasit/catalog";
 
 import { Refusal } from "./pull-answer.js";
 import { describe, stage } from "./stages.js";
@@ -39,14 +39,5 @@ export async function loadCandidate(
     return loadWorkspace(await filesAt(repository, to), connections);
   } catch (error) {
     throw new Refusal("rejected", describe(error, "The candidate could not be loaded"), to);
-  }
-}
-
-/** Whether `quasit.yaml` differs as text between the two commits, absent included. */
-export async function configChanged(repository: GitRepository, from: string, to: string) {
-  try {
-    return (await rootFile(repository, from, "quasit.yaml")) !== (await rootFile(repository, to, "quasit.yaml"));
-  } catch (error) {
-    throw new Refusal("rejected", describe(error, "The configuration could not be compared"), to);
   }
 }

@@ -1,6 +1,3 @@
-import { finished } from "node:stream/promises";
-
-import type { HttpBindings } from "@hono/node-server";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -26,8 +23,7 @@ export function pullRoute(app: Hono, pull: Pull) {
   const limited = bodyLimit({ maxSize: 1024, onError: c => fail(c, codes.limit) });
   app.post("/pull", globalRequest, limited, async c => {
     if (!empty(await c.req.text())) return fail(c, codes.invalid);
-    // A restart the pull asks for waits until this answer has been written, or its connection has ended.
-    const pulled = await pull(finished((c.env as HttpBindings).outgoing));
+    const pulled = await pull();
     return "code" in pulled ? fail(c, pulled.code) : c.json(pulled);
   });
 }
