@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import { taskOf } from "../src/task-name.js";
 
-test("a file's task is named by its directory under tasks/ or workflows/", () => {
+test("a file's task is named by its directory under tasks/", () => {
   expect(taskOf("tasks/support/triage/task.ts", {})).toBe("support/triage");
-  expect(taskOf("workflows/daily/task.yaml", {})).toBe("daily");
+  expect(taskOf("workflows/daily/task.yaml", {})).toBeUndefined();
   expect(taskOf("other/x/task.ts", {})).toBeUndefined();
 });
 
