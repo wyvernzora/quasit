@@ -1,11 +1,30 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { onTestFinished } from "vitest";
 
-import { codes, type Execution, QuasitError, type TaskDriver } from "@quasit/core";
+import { codes, type Execution, type JsonObject, QuasitError, type TaskDriver } from "@quasit/core";
 import { openServer, type Server } from "@quasit/server";
+
+import { parseYaml } from "../src/parse-yaml.js";
+
+/** Where a workspace of these fixtures keeps the settings document its server starts with. */
+export const settingsFile = "settings.json";
+
+/**
+ * The text of a `settingsFile` that holds the connections given as YAML, as an operator would write them, and the
+ * workflows given.
+ */
+export const connectionSettings = (connections: string, workflows: JsonObject[] = []) =>
+  JSON.stringify({ workflows, connections: parseYaml(connections) ?? {} });
+
+/** The host's `settings` for the `settingsFile` of the workspace, if it has one. */
+export const settingsOption = (workspace: string) =>
+  access(join(workspace, settingsFile)).then(
+    () => ({ settings: join(workspace, settingsFile) }),
+    () => ({}),
+  );
 
 export const echo = {
   "tasks/echo/task.yaml":
@@ -87,6 +106,7 @@ export async function serve(workspace: string, fake = fakeInference(), env: Reco
   const server: Server = await openServer({
     workspace,
     memory: true,
+    ...(await settingsOption(workspace)),
     env,
     inference: () => Promise.resolve(fake.driver),
   });

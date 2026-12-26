@@ -15,8 +15,8 @@ export interface GateHost {
   readonly workspace: string;
   readonly ref: string;
   readonly repository: GitRepository;
-  /** The environment start-up loaded `connections.yaml` with. */
-  readonly env: Readonly<Record<string, string | undefined>>;
+  /** The names of the working connections, which a candidate's mounts and task names may not take. */
+  readonly working: () => readonly string[];
   /** Where the deployed commit is stored: the stores' `lockedKeyValues`, which a server that lost its lock cannot write. */
   readonly keyValues: KeyValueStore;
   /** The deployed commit at start-up. */
@@ -69,7 +69,7 @@ export function pullGate(host: GateHost) {
       return { commit: to, previous: from, changed: false, restart: false };
     }
     await refuseRewrite(repository, from, to);
-    const candidate = await loadCandidate(repository, to, host.env);
+    const candidate = await loadCandidate(repository, to, host.working());
     const broken = host.breaks(candidate.snapshot);
     if (broken) throw new Refusal("rejected", `Workflow ${broken.id}: ${broken.problem.message}`, to);
     const restart = await configChanged(repository, from, to);

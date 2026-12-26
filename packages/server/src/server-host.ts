@@ -43,8 +43,9 @@ export interface ServerHost {
    */
   readonly apiPort?: number;
   /**
-   * Secrets for `connections.yaml` are read from here, and so is `DATABASE_URL`, a Postgres connection string that keeps
-   * run history and trigger state in that database. It is a secret too: no log entry or error quotes it.
+   * The secrets the settings' connections name are read from here, and so is `DATABASE_URL`, a Postgres connection
+   * string that keeps run history and trigger state in that database. It is a secret too: no log entry or error quotes
+   * it.
    */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
@@ -88,7 +89,7 @@ export interface Server {
    */
   readonly lost: Promise<void>;
   /**
-   * Resolves once a pull has stored a commit whose `quasit.yaml` or `connections.yaml` differs from the running one's and
+   * Resolves once a pull has stored a commit whose `quasit.yaml` differs from the running one's and
    * its answer has been sent. The server cannot apply that while running and goes on as it was until it is closed, so
    * that a start on the same store runs the stored commit. Never resolves without a ref, and never rejects.
    */

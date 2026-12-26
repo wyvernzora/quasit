@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
-import { loadConnections } from "@quasit/connections";
+import { connectionsOf } from "@quasit/connections";
 import { type HostTool, inMemoryKeyValueStore, inMemoryLeaseStore } from "@quasit/core";
 import { connectionDrivers, taskFormats } from "@quasit/server";
 
@@ -13,10 +13,11 @@ import { secret, serve } from "../../driver-mcp/test/server.js";
 import { commit } from "../../../test/git-fixture.js";
 import { keyValueTools } from "../src/key-value-tools.js";
 import { leaseTools } from "../src/lease-tools.js";
+import { parseYaml } from "../src/parse-yaml.js";
 
 import { apiServer, call, runs } from "./api-workspace.js";
 import { echoing, repository, serveAt } from "./ref-workspace.js";
-import { echo, inference, put } from "./server-workspace.js";
+import { connectionSettings, echo, inference, put, settingsFile } from "./server-workspace.js";
 
 // A TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -85,7 +86,11 @@ test("the listing holds exactly the tasks the loader loads, the server's tools a
   ]);
   const http = await serve();
   const connections = `${mcp("policy", policy.url)}tickets-api: { driver: http, baseUrl: "${http.origin}" }\n`;
-  const { port, workspace } = await apiServer({ ...tasks, "connections.yaml": connections }, undefined, env);
+  const { port, workspace } = await apiServer(
+    { ...tasks, [settingsFile]: connectionSettings(connections) },
+    undefined,
+    env,
+  );
 
   const { tasks: loaded } = await filesystemCatalog(taskFormats, workspace).snapshot();
   const expectedTasks = Array.from(loaded, ([name, { manifest }]) => ({
@@ -96,7 +101,7 @@ test("the listing holds exactly the tasks the loader loads, the server's tools a
     input: manifest.input,
     output: manifest.output,
   }));
-  const sources = loadConnections(connections, env, connectionDrivers);
+  const sources = connectionsOf(parseYaml(connections), env, connectionDrivers);
   onTestFinished(sources.close);
   const published = await Promise.all(sources.sources.map(source => source.list(AbortSignal.timeout(10_000))));
   const own = [...leaseTools(inMemoryLeaseStore()), ...keyValueTools(inMemoryKeyValueStore())];
@@ -139,7 +144,9 @@ test("a request calls no tool, task or model and records no run, even while a ru
     ...tasks,
     "tasks/hold/task.yaml": inference("fake/hold"),
     "tasks/hold/task.md": "Wait.\n",
-    "connections.yaml": `${mcp("policy", policy.url)}tickets-api: { driver: http, baseUrl: "${http.origin}" }\n`,
+    [settingsFile]: connectionSettings(
+      `${mcp("policy", policy.url)}tickets-api: { driver: http, baseUrl: "${http.origin}" }\n`,
+    ),
   };
   const { server, port, fake } = await apiServer(files, undefined, env);
   const held = await server.engine.start("hold", {});
@@ -177,7 +184,8 @@ test("a connection that fails is unreachable, the others list, and its error rea
   // The fixture can leak: the failing server's error does reach its client.
   await expect(connectMcp(failing.url).list(AbortSignal.timeout(10_000))).rejects.toThrow(planted);
   const connections = mcp("policy", failing.url) + mcp("down", down.url) + mcp("wiki", wiki.url);
-  const { port, entries } = await apiServer({ ...echo, "connections.yaml": connections }, undefined, env);
+  const files = { ...echo, [settingsFile]: connectionSettings(connections) };
+  const { port, entries } = await apiServer(files, undefined, env);
   const { text: answer, list } = await listed(port);
   const logged = JSON.stringify(entries);
   for (const leak of [planted, "s3cr3t", failing.url, down.url]) {
@@ -231,7 +239,7 @@ test("a workspace the server accepts lists every name once, and one it refuses i
     ...plain("lease"),
     ...plain("tickets-api"),
     ...plain("kvstore/get"),
-    "connections.yaml": `tickets-api: { driver: http, baseUrl: "${http.origin}" }\n`,
+    [settingsFile]: connectionSettings(`tickets-api: { driver: http, baseUrl: "${http.origin}" }\n`),
   };
   const { port, workspace } = await apiServer(files);
   const names = (await listed(port)).list.tools.map(tool => tool.name);

@@ -1,15 +1,14 @@
 import { expect, test, vi } from "vitest";
 
-import { codes, type JsonObject, QuasitError, type RunEvent } from "@quasit/core";
+import { codes, type JsonObject, type RunEvent } from "@quasit/core";
 import { SUBMIT } from "@quasit/driver-inference";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
-import { openServer } from "@quasit/server";
 
 import { serveMcp, text, type McpTool } from "../../driver-mcp/test/mcp-server.js";
 import { secret, serve } from "../../driver-mcp/test/server.js";
 
 import { apiServer, call, settledRun } from "./api-workspace.js";
-import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
+import { connectionSettings, echo, settingsFile } from "./server-workspace.js";
 
 // An inference task starts a task worker for its tool call, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -112,7 +111,9 @@ test("a parent task classifies through MCP, writes over HTTP and leaves a full t
     ...classify,
     ...openTicket,
     "quasit.yaml": "captureConversation: true\n",
-    "connections.yaml": `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}${policyConnection(mcp.url)}`,
+    [settingsFile]: connectionSettings(
+      `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}${policyConnection(mcp.url)}`,
+    ),
   };
   const env = { TICKETS_TOKEN: secret, TOKEN: secret };
   const { port, entries } = await apiServer(files, await createScriptedDriver(steps), env);
@@ -155,7 +156,7 @@ test("an inference task can bind an MCP tool whose description is longer than a 
       call: () => text("unused"),
     },
   ]);
-  const files = { ...classify, "connections.yaml": `policy:\n  driver: mcp\n  url: ${mcp.url}\n` };
+  const files = { ...classify, [settingsFile]: connectionSettings(`policy:\n  driver: mcp\n  url: ${mcp.url}\n`) };
   const submit = { name: SUBMIT, arguments: { category: "order" } };
   const { port } = await apiServer(files, await createScriptedDriver([submit]));
   const { run, events } = await runThrough(port, "support/classify-message", { message: "Where is my parcel?" });
@@ -168,7 +169,10 @@ test("an inference task can bind an MCP tool whose description is longer than a 
 test("an unreachable server fails the run as unavailable, which reads back without the secret", async () => {
   const mcp = await serveMcp([]);
   await mcp.stop();
-  const files = { ...checkPolicy("tools.lookup(input)"), "connections.yaml": policyConnection(mcp.url) };
+  const files = {
+    ...checkPolicy("tools.lookup(input)"),
+    [settingsFile]: connectionSettings(policyConnection(mcp.url)),
+  };
   const { port } = await apiServer(files, undefined, { TOKEN: secret });
   const { runId, run, events, texts } = await runThrough(port, "support/check-policy");
   expect(run).toMatchObject({ runId, task: "support/check-policy", status: "failed" });
@@ -186,7 +190,10 @@ test("a task cannot call a connection tool that its manifest does not list", asy
     },
   });
   const mcp = await serveMcp([tool("lookup"), tool("delete")]);
-  const files = { ...checkPolicy("tools.delete(input)"), "connections.yaml": policyConnection(mcp.url) };
+  const files = {
+    ...checkPolicy("tools.delete(input)"),
+    [settingsFile]: connectionSettings(policyConnection(mcp.url)),
+  };
   const { port } = await apiServer(files, undefined, { TOKEN: secret });
   const { run, events } = await runThrough(port, "support/check-policy");
   expect(run.status).toBe("failed");
@@ -196,31 +203,18 @@ test("a task cannot call a connection tool that its manifest does not list", asy
   expect(calls).toEqual([]);
 });
 
-test("a missing or invalid secret fails start-up with a message that names its variable and quotes no value", async () => {
+test("a missing or invalid secret breaks its connection with a problem that names its variable and quotes no value", async () => {
   const config = `tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n${auth("TOKEN")}`;
-  const workspace = await serverWorkspace({ ...echo, "connections.yaml": config });
-  /** The failure start-up rejects with. A server that opens is closed and fails the test. */
-  async function open(env: Record<string, string>) {
-    const opening = openServer({
-      workspace,
-      memory: true,
-      env,
-      inference: () => Promise.resolve(fakeInference().driver),
-    });
-    const failure: unknown = await opening.then(
-      server => server.close({ graceMs: 0 }).then(() => new Error("Started")),
-      (error: unknown) => error,
-    );
-    if (!(failure instanceof QuasitError)) throw new Error("Expected a QuasitError");
-    return failure;
+  const files = { ...echo, [settingsFile]: connectionSettings(config) };
+  const path = "/settings/connections/tickets-api/auth/secret";
+  for (const [env, code, rule] of [
+    [{ OTHER: "s3cr3t-other" }, "secret_missing", "is missing or empty"],
+    [{ TOKEN: "s3cr3t\tvalue" }, "secret_invalid", "is not a valid header value"],
+  ] as const) {
+    const { port, entries } = await apiServer(files, undefined, env);
+    const answer = await call(port, "GET", "/settings");
+    const message = `Environment variable TOKEN for connection tickets-api ${rule} at ${path}`;
+    expect((answer.json as { problems: unknown }).problems).toEqual([{ path, code, message }]);
+    expect(answer.text + JSON.stringify(entries)).not.toContain("s3cr3t");
   }
-  const missing = await open({ OTHER: "s3cr3t-other" });
-  expect(missing).toMatchObject({
-    code: codes.invalid,
-    message: "connections.yaml: Environment variable TOKEN for connection tickets-api is missing or empty",
-  });
-  const invalid = await open({ TOKEN: "s3cr3t\tvalue" });
-  expect(invalid).toMatchObject({ code: codes.invalid });
-  expect(invalid.message).toContain("TOKEN");
-  expect(`${invalid.message}\n${invalid.stack ?? ""}`).not.toContain("s3cr3t");
 });

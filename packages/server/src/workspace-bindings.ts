@@ -3,6 +3,8 @@ import {
   type BindingCheck,
   checkBindings,
   type BindingChecks,
+  codes,
+  namespace,
   type TaskRevision,
   type ToolBinding,
 } from "@quasit/core";
@@ -37,9 +39,14 @@ function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck 
 
 /**
  * Check every binding of a loaded workspace as a run would bind it. A binding that fails is a diagnostic at its entry
- * of `tools` in `task.yaml`, or at its `with` when a pin is at fault. Each TypeScript task is returned for type-checking.
+ * of `tools` in `task.yaml`, or at its `with` when a pin is at fault, and so is one to a tool of a `broken` connection,
+ * which fails as a run's does. Each TypeScript task is returned for type-checking.
  */
-export function checkWorkspaceTasks(snapshot: OverlaidSnapshot, bindings: Omit<BindingChecks, "tasks">) {
+export function checkWorkspaceTasks(
+  snapshot: OverlaidSnapshot,
+  bindings: Omit<BindingChecks, "tasks">,
+  broken: ReadonlySet<string> = new Set(),
+) {
   const { tasks, directories } = snapshot;
   const checks = checkBindings({ ...bindings, tasks });
   const diagnostics: Diagnostic[] = [];
@@ -53,6 +60,12 @@ export function checkWorkspaceTasks(snapshot: OverlaidSnapshot, bindings: Omit<B
     const tools = task.manifest.tools ?? [];
     tools.forEach(({ alias, target }, index) => {
       const result = results[index];
+      const owner = namespace(target);
+      if (result?.status === "unverified" && owner !== undefined && broken.has(owner)) {
+        const message = "Tool source unavailable: " + owner;
+        diagnostics.push({ file, ...at(["tools", index]), code: codes.unavailable, message });
+        return;
+      }
       if (result?.status === "unverified") unverified.push({ file, alias, target });
       if (result?.status !== "failed") return;
       const { code, message, pin } = result;

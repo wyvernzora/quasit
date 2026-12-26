@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { describe, expect, it, onTestFinished, test, vi } from "vitest";
 
 import { codes, type JsonObject, QuasitError } from "@quasit/core";
@@ -9,7 +11,7 @@ import { asAdmin, withPostgres } from "../../store-postgres/test/database.js";
 
 import { apiServer } from "./api-workspace.js";
 import { callTool, invocation, leaseFiles } from "./lease-workspace.js";
-import { fakeInference, serverWorkspace } from "./server-workspace.js";
+import { connectionSettings, fakeInference, serverWorkspace, settingsFile } from "./server-workspace.js";
 import { triggerServer } from "./trigger-workspace.js";
 
 // Every call starts a task worker, which can take seconds on a loaded machine.
@@ -180,11 +182,13 @@ tools:
 test.each(["kv", "lease"])("a connection named %s fails start-up, because the name is reserved", async name => {
   const workspace = await serverWorkspace({
     ...leaseFiles,
-    "connections.yaml": `${name}:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n`,
+    [settingsFile]: connectionSettings(`${name}:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n`),
   });
+  const settings = join(workspace, settingsFile);
   const opening = openServer({
     workspace,
     memory: true,
+    settings,
     env: {},
     inference: () => Promise.resolve(fakeInference().driver),
   });
@@ -195,6 +199,6 @@ test.each(["kv", "lease"])("a connection named %s fails start-up, because the na
   expect(failure).toBeInstanceOf(QuasitError);
   expect(failure).toMatchObject({
     code: codes.invalid,
-    message: `connections.yaml: The connection name ${name} is reserved for the server's own tools`,
+    message: `${settings}: Reserved for the server's own tools: the connection name at /connections/${name}`,
   });
 });

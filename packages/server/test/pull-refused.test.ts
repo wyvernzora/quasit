@@ -5,7 +5,7 @@ import type { KeyValueStore } from "@quasit/core";
 import { git } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
-import { http, manifest, pullServer, yearly } from "./pull-workspace.js";
+import { manifest, pullServer, yearly } from "./pull-workspace.js";
 import { workflowId } from "./trigger-workspace.js";
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
@@ -50,13 +50,6 @@ test.each([
   ],
   ["an onFailure that names no task", {}, ["tasks/notify"], "quasit.yaml: No task named notify at /onFailure"],
   ["a broken quasit.yaml", { "quasit.yaml": "onFailure: [\n" }, [], /^quasit\.yaml: Invalid YAML /],
-  ["a broken connections.yaml", { "connections.yaml": "api: { driver: nope }\n" }, [], /^connections\.yaml: /],
-  [
-    "a connection with a reserved name",
-    { "connections.yaml": `api: ${http}\nkv: ${http}\n` },
-    [],
-    "connections.yaml: The connection name kv is reserved for the server's own tools",
-  ],
   [
     "a mount named like a connection",
     { "mounts.yaml": "api: { path: vendor/bundle }\n", ...bundle() },

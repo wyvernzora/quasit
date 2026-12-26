@@ -11,42 +11,20 @@ import { commit, git, scratch } from "../../../test/git-fixture.js";
 import { echoing, repository } from "./ref-workspace.js";
 import { fakeInference, put, serve, serverWorkspace } from "./server-workspace.js";
 
-const connections = vi.hoisted(() => ({ closed: 0 }));
-
-vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
-  return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
-      return {
-        ...loaded,
-        close() {
-          connections.closed++;
-          return loaded.close();
-        },
-      };
-    },
-  };
-});
-
 const flow = (extra: string) => ({
   "tasks/flow/task.yaml": `description: Flow\ndriver: typescript\ninput: { type: object, properties: { items: { type: array } } }\noutput: { type: object }\n${extra}`,
   "tasks/flow/task.ts": "export default () => ({});\n",
 });
-const http = "{ driver: http, baseUrl: http://127.0.0.1:9 }";
 const manifest = "description: Test\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n";
 
-/** Start a server at `ref` and expect it to fail with `message`, having opened no driver and closed what it loaded. */
-async function refused(workspace: string, ref: string, message: string | RegExp, closed = 0) {
-  connections.closed = 0;
+/** Start a server at `ref` and expect it to fail with `message`, having opened no driver. */
+async function refused(workspace: string, ref: string, message: string | RegExp) {
   const fake = fakeInference();
   const open = vi.fn(() => Promise.resolve(fake.driver));
   const opened = openServer({ workspace, ref, memory: true, env: {}, inference: open });
   await expect(opened).rejects.toMatchObject({ code: codes.invalid });
   await expect(opened).rejects.toThrow(message);
   expect(open).not.toHaveBeenCalled();
-  expect(connections.closed).toBe(closed);
 }
 
 test("an unknown ref fails start-up naming it", async () => {
@@ -91,32 +69,11 @@ test.each([
     "an onFailure task that is missing",
     { "quasit.yaml": "onFailure: nope\n" },
     "quasit.yaml: No task named nope at /onFailure",
-    0,
   ],
-  [
-    "a connection with a reserved name",
-    { "connections.yaml": `kv: ${http}\n` },
-    "connections.yaml: The connection name kv is reserved for the server's own tools",
-    1,
-  ],
-  [
-    "a mount named like a connection",
-    {
-      "connections.yaml": `api: ${http}\n`,
-      "mounts.yaml": "api: { path: vendor/bundle }\n",
-      "vendor/bundle/echo/task.yaml": manifest,
-      "vendor/bundle/echo/task.ts": "export default () => ({});\n",
-    },
-    "mounts.yaml: The mount name api is taken by a connection",
-    1,
-  ],
-])(
-  "the start-up checks refuse %s at the commit, whatever the working tree holds",
-  async (_, files, message, closed) => {
-    const { root } = await repository({ ...echoing("commit"), ...files });
-    await put(root, { "quasit.yaml": "", "connections.yaml": "", "mounts.yaml": "{}\n", ...flow("") });
-    await refused(root, "main", message, closed);
-    // The working tree, which no longer holds the broken file, starts.
-    await serve(root);
-  },
-);
+])("the start-up checks refuse %s at the commit, whatever the working tree holds", async (_, files, message) => {
+  const { root } = await repository({ ...echoing("commit"), ...files });
+  await put(root, { "quasit.yaml": "", "mounts.yaml": "{}\n", ...flow("") });
+  await refused(root, "main", message);
+  // The working tree, which no longer holds the broken file, starts.
+  await serve(root);
+});

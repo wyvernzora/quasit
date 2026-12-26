@@ -6,29 +6,23 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import { echo, fakeInference, put, serve, serverWorkspace } from "./server-workspace.js";
+import { connections } from "./connection-spy.js";
+import {
+  connectionSettings,
+  echo,
+  fakeInference,
+  put,
+  serve,
+  serverWorkspace,
+  settingsFile,
+} from "./server-workspace.js";
 
 // Every call starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
-const connections = vi.hoisted(() => ({ closed: 0 }));
-
-vi.mock("@quasit/connections", async original => {
-  const actual = await original<typeof import("@quasit/connections")>();
-  return {
-    ...actual,
-    loadConnections(...args: Parameters<typeof actual.loadConnections>) {
-      const loaded = actual.loadConnections(...args);
-      return {
-        ...loaded,
-        close() {
-          connections.closed++;
-          return loaded.close();
-        },
-      };
-    },
-  };
-});
+vi.mock("@quasit/connections", async original =>
+  (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>()),
+);
 
 const manifest = (extra = "") =>
   `description: Echo\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n${extra}`;
@@ -43,20 +37,23 @@ const mounted = (namespace: string) => ({
 const connection = "tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n";
 
 test.each([
-  ["a connection", "tickets-api", "mounts.yaml: The mount name tickets-api is taken by a connection"],
   ["the key-value tools", "kv", "mounts.yaml: The mount name kv is taken by the server's own tools"],
   ["the lease tools", "lease", "mounts.yaml: The mount name lease is taken by the server's own tools"],
-])("refuses to start with a mount named like %s, closing the connections", async (_, namespace, message) => {
-  const workspace = await serverWorkspace({ ...echo, ...mounted(namespace), "connections.yaml": connection });
-  connections.closed = 0;
+])("refuses to start with a mount named like %s, having built no connection", async (_, namespace, message) => {
+  const workspace = await serverWorkspace({
+    ...echo,
+    ...mounted(namespace),
+    [settingsFile]: connectionSettings(connection),
+  });
+  connections.built = 0;
   await expect(serve(workspace, fakeInference())).rejects.toMatchObject({ code: codes.invalid, message });
-  expect(connections.closed).toBe(1);
+  expect(connections.built).toBe(0);
 });
 
 test("starts with a valid mount, and a workspace task calls the mounted task through the engine", async () => {
   const workspace = await serverWorkspace({
     ...mounted("tickets"),
-    "connections.yaml": connection,
+    [settingsFile]: connectionSettings(connection),
     "tasks/flow/task.yaml": manifest("tools: [{ alias: echo, target: tickets/echo }]\n"),
     "tasks/flow/task.ts": "export default (input: object, { tools }) => tools.echo({ via: 'flow', ...input });\n",
   });
@@ -112,7 +109,7 @@ test("refuses every run of a mount named like a connection added while the serve
   const { port } = api.address() as { port: number };
   const workspace = await serverWorkspace({
     ...echo,
-    "connections.yaml": `tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:${String(port)}\n`,
+    [settingsFile]: connectionSettings(`tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:${String(port)}\n`),
   });
   const { server } = await serve(workspace);
   connections.closed = 0;

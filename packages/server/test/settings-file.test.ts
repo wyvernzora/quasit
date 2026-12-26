@@ -41,14 +41,17 @@ async function withSettings(text: string | undefined) {
   return { workspace, file };
 }
 
-/** Run `quasit serve` with the arguments given until it is ready or has exited, and give a way to stop it. */
+/**
+ * Run `quasit serve` with the arguments given until it is ready or has exited, and give a way to stop it. The
+ * environment sets the secret the settings name.
+ */
 async function serve(args: string[]) {
   const lines: string[] = [];
   const errors: string[] = [];
   const listeners: (() => void)[] = [];
   const ready = Promise.withResolvers<undefined>();
   const code = serveCommand(["serve", ...args], {
-    env: {},
+    env: { TICKETS_TOKEN: "made-up-token" },
     signals: { on: (_signal, listener) => listeners.push(listener), off: () => undefined },
     inference: () => Promise.resolve(fakeInference().driver),
     output: {

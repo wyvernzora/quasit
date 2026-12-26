@@ -227,8 +227,8 @@ test("a secret's name with a space is refused at its own path, quoting neither t
   }
 });
 
-test("a secret whose valid name is not in capitals is accepted, as connections.yaml accepts it", async () => {
-  const { port } = await apiServer();
+test("a secret whose valid name is not in capitals is accepted, as the drivers accept it", async () => {
+  const { port } = await apiServer(undefined, undefined, { tok_a: "made-up-value" });
   const settings = { connections: http({ auth: { header: "tok_a", secret: "tok_a" } }) };
   const stored = await call(port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
   expect(stored.status).toBe(200);

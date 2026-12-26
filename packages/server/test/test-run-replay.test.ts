@@ -9,6 +9,7 @@ import { serve } from "../../driver-mcp/test/server.js";
 
 import { apiServer } from "./api-workspace.js";
 import { callsOf, finished } from "./test-run-workspace.js";
+import { connectionSettings, settingsFile } from "./server-workspace.js";
 
 // Every run here starts TypeScript workers, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -31,7 +32,9 @@ test("a run recorded from its trace replays with every service stopped and gives
     response.writeHead(201, { "content-type": "application/json" }).end('{"note":7}');
   });
   const files = {
-    "connections.yaml": `policy:\n  driver: mcp\n  url: ${policy.url}\ncrm:\n  driver: http\n  baseUrl: ${crm.origin}\n`,
+    [settingsFile]: connectionSettings(
+      `policy:\n  driver: mcp\n  url: ${policy.url}\ncrm:\n  driver: http\n  baseUrl: ${crm.origin}\n`,
+    ),
     "tasks/support/handle/task.yaml": typescript("  - alias: route\n    target: support/route\n"),
     "tasks/support/handle/task.ts": "export default (input, { tools }) => tools.route(input);\n",
     "tasks/support/route/task.yaml": typescript(

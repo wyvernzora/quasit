@@ -1,10 +1,11 @@
 import type { OverlayCatalog } from "@quasit/catalog";
-import type { Connections } from "@quasit/connections";
 import { createEngine, type Engine } from "@quasit/core";
 import { checkLimits, createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import type { CheckRoute } from "./api-check.js";
 import { workspaceRoots } from "./check-diagnostics.js";
+import { connectedEngine } from "./connected-engine.js";
+import type { ConnectionHolder } from "./connection-holder.js";
 import { contractLister } from "./contract-list.js";
 import { inferenceOptions } from "./inference-options.js";
 import { keyValueTools } from "./key-value-tools.js";
@@ -25,14 +26,15 @@ export const unbounded = 2147483647;
  * it binds a key-value tool without pinning its namespace, and every captured field is kept, because a single operator
  * owns the workspace and its history. If the driver cannot be opened, the connections and then the stores are closed
  * before the failure is rethrown. The driver is returned too, so the server can read its `stats()`, and so are the lister
- * of `GET /contracts` and the check of `POST /check`, over the same catalog, drivers, tools and sources as the engine.
- * Each test run, however it is started, gets lease and key-value tools of its own.
+ * of `GET /contracts` and the check of `POST /check`, over the same catalog, drivers and tools as the engine. Each run,
+ * check and listing holds the connections it started with until it ends. Each test run, however it is started, gets
+ * lease and key-value tools of its own.
  */
 export async function openEngine(
   host: ServerHost,
   config: WorkspaceConfig,
   tasks: OverlayCatalog,
-  connections: Connections,
+  connections: ConnectionHolder,
   stores: ServerStores,
 ): Promise<{
   engine: Engine;
@@ -46,12 +48,10 @@ export async function openEngine(
     );
     const tools = [...leaseTools(stores.leases), ...keyValueTools(stores.keyValues)];
     const drivers = { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference };
-    const { sources } = connections;
     const engine = createEngine({
       tasks,
       drivers,
       tools,
-      sources,
       policy: toolPolicy,
       limits: config.limits,
       history: {
@@ -66,7 +66,7 @@ export async function openEngine(
       catalog: tasks,
       drivers,
       tools,
-      sources,
+      connections: connections.acquire,
       policy: toolPolicy,
       roots,
       limits: host.checkLimits ?? checkLimits,
@@ -74,7 +74,8 @@ export async function openEngine(
     const { timeoutMs } = checking.limits;
     const save = host.save === true && { save: host.workspace };
     const check = { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
-    return { engine: testRunEngine(engine), inference, contracts: contractLister(tasks, tools, sources), check };
+    const contracts = contractLister(tasks, tools, connections.acquire);
+    return { engine: testRunEngine(connectedEngine(engine, connections.acquire)), inference, contracts, check };
   } catch (error) {
     await connections.close();
     await stores.close().catch(() => undefined);

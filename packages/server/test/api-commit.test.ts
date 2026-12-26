@@ -4,7 +4,8 @@ import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
 
 import { apiServer, call } from "./api-workspace.js";
 import { echoing } from "./ref-workspace.js";
-import { base, pullServer } from "./pull-workspace.js";
+import { api, base, pullServer, pullSettings } from "./pull-workspace.js";
+import { settingsFile } from "./server-workspace.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -35,8 +36,8 @@ test("GET /commit asks no connection for its tools, as a listing would", async (
       call: () => text(""),
     },
   ]);
-  const connections = `${base["connections.yaml"]}wiki:\n  driver: mcp\n  url: ${wiki.url}\n`;
-  const { port, head } = await pullServer({ ...base, "connections.yaml": connections });
+  const settings = pullSettings({ api, wiki: { driver: "mcp", url: wiki.url } });
+  const { port, head } = await pullServer({ ...base, [settingsFile]: settings });
   expect(await call(port, "GET", "/commit")).toMatchObject({ status: 200, json: { commit: head } });
   expect(listed).toBe(0);
   // The connection does list, so a listing would have asked it.

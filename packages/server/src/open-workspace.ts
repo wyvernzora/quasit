@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
+import { connectionHolder } from "./connection-holder.js";
 import { deployedCommit, storeDeployed } from "./deployment.js";
 import type { ServerHost } from "./server-host.js";
 import { type HistoryChoice, openStores } from "./server-stores.js";
@@ -15,7 +16,8 @@ import { loadWorkspace } from "./workspace-load.js";
  * broken file fails start-up before the database is opened. With a ref the stores open first, because they hold the
  * commit to run. A failure closes whatever this has opened before it is rethrown. `deploy` stores the commit when no
  * commit was stored, which start-up does as its last step. `settings` keeps the settings document, which
- * a settings file the host names starts at version 1, and `stored` is the document start-up runs.
+ * a settings file the host names starts at version 1, and `stored` is the document start-up runs. `connections` builds
+ * the document's connections with the host's environment, once start-up applies them.
  */
 export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   // Read before anything is opened, so a file that is refused leaves nothing to close.
@@ -25,29 +27,25 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   // Only in memory, where a write cannot fail.
   if (first) await settings.replace(0, first);
   const stored = await stage("The settings could not be read", () => settings.read()).catch(async (error: unknown) => {
-    await opened.loaded.connections.close();
     await opened.stores.close().catch(() => undefined);
     throw error;
   });
-  return { ...opened, settings, stored };
+  return { ...opened, settings, stored, connections: connectionHolder(host.env) };
 }
 
 async function openSource(host: ServerHost, choice: HistoryChoice) {
   if (host.save === true && host.ref !== undefined)
     throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
   if (host.ref === undefined) {
-    const loaded = await loadWorkspace(await treeFiles(host.workspace), host.env);
-    const stores = await openStores(choice, host.triggers).catch(async (error: unknown) => {
-      await loaded.connections.close();
-      throw error;
-    });
+    const loaded = loadWorkspace(await treeFiles(host.workspace));
+    const stores = await openStores(choice, host.triggers);
     return { loaded, stores, repository: undefined, deploy: () => Promise.resolve() };
   }
   const repository = await commitRepository(host.workspace);
   const stores = await openStores(choice, host.triggers);
   try {
     const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, host.ref);
-    const loaded = await loadWorkspace(await filesAt(repository, commit), host.env);
+    const loaded = loadWorkspace(await filesAt(repository, commit));
     // Stored only once start-up has passed every check, so a tip that fails it is tried again at the next start.
     const deploy = stored ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
     return { loaded, stores, repository, deploy };

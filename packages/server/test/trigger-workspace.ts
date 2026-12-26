@@ -18,7 +18,9 @@ import { openPostgres } from "@quasit/store-postgres";
 import { parseYaml } from "../src/parse-yaml.js";
 
 import { call } from "./api-workspace.js";
-import { serverWorkspace } from "./server-workspace.js";
+import { serverWorkspace, settingsFile } from "./server-workspace.js";
+
+export { settingsFile };
 
 /** A source's output schema that declares an `items` array without requiring it. */
 export const itemsOutput = "{ type: object, properties: { items: { type: array } } }";
@@ -39,9 +41,6 @@ export const named = (name: string) => ({ workflow: workflowId(name), name });
 
 /** Where the cursor of the workflow with this name is stored, for its source, by default the key after its `#`. */
 export const stateKey = (name: string, source = name.split("#")[1] ?? "") => workflowId(name) + "#" + source;
-
-/** Where a workspace of these fixtures keeps the settings document its server starts with. */
-export const settingsFile = "settings.json";
 
 /** A workflow of the settings document, enabled unless `extra` says otherwise, with `extra` adding or replacing keys. */
 export function workflow(name: string, task: string, trigger: JsonObject, extra: JsonObject = {}): JsonObject {
@@ -121,7 +120,7 @@ interface Options {
   readonly overlays?: boolean;
   /** Open the API on a free port. */
   readonly api?: boolean;
-  /** The environment, for the secrets that `connections.yaml` names. */
+  /** The environment, for the secrets that the settings' connections name. */
   readonly env?: Record<string, string>;
   /** Keep history and leases in the database this names, instead of in memory. */
   readonly url?: string;
@@ -137,8 +136,11 @@ export async function workspaceSettings(workspace: string, url?: string) {
   if (text === undefined || url === undefined) return text === undefined ? {} : { settings: path };
   const db = await openPostgres(url);
   try {
-    const { workflows } = JSON.parse(text) as { workflows: JsonObject[] };
-    const settings = { workflows, connections: {}, server: {} };
+    const { workflows = [], connections = {} } = JSON.parse(text) as {
+      workflows?: JsonObject[];
+      connections?: JsonObject;
+    };
+    const settings = { workflows, connections, server: {} };
     await db.lockedKeyValues.set("quasit/settings", "document", { version: 1, settings });
   } finally {
     await db.close();

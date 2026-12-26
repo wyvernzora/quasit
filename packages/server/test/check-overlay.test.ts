@@ -8,7 +8,7 @@ import { secret } from "../../driver-mcp/test/server.js";
 import { apiServer, call, runs } from "./api-workspace.js";
 import { at, binding, checked, contents, imports, manifest } from "./check-workspace.js";
 import { repository } from "./ref-workspace.js";
-import { fakeInference, inference, put } from "./server-workspace.js";
+import { connectionSettings, fakeInference, inference, put, settingsFile } from "./server-workspace.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -51,7 +51,7 @@ test("with --overlays the overlaid files are checked, and nothing runs, is calle
     { definition: { name: "search", inputSchema: { type: "object" } }, call: () => (calls.push("search"), text("")) },
   ]);
   const connections = `wiki:\n  driver: mcp\n  url: ${wiki.url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-  const workspace = { ...files, "connections.yaml": connections };
+  const workspace = { ...files, [settingsFile]: connectionSettings(connections) };
   const fake = fakeInference();
   const opened = vi.spyOn(fake.driver, "open");
   const {

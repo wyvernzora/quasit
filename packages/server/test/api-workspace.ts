@@ -6,7 +6,7 @@ import { onTestFinished } from "vitest";
 import type { RunSummary, TaskDriver } from "@quasit/core";
 import { type LogEntry, openServer, type Server, type ServerHost } from "@quasit/server";
 
-import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
+import { echo, fakeInference, serverWorkspace, settingsOption } from "./server-workspace.js";
 
 /**
  * Open a server with the API on a free port and the fake inference driver, or the driver given, with the environment
@@ -24,6 +24,7 @@ export async function apiServer(
   const server = await openServer({
     workspace,
     memory: true,
+    ...(await settingsOption(workspace)),
     env,
     apiPort: 0,
     inference: () => Promise.resolve(driver ?? fake.driver),

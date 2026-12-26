@@ -1,4 +1,3 @@
-import type { Connections } from "@quasit/connections";
 import type { Engine } from "@quasit/core";
 
 import type { ApiListener } from "./api-listener.js";
@@ -18,7 +17,8 @@ export interface Opened {
   readonly gate: { drain(): Promise<void> };
   readonly engine: Engine;
   readonly notifier: ServerNotifier;
-  readonly connections: Connections;
+  /** Closes every connection built, the ones still held by a run included. */
+  readonly connections: { close(): Promise<void> };
   readonly stores: ServerStores;
 }
 

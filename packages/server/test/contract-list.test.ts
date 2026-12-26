@@ -32,6 +32,12 @@ function tool(name: string): HostTool {
 }
 
 const source = (name: string, list: ToolSource["list"]): ToolSource => ({ name, list });
+/** Hold `sources` as the server holds its connections, with nothing broken. */
+const held = (sources: readonly ToolSource[]) => () => ({
+  sources,
+  broken: new Set<string>(),
+  release: () => undefined,
+});
 const answering = (name: string, ...tools: string[]) => source(name, () => Promise.resolve(tools.map(tool)));
 
 /** The API's app over a catalog without tasks and the sources given, with a log and an engine that are spies. */
@@ -46,7 +52,7 @@ function app(sources: readonly ToolSource[], ready = true, catalog: TaskCatalog 
     log,
     track: () => undefined,
     maxBytes: 64,
-    contracts: contractLister(catalog, [], sources),
+    contracts: contractLister(catalog, [], held(sources)),
   };
   const served = apiApp(routes, () => ready);
   const ask = async (method: string, host = "127.0.0.1:8081") => {
@@ -99,14 +105,18 @@ test("a source that answers from its abort listener at the deadline is still unr
         });
       }),
   );
-  const answer = contractLister(inMemoryCatalog([]), [], [late])();
+  const answer = contractLister(inMemoryCatalog([]), [], held([late]))();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(await answer).toEqual({ tools: [], unreachable: ["late"], unusable: [] });
 });
 
 test("an answered listing leaves no timer behind", async () => {
   vi.useFakeTimers();
-  const list = contractLister(inMemoryCatalog([]), [], [answering("wiki", "wiki/search"), answering("docs", "docs/a")]);
+  const list = contractLister(
+    inMemoryCatalog([]),
+    [],
+    held([answering("wiki", "wiki/search"), answering("docs", "docs/a")]),
+  );
   expect((await list()).unreachable).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -155,7 +165,7 @@ test("a run and the listing agree on which tools of one source the engine can us
       (error: unknown) => (error instanceof QuasitError ? error.code : "thrown"),
     );
   const runs = await Promise.all(names.map(outcome));
-  const listing = await contractLister(catalog, [], [svc])();
+  const listing = await contractLister(catalog, [], held([svc]))();
   expect(runs).toEqual(["ran", "unavailable", "unavailable"]);
   const listed = listing.tools.filter(({ kind }) => kind === "connection").map(({ name }) => name);
   expect({ listed, unusable: listing.unusable, unreachable: listing.unreachable }).toEqual({
@@ -182,7 +192,7 @@ test.each([
 test("listing calls no tool's execute, whether the server's own or a connection's", async () => {
   const own = { ...tool("kv/get"), execute: vi.fn(() => Promise.resolve({})) };
   const listed = { ...tool("wiki/search"), execute: vi.fn(() => Promise.resolve({})) };
-  const list = contractLister(inMemoryCatalog([]), [own], [source("wiki", () => Promise.resolve([listed]))]);
+  const list = contractLister(inMemoryCatalog([]), [own], held([source("wiki", () => Promise.resolve([listed]))]));
   expect((await list()).tools.map(({ name, kind }) => [name, kind])).toEqual([
     ["kv/get", "host"],
     ["wiki/search", "connection"],

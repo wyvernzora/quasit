@@ -14,6 +14,7 @@ export type Notice =
   | { event: "source failing"; task: string; workflow: string; name: string; source: string; code: string }
   | { event: "run interrupted"; task: string; runId: string; workflow?: string; name?: string }
   | { event: "workflow broken"; workflow: string; name: string; code: string }
+  | { event: "connection broken"; name: string; code: string }
   | { event: "pull refused"; code: string; from: string; to?: string };
 
 export interface Notifier {
