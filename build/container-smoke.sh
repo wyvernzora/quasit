@@ -294,3 +294,53 @@ found=$(docker run --rm --network none --entrypoint sh "$image" -c 'find /app -i
 [ -z "$found" ] || fail "the image holds PGlite: $found"
 docker run --rm --network none --entrypoint sh "$image" -c 'test ! -e /state' || fail "the image has /state"
 pass "no path under /app matches pglite and /state does not exist"
+
+# 11. A server with --ref and --publish, on a read-only root filesystem with a tmpfs at /tmp, owns a
+#     repository it can write. A draft it publishes becomes the deployed commit, a run started
+#     afterwards records it, and the branch names it with the publisher of the settings as author.
+#     This runs the image's own git, which may be older than the one the tests run.
+repository="$prefix-repository"
+volume repository
+docker run --rm --network none --user 0 -v "$repository:/repository" --entrypoint chown "$image" node:node /repository \
+  >/dev/null || fail "could not hand the repository volume to node"
+echo_yaml='description: Echo\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n'
+docker run --rm --network none -v "$repository:/repository" -e echo_yaml="$echo_yaml" --entrypoint sh "$image" -c '
+  set -e
+  git init -q /repository
+  git -C /repository symbolic-ref HEAD refs/heads/main
+  mkdir -p /repository/tasks/echo
+  printf "$echo_yaml" >/repository/tasks/echo/task.yaml
+  echo "export default (input: object) => ({ ...input, from: \"first\" });" >/repository/tasks/echo/task.ts
+  git -C /repository add -A
+  git -C /repository -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m First
+' >/dev/null 2>&1 || fail "could not create the repository with the image's git"
+start publish --read-only --tmpfs /tmp --network none -v "$repository:/repository" "$image" \
+  serve --workspace /repository --ref main --publish --memory --health-port 8080 --api-port 8081
+wait_healthy "$server" 60
+# One request with a JSON body from inside the container, printing its status and body.
+send() {
+  docker exec "$1" node -e "fetch('http://127.0.0.1:8081' + process.argv[2], { method: process.argv[1],
+    headers: { 'content-type': 'application/json' }, body: process.argv[3] })
+    .then(async r => console.log(r.status, await r.text()))" "$2" "$3" "$4"
+}
+before=$(api "$server" /commit | jq -r .commit) || fail "GET /commit failed before the publish"
+publisher='{"version":0,"settings":{"server":{"publisher":{"name":"Smoke Publisher","email":"smoke@example.invalid"}}}}'
+[[ "$(send "$server" PUT /settings "$publisher")" == "200 "* ]] || fail "PUT /settings did not store the publisher"
+draft='{"version":0,"overlay":{"tasks/echo/task.ts":"export default (input: object) => ({ ...input, from: \"second\" });\n"}}'
+stored=$(send "$server" PUT /drafts/fix "$draft")
+[[ "$stored" == "200 "* ]] || fail "PUT /drafts/fix answered $stored"
+version=$(echo "${stored#200 }" | jq -r .version)
+published=$(send "$server" POST /drafts/fix/publish "{\"version\":$version,\"message\":\"Say second\"}")
+[[ "$published" == "200 "* ]] || fail "POST /drafts/fix/publish answered $published"
+commit=$(echo "${published#200 }" | jq -r --arg before "$before" 'select(.previous == $before and .draft == "fix") | .commit')
+[[ "$commit" =~ ^[0-9a-f]{40}$ && "$commit" != "$before" ]] || fail "the publish answered $published"
+[ "$(api "$server" /commit | jq -r .commit)" = "$commit" ] || fail "GET /commit does not name the published commit"
+started=$(send "$server" POST /runs '{"task":"echo","input":{}}')
+run_id=$(echo "${started#* }" | jq -r .runId)
+within 30 logged "$server" ".msg == \"run finished\" and .runId == \"$run_id\"" || fail "run $run_id did not finish"
+api "$server" "/runs/$run_id" | jq -e --arg commit "$commit" '.run.commit == $commit and .run.status == "succeeded"' \
+  >/dev/null || fail "run $run_id does not record the published commit"
+named=$(docker exec "$server" git -C /repository log -1 --format='%H %an <%ae>' refs/heads/main) ||
+  fail "could not read the branch in the container"
+[ "$named" = "$commit Smoke Publisher <smoke@example.invalid>" ] || fail "the branch names '$named'"
+pass "the image's git published $commit, which runs record and main names with the publisher as author"

@@ -26,7 +26,7 @@ const defaultMaxBytes = 1048576;
 /** Open the host for one workspace: its engine, health check, API and workflows. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const opened = await openWorkspace(host, historyOf(host));
-  const { loaded, recorded, stores, repository, deploy, settings, stored, connections } = opened;
+  const { loaded, recorded, stores, repository, deploy, settings, stored, connections, branch } = opened;
   const log = logSink(host.log ?? (() => 0));
   const server = serverGate(stored.settings.server, log, max => inference.setMaxSessions?.(max));
   const now: Running = { commit: loaded.commit, tasks: loaded.size };
@@ -49,8 +49,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const maxBytes = () => server.settings().limits.maxBytes ?? defaultMaxBytes;
   let closing = false;
   const deploying = { host, repository, now, catalog, connections, log, notifier, closing: () => closing };
-  const kept = { loaded, recorded, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
-  const deployment = serverDeployment({ ...deploying, ...kept, scheduler: () => scheduler });
+  const kept = { loaded, recorded, branch, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
+  const deployment = serverDeployment({ ...deploying, ...kept, check: check.check, scheduler: () => scheduler });
   const { workflows, pull, source, reread } = deployment;
   const own = { reader, notifier, log, maxBytes, contracts, check, settings: { keeper: settings, workflows, reread } };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, pull, source);

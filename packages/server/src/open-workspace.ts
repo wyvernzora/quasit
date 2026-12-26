@@ -15,8 +15,8 @@ import { commitWorkspace, treeWorkspace } from "./workspace-load.js";
  * one that cannot be read fails start-up before the database is opened. With a ref the stores open first, because they
  * hold the commit to run. Files that do not load fail nothing: the workspace then has no tasks and says why. A failure
  * closes whatever this has opened before it is rethrown. `recorded` says whether the commit was stored by an earlier
- * start. `deploy` stores the commit when no commit was stored and its
- * files load, which start-up does as its last step. `settings` keeps the settings document, which
+ * start, and `branch` the full name of the branch a server that publishes moves. `deploy` stores the commit when no
+ * commit was stored and its files load, which start-up does as its last step. `settings` keeps the settings document, which
  * a settings file the host names starts at version 1, and `stored` is the document start-up runs. `connections` builds
  * the document's connections with the host's environment, once start-up applies them.
  */
@@ -42,20 +42,29 @@ async function openSource(host: ServerHost, choice: HistoryChoice) {
   if (host.ref === undefined) {
     const loaded = await treeWorkspace(host.workspace);
     const stores = await openStores(choice, host.triggers);
-    return { loaded, stores, repository: undefined, recorded: false, deploy: () => Promise.resolve() };
+    return {
+      loaded,
+      stores,
+      repository: undefined,
+      recorded: false,
+      deploy: () => Promise.resolve(),
+      branch: undefined,
+    };
   }
   const repository = await commitRepository(host.workspace);
-  // Resolved once, before the stores open: a publish moves this branch, and a tag or an object name is no branch.
-  if (host.publish === true && (await repository.branch(host.ref)) === undefined)
+  // Resolved once, before the stores open: a publish moves this branch, and a tag or an object name is no branch. A
+  // symbolic ref such as HEAD can point elsewhere later, so start-up and every pull resolve the branch, not the ref.
+  const branch = host.publish === true ? await repository.branch(host.ref) : undefined;
+  if (host.publish === true && branch === undefined)
     throw new QuasitError(codes.invalid, `--publish moves a branch, and --ref ${JSON.stringify(host.ref)} names none`);
   const stores = await openStores(choice, host.triggers);
   try {
-    const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, host.ref);
+    const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, branch ?? host.ref);
     const loaded = await commitWorkspace(repository, commit, host.workspace);
     // Stored only once start-up has passed every check, so a tip that fails it or does not load is tried again next time.
     const keep = stored || loaded.snapshot.problem !== undefined;
     const deploy = keep ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
-    return { loaded, stores, repository, recorded: stored, deploy };
+    return { loaded, stores, repository, recorded: stored, deploy, branch };
   } catch (error) {
     await stores.close().catch(() => undefined);
     throw error;

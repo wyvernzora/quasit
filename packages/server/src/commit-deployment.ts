@@ -3,8 +3,10 @@ import type { GitRepository, OverlayCatalog } from "@quasit/catalog";
 import { deployer } from "./deployer.js";
 import { draftsKeeper } from "./drafts-keeper.js";
 import { checkedCatalog } from "./mount-names.js";
+import { publishGate } from "./publish-gate.js";
 import { pullGate } from "./pull-gate.js";
 import type { Deploying } from "./server-deployment.js";
+import { defaultPublisher } from "./settings-server.js";
 import type { WorkflowGate } from "./workflow-gate.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
 
@@ -20,7 +22,7 @@ export interface CommitDeploying extends Deploying {
 
 /**
  * The pull gate of a server that runs a commit, over the deployer that owns its deployed commit, and with `--publish`
- * its drafts. A candidate that passes swaps the catalog in one assignment and then moves the scheduler and the
+ * its drafts and what publishes them, over the same deployer, so a publish deploys as a pull does. A candidate that passes swaps the catalog in one assignment and then moves the scheduler and the
  * connections to the same settings over its tasks.
  */
 export function commitDeployment(deploying: CommitDeploying) {
@@ -37,13 +39,28 @@ export function commitDeployment(deploying: CommitDeploying) {
       Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
     },
   });
+  const counts = () => ({ tasks: now.tasks, workflows: workflows.count() });
   const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
-    counts: () => ({ tasks: now.tasks, workflows: workflows.count() }),
+    counts,
     queue: workflows.queue,
     deployer: commits,
   });
   const drafts = host.publish === true ? draftsKeeper(deploying.keyValues) : undefined;
-  return { ...pulls, source: { repository, commit: () => now.commit, drafts } };
+  const { branch, check } = deploying;
+  const publishing = drafts && branch !== undefined && check !== undefined;
+  const publish = publishing
+    ? publishGate({
+        ...deploying,
+        branch,
+        check,
+        drafts,
+        deployer: commits,
+        queue: workflows.queue,
+        publisher: () => deploying.server.settings().publisher ?? defaultPublisher,
+        counts,
+      })
+    : undefined;
+  return { ...pulls, source: { repository, commit: () => now.commit, drafts, publish } };
 }

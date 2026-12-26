@@ -1,6 +1,6 @@
 import type { GitRepository } from "@quasit/catalog";
 
-import { Refusal } from "./pull-answer.js";
+import { failedStep, Refusal } from "./pull-answer.js";
 import { describe, stage } from "./stages.js";
 import { filesAt, refuseShallow } from "./workspace-commit.js";
 import { type LoadedWorkspace, loadWorkspace } from "./workspace-load.js";
@@ -11,7 +11,7 @@ export async function candidateCommit(repository: GitRepository, workspace: stri
     await refuseShallow(repository, workspace);
     return await stage("The ref could not be resolved", () => repository.resolve(ref));
   } catch (error) {
-    throw new Refusal("rejected", describe(error, "The ref could not be resolved"));
+    throw failedStep(error, "The ref could not be resolved");
   }
 }
 
@@ -38,6 +38,6 @@ export async function loadCandidate(
   try {
     return loadWorkspace(await filesAt(repository, to), connections);
   } catch (error) {
-    throw new Refusal("rejected", describe(error, "The candidate could not be loaded"), to);
+    throw failedStep(error, "The candidate could not be loaded", to);
   }
 }

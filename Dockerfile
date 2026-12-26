@@ -30,7 +30,9 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
   && chown node:node /credentials \
   && chmod 700 /credentials
 # With --ref the server reads its workspace repository through git, which needs only the executable: rev-parse,
-# ls-tree, cat-file and merge-base are built into it. The package is not installed, because it adds about 33 MB
+# ls-tree, cat-file and merge-base are built into it, and so are what --publish writes with: config, hash-object,
+# read-tree, update-index, write-tree, commit-tree, check-ref-format, symbolic-ref, update-ref and for-each-ref.
+# The package is not installed, because it adds about 33 MB
 # compressed against about 2 MB for the binary and brings the helpers that fetch from a remote, which the server must
 # never contact. The binary's shared libraries, libpcre2-8, libz and libc, are in the base image already, and the
 # version check fails the build if one goes missing.
