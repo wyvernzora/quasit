@@ -310,6 +310,32 @@ and runs what it can. Settings exported from one
 server and applied to an empty one start the same workflows. The deployed commit holds no
 trigger, connection or server setting.
 
+**Status** — Passed. The server ran from its container image with a read-only root, with
+settings, run history and trigger state in Postgres 19, over throwaway repositories and
+stub services. No real service was involved. A polled workflow was disabled, enabled and
+moved from a two-second to a six-second interval through the API. It started no run in the
+23 seconds it was disabled, the container was never restarted and the deployed commit did
+not move. Renamed, it kept its timer and its cursor: 32 runs received 32 consecutive items,
+each once, and the runs from before and after the rename are listed under its ID. Two
+workflows started one task with different fixed input, and each run showed that input
+beside the trigger's items and named its workflow. A fixed input that the task's schema
+rejects was refused with its path, and nothing was stored. A pull of a commit that deletes
+the task of an enabled workflow was refused as `rejected` while the workflow went on
+running, and was accepted once the workflow was disabled. A connection added through the
+API was called by the next run. A run that was waiting between two calls when the address
+of its connection changed made its second call to the old address, and the next run called
+the new one. The secret, a made-up value, appeared in no settings answer, export, trace,
+log or database dump, where the same search found a marker string. A server whose settings
+held a workflow on a missing task and a connection with an unset variable started, listed
+both and ran the workflow that fit. On a commit with a task file that does not parse it
+started as well, listed the workspace first and ran nothing, since such a workspace has no
+tasks, and a pull of the repaired commit brought the working workflow back with no restart.
+That state was arranged by moving the ref and clearing the deployed commit while the server
+was stopped, because a write refuses to create it. Settings exported from the first server
+and applied to an empty one gave the same workflows by ID, and each enabled one started
+runs there. The deployed commits held task files only. A pull no longer restarts the server
+for any change, so the restart that the status of phase 5 records no longer happens.
+
 ## 9. Publish from the server
 
 A change to the tasks goes live through an action on the server, not through a merge
