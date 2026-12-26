@@ -21,6 +21,10 @@ export interface GateHost {
   readonly keyValues: KeyValueStore;
   /** The deployed commit at start-up. */
   readonly commit: string;
+  /** Whether the files of `commit` did not load, so nothing works that a candidate could break. */
+  readonly empty: boolean;
+  /** Whether `commit` is stored as the deployed commit, which a candidate must then descend from. */
+  readonly recorded: boolean;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
   /** Whether shutdown has begun. */
@@ -37,12 +41,15 @@ export interface GateHost {
 
 /**
  * Move the deployed commit forward to what the ref names now, only to a commit that passes every check start-up makes
- * and breaks neither the failure task nor an enabled workflow that runs now. Pulls run one at a time, in the queue
- * settings writes share. A refusal changes nothing, and is logged and notified.
+ * and breaks neither the failure task nor an enabled workflow that runs now. While the deployed commit's files do not
+ * load, the ref's commit is loaded even when it is that one, and, when no earlier start stored the deployed commit,
+ * even when it does not descend from it. Pulls run one at a time, in the queue settings writes share. A refusal changes
+ * nothing, and is logged and notified.
  */
 export function pullGate(host: GateHost) {
   const { repository, log } = host;
   let deployed = host.commit;
+  let { empty } = host;
   /** Why no further pull can apply, if none can. */
   const ending = () => (host.closing() ? "The server is closing" : undefined);
   function refused(refusal: Refusal): Pulled {
@@ -61,11 +68,11 @@ export function pullGate(host: GateHost) {
     // Checked again once the candidate is resolved, so a pull that resumes after shutdown began never answers success.
     const resumed = ending();
     if (resumed !== undefined) throw new Refusal(codes.closed, resumed, to);
-    if (to === from) {
+    if (to === from && !empty) {
       log({ level: "info", msg: "pulled", from, to, ...host.counts() });
       return { commit: to, previous: from, changed: false };
     }
-    await refuseRewrite(repository, from, to);
+    if (host.recorded || !empty) await refuseRewrite(repository, from, to);
     const candidate = await loadCandidate(repository, to, host.working());
     const broken = host.breaks(candidate.snapshot);
     if (broken !== undefined) throw new Refusal("rejected", broken, to);
@@ -75,6 +82,7 @@ export function pullGate(host: GateHost) {
       throw new Refusal(codes.unavailable, describe(error, "The deployed commit could not be stored"), to);
     });
     deployed = to;
+    empty = false;
     host.apply(candidate);
     log({ level: "info", msg: "pulled", from, to, ...host.counts() });
     return { commit: to, previous: from, changed: true };

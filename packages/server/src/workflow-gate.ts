@@ -30,14 +30,19 @@ export type Written = { stored: StoredSettings } | { refused: string } | "confli
 /**
  * Keep the scheduler on the enabled workflows of the stored settings, `stored` at start-up, and the rest on its other
  * parts. A workflow that breaks a rule over the tasks it runs over is broken: it starts nothing, and is logged
- * and notified once when it becomes so. Settings writes, and the pulls that share `queue`, run one at a time.
+ * and notified once when it becomes so. Files that do not load give no tasks, and are logged once when they stop
+ * loading. Settings writes, and the pulls that share `queue`, run one at a time.
  */
 export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   const queue = oneAtATime();
   let kept = stored.settings;
   let broken: readonly BrokenWorkflow[] = [];
+  let workspace: Deployed["problem"];
   /** Work out again what is broken over `deployed`, report what has just broken, and run the rest. */
   function apply(deployed: Deployed) {
+    const { code, message } = deployed.problem ?? {};
+    if (code && message && !workspace) host.log({ level: "error", msg: "workspace broken", code, message });
+    workspace = deployed.problem;
     host.parts.apply(kept, deployed);
     const checked = workflowTriggers(kept.workflows, deployed.tasks);
     const before = new Set(broken.map(({ id }) => id));
@@ -51,23 +56,23 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   }
   /**
    * Store `settings` over `version` and run on it, unless its other parts refuse it or an enabled workflow that is new,
-   * or differs from the stored one with its ID, breaks a rule: one that comes back broken and unchanged is stored.
+   * or differs from the stored one with its ID, breaks a rule: one that comes back broken and unchanged is stored. A
+   * refused write works out again what is broken over the tasks it read, so the refusal and `problems` agree.
    */
   async function write(version: number, settings: Settings): Promise<Written> {
-    let current: StoredSettings;
-    let deployed: Deployed;
-    try {
-      [current, deployed] = await Promise.all([host.keeper.read(), host.deployed()]);
-    } catch {
-      return codes.unavailable;
-    }
+    const read = await Promise.all([host.keeper.read(), host.deployed()]).catch(() => undefined);
+    if (read === undefined) return codes.unavailable;
+    const [current, deployed] = read;
     if (current.version !== version) return "conflict";
     const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
     const changed = ({ id, index }: BrokenWorkflow) => !isDeepStrictEqual(before.get(id), settings.workflows[index]);
     const refused =
       host.parts.refusal(current.settings, settings, deployed) ??
       workflowTriggers(settings.workflows, deployed.tasks).broken.find(changed)?.problem.message;
-    if (refused !== undefined) return { refused };
+    if (refused !== undefined) {
+      apply(deployed);
+      return { refused };
+    }
     const written = await host.keeper.replace(version, settings).catch(() => null);
     if (written === null) return codes.unavailable;
     if (!written) return "conflict";
@@ -81,6 +86,7 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
     write: (version: number, settings: Settings) => queue.run(() => write(version, settings)),
     /** What the server cannot run now, by path, code and rule, which quote no value. */
     problems: () => [
+      ...(workspace ? [{ ...workspace }] : []),
       ...broken.map(({ problem }) => ({ path: problem.path, code: problem.code, message: problem.message })),
       ...host.parts.problems(),
     ],

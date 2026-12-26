@@ -61,7 +61,7 @@ function stubApp(stubs: Stubs = {}) {
     },
     () => stubs.ready ?? true,
     undefined,
-    stubs.repository,
+    stubs.repository && { repository: stubs.repository, commit: () => undefined },
   );
   /** One request from a loopback page. `headers` override the defaults, and an undefined value removes one. */
   const ask = async (

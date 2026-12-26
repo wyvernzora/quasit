@@ -3,9 +3,10 @@ import { type Connections, connectionsOf, SecretError } from "@quasit/connection
 import { type JsonObject, namespace } from "@quasit/core";
 
 import { connectionDrivers } from "./drivers.js";
+import type { WorkspaceProblem } from "./workspace-problem.js";
 
-/** What the server runs now, which the connections are checked against. */
-export type Deployed = Pick<WorkspaceSnapshot, "tasks" | "mounts">;
+/** What the server runs now, which the connections are checked against, and why it is nothing if its files do not load. */
+export type Deployed = Pick<WorkspaceSnapshot, "tasks" | "mounts"> & { readonly problem?: WorkspaceProblem };
 
 /** Where the settings document keeps the connections. */
 export const connectionsPath = "/settings/connections";

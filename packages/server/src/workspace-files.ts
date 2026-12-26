@@ -1,6 +1,7 @@
-import { filesystemCatalog, type OverlayCatalog, type WorkspaceSnapshot } from "@quasit/catalog";
+import { readdir } from "node:fs/promises";
 
-import { taskFormats } from "./drivers.js";
+import type { OverlayCatalog, WorkspaceSnapshot } from "@quasit/catalog";
+
 import { stage } from "./stages.js";
 
 /** What a workspace holds at start-up, read for the checks that start-up makes before it opens anything. */
@@ -11,9 +12,12 @@ export interface WorkspaceFiles {
   readonly snapshot: WorkspaceSnapshot;
 }
 
-/** The working tree at `workspace`, whose tasks are read again for every run. */
-export async function treeFiles(workspace: string): Promise<WorkspaceFiles> {
-  const tasks = filesystemCatalog(taskFormats, workspace);
-  const snapshot = await stage("The tasks could not be read", () => tasks.snapshot());
-  return { tasks, snapshot };
+/**
+ * The tasks of the working tree at `workspace` now, from its catalog `tasks`. The catalog refuses a directory it cannot
+ * read as it refuses a file that does not parse, so the directory is opened first: one that cannot be opened is a
+ * failure to read the workspace, never a refusal of its files.
+ */
+export async function treeSnapshot(workspace: string, tasks: OverlayCatalog) {
+  await stage("The workspace could not be opened", () => readdir(workspace));
+  return stage("The tasks could not be read", () => tasks.snapshot());
 }

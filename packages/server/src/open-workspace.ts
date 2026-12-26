@@ -7,15 +7,16 @@ import { type HistoryChoice, openStores } from "./server-stores.js";
 import { settingsFile } from "./settings-file.js";
 import { settingsKeeper } from "./settings-keeper.js";
 import { stage } from "./stages.js";
-import { commitRepository, filesAt } from "./workspace-commit.js";
-import { treeFiles } from "./workspace-files.js";
-import { loadWorkspace } from "./workspace-load.js";
+import { commitRepository } from "./workspace-commit.js";
+import { commitWorkspace, treeWorkspace } from "./workspace-load.js";
 
 /**
- * Open what start-up needs before the engine: the workspace, checked, and the stores. A working tree is read first, so a
- * broken file fails start-up before the database is opened. With a ref the stores open first, because they hold the
- * commit to run. A failure closes whatever this has opened before it is rethrown. `deploy` stores the commit when no
- * commit was stored, which start-up does as its last step. `settings` keeps the settings document, which
+ * Open what start-up needs before the engine: the workspace, checked, and the stores. A working tree is read first, so
+ * one that cannot be read fails start-up before the database is opened. With a ref the stores open first, because they
+ * hold the commit to run. Files that do not load fail nothing: the workspace then has no tasks and says why. A failure
+ * closes whatever this has opened before it is rethrown. `recorded` says whether the commit was stored by an earlier
+ * start. `deploy` stores the commit when no commit was stored and its
+ * files load, which start-up does as its last step. `settings` keeps the settings document, which
  * a settings file the host names starts at version 1, and `stored` is the document start-up runs. `connections` builds
  * the document's connections with the host's environment, once start-up applies them.
  */
@@ -37,18 +38,19 @@ async function openSource(host: ServerHost, choice: HistoryChoice) {
   if (host.save === true && host.ref !== undefined)
     throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
   if (host.ref === undefined) {
-    const loaded = loadWorkspace(await treeFiles(host.workspace));
+    const loaded = await treeWorkspace(host.workspace);
     const stores = await openStores(choice, host.triggers);
-    return { loaded, stores, repository: undefined, deploy: () => Promise.resolve() };
+    return { loaded, stores, repository: undefined, recorded: false, deploy: () => Promise.resolve() };
   }
   const repository = await commitRepository(host.workspace);
   const stores = await openStores(choice, host.triggers);
   try {
     const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, host.ref);
-    const loaded = loadWorkspace(await filesAt(repository, commit));
-    // Stored only once start-up has passed every check, so a tip that fails it is tried again at the next start.
-    const deploy = stored ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
-    return { loaded, stores, repository, deploy };
+    const loaded = await commitWorkspace(repository, commit, host.workspace);
+    // Stored only once start-up has passed every check, so a tip that fails it or does not load is tried again next time.
+    const keep = stored || loaded.snapshot.problem !== undefined;
+    const deploy = keep ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
+    return { loaded, stores, repository, recorded: stored, deploy };
   } catch (error) {
     await stores.close().catch(() => undefined);
     throw error;

@@ -26,11 +26,17 @@ export interface ApiRoutes extends RunRoutes {
   readonly settings?: SettingsRoute;
 }
 
+/** What a server that runs a commit reads: its repository, and the commit it runs now, which a pull moves. */
+export interface CommitSource {
+  readonly repository: GitRepository;
+  readonly commit: () => string | undefined;
+}
+
 /**
  * The API's routes behind the checks of `apiGuard`. Every response but the page's is JSON that quotes no task, engine
  * or library.
  */
-export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, repository?: GitRepository) {
+export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, source?: CommitSource) {
   const app = new Hono();
   app.use(apiGuard(ready));
   // A run's body can then carry an overlay, so it is read up to the ceiling a check's is, or the server's if higher.
@@ -41,8 +47,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
   runRoutes(app, overlays ? { ...routes, ...own } : routes);
   app.get("/contracts", async c => c.json(await routes.contracts()));
   // A client learns what the server runs without paying for a live listing. Only a server that runs a commit names one,
-  // and its catalog holds that commit loaded, so the snapshot costs nothing.
-  app.get("/commit", async c => c.json(repository ? { commit: (await routes.tasks.snapshot()).commit } : {}));
+  // even one whose files do not load, which is the commit a pull moves from.
+  app.get("/commit", c => c.json(source ? { commit: source.commit() } : {}));
   const paths: [string, string][] = [
     ["/runs", "GET, HEAD, POST"],
     ["/runs/:runId", "GET, HEAD"],
@@ -70,8 +76,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, rep
     pullRoute(app, pull);
     paths.push(["/pull", "POST"]);
   }
-  if (repository) {
-    sourceRoute(app, routes.reader, repository);
+  if (source) {
+    sourceRoute(app, routes.reader, source.repository);
     paths.push([sourcePath, "GET, HEAD"]);
   }
   pageRoute(app, routes.page);

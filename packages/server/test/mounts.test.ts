@@ -6,16 +6,9 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
+import { apiServer, call } from "./api-workspace.js";
 import { connections } from "./connection-spy.js";
-import {
-  connectionSettings,
-  echo,
-  fakeInference,
-  put,
-  serve,
-  serverWorkspace,
-  settingsFile,
-} from "./server-workspace.js";
+import { connectionSettings, echo, put, serve, serverWorkspace, settingsFile } from "./server-workspace.js";
 
 // Every call starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -39,15 +32,15 @@ const connection = "tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\
 test.each([
   ["the key-value tools", "kv", "mounts.yaml: The mount name kv is taken by the server's own tools"],
   ["the lease tools", "lease", "mounts.yaml: The mount name lease is taken by the server's own tools"],
-])("refuses to start with a mount named like %s, having built no connection", async (_, namespace, message) => {
-  const workspace = await serverWorkspace({
+])("starts with a mount named like %s with no tasks, and says why", async (_, namespace, message) => {
+  const { server, port } = await apiServer({
     ...echo,
     ...mounted(namespace),
     [settingsFile]: connectionSettings(connection),
   });
-  connections.built = 0;
-  await expect(serve(workspace, fakeInference())).rejects.toMatchObject({ code: codes.invalid, message });
-  expect(connections.built).toBe(0);
+  expect(server.tasks).toBe(0);
+  const { problems } = (await call(port, "GET", "/settings")).json as { problems: unknown[] };
+  expect(problems).toEqual([{ path: "/workspace", code: "workspace_invalid", message }]);
 });
 
 test("starts with a valid mount, and a workspace task calls the mounted task through the engine", async () => {

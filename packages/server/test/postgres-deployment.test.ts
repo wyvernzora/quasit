@@ -1,11 +1,13 @@
 import { once } from "node:events";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { join } from "node:path";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openServer } from "@quasit/server";
 
-import { commit } from "../../../test/git-fixture.js";
+import { commit, git } from "../../../test/git-fixture.js";
 import { asAdmin, databaseUrl, openPool, withPostgres } from "../../store-postgres/test/database.js";
 
 import { call } from "./api-workspace.js";
@@ -61,6 +63,41 @@ withPostgres("the deployed commit on a Postgres database", (url, database) => {
     const { root } = await repository(echoing("first"));
     await expect(open(root, port)).rejects.toMatchObject({ code: "EADDRINUSE" });
     expect(await stored()).toEqual([]);
+  });
+
+  it("is not stored by a start whose files do not load, so the next start loads what the ref names then", async () => {
+    await asAdmin("DELETE FROM quasit_kv", database);
+    const { root } = await repository({ ...echoing("first"), "tasks/bad/task.yaml": "description: Bad\n" });
+    const broken = await open(root);
+    expect(broken.tasks).toBe(0);
+    await broken.close({ graceMs: 0 });
+    expect(await stored()).toEqual([]);
+    await rm(join(root, "tasks/bad"), { recursive: true });
+    const fixed = commit(root);
+    const server = await open(root);
+    onTestFinished(() => server.close({ graceMs: 0 }));
+    expect([server.commit, server.tasks]).toEqual([fixed, 1]);
+    expect(await stored()).toEqual([{ value: JSON.stringify(fixed) }]);
+  });
+
+  it("that stops loading still refuses a pull of a ref that does not descend from it", async () => {
+    await asAdmin("DELETE FROM quasit_kv", database);
+    const { root, head } = await repository(echoing("first"));
+    await (await open(root)).close({ graceMs: 0 });
+    expect(await stored()).toEqual([{ value: JSON.stringify(head) }]);
+    // The stored commit no longer loads once the object of one of its files is gone.
+    const blob = git(root, "rev-parse", `${head}:tasks/echo/task.ts`);
+    await rm(join(root, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+    git(root, "checkout", "-q", "--orphan", "orphan");
+    await put(root, echoing("orphan"));
+    const orphan = commit(root);
+    git(root, "branch", "-q", "-f", "main", orphan);
+    const server = await open(root);
+    onTestFinished(() => server.close({ graceMs: 0 }));
+    expect([server.commit, server.tasks]).toEqual([head, 0]);
+    const answer = await call(server.apiPort ?? 0, "POST", "/pull", "");
+    expect([answer.status, answer.json]).toEqual([409, { code: "not_fast_forward" }]);
+    expect([server.commit, await stored()]).toEqual([head, [{ value: JSON.stringify(head) }]]);
   });
 
   it("is not stored by a first start whose write a table lock held while the lock session was terminated", async () => {

@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
+import { apiServer, call } from "./api-workspace.js";
 import { manifest, pullServer } from "./pull-workspace.js";
 import { connectionSettings, echo, put, serve, serverWorkspace, settingsFile } from "./server-workspace.js";
 
@@ -23,9 +24,11 @@ const connection = {
 test.each([
   ["lease/claim", "The task name lease/claim is inside the namespace of the server's own tools"],
   ["kv/get/deep", "The task name kv/get/deep is inside the namespace of the server's own tools"],
-])("refuses to start with a task named %s", async (name, message) => {
-  const workspace = await serverWorkspace({ ...echo, ...task(name), ...connection });
-  await expect(serve(workspace)).rejects.toMatchObject({ code: codes.invalid, message });
+])("starts with a task named %s with no tasks, and says why", async (name, message) => {
+  const { server, port } = await apiServer({ ...echo, ...task(name), ...connection });
+  expect(server.tasks).toBe(0);
+  const { problems } = (await call(port, "GET", "/settings")).json as { problems: unknown[] };
+  expect(problems).toEqual([{ path: "/workspace", code: "workspace_invalid", message }]);
 });
 
 test("a task named like a namespace, without a slash, or in a namespace no source owns starts", async () => {

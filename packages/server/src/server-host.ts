@@ -71,7 +71,10 @@ export interface ServerHost {
 
 export interface Server {
   readonly engine: Engine;
-  /** The full object name of the deployed commit, which a pull moves, or undefined for a working tree. */
+  /**
+   * The full object name of the deployed commit, which a pull moves, or of the commit start-up read when its files do
+   * not load, or undefined for a working tree.
+   */
   readonly commit: string | undefined;
   /**
    * The number of tasks the workspace held at start-up, or at the commit pulled last. A working tree's tasks are read
