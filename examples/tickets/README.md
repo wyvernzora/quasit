@@ -34,10 +34,19 @@ Each TypeScript task imports its `Input`, `Output` and `Context` from
 `./types.js`. The server generates them from the task's schemas and the
 contracts of the tools it binds. They are not in the repository. The same test
 file checks the example through `POST /check` against the `fixture` connection
-and expects no diagnostics. To write the files next to the tasks, serve the
-example with that connection and run:
+and expects no diagnostics. To write the files next to the tasks, put that
+connection in a settings file, such as this one, with the URL of a server that
+publishes the three tools:
+
+```yaml
+connections:
+  fixture: { driver: mcp, url: http://127.0.0.1:9100/mcp }
+```
+
+Then serve the example with it and run:
 
 ```sh
+quasit serve --workspace examples/tickets --memory --settings settings.yaml --api-port 8081
 quasit check --types examples/tickets
 ```
 

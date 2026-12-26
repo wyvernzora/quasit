@@ -60,6 +60,8 @@ could be anything. Each driver documents its own keys: [`http`](../driver-http/R
 Each secret is read from `env` and its value sent verbatim as the named header. A missing or empty
 variable fails the build with an error that names the variable and the connection. A value
 that is not printable ASCII without leading or trailing spaces also fails, without quoting it.
+Both throw a `SecretError`, whose `code` is `secret_missing` or `secret_invalid` and whose `path`
+is the entry's `/auth/secret`, so a host can report the connection without failing.
 The shared `credential` helper refuses `Content-Type` as the header for every driver that reads `auth`
 with it, including `http` and `mcp`, because both the [`request` tool](../driver-http/README.md#the-request-tool)
 and the MCP transport set it. [`mcp`](../driver-mcp/README.md) refuses further headers of its own.
