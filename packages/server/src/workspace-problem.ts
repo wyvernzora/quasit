@@ -1,8 +1,9 @@
-import type { OverlayCatalog, WorkspaceSnapshot } from "@quasit/catalog";
+import { type GitRepository, overlaidCommit, type OverlayCatalog, type WorkspaceSnapshot } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { relativeMessage, workspaceRoots } from "./check-diagnostics.js";
 import type { Deployed } from "./connection-problems.js";
+import { taskFormats } from "./drivers.js";
 import { checkNames } from "./mount-names.js";
 
 /** Why the server runs no task: the workspace's files do not load, as the catalog or the name check says. */
@@ -30,8 +31,13 @@ export async function deployedTasks(read: () => Promise<WorkspaceSnapshot>, work
   }
 }
 
-/** The catalog of a commit whose files do not load: every load is refused with the message of `problem`. */
-export function refusedCatalog(problem: WorkspaceProblem): OverlayCatalog {
-  const refuse = () => Promise.reject(new QuasitError(codes.invalid, problem.message));
-  return { snapshot: refuse, overlaid: refuse };
+/**
+ * The catalog of a commit whose files do not load: a snapshot is refused with the message of `problem`, and a load
+ * under an overlay loads the commit with the overlay, judged by itself, as over a working tree.
+ */
+export function refusedCatalog(problem: WorkspaceProblem, repository: GitRepository, commit: string): OverlayCatalog {
+  return {
+    snapshot: () => Promise.reject(new QuasitError(codes.invalid, problem.message)),
+    overlaid: overlay => overlaidCommit(taskFormats, repository, commit, overlay),
+  };
 }
