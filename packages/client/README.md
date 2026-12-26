@@ -269,7 +269,7 @@ configuration, without its file system monitor and without taking optional locks
   `The server answered 400 invalid: "<commit>:tasks/echo/task.yaml: Invalid YAML ..."`. `test`
   prints it as the reason of each case. `check` reports such a file as a diagnostic instead.
 
-Files outside `tasks/`, such as `quasit.yaml` and `mounts.yaml`, are not sent: the server reads
+Files outside `tasks/`, such as `mounts.yaml`, are not sent: the server reads
 its own. A pull that lands between the question and the request applies
 the difference to the newer commit.
 
