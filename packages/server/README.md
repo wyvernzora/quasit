@@ -55,7 +55,7 @@ says where run history is kept: `postgres` or `memory`. With `--overlays` the li
 `"save":true` in the same way. With `--ref` the line also carries `ref`, as
 given, and `commit`, the full object name of the [deployed commit](#deploying). A start-up failure prints a
 `{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
-message only when Quasit wrote it, such as a field path in `connections.yaml` or in a
+message only when Quasit wrote it, such as a field path in `quasit.yaml` or in a
 [settings file](#settings). A workflow that does not fit the tasks fails nothing: it is
 [broken](#broken-workflows), and the server starts with the others. Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
@@ -71,18 +71,18 @@ what one commit holds, the [deployed commit](#deploying). The first start resolv
 a tag or a full object name, to a commit, and every start reads every workspace file from the
 deployed commit's object store: `tasks/` and
 [`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit), and
-`quasit.yaml` and `connections.yaml` from the commit's root. The working tree and the index are
+`quasit.yaml` from the commit's root. The working tree and the index are
 never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
 clone, gives the same server. The repository is read with the catalog's
 [hardened `git` calls](../catalog/README.md#git-repositories), so the `git` executable must be on
 `PATH`. Nothing contacts a remote.
 
-A file at the commit's root that is absent means what it means in a working tree: the defaults for
-`quasit.yaml` and no connections for `connections.yaml`. One that is a symbolic link, a directory or
+A `quasit.yaml` at the commit's root that is absent means what it means in a working tree: the
+defaults. One that is a symbolic link, a directory or
 a submodule entry fails start-up naming the file, as in
 `Symlink not allowed: 0123456789ab:quasit.yaml`, and its text must be valid UTF-8. Every start-up check applies to what was read from the commit
-unchanged, with the same messages: [`onFailure`](#failure-notification),
-reserved connection names, mount names and task names.
+unchanged, with the same messages: [`onFailure`](#failure-notification), mount names and task
+names.
 
 Start-up fails, naming the cause, for a path that is not a git repository, a name that is not a
 commit, as in `Not a commit: "main": ...`, and a commit whose tasks do not load, naming the file as
@@ -139,17 +139,17 @@ exactly as it was:
 2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
    deployed commit only moves forward.
 3. It loads the whole candidate as start-up would: its tasks and mounts,
-   `quasit.yaml` with `onFailure`, `connections.yaml` with the server's environment, which contacts
-   nothing, and then closes those connections, the reserved names and the mount and task names. Anything
+   `quasit.yaml` with `onFailure`, and the mount and task names, which must not take the name of a
+   [working connection](#connections). Anything
    start-up would refuse is refused as `rejected`. So is a candidate whose tasks would
    [break](#broken-workflows) an enabled workflow that works now, with a reason that names the
    workflow's ID and the rule, as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. A
    workflow that is already broken refuses nothing.
 4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
    `unavailable`, and nothing switches.
-5. If the text of `quasit.yaml` or of `connections.yaml` differs between the deployed commit and the
+5. If the text of `quasit.yaml` differs between the deployed commit and the
    candidate, an absent file differing from a present one, the server cannot apply the candidate
-   while running, because it reads those files only at start-up. It answers with `restart: true`
+   while running, because it reads that file only at start-up. It answers with `restart: true`
    and goes on running what it ran until it closes. The serve command then logs
    `{"level":"info","msg":"restarting"}`, shuts down as for a first signal, with the grace period,
    and exits with status 0, so that the supervisor starts it again, on the stored commit. Every
@@ -167,7 +167,7 @@ now, the one before, whether the pull moved it and whether only a restart applie
 no message. Each pull logs one line: `pulled` with `from`, `to`, the `tasks` and `workflows` it runs
 now, which with `restart: true` are still those of `from`, and `restart`, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
 and `reason`, a sentence that may name a file but never a secret or a value from
-`connections.yaml`. A refusal other than `closed` is also [reported](#failure-notification) as
+the connections. A refusal other than `closed` is also [reported](#failure-notification) as
 `pull refused`. A pull that was still reading the repository when shutdown began is refused as
 `closed` once it resumes, whether its candidate passed the checks or not.
 
@@ -221,7 +221,7 @@ shares its network namespace with `--network container:quasit`:
 docker exec quasit node -e 'fetch("http://127.0.0.1:8081/runs").then(r => r.text()).then(console.log)'
 ```
 
-Pass each environment variable that `connections.yaml` names under `secret` with `--env` or
+Pass each environment variable that the [connections](#connections) name under `secret` with `--env` or
 `--env-file`, and a provider's API key, such as `OPENAI_API_KEY`, the same way. `QUASIT_AUTH_PATH`
 is set to `/credentials/auth.json`. The image provides no way to sign in to a provider. For
 [Codex OAuth](../driver-inference/README.md#openai-codex-oauth), sign in on a host as that section
@@ -329,7 +329,7 @@ database through [`@quasit/store-postgres`](../store-postgres/README.md), tested
 Postgres 19. The ready line
 says `"history":"postgres"`, and workflow cursors, leases and key-value entries survive a restart.
 
-The connection string is a secret, like the variables that `connections.yaml` names. No log line,
+The connection string is a secret, like the variables that the [connections](#connections) name. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
 that cannot be reached or refuses the login fails start-up with `Could not open the database`, and
 a failed query is answered or logged by its code only.
@@ -597,7 +597,7 @@ Every request asks each connection for its tools live, all at once, and gives ea
 connection that fails, does not answer in time or lists what a run would refuse as a whole, such as
 a tool outside its own namespace or two tools of one name, is named in `unreachable`, sorted, and
 none of its tools is listed; the others still are, so `unreachable` is empty when every connection
-answered. A tool whose contract the engine cannot compile, which fails only the runs that bind it,
+answered. A [broken connection](#connections) is named there too. A tool whose contract the engine cannot compile, which fails only the runs that bind it,
 is left out of `tools` and named in `unusable`, sorted, while the connection's other tools are
 listed; `unusable` is always present and empty when there is no such tool. A connection's own error
 and a schema's compile error are neither answered nor logged, because they can carry a URL, a
@@ -625,7 +625,7 @@ every task file of the workspace a run started now would read, the working tree 
 workspace root, the path an [overlay](#a-test-run-under-an-overlay) names it with, and the paths are
 sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
 implementation file under `tasks/`. A [mounted task](#mounted-tasks)'s files, a
-task's saved cases and any other file, such as a README, `quasit.yaml` or `connections.yaml`, are
+task's saved cases and any other file, such as a README, `quasit.yaml` or `mounts.yaml`, are
 not included. `overlays` and `save` say whether the server was started with `--overlays` and with
 `--save`. The workspace is
 read afresh for each request, with the checks every load gets. The answer waits for the read at
@@ -659,7 +659,8 @@ The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, 
 - `unreachable` and `unusable` are what `GET /contracts` would answer, from the same live listing
   with the same deadline.
 - `unverified` holds each binding whose target lies in an unreachable connection's namespace, as
-  `{ file, alias, target }`. Nothing about such a binding can be known, so it is no diagnostic, and
+  `{ file, alias, target }`, except one to a broken connection, which is a diagnostic with the code
+  `unavailable`. Nothing about such a binding can be known, so it is no diagnostic, and
   its tool is typed as taking and returning `unknown`.
 - `types` holds the generated declarations of each TypeScript task under `tasks/`, by the path to
   write them at, `tasks/<task directory>/types.d.ts`. Its first line
@@ -1141,9 +1142,9 @@ the caller's deadline passes during the call, the call fails and the keys stay h
 expire. Do not clean up by releasing every key the claim asked for: a lease has no owner, so that
 would also free the leases of other runs.
 
-The namespace `lease` belongs to these tools, so a connection named `lease` in `connections.yaml`
-fails start-up with
-`connections.yaml: The connection name lease is reserved for the server's own tools`, and a task
+The namespace `lease` belongs to these tools, so a [connection](#connections) named `lease` is
+refused with
+`Reserved for the server's own tools: the connection name at /settings/connections/lease`, and a task
 named inside it, such as `lease/claim`, is [refused](#mounted-tasks) too.
 
 A polled source can filter and claim in one call. This one lists open jobs, keys them by their
@@ -1254,8 +1255,8 @@ With `--memory` entries are lost when the server stops; in the [database](#datab
 across a restart, and expiry follows the server's clock. Each `kv/set` also removes every expired
 entry, so they do not accumulate.
 
-The namespace `kv` belongs to these tools, so a connection named `kv` in `connections.yaml` fails
-start-up with `connections.yaml: The connection name kv is reserved for the server's own tools`, and
+The namespace `kv` belongs to these tools, so a [connection](#connections) named `kv` is refused
+with `Reserved for the server's own tools: the connection name at /settings/connections/kv`, and
 a task named inside it, such as `kv/get`, is [refused](#mounted-tasks) too.
 
 Nothing here can serve as a lock: there is no set-if-absent or compare-and-set, and when two runs
@@ -1310,6 +1311,7 @@ exactly one of these objects, with no error message, payload, item, cursor or se
 { "event": "source failing", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "source": "<source task>", "code": "<error code>" }
 { "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "workflow": "<workflow ID>", "name": "<workflow name>" }
 { "event": "workflow broken", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<rule code>" }
+{ "event": "connection broken", "name": "<connection name>", "code": "<problem code>" }
 { "event": "pull refused", "code": "<refusal code>", "from": "<deployed commit>", "to": "<candidate commit>" }
 ```
 
@@ -1335,6 +1337,8 @@ any other run's notice has neither.
   its notification has run loses that report.
 - `workflow broken`: an enabled workflow has become [broken](#broken-workflows). `code` is the rule's.
   It notifies once, and again only after the workflow has been fixed or disabled in between.
+- `connection broken`: a [connection](#connections) has become broken. `code` is the problem's. It
+  notifies once, and again only after the connection has been fixed or removed in between.
 - `pull refused`: a [pull](#pull-a-newer-commit) is refused with `not_fast_forward`, `rejected` or
   `unavailable`. `to` is present once the ref has been resolved. Every refusal notifies.
 
@@ -1389,16 +1393,15 @@ invocation has in flight, not the run: a task fanning out to inference tasks hol
 sessions, and each of them can call further inference tasks of its own. Several runs share the cap
 too. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at the same time.
 
-The file accepts the same JSON-compatible YAML as `connections.yaml`: no aliases, custom tags or
-duplicate keys. An unknown key fails start-up with a message that names `quasit.yaml` and the path
+The file must be JSON-compatible YAML: no aliases, custom tags or duplicate keys. An unknown key fails start-up with a message that names `quasit.yaml` and the path
 of the object that holds it, never the key, and a wrong type with one that names the key path. A YAML error names its code, line and column instead.
 
 ## Settings
 
 The server keeps one settings document: the workflows a deployment runs, the connections it
 reaches and its server settings, changed through the [HTTP API](#http-api) with no commit and no
-restart. The server runs the document's [workflows](#workflows). Connections still come from
-`connections.yaml` and server settings from `quasit.yaml`.
+restart. The server runs the document's [workflows](#workflows) and [connections](#connections).
+Server settings still come from `quasit.yaml`.
 
 ```json
 {
@@ -1429,10 +1432,11 @@ space at either end, unique among the workflows, a `task` name, one `trigger` wi
 `with` and `overlap`, checked as the [catalog](../catalog/README.md#manifest) checks a trigger's
 shape, an optional `input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
 workflows; a workflow written without one is given one, and one that is sent is kept.
-`connections` holds what `connections.yaml` does and `server` what `quasit.yaml` does, checked by
-the same rules, and in addition `onFailure` must be a task name. Every workflow's shape is checked,
-and an enabled workflow's fit to the tasks as [Workflows](#workflows) describes. No connection is
-opened and no environment variable read. Every other key is refused, and everything else is kept
+`connections` maps each connection's name to its [entry](../connections/README.md#entries) and
+`server` holds what `quasit.yaml` does, checked by the same rules, and in addition `onFailure` must
+be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
+[Workflows](#workflows) describes. A connection is checked as [Connections](#connections) describes,
+which contacts nothing. Every other key is refused, and everything else is kept
 as sent.
 
 The document is kept with its `version`, 0 for a server that has stored none, when it answers the
@@ -1443,7 +1447,8 @@ it. A document of a few hundred kilobytes is fine: the store sets no size limit 
 write's body is read up to 1,048,576 bytes.
 
 `GET /settings` answers `200` with `{ "version": <n>, "settings": { ... }, "problems": [...] }`, where
-`problems` lists the [broken workflows](#broken-workflows) and is empty when none is. `PUT /settings`
+`problems` lists the [broken workflows](#broken-workflows) and [connections](#connections) and is
+empty when none is. `PUT /settings`
 takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
 document; `problems` is not part of the document and is refused inside `settings`. Writes run one
 at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
@@ -1453,8 +1458,9 @@ exactly one applies. It answers:
   `settings stored` with the version.
 - `409` `{ "code": "conflict" }` when `version` is not the one stored now. Nothing changes.
 - `400` `{ "code": "invalid", "message": "<path and rule>" }` for a body or a document that
-  breaks a rule, such as `Duplicate workflow name at /settings/workflows/1/name`, or an enabled
-  workflow that the [check](#workflows) refuses, logged as
+  breaks a rule, such as `Duplicate workflow name at /settings/workflows/1/name`, an enabled
+  workflow that the [check](#workflows) refuses or a connection that [Connections](#connections)
+  refuses, logged as
   `settings refused` with the message as `reason`. The message names the JSON path and the rule
   and never quotes a value from the document, nor a key the format does not define: an unknown
   key is reported as `Unknown field in <path>`, the object that holds it, and a connection name
@@ -1465,13 +1471,49 @@ exactly one applies. It answers:
 
 A server that keeps history in memory starts with the empty document, or with
 `--settings <file>` with the file's: start-up stores it as version 1. The file holds the
-`settings` object, in the JSON-compatible YAML of `connections.yaml`, so JSON works too. A file
+`settings` object, in JSON-compatible YAML with no aliases, custom tags or duplicate keys, so JSON
+works too. A file
 that is missing, cannot be read or breaks a shape rule fails start-up with a message that names the
 file and, for a rule, the path in it, such as
 `/srv/quasit/settings.yaml: Duplicate workflow name at /workflows/1/name`, and quotes no value
 and no key the format does not define. A workflow of the file that does not fit the tasks is
-[broken](#broken-workflows) and fails nothing. A database
+[broken](#broken-workflows), and so is a connection that cannot be built, and neither fails anything. A database
 keeps the document it was given, so `--settings` without `--memory` is a usage error.
+
+## Connections
+
+The server's connections are the `connections` of the [settings document](#settings), each a name
+and an entry for a [driver](../connections/README.md#entries), and a connection publishes its tools
+inside its own name, such as `tickets-api/request`. A stored document applies them before the `PUT`
+is answered, with no restart. Each run uses the connections offered when it starts, its nested calls
+included, until it ends. An entry that is structurally unchanged, key order ignored, keeps the
+connection it built, an MCP session included. One that is changed or removed is no longer offered,
+and is closed once every run that started with it has ended, and at the latest at shutdown.
+Building a connection contacts nothing.
+
+A connection is broken when it cannot be built with the server's environment, because the variable
+it names under `secret` is unset, empty or not a header value, or when a deployed task takes its
+name: a [mount](#mounted-tasks) of that name, or a task named inside its namespace. A broken
+connection stays in the document and is not offered: a run that binds one of its tools fails as
+`unavailable`, as does a binding to it in a [check](#http-api), not as an unknown tool. Start-up
+never fails for one, so the settings can be repaired through the API. Which connections are broken
+is worked out again at start-up, for every stored document and for every
+[pull](#pull-a-newer-commit). Each that becomes broken logs one `connection broken` line at
+`level: "error"`, with its `name` and `code`, and is [reported](#failure-notification) once.
+`problems`, beside the [broken workflows](#broken-workflows), lists each as
+`{ "path": "/settings/connections/<name>/...", "code", "message" }`, where `code` is
+`secret_missing`, `secret_invalid`, `taken_by_mount` or `taken_by_task`, and the message, such as
+`Environment variable TICKETS_TOKEN for connection tickets-api is missing or empty at /settings/connections/tickets-api/auth/secret`,
+names the connection and the variable but no value.
+
+A `PUT` refuses `400` `invalid` a connection that is new or changed and would be broken, and the
+removal of a connection, or a rename, while a deployed task binds one of its tools, with
+`A deployed task binds a tool of the connection at /settings/connections/<name>`. A broken
+connection sent back unchanged is stored and stays broken. A name of the server's own tools, `kv`
+or `lease`, is refused for its shape, as
+`Reserved for the server's own tools: the connection name at /settings/connections/kv`. A pull is
+refused when its mounts or task names take the name of a working connection, and not for a
+connection that is already broken.
 
 ## Mounted tasks
 
@@ -1481,13 +1523,14 @@ The server reads the mounts with the tasks and needs no setting for them. A moun
 tools in its own namespace or granted to it; tasks under `tasks/` may bind mounted tasks, and a
 workflow may start one.
 
-A mount's namespace may not be the name of a connection, `kv` or `lease`. A mounted task may bind
-anything inside its own namespace without a grant, so a namespace equal to a tool source's name
-would hand the bundle all of that source's tools. The check fails with
+A mount's namespace may not be `kv`, `lease` or the name of a working [connection](#connections). A
+mounted task may bind anything inside its own namespace without a grant, so a namespace equal to a
+tool source's name would hand the bundle all of that source's tools. The check fails with
 `mounts.yaml: The mount name <name> is taken by a connection` or
 `mounts.yaml: The mount name <name> is taken by the server's own tools`, and it runs on every read
-of the workspace, not only at start-up: start-up fails, and a taken name added to `mounts.yaml`
-while the server runs fails every run, as a broken task file does, until the file is fixed.
+of the workspace, not only at start-up: start-up fails for `kv` and `lease`, and a taken name added
+to `mounts.yaml` while the server runs fails every run, as a broken task file does, until the file
+is fixed. A connection whose name a mount deployed at start-up takes is broken instead.
 
 The same holds for a task, under `tasks/` or mounted, whose name lies inside the namespace of a
 connection, `kv` or `lease`, that is whose name before its first slash is one of those, such as
@@ -1496,13 +1539,16 @@ name of that source's tool too, and a binding to it would then reach the task or
 depending on what else the run binds. The check fails with
 `The task name <name> is inside the namespace of a connection` or
 `The task name <name> is inside the namespace of the server's own tools`, at start-up, for a
-[pull](#pull-a-newer-commit)'s candidate and on every read of a working tree. A task named exactly
+[pull](#pull-a-newer-commit)'s candidate and on every read of a working tree, and for a connection
+only while it works: a connection whose namespace holds a task deployed at start-up is broken
+instead. A task named exactly
 `kv`, `lease` or like a connection, with no slash, is a task like any other.
 
 ## What is read when
 
-`quasit.yaml` and `connections.yaml` are read once at start-up. Restart the server after changing
-either; with `--ref` a [pull](#pull-a-newer-commit) that changes either restarts it. The inference driver also opens once, without a list of models. Tasks are read again for
+`quasit.yaml` is read once at start-up. Restart the server after changing it; with `--ref` a
+[pull](#pull-a-newer-commit) that changes it restarts it. The [connections](#connections) change
+with the settings, with no restart. The inference driver also opens once, without a list of models. Tasks are read again for
 every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
 saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
 the tasks only as a whole: the server does not start while any task is invalid, and a broken task
@@ -1567,7 +1613,7 @@ the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
 without `memory` start-up refuses it.
-`env` holds the secrets for `connections.yaml` and [`DATABASE_URL`](#database). The
+`env` holds the secrets the [connections](#connections) name and [`DATABASE_URL`](#database). The
 optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
 optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
 inference driver options derived from `quasit.yaml`, opens the driver once, and the engine closes
@@ -1585,5 +1631,5 @@ rejects, is ignored. The result has the `engine`, the [deployed commit](#deployi
 restart applies and its answer has been written, while the server goes on until it is closed, and
 `close({ graceMs })`,
 which stops the workflows and drains as described above. Each call returns the same promise, and a
-later call can only shorten the grace. `serveCommand` is the command above. `taskFormats`,
-`connectionDrivers` and `workspaceConnections` are the driver registrations the server uses.
+later call can only shorten the grace. `serveCommand` is the command above. `taskFormats` and
+`connectionDrivers` are the driver registrations the server uses.

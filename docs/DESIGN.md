@@ -107,9 +107,10 @@ be used is left out and reported where it is edited and in the log, the
 rest runs, and the part left out is used again once it is right. A
 change that would break something that works is refused when it is made,
 which costs no availability. Today start-up still refuses a workspace
-it cannot load, and a connection, a server setting or a settings file
-it cannot read. A workflow that does not fit the tasks is left out and
-reported, and the server starts with the rest.
+it cannot load, and a server setting or a settings file it cannot
+read. A workflow that does not fit the tasks and a connection that
+cannot be used are left out and reported, and the server starts with
+the rest.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -391,12 +392,12 @@ two kinds. They differ in where a tool's definition comes from.
 | --- | --- | --- |
 | Builtin | `typescript`, `inference` | `http`, `mcp` |
 | The tool is defined by | The workspace, in a task directory | The external system, or the driver itself |
-| The driver is given | The manifest and one implementation file | One entry of `connections.yaml` |
+| The driver is given | The manifest and one implementation file | One connection entry of the settings |
 | Tools per instance | One | Many |
 | Can be granted other tools | Yes, through the manifest | No. It is a leaf |
 
 To the engine a call to either kind is input in and output out. A manifest,
-a `connections.yaml` entry and a trace all name a driver with the same key,
+a connection entry and a trace all name a driver with the same key,
 `driver`, and the names share one namespace.
 
 The host registers drivers. A task driver supplies a `TaskFormat` and a
@@ -531,9 +532,9 @@ grant filesystem access. Keep ambient Pi discovery disabled.
 ## 3. Connections
 
 HTTP and MCP connections are built in `packages/driver-http` and
-`packages/driver-mcp`, and `packages/connections` loads them. The
-[loader documentation](../packages/connections/README.md) describes the file
-format. The [HTTP driver](../packages/driver-http/README.md) describes the
+`packages/driver-mcp`, and `packages/connections` builds them. Its
+[documentation](../packages/connections/README.md) describes the
+entries. The [HTTP driver](../packages/driver-http/README.md) describes the
 `request` tool and the [MCP driver](../packages/driver-mcp/README.md) describes
 MCP tools. OpenAPI connections are proposed. A connection is a host-owned link to an external
 system. It publishes tools into the [flat namespace](#tools-and-contracts)
@@ -541,14 +542,15 @@ under its own name. To the engine a connection is a function that returns host
 operations, so dispatch, grants and tracing need no change.
 
 ```yaml
-# connections.yaml (sketch)
-tickets-api:
-  driver: http
-  baseUrl: https://tickets.internal.example
-  auth: { header: Authorization, secret: TICKETS_TOKEN }
-policy:
-  driver: mcp
-  url: https://policy.internal.example/mcp
+# The connections of the settings (sketch)
+connections:
+  tickets-api:
+    driver: http
+    baseUrl: https://tickets.internal.example
+    auth: { header: Authorization, secret: TICKETS_TOKEN }
+  policy:
+    driver: mcp
+    url: https://policy.internal.example/mcp
 ```
 
 | Driver | Tools it publishes | Notes |
@@ -573,10 +575,9 @@ policy:
   service are deleted.
 - **Secrets.** Read static secrets from the host's environment by
   reference. Refreshing third-party OAuth credentials is out of scope.
-- **Definition.** Today the workspace's `connections.yaml` defines the
-  connections, and the server reads it at start-up. A connection is to
-  become a [deployment setting](#deployment-settings), changed through
-  the server with no commit and no restart.
+- **Definition.** A connection is a
+  [deployment setting](#deployment-settings), changed through the server
+  with no commit and no restart.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
   can alter behaviour with no workspace change. The planned workspace
@@ -598,7 +599,6 @@ The workspace is a git repository. Git holds authored content. A
 ```text
 <workspace>/
 ├── quasit.yaml
-├── connections.yaml
 ├── mounts.yaml
 ├── tasks/
 │   └── support/
@@ -678,9 +678,9 @@ that moves the deployed commit.
 - **Checked.** The candidate must pass every start-up check. A refusal
   changes nothing.
 - **Live.** Tasks and triggers switch while the server runs, and runs in
-  flight finish on their commit. A change to `quasit.yaml` or
-  `connections.yaml` stores the commit and restarts the server, which
-  applies those files only at start-up.
+  flight finish on their commit. A change to `quasit.yaml` stores the
+  commit and restarts the server, which applies that file only at
+  start-up.
 
 The pull is the gate where a later check, such as an automated audit
 before deployment, would sit.
@@ -913,7 +913,8 @@ atomic creation and ordered persistence.
 
 ### Deployment settings
 
-Proposed. The server keeps what a deployment runs and reaches, apart
+Proposed for the server settings; workflows and connections are kept
+so now. The server keeps what a deployment runs and reaches, apart
 from the code, and no commit holds any of it.
 
 | Setting | Content |
@@ -930,7 +931,7 @@ from the code, and no commit holds any of it.
   `--memory` can read such a file at start-up. An exported workflow
   carries its ID, so a server that applies the file keeps it.
 - **Secrets.** A setting never holds a secret, only the name of the
-  environment variable to read it from, as `connections.yaml` does now.
+  environment variable to read it from, as a connection does now.
 - **Applied while running.** A change takes no restart. A run in flight
   keeps the connections and limits it started with, as it keeps its
   commit.
