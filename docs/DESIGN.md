@@ -97,6 +97,18 @@ the server.
 The server starts a run from outside its process through an HTTP API on
 loopback and reads its trace back.
 
+**The server stays up.** Proposed. The server is a web tool, and its API
+and page are where a mistake is repaired, so a mistake must not take
+them away. Start-up fails only for what they could not repair: a wrong
+option, or a database, repository or port that cannot be opened.
+Everything the server reads as content can be wrong without stopping it:
+a workflow, a connection, a server setting or a task file. What cannot
+be used is left out and reported where it is edited and in the log, the
+rest runs, and the part left out is used again once it is right. A
+change that would break something that works is refused when it is made,
+which costs no availability. Today start-up still refuses a workspace
+it cannot load, and a connection or setting it cannot read.
+
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
 calls and owns cleanup. Tasks start with zero ambient authority.
@@ -798,8 +810,13 @@ one or changing its interval takes no commit.
   set and again whenever the deployed commit moves: the task and the
   source exist, the source has the shape of a trigger source, the fixed
   values fit the task's input schema, and that schema requires nothing
-  beyond them and `items`. A workflow that fails is refused, and so is a
-  commit that would break an enabled one.
+  beyond them and `items`. A change that fails is refused: a workflow
+  when it is set, and a commit that would break an enabled workflow that
+  works.
+- **Broken is not disabled.** An enabled workflow that fails the check
+  when the server starts is not started, and the server starts without
+  it. It stays enabled, the server reports why beside it, and it starts
+  once the code or the workflow is fixed. It blocks no other change.
 - **Two steps.** A new task runs on its own only once a workflow names
   it, as n8n separates saving a workflow from activating it.
 
@@ -951,6 +968,10 @@ from the code, and no commit holds any of it.
 - **Checked.** A setting that names a task is checked against the
   deployed tasks when it is set and whenever the deployed commit moves.
   A connection that deployed tasks bind cannot be deleted.
+- **Reported, never fatal.** A setting the server cannot use when it
+  starts, such as a connection whose environment variable is unset, is
+  left out and listed with the settings as a problem, with its place in
+  them and the reason. [The server starts](#architecture) with the rest.
 - **No history.** A setting has a current value only. The repository
   alone then no longer says what a deployment runs. The exported file
   does.
