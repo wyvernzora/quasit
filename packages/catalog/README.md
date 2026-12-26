@@ -355,7 +355,8 @@ map. A commit the repository does not hold, and one whose tasks do not load, rej
 
 ## Git repositories
 
-`gitRepository(path)` opens a repository for reading. If `<path>/.git` is a directory, that
+`gitRepository(path)` opens a repository. It reads, and writes only through `commit`, as
+[writing a commit](#writing-a-commit) describes. If `<path>/.git` is a directory, that
 is the git directory; otherwise `<path>` must itself hold `HEAD` and `objects`, as a bare
 repository does. A `.git` file, as in a linked worktree or a submodule checkout, is refused:
 give the repository's root. The working tree is never read.
@@ -370,6 +371,7 @@ give the repository's root. The working tree is never read.
 | `shallow()`                        | Whether the repository is shallow                                                  |
 | `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
 | `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`                        |
+| `commit(request)`                  | The full object name of a new commit of an overlay over a parent, moving no ref    |
 
 A name that is not a commit, such as a blob, a range or an unknown ref, rejects with
 `QuasitError` and `codes.invalid`, and so does an ancestry question about a commit the
@@ -389,11 +391,16 @@ rejects as it does for `resolve`. Once the name resolves, `branch` asks
 `holds`, `tree` and `read` take only full object names, in the repository's own object format:
 40 characters for SHA-1 and 64 for SHA-256.
 
-Every call runs `git` without a shell, through one function, using only `rev-parse`,
-`merge-base --is-ancestor`, `ls-tree` and `cat-file`. None of them writes or contacts a remote.
-The repository is treated as untrusted, so each call is pinned as follows.
+Every call runs `git` without a shell, through one function. The reads use only `rev-parse`,
+`merge-base --is-ancestor`, `ls-tree` and `cat-file`, and none of them writes. `commit` also
+runs `config`, to look for hooks, then `hash-object`, `read-tree`, `update-index`, `write-tree`
+and `commit-tree`, which write objects and a temporary index outside the repository. No call
+contacts a remote. The repository is treated as untrusted, so each call is pinned as follows.
 
 - The environment is `PATH` and the variables below, nothing else; no `HOME`, so no user config.
+  `commit` adds `GIT_INDEX_FILE`, naming its temporary index, and `GIT_AUTHOR_NAME`,
+  `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`, which outrank any identity
+  the repository's config sets, to the commands that need them.
 - `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null` ignore the machine's config files.
 - `GIT_TERMINAL_PROMPT=0` keeps git from asking for credentials.
 - `GIT_NO_REPLACE_OBJECTS=1` stops a replace ref from swapping one object's content for another.
@@ -415,6 +422,18 @@ The repository is treated as untrusted, so each call is pinned as follows.
   applies that check when it discovers a repository, and the tested versions skip it for an
   explicit `--git-dir`, but that exemption is not documented, so the setting stays.
 - `-c core.fsmonitor=false` keeps a monitor the repository's config names from running.
+- `-c core.hooksPath=/dev/null` points git at a hooks directory that holds nothing. Plumbing runs
+  no hook of its own accord, but writing an index runs `post-index-change` from the repository's
+  `hooks/`, or from wherever its `core.hooksPath` points.
+  That covers hook files only. Git also runs hooks that config defines, with
+  `hook.<name>.command` and `hook.<name>.event`, whatever `core.hooksPath` says, so `commit`
+  refuses with `codes.invalid` a repository whose config, includes followed, holds any `hook.`
+  key, before it writes anything; no setting is quoted.
+- `-c i18n.commitEncoding=UTF-8` keeps a repository's config from adding an `encoding` header to
+  a commit, which would tell readers to decode its UTF-8 message as something else.
+- `-c core.splitIndex=false` keeps `commit`'s temporary index whole. With the repository's
+  config asking for a split index, git writes the shared part into the git directory and expires
+  the repository's own shared index there, which breaks the repository's index.
 
 A name is resolved with `rev-parse --verify --end-of-options <name>^{commit}`, so it is
 never read as an option, and every later command receives only full object names. A name that
@@ -432,3 +451,52 @@ operator's hands, not in pushed content.
 Limits: a shallow repository answers ancestry wrongly near its boundary, so a caller that
 relies on ancestry must refuse one. A repository in an object or ref storage format the
 installed `git` does not know fails with git's own message.
+
+### Writing a commit
+
+`commit({ parent, overlay, author: { name, email }, message })` writes an
+[overlay](#overlays) over a commit's tree as one new commit and resolves to its full object name.
+Nothing but objects is written: no ref moves, and the repository's index and working tree are
+never touched. A caller moves a branch to the commit itself.
+
+- `parent` is the full object name of a commit the repository holds, and the new commit's only
+  parent. Any other value rejects.
+- The tree is the parent's tree with each path of the overlay set to its text, or removed for
+  `null`; every other entry is the parent's, files outside `tasks/` and a task's `cases/`
+  included. A path that holds a regular file in the parent keeps its mode, `100644` or
+  `100755`; a new path is `100644`. Removing a path the parent lacks changes nothing. A path the
+  parent holds as anything but a regular file, such as a symbolic link or a directory, and a
+  text below a path the parent holds as a file, reject, as a load of the same overlay over that
+  commit refuses them.
+- The tree passes through an index, so it is written in git's canonical form. A parent tree that
+  only plumbing could have written, with an empty tree entry, a legacy mode such as `100664` or
+  entries out of order, comes out with the empty entry dropped, the mode normalised and the
+  entries sorted, so over such a parent files that change nothing can still yield a commit.
+- Each blob holds exactly the UTF-8 of its text: `hash-object --no-filters` applies no
+  line-ending conversion and no filter, whatever `core.autocrlf` or the repository's attributes
+  say.
+- The author and the committer are both the identity given, with the current time. The message
+  is stored as given, with no line added or stripped. The commit is never signed:
+  `commit-tree` runs with `--no-gpg-sign`, so neither `commit.gpgSign` nor `gpg.program` in the
+  repository's config comes into play. Git 2.54 ignores `commit.gpgSign` in `commit-tree`
+  already; the flag makes sure of it with any version.
+- An overlay that leaves the tree as it is rejects with `QuasitError`, `codes.invalid`, and
+  `The files change nothing in commit <parent>`, and no commit object is written for it.
+- A name or an email that is empty, or that holds a control character, `<` or `>`, rejects, and
+  so does one that starts or ends with an ASCII space or one of `. , : ; " \ '`: some versions
+  of git drop such characters there without a word, so they are refused. Other white space, such
+  as a no-break space, is kept as given. An empty message and a
+  message that holds a NUL reject. A name, an email or a message that is not well-formed Unicode,
+  such as one with a lone surrogate, or that holds a noncharacter such as U+FFFF or U+FDD0,
+  rejects too: git would store the first as U+FFFD and re-encode the second. All of these are
+  `codes.invalid` and are checked before anything is written.
+
+The tree is built in a temporary index, in a directory that `mkdtemp` makes under the operating
+system's temporary directory and that is removed afterwards, also when the call fails: the
+texts are written to files there and hashed by one `hash-object -w --no-filters --stdin-paths`,
+`read-tree <parent>` fills the index, one `update-index -z --index-info` sets and removes the
+paths, `write-tree` writes the tree, and `commit-tree --no-gpg-sign -p <parent> -F - <tree>`
+writes the commit with the message on its input. Each call has its own index, so two calls at
+once on one repository do not disturb each other. It works in a bare repository and in a
+SHA-256 one. Blobs and trees of a call that rejects may stay in the object store, unreachable,
+until git collects them.

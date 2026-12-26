@@ -6,18 +6,21 @@ import { codes, QuasitError } from "@quasit/core";
 const maxBuffer = 256 * 1024 * 1024;
 
 /**
- * Run one read-only `git` command against a git directory, the only way this package calls git.
- * The repository is untrusted: its own config must not run a program or change an answer, and
- * nothing from the server's environment but `PATH` reaches the child. The README says why each
- * setting is here. Exit statuses outside `statuses` reject with git's first line of stderr.
+ * Run one `git` command against a git directory, the only way this package calls git. Most commands only read; the
+ * rest write objects and a temporary index that `extra` names. The repository is untrusted: its own config must
+ * not run a program or change an answer, and nothing from the server's environment but `PATH` and `extra` reaches the
+ * child. The README says why each setting is here. Exit statuses outside `statuses` reject with git's first line of
+ * stderr.
  */
 export function git(
   directory: string,
   args: readonly string[],
   input = "",
   statuses = [0],
+  extra: Readonly<Record<string, string>> = {},
 ): Promise<{ status: number; stdout: Buffer; stderr: Buffer }> {
   const env = {
+    ...extra,
     PATH: process.env.PATH ?? "",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -31,7 +34,14 @@ export function git(
     GIT_CONFIG_VALUE_0: "false",
   };
   const flags = ["--no-pager", "--git-dir=" + directory, "--work-tree=/"];
-  const config = ["-c", "safe.directory=" + directory, "-c", "core.fsmonitor=false"];
+  const settings = [
+    "safe.directory=" + directory,
+    "core.fsmonitor=false",
+    "core.hooksPath=/dev/null",
+    "i18n.commitEncoding=UTF-8",
+    "core.splitIndex=false",
+  ];
+  const config = settings.flatMap(setting => ["-c", setting]);
   const options = { env, cwd: "/", encoding: "buffer", maxBuffer } as const;
   return new Promise((resolve, reject) => {
     const child = execFile("git", [...flags, ...config, ...args], options, (error, stdout, stderr) => {

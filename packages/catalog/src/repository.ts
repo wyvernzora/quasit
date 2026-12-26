@@ -1,6 +1,8 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import { blobs } from "./blobs.js";
+import { writeCommit } from "./commit.js";
+import type { CommitRequest } from "./commit-fields.js";
 import { git } from "./git.js";
 import { locate } from "./locate.js";
 import { names } from "./names.js";
@@ -30,6 +32,8 @@ export interface GitRepository {
   tree(commit: string, path: string): Promise<TreeEntry[]>;
   /** The contents of blobs at paths that `tree` returned for the same commit, in order. */
   read(commit: string, paths: readonly string[]): Promise<Uint8Array[]>;
+  /** Write the overlay over the parent's tree as one new commit, moving no ref, and answer its full object name. */
+  commit(request: CommitRequest): Promise<string>;
 }
 
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -53,7 +57,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
     return commit;
   };
   const { resolve, branch } = names(directory, named);
-  return {
+  const repository: GitRepository = {
     directory,
     resolve,
     branch,
@@ -92,5 +96,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
     async read(commit, paths) {
       return blobs(directory, named(commit), paths);
     },
+    commit: request => writeCommit(repository, named, request),
   };
+  return repository;
 }

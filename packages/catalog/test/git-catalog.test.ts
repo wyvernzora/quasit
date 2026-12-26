@@ -218,7 +218,7 @@ describe("git processes", () => {
       const bin = await scratch();
       const record = join(bin, "calls");
       const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-      await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f8 >> "${record}"\nexec ${real} "$@"\n`);
+      await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f14 >> "${record}"\nexec ${real} "$@"\n`);
       await chmod(join(bin, "git"), 0o755);
       process.env.PATH = bin + ":" + (saved ?? "");
       await gitCatalog(formats, repository, head);
