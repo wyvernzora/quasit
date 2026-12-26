@@ -7,7 +7,10 @@ interface Props {
 
 const statuses = ["", "running", "succeeded", "failed", "cancelled", "interrupted"];
 
-/** The run list's filters: a task's exact name, a status, and test runs, other runs or both. */
+/**
+ * The run list's filters: a task's exact name, a status, test runs, other runs or both, and, once a workflow's runs were
+ * asked for, that workflow with a way to clear it.
+ */
 export function RunFilterFields({ filters, onChange }: Props) {
   return (
     <div className="filters">
@@ -49,6 +52,19 @@ export function RunFilterFields({ filters, onChange }: Props) {
           <option value="other">not test runs</option>
         </select>
       </label>
+      {filters.workflow && (
+        <span>
+          Workflow <code>{filters.workflow}</code>{" "}
+          <button
+            className="link"
+            onClick={() => {
+              onChange({ workflow: "" });
+            }}
+          >
+            Clear
+          </button>
+        </span>
+      )}
     </div>
   );
 }
