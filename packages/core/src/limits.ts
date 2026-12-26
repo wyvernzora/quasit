@@ -21,3 +21,10 @@ export function limitsFor(request: Partial<TaskLimits> = {}, ceiling?: TaskLimit
   }
   return result;
 }
+
+/** The ceilings of each run: fixed ones are checked once, now, and a function's are read as each run starts. */
+export function ceilingsOf(limits?: Partial<TaskLimits> | (() => Partial<TaskLimits>)): () => TaskLimits {
+  if (typeof limits === "function") return () => limitsFor(limits());
+  const fixed = limitsFor(limits);
+  return () => fixed;
+}

@@ -12,7 +12,11 @@ import type { TestPlan } from "./test-plan.js";
 export interface EngineOptions {
   readonly history?: HistoryOptions;
   readonly tasks: TaskCatalog;
-  readonly limits?: Readonly<Partial<TaskLimits>>;
+  /**
+   * The ceilings of every run. A function is asked once as each run starts, so a host can change them while the engine
+   * runs, and a run keeps the ceilings it started with.
+   */
+  readonly limits?: Readonly<Partial<TaskLimits>> | (() => Readonly<Partial<TaskLimits>>);
   readonly tools?: readonly HostTool[];
   /** Asked once per run that names one of their tools, unless the run names its own. The host owns each source's lifetime. */
   readonly sources?: readonly ToolSource[];

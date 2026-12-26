@@ -4,7 +4,7 @@ import type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from 
 import { codes } from "./errors.js";
 import { executeTask } from "./execute-task.js";
 import type { JsonObject } from "./json.js";
-import { limitsFor } from "./limits.js";
+import { ceilingsOf } from "./limits.js";
 import { recordInvocation } from "./record-invocation.js";
 import { runReader } from "./run-reader.js";
 import { RunWriter } from "./run-writer.js";
@@ -27,7 +27,7 @@ export function createEngine({
 }: EngineOptions): Engine {
   const registry = new Map(Object.entries(drivers));
   const toolsFor = engineTools(tools ?? [], sources ?? []);
-  const ceilings = limitsFor(limits);
+  const ceilings = ceilingsOf(limits);
   const admission = new Admission([...registry.values()]);
 
   async function run(
@@ -80,7 +80,7 @@ export function createEngine({
       if (!release) throw new RunError(codes.closed, runId, false);
       try {
         const request = writer.follow(readOptions(options));
-        const budget = new RunBudget(ceilings, admission.link(request.signal));
+        const budget = new RunBudget(ceilings(), admission.link(request.signal));
         const running = run(name, input, request, budget, writer, admitted);
         work = running;
         const output = await budget.deadline.observe(running);
