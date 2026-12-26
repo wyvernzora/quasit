@@ -9,6 +9,9 @@ helpers. A driver builds a connection without acquiring anything, such as a sock
 process; the connection acquires what it needs when it is first used. A later entry can fail the
 load, and then no connection is returned or closed. Pass `sources` to `createEngine` as [tool sources](../core/README.md#tool-sources)
 and call `close()` after closing the engine. The host reads the file and chooses the environment.
+`connectionsOf(value, env, drivers, base?)` does the same for an object already parsed, for a host
+that keeps connections elsewhere. `base` is the object's JSON Pointer in what the host keeps, and
+every path an error names and every path a driver is given starts with it.
 
 ```ts
 import { readFile } from 'node:fs/promises';
@@ -34,7 +37,8 @@ try {
 ## File format
 
 Each top-level key names a connection and its tool namespace. Names contain only ASCII letters,
-digits, underscores and hyphens. An empty file, or one holding only comments, yields no connections.
+digits, underscores and hyphens; one that breaks the rule is reported as `Invalid connection name at /`,
+without the name. An empty file, or one holding only comments, yields no connections.
 
 ```yaml
 tickets-api:
