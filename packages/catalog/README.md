@@ -248,6 +248,12 @@ itself, which could be anything.
   workflow that share a source; the manifest carries it only when present. The catalog does not
   check that IDs are unique; the host does.
 
+A host that keeps task names or triggers outside a manifest checks them by the same rules:
+`taskName(value, path)` returns a valid task name or throws, and `trigger(value, path, withId)`
+returns one trigger as a `triggers` entry gives it, or throws. With `withId` false it refuses an
+`id` key as unknown. Each error names `path` and quotes no value and no key the format does not
+define.
+
 ## Revisions
 
 Each snapshot of `filesystemCatalog` scans the workspace afresh. File and validation errors
