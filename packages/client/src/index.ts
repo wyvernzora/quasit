@@ -9,3 +9,5 @@ export { type RunAnswer, readRun, startRun, type TraceEvent, waitForRun } from "
 export { runCommand, runUsage } from "./run-command.js";
 export { testCommand, testUsage } from "./test-command.js";
 export { overlayPath } from "./overlay-path.js";
+export { readSettings, type StoredSettings } from "./settings-answer.js";
+export { settingsCommand, settingsUsage } from "./settings-command.js";
