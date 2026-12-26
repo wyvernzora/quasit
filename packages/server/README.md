@@ -902,7 +902,8 @@ working tree like any other: the next run reads it, and the workflows are not ch
 
 The API's port also serves the [web page](../web/README.md) at `/ui/`, where an operator reads runs
 and their traces beside the code that ran, edits task files as an overlay, checks them, starts test runs and, with `--save`,
-saves them. `GET /` and `GET /ui` redirect there with `302`. The page's files pass the same `Host`
+saves them, and lists the [workflows](#workflows) of the settings with what the server cannot run, switching each on or
+off. `GET /` and `GET /ui` redirect there with `302`. The page's files pass the same `Host`
 check as the API and carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`, so the page loads
 nothing from anywhere else and runs no inline script. Styles alone may be inline, because the editor

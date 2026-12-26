@@ -778,7 +778,8 @@ not polled and has no cursor.
 ### Workflows
 
 Implemented in the server, which runs the workflows of its settings
-document. The client and the web page do not edit them yet. A workflow
+document. The web page lists them and switches each on or off; it
+creates and edits none. A workflow
 is what starts a task on its own. It is a
 [deployment setting](#deployment-settings) and not a file, so pausing
 one or changing its interval takes no commit.
