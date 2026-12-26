@@ -1,8 +1,8 @@
 # @quasit/driver-http
 
-`httpConnection` is the `ConnectionDriver` for `connections.yaml` entries whose `driver` is `http`.
-Register it with [`loadConnections`](../connections/README.md), which describes the file format and
-how secrets are read.
+`httpConnection` is the `ConnectionDriver` for connection entries whose `driver` is `http`.
+Register it with [`connectionsOf`](../connections/README.md), which describes the entries and how
+secrets are read.
 
 | Key       | Meaning                                                                                |
 | --------- | -------------------------------------------------------------------------------------- |

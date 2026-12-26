@@ -1,18 +1,18 @@
 # @quasit/driver-mcp
 
-`mcpConnection` is the `ConnectionDriver` for `connections.yaml` entries whose `driver` is `mcp`.
-Register it with [`loadConnections`](../connections/README.md), which describes the file format and
-how secrets are read.
+`mcpConnection` is the `ConnectionDriver` for connection entries whose `driver` is `mcp`.
+Register it with [`connectionsOf`](../connections/README.md), which describes the entries and how
+secrets are read.
 
 An `mcp` connection publishes each tool its server lists, named `<name>/<tool>`, such as
 `policy/lookup`. It uses the official MCP TypeScript SDK client over Streamable HTTP only, with no
 stdio or SSE fallback. The client declares no sampling, elicitation or roots capability.
 
-| Key      | Meaning                                                                                                                          |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `driver` | `mcp`                                                                                                                            |
-| `url`    | The MCP endpoint. An `http` or `https` URL without credentials, query or fragment                                                |
-| `auth`   | Optional. The same shape as [`http`](../driver-http/README.md) and the same [secret rules](../connections/README.md#file-format) |
+| Key      | Meaning                                                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `driver` | `mcp`                                                                                                                        |
+| `url`    | The MCP endpoint. An `http` or `https` URL without credentials, query or fragment                                            |
+| `auth`   | Optional. The same shape as [`http`](../driver-http/README.md) and the same [secret rules](../connections/README.md#entries) |
 
 The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
 `Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.

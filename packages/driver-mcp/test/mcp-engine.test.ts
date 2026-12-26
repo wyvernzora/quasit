@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { connectionsOf } from "@quasit/connections";
 import { mcpConnection } from "@quasit/driver-mcp";
 import {
   codes,
@@ -42,8 +42,8 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
 });
 
 function engineFor(url: string, args: JsonObject, target = "policy/lookup", run?: TaskDriver["open"]) {
-  const config = `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-  const connections = loadConnections(config, { TOKEN: secret }, { mcp: mcpConnection });
+  const config = { policy: { driver: "mcp", url, auth: { header: "Authorization", secret: "TOKEN" } } };
+  const connections = connectionsOf(config, { TOKEN: secret }, { mcp: mcpConnection });
   const open = vi.fn<TaskDriver["open"]>(
     run ??
       ((artifact, _, invocation) =>

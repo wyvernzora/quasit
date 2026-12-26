@@ -11,7 +11,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { onTestFinished } from "vitest";
 
-import { loadConnections } from "@quasit/connections";
+import { connectionsOf } from "@quasit/connections";
 import { mcpConnection } from "@quasit/driver-mcp";
 import type { JsonObject } from "@quasit/core";
 
@@ -114,8 +114,8 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
 
 /** Load one MCP connection named policy with the shared test secret. */
 export function connectMcp(url: string, header = "Authorization") {
-  const source = `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: ${header}, secret: TOKEN }\n`;
-  const connections = loadConnections(source, { TOKEN: secret }, { mcp: mcpConnection });
+  const source = { policy: { driver: "mcp", url, auth: { header, secret: "TOKEN" } } };
+  const connections = connectionsOf(source, { TOKEN: secret }, { mcp: mcpConnection });
   onTestFinished(connections.close);
   const [policy] = connections.sources;
   if (!policy) throw new Error("Expected the policy source");
