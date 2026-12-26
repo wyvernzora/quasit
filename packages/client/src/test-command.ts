@@ -38,7 +38,7 @@ export async function testCommand(
     const workspace = values.workspace ?? process.cwd();
     const found = await findCases(workspace);
     if (!named.length && !found.length) {
-      output.log("No case was found under tasks/ or workflows/");
+      output.log("No case was found under tasks/");
       return 0;
     }
     const missing = named.filter(task => !found.some(saved => saved.task === task));

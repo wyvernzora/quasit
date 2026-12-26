@@ -15,7 +15,7 @@ export interface CheckAnswer {
   readonly unreachable: readonly string[];
   readonly unusable: readonly string[];
   readonly unverified: readonly Unverified[];
-  /** The generated declarations of each TypeScript task under `tasks/` or `workflows/`, by the path to write them at. */
+  /** The generated declarations of each TypeScript task under `tasks/`, by the path to write them at. */
   readonly types: Readonly<Record<string, string>>;
   readonly commit?: string;
 }
@@ -42,7 +42,7 @@ async function typeCheck(
     const file = directory + "/task.yaml";
     if (result.declarations === undefined)
       diagnostics.push({ file, code: "untyped", message: "The task's own schemas could not be converted to types" });
-    else if (/^(tasks|workflows)\//.test(directory)) types[directory + "/types.d.ts"] = result.declarations;
+    else if (directory.startsWith("tasks/")) types[directory + "/types.d.ts"] = result.declarations;
     for (const alias of result.untyped) {
       const message = `The schemas the tool ${alias} binds could not be converted to types; it is typed as unknown`;
       const position = at(["tools", job.tools.findIndex(tool => tool.alias === alias)]);

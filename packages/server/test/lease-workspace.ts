@@ -43,11 +43,11 @@ export const leaseFiles = {
 export const pollFiles = {
   "tasks/source/task.yaml": fakeTask("source", { output: itemsOutput, extra: grants }),
   "tasks/source/task.md": "Poll.\n",
-  "workflows/flow/task.yaml": fakeTask("flow", {
+  "tasks/flow/task.yaml": fakeTask("flow", {
     input: "{ type: object, properties: { items: { type: array } }, required: [items] }",
   }),
   [settingsFile]: workflowSettings({ flow: "[{ source: source, every: 60, overlap: true }]" }),
-  "workflows/flow/task.md": "Handle.\n",
+  "tasks/flow/task.md": "Handle.\n",
   "tasks/free/task.yaml": fakeTask("free", { extra: grants }),
   "tasks/free/task.md": "Release.\n",
 };

@@ -301,12 +301,12 @@ describe("a mounted task, confined from a working tree and from a commit alike",
     expect(tasks.tasks.has("tickets/renamed")).toBe(true);
   });
 
-  it("leaves a workflow with the same bindings alone", async () => {
+  it("leaves a workspace task with the same bindings alone", async () => {
     const outside = mounts(tickets);
     const manifest = bind("kv/get");
     const { disk, commit: committed } = await both(at("own", task), {
       ...outside,
-      ...at("workflows/support/x", { ...task, "task.yaml": manifest }),
+      ...at("tasks/support/x", { ...task, "task.yaml": manifest }),
       ...bundle("vendor/bundle/get", task),
     });
     expect(committed).toHaveProperty("tasks");

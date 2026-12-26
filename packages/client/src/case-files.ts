@@ -10,7 +10,7 @@ import { ClientError, isObject } from "./server-request.js";
 /** A case name, which cannot leave its `cases/` directory. */
 export const caseName = /^[a-z0-9][a-z0-9_-]*$/;
 
-/** A segment of a task name as the catalog accepts one, so a name cannot leave the roots either. */
+/** A segment of a task name as the catalog accepts one, so a name cannot leave `tasks/` either. */
 const segment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 
 export function checkCaseName(name: string) {
@@ -41,23 +41,20 @@ export async function checkTaskName(directory: string, task: string) {
 }
 
 /**
- * The directory of the task `task` in the workspace at `workspace`: `tasks/<task>` or `workflows/<task>`, whichever
- * holds a `task.yaml`, when its manifest names that task. No component below the workspace may be a symbolic link,
- * so a case is never read or written outside it.
+ * The directory of the task `task` in the workspace at `workspace`, `tasks/<task>`, when it holds a `task.yaml` whose
+ * manifest names that task. No component below the workspace may be a symbolic link, so a case is never read or
+ * written outside it.
  */
 export async function taskDirectory(workspace: string, task: string) {
   const parts = task.split("/");
-  if (parts.every(part => segment.test(part)))
-    for (const root of ["tasks", "workflows"]) {
-      const steps = [root, ...parts].map((_, at, all) => join(workspace, ...all.slice(0, at + 1)));
-      const directory = join(workspace, root, ...parts);
-      if (!(await isReal(join(directory, "task.yaml"), true))) continue;
-      for (const step of steps)
-        if (!(await isReal(step))) throw new ClientError(step + " is a symbolic link or no directory");
-      await checkTaskName(directory, task);
-      return directory;
-    }
-  throw new ClientError(`No task.yaml of ${JSON.stringify(task)} is under tasks/ or workflows/ of ${workspace}`);
+  const directory = join(workspace, "tasks", ...parts);
+  if (!parts.every(part => segment.test(part)) || !(await isReal(join(directory, "task.yaml"), true)))
+    throw new ClientError(`No task.yaml of ${JSON.stringify(task)} is under tasks/ of ${workspace}`);
+  const steps = ["tasks", ...parts].map((_, at, all) => join(workspace, ...all.slice(0, at + 1)));
+  for (const step of steps)
+    if (!(await isReal(step))) throw new ClientError(step + " is a symbolic link or no directory");
+  await checkTaskName(directory, task);
+  return directory;
 }
 
 /** Read and check a case file, or reject with the reason it is not one, naming its path. A link is not followed. */

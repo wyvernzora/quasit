@@ -21,7 +21,7 @@ export function checkPath(path: string, files: readonly string[]) {
     refuse(path, "Expected a relative path with no empty, . or .. segment");
   const [root, ...directories] = parts;
   const file = directories.pop() ?? "";
-  if (root !== "tasks" && root !== "workflows") refuse(path, "Expected a path under tasks/ or workflows/");
+  if (root !== "tasks") refuse(path, "Expected a path under tasks/");
   if (!directories.length || !files.includes(file))
     refuse(path, "Expected " + files.join(", ") + " in a directory under " + root + "/");
   if (directories.length > overlayPaths.maxDirectories)

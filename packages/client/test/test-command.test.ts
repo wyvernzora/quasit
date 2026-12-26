@@ -68,7 +68,7 @@ const succeeded = (output: object) => ({
 const yaml = "description: x\n";
 const saved = (value: object) => JSON.stringify(value);
 
-test("every case under both roots is replayed in order, with its input and answers and nothing live", async () => {
+test("every case under tasks/ is replayed in order, with its input and answers and nothing live", async () => {
   const answers = { "x/y": [{ input: { a: 1 }, output: { b: 2 } }] };
   const outside = await directory({ "t/task.yaml": yaml, "t/cases/far.json": "{}" });
   const workspace = await directory({
@@ -79,13 +79,15 @@ test("every case under both roots is replayed in order, with its input and answe
     "tasks/a/b/fixtures/data.json": "{}",
     "tasks/a/b/cases/deeper/three.json": "{}",
     "tasks/ns/cases/not-a-task.json": "{}",
-    "workflows/w/task.yaml": yaml,
-    "workflows/w/cases/x.json": "{}",
+    "tasks/w/task.yaml": yaml,
+    "tasks/w/cases/x.json": "{}",
+    "workflows/v/task.yaml": yaml,
+    "workflows/v/cases/y.json": "{}",
     "vendor/m/tasks/m/task.yaml": yaml,
     "vendor/m/tasks/m/cases/mounted.json": "{}",
   });
   await symlink(outside, join(workspace, "tasks/a/link"));
-  await symlink(join(outside, "t"), join(workspace, "workflows/linked"));
+  await symlink(join(outside, "t"), join(workspace, "tasks/linked"));
   const { url, bodies } = await casesServer(() => succeeded({ a: [1], b: 1 }));
   expect(await capture(testCommand, ["--server", url, "--workspace", workspace])).toEqual({
     status: 0,
@@ -168,13 +170,13 @@ test("named tasks replay only their cases, and a named task without one fails th
 
 test("a workspace without a case exits 0 with a note and sends nothing", async () => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
-  // A root that is a link is not searched, as the catalog refuses it.
+  // A tasks/ that is a link is not searched, as the catalog refuses it, and workflows/ is not searched at all.
   const outside = await directory({ "w/task.yaml": yaml, "w/cases/far.json": "{}" });
-  const workspace = await directory({ "tasks/a/task.yaml": yaml });
-  await symlink(outside, join(workspace, "workflows"));
+  const workspace = await directory({ "workflows/w/task.yaml": yaml, "workflows/w/cases/x.json": "{}" });
+  await symlink(outside, join(workspace, "tasks"));
   expect(await capture(testCommand, ["--workspace", workspace])).toEqual({
     status: 0,
-    log: ["No case was found under tasks/ or workflows/"],
+    log: ["No case was found under tasks/"],
     error: [],
   });
   expect(await capture(testCommand, ["--bogus"])).toEqual({ status: 1, log: [], error: [testUsage] });

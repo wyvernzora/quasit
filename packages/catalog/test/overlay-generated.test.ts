@@ -45,7 +45,6 @@ function base({ pick, chance, count }: Random) {
   // A task no change touches keeps tasks/ in every commit: an overlay leaves the root even when it deletes the rest.
   Object.assign(files, { "tasks/keep/task.yaml": metadata, "tasks/keep/task.txt": code });
   for (let index = count(4); index > 0; index--) add(directory("tasks", ["a", "b", "c"]));
-  if (chance(0.5)) for (let index = count(3); index > 0; index--) add(directory("workflows", ["a", "p", "q"]));
   for (const task of [...tasks]) {
     const namespace = task.slice(0, task.lastIndexOf("/"));
     if (namespace.includes("/") && chance(0.2)) files[namespace + "/README.md"] = "notes";
@@ -74,17 +73,12 @@ function changes({ pick, chance, count }: Random, { files, tasks, bare }: Return
     if (kind === "all") for (const file of markers) overlay[task + "/" + file] = null;
     else if (kind === "one") overlay[task + "/" + pick(held)] = null;
     else if (kind === "missing") {
-      const place =
-        bare.length && chance(0.5)
-          ? pick(bare)
-          : chance(0.7)
-            ? pick(directories)
-            : pick(["tasks", "workflows"]) + "/a/n";
+      const place = bare.length && chance(0.5) ? pick(bare) : chance(0.7) ? pick(directories) : "tasks/a/n";
       const absent = markers.filter(file => files[place + "/" + file] === undefined);
       if (absent.length) overlay[place + "/" + pick(absent)] = null;
     } else if (kind === "replace") overlay[task + "/" + pick(held)] = code + " // changed";
     else if (kind === "add") {
-      const fresh = pick(["tasks", "workflows"]) + "/" + pick(["a", "n"]) + "/" + pick(["m", "b"]);
+      const fresh = "tasks/" + pick(["a", "n"]) + "/" + pick(["m", "b"]);
       Object.assign(overlay, { [fresh + "/task.yaml"]: metadata, [fresh + "/task.txt"]: code });
     } else
       Object.assign(overlay, { [task + "/task.txt"]: null, [task + "/task.yaml"]: note, [task + "/task.note"]: code });
@@ -130,7 +124,7 @@ it("loads every generated overlay as a commit holding its changes, from either r
   init(root);
   const repository = await gitRepository(root);
   const reset = async (files: Record<string, string>) => {
-    for (const top of ["tasks", "workflows"]) await rm(join(root, top), { recursive: true, force: true });
+    await rm(join(root, "tasks"), { recursive: true, force: true });
     await write(root, files);
     return commit(root);
   };

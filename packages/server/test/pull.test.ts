@@ -128,8 +128,8 @@ test("a workflow broken for want of its tasks starts once a pull adds them, and 
   const to = await p.advance({
     "tasks/claim/task.yaml": `description: Claim\ndriver: typescript\ninput: { type: object }\noutput: { type: object, properties: { items: { type: array } } }\n`,
     "tasks/claim/task.ts": "export default () => ({ items: [1] });\n",
-    "workflows/flow/task.yaml": manifest("", "{ type: object, properties: { items: { type: array } } }"),
-    "workflows/flow/task.ts": "export default () => ({});\n",
+    "tasks/flow/task.yaml": manifest("", "{ type: object, properties: { items: { type: array } } }"),
+    "tasks/flow/task.ts": "export default () => ({});\n",
   });
   expect((await p.pull()).json).toMatchObject({ commit: to, changed: true, restart: false });
   expect([p.server.tasks, p.server.workflows]).toEqual([5, 2]);

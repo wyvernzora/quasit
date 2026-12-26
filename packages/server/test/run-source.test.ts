@@ -51,9 +51,9 @@ const yaml = first["tasks/echo/task.yaml"];
 test("a run's tasks are read at its commit after the deployed commit has moved on", async () => {
   const p = await pullServer();
   const before = await p.server.engine.invoke("echo", {});
-  const yearly = [base["workflows/yearly/task.yaml"], base["workflows/yearly/task.ts"]] as const;
+  const yearly = [base["tasks/yearly/task.yaml"], base["tasks/yearly/task.ts"]] as const;
   const second = echoing("second");
-  const to = await p.advance(second, ["workflows/yearly"]);
+  const to = await p.advance(second, ["tasks/yearly"]);
   // A pull that deletes a task an enabled workflow starts is refused, so the workflow is paused first.
   const paused = { workflows: [{ ...yearlyFlow, enabled: false }] };
   expect((await call(p.port, "PUT", "/settings", JSON.stringify({ version: 1, settings: paused }))).status).toBe(200);
@@ -80,16 +80,6 @@ test("a task whose name holds slashes is read through the rest of the path", asy
     files("support/route", p.head, manifest(), implementation),
   );
   expect(await answer(source(p.port, runId, "support"))).toEqual(notFound);
-});
-
-test("a workflow's files are read at a run's commit, by its name below workflows/", async () => {
-  const implementation = "export default () => ({ reviewed: true });\n";
-  const flow = { "workflows/triage/review/task.yaml": manifest(), "workflows/triage/review/task.ts": implementation };
-  const p = await pullServer({ ...base, ...flow });
-  const { runId } = await p.server.engine.invoke("triage/review", {});
-  expect(await answer(source(p.port, runId, "triage/review"))).toEqual(
-    files("triage/review", p.head, manifest(), implementation),
-  );
 });
 
 test("the route answers GET and HEAD, and lists them for any other method", async () => {

@@ -45,7 +45,7 @@ test.each([
   [
     "no task an enabled workflow starts",
     {},
-    ["workflows/yearly"],
+    ["tasks/yearly"],
     `Workflow ${workflowId("yearly")}: Unknown task at /settings/workflows/0/task`,
   ],
   ["an onFailure that names no task", {}, ["tasks/notify"], "quasit.yaml: No task named notify at /onFailure"],
@@ -94,7 +94,7 @@ test.each([
 
 test("a pull refused for deleting the task of an enabled workflow passes once the workflow is paused", async () => {
   const p = await pullServer();
-  const to = await p.advance({}, ["workflows/yearly"]);
+  const to = await p.advance({}, ["tasks/yearly"]);
   expect((await p.pull()).status).toBe(422);
   await p.unchanged();
   const paused = JSON.stringify({ version: 1, settings: { workflows: [{ ...yearly, enabled: false }] } });

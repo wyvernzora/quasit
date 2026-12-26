@@ -39,8 +39,8 @@ test("--case gives the input, the live targets and the answers, and each --live 
   const answers = { "x/y": [{ input: { a: 1 }, output: { b: 2 } }] };
   const saved = { input: { id: "T-1" }, live: ["x/z"], answers, expect: { ok: true } };
   const workspace = await directory({
-    "workflows/a/b/task.yaml": "description: x\n",
-    "workflows/a/b/cases/first.json": JSON.stringify(saved),
+    "tasks/a/b/task.yaml": "description: x\n",
+    "tasks/a/b/cases/first.json": JSON.stringify(saved),
   });
   const { url, bodies } = await runServer([[200, run("succeeded")]]);
   const args = ["a/b", "--server", url, "--workspace", workspace, "--case", "first"];
@@ -91,18 +91,21 @@ test.each([
 
 test("a case that is missing, malformed or of a task that has no directory is named and nothing is sent", async () => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
-  const workspace = await directory({ ...task, "tasks/a/b/cases/bad.json": '{"inputs":{}}' });
+  const workspace = await directory({
+    ...task,
+    "tasks/a/b/cases/bad.json": '{"inputs":{}}',
+    "workflows/a/c/task.yaml": "description: x\n",
+    "workflows/a/c/cases/bad.json": "{}",
+  });
   const path = join(workspace, "tasks/a/b/cases");
   const failing = async (args: string[]) => (await capture(runCommand, [...args, "--workspace", workspace])).error;
   expect(await failing(["a/b", "--case", "none"])).toEqual([`The case ${path}/none.json could not be read`]);
   expect(await failing(["a/b", "--case", "bad"])).toEqual([
     `The case ${path}/bad.json is not a case: Unknown member "inputs"`,
   ]);
-  expect(await failing(["a/c", "--case", "bad"])).toEqual([
-    `No task.yaml of "a/c" is under tasks/ or workflows/ of ${workspace}`,
-  ]);
+  expect(await failing(["a/c", "--case", "bad"])).toEqual([`No task.yaml of "a/c" is under tasks/ of ${workspace}`]);
   expect(await failing(["../tasks/a/b", "--case", "bad"])).toEqual([
-    `No task.yaml of "../tasks/a/b" is under tasks/ or workflows/ of ${workspace}`,
+    `No task.yaml of "../tasks/a/b" is under tasks/ of ${workspace}`,
   ]);
   expect(fetching).not.toHaveBeenCalled();
 });

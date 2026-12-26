@@ -28,22 +28,18 @@ function refuseMounted(overlay: Overlay, namespaces: readonly string[], label: (
 }
 
 /**
- * Put the overlay over each opened root of the workspace, once no path reaches into a mounted namespace: a mount's
- * tasks are read only from the mount. A root the workspace lacks is named as the workspace would name it.
+ * The tree of tasks/ with the overlay over it, once no path reaches into a mounted namespace: a mount's tasks are read
+ * only from the mount.
  */
-export function overlayRoots(
+export function overlayTasks(
   workspace: Workspace,
   overlay: Overlay,
   namespaces: readonly string[],
   markers: readonly string[],
-  opened: readonly { root: "tasks" | "workflows"; tree: Tree | undefined }[],
-) {
+  tree: Tree,
+): Tree {
   refuseMounted(overlay, namespaces, path => workspace.label(path));
-  for (const root of opened) {
-    const changes = new Map<string, string | null>();
-    for (const [path, text] of overlay)
-      if (path.startsWith(root.root + "/")) changes.set(path.slice(root.root.length + 1), text);
-    const top = root.tree?.root ?? workspace.directory(root.root);
-    root.tree = { source: overlaySource(root.tree?.source, top, changes, markers), root: top };
-  }
+  // Every path of an overlay lies under tasks/, as `parseOverlay` checks.
+  const changes = new Map([...overlay].map(([path, text]) => [path.slice("tasks/".length), text]));
+  return { source: overlaySource(tree.source, tree.root, changes, markers), root: tree.root };
 }

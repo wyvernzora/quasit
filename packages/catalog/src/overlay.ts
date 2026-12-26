@@ -9,8 +9,8 @@ import { markers, message, type Formats } from "./tasks.js";
 declare const parsed: unique symbol;
 
 /**
- * Files that replace, add to or delete from a workspace's `tasks/` and `workflows/` for one load, by path from the
- * workspace root: a text replaces or adds the file, `null` deletes it. Only `parseOverlay` makes one.
+ * Files that replace, add to or delete from a workspace's `tasks/` for one load, by path from the workspace root: a
+ * text replaces or adds the file, `null` deletes it. Only `parseOverlay` makes one.
  */
 export type Overlay = ReadonlyMap<string, string | null> & { readonly [parsed]: true };
 

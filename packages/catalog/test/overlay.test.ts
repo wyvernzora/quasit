@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, symlink } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { filesystemCatalog, gitCatalog, gitRepository, parseOverlay, taskSources } from "@quasit/catalog";
 
@@ -101,50 +101,28 @@ describe("a load under an overlay, from a working tree and from a commit alike",
   });
 
   it("ignores the deletion of a file that does not exist", async () => {
-    const overlay = { "tasks/x/task.note": null, "tasks/nowhere/task.yaml": null, "workflows/y/task.txt": null };
+    const overlay = { "tasks/x/task.note": null, "tasks/nowhere/task.yaml": null };
     const result = await expectWritten(at("x", task), {}, overlay);
     expect(keys(result)).toEqual(["x"]);
-  });
-
-  it("adds workflows/ to a workspace that has none", async () => {
-    const result = await expectWritten(at("x", task), {}, into("workflows/flow", task));
-    expect(keys(result)).toEqual(["x", "flow"]);
-  });
-
-  it("names a workflows/ root that only it creates as each reader names one that exists", async () => {
-    const { root, repository, head } = await committed(at("x", task));
-    const linked = root + "-link";
-    await symlink(root, linked);
-    onTestFinished(() => rm(linked));
-    const overlay = parseOverlay({ "workflows/w/task.yaml": metadata }, formats);
-    const missing = ": Missing implementation for plain";
-    const real = join(await realpath(root), "workflows/w/task.txt") + missing;
-    expect(real.startsWith(linked)).toBe(false);
-    await expect(filesystemCatalog(formats, linked).overlaid(overlay)).rejects.toMatchObject({ message: real });
-    const fromCommit = (await gitCatalog(formats, repository, head)).overlaid(overlay);
-    await expect(fromCommit).rejects.toMatchObject({ message: head.slice(0, 12) + ":workflows/w/task.txt" + missing });
-    await write(root, { "workflows/w/task.yaml": metadata });
-    await expect(filesystemCatalog(formats, linked).snapshot()).rejects.toMatchObject({ message: real });
   });
 
   it("names each task's directory from the workspace root, whatever the task is named", async () => {
     const renamed = { ...task, "task.yaml": metadata + "name: elsewhere\n" };
     const outside = { "mounts.yaml": "tickets: { path: vendor/bundle }\n", ...at("vendor/bundle/a/get", task) };
-    const overlay = { ...into("tasks/ns/y", renamed), ...into("workflows/flow", task) };
+    const overlay = into("tasks/ns/y", renamed);
     const { disk, commit } = await overlaid(at("x", task), outside, overlay);
     const expected = {
       x: "tasks/x",
       elsewhere: "tasks/ns/y",
-      flow: "workflows/flow",
       "tickets/a/get": "vendor/bundle/a/get",
     };
     expect(Object.fromEntries(loaded(disk).directories ?? [])).toEqual(expected);
     expect(Object.fromEntries(loaded(commit).directories ?? [])).toEqual(expected);
   });
 
-  it("changes nothing when it is empty", async () => {
+  it("changes nothing when it is empty, and reads nothing from a workflows/ directory", async () => {
     const result = await expectWritten({ ...at("x", task), ...at("ns/y", task) }, at("workflows/z", task), {});
-    expect(keys(result)).toEqual(["ns/y", "x", "z"]);
+    expect(keys(result)).toEqual(["ns/y", "x"]);
   });
 
   it("gives the same revision for the same files from the overlay and from the base", async () => {
@@ -235,13 +213,6 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
 
   it.each([
     [
-      "a name under both roots",
-      at("x", task),
-      {},
-      into("workflows/x", task),
-      "workflows: The name x is defined at both tasks/x and workflows/x",
-    ],
-    [
       "a task named inside a mounted namespace",
       at("x", task),
       mounts,
@@ -279,7 +250,7 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
 
   it.each([
     ["tasks/tickets/x/task.yaml", metadata],
-    ["workflows/tickets/x/task.txt", code],
+    ["tasks/tickets/x/task.txt", code],
     ["tasks/tickets/x/task.yaml", null],
   ])("refuses %s in a mounted namespace", async (path, text) => {
     const { disk, commit } = await overlaid(at("x", task), mounts, { [path]: text });
@@ -333,14 +304,13 @@ describe("the base of an overlaid load", () => {
     "tasks/x/task.txt": other,
     ...into("tasks/y", gone),
     ...into("tasks/z", task),
-    ...into("workflows/w", task),
   };
 
   it("is untouched in a working tree", async () => {
     const { root } = await committed(files);
     const catalog = filesystemCatalog(formats, root);
     const before = { snapshot: await catalog.snapshot(), files: await contents(root) };
-    expect([...(await catalog.overlaid(parseOverlay(overlay, formats))).tasks.keys()]).toEqual(["x", "z", "w"]);
+    expect([...(await catalog.overlaid(parseOverlay(overlay, formats))).tasks.keys()]).toEqual(["x", "z"]);
     expect({ snapshot: await catalog.snapshot(), files: await contents(root) }).toEqual(before);
   });
 
@@ -348,7 +318,7 @@ describe("the base of an overlaid load", () => {
     const { root, head, repository } = await committed(files);
     const catalog = await gitCatalog(formats, repository, "main");
     const before = { snapshot: await catalog.snapshot(), files: await contents(root) };
-    expect([...(await catalog.overlaid(parseOverlay(overlay, formats))).tasks.keys()]).toEqual(["x", "z", "w"]);
+    expect([...(await catalog.overlaid(parseOverlay(overlay, formats))).tasks.keys()]).toEqual(["x", "z"]);
     expect({ snapshot: await catalog.snapshot(), files: await contents(root) }).toEqual(before);
     expect(before.snapshot.commit).toBe(head);
   });

@@ -21,8 +21,8 @@ export function countingFiles(every: number) {
     "tasks/claim/task.yaml": typescript(object, items),
     "tasks/claim/task.ts":
       "export default ({ cursor }: { cursor?: number }) => ({ items: [cursor ?? 0], cursor: (cursor ?? 0) + 1 });\n",
-    "workflows/flow/task.yaml": typescript(items, object),
-    "workflows/flow/task.ts": "export default ({ items }: { items: unknown[] }) => ({ items });\n",
+    "tasks/flow/task.yaml": typescript(items, object),
+    "tasks/flow/task.ts": "export default ({ items }: { items: unknown[] }) => ({ items });\n",
     [settingsFile]: settingsOf([workflow("flow#claim", "flow", { source: "claim", every })]),
   };
 }

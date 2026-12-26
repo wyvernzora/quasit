@@ -74,14 +74,18 @@ test("refuses an overlay under which the workspace does not load, and writes not
   expect(await tree(workspace)).toEqual(before);
 });
 
-test("refuses an overlay the catalog refuses with its message, and writes nothing", async () => {
-  const { port, workspace } = await apiServer(own, undefined, {}, { save: true });
-  const before = await tree(workspace);
-  const got = await save(port, { "quasit.yaml": "{}\n" });
-  expect(got.status).toBe(400);
-  expect(got.json).toEqual({ code: "invalid", message: expect.stringContaining("quasit.yaml") as string });
-  expect(await tree(workspace)).toEqual(before);
-});
+test.each(["quasit.yaml", "workflows/flow/task.yaml"])(
+  "refuses an overlay at %s, which the catalog refuses with its message, and writes nothing",
+  async path => {
+    const { port, workspace } = await apiServer(own, undefined, {}, { save: true });
+    const before = await tree(workspace);
+    const got = await save(port, { [path]: manifest });
+    expect(got.status).toBe(400);
+    const message = `Overlay ${JSON.stringify(path)}: Expected a path under tasks/`;
+    expect(got.json).toEqual({ code: "invalid", message });
+    expect(await tree(workspace)).toEqual(before);
+  },
+);
 
 test.each([
   ["a README", { "tasks/gone/README.md": "Gone.\n" }, [], "tasks/gone/README.md"],

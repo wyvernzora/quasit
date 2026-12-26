@@ -32,8 +32,8 @@ export const base = {
   "connections.yaml": `api: ${http}\n`,
   "tasks/notify/task.yaml": manifest(),
   "tasks/notify/task.ts": "export default (input: object) => input;\n",
-  "workflows/yearly/task.yaml": manifest("", items),
-  "workflows/yearly/task.ts": "export default () => ({});\n",
+  "tasks/yearly/task.yaml": manifest("", items),
+  "tasks/yearly/task.ts": "export default () => ({});\n",
   [settingsFile]: settingsOf([yearly]),
 };
 

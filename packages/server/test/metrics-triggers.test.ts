@@ -23,8 +23,8 @@ function files(sources: string[], workflows: Record<string, string>) {
     all[`tasks/${source}/task.md`] = "Poll.\n";
   }
   for (const name of Object.keys(workflows)) {
-    all[`workflows/${name}/task.yaml`] = fakeTask(name, { input: items });
-    all[`workflows/${name}/task.md`] = "Handle.\n";
+    all[`tasks/${name}/task.yaml`] = fakeTask(name, { input: items });
+    all[`tasks/${name}/task.md`] = "Handle.\n";
   }
   all[settingsFile] = workflowSettings(workflows);
   return all;

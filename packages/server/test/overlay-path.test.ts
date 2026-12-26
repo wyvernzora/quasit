@@ -21,7 +21,7 @@ function accepted(path: string) {
 test.each([
   ["tasks/a/task.yaml", true],
   ["tasks/a/task.ts", true],
-  ["workflows/a/b/task.md", true],
+  ["tasks/a/b/task.md", true],
   ["tasks/a.b/_c/-d/task.ts", true],
   [deep(32), true],
   ["tasks/" + "a".repeat(1010) + "/task.ts", true],
@@ -32,7 +32,8 @@ test.each([
   ["tasks/a/types.d.ts", false],
   ["tasks/a/cases/task.ts", false],
   ["tasks/cases/task.yaml", false],
-  ["workflows/a/cases/b/task.yaml", false],
+  ["tasks/a/cases/b/task.yaml", false],
+  ["workflows/a/task.md", false],
   ["quasit.yaml", false],
   ["mounts.yaml", false],
   ["connections.yaml", false],
