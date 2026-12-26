@@ -1,3 +1,4 @@
+import { type CommitIdentity, identityRule } from "@quasit/catalog";
 import type { Json, JsonObject, TaskLimits } from "@quasit/core";
 
 /** What `server` of a settings document holds, each setting it leaves out at its default. */
@@ -12,7 +13,12 @@ export interface ServerSettings {
   readonly maxSessions?: number;
   /** The task that is run to report a failure. Unset reports nothing. */
   readonly onFailure?: string;
+  /** Who each commit a publish writes names as its author and committer. Unset is `defaultPublisher`. */
+  readonly publisher?: CommitIdentity;
 }
+
+/** The author and committer of a published commit when the settings name none. */
+export const defaultPublisher: CommitIdentity = { name: "Quasit", email: "quasit@localhost" };
 
 const limitKeys = [
   "timeoutMs",
@@ -46,12 +52,24 @@ function limits(value: Json | undefined, base: string): Partial<TaskLimits> {
   return result;
 }
 
+/** The publisher's name and email, each held to the rule the catalog writes a commit's identity by. */
+function publisher(value: Json | undefined, base: string): CommitIdentity {
+  const data = fields(value, base + "/publisher", ["name", "email"]);
+  const text = (key: "name" | "email") => {
+    const given = data[key];
+    const rule = typeof given === "string" ? identityRule(given) : "Expected text";
+    if (rule !== undefined) throw new Error(rule + " at " + base + "/publisher/" + key);
+    return given as string;
+  };
+  return { name: text("name"), email: text("email") };
+}
+
 /**
  * Check `server` of a settings document by shape alone, whether its failure task exists aside. Every path in an error
  * starts with `base`, the object's JSON Pointer.
  */
 export function serverSettings(value: Json, base: string): ServerSettings {
-  const data = fields(value, base || "/", ["limits", "captureConversation", "maxSessions", "onFailure"]);
+  const data = fields(value, base || "/", ["limits", "captureConversation", "maxSessions", "onFailure", "publisher"]);
   const capture = data.captureConversation === undefined ? false : data.captureConversation;
   if (typeof capture !== "boolean") throw new Error("Expected a boolean at " + base + "/captureConversation");
   const { maxSessions } = data;
@@ -68,5 +86,6 @@ export function serverSettings(value: Json, base: string): ServerSettings {
     captureConversation: capture,
     ...(maxSessions !== undefined && { maxSessions }),
     ...(onFailure !== undefined && { onFailure }),
+    ...(data.publisher !== undefined && { publisher: publisher(data.publisher, base) }),
   };
 }

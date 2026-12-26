@@ -159,6 +159,11 @@ test.each<[string, string | undefined, (file: string) => string]>([
     file =>
       `${file}: Expected the name of an environment variable that starts with QUASIT_SECRET_ at /connections/tickets-api/auth/secret`,
   ],
+  [
+    "a publisher whose name forges an email",
+    "server: { publisher: { name: Ops <a@b>, email: ops@example.invalid } }\n",
+    file => `${file}: Expected no control character, < or > at /server/publisher/name`,
+  ],
 ])("start-up refuses %s, naming the file and the path and no value", async (name, text, message) => {
   const { workspace, file } = await withSettings(text);
   const given = name === "a file that is missing" ? join(workspace, "missing.yaml") : file;

@@ -27,6 +27,9 @@ const name =
 const limit = (key: string) => "Expected a nonnegative safe integer at /settings/server/limits/" + key;
 const sessions = "Expected an integer from 1 to 2147483647 at /settings/server/maxSessions";
 const failureTask = "Expected a task name at /settings/server/onFailure";
+const publisher = { name: "Ops", email: "ops@example.invalid" };
+const named = "/settings/server/publisher/name";
+const mailed = "/settings/server/publisher/email";
 /** Server settings of a shape no rule allows, and the refusal of each. */
 const serverShapes: [string, unknown, string][] = [
   ["limits that are a list", { server: { limits: [1] } }, "Expected an object at /settings/server/limits"],
@@ -50,6 +53,31 @@ const serverShapes: [string, unknown, string][] = [
     "a failure task with an empty part",
     { server: { onFailure: "ops//notify" } },
     "Invalid name at /settings/server/onFailure",
+  ],
+  ["a publisher that is text", { server: { publisher: "Quasit" } }, "Expected an object at /settings/server/publisher"],
+  [
+    "an unknown publisher key",
+    { server: { publisher: { ...publisher, date: 1 } } },
+    "Unknown field in /settings/server/publisher",
+  ],
+  ["a publisher with no name", { server: { publisher: { email: publisher.email } } }, "Expected text at " + named],
+  ["a publisher with no email", { server: { publisher: { name: publisher.name } } }, "Expected text at " + mailed],
+  ["a null publisher name", { server: { publisher: { ...publisher, name: null } } }, "Expected text at " + named],
+  ["an empty publisher email", { server: { publisher: { ...publisher, email: "" } } }, "Expected text at " + mailed],
+  [
+    "a publisher name that forges a header",
+    { server: { publisher: { ...publisher, name: "Ops <ops@example.invalid>" } } },
+    "Expected no control character, < or > at " + named,
+  ],
+  [
+    "a publisher email that git would trim",
+    { server: { publisher: { ...publisher, email: "ops@example.invalid." } } },
+    "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop at " + mailed,
+  ],
+  [
+    "a publisher name that is not well-formed Unicode",
+    { server: { publisher: { ...publisher, name: "Ops\ud800" } } },
+    "Expected well-formed Unicode text with no noncharacter at " + named,
   ],
 ];
 

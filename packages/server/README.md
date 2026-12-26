@@ -1467,14 +1467,21 @@ an empty object, every setting has its default.
 }
 ```
 
-| Key                   | Meaning                                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer          |
-| `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false` |
-| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8       |
-| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                  |
+| Key                   | Meaning                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer                                                   |
+| `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false`                                          |
+| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8                                                |
+| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                                                           |
+| `publisher`           | Optional. `{ "name", "email" }`, both required: the author and committer of each commit a publish writes. Default `Quasit <quasit@localhost>` |
 
 A [test run](#test-runs) records every conversation whatever `captureConversation` says.
+
+A `publisher` name or email is held to the rule the catalog
+[writes a commit](../catalog/README.md#writing-a-commit) by, and one that breaks it is refused with
+that rule at its path, as in `Expected no control character, < or > at /settings/server/publisher/name`:
+it must not be empty, hold a control character, `<` or `>`, start or end with an ASCII space or one
+of `. , : ; " \ '`, or be anything but well-formed Unicode with no noncharacter.
 
 Each limit given replaces the engine's [default ceiling](../core/README.md#run-budgets-and-cancellation) for
 every run, higher or lower. A manifest can still only lower it for its subtree, except
