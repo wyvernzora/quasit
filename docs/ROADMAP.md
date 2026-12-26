@@ -209,7 +209,7 @@ not bind a candidate's tools, so a binding that can only fail is found by its ru
 ## 6. Add authoring operations
 
 Every authoring operation is an operation of the server over a set of files, so the
-command-line client added here and the [editor](#9-edit-in-the-browser) added later call
+command-line client added here and the [editor](#10-edit-in-the-browser) added later call
 the same endpoints and hold no logic of their own. Tasks keep the two files, `task.yaml`
 beside `task.ts` or `task.md`, and their types are generated from the manifest.
 
@@ -269,29 +269,62 @@ were the same before and after. One thing rests on less than a deployment would 
 history was kept in memory by one server process, so reading an old run after a restart,
 from a database, was not part of the test.
 
-## 8. Publish from the server
+## 8. Keep deployment settings on the server
 
-A change goes live through an action on the server, not through a merge elsewhere followed
-by a pull. Git stays the store of history, and every run still pins a commit. This phase
-changes how [deployment](DESIGN.md#deploying) works today and needs a design of its own
-before it starts.
+The repository keeps what needs versions, the tasks. What a deployment runs and reaches is
+operations: it changes on its own schedule, and pausing a trigger should not take a commit.
+The server keeps it as [deployment settings](DESIGN.md#deployment-settings).
 
-- Keep drafts on the server. A draft is a named set of changed files over the deployed
-  commit.
-- Add an API that reads the workspace at the deployed commit and in a draft.
-- Publish as a server action. Check the draft as a
-  [pull](../packages/server/README.md#pull-a-newer-commit) checks its candidate today, write
-  it as one commit on top of the deployed commit and deploy that commit. Refuse a draft
-  built on an older deployed commit until it is refreshed.
-- Let the server own its repository. A remote, when one is configured, is a mirror.
-- Take tasks that another repository owns as published files.
-- Authenticate the API before it leaves loopback.
+- Add a settings store, in memory and in Postgres, and an API that reads and changes
+  workflows, connections and server settings. A setting holds the name of an environment
+  variable, never a secret.
+- Make a [workflow](DESIGN.md#workflows) a setting: an ID the server assigns, a name, the
+  task it starts, exactly one trigger, fixed input and whether it is enabled. Give the task
+  the trigger's items together with the fixed input. Remove `triggers` from the manifest and
+  the `workflows/` root.
+- Record the workflow on each run it starts, and list runs by workflow.
+- Move the connections out of `connections.yaml`. Apply a change without a restart, and let
+  a run in flight keep the connections it started with.
+- Move the settings of `quasit.yaml` the same way.
+- Check each setting that names a task against the deployed tasks when it is set and
+  whenever the deployed commit moves. Refuse a commit that would break an enabled workflow
+  or the failure task, and refuse to delete a connection that deployed tasks bind.
+- Let the client export the settings to a file and apply a file. Let a server started with
+  `--memory` read one at start-up.
+- List the workflows in the page, with a switch for each.
 
-**Exit test** — A publish adds exactly one commit and deploys it. A draft built on an older
-deployed commit is refused. A run started before a publish finishes on its original
-commit. An old run's source still reads at its commit after later publishes.
+**Exit test** — A workflow is paused, resumed and given another interval with no commit and
+no restart, and starts no run while it is paused. A renamed workflow keeps its cursor and
+its runs. Two workflows start one task with different fixed input, and each run names its
+workflow. A workflow whose fixed input the task's schema rejects is refused when it is set.
+A commit that deletes a task an enabled workflow starts is refused at the pull. A connection
+added through the API is called by the next run, and a run in flight finishes on the
+connections it started with. No secret is stored or returned. Settings exported from one
+server and applied to an empty one start the same workflows. The deployed commit holds no
+trigger, connection or server setting.
 
-## 9. Edit in the browser
+## 9. Publish from the server
+
+A change to the tasks goes live through an action on the server, not through a merge
+elsewhere followed by a pull. Git stays the store of history, and every run still pins a
+commit. [Publishing](DESIGN.md#publishing) carries the design.
+
+- Keep drafts on the server. A draft is a name, the deployed commit it was made on and a
+  set of changed task files.
+- Publish as a server action. Run the full check on the draft, types included, write it as
+  one commit on top of the deployed commit and deploy that commit as a pull does.
+- Move a draft made on an older commit forward when none of its files has changed since.
+  Refuse it otherwise, naming the files.
+- Add `publish` to the client. It sends a checkout's changes as a draft and publishes it.
+- Keep the pull for commits made elsewhere, such as the bump of a mounted bundle.
+
+**Exit test** — A publish adds exactly one commit and deploys it. A draft that fails the
+check, a type error included, is refused and changes nothing. A draft whose files changed
+under it is refused, and one whose files did not is published on the newer commit. A run
+started before a publish finishes on its original commit. An old run's source still reads
+at its commit after later publishes.
+
+## 10. Edit in the browser
 
 The editor in the browser becomes the main way to change workflows. A model does most of
 the authoring, and the editor manages manifest data.
@@ -324,10 +357,10 @@ Only one system owns a trigger source at a time.
 | Stage  | What runs                                                                      | Evidence required to advance                                                                                                    |
 | ------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | Replay | Inputs recorded from n8n executions, run by hand with the write tools withheld | Decisions and intended actions match the recorded outcomes, including the cases that take no action                             |
-| Canary | Unpublish the n8n workflow. Enable the Quasit trigger with a small batch size  | No invalid success, lost item or duplicate action. Agree on acceptable decision quality, latency and token use before expanding |
+| Canary | Unpublish the n8n workflow. Enable the Quasit workflow with a small batch size | No invalid success, lost item or duplicate action. Agree on acceptable decision quality, latency and token use before expanding |
 | Retire | Raise the batch size. Port the remaining callers and manually invoked paths    | Rehearse the rollback. Confirm that nothing still calls the n8n workflow before removing its credentials                        |
 
-For rollback, disable the Quasit trigger and republish the n8n workflow. Reconcile any
+For rollback, disable the Quasit workflow and republish the n8n workflow. Reconcile any
 in-flight or uncertain writes against the destination before deciding whether an item
 can be retried. Keep n8n installed through the observation period.
 
@@ -349,6 +382,13 @@ These wait until a workflow needs them or the migration is complete.
   [namespace](DESIGN.md#open-questions).
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
+- **Mirror** — The commits the server publishes exist only in its own repository. Push them
+  to a remote, from outside the server, before published work has to survive the loss of
+  that repository.
+- **External bundles** — Take tasks that another repository owns as published files, so
+  that updating a bundle needs no pull.
+- **API access** — Put the API behind something that authenticates, or authenticate it,
+  before it leaves loopback.
 
 ### Monitor provider sign-in health
 
