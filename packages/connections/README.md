@@ -42,12 +42,12 @@ without the name. An empty object yields no connections.
   "tickets-api": {
     "driver": "http",
     "baseUrl": "https://tickets.internal.example/api",
-    "auth": { "header": "Authorization", "secret": "TICKETS_TOKEN" }
+    "auth": { "header": "Authorization", "secret": "QUASIT_SECRET_TICKETS_TOKEN" }
   },
   "policy": {
     "driver": "mcp",
     "url": "https://policy.internal.example/mcp",
-    "auth": { "header": "Authorization", "secret": "POLICY_TOKEN" }
+    "auth": { "header": "Authorization", "secret": "QUASIT_SECRET_POLICY_TOKEN" }
   }
 }
 ```
@@ -56,6 +56,13 @@ Unknown keys and unregistered drivers fail the build. An unknown key is reported
 `Unknown field in <path>`, the path of the object that holds it, never by the key itself, which
 could be anything. Each driver documents its own keys: [`http`](../driver-http/README.md) and
 [`mcp`](../driver-mcp/README.md).
+
+`secret` names the variable of `env` to read, and only a name that starts with `QUASIT_SECRET_`
+and has at least one more letter, digit or underscore is accepted. Whoever writes an entry also
+chooses where its secret is sent, so the prefix keeps every other variable of the environment from
+being sent anywhere. Any other name is refused as
+`Expected the name of an environment variable that starts with QUASIT_SECRET_ at <path>`, the
+entry's `/auth/secret`, without quoting the name.
 
 Each secret is read from `env` and its value sent verbatim as the named header. A missing or empty
 variable fails the build with an error that names the variable and the connection. A value

@@ -18,23 +18,33 @@ it.each([
   ["an MCP endpoint with a fragment", { policy: { driver: "mcp", url: "https://p.example/mcp#x" } }, "/policy/url"],
   [
     "a header the MCP transport sets",
-    { policy: { driver: "mcp", url: "https://p.example/mcp", auth: { header: "Mcp-Session-Id", secret: "A" } } },
+    {
+      policy: {
+        driver: "mcp",
+        url: "https://p.example/mcp",
+        auth: { header: "Mcp-Session-Id", secret: "QUASIT_SECRET_A" },
+      },
+    },
     "/policy/auth/header",
   ],
 ])("rejects %s", (_, source, problem) => {
-  expect(() => connectionsOf(source, { A: "x" }, drivers)).toThrow(problem);
+  expect(() => connectionsOf(source, { QUASIT_SECRET_A: "x" }, drivers)).toThrow(problem);
 });
 
 it("loads an MCP connection without contacting its server and names a missing secret", async () => {
   const { received, origin } = await serve();
   const source = {
-    policy: { driver: "mcp", url: `${origin}/mcp`, auth: { header: "Authorization", secret: "POLICY_TOKEN" } },
+    policy: {
+      driver: "mcp",
+      url: `${origin}/mcp`,
+      auth: { header: "Authorization", secret: "QUASIT_SECRET_POLICY_TOKEN" },
+    },
   };
-  const { sources, close } = connectionsOf(source, { POLICY_TOKEN: "Bearer p0licy" }, drivers);
+  const { sources, close } = connectionsOf(source, { QUASIT_SECRET_POLICY_TOKEN: "Bearer p0licy" }, drivers);
   expect(sources.map(source => source.name)).toEqual(["policy"]);
   await close();
   expect(received).toEqual([]);
   expect(() => connectionsOf(source, {}, drivers)).toThrow(
-    "Environment variable POLICY_TOKEN for connection policy is missing or empty",
+    "Environment variable QUASIT_SECRET_POLICY_TOKEN for connection policy is missing or empty",
   );
 });

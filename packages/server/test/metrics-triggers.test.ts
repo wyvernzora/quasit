@@ -110,11 +110,11 @@ const planted = {
 test("the exposition holds no secret, connection setting, item, payload, cursor, setting, message or run ID", async () => {
   const flows = files(["claim"], { flow: `[{ source: claim, every: 3600, with: { queue: ${planted.setting} } }]` });
   const { workflows } = JSON.parse(flows[settingsFile] ?? "{}") as { workflows: JsonObject[] };
-  const tickets = `tickets:\n  driver: http\n  baseUrl: https://${planted.host}.invalid/api\n  auth: { header: Authorization, secret: PLANTED_TOKEN }\n`;
+  const tickets = `tickets:\n  driver: http\n  baseUrl: https://${planted.host}.invalid/api\n  auth: { header: Authorization, secret: QUASIT_SECRET_PLANTED_TOKEN }\n`;
   const workspace = { ...flows, [settingsFile]: connectionSettings(tickets, workflows) };
   const { server, until, count, entries, inputs } = await triggerServer(workspace, {
     healthPort: true,
-    env: { PLANTED_TOKEN: planted.secret },
+    env: { QUASIT_SECRET_PLANTED_TOKEN: planted.secret },
     handlers: {
       claim: () => ({ items: [{ id: planted.item, body: planted.payload }], cursor: planted.cursor }),
       flow: () => {
@@ -131,6 +131,6 @@ test("the exposition holds no secret, connection setting, item, payload, cursor,
     server.healthPort ?? 0,
     got => sample(got, "quasit_runs_total", { task: "flow", outcome: "failed" }) === 1,
   );
-  for (const value of [...Object.values(planted), ...runIds, "PLANTED_TOKEN", "https://", "tickets"])
+  for (const value of [...Object.values(planted), ...runIds, "QUASIT_SECRET_PLANTED_TOKEN", "https://", "tickets"])
     expect(text).not.toContain(value);
 });

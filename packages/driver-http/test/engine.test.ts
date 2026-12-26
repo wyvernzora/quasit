@@ -34,9 +34,13 @@ it("runs a task that calls the request tool and keeps the secret out of the hist
     response.writeHead(201, { "content-type": "application/json" }).end('{"id":7}');
   });
   const config = {
-    "tickets-api": { driver: "http", baseUrl: origin, auth: { header: "Authorization", secret: "TOKEN" } },
+    "tickets-api": {
+      driver: "http",
+      baseUrl: origin,
+      auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" },
+    },
   };
-  const connections = connectionsOf(config, { TOKEN: secret }, { http: httpConnection });
+  const connections = connectionsOf(config, { QUASIT_SECRET_TOKEN: secret }, { http: httpConnection });
   const open = vi.fn<TaskDriver["open"]>((_, __, invocation) =>
     Promise.resolve({ run: () => invocation.call("tickets", call), dispose: () => Promise.resolve() }),
   );

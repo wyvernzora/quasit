@@ -29,7 +29,7 @@ connections:
   tickets-api:
     driver: http
     baseUrl: https://tickets.internal.example
-    auth: { header: Authorization, secret: TICKETS_TOKEN }
+    auth: { header: Authorization, secret: QUASIT_SECRET_TICKETS_TOKEN }
 `;
 
 /** A workspace holding `echo` and, at `settings.yaml`, the text given, or a directory when it is undefined. */
@@ -51,7 +51,8 @@ async function serve(args: string[]) {
   const listeners: (() => void)[] = [];
   const ready = Promise.withResolvers<undefined>();
   const code = serveCommand(["serve", ...args], {
-    env: { TICKETS_TOKEN: "made-up-token" },
+    // CLOUD_CREDENTIAL holds the value that no line may quote, as a variable not set aside for connections.
+    env: { QUASIT_SECRET_TICKETS_TOKEN: "made-up-token", CLOUD_CREDENTIAL: secret },
     signals: { on: (_signal, listener) => listeners.push(listener), off: () => undefined },
     inference: () => Promise.resolve(fakeInference().driver),
     output: {
@@ -107,7 +108,7 @@ test("--settings stores the file as the first document, version 1, with its IDs 
         "tickets-api": {
           driver: "http",
           baseUrl: "https://tickets.internal.example",
-          auth: { header: "Authorization", secret: "TICKETS_TOKEN" },
+          auth: { header: "Authorization", secret: "QUASIT_SECRET_TICKETS_TOKEN" },
         },
       },
       server: {},
@@ -148,8 +149,15 @@ test.each<[string, string | undefined, (file: string) => string]>([
   ],
   [
     "a secret where its variable's name belongs",
-    yaml.replace("TICKETS_TOKEN", secret),
-    file => `${file}: Invalid environment variable name at /connections/tickets-api/auth/secret`,
+    yaml.replace("QUASIT_SECRET_TICKETS_TOKEN", secret),
+    file =>
+      `${file}: Expected the name of an environment variable that starts with QUASIT_SECRET_ at /connections/tickets-api/auth/secret`,
+  ],
+  [
+    "a secret named by a variable not set aside for connections",
+    yaml.replace("QUASIT_SECRET_TICKETS_TOKEN", "CLOUD_CREDENTIAL"),
+    file =>
+      `${file}: Expected the name of an environment variable that starts with QUASIT_SECRET_ at /connections/tickets-api/auth/secret`,
   ],
 ])("start-up refuses %s, naming the file and the path and no value", async (name, text, message) => {
   const { workspace, file } = await withSettings(text);

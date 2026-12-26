@@ -114,8 +114,8 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
 
 /** Load one MCP connection named policy with the shared test secret. */
 export function connectMcp(url: string, header = "Authorization") {
-  const source = { policy: { driver: "mcp", url, auth: { header, secret: "TOKEN" } } };
-  const connections = connectionsOf(source, { TOKEN: secret }, { mcp: mcpConnection });
+  const source = { policy: { driver: "mcp", url, auth: { header, secret: "QUASIT_SECRET_TOKEN" } } };
+  const connections = connectionsOf(source, { QUASIT_SECRET_TOKEN: secret }, { mcp: mcpConnection });
   onTestFinished(connections.close);
   const [policy] = connections.sources;
   if (!policy) throw new Error("Expected the policy source");

@@ -68,7 +68,7 @@ tools:
 }
 
 const auth = (name: string) => `  auth: { header: Authorization, secret: ${name} }\n`;
-const policyConnection = (url: string) => `policy:\n  driver: mcp\n  url: ${url}\n${auth("TOKEN")}`;
+const policyConnection = (url: string) => `policy:\n  driver: mcp\n  url: ${url}\n${auth("QUASIT_SECRET_TOKEN")}`;
 
 /** Start the task through the API and read the run once it has ended. */
 async function runThrough(port: number, task: string, input: JsonObject = {}) {
@@ -107,12 +107,12 @@ test("a parent task classifies through MCP, writes over HTTP and leaves a full t
     { name: "lookup", arguments: { topic: "parcel" } },
     { name: SUBMIT, arguments: { category: "order" } },
   ];
-  const connections = `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("TICKETS_TOKEN")}`;
+  const connections = `tickets-api:\n  driver: http\n  baseUrl: ${http.origin}\n${auth("QUASIT_SECRET_TICKETS_TOKEN")}`;
   const files = withServer(
     { ...classify, ...openTicket, [settingsFile]: connectionSettings(connections + policyConnection(mcp.url)) },
     { captureConversation: true },
   );
-  const env = { TICKETS_TOKEN: secret, TOKEN: secret };
+  const env = { QUASIT_SECRET_TICKETS_TOKEN: secret, QUASIT_SECRET_TOKEN: secret };
   const { port, entries } = await apiServer(files, await createScriptedDriver(steps), env);
   const { run, events, texts } = await runThrough(port, "support/open-ticket", { message: "Where is my parcel?" });
   expect(run.status).toBe("succeeded");
@@ -170,7 +170,7 @@ test("an unreachable server fails the run as unavailable, which reads back witho
     ...checkPolicy("tools.lookup(input)"),
     [settingsFile]: connectionSettings(policyConnection(mcp.url)),
   };
-  const { port } = await apiServer(files, undefined, { TOKEN: secret });
+  const { port } = await apiServer(files, undefined, { QUASIT_SECRET_TOKEN: secret });
   const { runId, run, events, texts } = await runThrough(port, "support/check-policy");
   expect(run).toMatchObject({ runId, task: "support/check-policy", status: "failed" });
   expect(ended(events)).toMatchObject({ status: "failed", error: codes.unavailable });
@@ -191,7 +191,7 @@ test("a task cannot call a connection tool that its manifest does not list", asy
     ...checkPolicy("tools.delete(input)"),
     [settingsFile]: connectionSettings(policyConnection(mcp.url)),
   };
-  const { port } = await apiServer(files, undefined, { TOKEN: secret });
+  const { port } = await apiServer(files, undefined, { QUASIT_SECRET_TOKEN: secret });
   const { run, events } = await runThrough(port, "support/check-policy");
   expect(run.status).toBe("failed");
   expect(ended(events)).toMatchObject({ error: codes.internal });
@@ -201,16 +201,16 @@ test("a task cannot call a connection tool that its manifest does not list", asy
 });
 
 test("a missing or invalid secret breaks its connection with a problem that names its variable and quotes no value", async () => {
-  const config = `tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n${auth("TOKEN")}`;
+  const config = `tickets-api:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n${auth("QUASIT_SECRET_TOKEN")}`;
   const files = { ...echo, [settingsFile]: connectionSettings(config) };
   const path = "/settings/connections/tickets-api/auth/secret";
   for (const [env, code, rule] of [
     [{ OTHER: "s3cr3t-other" }, "secret_missing", "is missing or empty"],
-    [{ TOKEN: "s3cr3t\tvalue" }, "secret_invalid", "is not a valid header value"],
+    [{ QUASIT_SECRET_TOKEN: "s3cr3t\tvalue" }, "secret_invalid", "is not a valid header value"],
   ] as const) {
     const { port, entries } = await apiServer(files, undefined, env);
     const answer = await call(port, "GET", "/settings");
-    const message = `Environment variable TOKEN for connection tickets-api ${rule} at ${path}`;
+    const message = `Environment variable QUASIT_SECRET_TOKEN for connection tickets-api ${rule} at ${path}`;
     expect((answer.json as { problems: unknown }).problems).toEqual([{ path, code, message }]);
     expect(answer.text + JSON.stringify(entries)).not.toContain("s3cr3t");
   }

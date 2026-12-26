@@ -42,7 +42,7 @@ const sent = {
     "tickets-api": {
       driver: "http",
       baseUrl: "https://tickets.internal.example",
-      auth: { header: "Authorization", secret: "TICKETS_TOKEN" },
+      auth: { header: "Authorization", secret: "QUASIT_SECRET_TICKETS_TOKEN" },
     },
   },
   server: { captureConversation: true },
@@ -50,7 +50,7 @@ const sent = {
 
 /** A made-up value for the connection's secret, so a server holds the connection as usable. No answer may carry it. */
 const token = "made-up-tickets-token-7c41";
-const env = { TICKETS_TOKEN: token };
+const env = { QUASIT_SECRET_TICKETS_TOKEN: token };
 
 /** A server whose stored document is `sent`, with the document as it stored it. */
 async function source() {

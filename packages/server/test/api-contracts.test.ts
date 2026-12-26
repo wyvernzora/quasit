@@ -46,8 +46,8 @@ function counted(calls: string[], definition: McpTool["definition"]): McpTool {
 }
 
 const mcp = (name: string, url: string) =>
-  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-const env = { TOKEN: secret };
+  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
+const env = { QUASIT_SECRET_TOKEN: secret };
 
 interface Listed {
   tools: { name: string }[];

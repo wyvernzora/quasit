@@ -50,7 +50,7 @@ test("with --overlays the overlaid files are checked, and nothing runs, is calle
   const wiki = await serveMcp([
     { definition: { name: "search", inputSchema: { type: "object" } }, call: () => (calls.push("search"), text("")) },
   ]);
-  const connections = `wiki:\n  driver: mcp\n  url: ${wiki.url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
+  const connections = `wiki:\n  driver: mcp\n  url: ${wiki.url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
   const workspace = { ...files, [settingsFile]: connectionSettings(connections) };
   const fake = fakeInference();
   const opened = vi.spyOn(fake.driver, "open");
@@ -58,7 +58,7 @@ test("with --overlays the overlaid files are checked, and nothing runs, is calle
     port,
     server,
     workspace: root,
-  } = await apiServer(workspace, fake.driver, { TOKEN: secret }, { overlays: true });
+  } = await apiServer(workspace, fake.driver, { QUASIT_SECRET_TOKEN: secret }, { overlays: true });
   const before = await contents(root);
   const plain = await checked(port);
   expect(plain).toMatchObject({ ok: true, diagnostics: [] });

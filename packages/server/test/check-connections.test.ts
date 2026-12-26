@@ -21,8 +21,8 @@ import { connectionSettings, settingsFile } from "./server-workspace.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const mcp = (name: string, url: string) =>
-  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: TOKEN }\n`;
-const env = { TOKEN: secret };
+  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
+const env = { QUASIT_SECRET_TOKEN: secret };
 const tool = (name: string, inputSchema: object, outputSchema?: object): McpTool => ({
   definition: { name, inputSchema, ...(outputSchema && { outputSchema }) } as McpTool["definition"],
   call: () => text(name),
