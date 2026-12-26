@@ -19,7 +19,8 @@ function parsed(text: string): unknown {
 
 /**
  * Send one request to `path` of the server at `server` and resolve with the JSON of an answer of status `expected`,
- * `200` unless given, waiting `timeoutMs` at most for the whole answer. A URL that is not `http:` on a loopback host is refused before any request is sent,
+ * `200` unless given, waiting `timeoutMs` at most for the whole answer. Without a body it is a `GET`, and with one a
+ * `POST` unless `method` names another. A URL that is not `http:` on a loopback host is refused before any request is sent,
  * and a redirect is not followed, so no request leaves the machine. Any other status rejects with its code.
  */
 export async function requestServer(
@@ -28,6 +29,7 @@ export async function requestServer(
   timeoutMs: number,
   body?: string,
   expected = 200,
+  method = "POST",
 ): Promise<unknown> {
   const base = serverUrl(server);
   if (!base)
@@ -37,7 +39,7 @@ export async function requestServer(
   try {
     // The signal covers the body too, so a server that trickles it forever is cut off as well.
     const signal = AbortSignal.timeout(timeoutMs);
-    const sent = body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body };
+    const sent = body === undefined ? {} : { method, headers: { "content-type": "application/json" }, body };
     const response = await fetch(new URL(path, base), { redirect: "manual", signal, ...sent });
     status = response.status;
     // ponytail: the answer is buffered whole and bounded only by the deadline, not by a byte ceiling.
