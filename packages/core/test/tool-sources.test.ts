@@ -238,3 +238,27 @@ it("records a host tool's own driver in the trace, and host for a tool without o
     { name: "storage/write", driver: "host" },
   ]);
 });
+
+it("asks a run's own sources, read when it starts, in place of the engine's, and only for that run", async () => {
+  const engines = source("tickets-api", () => Promise.resolve([host("tickets-api/search")]));
+  const own = source("tickets-api", () =>
+    Promise.resolve([host("tickets-api/search", { execute: () => Promise.resolve({ own: true }) })]),
+  );
+  const { engine } = setup([task("child", [search])], [engines], (_, { call }) => call("search", {}));
+  const options = { sources: [own] };
+  const started = await engine.start("child", {}, options);
+  options.sources = [];
+  await expect(started.result).resolves.toMatchObject({ output: { own: true } });
+  await expect(engine.invoke("child", {})).resolves.toMatchObject({ output: { echoed: {} } });
+  expect([own.list.mock.calls.length, engines.list.mock.calls.length]).toEqual([1, 1]);
+  await engine.close();
+});
+
+it("fails a run whose own sources are invalid as invalid, and opens no task", async () => {
+  const twice = source("tickets-api", () => Promise.resolve([]));
+  const { engine, open } = setup([task("child", [search])], []);
+  const error = await failure(engine.invoke("child", {}, { sources: [twice, twice] }));
+  await engine.close();
+  expect(error.code).toBe(codes.invalid);
+  expect(open).not.toHaveBeenCalled();
+});

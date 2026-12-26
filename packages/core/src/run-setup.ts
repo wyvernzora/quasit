@@ -28,15 +28,21 @@ function runTools(hosts: ReadonlyMap<string, HostTool>, own: readonly HostTool[]
   return merged;
 }
 
-/** The engine's tools, and what each run binds and dispatches with. A malformed request fails its run with `invalid`. */
+/**
+ * The engine's tools, and what each run binds and dispatches with: the run's own sources, when it names them, in place
+ * of the engine's. A malformed request fails its run with `invalid`.
+ */
 export function engineTools(tools: readonly HostTool[], sources: Parameters<typeof toolRegistry>[1]) {
-  const registry = toolRegistry(tools, sources);
-  return (request: InvokeOptions) => ({
-    sources: registry.sources,
-    hosts: request.tools ? runTools(registry.hosts, request.tools) : registry.hosts,
-    // Only a run without `test` is not a test run. Any other value is a plan, or the run is refused.
-    modes: request.test === undefined ? undefined : callModes(request.test),
-  });
+  const engine = toolRegistry(tools, sources);
+  return (request: InvokeOptions) => {
+    const registry = request.sources ? toolRegistry(tools, request.sources) : engine;
+    return {
+      sources: registry.sources,
+      hosts: request.tools ? runTools(registry.hosts, request.tools) : registry.hosts,
+      // Only a run without `test` is not a test run. Any other value is a plan, or the run is refused.
+      modes: request.test === undefined ? undefined : callModes(request.test),
+    };
+  };
 }
 
 // Every option, which the type checks, so one added to InvokeOptions is read too.
@@ -49,6 +55,7 @@ const every = {
   test: 0,
   tools: 0,
   tasks: 0,
+  sources: 0,
   workflow: 0,
 } as const;
 const optionKeys = Object.keys(every satisfies Record<keyof InvokeOptions, 0>) as (keyof InvokeOptions)[];
