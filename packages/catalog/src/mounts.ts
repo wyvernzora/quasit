@@ -74,12 +74,11 @@ export function outside(manifest: TaskManifest, namespaces: readonly string[]) {
 
 /**
  * Confine a mounted task to its namespace, decided at load so no snapshot holds one that reaches further: its name
- * stays inside the namespace, it declares no triggers, and each tool it binds is in the namespace or granted.
+ * stays inside the namespace and each tool it binds is in the namespace or granted.
  */
 export function confine(manifest: TaskManifest, { namespace, grants }: Mount) {
   const inside = (name: string) => name.startsWith(namespace + "/");
   if (!inside(manifest.name)) throw new Error("A mounted task's name must start with " + namespace + "/");
-  if (manifest.triggers?.length) throw new Error("A mounted task cannot declare triggers");
   for (const { alias, target } of manifest.tools ?? []) {
     const granted = grants.some(grant =>
       grant.endsWith("/*") ? target.startsWith(grant.slice(0, -1)) : target === grant,

@@ -86,12 +86,8 @@ export async function loadWorkspace(
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
   if (overlay) overlayRoots(workspace, overlay, namespaces, names, [own, flows]);
-  const load = async ({ root, label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
-    tree
-      ? within(label, () =>
-          collect(formats, tree.source, tree.root, names, undefined, namespaces, root === "workflows"),
-        )
-      : [];
+  const load = async ({ label, tree }: Awaited<ReturnType<typeof openRoot>>): Promise<LoadedTask[]> =>
+    tree ? within(label, () => collect(formats, tree.source, tree.root, names, undefined, namespaces)) : [];
   const tasks = await load(own);
   const workflows = await load(flows);
   apart(tasks, workflows, flows.label);

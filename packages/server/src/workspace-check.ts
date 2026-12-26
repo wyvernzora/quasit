@@ -6,7 +6,6 @@ import { byPosition, type Diagnostic, loadDiagnostic } from "./check-diagnostics
 import { bounded, checkQueue } from "./check-queue.js";
 import { sourceListing } from "./contract-list.js";
 import { OverlaidRefusal } from "./mount-names.js";
-import { triggerDiagnostics } from "./trigger-diagnostics.js";
 import { checkWorkspaceTasks, type TypedTask, type Unverified } from "./workspace-bindings.js";
 
 /** The answer of `POST /check`. */
@@ -57,7 +56,7 @@ async function typeCheck(
 
 /**
  * Check the workspace a run started now would read, under `overlay`, without running anything: its load, every
- * binding, the triggers as start-up checks them, and each TypeScript task's types, in one worker at a time. The whole
+ * binding and each TypeScript task's types, in one worker at a time. The whole
  * check, its load, listing and wait in line included, has the deadline of `limits`; past it, or when `signal` aborts, it
  * rejects and stops the listing and the worker. A workspace the catalog refuses is answered as one diagnostic. The
  * answer names the commit the load read.
@@ -82,12 +81,11 @@ export function workspaceChecker({ catalog, sources, roots, limits = checkLimits
       return { ...answer, ...(commit !== undefined && { commit }) };
     }
     const found = checkWorkspaceTasks(loaded, { ...bindings, listed: listing.tools });
-    const triggers = triggerDiagnostics(loaded);
     const remaining = () => ({ ...limits, timeoutMs: Math.max(1, deadline - Date.now()) });
     const typing = await typeCheck(found.typed, jobs =>
       queue(deadline, signal, () => checkTasks(jobs, signal, remaining())),
     );
-    const diagnostics = [...found.diagnostics, ...triggers, ...typing.diagnostics].sort(byPosition);
+    const diagnostics = [...found.diagnostics, ...typing.diagnostics].sort(byPosition);
     const { commit } = loaded;
     const answer = { ok: !diagnostics.length, diagnostics, unreachable, unusable, unverified: found.unverified };
     return { ...answer, types: typing.types, ...(commit !== undefined && { commit }) };

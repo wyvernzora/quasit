@@ -49,7 +49,7 @@ export function workflowTrigger(tasks: Tasks, workflow: JsonObject, at: string):
   const required = Array.isArray(schema.required) ? schema.required : [];
   if (required.some(key => key !== "items"))
     throw fail("input_incomplete", "/input", "The input schema of the task requires a property the input does not fix");
-  const trigger = triggerShape(workflow.trigger ?? null, at + "/trigger", false);
+  const trigger = triggerShape(workflow.trigger ?? null, at + "/trigger");
   const source = triggerSource(tasks, trigger, (code, field, rule) => fail(code, "/trigger" + field, rule));
   const identity = { id, name, task, input, overlap: trigger.overlap, config: [task, input, { ...trigger }] };
   if ("schedule" in source) return { ...identity, schedule: source.schedule };

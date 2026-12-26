@@ -103,37 +103,16 @@ describe("workflows/ beside tasks/, from a working tree and from a commit alike"
   });
 });
 
-describe("triggers, from a working tree and from a commit alike", () => {
-  const triggered = metadata + "triggers: [{ source: schedule, with: { cron: '* * * * *' } }]\n";
+describe("a manifest that declares triggers, from a working tree and from a commit alike", () => {
+  const triggered = { ...task, "task.yaml": metadata + "triggers: []\n" };
 
-  it("fail the load under tasks/, naming the file and saying where they belong", async () => {
-    const { disk, commit: committed } = await both(at("x", { ...task, "task.yaml": triggered }));
-    expect(disk).toEqual({
-      error:
-        "QuasitError: tasks/x/task.yaml: A task under tasks/ cannot declare triggers; triggers belong under workflows/",
-    });
+  it.each([
+    ["tasks/x", () => both(at("x", triggered))],
+    ["workflows/x", () => both(at("own", task), at("workflows/x", triggered))],
+  ])("fails the load at %s as any unknown field does", async (directory, load) => {
+    const { disk, commit: committed } = await load();
+    expect(disk).toEqual({ error: `QuasitError: ${directory}/task.yaml: Unknown field in manifest` });
     expect(committed).toEqual(disk);
-  });
-
-  it("load under workflows/, where a workflow may also declare none", async () => {
-    const flows = { ...at("workflows/x", { ...task, "task.yaml": triggered }), ...at("workflows/y", task) };
-    const { disk, commit: committed, head } = await both(at("own", task), flows);
-    expect(committed).toEqual({ tasks: { ...(disk.tasks as object), commit: head } });
-    const { tasks } = snapshot(disk);
-    expect(tasks.get("x")?.manifest.triggers).toEqual([
-      { source: "schedule", with: { cron: "* * * * *" }, overlap: false },
-    ]);
-    expect(tasks.get("y")?.manifest).not.toHaveProperty("triggers");
-  });
-
-  it("take an empty list under tasks/ as none", async () => {
-    const {
-      disk,
-      commit: committed,
-      head,
-    } = await both(at("x", { ...task, "task.yaml": metadata + "triggers: []\n" }));
-    expect(committed).toEqual({ tasks: { ...(disk.tasks as object), commit: head } });
-    expect(snapshot(disk).tasks.get("x")?.manifest.triggers).toEqual([]);
   });
 });
 
