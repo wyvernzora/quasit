@@ -373,6 +373,7 @@ give the repository's root. The working tree is never read.
 | `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
 | `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`                        |
 | `differing(from, to, paths)`       | Those of `paths` whose file differs between the two commits, sorted                |
+| `commits(from, count, path?)`      | Up to `count` commits from `from` along first parents, newest first                |
 | `commit(request)`                  | The full object name of a new commit of an overlay over a parent, moving no ref    |
 | `advance(ref, from, to)`           | Whether the branch moved from `from` to `to`, as it does only if it was at `from`  |
 
@@ -391,7 +392,7 @@ remote-tracking ref, an object name, a revision such as `main~1`, a detached `HE
 that a tag and a branch share, which git resolves to the tag. A name that names no commit
 rejects as it does for `resolve`. Once the name resolves, `branch` asks
 `rev-parse --verify --symbolic-full-name --end-of-options <name>` for the ref it names.
-`holds`, `tree`, `read` and `differing` take only full object names, in the repository's own
+`holds`, `tree`, `read`, `differing` and `commits` take only full object names, in the repository's own
 object format: 40 characters for SHA-1 and 64 for SHA-256.
 
 `differing(from, to, paths)` answers the paths of `paths`, in the form an
@@ -407,8 +408,23 @@ never reach git, so none is read as a pathspec, whatever it holds, a space, a ne
 included. The name of a tree or a blob, and of a commit the repository does not hold, rejects as
 a `GitError`; the name of an annotated tag that names a commit is read as that commit.
 
+`commits(from, count, path?)` answers `[{ commit, message, committedAt }, ...]`: at most `count`
+commits from `from` along first parents, newest first, each with its full object name, its
+subject as git's `%s` reads it, the first paragraph of the message with its lines joined by
+spaces, and its committer date in milliseconds since the Unix epoch, or `0` when git reads no
+date, as for a commit dated before 1970 or one whose committer line has none. With `path`, only the commits
+that changed a file at or below that path relative to their first parent are listed, so a merge
+is listed when it brought a change in, and a rename is not followed: a moved directory's history
+starts where it was moved to. It runs one
+`rev-list --first-parent --no-commit-header --encoding=UTF-8 --format=<format> --max-count=<count> --end-of-options <from> -- <path>`
+with `GIT_LITERAL_PATHSPECS=1`, so the path, which comes after `--`, is read as a literal path,
+never as an option, pathspec magic or a glob. `rev-list` is plumbing, so no `log.` setting of the
+repository changes the answer, and `--encoding=UTF-8` re-encodes every message as UTF-8 whatever
+the repository's config asks. Every commit `rev-list` lists is answered: a line of its output that
+does not read rejects as a `GitError` rather than be left out.
+
 Every call runs `git` without a shell, through one function. The reads use only `rev-parse`,
-`merge-base --is-ancestor`, `ls-tree`, `diff-tree` and `cat-file`, and none of them writes. `commit` also
+`merge-base --is-ancestor`, `ls-tree`, `diff-tree`, `rev-list` and `cat-file`, and none of them writes. `commit` also
 runs `config`, to look for hooks, then `hash-object`, `read-tree`, `update-index`, `write-tree`
 and `commit-tree`, which write objects and a temporary index outside the repository, and
 `advance` runs `check-ref-format`, `symbolic-ref`, `config` and `for-each-ref`, which read, and
@@ -416,7 +432,7 @@ and `commit-tree`, which write objects and a temporary index outside the reposit
 untrusted, so each call is pinned as follows.
 
 - The environment is `PATH` and the variables below, nothing else; no `HOME`, so no user config.
-  `commit` adds `GIT_INDEX_FILE`, naming its temporary index, and `GIT_AUTHOR_NAME`,
+  `commits` adds `GIT_LITERAL_PATHSPECS=1`. `commit` adds `GIT_INDEX_FILE`, naming its temporary index, and `GIT_AUTHOR_NAME`,
   `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`, which outrank any identity
   the repository's config sets, to the commands that need them.
 - `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null` ignore the machine's config files.
