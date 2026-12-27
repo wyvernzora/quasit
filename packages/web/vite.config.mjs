@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 
 // The page calls the API on the server's own origin, so the development server forwards those paths to a local one.
 const api = 'http://127.0.0.1:8081';
-const proxied = ['/runs', '/files', '/check', '/contracts', '/commit', '/settings'];
+const proxied = ['/runs', '/files', '/check', '/contracts', '/commit', '/settings', '/tasks'];
 
 export default defineConfig({
   root: 'src',
