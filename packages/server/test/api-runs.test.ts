@@ -64,7 +64,8 @@ test("a parent started with POST runs its nested calls, and reading its trace tw
     parentId?: string;
   }
   const { run, events } = first.json as { run: object; events: Event[] };
-  expect(run).toEqual({ runId, task: "parent", startedAt: expect.any(Number) as number, status: "succeeded" });
+  const at = expect.any(Number) as number;
+  expect(run).toEqual({ runId, task: "parent", startedAt: at, status: "succeeded", endedAt: at });
   const calls = events.filter(event => event.type === "started");
   expect(calls.map(event => event.name)).toEqual(["parent", "child", "echo"]);
   const [parent, child, leaf] = calls;
@@ -155,6 +156,7 @@ test("a run the engine refuses to start is answered by its code and is recorded 
     task: "small",
     startedAt: expect.any(Number) as number,
     status: "failed",
+    endedAt: expect.any(Number) as number,
   });
 });
 

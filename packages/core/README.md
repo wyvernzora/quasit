@@ -339,6 +339,10 @@ store accepts only 64 lowercase hexadecimal characters and rejects any other val
 A host that starts a run for one of its workflows passes `workflow: { id, name }` to `start` or
 `invoke`. The run's header, summary and trace record it, and any other run has no `workflow` key.
 
+A run's summary, and so its trace, records `endedAt`, the `at` of its `ended` event, once the run has
+an outcome. A running run has no `endedAt` key, and neither has one marked `interrupted`, because no
+store sees when a crashed run stopped.
+
 ```ts
 const store = inMemoryRunStore();
 const visible = new Set<string>();

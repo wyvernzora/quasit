@@ -95,7 +95,8 @@ A trigger source must therefore tolerate seeing items again.
 ## Schema
 
 `applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
-start time, outcome, an interrupted flag, an event count, the run's commit, null for a run
+start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
+interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
 the run's tasks were read under, null for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
@@ -115,7 +116,7 @@ set no timeouts.
 ## Behaviour
 
 Every write is one statement. An append increments the run's event count and inserts the event
-in the same statement, only while the run has no outcome and is not interrupted, so a sealed run
+in the same statement, an `ended` event setting the outcome and the end time with them, only while the run has no outcome and is not interrupted, so a sealed run
 rejects it atomically. The row lock that statement takes orders appends from every connection.
 Within one store instance, appends to one run wait for the previous one, so calls that are not
 awaited are stored in the order they were made. A failed append fails the appends queued behind

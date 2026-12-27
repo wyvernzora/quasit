@@ -465,7 +465,7 @@ test("GET /runs/<runId> answers the summary and the events as the reader returns
   const { ask } = stubApp({ reader });
   const trace = await reader.read("r1");
   expect((await ask("GET", "/runs/r1")).json).toEqual({
-    run: { runId: "r1", task: "echo", startedAt: 5, status: "failed" },
+    run: { runId: "r1", task: "echo", startedAt: 5, status: "failed", endedAt: 6 },
     events: trace?.events,
   });
   for (const path of ["/runs/r2", "/runs/..%2Fr1", "/runs/%20"]) {

@@ -27,6 +27,8 @@ export const runStatuses = [...outcomes, "running", "interrupted"] as const;
 
 export interface RunSummary extends RunHeader {
   readonly status: (typeof runStatuses)[number];
+  /** When the run recorded its outcome. Absent while it runs and on an interrupted run, whose end nobody saw. */
+  readonly endedAt?: number;
 }
 
 /** Absent payloads, redacted values and JSON null remain distinguishable. */
