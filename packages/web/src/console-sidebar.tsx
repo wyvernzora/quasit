@@ -42,7 +42,7 @@ export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
     <nav
       aria-label="Console"
       className={cn(
-        "flex flex-none flex-col gap-0.5 bg-sidebar px-2.5 py-3.5 text-sidebar-foreground",
+        "surround flex flex-none flex-col gap-0.5 px-2.5 py-3.5 text-sidebar-foreground",
         folded ? "w-[60px]" : "w-[196px]",
       )}
     >

@@ -49,12 +49,12 @@ export function App() {
     }
   };
   return (
-    <div className="flex h-svh overflow-hidden">
+    <div className="flex h-svh overflow-hidden bg-sidebar">
       <IconSprite />
       <ConsoleSidebar view={at.view} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
         <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
-        <main className="min-h-0 flex-1 overflow-auto">
+        <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-card dark:border">
           <div hidden={at.view !== "runs"}>
             <RunsView active={at.view === "runs"} at={at} workflows={settings.state.answer?.settings.workflows ?? []} />
           </div>

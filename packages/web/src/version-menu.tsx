@@ -30,7 +30,7 @@ export function VersionMenu() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-haspopup="menu"
-        className="flex min-h-10 flex-none items-center gap-2 rounded-md border border-field bg-card px-3 text-left"
+        className="flex min-h-10 flex-none items-center gap-2 rounded-[10px] border border-field bg-card px-3.5 text-left"
       >
         <Icon name="cap3" />
         <span className="flex flex-col leading-[1.2]">

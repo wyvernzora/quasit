@@ -26,7 +26,8 @@ corepack pnpm --filter @quasit/web dev
 
 ## Console
 
-The page is a console: a dark sidebar beside a header and the screen in view. The sidebar names the
+The page is a console: a sidebar and a header on one dark surface, and the screen in view in a
+rounded container inset from the window's edge, which scrolls on its own. The sidebar names the
 product and lists one link per screen, each with its icon: **Dashboard** (`#dashboard`),
 **Notifications** (`#notifications`), **Workflows** (`#workflows`), **Tasks** (`#tasks`), **Runs**
 (`#runs`), **Connections** (`#connections`) and **Settings** (`#settings`). The one in view is marked
@@ -52,7 +53,9 @@ and is read when that one or the [tasks](#tasks) are.
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
 drafts, success, failure, warnings, running work and links. The colours follow the system's light or
-dark scheme through `prefers-color-scheme`; there is no switch, and the sidebar is dark in both. The
+dark scheme through `prefers-color-scheme`; there is no switch. The surface under the sidebar and the
+header is dark in both, and its controls take the dark scheme's colours; the container is white in the
+light scheme and the dark scheme's panel colour, outlined, in the dark one. The
 text is set in Hanken Grotesk and code in JetBrains Mono, both variable fonts from Fontsource
 bundled with the page, Latin only, so the page loads no font from another origin; the build copies
 each font's SIL Open Font License beside it in `dist/page/assets/`. The icons are one SVG sprite in

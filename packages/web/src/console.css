@@ -30,7 +30,7 @@
   --border: #d3d7dd;
   --input: #6f7782;
   --ring: #1f4fd1;
-  --sidebar: #1a1e25;
+  --sidebar: #0f1115;
   --sidebar-foreground: #dde1e7;
   --sidebar-primary: #2f4b9c;
   --sidebar-primary-foreground: #ffffff;
@@ -228,6 +228,26 @@
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 1px;
+  }
+}
+
+/* The frame around the page, the sections and the header's controls, sits on the sidebar's colour in either scheme.
+   Its controls take the dark scheme's colours, filled one step lighter than that surface, with the steps that would
+   fall under 4.5:1 for text, or 3:1 for a boundary or the focus ring, against it lightened. The menus they open are
+   drawn outside it and keep the scheme's own colours. */
+@layer components {
+  .surround {
+    --card: var(--sidebar-hover);
+    --foreground: #e7e9ec;
+    --muted-foreground: #a9b0ba;
+    --field: #6f7782;
+    --draft-ink: #a893ff;
+    --destructive: #ff7a6b;
+    --warn: #f2b35b;
+    --warn-fill: #2e2414;
+    --warn-border: #9a6a23;
+    --ring: #86a8ff;
+    color: var(--foreground);
   }
 }
 
