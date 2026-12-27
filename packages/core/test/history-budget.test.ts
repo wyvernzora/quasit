@@ -219,3 +219,40 @@ it("charges a call's input when it is made, so one that cannot fit fails the run
   expect(events.filter(event => event.type === "started" && event.queuedAt !== undefined)).toEqual([]);
   expect(capture).not.toHaveBeenCalled();
 });
+
+it("traces a child call refused for its input size alike, whether a slot is free or not", async () => {
+  const traced = async (maxConcurrency: number) => {
+    const store = inMemoryRunStore();
+    const { engine } = fixture(
+      async ({ call }) => {
+        // With one slot, the write holds it when the refused call is made.
+        const written = call("write", {});
+        await expect(call("child", { secret: "private" })).rejects.toMatchObject({ code: codes.limit });
+        await written;
+        return {};
+      },
+      { maxConcurrency },
+      { maxBytes: 2 },
+      { store, capture: () => true },
+    );
+    const { runId } = await engine.invoke("root", {});
+    await engine.close();
+    const events = (await store.read(runId))?.events ?? [];
+    const start = events.find(event => event.type === "started" && event.name === "child");
+    // The refused call never waits, even behind the write.
+    expect(start).not.toHaveProperty("queuedAt");
+    const names = new Map(events.flatMap(e => (e.type === "started" ? [[e.invocationId, e.name]] : [])));
+    // Ids name the invocation they stand for and times are left out, in an order no sibling's finish decides.
+    const plain = (key: string, value: unknown) =>
+      key === "at" || key === "queuedAt" ? undefined : key.endsWith("Id") ? names.get(value as string) : value;
+    return { text: JSON.stringify(events), plain: events.map(event => JSON.stringify(event, plain)).sort() };
+  };
+  const [queued, free] = [await traced(1), await traced(2)];
+  expect(queued.plain.map(event => JSON.parse(event) as unknown)).toContainEqual(
+    expect.objectContaining({ type: "finished", invocationId: "child", status: "failed", error: "limit" }),
+  );
+  expect(queued.plain.filter(event => event.includes('"invocationId":"child"'))).toHaveLength(2);
+  expect(free.plain).toEqual(queued.plain);
+  // The input the callee refused is never captured.
+  expect(queued.text + free.text).not.toContain("private");
+});

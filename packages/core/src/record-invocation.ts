@@ -23,9 +23,12 @@ export interface InvocationTrace {
   emit(event: DriverEvent): void;
   /**
    * `input` was charged against the byte budget when the call was made, so a call that never ran, such as one
-   * cancelled while it waited for a slot, is recorded with it too.
+   * cancelled while it waited for a slot, is recorded with it too. Only a child task call whose input its callee's own
+   * `maxBytes` cannot hold is recorded without it, whether it runs or a test run answers it. `at` is the place
+   * `position` gave the call when it was made, for a call recorded later; without it the call takes the next place.
    */
-  child(target: BoundTool, input: JsonObject | undefined, work: Work, queuedAt?: number): Promise<JsonObject>;
+  child(target: BoundTool, input: JsonObject | undefined, work: Work, queuedAt?: number, at?: number): ReturnType<Work>;
+  position(): number;
 }
 
 /** Each call gets a distinct closure, even for identical targets and arguments. */
@@ -63,7 +66,8 @@ export async function recordInvocation(
         writer.append({ type: "message", invocationId, at: Date.now(), message: structuredClone(message) });
       },
     }),
-    child: (child, args, run, queuedAt) => recordInvocation(writer, child, args, run, next++, invocationId, queuedAt),
+    child: (to, args, run, queued, at = next++) => recordInvocation(writer, to, args, run, at, invocationId, queued),
+    position: () => next++,
     emit(event) {
       if (event.type === "retry") {
         const raw = event.reason;

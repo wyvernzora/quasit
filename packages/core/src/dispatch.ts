@@ -1,5 +1,6 @@
 import type { BoundTask } from "./bind-tools.js";
 import { CallSlots } from "./call-slots.js";
+import { childScope, refuseOversized } from "./child-scope.js";
 import { describeTool } from "./describe-tool.js";
 import { codes, QuasitError } from "./errors.js";
 import type { JsonObject } from "./json.js";
@@ -32,7 +33,6 @@ export function dispatcher(
 ) {
   const pending = new Set<Promise<unknown>>();
   const { deadline } = budget;
-  const { signal } = deadline;
   const slots = new CallSlots(budget.maxConcurrency, deadline);
 
   async function runChild(target: BoundTask, input: Snapshot, scope: RunBudget, record?: Recorder) {
@@ -42,11 +42,12 @@ export function dispatcher(
 
   async function dispatch(alias: string, args: JsonObject) {
     const bound = bindings.get(alias);
-    if (!bound || signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
+    if (!bound || deadline.signal.aborted) throw new QuasitError(codes.tool, "Tool not granted: " + alias);
     budget.reserveCall();
     const { target, input } = testCall(pinCall(bound, args), modes);
     // A call waiting for a slot holds its input in memory, so the input counts against the budget from the start.
     budget.charge("maxBytes", input.bytes);
+    refuseOversized(alias, target, input, trace, track);
     // Take the slot before the child scope exists, so the callee's clock starts when it leaves the queue.
     const free = slots.take();
     const queued = free || !trace ? undefined : queuedCall(target, input.data, trace, track);
@@ -59,7 +60,7 @@ export function dispatcher(
       if ("task" in target) {
         let result: JsonObject;
         try {
-          const scope = budget.child(target.task.manifest.limits, input.bytes);
+          const scope = childScope(budget, target, input, record, track);
           // Trace through disposal. Only delivery to the parent races the deadline.
           const work = runChild(target, input, scope, record).finally(release);
           delegated = true;
