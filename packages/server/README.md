@@ -1064,7 +1064,7 @@ other admitted run.
 ### Save files
 
 `POST /files` takes `{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md)
-of changed task files, and writes it into the working tree: a text replaces or creates its file, with
+of changed task files and case files, and writes it into the working tree: a text replaces or creates its file, with
 the directories on the way, and `null` deletes it, after which each directory the deletions leave
 empty is removed, up to but not including `tasks/`. It answers `200` with what
 `GET /files` would answer then. Without `--save` it is refused with `403` `save_off` before the
@@ -1092,8 +1092,11 @@ Nothing is written until the overlay has passed every check:
    such as a README and its saved cases, but a save deletes only the files the overlay names. A
    save that would leave such a directory holding anything but directories of tasks below it,
    including a file, a `cases` directory or a directory that is empty, is refused `400` with a
-   message that names what would be left, since the workspace would no longer load. Remove those
-   by hand.
+   message that names what would be left, since the workspace would no longer load. A `cases`
+   directory goes when the save deletes every file in it, so deleting a task's files with each of
+   its case files removes the task's directory. Remove anything else by hand. Deleting some of a
+   task's cases, or all of them, leaves the task as it is, and a `cases` directory the save empties
+   is removed.
 
 So a save that is refused, and one that succeeds, leaves a workspace that loads. Once a save has
 written, the [settings](#settings) are worked out again over the tasks it wrote before it is
