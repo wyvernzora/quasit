@@ -24,6 +24,30 @@ page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts
 corepack pnpm --filter @quasit/web dev
 ```
 
+## Console
+
+The page is a console: a sidebar of sections beside a header and the screen in view. The sidebar
+names the product and lists one link per screen, **Workflows** (`#workflows`), **Tasks** (`#tasks`)
+and **Runs** (`#runs`), marking the one in view as the current page; being links, they also open in a
+new tab. It folds to its icons with the button at the header's left or with Ctrl+B or Cmd+B. Any
+other address opens the runs. The screens stay mounted when another is shown, so each keeps what it
+holds.
+
+The header shows the version in view, read from `GET /commit` once when the page loads: **Published**
+and the first 12 characters of the commit the server runs, or **Working tree** when the server reads
+a working tree and so runs no commit. Beside it is the page's last notice, such as an answer added to
+the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists problems, a
+button counts them ("1 problem", "2 problems") and opens the list, each problem's code and message in
+the server's order and words; it closes on Escape. With no problem it shows nothing. The count comes
+from the same settings document as the [workflows view](#workflows) and is read when that one is.
+
+The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, in shadcn's
+default look (style new-york, base colour neutral) and the system's fonts. The components are copied
+into `src/components/ui/` as shadcn ships them, changed only in formatting and import paths, so that
+directory alone is exempt from the 100-line cap and the project's own lint rules. The colours follow
+the system's light or dark scheme through `prefers-color-scheme`; there is no switch. The runs, tasks
+and workflows screens keep their own style sheet, `src/page.css`, and stay light in either scheme.
+
 ## Runs
 
 The runs view is three panes, each scrolled on its own: the runs, the selected run's call tree and
@@ -99,7 +123,8 @@ whose message the row shows; a workflow switched off reads as `off`. Each state 
 glyph as well as a colour. With no workflow the view says so. Below the table, each problem that
 is no workflow's, such as a connection whose secret is unset, is listed with its path and message.
 
-The view reads `GET /settings` when it is opened and on **Reload**, and does not poll. A switch
+The page reads `GET /settings` when it loads, for the header's problems, and the view reads it again
+when it is opened and on **Reload**; nothing polls. A switch
 sends `PUT /settings` with the version and the document last read, changed only in that
 workflow's `enabled`, so every other field, those the page does not know included, goes back as
 read. A stored write shows the answer's document and problems. A `409` `conflict` means the
@@ -114,7 +139,7 @@ brings the document. The view creates, edits, deletes and reorders no workflow.
 
 ## Editor
 
-The editor lists the workspace's task files from `GET /files` and opens each in CodeMirror, with
+The editor, at `#tasks`, lists the workspace's task files from `GET /files` and opens each in CodeMirror, with
 TypeScript, YAML or Markdown highlighting by extension. Changes, new files and deletions are kept
 in the browser's `localStorage` as an overlay over the files on disk, so they survive a reload and
 reach the disk only through Save. Each change keeps the server's text it was made from. Each changed
