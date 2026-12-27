@@ -69,7 +69,10 @@ export function draftsRoute(
     }
     const base = commit();
     if (base === undefined) return unavailable(c);
-    const writing = keeper.write(name, checked.version, checked.overlay, base);
+    // A writer that resolved its draft against another commit than the deployed one resolved against the wrong files.
+    if (checked.base !== undefined && checked.base !== base)
+      return refused(c, "stale", "The base is not the deployed commit");
+    const writing = keeper.write(name, checked.version, checked.overlay, base, checked.base !== undefined);
     track(writing.then(settled, settled));
     const written = await writing.catch(() => codes.unavailable);
     if (written === codes.unavailable) return unavailable(c);

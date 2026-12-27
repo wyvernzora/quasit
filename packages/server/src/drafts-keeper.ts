@@ -51,12 +51,12 @@ export function draftsKeeper(store: KeyValueStore) {
     list,
     /**
      * Store `overlay` under a new version if `version` is the one stored now, 0 for a draft that does not exist, which
-     * is then created on `base`. Otherwise change nothing and resolve `conflict`, or `limit` when it would create one
+     * is then created on `base`; an existing draft keeps its own base, unless `rebase` moves it to `base`. Otherwise change nothing and resolve `conflict`, or `limit` when it would create one
      * draft more than `maxDrafts`. Each write reads the draft after the one before it has ended, so of two writes made
      * on one version, exactly one applies. The new last version is stored before the draft, so a write that fails in
      * between only skips a number.
      */
-    write(name: string, version: number, overlay: JsonObject, base: string) {
+    write(name: string, version: number, overlay: JsonObject, base: string, rebase = false) {
       return queued(async () => {
         const stored = await read(name);
         if ((stored?.version ?? 0) !== version) return "conflict" as const;
@@ -64,7 +64,7 @@ export function draftsKeeper(store: KeyValueStore) {
         const last = await store.get(lastVersion.namespace, lastVersion.key);
         const next = ((last?.value as number | undefined) ?? 0) + 1;
         await store.set(lastVersion.namespace, lastVersion.key, next);
-        const draft: StoredDraft = { version: next, base: stored?.base ?? base, overlay };
+        const draft: StoredDraft = { version: next, base: rebase ? base : (stored?.base ?? base), overlay };
         await store.set(draftsNamespace, name, draft);
         return draft;
       });
