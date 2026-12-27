@@ -53,7 +53,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Active switch | A workflow's `enabled` setting | Built |
 | Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
-| Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
+| Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Built |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
 | Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish |
 
@@ -98,7 +98,7 @@ the server.
 The server starts a run from outside its process through an HTTP API on
 loopback and reads its trace back.
 
-**The server stays up.** Proposed. The server is a web tool, and its API
+**The server stays up.** The server is a web tool, and its API
 and page are where a mistake is repaired, so a mistake must not take
 them away. Start-up fails only for what they could not repair: a wrong
 option, a `--settings` file included, since it is an option's value, a
@@ -480,9 +480,9 @@ gives the rules.
 
 This format states every type twice. The manifest is the source of the
 types. The [editor](#7-web-ide) will manage its data, or a model will
-generate it, so the two files stay the only format. A planned [check](ROADMAP.md#6-add-authoring-operations)
+generate it, so the two files stay the only format. The [check](../packages/driver-typescript/README.md#generated-types)
 generates each task's input, output and tool types from the manifests,
-and the generated types will replace the handwritten interfaces.
+and a task can import them in place of the handwritten interfaces.
 
 ### Evaluation
 
@@ -593,7 +593,7 @@ connections:
   with no commit and no restart.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
-  can alter behaviour with no workspace change. The planned workspace
+  can alter behaviour with no workspace change. The workspace
   check reads each connection's contracts live as well. A server it
   cannot reach is reported, and the grants to it are left unverified.
 
@@ -1051,7 +1051,7 @@ condition and stop admitting new work until space is available.
 
 ## 7. Web IDE
 
-Proposed, and ordered in the [roadmap](ROADMAP.md#10-edit-in-the-browser).
+Proposed, apart from [test runs and cases](#trying-a-workflow), and ordered in the [roadmap](ROADMAP.md#10-edit-in-the-browser).
 The editor in the browser is to be the main way to change workflows, and
 a model is to do most of the authoring. Every authoring operation is an
 operation of the server over a set of files, so the editor and a
