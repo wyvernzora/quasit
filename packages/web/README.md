@@ -257,7 +257,7 @@ when the page loads and each time the screen is opened, and the settings documen
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
-segment names a tab, **Overview**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
+segment names a tab, **Overview**, **Code**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
 server runs (**Published** and its first seven characters) and, for a task without a `path` in
@@ -275,6 +275,48 @@ task**, or **Tool** and the target's namespace), its alias when that is not the 
 segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
 **Show all** with the count.
+
+The **Code** tab fills the page below the tabs with the task's code beside a test panel; each scrolls
+on its own. Over the code a bar names the file, the task's last segment then `task.ts` or `task.md`,
+and the version it is, in the words of the workflow page's Code tab, which it reads the file as; the
+code has line numbers and highlighting, read-only. Under it, **Problems** lists what
+[`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
+the task with the longest directory that holds its file, since a task's directory may hold other
+tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
+need; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
+how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
+"Note", the file as the bar names it and its line, and the checker's message. A line the task's file
+names in an error is marked red, and a diagnostic of `task.yaml` links to Overview. A last muted row
+counts the errors elsewhere in the workspace, in another task, in no task or in no file, and says
+that a test that meets one may be refused. The files, the tools' contracts and the check are read when
+the tab is first shown, again when the published commit changes, and when a failed read is tried
+again, never on a timer; on a working tree, which has no commit, they are also read again each time
+the tab is shown again. A task without a `path` shows why its files are not shown,
+as the workflow page does, and is not checked.
+
+The test panel runs the task once as a test run of `POST /runs`, which history records like any
+run. **Input** is a JSON object, `{}` at first. **Calls this run can make** has a row per path
+through what the task may call, a called task's own targets nested under it, a task already above
+itself on its path drawn once more with "Calls back into a task already above it." and not
+followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
+says that a tool not listed is refused and a task not listed runs. The server sets a mode per target, so every row of one target shares its select: a task
+is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default. A row says
+what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
+say it only reads; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
+a task that does not run is "Not reached". The input and mocked answers are kept in the browser per
+task; which tools are live is not, so a reload never leaves a write armed. The footer counts the
+rows the run reaches in each mode. **Run test**, or Ctrl or ⌘ Enter in the panel, sends the task,
+the input, the live tools and an answer for each mocked target; it reads **Run test with 2 live
+writes** in red and names the tools that will change real data when any live tool writes. It is
+off, its note saying which is being read or could not be, until the contracts are read and, for a
+task with a `path`, the check is; and off while Problems lists errors of the task's own, the input or
+an answer is not a JSON object, or a test is being started. A refusal shows under it, and so does a start the server did not answer, which says that a run may have started. Each test is a button under **Results**, "Test 1, Succeeded",
+the newest selected, the last five kept while the page is loaded; its run is read as the run page
+reads it, again every 2 seconds while it runs and the tab is shown. A read that fails stops the
+reads, and the selected test shows the failure with **Try again**, which reads again and resumes. A test shows its outcome and the
+version it ran, why it stopped (the first call to fail and its error, or the run's error), and its
+calls as a tree with each call's mode and output; selecting a call shows its input and output.
+When a test ends a toast names the run it was recorded as and the tools it called live.
 
 The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
 runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
