@@ -17,3 +17,25 @@ export function settle<T>(previous: PollState<T>, key: string, latest: boolean, 
   if ("data" in outcome) return { key, data: outcome.data };
   return previous.key === key ? { ...previous, error: outcome.error } : { key, error: outcome.error };
 }
+
+/**
+ * The requests of one poll. A request for a key does not start while one for the same key is in flight, unless it is
+ * forced, so answers slower than the interval are still shown; a request for another key always starts. `end` says
+ * whether the request that ended is the latest, the only one whose answer counts.
+ */
+export function requestLog() {
+  let latest = 0;
+  let pending: string | undefined;
+  return {
+    begin(key: string, force: boolean) {
+      if (!force && pending === key) return undefined;
+      pending = key;
+      return ++latest;
+    },
+    end(request: number) {
+      if (request !== latest) return false;
+      pending = undefined;
+      return true;
+    },
+  };
+}
