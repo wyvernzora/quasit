@@ -58,6 +58,7 @@ export function TasksView({ active, at, settings }: Props) {
           commit={tasks.data?.commit}
           tab={at.tab ?? "overview"}
           active={active}
+          workflows={answer?.settings.workflows ?? []}
         />
       )}
     </>
