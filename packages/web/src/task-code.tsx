@@ -4,7 +4,7 @@ import { type CheckAnswer, type FilesAnswer, get, post } from "./api.js";
 import { CodeView } from "./code-view.js";
 import type { ContractsAnswer } from "./may-call.js";
 import type { Problem } from "./settings.js";
-import { taskDiagnostics } from "./task-problems.js";
+import { noProblems, taskDiagnostics } from "./task-problems.js";
 import { TaskTestPanel } from "./task-test-panel.js";
 import { readStatus } from "./test-run.js";
 import type { TaskEntry } from "./tasks.js";
@@ -33,10 +33,12 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
   const check = useRead(() => post<CheckAnswer>("/check", {}), task.path === undefined ? undefined : key);
-  const errors = check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path) : [];
+  const paths = tasks.flatMap(each => (each.path === undefined ? [] : [each.path]));
+  const found =
+    check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, paths) : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView task={task} commit={commit} files={files} check={check} errors={errors} />
+      <CodeView task={task} commit={commit} files={files} check={check} found={found} />
       <TaskTestPanel
         task={task}
         tasks={tasks}
@@ -44,7 +46,7 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
         contracts={contracts}
         check={task.path === undefined ? undefined : readStatus(check)}
         problems={problems}
-        errors={errors.length}
+        errors={found.errors}
         shown={shown}
       />
     </div>
