@@ -97,11 +97,12 @@ schema is:
 ```
 
 A result with `isError: true` fails the call with `tool` and reports the result's text blocks,
-joined by newlines, with the secret replaced by `[redacted]` if the server echoed it, then cut to
-1,024 characters, as a `ToolError` from `@quasit/core`. A secret split across adjacent text blocks
+joined by newlines, with the secret replaced by `[redacted]` if the server echoed it and leading
+white space removed, then cut to 1,024 characters, as a `ToolError` from `@quasit/core`. A secret split across adjacent text blocks
 would survive that replacement, so such a result reports a fixed sentence and none of the server's
-text. The calling task reads the text with `reportedError`, and the trace records it with the
-failed call when history captures the call's output. Transport and protocol errors, and a tool with
+text, as does a result whose text is empty or only white space. The calling task reads the text
+with `reportedError`, and the trace records it with the failed call when history captures the
+call's output. Transport and protocol errors, and a tool with
 an output schema that returns no structured content, fail the call with `tool` and no text.
 
 ## Secrets, timeouts and limits
