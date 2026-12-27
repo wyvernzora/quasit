@@ -71,7 +71,7 @@ pre {
   overflow: auto;
 }
 
-button {
+.view button {
   margin: 0 0.25em 0.25em 0;
 }
 
