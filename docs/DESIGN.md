@@ -15,9 +15,9 @@ Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
 today, and so does running and deploying a
 [git commit](#4-workspace-and-versioning), and
-[publishing](#publishing) a draft made on the deployed commit. OpenAPI connections,
-[deployment settings](#deployment-settings) kept by the server,
-the rest of publishing and the [web IDE](#7-web-ide) are proposals.
+[publishing](#publishing) drafts. OpenAPI connections,
+[deployment settings](#deployment-settings) kept by the server
+and the [web IDE](#7-web-ide) are proposals.
 The [roadmap](ROADMAP.md) orders them. Verify implementation status in
 the source.
 
@@ -55,7 +55,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Proposed |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
-| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish; a draft made on an older commit proposed |
+| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish |
 
 ## Concepts
 
@@ -706,10 +706,9 @@ shared function.
 
 ### Publishing
 
-Proposed as a whole, and ordered in the
-[roadmap](ROADMAP.md#9-publish-from-the-server); the bullets marked
-implemented exist, as the server's
-[Publish a draft](../packages/server/README.md#publish-a-draft) describes.
+Implemented, as the server's
+[Publish a draft](../packages/server/README.md#publish-a-draft) describes,
+and ordered in the [roadmap](ROADMAP.md#9-publish-from-the-server).
 A change to the tasks goes live through an action of the server. Git
 stays the store of history, and every run still pins a commit.
 
@@ -723,7 +722,9 @@ stays the store of history, and every run still pins a commit.
   a pull does, so runs in flight finish on their own commit. The commit
   carries the author the server is configured with and the message the
   publisher gives, and it is not signed.
-- **A draft made on an older commit.** Publishing one draft leaves the
+- **A draft made on an older commit.** Implemented, as the server's
+  [Publish a draft](../packages/server/README.md#publish-a-draft) describes.
+  Publishing one draft leaves the
   others behind. Such a draft moves forward by itself when no file it
   changes has changed since its commit. Otherwise the publish is refused
   and names those files, and each is resolved by taking one side whole.
