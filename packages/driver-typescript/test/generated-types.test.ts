@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import type { JsonObject } from "@quasit/core";
+import { compileForeignSchema, type Json, type JsonObject } from "@quasit/core";
 import { checkTasks, type ToolTypes } from "@quasit/driver-typescript";
 
 import { declarationsBudget } from "../src/declarations.js";
@@ -125,6 +125,26 @@ test.each([
     `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
   expect((await check([t], call('["x"]'))).problems).toEqual([]);
   expect(codes(await check([t], call('["x", 1]')))).toEqual(["TS2322"]);
+});
+
+test.each([
+  ["a 2020-12 tuple", { $schema: "https://json-schema.org/draft/2020-12/schema" }, "prefixItems"],
+  ["a draft-07 tuple", {}, "items"],
+])("%s that says nothing of further elements types them as unknown", async (_, dialect, keyword) => {
+  const input = {
+    ...dialect,
+    ...closed({ pair: { type: "array", [keyword]: [{ type: "string" }, { type: "integer" }] } }),
+  };
+  const call = (value: string) =>
+    `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
+  const validate = compileForeignSchema(input);
+  const values = ["[]", '["s"]', '["s", 1]', '["s", 1, true]', '["s", "t"]'];
+  const typed = await Promise.all(
+    values.map(async value => !(await check([tool("t", input)], call(value))).problems.length),
+  );
+  // Wherever the type and the schema disagree, the type is the looser one.
+  expect(values.filter((value, i) => validate({ pair: JSON.parse(value) as Json }) && !typed[i])).toEqual([]);
+  expect(typed).toEqual([true, true, true, true, false]);
 });
 
 test("a file named like one of TypeScript's libraries is read only from TypeScript's own directory", async () => {
