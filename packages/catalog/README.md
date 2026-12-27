@@ -372,6 +372,7 @@ give the repository's root. The working tree is never read.
 | `shallow()`                        | Whether the repository is shallow                                                  |
 | `tree(commit, path)`               | Entries at and below `path` and the trees on the way to it, with modes and objects |
 | `read(commit, paths)`              | The contents of those blobs, read by one `cat-file --batch`                        |
+| `differing(from, to, paths)`       | Those of `paths` whose file differs between the two commits, sorted                |
 | `commit(request)`                  | The full object name of a new commit of an overlay over a parent, moving no ref    |
 | `advance(ref, from, to)`           | Whether the branch moved from `from` to `to`, as it does only if it was at `from`  |
 
@@ -390,11 +391,24 @@ remote-tracking ref, an object name, a revision such as `main~1`, a detached `HE
 that a tag and a branch share, which git resolves to the tag. A name that names no commit
 rejects as it does for `resolve`. Once the name resolves, `branch` asks
 `rev-parse --verify --symbolic-full-name --end-of-options <name>` for the ref it names.
-`holds`, `tree` and `read` take only full object names, in the repository's own object format:
-40 characters for SHA-1 and 64 for SHA-256.
+`holds`, `tree`, `read` and `differing` take only full object names, in the repository's own
+object format: 40 characters for SHA-1 and 64 for SHA-256.
+
+`differing(from, to, paths)` answers the paths of `paths`, in the form an
+[overlay](#overlays) names them, whose file is not the same in the trees of the two commits,
+sorted: other content, another mode, present in only one of them, or a regular file in one and
+something else in the other, a directory, a symbolic link or a submodule entry. A path that holds
+no file in either commit, absent or a directory in both, is the same. Only the two trees are
+compared, never the history between them, so a file changed and changed back is the same. It runs
+one `diff-tree -r -z --no-renames --ignore-submodules=none <from>^{commit} <to>^{commit} --`,
+which lists every file that differs as NUL-terminated, unquoted fields, with rename detection off,
+so a moved file names both its paths; the paths given are matched in full against that list and
+never reach git, so none is read as a pathspec, whatever it holds, a space, a newline or `*`
+included. The name of a tree or a blob, and of a commit the repository does not hold, rejects as
+a `GitError`; the name of an annotated tag that names a commit is read as that commit.
 
 Every call runs `git` without a shell, through one function. The reads use only `rev-parse`,
-`merge-base --is-ancestor`, `ls-tree` and `cat-file`, and none of them writes. `commit` also
+`merge-base --is-ancestor`, `ls-tree`, `diff-tree` and `cat-file`, and none of them writes. `commit` also
 runs `config`, to look for hooks, then `hash-object`, `read-tree`, `update-index`, `write-tree`
 and `commit-tree`, which write objects and a temporary index outside the repository, and
 `advance` runs `check-ref-format`, `symbolic-ref`, `config` and `for-each-ref`, which read, and
