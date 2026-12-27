@@ -117,3 +117,20 @@ test("a task cannot bind the namespace the settings are kept in", async () => {
   await expect(server.engine.invoke("bound", {})).rejects.toMatchObject({ code: codes.invalid });
   expect(fake.captured).toEqual([]);
 });
+
+test("a document nested 32 levels deep is stored and one nested 33 levels deep is refused", async () => {
+  const { port } = await apiServer();
+  /** The document, its workflow list, the workflow and its input are four levels, and each `x` one more. */
+  const nested = (levels: number) => {
+    let input: Record<string, unknown> = {};
+    for (let i = 4; i < levels; i++) input = { x: input };
+    return { workflows: [workflow("tickets-quick", { id: sentId, input })] };
+  };
+  expect((await put(port, 0, nested(32))).status).toBe(200);
+  const refused = await put(port, 1, nested(33));
+  expect([refused.status, refused.json]).toEqual([
+    400,
+    { code: "invalid", message: "Expected at most 32 levels of nesting in /settings" },
+  ]);
+  expect((await call(port, "GET", "/settings")).json).toMatchObject({ version: 1, settings: nested(32) });
+});

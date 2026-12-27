@@ -288,3 +288,18 @@ test("turning on a disabled workflow that fails the check, with nothing else cha
   expect([refused.status, refused.json]).toEqual([400, { code: "invalid", message: problem.message }]);
   expect((await call(t.server.apiPort ?? 0, "GET", "/settings")).json).toMatchObject({ version: 1, problems: [] });
 });
+
+test("a document nested too deep to compare is refused before it is stored, alone or sent with another workflow", async () => {
+  const t = await triggerServer(files, { api: true, handlers: { claim: counting } });
+  let nested: JsonObject = {};
+  for (let i = 0; i < 2600; i++) nested = { x: nested };
+  const deep = workflow("deep", "flow", { ...claim(), with: nested });
+  const before = await call(t.server.apiPort ?? 0, "GET", "/settings");
+  const refusal = { code: "invalid", message: "Expected at most 32 levels of nesting in /settings" };
+  for (const workflows of [[deep], [deep, workflow("tickets", "flow", claim())]]) {
+    const answer = await t.put(workflows);
+    expect([answer.status, answer.json]).toEqual([400, refusal]);
+  }
+  expect((await call(t.server.apiPort ?? 0, "GET", "/settings")).json).toEqual(before.json);
+  expect(t.server.workflows).toBe(0);
+});

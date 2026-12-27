@@ -1706,7 +1706,9 @@ workflows; a workflow written without one is given one, and one that is sent is 
 `server` holds the [server settings](#server-settings), where `onFailure` must be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
 [Workflows](#workflows) describes. A connection is checked as [Connections](#connections) describes,
 which contacts nothing. Every other key is refused, and everything else is kept
-as sent.
+as sent. A document may nest objects and arrays at most 32 levels deep, counting the document
+itself as the first; a deeper one is refused as `Expected at most 32 levels of nesting in
+/settings` before anything is stored, because the server could not compare it with the stored one.
 
 The document is kept with its `version`, 0 for a server that has stored none, when it answers the
 empty document, and one more with every write. Like the [deployed commit](#deploying), it lives in the
