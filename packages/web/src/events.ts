@@ -31,6 +31,8 @@ export type RunEvent = { readonly at: number } & (
       readonly mode?: Mode;
       /** In a test run, the tool was bound without its connection, which could not list its tools. */
       readonly unlisted?: true;
+      /** A call to a tool that declared that it only reads. */
+      readonly readOnly?: true;
       readonly input?: Payload;
     }
   | {

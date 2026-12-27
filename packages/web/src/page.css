@@ -309,27 +309,6 @@ button.link {
   font-family: ui-monospace, monospace;
 }
 
-[role='tree'] [role='treeitem']:focus {
-  outline: none;
-}
-
-[role='tree'] [role='treeitem']:focus > .call {
-  outline: 2px solid #0969da;
-}
-
-/* A row is the name beside its twisty, and below the name, indented with it, the facts and badges, which wrap. */
-[role='tree'] .call {
-  display: grid;
-  grid-template-columns: 1em minmax(0, 1fr);
-  column-gap: 0.25em;
-  padding: 0.1em 0.25em;
-  cursor: pointer;
-}
-
-[role='tree'] .call .target {
-  grid-column: 2;
-}
-
 .call-facts {
   grid-column: 2;
   display: flex;

@@ -1,5 +1,5 @@
 import { conversation, type Entry, type Part } from "./conversation.js";
-import { pretty } from "./hooks.js";
+import { jsonText } from "./json-text.js";
 import type { Message } from "./trace.js";
 
 const verdicts = {
@@ -18,7 +18,7 @@ function PartView({ part }: { part: Part }) {
         <strong>{label}</strong> {part.correction && <span className="mark">correction</span>}{" "}
         <span className="code-name">{part.name}</span> {part.malformed && <span className="mark">malformed</span>}
       </p>
-      <pre>{pretty(part.arguments)}</pre>
+      <pre>{jsonText(part.arguments)}</pre>
       {part.reply ? (
         <div className={part.reply.isError ? "reply error-reply" : "reply"}>
           <strong>
@@ -27,7 +27,7 @@ function PartView({ part }: { part: Part }) {
           <pre>{part.reply.text}</pre>
         </div>
       ) : (
-        <p className="state absent">No reply recorded</p>
+        <p className="text-[12.5px] text-muted-foreground">No reply recorded</p>
       )}
     </div>
   );
@@ -46,7 +46,7 @@ function EntryView({ entry }: { entry: Entry }) {
     return (
       <div className="message">
         <strong>{entry.message.role}</strong>
-        <pre>{pretty(entry.message)}</pre>
+        <pre>{jsonText(entry.message)}</pre>
       </div>
     );
   return (

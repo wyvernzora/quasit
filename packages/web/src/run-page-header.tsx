@@ -1,0 +1,98 @@
+import { useState } from "react";
+
+import type { RunSummary } from "./api.js";
+import { Chip } from "./chip.js";
+import { ConsoleButton } from "./console-button.js";
+import type { Payload } from "./events.js";
+import { Icon } from "./icon.js";
+import { PageHeader } from "./page-header.js";
+import { rerun, stillOn, useRerunning } from "./rerun.js";
+import { runAgain } from "./run-again.js";
+import { statusLook } from "./run-status.js";
+import { runHash, taskHash } from "./route.js";
+import { formatDuration } from "./row-text.js";
+import { shortRun, startedByLine, startedText, versionOf } from "./run-words.js";
+import { shortName } from "./task-sets.js";
+import { TextLink } from "./text-link.js";
+
+interface Props {
+  readonly run: RunSummary;
+  /** The input the run's root call recorded, which running it again sends. */
+  readonly input: Payload | undefined;
+}
+
+/** The run's sub-line: its task, who started it, when, how long it took and the version it ran. */
+function SubLine({ run }: { readonly run: RunSummary }) {
+  const now = Date.now();
+  const by = startedByLine(run);
+  const version = versionOf(run);
+  const took = run.endedAt ?? (run.status === "running" ? now : undefined);
+  const parts = [
+    startedText(run.startedAt, now),
+    ...(took === undefined ? [] : ["took " + formatDuration(Math.max(0, took - run.startedAt))]),
+    ...(version === undefined ? [] : ["draft" in version ? "a draft" : "commit " + version.commit]),
+  ];
+  return (
+    <>
+      <span title={run.task}>{shortName(run.task)}</span> · {by.text}
+      {by.run !== undefined && (
+        <TextLink href={runHash(by.run)} title={by.run}>
+          {shortRun(by.run)}
+        </TextLink>
+      )}
+      {parts.map(part => " · " + part).join("")}
+    </>
+  );
+}
+
+/**
+ * The top of a run's page: the breadcrumb back to the runs, the run's short ID with its status, the sub-line, and the
+ * buttons that open its task and run it again. Running again starts a run of the same task with the same input and
+ * opens it while the run's page is still in view; the button is disabled while that request is in flight, also after
+ * leaving the page and opening it again, so one press starts one run.
+ */
+export function RunPageHeader({ run, input }: Props) {
+  const [error, setError] = useState<string>();
+  const starting = useRerunning(run.runId);
+  const again = runAgain(run, input, starting);
+  const look = statusLook(run.status);
+  const start = () => {
+    if (starting) return;
+    void rerun(run, input?.value).then(outcome => {
+      if (!stillOn(run.runId, location.hash)) return;
+      if ("runId" in outcome) location.hash = runHash(outcome.runId);
+      else setError(outcome.error);
+    });
+  };
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: "Runs", href: "#runs" }, { label: shortRun(run.runId) }]}
+        title={"Run " + shortRun(run.runId)}
+        titleHint={run.runId}
+        chips={
+          <Chip icon={look.icon} className={look.chip}>
+            {look.word}
+          </Chip>
+        }
+        actions={
+          <>
+            <ConsoleButton
+              onClick={() => {
+                location.hash = taskHash(run.task);
+              }}
+            >
+              <Icon name="task" />
+              Open task
+            </ConsoleButton>
+            <ConsoleButton disabled={!again.enabled} title={again.title} onClick={start}>
+              Run again
+            </ConsoleButton>
+          </>
+        }
+        sub={<SubLine run={run} />}
+      />
+      {error !== undefined && <p className="text-bad">The run could not be started again: {error}</p>}
+    </>
+  );
+}
