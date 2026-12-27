@@ -57,7 +57,7 @@ export function App() {
             <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
           </div>
           <div hidden={at.view !== "tasks"}>
-            <TasksView active={at.view === "tasks"} settings={settings} />
+            <TasksView active={at.view === "tasks"} at={at} settings={settings} />
           </div>
           <div className="view" hidden={at.view !== "files"}>
             <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />

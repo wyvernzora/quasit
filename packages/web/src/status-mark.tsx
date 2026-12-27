@@ -1,4 +1,14 @@
-import { CirclePause, type LucideIcon, TriangleAlert } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  CirclePause,
+  CircleSlash,
+  CircleX,
+  LoaderCircle,
+  type LucideIcon,
+  TriangleAlert,
+} from "lucide-react";
 
 import type { Starter } from "./tasks.js";
 
@@ -7,6 +17,14 @@ interface Look {
   readonly word: string;
   readonly tone: string;
 }
+
+const runs: Readonly<Record<string, Look>> = {
+  succeeded: { icon: CircleCheck, word: "Succeeded", tone: "text-ok" },
+  failed: { icon: CircleX, word: "Failed", tone: "text-bad" },
+  running: { icon: LoaderCircle, word: "Running", tone: "text-run" },
+  cancelled: { icon: CircleSlash, word: "Cancelled", tone: "text-muted-foreground" },
+  interrupted: { icon: CircleAlert, word: "Interrupted", tone: "text-warn" },
+};
 
 const workflows: Readonly<Record<Starter["status"], Look | undefined>> = {
   on: undefined,
@@ -21,6 +39,11 @@ function Mark({ look: { icon: Icon, word, tone } }: { readonly look: Look }) {
       {word}
     </span>
   );
+}
+
+/** A run's status as an icon and a word, so that it is never told by colour alone. */
+export function RunStatus({ status }: { readonly status: string }) {
+  return <Mark look={runs[status] ?? { icon: CircleDot, word: status, tone: "" }} />;
 }
 
 /** "Off" or "Broken" for a workflow that starts nothing, as an icon and a word; nothing for one that is on. */
