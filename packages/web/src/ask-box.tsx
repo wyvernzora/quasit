@@ -10,7 +10,7 @@ export function AskBox() {
     <div
       role="search"
       aria-label="Ask for a change"
-      className="flex min-h-10 max-w-[820px] min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[10px] border border-field bg-card pr-1.5 pl-3.5"
+      className="flex h-10 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[10px] border border-field bg-card px-3"
     >
       <Icon name="ask" className="text-draft-ink" />
       <input
