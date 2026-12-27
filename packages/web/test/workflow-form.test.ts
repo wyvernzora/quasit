@@ -252,7 +252,7 @@ const answer: SettingsAnswer = {
   problems: [],
 };
 
-test("a save replaces the workflow with its ID or adds a new one, and a delete takes it out", () => {
+test("a save replaces the workflow with its ID or adds one no workflow holds the ID of, and a delete takes it out", () => {
   const renamed = { ...schedule, name: "digest-2" };
   expect(saveBody(answer, renamed)).toEqual({
     version: 4,
@@ -260,6 +260,8 @@ test("a save replaces the workflow with its ID or adds a new one, and a delete t
   });
   const fresh = { name: renamed.name, task: renamed.task, trigger: renamed.trigger, enabled: true };
   expect(saveBody(answer, fresh).settings.workflows).toEqual([poll, schedule, fresh]);
+  const ided = { id: "6f1c2b9e-3d4a-4e8b-9c7d-1a2b3c4d5e6f", ...fresh };
+  expect(saveBody(answer, ided).settings.workflows).toEqual([poll, schedule, ided]);
   expect(deleteBody(answer, "w1")).toEqual({ version: 4, settings: { workflows: [schedule], server: { port: 1 } } });
 });
 

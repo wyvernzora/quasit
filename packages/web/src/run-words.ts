@@ -8,6 +8,10 @@ export const shortRun = (runId: string) => runId.slice(0, 8);
 /** A commit as the console shows it: its first seven characters. */
 export const shortCommit = (commit: string) => commit.slice(0, 7);
 
+/** What a request to start a run of `what` says when the server did not answer: the run may have started. */
+export const mayHaveStartedText = (what: string) =>
+  "The server did not answer, so a run of " + what + " may have started: look for it in Runs.";
+
 /** Words, and where they lead when they name something that has a page. */
 export interface Words {
   readonly text: string;

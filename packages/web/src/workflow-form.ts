@@ -94,12 +94,11 @@ export function workflowOf(form: WorkflowForm, fields: FormFields) {
   };
 }
 
-/** The settings with `workflow` in place of the one with its ID, or added when it has none yet. */
+/** The settings with `workflow` in place of the one with its ID, or added when none has it, a new ID or none yet. */
 export function saveBody({ version, settings }: SettingsAnswer, workflow: WorkflowDraft) {
-  const workflows =
-    workflow.id === undefined
-      ? [...settings.workflows, workflow]
-      : settings.workflows.map(each => (each.id === workflow.id ? workflow : each));
+  const workflows = settings.workflows.some(each => each.id === workflow.id)
+    ? settings.workflows.map(each => (each.id === workflow.id ? workflow : each))
+    : [...settings.workflows, workflow];
   return { version, settings: { ...settings, workflows } };
 }
 

@@ -5,6 +5,7 @@ import { workflowHash } from "./route.js";
 import type { Workflow } from "./settings.js";
 import { useSay } from "./toast.js";
 import type { SettingsStore } from "./use-settings.js";
+import { rereadText } from "./workflow-actions.js";
 import { createdText, savedText } from "./workflow-drafts.js";
 import type { FormFields, WorkflowForm } from "./workflow-form.js";
 import { goFrom, saveForm } from "./workflow-save.js";
@@ -19,9 +20,11 @@ const againText = "The settings changed again while this was saved. Save again."
  * saved; or that the workflow changed or went on the server. A write refused `409` waits for the store to read the
  * settings again and saves once more, unless the workflow itself changed there, so that only what others changed
  * elsewhere in the document is kept beside the edits. A stored write drops the draft only if it still holds the form
- * that was sent, so that edits of another workflow typed meanwhile stay. The form is `disabled` while the store,
- * which outlives the tab, has a request in flight, or while a refused write waits for its reread and retry, so that
- * nothing is typed between the click and what is stored.
+ * that was sent, so that edits of another workflow typed meanwhile stay. A write the server did not answer settles
+ * once the store has read the settings again: when they hold what was sent, the draft is dropped as for a stored
+ * write, so that the form stands on the stored workflow; otherwise what was typed stays to be saved again. The form
+ * is `disabled` while the store, which outlives the tab, has a request in flight, or while a refused write waits for
+ * its reread and retry, so that nothing is typed between the click and what is stored.
  */
 export type FormSave = ReturnType<typeof useFormSave>;
 
@@ -50,6 +53,11 @@ export function useFormSave(
       if ("reread" in result) {
         if (retried) setRefused(againText);
         else setWaiting(result.reread);
+      }
+      if ("unanswered" in result) {
+        say(rereadText, "info");
+        if (result.unanswered) onSaved(form);
+        if (result.unanswered && !base) goFrom(sent, workflowHash(result.unanswered.id, "config"));
       }
       const first = keys.find(key => "errors" in result && key in result.errors);
       if (first) setFocus(previous => ({ key: first, times: previous.times + 1 }));

@@ -1,3 +1,4 @@
+import { deadlineMs } from "./api-path.js";
 import type { Files } from "./overlay.js";
 import type { RunEvent } from "./trace.js";
 
@@ -88,22 +89,23 @@ async function answer<T>(response: Response): Promise<T> {
   throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
 }
 
-/** `GET` a path of the API on the page's origin; a read with no whole answer in 30 seconds fails like any other. */
-export async function get<T>(path: string): Promise<T> {
-  return answer<T>(await fetch(path, { signal: AbortSignal.timeout(30_000) }));
+/** A request to the API on the page's origin, failed when no whole answer comes by its deadline, as a write too. */
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return answer<T>(await fetch(path, { ...init, signal: AbortSignal.timeout(deadlineMs) }));
 }
 
-/** `POST` JSON to a path of the API. */
-export async function post<T>(path: string, body: unknown): Promise<T> {
-  const headers = { "Content-Type": "application/json" };
-  return answer<T>(await fetch(path, { method: "POST", headers, body: JSON.stringify(body) }));
-}
+/** `GET` a path of the API. */
+export const get = <T>(path: string) => request<T>(path);
 
-/** `PUT` JSON to a path of the API. */
-export async function put<T>(path: string, body: unknown): Promise<T> {
-  const headers = { "Content-Type": "application/json" };
-  return answer<T>(await fetch(path, { method: "PUT", headers, body: JSON.stringify(body) }));
-}
+const headers = { "Content-Type": "application/json" };
+const json = (method: string, body: unknown) => ({ method, headers, body: JSON.stringify(body) });
+
+/** `POST` or `PUT` JSON to a path of the API. */
+export const post = <T>(path: string, body: unknown) => request<T>(path, json("POST", body));
+export const put = <T>(path: string, body: unknown) => request<T>(path, json("PUT", body));
+
+/** Whether a request failed with no answer, at its deadline or cut off: a write that fails so may have applied. */
+export const unanswered = (error: unknown) => !(error instanceof ApiError);
 
 /** A failure as one line of text: the API's code and message, or the error's own message. */
 export function describe(error: unknown) {

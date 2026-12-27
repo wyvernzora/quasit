@@ -1,0 +1,13 @@
+import { expect, test } from "vitest";
+
+import type { SettingsAnswer } from "../src/settings.js";
+import { unansweredText } from "../src/workflow-actions.js";
+
+const answer: SettingsAnswer = { version: 3, settings: { workflows: [] }, problems: [] };
+
+test("a write with no answer says the settings were read again, or why they could not be", () => {
+  expect(unansweredText({ answer })).toBe("The server did not answer, so the settings were read again.");
+  expect(unansweredText({ error: "unavailable" })).toBe(
+    "The server did not answer, and the settings could not be read again: unavailable",
+  );
+});
