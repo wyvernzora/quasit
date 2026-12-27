@@ -5,7 +5,7 @@ import type { ScheduleTrigger } from "./triggers.js";
  * Start one run of the workflow's task at each time the trigger's expression names after now, with that time as the only
  * item. A time that falls while a run the trigger started is active is skipped, unless the trigger allows overlap. A
  * timer that wakes after several due times fires once, for the latest, and the trigger waits for the next time after
- * that. Returns the function that stops it.
+ * that. Returns what stops it and `next`, the time it fires next in milliseconds since the Unix epoch.
  */
 export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
   const { schedule } = trigger;
@@ -41,7 +41,10 @@ export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
     fire(due);
   }
   arm();
-  return () => {
-    clearTimeout(timer);
+  return {
+    next: () => next?.getTime(),
+    stop: () => {
+      clearTimeout(timer);
+    },
   };
 }
