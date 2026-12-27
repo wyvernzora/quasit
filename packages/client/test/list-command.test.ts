@@ -118,7 +118,7 @@ const tool = (name: string) => ({ name, kind: "connection", driver: "mcp", descr
 
 test("a well-formed answer with every optional field is printed", async () => {
   const list = {
-    tools: [{ ...tool("a/b"), schemaTier: "foreign" }, tool("c")],
+    tools: [{ ...tool("a/b"), schemaTier: "foreign", readOnly: true }, tool("c")],
     unreachable: ["d"],
     unusable: ["a/c"],
     commit: "0a",
@@ -141,6 +141,8 @@ test.each([
   JSON.stringify({ ...empty, unusable: [1] }),
   JSON.stringify({ ...empty, tools: [{ ...tool("a"), schemaTier: 42 }] }),
   JSON.stringify({ ...empty, tools: [{ ...tool("a"), schemaTier: "strict" }] }),
+  JSON.stringify({ ...empty, tools: [{ ...tool("a"), readOnly: false }] }),
+  JSON.stringify({ ...empty, tools: [{ ...tool("a"), readOnly: "true" }] }),
   JSON.stringify({ ...empty, tools: [{ ...tool("a"), kind: "other" }] }),
 ])("the answer %s is not a list of contracts", async body => {
   const { url } = await answering(200, body);
