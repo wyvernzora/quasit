@@ -1,7 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, onTestFinished, test } from "vitest";
@@ -60,6 +63,43 @@ test("a reader that closes before it has the whole listing fails the command wit
       stdout.destroy();
     });
   expect(await exited([main, "list", "--server", `http://127.0.0.1:${String(port)}`], closing)).toEqual({
+    status: 1,
+    stdout: "",
+    stderr: "The answer could not be written to stdout\n",
+  });
+});
+
+test("a reader that closes while a command still prints lines fails it with one line and no stack", async () => {
+  const workspace = await mkdtemp(join(tmpdir(), "quasit-cases-"));
+  onTestFinished(() => rm(workspace, { recursive: true, force: true }));
+  await mkdir(join(workspace, "tasks/a/cases"), { recursive: true });
+  await writeFile(join(workspace, "tasks/a/task.yaml"), "description: x\n");
+  // Each case prints a line of its own, so writes go on failing after the first one did.
+  for (let index = 0; index < 20; index++)
+    await writeFile(join(workspace, `tasks/a/cases/c${String(index)}.json`), "{}");
+  const ran = { runId: "r1", task: "a", startedAt: 1, status: "succeeded" };
+  const server = createServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      const body =
+        request.url === "/commit" ? {} : request.method === "POST" ? { runId: "r1" } : { run: ran, events: [] };
+      response.writeHead(request.method === "POST" ? 202 : 200, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const { port } = server.address() as AddressInfo;
+  const closing = (stdout: NodeJS.ReadableStream & { destroy(): void }) =>
+    stdout.once("data", () => {
+      stdout.destroy();
+    });
+  const args = [main, "test", "--server", `http://127.0.0.1:${String(port)}`, "--workspace", workspace];
+  expect(await exited(args, closing)).toEqual({
     status: 1,
     stdout: "",
     stderr: "The answer could not be written to stdout\n",
