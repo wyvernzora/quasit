@@ -46,6 +46,17 @@ test("answers the task files an ancestor of the deployed commit held, and the de
   expect(await files(port, head, "HEAD")).toEqual([200, ""]);
 });
 
+test("includes the saved cases a commit held, as GET /files does", async () => {
+  const { root, head } = await repository(first);
+  const kept = { "tasks/echo/cases/one.json": '{ "input": { "id": 1 } }\n' };
+  await put(root, kept);
+  const next = commit(root, "Add a case");
+  const { port } = await serveAt(root, "main");
+  expect(await files(port, head)).toEqual([200, { files: sorted(first), commit: head }]);
+  expect(await files(port, next)).toEqual([200, { files: sorted({ ...first, ...kept }), commit: next }]);
+  expect((await call(port, "GET", "/files")).json).toMatchObject({ files: sorted({ ...first, ...kept }) });
+});
+
 test("answers not_found for any other name, without saying which kind it was", async () => {
   const { root, head, next, side } = await moved();
   const { port } = await serveAt(root, "main");

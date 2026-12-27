@@ -71,7 +71,9 @@ function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, co
     const deployed = source.commit();
     if (deployed === undefined) throw new QuasitError(codes.unavailable, "No commit is deployed");
     if (!(await inHistory(source.repository, commit, deployed))) return "not_found";
-    return workspaceTree(overlay => overlaidCommit(taskFormats, source.repository, commit, overlay));
+    return workspaceTree((overlay, options) =>
+      overlaidCommit(taskFormats, source.repository, commit, overlay, options),
+    );
   };
   return workspaceAnswer(c, route, read);
 }
