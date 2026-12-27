@@ -8,6 +8,7 @@ import { anyRun, type RunFilters } from "./run-query.js";
 import { TaskHeader } from "./task-header.js";
 import { TaskOverview } from "./task-overview.js";
 import { TaskRuns } from "./task-runs.js";
+import { readFailure } from "./task-sets.js";
 import type { TaskEntry, TaskRow } from "./tasks.js";
 import { listRefreshMs, taskRunCount, useRunList } from "./use-run-list.js";
 
@@ -20,10 +21,12 @@ interface Props {
   /** Whether the tasks view is shown, which is when the page's lists refresh. */
   readonly active: boolean;
   readonly workflows: readonly { readonly id: string; readonly name: string }[];
+  /** Why the tasks could not be read again, the page showing what was read before. */
+  readonly error: string | undefined;
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ row, tasks, commit, tab, active, workflows }: Props) {
+export function TaskPage({ row, tasks, commit, tab, active, workflows, error }: Props) {
   const { task } = row;
   const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
   // One list serves the tab and its count: read on its interval while the tab is shown, and once on Overview.
@@ -32,6 +35,7 @@ export function TaskPage({ row, tasks, commit, tab, active, workflows }: Props) 
   return (
     <Page label={"Task " + task.name}>
       <TaskHeader task={task} commit={commit} />
+      {error !== undefined && <p className="text-bad">{readFailure(error, true)}</p>}
       <Tabs
         value={tab}
         onValueChange={next => {

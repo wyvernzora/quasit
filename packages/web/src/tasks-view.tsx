@@ -59,6 +59,7 @@ export function TasksView({ active, at, settings }: Props) {
           tab={at.tab ?? "overview"}
           active={active}
           workflows={answer?.settings.workflows ?? []}
+          error={tasks.error}
         />
       )}
     </>
