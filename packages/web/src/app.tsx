@@ -12,6 +12,7 @@ import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
+import { isKeptPlan } from "./stored.js";
 import { settingsScreen, useSettings } from "./use-settings.js";
 import { ViewBoundary } from "./view-boundary.js";
 import { WorkflowScreens } from "./workflow-screens.js";
@@ -24,7 +25,7 @@ export function App() {
   const [at, setAt] = useState(() => route(location.hash));
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
   // served on the same port, call its services for real.
-  const [stored, setStored] = useStored<Omit<TestPlan, "live">>("quasit.test", emptyPlan);
+  const [stored, setStored] = useStored<Omit<TestPlan, "live">>("quasit.test", emptyPlan, isKeptPlan);
   const [live, setLive] = useState(emptyPlan.live);
   const plan: TestPlan = { ...stored, live };
   const setPlan = ({ input, answers, live: typed }: TestPlan) => {

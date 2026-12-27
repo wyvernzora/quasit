@@ -3,6 +3,7 @@ import { useStored } from "./hooks.js";
 import { Icon } from "./icon.js";
 import type { IconName } from "./icons.js";
 import type { Route } from "./route.js";
+import { isBoolean } from "./stored.js";
 
 interface Section {
   readonly view: Route["view"];
@@ -37,7 +38,7 @@ const mark = (
  * tab, and the one in view is marked as the current page. It folds to its icons, and stays folded across a reload.
  */
 export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
-  const [folded, setFolded] = useStored("quasit.sidebar.folded", false);
+  const [folded, setFolded] = useStored("quasit.sidebar.folded", false, isBoolean);
   return (
     <nav
       aria-label="Console"

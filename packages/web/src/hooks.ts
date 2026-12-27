@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { describe } from "./api.js";
 import { type Outcome, type PollState, reads, requestLog, settle } from "./poll-state.js";
+import { type Accepts, storedValue } from "./stored.js";
 
 /**
  * Load `load` for `key` and keep its latest answer or failure. With no interval, `ms` 0, it loads once for each key.
@@ -56,12 +57,12 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, 
   return { ...(state.key === key ? state : {}), reload };
 }
 
-/** State kept in `localStorage` under `key`, so a reload of the page keeps it. */
-export function useStored<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => {
-    const kept = localStorage.getItem(key);
-    return kept === null ? initial : (JSON.parse(kept) as T);
-  });
+/**
+ * State kept in `localStorage` under `key`, so a reload of the page keeps it. What is kept is read only when it is the
+ * shape the reader `accepts`, and otherwise as nothing kept.
+ */
+export function useStored<T>(key: string, initial: T, accepts: Accepts<T>) {
+  const [value, setValue] = useState<T>(() => storedValue(localStorage.getItem(key), initial, accepts));
   useEffect(() => {
     localStorage.setItem(key, JSON.stringify(value));
   }, [key, value]);

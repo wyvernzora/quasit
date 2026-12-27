@@ -12,6 +12,7 @@ import { afterSave, type Overlay, type Sent } from "./overlay.js";
 import { SavePanel } from "./save-panel.js";
 import { taskOf } from "./task-name.js";
 import { type TestPlan, TestPanel } from "./test-panel.js";
+import { isOverlay } from "./stored.js";
 
 interface Props {
   readonly plan: TestPlan;
@@ -27,7 +28,7 @@ const directory = (path: string) => path.slice(0, path.lastIndexOf("/"));
  */
 export function EditorView({ plan, setPlan, onAnswer }: Props) {
   const files = usePoll(() => get<FilesAnswer>("/files"), 0, false, "files");
-  const [overlay, setOverlay] = useStored<Overlay>("quasit.changes", {});
+  const [overlay, setOverlay] = useStored<Overlay>("quasit.changes", {}, isOverlay);
   const [path, setPath] = useState<string>();
   const [goTo, setGoTo] = useState<{ line: number; count: number }>();
   const [checked, setChecked] = useState<CheckAnswer>();
