@@ -28,17 +28,26 @@ const isReal = async (path: string, file = false) => {
 const manifestOptions = { stringKeys: true, schema: "core", resolveKnownTags: false, maxAliasCount: 0 } as const;
 
 /**
- * Check that the manifest in `directory` names the task `task`, by giving no `name` or that one. A case of a directory
- * whose manifest names another task would run that other task's code. The manifest is read as the catalog reads it, so
- * the two agree on its name. A manifest that is not YAML is left to the server, whose refusal names the line at fault.
+ * Check that the text of the manifest in `directory`, when there is one, names the task `task`, by giving no `name` or
+ * that one. A case of a directory whose manifest names another task would run that other task's code. The manifest is
+ * read as the catalog reads it, so the two agree on its name. A manifest that is not YAML is left to the server, whose
+ * refusal names the line at fault.
  */
-export async function checkTaskName(directory: string, task: string) {
-  const manifest: unknown = await readFile(join(directory, "task.yaml"), "utf8")
-    .then(text => parse(text, manifestOptions) as unknown)
-    .catch(() => undefined);
+export function checkManifestName(text: string | undefined, directory: string, task: string) {
+  let manifest: unknown;
+  try {
+    manifest = text === undefined ? undefined : (parse(text, manifestOptions) as unknown);
+  } catch {
+    manifest = undefined;
+  }
   const name = isObject(manifest) ? manifest.name : undefined;
   if (name !== undefined && name !== task)
     throw new ClientError(`The task.yaml in ${directory} names another task than ${JSON.stringify(task)}`);
+}
+
+/** `checkManifestName` of the `task.yaml` in `directory`. */
+export async function checkTaskName(directory: string, task: string) {
+  checkManifestName(await readFile(join(directory, "task.yaml"), "utf8").catch(() => undefined), directory, task);
 }
 
 /**
@@ -65,6 +74,11 @@ export async function readCaseFile(path: string): Promise<Case> {
   const text = await readFile(path, { encoding: "utf8", flag: constants.O_RDONLY | constants.O_NOFOLLOW }).catch(() => {
     throw unread();
   });
+  return caseOf(text, path);
+}
+
+/** The case a case file's text holds, or a rejection with the reason it holds none, naming its path. */
+export function caseOf(text: string, path: string): Case {
   const parsed = parseCase(text);
   if ("fault" in parsed) throw new ClientError("The case " + path + " is not a case: " + parsed.fault);
   return parsed.case;

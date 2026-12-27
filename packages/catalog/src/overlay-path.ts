@@ -65,8 +65,13 @@ export function caseDirectory(path: string) {
  * for a caller that lists the files an overlay may replace.
  */
 export function overlayPath(path: string, formats: Formats) {
+  return overlayFile(path, markers(formats));
+}
+
+/** `overlayPath` for a caller that names the task files itself, `task.yaml` and each format's file, not the formats. */
+export function overlayFile(path: string, files: readonly string[]) {
   try {
-    checkPath(path, markers(formats));
+    checkPath(path, files);
     return true;
   } catch {
     return false;

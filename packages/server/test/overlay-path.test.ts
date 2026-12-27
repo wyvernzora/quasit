@@ -10,14 +10,14 @@ const deep = (count: number) =>
 /** Whether the server's catalog takes the path in an overlay. */
 function accepted(path: string) {
   try {
-    parseOverlay({ [path]: "description: x\n" }, taskFormats);
+    parseOverlay({ [path]: path.endsWith(".json") ? "{}" : "description: x\n" }, taskFormats);
     return true;
   } catch {
     return false;
   }
 }
 
-// The client restates the catalog's rule so that it depends on nothing but Node. Each path is judged by both.
+// The client names the task files of the server's drivers itself, for the catalog's rule. Each path is judged by both.
 test.each([
   ["tasks/a/task.yaml", true],
   ["tasks/a/task.ts", true],
@@ -33,6 +33,12 @@ test.each([
   ["tasks/a/cases/task.ts", false],
   ["tasks/cases/task.yaml", false],
   ["tasks/a/cases/b/task.yaml", false],
+  ["tasks/a/cases/one.json", true],
+  ["tasks/a/b/cases/t-1_x.json", true],
+  ["tasks/a/cases/One.json", false],
+  ["tasks/a/cases/one.txt", false],
+  ["tasks/a/cases/b/one.json", false],
+  ["tasks/cases/one.json", false],
   ["workflows/a/task.md", false],
   ["quasit.yaml", false],
   ["mounts.yaml", false],

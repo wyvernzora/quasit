@@ -12,7 +12,7 @@ const isRegular = async (path: string) => (await lstat(path).catch(() => undefin
 
 /**
  * The paths under `tasks/` of the checkout at `root` that differ from `commit` in a way a draft cannot carry, sorted: a
- * path the overlay rule does not accept, such as a saved case, a path that is no regular file in the checkout, such as
+ * path the overlay rule does not accept, such as a README, a path that is no regular file in the checkout, such as
  * a symbolic link, and a tracked file whose mode differs, since a draft holds only text. An untracked file that is
  * executable is not found: its text is sent, and the commit writes it as an ordinary file.
  */

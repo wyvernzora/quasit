@@ -1,12 +1,20 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 
-/** A case file found in a workspace, with the task it belongs to and its name. */
+import type { Case } from "@quasit/catalog";
+
+import { checkTaskName, readCaseFile } from "./case-files.js";
+
+/** A case file found, with the task it belongs to, its name and how to read it, rejecting with why it is no case. */
 export interface FoundCase {
   readonly task: string;
   readonly name: string;
-  readonly path: string;
+  readonly read: () => Promise<Case>;
 }
+
+/** The order cases are replayed in: by task, then by name. */
+export const caseOrder = (a: FoundCase, b: FoundCase) =>
+  a.task < b.task ? -1 : a.task > b.task ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
 const isDirectory = async (path: string) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 const isFile = async (path: string) => (await lstat(path).catch(() => undefined))?.isFile() === true;
@@ -27,8 +35,12 @@ export async function findCases(workspace: string): Promise<FoundCase[]> {
     if (!entry.isFile() || !entry.name.endsWith(".json") || basename(entry.parentPath) !== "cases") continue;
     if (directory === top || !(await isFile(join(directory, "task.yaml")))) continue;
     const task = relative(top, directory).split(sep).join("/");
-    found.push({ task, name: entry.name.slice(0, -".json".length), path: join(entry.parentPath, entry.name) });
+    const path = join(entry.parentPath, entry.name);
+    const read = async () => {
+      await checkTaskName(directory, task);
+      return readCaseFile(path);
+    };
+    found.push({ task, name: entry.name.slice(0, -".json".length), read });
   }
-  const order = (a: FoundCase, b: FoundCase) => (a.task < b.task ? -1 : a.task > b.task ? 1 : 0);
-  return found.sort((a, b) => order(a, b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return found.sort(caseOrder);
 }

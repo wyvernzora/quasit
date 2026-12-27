@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 
 import { replayCases } from "./case-replay.js";
+import { findCases } from "./case-search.js";
 import { checkoutOverlay } from "./checkout-overlay.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
@@ -28,7 +29,7 @@ export async function testCommand(
   }
   try {
     const workspace = values.workspace ?? process.cwd();
-    return await replayCases(values.server, workspace, named, output, warn =>
+    return await replayCases(values.server, await findCases(workspace), named, output, warn =>
       checkoutOverlay(values.server, workspace, warn),
     );
   } catch (error) {

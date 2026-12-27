@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util";
 
 import { replayCases } from "./case-replay.js";
+import { publishedCases } from "./published-cases.js";
+import { taskFiles } from "./checkout-overlay.js";
 import { RejectedCheck } from "./draft-refusal.js";
 import { draftVersion, publishDraft, writeDraft } from "./draft-requests.js";
 import { defaultServer } from "./list-command.js";
@@ -17,10 +19,10 @@ const draftName = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const short = (commit: string) => commit.slice(0, 12);
 
 /**
- * Send the checkout's difference from the server's commit as the draft `draft`, after its saved cases pass under it,
- * and publish the draft with `message`. The draft is replaced in one write on the commit the difference was computed
- * against, which the server refuses once it runs another, since a draft on a newer commit would undo what that commit
- * changed.
+ * Send the checkout's difference from the server's commit, its saved cases included, as the draft `draft`, after its
+ * saved cases pass under its task files, and publish the draft with `message`. The draft is replaced in one write on
+ * the commit the difference was computed against, which the server refuses once it runs another, since a draft on a
+ * newer commit would undo what that commit changed.
  */
 async function publish(
   server: string,
@@ -36,12 +38,14 @@ async function publish(
   });
   if (!changes)
     throw new ClientError("The server reads a working tree and names no commit, so there is nothing to publish to");
-  const { commit, overlay } = changes;
+  const { root, commit, overlay } = changes;
   if (!Object.keys(overlay).length)
     throw new ClientError(
       `The checkout does not differ from the server's commit ${short(commit)}, so there is nothing to publish`,
     );
-  if ((await replayCases(server, workspace, [], output, () => Promise.resolve(overlay))) !== 0)
+  // The cases the draft publishes, as it holds them, and not as the checkout may hold them by now.
+  const cases = await publishedCases(root, commit, overlay);
+  if ((await replayCases(server, cases, [], output, () => Promise.resolve(taskFiles(overlay)))) !== 0)
     throw new ClientError("A saved case failed, so nothing was published");
   const version = await writeDraft(server, draft, await draftVersion(server, draft), overlay, commit);
   return publishDraft(server, draft, version, message, commit);

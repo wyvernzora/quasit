@@ -1,15 +1,16 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { chmod, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { checkCommand, publishCommand, publishUsage } from "@quasit/client";
+import { checkCommand, publishCommand, publishUsage, testCommand } from "@quasit/client";
 import { openServer } from "@quasit/server";
 
-import { commit, git, init, scratch } from "../../../test/git-fixture.js";
+import { commit, feed, git, init, scratch } from "../../../test/git-fixture.js";
 
 import { call } from "./api-workspace.js";
 import { captured } from "./case-workspace.js";
@@ -61,10 +62,7 @@ const noCase = "No case was found under tasks/";
 const hint = (to: string) =>
   `The server's repository now holds ${to.slice(0, 12)}: fetch it and move the checkout onto it before its next check, run, test or publish`;
 
-/**
- * The file of a case of `echo` that expects it to say `from`. A draft cannot carry a case, so a case a publish replays
- * is in the server's commit already.
- */
+/** The file of a case of `echo` that expects it to say `from`. */
 const echoCase = (name: string, from: string) => ({
   [`tasks/echo/cases/${name}.json`]: JSON.stringify({ expect: { from } }),
 });
@@ -101,22 +99,47 @@ const unsent = (paths: string[], more = "") =>
 /** A case of `spare`, which the server's commit holds, so that deleting the task deletes a case too. */
 const spareCase = { "tasks/spare/cases/one.json": "{}" };
 
+test("a publish carries an edited, an added and a deleted case, and a clone of its commit replays them", async () => {
+  const p = await publishing({ ...echoCase("changed", "first"), ...spareCase });
+  await put(p.checkout, { ...echoing("second"), ...echoCase("changed", "second"), ...echoCase("added", "second") });
+  await rm(join(p.checkout, "tasks/spare"), { recursive: true });
+  const got = await captured(publishCommand, [...p.args, "--message", "Say second"]);
+  const to = p.branch();
+  expect(got).toMatchObject({ status: 0, log: ["ok echo added", "ok echo changed", expect.any(String) as string] });
+  expect(git(p.root, "diff", "--name-status", "--no-renames", p.head, to).split("\n")).toEqual([
+    "A\ttasks/echo/cases/added.json",
+    "M\ttasks/echo/cases/changed.json",
+    "M\ttasks/echo/task.ts",
+    "D\ttasks/spare/cases/one.json",
+    "D\ttasks/spare/task.ts",
+    "D\ttasks/spare/task.yaml",
+  ]);
+  // The client reads the cases as the server published them, from a fresh clone of the new commit.
+  const fresh = await clone(p.root);
+  const replayed = await captured(testCommand, ["--server", p.args[1] ?? "", "--workspace", fresh]);
+  expect(replayed).toEqual({ status: 0, log: ["ok echo added", "ok echo changed"], error: [] });
+});
+
+test("a case of the checkout that is no case fails its own replay alone and stops the publish", async () => {
+  const p = await publishing(echoCase("changed", "first"));
+  await put(p.checkout, { "tasks/echo/cases/bad.json": "[]" });
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
+  expect(got.log.filter(line => !line.startsWith(" "))).toEqual(["FAIL echo bad", "ok echo changed"]);
+  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+});
+
+test("a case of the checkout that is not UTF-8 fails the publish, naming it, before anything is sent", async () => {
+  const p = await publishing(echoCase("changed", "first"));
+  await put(p.checkout, echoing("second"));
+  const path = join(p.checkout, "tasks/echo/cases/bad.json");
+  await writeFile(path, Buffer.from([0x7b, 0xff, 0x7d]));
+  const line = `The checkout's file ${JSON.stringify(await realpath(path))} could not be read as UTF-8 text`;
+  expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({ status: 1, log: [], error: [line] });
+  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+});
+
 test.each([
-  [
-    "an edited case",
-    async (root: string) => writeFile(join(root, "tasks/echo/cases/changed.json"), "{}"),
-    ["tasks/echo/cases/changed.json"],
-  ],
-  [
-    "an added case",
-    async (root: string) => writeFile(join(root, "tasks/echo/cases/added.json"), "{}"),
-    ["tasks/echo/cases/added.json"],
-  ],
-  [
-    "a deleted task with a case",
-    async (root: string) => rm(join(root, "tasks/spare"), { recursive: true }),
-    ["tasks/spare/cases/one.json"],
-  ],
   [
     "a mode change alone",
     async (root: string) => chmod(join(root, "tasks/spare/task.ts"), 0o755),
@@ -157,11 +180,11 @@ test("a mode change beside an edit is refused rather than dropped, and the paths
   await put(p.checkout, echoing("second"));
   await chmod(join(p.checkout, "tasks/spare/task.ts"), 0o755);
   // Untracked, so git names it after the tracked change, and sorted, it comes first.
-  await put(p.checkout, { "tasks/echo/cases/added.json": "{}" });
+  await put(p.checkout, { "tasks/echo/README.md": "Echo.\n" });
   expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({
     status: 1,
     log: [],
-    error: [unsent(["tasks/echo/cases/added.json", "tasks/spare/task.ts"])],
+    error: [unsent(["tasks/echo/README.md", "tasks/spare/task.ts"])],
   });
   expect(await drafts(p.port)).toEqual(none);
 });
@@ -169,13 +192,92 @@ test("a mode change beside an edit is refused rather than dropped, and the paths
 test("the refusal names ten paths, sorted, and counts the rest", async () => {
   const p = await publishing();
   await put(p.checkout, echoing("second"));
-  await mkdir(join(p.checkout, "tasks/echo/cases"));
+  await mkdir(join(p.checkout, "tasks/echo/notes"));
   for (let index = 11; index >= 0; index--)
-    await writeFile(join(p.checkout, `tasks/echo/cases/c${String(index).padStart(2, "0")}.json`), "{}");
-  const paths = Array.from({ length: 10 }, (_, index) => `tasks/echo/cases/c${String(index).padStart(2, "0")}.json`);
+    await writeFile(join(p.checkout, `tasks/echo/notes/c${String(index).padStart(2, "0")}.md`), "Notes.\n");
+  const paths = Array.from({ length: 10 }, (_, index) => `tasks/echo/notes/c${String(index).padStart(2, "0")}.md`);
   expect((await captured(publishCommand, [...p.args, "--message", "x"])).error).toEqual([
     unsent(paths, ", and 2 more"),
   ]);
+});
+
+test("the replay reads a committed case as the server's git does, without replacement objects", async () => {
+  const p = await publishing(echoCase("old", "first"));
+  await put(p.checkout, echoing("second"));
+  // A local replacement makes git show the case as one that passes, while the commit holds one that fails.
+  const replaced = feed(p.checkout, JSON.stringify({ expect: { from: "second" } }), "hash-object", "-w", "--stdin");
+  git(p.checkout, "replace", git(p.checkout, "rev-parse", "HEAD:tasks/echo/cases/old.json"), replaced);
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
+  expect(got.log[0]).toBe("FAIL echo old");
+  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+});
+
+test("a committed case that is not UTF-8 fails its replay, naming it, and the publish", async () => {
+  // A byte that is not UTF-8 in the input, and the replacement character a lenient decoding would read it as.
+  const text = Buffer.concat([
+    Buffer.from('{"input":{"n":"'),
+    Buffer.of(0xff),
+    Buffer.from('"},"expect":{"n":"\ufffd","from":"second"}}'),
+  ]);
+  const p = await publishServer(files, { overlays: true }, root => {
+    mkdirSync(join(root, "tasks/echo/cases"));
+    writeFileSync(join(root, "tasks/echo/cases/bad.json"), text);
+    commit(root);
+  });
+  const checkout = await clone(p.root);
+  const head = p.branch();
+  await put(checkout, echoing("second"));
+  const args = ["--server", `http://127.0.0.1:${String(p.port)}`, "--workspace", checkout];
+  const got = await captured(publishCommand, [...args, "--message", "x"]);
+  expect(got).toEqual({
+    status: 1,
+    log: [
+      "FAIL echo bad",
+      `  The file "tasks/echo/cases/bad.json" of the commit ${head.slice(0, 12)} could not be read as UTF-8 text`,
+    ],
+    error: ["A saved case failed, so nothing was published"],
+  });
+  expect([await drafts(p.port), p.branch()]).toEqual([none, head]);
+});
+
+/** A task's files at `directory`, which always fails its cases, so replaying one of them fails the publish. */
+const failing = (directory: string) => ({
+  [directory + "/task.yaml"]: manifest(),
+  [directory + "/task.ts"]: "export default () => ({ fails: true });\n",
+  [directory + "/cases/one.json"]: "{}",
+});
+
+test.each([
+  // The walk skips a task's cases/, so the catalog never loads a task inside it.
+  ["a task inside another task's cases/", failing("tasks/echo/cases/inner")],
+  // A namespace's cases/ is walked like any directory, and a file directly in it belongs to no task.
+  [
+    "no task",
+    {
+      "tasks/ns/cases/t/task.yaml": manifest(),
+      "tasks/ns/cases/t/task.ts": "export default () => ({});\n",
+      "tasks/ns/cases/one.json": "{}",
+    },
+  ],
+])("the replay skips a committed case beside %s, which the server does not have", async (_, extra) => {
+  const p = await publishing({ ...echoCase("old", "second"), ...extra });
+  await put(p.checkout, echoing("second"));
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  expect(got).toMatchObject({ status: 0, log: ["ok echo old", expect.any(String) as string] });
+});
+
+test("a draft task.yaml that names another task fails the replay of its directory's cases", async () => {
+  const p = await publishing(echoCase("old", "first"));
+  await put(p.checkout, { "tasks/echo/task.yaml": echoing("first")["tasks/echo/task.yaml"] + "name: elsewhere\n" });
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  const directory = join(await realpath(p.checkout), "tasks/echo");
+  expect(got).toEqual({
+    status: 1,
+    log: ["FAIL echo old", `  The task.yaml in ${directory} names another task than "echo"`],
+    error: ["A saved case failed, so nothing was published"],
+  });
+  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
 });
 
 test("a saved case that fails stops the publish before any draft is sent", async () => {
@@ -274,6 +376,21 @@ function beforeWrite(before: () => Promise<void>, method = "PUT") {
     spy.mockRestore();
   });
 }
+
+test("the replay judges each case as the draft holds it, not as the checkout holds it by then", async () => {
+  const ignored = { ".gitignore": "tasks/echo/cases/ignored.json\n" };
+  // `b` and `kept` fail on the server's commit and pass on the checkout's task file, which the draft changes.
+  const p = await publishing({ ...ignored, ...echoCase("b", "second"), ...echoCase("kept", "second") });
+  await put(p.checkout, { ...echoing("second"), ...echoCase("a", "second"), ...echoCase("b", "wrong") });
+  // Ignored, so the draft never holds it.
+  await put(p.checkout, echoCase("ignored", "wrong"));
+  // Once the overlay is taken: `b` would now pass and `kept` fail, had the replay read them from the checkout.
+  beforeWrite(() => put(p.checkout, { ...echoCase("b", "second"), ...echoCase("kept", "wrong") }), "POST");
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
+  expect(got.log.filter(line => !line.startsWith(" "))).toEqual(["ok echo a", "FAIL echo b", "ok echo kept"]);
+  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+});
 
 test("a server that moves between the write and the publish of the draft publishes nothing", async () => {
   const p = await publishing();

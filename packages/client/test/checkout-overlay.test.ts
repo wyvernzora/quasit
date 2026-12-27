@@ -139,6 +139,25 @@ test("a changed task file that is not UTF-8 fails the command, naming it, and no
   expect(bodies).toEqual([]);
 });
 
+test("check, run and test leave out a case that is not UTF-8 before anything reads it", async () => {
+  const { root, deployed } = await changedCheckout();
+  await mkdir(join(root, "tasks/staged/cases"));
+  for (const name of ["changed", "untracked"])
+    await writeFile(join(root, `tasks/staged/cases/${name}.json`), Buffer.from([0x7b, 0xff, 0x7d]));
+  // Added to the index, so git names it among the files that differ from the server's commit.
+  git(root, "add", "tasks/staged/cases/changed.json");
+  const { url, bodies } = await commitServer({ commit: deployed });
+  const args = ["--server", url, "--workspace", root];
+  expect(await capture(checkCommand, args)).toMatchObject({ status: 0, error: [] });
+  expect(await capture(runCommand, ["a", ...args])).toMatchObject({ status: 0, error: ["Started the run r1"] });
+  expect(await capture(testCommand, ["a", ...args])).toMatchObject({ status: 0, error: [] });
+  expect(bodies).toEqual([
+    { overlay: sent },
+    { task: "a", input: {}, test: {}, overlay: sent },
+    ...["one", "two"].map(() => ({ task: "a", input: {}, test: {}, overlay: sent })),
+  ]);
+});
+
 test("a run under an overlay is given as long to start as a check, and one without it 30 seconds", async () => {
   const { root, deployed } = await changedCheckout();
   const { url } = await commitServer({ commit: deployed });
