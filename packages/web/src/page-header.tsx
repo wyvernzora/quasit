@@ -1,0 +1,75 @@
+import { Fragment, type ReactNode } from "react";
+
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "./components/ui/breadcrumb.js";
+import { cn } from "./components/ui/utils.js";
+
+/** A step of the breadcrumb: a link to where it leads, or the page itself, the last. */
+export interface Crumb {
+  readonly label: string;
+  readonly href?: string;
+}
+
+interface Props {
+  readonly crumbs?: readonly Crumb[];
+  readonly title: string;
+  readonly titleClassName?: string;
+  /** The chips beside the title. */
+  readonly chips?: ReactNode;
+  /** The buttons at the title row's end. */
+  readonly actions?: ReactNode;
+  /** The line under the title. */
+  readonly sub?: ReactNode;
+}
+
+/** The top of a screen as the design draws it: the breadcrumb, the title row with its chips and actions, the sub-line. */
+export function PageHeader({ crumbs, title, titleClassName, chips, actions, sub }: Props) {
+  return (
+    <header className="flex flex-col gap-1.5">
+      {crumbs && (
+        <Breadcrumb aria-label="Breadcrumb">
+          <BreadcrumbList className="gap-1.5 text-[13px] text-muted-foreground sm:gap-1.5">
+            {crumbs.map(({ label, href }, index) => (
+              <Fragment key={index}>
+                <BreadcrumbItem>
+                  {href === undefined ? (
+                    <BreadcrumbPage className="text-foreground">{label}</BreadcrumbPage>
+                  ) : (
+                    <BreadcrumbLink href={href} className="font-medium text-link underline underline-offset-2">
+                      {label}
+                    </BreadcrumbLink>
+                  )}
+                </BreadcrumbItem>
+                {href !== undefined && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+              </Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+      )}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h1 tabIndex={-1} className={cn("text-[24px] font-bold tracking-[-0.01em]", titleClassName)}>
+          {title}
+        </h1>
+        {chips}
+        {actions && <span className="flex-1" />}
+        {actions}
+      </div>
+      {sub && <p className="max-w-[90ch] text-muted-foreground">{sub}</p>}
+    </header>
+  );
+}
+
+/** A screen in the console's main area, padded and spaced as the design's. */
+export function Page({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <section aria-label={label} className="flex min-h-full flex-col gap-3.5 px-6 pt-[18px] pb-7">
+      {children}
+    </section>
+  );
+}
