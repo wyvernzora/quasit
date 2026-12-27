@@ -42,6 +42,27 @@ test("a new key or a forced read starts at once, and the request it replaced no 
   expect(log.end(forced)).toBe(true);
 });
 
+test("a tick waits while any request for its key is in flight, also one a forced read replaced", () => {
+  const log = requestLog();
+  const first = log.begin("A", false) ?? 0;
+  const forced = log.begin("A", true) ?? 0;
+  expect(log.end(forced)).toBe(true);
+  // The first request still reads the same key, so a tick now would overlap it.
+  expect(log.begin("A", false)).toBeUndefined();
+  expect(log.end(first)).toBe(false);
+  expect(log.begin("A", false)).toBe(3);
+});
+
+test("a key read again after another starts at once, even while its earlier request is in flight", () => {
+  const log = requestLog();
+  const a = log.begin("A", false) ?? 0;
+  log.begin("B", false);
+  const again = log.begin("A", false) ?? 0;
+  expect(again).toBe(3);
+  expect(log.end(a)).toBe(false);
+  expect(log.end(again)).toBe(true);
+});
+
 test("a poll with an interval reads only while active, and one without reads once for each key", () => {
   expect(reads(3000, false)).toBe(false);
   expect(reads(3000, true)).toBe(true);
