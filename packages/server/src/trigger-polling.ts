@@ -11,7 +11,7 @@ import type { PolledTrigger } from "./triggers.js";
  * read against the wall clock when asked.
  */
 export function startPolling(trigger: PolledTrigger, context: TickContext) {
-  const tick = triggerTick(trigger, context);
+  const { timer: tick } = triggerTick(trigger, context);
   let interval: NodeJS.Timeout | undefined;
   let next = performance.now();
   const due = () => {

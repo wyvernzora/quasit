@@ -14,7 +14,8 @@ import type { ServerGate } from "./server-gate.js";
 import { settingsAgain } from "./settings-again.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import { settingsParts } from "./settings-parts.js";
-import { workflowGate } from "./workflow-gate.js";
+import { workflowGate, type WorkflowHost } from "./workflow-gate.js";
+import { workflowRun } from "./workflow-run.js";
 import { workflowStates } from "./workflow-state.js";
 import { treeSnapshot } from "./workspace-files.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
@@ -57,7 +58,7 @@ export interface Deploying {
   /** The settings document start-up runs. */
   readonly stored: StoredSettings;
   /** The scheduler, which has started before the API answers a write or a pull. */
-  readonly scheduler: () => Pick<Scheduler, "replace" | "next">;
+  readonly scheduler: () => Pick<Scheduler, "replace" | "next" | "request">;
 }
 
 /**
@@ -70,16 +71,14 @@ export function serverDeployment(deploying: Deploying) {
   let { tasks } = deploying.loaded;
   const read = () => (repository === undefined ? treeSnapshot(host.workspace, tasks) : tasks.snapshot());
   const deployed = () => deployedTasks(read, host.workspace);
-  const run = (next: Parameters<Scheduler["replace"]>[0]) => {
-    deploying.scheduler().replace(next);
+  const run: WorkflowHost["run"] = (next, idle) => {
+    deploying.scheduler().replace(next, idle);
   };
   const gate = connectionGate(connections, deploying.log, deploying.notifier);
   const parts = settingsParts(gate, deploying.server);
   const gated = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
-  const workflows = {
-    ...gated,
-    states: workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler),
-  };
+  const states = workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler);
+  const workflows = { ...gated, states, runOnce: workflowRun(gated, deployed, deploying.scheduler) };
   const again = settingsAgain(workflows, parts, deployed, deploying.closing);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
     return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, ...again };

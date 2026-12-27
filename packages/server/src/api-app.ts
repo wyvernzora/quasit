@@ -27,7 +27,7 @@ export interface ApiRoutes extends RunRoutes {
   readonly check?: CheckRoute;
   /** The directory of the built web page, served at `/ui/` when given. */
   readonly page?: string | undefined;
-  /** Answers `GET` and `PUT /settings`, `GET /workflows/state` and `/secrets`, when given. */
+  /** Answers `GET` and `PUT /settings`, `/workflows/state`, `/workflows/<id>/run` and `/secrets`, when given. */
   readonly settings?: SettingsRoute;
 }
 

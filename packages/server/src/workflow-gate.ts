@@ -18,8 +18,8 @@ export interface WorkflowHost {
   readonly parts: SettingsParts;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
-  /** Make the scheduler run these triggers in place of the ones it runs. */
-  readonly run: (triggers: readonly ServerTrigger[]) => void;
+  /** Make the scheduler run these triggers in place of the ones it runs, with `idle` those it can tick on request. */
+  readonly run: (triggers: readonly ServerTrigger[], idle: readonly ServerTrigger[]) => void;
 }
 
 /** What a settings write did: stored the document, or refused it with a rule, a conflict or an unavailable store. */
@@ -50,7 +50,7 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
       host.notifier.send({ event: "workflow broken", workflow: id, name, code: problem.code });
     }
     broken = checked.broken;
-    host.run(checked.triggers);
+    host.run(checked.triggers, checked.idle);
   }
   /**
    * Store `settings` over `version` and run on it, unless its other parts refuse it or an enabled workflow that is new,
