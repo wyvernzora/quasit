@@ -13,6 +13,7 @@ body {
 /* Tailwind's reset turns headings, paragraphs, links and form controls into plain text. The views styled here keep
    the look they had before it: light, with each control drawn as one. */
 .view {
+  min-height: 100%;
   color-scheme: light;
   background: #fff;
   color: #1d1d1f;
@@ -58,18 +59,6 @@ body {
 
 .view :disabled {
   opacity: 0.5;
-}
-
-nav {
-  display: flex;
-  gap: 1em;
-  align-items: center;
-  padding: 0.5em 1em;
-  border-bottom: 1px solid #ccc;
-}
-
-nav a.current {
-  font-weight: bold;
 }
 
 pre {
@@ -218,17 +207,10 @@ aside section {
   font-size: 0.8em;
 }
 
-/* The runs view fills the window below the navigation, and each of its panes scrolls on its own. The editor's page
-   scrolls as a whole, as before. */
-#root:has(> main.runs:not([hidden])) {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-}
-
-main.runs {
-  flex: 1 1 0;
-  min-height: 0;
+/* The runs view fills the content column below the header, and each of its panes scrolls on its own. The other views
+   scroll as a whole. */
+.view.runs {
+  height: 100%;
 }
 
 .run-panes {
