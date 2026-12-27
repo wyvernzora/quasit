@@ -21,7 +21,10 @@ type Work = (trace?: InvocationTrace) => Promise<JsonObject>;
 export interface InvocationTrace {
   recordMessage?(message: ConversationMessage): void;
   emit(event: DriverEvent): void;
-  /** A call that never ran has no input: it was never charged against the byte budget. */
+  /**
+   * `input` was charged against the byte budget when the call was made, so a call that never ran, such as one
+   * cancelled while it waited for a slot, is recorded with it too.
+   */
   child(target: BoundTool, input: JsonObject | undefined, work: Work, queuedAt?: number): Promise<JsonObject>;
 }
 
