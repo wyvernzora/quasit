@@ -239,7 +239,7 @@ when the page loads and each time the screen is opened, and the settings documen
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
-segment names a tab, **Overview** or **Runs**; any other opens Overview. The page shows a breadcrumb
+segment names a tab, **Overview**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
 server runs (**Published** and its first seven characters) and, for a task whose files a checkout
@@ -260,8 +260,52 @@ The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its ta
 runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
 the tab is shown, and once when the page opens on Overview. The tab counts the runs when the list
 holds them all and its filters narrow it to the task alone, and shows no count when older runs
-follow, since counting those would mean reading them all. The task list stays mounted under a page and
-keeps its **Show** choice; one page is mounted at a time.
+follow, since counting those would mean reading them all.
+
+The **Workflows** tab is the [workflows list's](#workflows) table, its switches and **Run once now**
+included, for the workflows of the settings document whose task this is; the tab counts them. A
+workflow whose trigger only polls the task does not start it, so it is not there; the overview's
+**Started by** shows it. With none, the tab says "No workflow starts <short name>", then every
+other use of the task: "It is called by" the tasks that call it, by the last segment of their
+names, "It is polled by" the workflows that poll it, and "It is told about failures." for the
+failure task, or "Nothing uses it yet." when none applies; **New workflow** opens a new one that
+starts the task, at `#workflows/new?task=<name>`. A read of the settings that fails shows the
+error and **Try again** above what was read before, as the workflows list does.
+
+The **History** tab lists, under **Published commits**, the commits that changed the task's
+directory from [`GET /history`](../server/README.md#http-api), newest first: each commit's first
+seven characters, its subject, and its date ("Today 09:15", "12 Dec", with the year in another year). The newest is selected;
+selecting another puts it in the address as `#tasks/<name>/history/<commit>`, so a reload and the
+back button keep it, the pages being read until the named commit is found, and a name the history
+does not hold selecting the newest. While the server has older commits, **Show older commits** reads
+the next 50. Beside the list, how many files the selected commit changed under the task's
+directory ("3 files changed"), then one panel per file, the first eight and **Show all** with the
+count for the rest, as the overview's columns do. A panel shows the file's path, from the task's
+last segment, and "+6 −0", "New file, 30 lines" or "Removed file, 4 lines", then each change with
+two lines around it under where it is ("Lines 23–28", "Line 5", "Removed before line 9" or
+"Removed at the end of the file"; a removed file's lines have none), its lines marked `+` or `−`
+with their numbers in their own file, added lines green and removed ones red, and in each removed
+line followed by an added one the words that changed marked more strongly. The last line of a
+file without a final newline is followed by a muted "No newline at end of file", as `git diff` words it,
+and a carriage return that ends an added or removed line shows as a muted `␍`, so that a change of
+line ending never draws two lines that look the same. What a commit changed is the difference
+between the task's files at it and at the next older commit of the list, read with
+`GET /files?commit=`; the oldest commit of the whole history adds every file, and when the next
+older commit is on a page not read yet, that page is read first. Each commit's files are read at
+most once while the page is loaded, and an answer for another commit is dropped; each file's
+difference is worked out once when the pair of commits is shown, not on each drawing. A file holding a
+NUL byte, or either side of it longer than 100,000 characters, shows its path, "New file", "Removed
+file" or "Changed", and that it is not shown, instead of its lines; so does, with "Changed" and
+"Not shown: too many changes to draw.", a file whose two sides, neither of them empty, need more
+than 1,000 line edits. A pair of lines that needs more than 100 word edits, or has a line over
+2,000 characters, is drawn without word marks. A commit whose workspace does not load, which `GET /files?commit=`
+answers `400`, is named with the server's message, as the commit in view or the one before it that
+it is compared with, and with no **Try again**, which could not help. Any other failed read shows
+the error and **Try again**. The tab reads only
+while it is shown, and nothing is read again on a timer. A server that reads a working tree has no
+commits, and a mounted task's files are in no commit of this repository; the tab says so instead.
+
+The task list stays mounted under a page and keeps its **Show** choice; one page is mounted at a time.
 
 ## Editor
 
