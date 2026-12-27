@@ -40,7 +40,7 @@ test("a publish adds one commit of the draft on the deployed commit, deploys it,
     "M\ttasks/echo/task.ts",
   ]);
   expect(git(p.root, "cat-file", "blob", to + ":tasks/echo/task.ts")).toBe(second["tasks/echo/task.ts"].trim());
-  expect((await call(p.port, "GET", "/commit")).json).toEqual({ commit: to });
+  expect((await call(p.port, "GET", "/commit")).json).toMatchObject({ commit: to });
   expect([p.server.commit, p.server.tasks, p.server.workflows]).toEqual([to, 4, 1]);
   const run = await p.server.engine.invoke("echo", {});
   expect(run.output).toEqual({ from: "second" });

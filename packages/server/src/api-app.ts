@@ -1,8 +1,7 @@
 import { Hono } from "hono";
 
-import type { GitRepository } from "@quasit/catalog";
-
 import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
+import { commitRoute, type DeployedCommit } from "./api-commit.js";
 import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
 import { filesRoute } from "./api-files.js";
@@ -35,9 +34,7 @@ export interface ApiRoutes extends RunRoutes {
  * What a server that runs a commit reads: its repository, the commit it runs now, which a pull moves, and with
  * `--publish` where it keeps its drafts and what publishes one.
  */
-export interface CommitSource {
-  readonly repository: GitRepository;
-  readonly commit: () => string | undefined;
+export interface CommitSource extends DeployedCommit {
   readonly drafts?: DraftsKeeper | undefined;
   readonly publish?: Publish | undefined;
 }
@@ -56,9 +53,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   const own = { overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) };
   runRoutes(app, overlays ? { ...routes, ...own } : routes);
   app.get("/contracts", async c => c.json(await routes.contracts()));
-  // A client learns what the server runs without paying for a live listing. Only a server that runs a commit names one,
-  // even one whose files do not load, which is the commit a pull moves from.
-  app.get("/commit", c => c.json(source ? { commit: source.commit() } : {}));
+  commitRoute(app, source, loadTimeoutMs);
   const paths: [string, string][] = [...runPaths, ["/contracts", "GET, HEAD"], ["/commit", "GET, HEAD"]];
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);

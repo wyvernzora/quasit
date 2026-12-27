@@ -93,7 +93,10 @@ test("a store that fails once the branch has moved refuses the publish as unavai
         ", one commit ahead of the deployed commit, which a pull deploys",
     },
   ]);
-  expect([p.server.commit, (await call(p.port, "GET", "/commit")).json]).toEqual([p.head, { commit: p.head }]);
+  expect([p.server.commit, (await call(p.port, "GET", "/commit")).json]).toEqual([
+    p.head,
+    expect.objectContaining({ commit: p.head }),
+  ]);
   expect((await call(p.port, "GET", "/drafts/fix")).json).toMatchObject({ version });
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "first" } });
   hold.failing = undefined;

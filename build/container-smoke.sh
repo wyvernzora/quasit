@@ -296,8 +296,9 @@ docker run --rm --network none --entrypoint sh "$image" -c 'test ! -e /state' ||
 pass "no path under /app matches pglite and /state does not exist"
 
 # 11. A server with --ref and --publish, on a read-only root filesystem with a tmpfs at /tmp, owns a
-#     repository it can write. A draft it publishes becomes the deployed commit, a run started
-#     afterwards records it, and the branch names it with the publisher of the settings as author.
+#     repository it can write. GET /commit reads the subject and date of the commit the image's git
+#     made, a draft it publishes becomes the deployed commit, a run started afterwards records it,
+#     and the branch names it with the publisher of the settings as author.
 #     This runs the image's own git, which may be older than the one the tests run.
 repository="$prefix-repository"
 volume repository
@@ -324,6 +325,8 @@ send() {
     .then(async r => console.log(r.status, await r.text()))" "$2" "$3" "$4"
 }
 before=$(api "$server" /commit | jq -r .commit) || fail "GET /commit failed before the publish"
+api "$server" /commit | jq -e '.message == "First" and (.committedAt | type) == "number"' >/dev/null ||
+  fail "GET /commit does not give the subject and date of the commit the image's git made"
 publisher='{"version":0,"settings":{"server":{"publisher":{"name":"Smoke Publisher","email":"smoke@example.invalid"}}}}'
 [[ "$(send "$server" PUT /settings "$publisher")" == "200 "* ]] || fail "PUT /settings did not store the publisher"
 draft='{"version":0,"overlay":{"tasks/echo/task.ts":"export default (input: object) => ({ ...input, from: \"second\" });\n"}}'

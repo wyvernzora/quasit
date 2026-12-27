@@ -103,7 +103,7 @@ test("a draft's base is the commit it was created on and does not move when a pu
   expect(created).toMatchObject({ json: { base: head } });
   const newer = await advance("pulled");
   expect(await call(port, "POST", "/pull", "")).toMatchObject({ status: 200 });
-  expect((await call(port, "GET", "/commit")).json).toEqual({ commit: newer });
+  expect((await call(port, "GET", "/commit")).json).toMatchObject({ commit: newer });
   expect(await write("old", versionOf(created), {})).toMatchObject({ status: 200, json: { name: "old", base: head } });
   expect(await write("new", 0, {})).toMatchObject({ status: 200, json: { name: "new", base: newer } });
   expect((await draft("GET", "old")).json).toMatchObject({ base: head });
@@ -111,7 +111,7 @@ test("a draft's base is the commit it was created on and does not move when a pu
 
 test("a draft is stored on a commit whose files do not load", async () => {
   const { head, port, write } = await draftServer({}, { "tasks/bad/task.yaml": "description: Bad\n" });
-  expect((await call(port, "GET", "/commit")).json).toEqual({ commit: head });
+  expect((await call(port, "GET", "/commit")).json).toMatchObject({ commit: head });
   expect(await write("repair", 0, { "tasks/bad/task.yaml": null })).toMatchObject({
     status: 200,
     json: { name: "repair", base: head },
