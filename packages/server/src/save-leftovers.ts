@@ -14,10 +14,17 @@ async function entries(root: string, directory: string): Promise<Dirent[]> {
   }
 }
 
+/** Whether the save deletes every entry of the nonempty directory at `path`, which then goes as it empties. */
+async function emptiedBy(root: string, path: string, deleted: ReadonlySet<string>) {
+  const found = await entries(root, path);
+  return found.length > 0 && found.every(entry => !entry.isDirectory() && deleted.has(path + "/" + entry.name));
+}
+
 /**
  * What a load would refuse in `directory` once `deleted` are gone, or undefined. A directory that still has its
  * manifest is a task, and one that loses everything is removed. Anything else must hold only directories that load in
- * turn: a file or a `cases` directory, even an empty one, would be left as a task without a manifest.
+ * turn: a file or a `cases` directory, even an empty one, would be left as a task without a manifest, unless the save
+ * deletes every case file in it.
  */
 async function leftBehind(root: string, directory: string, deleted: ReadonlySet<string>): Promise<string | undefined> {
   const found = await entries(root, directory);
@@ -27,6 +34,7 @@ async function leftBehind(root: string, directory: string, deleted: ReadonlySet<
   if (!kept.length) return undefined;
   for (const entry of kept) {
     const path = directory + "/" + entry.name;
+    if (entry.isDirectory() && entry.name === "cases" && (await emptiedBy(root, path, deleted))) continue;
     if (!entry.isDirectory() || entry.name === "cases") return path;
     const inner = await leftBehind(root, path, deleted);
     if (inner !== undefined) return inner;
@@ -43,7 +51,10 @@ async function leftBehind(root: string, directory: string, deleted: ReadonlySet<
 export async function refuseLeftovers(root: string, overlay: Overlay, existing: ReadonlySet<string>) {
   const deleted = new Set([...overlay].filter(([, text]) => text === null).map(([path]) => path));
   const written = new Set([...overlay].filter(([, text]) => text !== null).map(([path]) => posix.dirname(path)));
-  const emptied = new Set([...existing].map(path => posix.dirname(path)));
+  // A deleted case leaves its task's directory as it was, so only a deleted task file can empty one.
+  const emptied = new Set(
+    [...existing].map(path => posix.dirname(path)).filter(directory => posix.basename(directory) !== "cases"),
+  );
   for (const directory of [...emptied].filter(path => !written.has(path)).sort()) {
     const stray = await leftBehind(root, directory, deleted);
     if (stray !== undefined)
