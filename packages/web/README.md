@@ -29,8 +29,9 @@ corepack pnpm --filter @quasit/web dev
 The page is a console: a sidebar of sections beside a header and the screen in view. The sidebar
 names the product and lists one link per screen, **Workflows** (`#workflows`), **Tasks** (`#tasks`)
 and **Runs** (`#runs`), marking the one in view as the current page; being links, they also open in a
-new tab. It folds to its icons with the button at the header's left or with Ctrl+B or Cmd+B. Any
-other address opens the runs. The screens stay mounted when another is shown, so each keeps what it
+new tab. It folds to its icons with the button at the header's left or with Ctrl+B or Cmd+B. The
+[editor](#editor) has no entry of its own: it is at `#files`, linked from the tasks. Any other address
+opens the runs. The screens stay mounted when another is shown, so each keeps what it
 holds.
 
 The header shows the version in view, read from `GET /commit` once when the page loads: **Published**
@@ -39,14 +40,16 @@ a working tree and so runs no commit. Beside it is the page's last notice, such 
 the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists problems, a
 button counts them ("1 problem", "2 problems") and opens the list, each problem's code and message in
 the server's order and words; it closes on Escape. With no problem it shows nothing. The count comes
-from the same settings document as the [workflows view](#workflows) and is read when that one is.
+from the same settings document as the [workflows view](#workflows) and is read when that one or the
+[tasks](#tasks) are.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, in shadcn's
 default look (style new-york, base colour neutral) and the system's fonts. The components are copied
 into `src/components/ui/` as shadcn ships them, changed only in formatting and import paths, so that
 directory alone is exempt from the 100-line cap and the project's own lint rules. The colours follow
-the system's light or dark scheme through `prefers-color-scheme`; there is no switch. The runs, tasks
-and workflows screens keep their own style sheet, `src/page.css`, and stay light in either scheme.
+the system's light or dark scheme through `prefers-color-scheme`; there is no switch. The tasks
+screen uses the theme's colours only. The runs, workflows and editor screens keep their own style
+sheet, `src/page.css`, and stay light in either scheme.
 
 ## Runs
 
@@ -137,9 +140,39 @@ The view sends one request at a time: while a read or a write is in flight, ever
 **Reload** are disabled, and opening the view again starts no read, since the request in flight
 brings the document. The view creates, edits, deletes and reorders no workflow.
 
+## Tasks
+
+The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.md#http-api) in a
+table, one row each in the server's order: the name, in a monospace face, as a link to the task's
+page, with its description beneath on one line; its kind, **TypeScript**, **Prompt** or the driver's
+own name; the workflows of the settings document that start it, each a link to the
+[workflows](#workflows), with **Off** or **Broken** as an icon and a word when it starts nothing; how
+many other tasks bind it, named beneath; and how many tools it binds. A text filter narrows the list
+by a piece of the name, ignoring case, and a choice shows all tasks, those a workflow starts, those
+another task calls, or those neither does; a count says how many are shown. **All files** opens the
+[editor](#editor). A workspace that does not load is answered `400`: the screen shows the server's
+message, and the header's problems button lists the details. The tasks are read when the page loads
+and each time the screen is opened, and the settings document is read with them.
+
+A task's page is `#tasks/<name>`, the name escaped as one segment, as in
+`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
+segment names a tab; the page has one, **Overview**, which opens for any. The page shows a breadcrumb
+back to the tasks, the name with its kind as a badge and, for a task whose files a checkout does not
+own, a badge saying they come from a mount, and the description. The overview is one panel of three
+labelled columns joined by arrows: the workflows that start the task, each with its trigger in words
+and its state, and under them the tasks that call it; the task itself; and what it may call, in the
+manifest's order, each with its kind (**Task**, **Prompt task**, or **Tool** and the target's
+namespace), its alias when that is not the target's last segment, and the property names its `with`
+pins. A workflow links to the workflows and a task to its page. Past eight boxes a group shows eight
+and **Show all**. Below it, the task's ten newest runs, refreshed every 3 seconds, show each run's
+status as an icon and a word, a link to the run, who started it (the workflow, **Test** or **By
+hand**), when, how long it took and its commit, when any run names one. A run summary has no
+duration, so each finished run's trace is read once for it. The list stays mounted under a page and
+keeps its filters; one page is mounted at a time.
+
 ## Editor
 
-The editor, at `#tasks`, lists the workspace's task files from `GET /files` and opens each in CodeMirror, with
+The editor, at `#files`, lists the workspace's task files from `GET /files` and opens each in CodeMirror, with
 TypeScript, YAML or Markdown highlighting by extension. Changes, new files and deletions are kept
 in the browser's `localStorage` as an overlay over the files on disk, so they survive a reload and
 reach the disk only through Save. Each change keeps the server's text it was made from. Each changed
