@@ -95,13 +95,13 @@ ul ul {
   grid-template-columns: 16em minmax(0, 1fr) 26em;
 }
 
-table {
+.view table {
   border-collapse: collapse;
   width: 100%;
 }
 
-td,
-th {
+.view td,
+.view th {
   text-align: left;
   padding: 0.2em 0.5em;
   border-bottom: 1px solid #eee;
