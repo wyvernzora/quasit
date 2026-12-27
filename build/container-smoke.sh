@@ -344,3 +344,42 @@ named=$(docker exec "$server" git -C /repository log -1 --format='%H %an <%ae>' 
   fail "could not read the branch in the container"
 [ "$named" = "$commit Smoke Publisher <smoke@example.invalid>" ] || fail "the branch names '$named'"
 pass "the image's git published $commit, which runs record and main names with the publisher as author"
+
+# 12. On its own database, with a key generated for this run, a secret set through the API is kept
+#     sealed, and a connection that names it sends it as its header to a server inside the container,
+#     with no restart. The value is made up, and no log line or answer quotes it.
+docker exec "$database" createdb --host 127.0.0.1 --username postgres secrets >/dev/null ||
+  fail "could not create the secrets database"
+key=$(head -c 32 /dev/urandom | base64)
+called=$(workspace called)
+mkdir -p "$called/tasks/call"
+printf 'description: Call the stub\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\ntools:\n  - alias: stub\n    target: stub/request\n' \
+  >"$called/tasks/call/task.yaml"
+echo "export default async (input, { tools }) => ({ status: (await tools.stub({ method: 'GET', path: '/x' })).status });" \
+  >"$called/tasks/call/task.ts"
+chmod -R a+rX "$called"
+start secrets --network "$net" -e DATABASE_URL="postgres://postgres:$password@db:5432/secrets" \
+  -e QUASIT_ENCRYPTION_KEY="$key" -v "$called:/workspace:ro" "$image"
+wait_healthy "$server" 60
+docker exec --detach "$server" node -e "require('node:http').createServer((request, response) => {
+  require('node:fs').appendFileSync('/tmp/seen', request.headers['x-smoke-key'] + '\n');
+  response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+}).listen(8090, '127.0.0.1')"
+value='Bearer smoke-made-up-value'
+[[ "$(send "$server" PUT /secrets/smoke-key "{\"value\":\"$value\"}")" == "204 "* ]] || fail "PUT /secrets/smoke-key was not answered 204"
+api "$server" /secrets | jq -e '.enabled and (.secrets | map(.name) == ["smoke-key"])' >/dev/null ||
+  fail "GET /secrets does not list smoke-key"
+connection='{"version":0,"settings":{"connections":{"stub":{"driver":"http","baseUrl":"http://127.0.0.1:8090","auth":{"header":"X-Smoke-Key","secret":"smoke-key"}}}}}'
+[[ "$(send "$server" PUT /settings "$connection")" == "200 "* ]] || fail "PUT /settings did not store the connection"
+started=$(send "$server" POST /runs '{"task":"call","input":{}}')
+run_id=$(echo "${started#* }" | jq -r .runId)
+within 30 logged "$server" ".msg == \"run finished\" and .runId == \"$run_id\"" || fail "run $run_id did not finish"
+trace=$(api "$server" "/runs/$run_id") || fail "GET /runs/$run_id failed"
+echo "$trace" | jq -e '.run.status == "succeeded"' >/dev/null || fail "run $run_id did not succeed: $trace"
+[ "$(docker exec "$server" cat /tmp/seen)" = "$value" ] || fail "the stub did not receive the secret as its header"
+sealed=$(docker exec "$database" psql --host 127.0.0.1 --username postgres --dbname secrets -Atc \
+  "SELECT name, length(sealed), position(convert_to('smoke-made-up', 'UTF8') in sealed) FROM quasit_secrets")
+[ "$sealed" = "smoke-key|$((12 + ${#value} + 16))|0" ] || fail "the stored row is '$sealed', not one sealed value"
+{ docker logs "$server" 2>&1; echo "$trace"; api "$server" /secrets; api "$server" /settings; } |
+  grep -F smoke-made-up >/dev/null && fail "a log line or answer quotes the secret"
+pass "a secret set through the API is stored sealed and sent as the header of run $run_id, quoted nowhere"
