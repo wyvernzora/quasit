@@ -1,5 +1,5 @@
 /** The tabs of a task's page, the first being the one a page opens on. */
-export const taskTabs = ["overview", "runs", "workflows"] as const;
+export const taskTabs = ["overview", "runs", "workflows", "history"] as const;
 
 export type TaskTab = (typeof taskTabs)[number];
 
@@ -23,6 +23,8 @@ export interface Route {
   /** The set the task list is narrowed to. */
   readonly set?: string;
   readonly tab?: TaskTab;
+  /** The commit a task's History tab selects. */
+  readonly commit?: string;
   readonly runId?: string | undefined;
   readonly invocationId?: string | undefined;
   /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
@@ -37,7 +39,7 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, or with `?set=<set>`, `#files`, the workflows, a screen not built yet such as
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, the workflows, a screen not built yet such as
  * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or with `?workflow=<id>`. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
@@ -49,11 +51,12 @@ export function route(hash: string): Route {
   } catch {
     return { view: "runs" };
   }
-  const [view, first, second] = segments;
+  const [view, first, second, third] = segments;
   if (view === "tasks") {
     const set = new URLSearchParams(query).get("set");
     if (!first) return set ? { view: "tasks", set } : { view: "tasks" };
-    return { view: "tasks", task: first, tab: taskTabs.find(tab => tab === second) ?? "overview" };
+    const tab = taskTabs.find(each => each === second) ?? "overview";
+    return { view: "tasks", task: first, tab, ...(tab === "history" && third && { commit: third }) };
   }
   if (view === "files") return { view: "files" };
   if (view === "workflows") return workflowsRoute(first, second, new URLSearchParams(query));
@@ -105,6 +108,9 @@ export function runHash(runId: string, invocationId?: string) {
 
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
+
+/** The hash of a task's History tab with one of its commits selected. */
+export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 
 /** The hash of the task list narrowed to a set, or of all tasks for "". */
 export const setHash = (set: string) => (set === "" ? "#tasks" : "#tasks?" + new URLSearchParams({ set }).toString());

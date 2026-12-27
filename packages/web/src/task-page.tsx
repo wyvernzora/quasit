@@ -6,6 +6,7 @@ import { PageTab, PageTabs } from "./page-tabs.js";
 import { type TaskTab, taskHash } from "./route.js";
 import { anyRun, type RunFilters } from "./run-query.js";
 import { TaskHeader } from "./task-header.js";
+import { TaskHistory } from "./task-history.js";
 import { TaskOverview } from "./task-overview.js";
 import { TaskRuns } from "./task-runs.js";
 import { readFailure } from "./task-sets.js";
@@ -21,6 +22,8 @@ interface Props {
   /** The commit the tasks were read at, when the server runs one. */
   readonly commit: string | undefined;
   readonly tab: TaskTab;
+  /** The commit the History tab selects, when the address names one. */
+  readonly selected: string | undefined;
   /** Whether the tasks view is shown, which is when the page's lists refresh. */
   readonly active: boolean;
   readonly settings: SettingsStore;
@@ -37,7 +40,7 @@ function TabCount({ count }: { readonly count: number | undefined }) {
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
 
-export function TaskPage({ row, tasks, commit, tab, active, settings, error }: Props) {
+export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error }: Props) {
   const { task } = row;
   const workflows = settings.state.answer?.settings.workflows ?? [];
   const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
@@ -65,6 +68,7 @@ export function TaskPage({ row, tasks, commit, tab, active, settings, error }: P
             Workflows
             <TabCount count={taskWorkflowRows(settings.state.answer, task.name)?.length} />
           </PageTab>
+          <PageTab value="history">History</PageTab>
         </PageTabs>
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
@@ -81,6 +85,9 @@ export function TaskPage({ row, tasks, commit, tab, active, settings, error }: P
         </TabsContent>
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
+        </TabsContent>
+        <TabsContent value="history">
+          <TaskHistory task={task} commit={commit} shown={active} wanted={selected} />
         </TabsContent>
       </Tabs>
     </Page>
