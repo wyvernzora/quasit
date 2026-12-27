@@ -10,6 +10,7 @@ import { route, unbuilt } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
+import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
 import { useSettings } from "./use-settings.js";
 import { WorkflowsView } from "./workflows-view.js";
@@ -49,27 +50,33 @@ export function App() {
     }
   };
   return (
-    <div className="flex h-svh overflow-hidden bg-sidebar">
-      <IconSprite />
-      <ConsoleSidebar view={at.view} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
-        <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
-        <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-card dark:border">
-          <div hidden={at.view !== "runs"}>
-            <RunsView active={at.view === "runs"} at={at} workflows={settings.state.answer?.settings.workflows ?? []} />
-          </div>
-          <div hidden={at.view !== "tasks"}>
-            <TasksView active={at.view === "tasks"} at={at} settings={settings} />
-          </div>
-          <div className="view" hidden={at.view !== "files"}>
-            <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
-          </div>
-          <div className="view" hidden={at.view !== "workflows"}>
-            <WorkflowsView settings={settings} />
-          </div>
-          {unbuilt.map(screen => at.view === screen && <UnbuiltView key={screen} screen={screen} />)}
-        </main>
+    <ToastProvider>
+      <div className="flex h-svh overflow-hidden bg-sidebar">
+        <IconSprite />
+        <ConsoleSidebar view={at.view} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
+          <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
+          <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-card dark:border">
+            <div hidden={at.view !== "runs"}>
+              <RunsView
+                active={at.view === "runs"}
+                at={at}
+                workflows={settings.state.answer?.settings.workflows ?? []}
+              />
+            </div>
+            <div hidden={at.view !== "tasks"}>
+              <TasksView active={at.view === "tasks"} at={at} settings={settings} />
+            </div>
+            <div className="view" hidden={at.view !== "files"}>
+              <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
+            </div>
+            <div className="view" hidden={at.view !== "workflows"}>
+              <WorkflowsView settings={settings} />
+            </div>
+            {unbuilt.map(screen => at.view === screen && <UnbuiltView key={screen} screen={screen} />)}
+          </main>
+        </div>
       </div>
-    </div>
+    </ToastProvider>
   );
 }
