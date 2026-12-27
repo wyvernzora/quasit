@@ -5,6 +5,7 @@ import { cn } from "./components/ui/utils.js";
 import { ConsoleButton } from "./console-button.js";
 import { Icon } from "./icon.js";
 import { Panel } from "./panel.js";
+import { ReadFailure } from "./read-failure.js";
 import { taskHash } from "./route.js";
 import type { Workflow } from "./settings.js";
 import type { TaskEntry } from "./tasks.js";
@@ -18,13 +19,15 @@ interface Props {
   /** The workspace's files, until they and the tasks are read `undefined`. */
   readonly files: FilesAnswer | undefined;
   readonly error: string | undefined;
+  /** Read the tasks and the files again. */
+  readonly onRetry: () => void;
 }
 
 const muted = "text-muted-foreground";
 
 /** A workflow's Code tab: its task's file, read-only, under which other workflows a change to it reaches. */
-export function WorkflowCode({ workflow, workflows, task, files, error }: Props) {
-  if (error !== undefined) return <p className="text-bad">The files could not be read: {error}</p>;
+export function WorkflowCode({ workflow, workflows, task, files, error, onRetry }: Props) {
+  if (error !== undefined) return <ReadFailure what="The files" error={error} onRetry={onRetry} />;
   if (files === undefined) return <p className={muted}>Reading the files…</p>;
   if (task === undefined) return <p className={muted}>The server lists no task named {workflow.task}.</p>;
   if (task.path === undefined)

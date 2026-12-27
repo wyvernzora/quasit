@@ -1,82 +1,47 @@
-import { type FieldValue, type Values } from "./field-values.js";
-import { control, FieldError, Fieldset, fieldId, FormField, invalid } from "./form-controls.js";
-import type { Field } from "./workflow-schema.js";
-
-interface ControlProps {
-  readonly field: Field;
-  /** The field's key: the fieldset's key and the field's name. */
-  readonly name: string;
-  readonly value: FieldValue;
-  readonly error: string | undefined;
-  readonly onChange: (value: FieldValue) => void;
-}
-
-/** A field's control: a select of its choices, a number, a checkbox, or a text, mono for JSON. */
-function Control({ field, name, value, error, onChange }: ControlProps) {
-  const aria = invalid(name, error);
-  if (typeof value === "boolean")
-    return (
-      <input
-        {...aria}
-        type="checkbox"
-        className="size-[18px]"
-        checked={value}
-        onChange={event => {
-          onChange(event.target.checked);
-        }}
-      />
-    );
-  const change = (event: { target: { value: string } }) => {
-    onChange(event.target.value);
-  };
-  if (field.kind === "enum")
-    return (
-      <select {...aria} className={control + " max-w-[260px]"} value={value} onChange={change}>
-        {(field.optional || value === "") && <option value="">—</option>}
-        {field.options.map(option => (
-          <option key={option}>{option}</option>
-        ))}
-      </select>
-    );
-  const kind =
-    field.kind === "number"
-      ? "max-w-[160px]"
-      : field.kind === "json"
-        ? "max-w-[360px] font-mono text-[12.5px]"
-        : "max-w-[360px]";
-  return (
-    <input
-      {...aria}
-      type={field.kind === "number" ? "number" : "text"}
-      className={control + " " + kind}
-      value={value}
-      onChange={change}
-    />
-  );
-}
+import { type Edits, own, shownValue, type Stored, wholeText } from "./field-values.js";
+import { FieldError, Fieldset, fieldId, FormField } from "./form-controls.js";
+import { JsonText, SchemaControl } from "./schema-control.js";
+import type { Field } from "./schema-fields.js";
 
 interface Props {
   readonly legend: string;
   readonly lead: string;
   /** What the fieldset says when it has no fields, or nothing to leave it out. */
   readonly none?: string;
+  /** What it says when it is one JSON text. */
+  readonly whole: string;
   /** The fieldset's key, `input` or `with`, under which its fields' errors are. */
   readonly name: string;
-  readonly fields: readonly Field[];
-  readonly values: Values;
+  /** Its fields, `undefined` for one JSON text of the whole object. */
+  readonly fields: readonly Field[] | undefined;
+  /** The object as stored, which a field shows until it is edited. */
+  readonly stored: Stored;
+  readonly edits: Edits;
   readonly errors: Readonly<Record<string, string>>;
-  readonly onChange: (values: Values) => void;
+  readonly onChange: (edits: Edits) => void;
 }
 
-/** A fieldset made from a schema: one field per property, labelled by its name in mono, its help under it. */
-export function SchemaFieldset({ legend, lead, none, name, fields, values, errors, onChange }: Props) {
-  if (fields.length === 0 && none === undefined) return null;
+/**
+ * A fieldset made from a schema: one field per property, labelled by its name in mono, its help under it, or one JSON
+ * text of the whole object, each showing what is stored until it is edited.
+ */
+export function SchemaFieldset({ legend, lead, none, whole, name, fields, stored, edits, errors, onChange }: Props) {
+  if (fields?.length === 0 && none === undefined) return null;
+  const values = typeof edits === "string" ? {} : edits;
   return (
     <Fieldset legend={legend} id={fieldId(name)} tabIndex={-1}>
-      <span className="text-[12.5px] text-ink-2">{lead}</span>
+      <span className="text-[12.5px] text-ink-2">{fields ? lead : whole}</span>
       {errors[name] !== undefined && <FieldError>{errors[name]}</FieldError>}
-      {fields.length === 0 && <span className="text-[12.5px] text-ink-2">{none}</span>}
-      {fields.map(field => {
+      {fields === undefined && (
+        <JsonText
+          name={name + "#json"}
+          value={typeof edits === "string" ? edits : wholeText(stored)}
+          error={errors[name]}
+          onChange={onChange}
+        />
+      )}
+      {fields?.length === 0 && <span className="text-[12.5px] text-ink-2">{none}</span>}
+      {fields?.map(field => {
         const key = name + "/" + field.name;
         return (
           <FormField
@@ -87,10 +52,10 @@ export function SchemaFieldset({ legend, lead, none, name, fields, values, error
             help={field.help}
             error={errors[key]}
           >
-            <Control
+            <SchemaControl
               field={field}
               name={key}
-              value={values[field.name] ?? (field.kind === "boolean" ? false : "")}
+              value={own(values, field.name) ?? shownValue(field, own(stored, field.name))}
               error={errors[key]}
               onChange={value => {
                 onChange({ ...values, [field.name]: value });

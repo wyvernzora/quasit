@@ -1,10 +1,19 @@
-import { type Values, valuesOf, written } from "./field-values.js";
-import type { SettingsAnswer, Trigger, Workflow } from "./settings.js";
-import { interval, type Unit, unitSeconds } from "./workflow-words.js";
-import type { Field } from "./workflow-schema.js";
+import { type Edits, edited, type Stored } from "./field-values.js";
+import { triggerOf } from "./form-trigger.js";
+import type { Field } from "./schema-fields.js";
+import type { SettingsAnswer, Workflow } from "./settings.js";
+import { interval, type Unit } from "./workflow-words.js";
 
-/** The Configuration tab's form: every field as typed, the trigger's kind choosing which of its fields count. */
+/** A workflow without the ID the server gives it when it is first saved. */
+export type WorkflowDraft = Omit<Workflow, "id"> & { readonly id?: string };
+
+/**
+ * The Configuration tab's form: the workflow it edits as stored, its `base`, every field as typed, the trigger's kind
+ * choosing which fields count, and the edits of the poll's settings, its `with`, and of the input, `inputs` per task.
+ */
 export interface WorkflowForm {
+  /** The saved workflow, a new one's defaults, or the copy of one. */
+  readonly base: WorkflowDraft;
   readonly name: string;
   readonly folder: string;
   readonly task: string;
@@ -14,12 +23,12 @@ export interface WorkflowForm {
   readonly unit: Unit;
   readonly cron: string;
   readonly zone: string;
-  /** A poll's settings, its trigger's `with`. */
-  readonly settings: Values;
-  readonly input: Values;
+  readonly settings: Edits;
+  readonly input: Edits;
+  readonly inputs?: ReadonlyMap<string, Edits>;
 }
 
-/** The fields the form makes from schemas, each `undefined` when the contracts do not list the task. */
+/** The fields the form draws, each `undefined` for one JSON text of the whole object. */
 export interface FormFields {
   readonly input: readonly Field[] | undefined;
   readonly settings: readonly Field[] | undefined;
@@ -27,12 +36,13 @@ export interface FormFields {
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** A workflow as the form shows it. */
-export function formOf(workflow: Workflow, fields: FormFields): WorkflowForm {
+/** A workflow as the form shows it, not edited yet. */
+export function formOf(workflow: WorkflowDraft): WorkflowForm {
   const { source, every, with: settings } = workflow.trigger;
   const schedule = source === "schedule";
   const shown = every === undefined ? { every: "", unit: "s" as const } : interval(every);
   return {
+    base: workflow,
     name: workflow.name,
     folder: workflow.folder ?? "",
     task: workflow.task,
@@ -42,45 +52,46 @@ export function formOf(workflow: Workflow, fields: FormFields): WorkflowForm {
     unit: shown.unit,
     cron: schedule ? text(settings?.cron) : "",
     zone: schedule ? text(settings?.timezone) : "",
-    settings: schedule ? {} : valuesOf(fields.settings ?? [], settings),
-    input: valuesOf(fields.input ?? [], workflow.input),
+    settings: {},
+    input: {},
   };
 }
 
-/** A workflow without the ID the server gives it when it is first saved. */
-export type WorkflowDraft = Omit<Workflow, "id"> & { readonly id?: string };
+/** The fixed input the form edits: the base's, unless the task was changed, which starts it from none. */
+export const storedInput = (form: WorkflowForm): Stored => (form.task === form.base.task ? form.base.input : undefined);
 
-const filled = (value: Record<string, unknown>) => (Object.keys(value).length ? value : undefined);
+/** The poll settings the form edits: the base's, while it polls the source the base polls, else none. */
+export function storedSettings(form: WorkflowForm): Stored {
+  const { source, with: settings } = form.base.trigger;
+  return form.kind === "poll" && source !== "schedule" && source === form.source ? settings : undefined;
+}
 
 /**
- * The workflow the form writes over `base`, keeping what the form has no field for: the trigger's `overlap`, any
- * field the server keeps, and the fixed input or poll settings of a task whose schema is not known. A JSON field
- * that does not parse is an error under its path, such as `input/filters`.
+ * The workflow the form writes: its base with the edits, every value not edited written back exactly as stored,
+ * a value left out included. JSON that does not parse is an error under its path, such as `input/filters`, and only
+ * what is drawn counts: a schedule's form has no poll settings.
  */
-export function workflowOf(form: WorkflowForm, fields: FormFields, base?: Workflow) {
-  const input = fields.input && written(fields.input, form.input, "input");
-  const settings = fields.settings && written(fields.settings, form.settings, "with");
-  const seconds = form.every === "" ? undefined : Number(form.every) * unitSeconds(form.unit);
-  const kept = base?.trigger.source === form.source ? base.trigger.with : undefined;
-  const poll = settings ? filled(settings.value) : kept;
-  const trigger: Trigger =
-    form.kind === "schedule"
-      ? { source: "schedule", with: { cron: form.cron, ...(form.zone !== "" && { timezone: form.zone }) } }
-      : { source: form.source, ...(seconds !== undefined && { every: seconds }), ...(poll && { with: poll }) };
-  const fixed = input ? filled(input.value) : base?.task === form.task ? base.input : undefined;
-  const rest: { -readonly [K in keyof Workflow]?: Workflow[K] } = { enabled: true, ...base };
-  delete rest.input;
-  delete rest.folder;
-  const workflow: WorkflowDraft = {
-    ...rest,
-    enabled: rest.enabled ?? true,
-    name: form.name,
-    task: form.task,
-    trigger: { ...trigger, ...(base?.trigger.overlap !== undefined && { overlap: base.trigger.overlap }) },
-    ...(fixed && { input: fixed }),
-    ...(form.folder !== "" && { folder: form.folder }),
+export function workflowOf(form: WorkflowForm, fields: FormFields) {
+  const shown = formOf(form.base);
+  const fresh = form.base.id === undefined;
+  const input = edited(storedInput(form), form.input, fields.input, "input", fresh || form.task !== form.base.task);
+  const polled = fresh || form.source !== form.base.trigger.source;
+  const settings =
+    form.kind === "poll"
+      ? edited(storedSettings(form), form.settings, fields.settings, "with", polled)
+      : { value: undefined, errors: {} };
+  const workflow = new Map<string, unknown>(Object.entries(form.base));
+  if (form.name !== shown.name) workflow.set("name", form.name);
+  workflow.set("task", form.task);
+  if (form.folder === "") workflow.delete("folder");
+  else if (form.folder !== shown.folder) workflow.set("folder", form.folder);
+  workflow.set("trigger", triggerOf(form, shown, settings.value));
+  if (input.value === undefined) workflow.delete("input");
+  else workflow.set("input", input.value);
+  return {
+    workflow: Object.fromEntries(workflow) as unknown as WorkflowDraft,
+    errors: { ...input.errors, ...settings.errors },
   };
-  return { workflow, errors: { ...input?.errors, ...settings?.errors } };
 }
 
 /** The settings with `workflow` in place of the one with its ID, or added when it has none yet. */

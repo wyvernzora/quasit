@@ -1,5 +1,6 @@
 import { folderLabel } from "./folders.js";
 import { control, FormField, invalid } from "./form-controls.js";
+import { withTask } from "./workflow-drafts.js";
 import type { WorkflowForm } from "./workflow-form.js";
 
 interface Props {
@@ -12,7 +13,10 @@ interface Props {
   readonly onChange: (change: Partial<WorkflowForm>) => void;
 }
 
-/** The form's first fields: the workflow's name, its folder, and the task it starts, whose change clears the input. */
+/**
+ * The form's first fields: the workflow's name, its folder, and the task it starts, whose change shows the input
+ * typed for that task, none at first.
+ */
 export function ConfigBasics({ form, errors, folders, tasks, onChange }: Props) {
   return (
     <>
@@ -59,7 +63,7 @@ export function ConfigBasics({ form, errors, folders, tasks, onChange }: Props) 
           className={control + " max-w-[420px]"}
           value={form.task}
           onChange={event => {
-            onChange({ task: event.target.value, input: {} });
+            onChange(withTask(form, event.target.value));
           }}
         >
           {tasks.map(task => (

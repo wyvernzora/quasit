@@ -1,46 +1,53 @@
 import { SchemaFieldset } from "./schema-fieldset.js";
 import { shortName } from "./task-sets.js";
-import type { FormFields, WorkflowForm } from "./workflow-form.js";
+import { type FormFields, storedInput, storedSettings, type WorkflowForm } from "./workflow-form.js";
 
 interface Props {
   readonly form: WorkflowForm;
   readonly fields: FormFields;
+  /** Whether the contracts list the task and the source, so that a JSON text says why it is one. */
+  readonly listed: { readonly task: boolean; readonly source: boolean };
   readonly errors: Readonly<Record<string, string>>;
   readonly onChange: (change: Partial<WorkflowForm>) => void;
 }
 
+const why = (listed: boolean, what: string) =>
+  (listed ? "Its schema cannot be drawn as fields, so this is " : "The server lists no such task, so this is ") +
+  what +
+  " as JSON. Leave it empty for none.";
+
 /**
- * The values a workflow gives: its poll's settings when its source declares any, and its fixed input, kept as it is
- * for a task the server does not list.
+ * The values a workflow gives: its poll's settings when its source declares any or it has some, and its fixed input,
+ * each as fields, or as one JSON text when its schema cannot be drawn or the server does not list the task.
  */
-export function ConfigInputs({ form, fields, errors, onChange }: Props) {
+export function ConfigInputs({ form, fields, listed, errors, onChange }: Props) {
   return (
     <>
       <SchemaFieldset
         legend="Poll settings"
         lead={shortName(form.source) + "’s own settings. Every poll gets these values."}
+        whole={why(listed.source, shortName(form.source) + "’s settings")}
         name="with"
-        fields={fields.settings ?? []}
-        values={form.settings}
+        fields={fields.settings}
+        stored={storedSettings(form)}
+        edits={form.settings}
         errors={errors}
-        onChange={values => {
-          onChange({ settings: values });
+        onChange={settings => {
+          onChange({ settings });
         }}
       />
       <SchemaFieldset
         legend="Fixed input"
         lead={"A form made from " + shortName(form.task) + "’s input schema. Every run gets these values."}
-        none={
-          fields.input
-            ? "This task takes no fixed input."
-            : "The server lists no such task, so its input is kept as it is."
-        }
+        none="This task takes no fixed input."
+        whole={why(listed.task, "the fixed input every run gets,")}
         name="input"
-        fields={fields.input ?? []}
-        values={form.input}
+        fields={fields.input}
+        stored={storedInput(form)}
+        edits={form.input}
         errors={errors}
-        onChange={values => {
-          onChange({ input: values });
+        onChange={input => {
+          onChange({ input });
         }}
       />
     </>

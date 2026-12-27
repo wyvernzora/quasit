@@ -1,28 +1,53 @@
 import { expect, test } from "vitest";
 
+import { own } from "../src/field-values.js";
+import { fieldsOf } from "../src/schema-fields.js";
 import type { SettingsAnswer, Workflow } from "../src/settings.js";
 import { deleteBody, type FormFields, formOf, saveBody, workflowOf } from "../src/workflow-form.js";
-import type { Field } from "../src/workflow-schema.js";
 
-const field = (name: string, kind: Field["kind"], optional = true): Field => ({
-  name,
-  kind,
-  options: [],
-  optional,
-  help: "",
-});
-
-const fields: FormFields = {
-  input: [field("mode", "text"), field("limit", "number"), field("filters", "json"), field("dryRun", "boolean")],
-  settings: [field("leaseSeconds", "number", false), field("queue", "enum")],
+/** The task's input schema, and its source's settings schema, of most workflows here. */
+const inputSchema = {
+  type: "object",
+  properties: {
+    items: { type: "array" },
+    mode: { type: "string" },
+    retries: { type: "integer" },
+    dryRun: { type: "boolean" },
+    priority: { enum: [1, 2, 3] },
+    choice: { enum: [1, "1", null] },
+    filters: { type: "object" },
+    note: {},
+    level: { const: "strict" },
+    limit: { type: ["integer", "null"] },
+  },
+  required: ["items", "mode"],
+  additionalProperties: false,
+};
+const settingsSchema = {
+  type: "object",
+  properties: { leaseSeconds: { type: "number" }, queue: { type: "string", enum: ["support", "billing"] } },
+  required: ["leaseSeconds"],
+  additionalProperties: false,
 };
 
-const poll: Workflow = {
+const fieldsFor = (
+  workflow: Workflow,
+  input: unknown = inputSchema,
+  settings: unknown = settingsSchema,
+): FormFields => ({
+  input: fieldsOf(input, workflow.input, ["items"]),
+  settings: workflow.trigger.source === "schedule" ? [] : fieldsOf(settings, workflow.trigger.with),
+});
+
+/** The workflow the form writes when nothing in it is edited. */
+const untouched = (workflow: Workflow, fields = fieldsFor(workflow)) => workflowOf(formOf(workflow), fields);
+
+const poll = {
   id: "w1",
   name: "nudge",
   task: "helpdesk/nudge",
   trigger: { source: "helpdesk/claim", every: 7200, with: { leaseSeconds: 600, queue: "support" }, overlap: true },
-  input: { mode: "quick", limit: 5, filters: { tag: "vip" } },
+  input: { mode: "quick", retries: 5, filters: { tag: "vip" } },
   enabled: false,
   folder: "helpdesk",
   owner: "kept",
@@ -36,76 +61,189 @@ const schedule: Workflow = {
   enabled: true,
 };
 
-test("a poll reads into the form with its interval's unit, its settings and its fixed input as text", () => {
-  expect(formOf(poll, fields)).toEqual({
-    name: "nudge",
-    folder: "helpdesk",
-    task: "helpdesk/nudge",
-    kind: "poll",
-    source: "helpdesk/claim",
-    every: "2",
-    unit: "h",
-    cron: "",
-    zone: "",
-    settings: { leaseSeconds: "600", queue: "support" },
-    input: { mode: "quick", limit: "5", filters: '{"tag":"vip"}', dryRun: false },
+const scalars: Workflow = {
+  ...schedule,
+  input: { mode: "", dryRun: false, priority: 2, choice: null, level: "strict", note: 3, limit: null },
+};
+
+test("a workflow saved without an edit is written back exactly as stored", () => {
+  for (const workflow of [poll, schedule, scalars]) {
+    const { workflow: written, errors } = untouched(workflow);
+    expect(written).toEqual(workflow);
+    expect(errors).toEqual({});
+  }
+});
+
+test("a stored false, an empty string, an enum's number, a const, an untyped value and a type array keep their type", () => {
+  const fields = fieldsFor(scalars).input ?? [];
+  expect(fields.map(({ name, kind }) => [name, kind])).toEqual([
+    ["mode", "text"],
+    ["retries", "number"],
+    ["dryRun", "boolean"],
+    ["priority", "enum"],
+    ["choice", "enum"],
+    ["filters", "raw"],
+    ["note", "raw"],
+    ["level", "raw"],
+    ["limit", "raw"],
+  ]);
+  expect(untouched({ ...scalars, input: { priority: 2, limit: 2, note: "2" } }).workflow.input).toEqual({
+    priority: 2,
+    limit: 2,
+    note: "2",
   });
 });
 
-test("a poll writes back as it was read, keeping overlap and the fields the form does not show", () => {
-  const { workflow, errors } = workflowOf(formOf(poll, fields), fields, poll);
-  expect(workflow).toEqual(poll);
-  expect(errors).toEqual({});
+test("poll settings a schema allows beside its properties, and an input under a combinator, are kept whole", () => {
+  const open = { ...settingsSchema, additionalProperties: { type: "string" } };
+  const combined = { type: "object", properties: { a: { type: "string" } }, oneOf: [{ required: ["a"] }] };
+  const workflow = {
+    ...poll,
+    trigger: { ...poll.trigger, with: { leaseSeconds: 60, region: "eu" } },
+    input: { a: "x" },
+  };
+  const fields = fieldsFor(workflow, combined, open);
+  expect(fields).toEqual({ input: undefined, settings: undefined });
+  expect(untouched(workflow, fields).workflow).toEqual(workflow);
+  const unlisted = { ...poll, trigger: { ...poll.trigger, with: { leaseSeconds: 60, region: "eu" } } };
+  expect(fieldsFor(unlisted).settings).toBeUndefined();
+  expect(untouched(unlisted).workflow).toEqual(unlisted);
+  expect(untouched(poll, { input: undefined, settings: undefined }).workflow).toEqual(poll);
 });
 
-test("a schedule reads and writes its expression and zone, an empty zone left out", () => {
-  const form = formOf(schedule, fields);
+test("each kind of field writes an edit with its type, and an emptied optional field removes its property", () => {
+  const form = formOf(scalars);
+  const input = {
+    mode: "deep",
+    retries: "3",
+    dryRun: true,
+    priority: "0",
+    choice: "1",
+    filters: '{ "tag": "vip" }',
+    note: "",
+    level: '"strict"',
+    limit: "null",
+  };
+  expect(workflowOf({ ...form, input }, fieldsFor(scalars)).workflow.input).toEqual({
+    mode: "deep",
+    retries: 3,
+    dryRun: true,
+    priority: 1,
+    choice: "1",
+    filters: { tag: "vip" },
+    level: "strict",
+    limit: null,
+  });
+});
+
+test("a touched checkbox writes what it shows, an untouched one keeps what was stored", () => {
+  const fields = fieldsFor(poll);
+  expect(workflowOf({ ...formOf(poll), input: { dryRun: false } }, fields).workflow.input).toEqual({
+    ...poll.input,
+    dryRun: false,
+  });
+  expect(untouched(poll).workflow.input).not.toHaveProperty("dryRun");
+});
+
+test("a required checkbox or text is written with what it shows once the input is edited or new, not untouched", () => {
+  const required = { ...inputSchema, required: ["items", "mode", "dryRun"] };
+  const fresh = { name: "n", task: poll.task, trigger: schedule.trigger, enabled: true };
+  const fields = { input: fieldsOf(required, undefined, ["items"]), settings: [] };
+  expect(workflowOf(formOf(fresh), fields).workflow.input).toEqual({ mode: "", dryRun: false });
+  expect(workflowOf({ ...formOf(poll), input: { mode: "" } }, fieldsFor(poll, required)).workflow.input).toEqual({
+    ...poll.input,
+    mode: "",
+    dryRun: false,
+  });
+  expect(workflowOf(formOf(poll), fieldsFor(poll, required)).workflow).toEqual(poll);
+  expect(workflowOf(formOf(schedule), fieldsFor(schedule, required)).workflow).toEqual(schedule);
+});
+
+test("JSON that does not parse, or a whole input that is no object, is an error under its path", () => {
+  const form = { ...formOf(poll), input: { filters: "{tag" } };
+  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({ "input/filters": "Not valid JSON." });
+  const whole = { input: undefined, settings: undefined };
+  expect(workflowOf({ ...form, input: "[1]" }, whole).errors).toEqual({ input: "Must be a JSON object." });
+  expect(workflowOf({ ...form, input: "{" }, whole).errors).toEqual({ input: "Not valid JSON." });
+  expect(workflowOf({ ...form, input: '{ "a": [1] }' }, whole).workflow.input).toEqual({ a: [1] });
+  expect(workflowOf({ ...form, input: " " }, whole).workflow).not.toHaveProperty("input");
+});
+
+test("a number too large for JSON, in a field or in the whole input, is refused rather than written as null", () => {
+  const form = { ...formOf(poll), input: { filters: '{ "limit": [1e400] }' } };
+  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({
+    "input/filters": "Not valid JSON: a number is too large.",
+  });
+  const whole = { input: undefined, settings: undefined };
+  expect(workflowOf({ ...form, input: '{ "a": -1e400 }' }, whole).errors).toEqual({
+    input: "Not valid JSON: a number is too large.",
+  });
+});
+
+test("JSON nested too deep to walk is refused under its field rather than thrown", () => {
+  const deep = "[".repeat(12_000) + "1e400" + "]".repeat(12_000);
+  const form = { ...formOf(poll), input: { filters: deep } };
+  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({ "input/filters": "Not valid JSON: nested too deep." });
+});
+
+test("only what is drawn is checked and written: hidden poll settings, or edits of a kind not drawn, count for nothing", () => {
+  const scheduled = { ...formOf(poll), kind: "schedule" as const, cron: "@hourly", settings: "{" };
+  expect(workflowOf(scheduled, { input: fieldsFor(poll).input, settings: undefined }).errors).toEqual({});
+  expect(workflowOf({ ...formOf(poll), input: '{ "mode": "x" }' }, fieldsFor(poll)).workflow).toEqual(poll);
+  const whole = { input: undefined, settings: undefined };
+  expect(workflowOf({ ...formOf(poll), input: { mode: "deep" } }, whole).workflow).toEqual(poll);
+});
+
+test("a changed task or source starts its part from empty, and choosing the base's again restores it", () => {
+  const fields = fieldsFor(poll);
+  const moved = workflowOf({ ...formOf(poll), task: "other", source: "elsewhere", settings: {} }, fields).workflow;
+  expect(moved.input).toEqual({ mode: "" });
+  expect(moved.trigger).toEqual({ source: "elsewhere", every: 7200, overlap: true });
+  const back = workflowOf({ ...formOf(poll), task: poll.task, source: poll.trigger.source }, fields).workflow;
+  expect(back).toEqual(poll);
+});
+
+test("an existing workflow moved to another polled source has its required poll settings written as they show", () => {
+  const required = {
+    type: "object",
+    properties: { queue: { type: "string" }, paused: { type: "boolean" } },
+    required: ["queue", "paused"],
+    additionalProperties: false,
+  };
+  // The settings are drawn as the new source's, with none stored.
+  const fields = { input: fieldsFor(poll).input, settings: fieldsOf(required, undefined) };
+  const moved = workflowOf({ ...formOf(poll), source: "elsewhere" }, fields).workflow;
+  expect(moved.trigger).toEqual({
+    source: "elsewhere",
+    every: 7200,
+    with: { queue: "", paused: false },
+    overlap: true,
+  });
+});
+
+test("a schedule writes an edited expression and zone, an empty zone left out", () => {
+  const form = formOf(schedule);
   expect(form).toMatchObject({ kind: "schedule", cron: "0 7 * * *", zone: "Europe/Stockholm", source: "" });
-  expect(form.settings).toEqual({});
-  expect(workflowOf(form, fields, schedule).workflow).toEqual(schedule);
-  expect(workflowOf({ ...form, zone: "" }, fields, schedule).workflow.trigger).toEqual({
+  expect(workflowOf({ ...form, zone: "" }, fieldsFor(schedule)).workflow.trigger).toEqual({
     source: "schedule",
     with: { cron: "0 7 * * *" },
   });
 });
 
 test("a poll switched to a schedule drops its interval and settings, but keeps overlap", () => {
-  const form = { ...formOf(poll, fields), kind: "schedule" as const, cron: "@hourly" };
-  expect(workflowOf(form, fields, poll).workflow.trigger).toEqual({
+  const form = { ...formOf(poll), kind: "schedule" as const, cron: "@hourly" };
+  expect(workflowOf(form, fieldsFor(poll)).workflow.trigger).toEqual({
     source: "schedule",
     with: { cron: "@hourly" },
     overlap: true,
   });
 });
 
-test("JSON that does not parse is an error under its path, and empty fields are left out", () => {
-  const form = { ...formOf(poll, fields), input: { mode: "", limit: "", filters: "{tag", dryRun: true } };
-  const { workflow, errors } = workflowOf(form, fields, poll);
-  expect(errors).toEqual({ "input/filters": "Not valid JSON." });
-  expect(workflow.input).toEqual({ dryRun: true });
-  const settings = { ...form, settings: { leaseSeconds: "", queue: "" } };
-  expect(workflowOf(settings, fields, poll).workflow.trigger.with).toBeUndefined();
-});
-
-test("a task or source the contracts lack keeps what it had, and loses it when changed", () => {
-  const unknown: FormFields = { input: undefined, settings: undefined };
-  const form = formOf(poll, unknown);
-  expect(form.input).toEqual({});
-  expect(workflowOf(form, unknown, poll).workflow).toEqual(poll);
-  const moved = workflowOf({ ...form, task: "other", source: "elsewhere" }, unknown, poll).workflow;
-  expect(moved.input).toBeUndefined();
-  expect(moved.trigger).toEqual({ source: "elsewhere", every: 7200, overlap: true });
-});
-
-test("a new workflow has no ID, is on, and has no overlap; unsorted has no folder", () => {
-  const form = { ...formOf(schedule, fields), folder: "" };
-  const { workflow } = workflowOf(form, fields);
-  expect(workflow).toEqual({
-    name: "digest",
-    task: "reporting/digest",
-    enabled: true,
-    trigger: { source: "schedule", with: { cron: "0 7 * * *", timezone: "Europe/Stockholm" } },
-  });
+test("an edited interval and name are written, and a workflow moved to unsorted loses its folder", () => {
+  const form = { ...formOf(poll), name: "nudge-2", every: "30", unit: "min" as const, folder: "" };
+  const { workflow } = workflowOf(form, fieldsFor(poll));
+  expect(workflow).toEqual({ ...poll, name: "nudge-2", trigger: { ...poll.trigger, every: 1800 }, folder: undefined });
+  expect("folder" in workflow).toBe(false);
 });
 
 const answer: SettingsAnswer = {
@@ -125,11 +263,9 @@ test("a save replaces the workflow with its ID or adds a new one, and a delete t
   expect(deleteBody(answer, "w1")).toEqual({ version: 4, settings: { workflows: [schedule], server: { port: 1 } } });
 });
 
-test("a required checkbox left unticked writes false, and a workflow moved to unsorted loses its folder", () => {
-  const required: FormFields = { input: [field("dryRun", "boolean", false)], settings: [] };
-  const form = { ...formOf(poll, required), folder: "" };
-  const { workflow } = workflowOf(form, required, poll);
-  expect(workflow.input).toEqual({ dryRun: false });
-  expect(workflow.folder).toBeUndefined();
-  expect("folder" in workflow).toBe(false);
+test("a property is read only from the object's own members, so one named like an object's method is none", () => {
+  expect(own({}, "constructor")).toBeUndefined();
+  expect(own({}, "toString")).toBeUndefined();
+  expect(own({ constructor: "a" }, "constructor")).toBe("a");
+  expect(own(undefined, "a")).toBeUndefined();
 });
