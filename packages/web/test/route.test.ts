@@ -43,3 +43,11 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(taskHash("support/route-ticket")).toBe("#tasks/support%2Froute-ticket");
   expect(route(taskHash("a b/c"))).toEqual({ view: "tasks", task: "a b/c", tab: "overview" });
 });
+
+test("a hash names each screen not built yet, which ignores anything after its name", () => {
+  expect(route("#dashboard")).toEqual({ view: "dashboard" });
+  expect(route("#notifications")).toEqual({ view: "notifications" });
+  expect(route("#connections")).toEqual({ view: "connections" });
+  expect(route("#settings")).toEqual({ view: "settings" });
+  expect(route("#settings/server?x=1")).toEqual({ view: "settings" });
+});

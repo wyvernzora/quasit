@@ -3,12 +3,17 @@ export const taskTabs = ["overview"] as const;
 
 export type TaskTab = (typeof taskTabs)[number];
 
+/** The console's screens that have an address and a sidebar entry but are not built yet. */
+export const unbuilt = ["dashboard", "notifications", "connections", "settings"] as const;
+
+export type Unbuilt = (typeof unbuilt)[number];
+
 /**
  * Where the URL's hash points: the tasks or one task's page on one of its tabs, the workspace's files, the workflows,
- * or the runs with a run and a call of it, or narrowed to a workflow's.
+ * the runs with a run and a call of it, or narrowed to a workflow's, or a screen not built yet.
  */
 export interface Route {
-  readonly view: "runs" | "tasks" | "files" | "workflows";
+  readonly view: "runs" | "tasks" | "files" | "workflows" | Unbuilt;
   readonly task?: string;
   readonly tab?: TaskTab;
   readonly runId?: string | undefined;
@@ -18,8 +23,8 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, `#files`, `#workflows`, or `#runs` with `/<runId>` and
- * `/<invocationId>`, or with `?workflow=<id>`. Each segment is escaped on its own, so a name or an ID cannot reach
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, `#files`, `#workflows`, a screen not built yet such as
+ * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or with `?workflow=<id>`. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
 export function route(hash: string): Route {
@@ -37,6 +42,8 @@ export function route(hash: string): Route {
   }
   if (view === "files") return { view: "files" };
   if (view === "workflows") return { view: "workflows" };
+  const screen = unbuilt.find(name => name === view);
+  if (screen) return { view: screen };
   if (view !== "runs") return { view: "runs" };
   const workflow = new URLSearchParams(query).get("workflow");
   if (!first) return workflow ? { view: "runs", workflow } : { view: "runs" };

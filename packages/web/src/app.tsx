@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 
 import { addAnswer, type Answer } from "./answers.js";
-import { SidebarInset, SidebarProvider } from "./components/ui/sidebar.js";
 import { ConsoleHeader } from "./console-header.js";
 import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
 import { IconSprite } from "./icon.js";
-import { route } from "./route.js";
+import { route, unbuilt } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
+import { UnbuiltView } from "./unbuilt-view.js";
 import { useSettings } from "./use-settings.js";
 import { WorkflowsView } from "./workflows-view.js";
 
@@ -49,12 +49,12 @@ export function App() {
     }
   };
   return (
-    <SidebarProvider className="h-svh">
+    <div className="flex h-svh overflow-hidden">
       <IconSprite />
       <ConsoleSidebar view={at.view} />
-      <SidebarInset className="min-h-0 min-w-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
-        <div className="min-h-0 flex-1 overflow-auto">
+        <main className="min-h-0 flex-1 overflow-auto">
           <div className="view runs" hidden={at.view !== "runs"}>
             <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
           </div>
@@ -67,8 +67,9 @@ export function App() {
           <div className="view" hidden={at.view !== "workflows"}>
             <WorkflowsView settings={settings} />
           </div>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+          {unbuilt.map(screen => at.view === screen && <UnbuiltView key={screen} screen={screen} />)}
+        </main>
+      </div>
+    </div>
   );
 }
