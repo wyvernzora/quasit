@@ -2,6 +2,8 @@ import ts from "typescript";
 
 import { compilerHost } from "./compiler-host.js";
 import { defaultExport } from "./default-export.js";
+import { sourcePosition } from "./source-position.js";
+import { taskFacts } from "./task-facts.js";
 
 /** A problem TypeScript found in one task's own file or in its generated declarations, with its position from 1. */
 export interface TypeProblem {
@@ -34,7 +36,8 @@ export const checked: (input: Input, context: Context) => Output | Promise<Outpu
 
 /**
  * Type-check every task in one program: each `task.ts` beside its generated `types.d.ts`, as itself and through its
- * default export against the generated contract. Nothing outside the given texts and TypeScript's own library is read.
+ * default export against the generated contract, and analyse its code. Nothing outside the given texts and
+ * TypeScript's own library is read.
  */
 export function typeCheck(tasks: readonly { readonly source: string; readonly declarations: string }[]) {
   const files = new Map<string, string>();
@@ -57,10 +60,12 @@ export function typeCheck(tasks: readonly { readonly source: string; readonly de
     // A problem of the contract is the default export's.
     const at = name === "check.ts" ? (own ? defaultExport(own) : 0) : start;
     const placed = name === "check.ts" && own ? own : file;
-    const { line, character } = placed.getLineAndCharacterOfPosition(at);
-    // An editor shows no column for a byte order mark.
-    const column = character + 1 - (line === 0 && placed.text.startsWith("\uFEFF") ? 1 : 0);
-    task.push({ file: name === "types.d.ts" ? name : "task.ts", line: line + 1, column, code, message });
+    task.push({ file: name === "types.d.ts" ? name : "task.ts", ...sourcePosition(placed, at), code, message });
   }
-  return problems;
+  const checker = program.getTypeChecker();
+  return problems.map((found, index) => {
+    const own = program.getSourceFile(`/tasks/${String(index)}/task.ts`);
+    const types = program.getSourceFile(`/tasks/${String(index)}/types.d.ts`);
+    return { problems: found, ...(own && types ? taskFacts(checker, own, types) : { references: [] }) };
+  });
 }

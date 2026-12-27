@@ -11,13 +11,13 @@ export async function checkJob(tasks: readonly CheckTask[]): Promise<CheckedTask
     const found = generated[index];
     return found ? [{ index, source: task.source, declarations: found.text }] : [];
   });
-  const problems = typeCheck(typed);
+  const checked = typeCheck(typed);
   return tasks.map((_, index) => {
     const found = generated[index];
     const at = typed.findIndex(entry => entry.index === index);
     return found
-      ? { declarations: found.text, untyped: found.untyped, problems: problems[at] ?? [] }
-      : { untyped: [], problems: [] };
+      ? { declarations: found.text, untyped: found.untyped, problems: [], references: [], ...checked[at] }
+      : { untyped: [], problems: [], references: [] };
   });
 }
 
