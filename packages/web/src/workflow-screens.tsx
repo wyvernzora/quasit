@@ -60,7 +60,7 @@ export function WorkflowScreens({ active, at, settings }: Props) {
             actions.toggle(workflow, "Applies at once; nothing to publish.");
           }}
           onRun={actions.run}
-          runs={null}
+          active={active}
           config={null}
           code={null}
         />

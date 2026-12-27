@@ -1,4 +1,5 @@
 import type { Trigger } from "./settings.js";
+import { count } from "./run-metrics.js";
 import { startedText } from "./run-words.js";
 import { shortName } from "./task-sets.js";
 
@@ -49,3 +50,23 @@ export function triggerWords({ source, every, with: settings }: Trigger): Trigge
 
 /** The same words as one line of plain text, for a sentence such as a toast. */
 export const wordsText = (words: TriggerWords) => ("text" in words ? words.text : words.cron + ", " + words.zone);
+
+const two = (value: number) => String(value).padStart(2, "0");
+
+/**
+ * The line under a workflow's chart: its runs of the last 24 hours and how many failed, with the time of the one
+ * failure when there was exactly one and its time is known.
+ */
+export function daySum(runs: number, failed: number, failedAt?: number) {
+  const total = count(runs) + (runs === 1 ? " run" : " runs") + " in the last 24 hours";
+  if (runs === 0) return total + ".";
+  const at = failed === 1 && failedAt !== undefined ? new Date(failedAt) : undefined;
+  return (
+    total +
+    ", " +
+    count(failed) +
+    " failed" +
+    (at ? " at " + two(at.getHours()) + ":" + two(at.getMinutes()) : "") +
+    "."
+  );
+}

@@ -11,13 +11,17 @@ interface Props {
   /** Whether an older page follows, which "Show older runs" loads. */
   readonly more: boolean;
   readonly onMore: () => void;
+  /** What the note says when there is no run, in place of the filters' words. */
+  readonly none?: { readonly title: string; readonly text: string };
 }
+
+const noMatch = { title: "No runs match these filters", text: "Change a filter, or wait for a workflow to start one." };
 
 /**
  * A list of runs under its heading: the run table, or when no run matches, the design's note in its place, and while
  * the server has older runs a button that loads the next page below.
  */
-export function RunListSection({ title, runs, error, more, onMore }: Props) {
+export function RunListSection({ title, runs, error, more, onMore, none = noMatch }: Props) {
   return (
     <section aria-label={title ?? "Runs"} className="flex flex-col gap-2">
       {title && <PanelTitle>{title}</PanelTitle>}
@@ -25,7 +29,7 @@ export function RunListSection({ title, runs, error, more, onMore }: Props) {
       {runs === undefined ? (
         error === undefined && <p className="text-muted-foreground">Reading the runs…</p>
       ) : runs.length === 0 ? (
-        <Note title="No runs match these filters">Change a filter, or wait for a workflow to start one.</Note>
+        <Note title={none.title}>{none.text}</Note>
       ) : (
         <RunTable runs={runs} />
       )}
