@@ -841,7 +841,10 @@ run starts.
 commit, without running anything, and answers what it found. Its body is `{}`, or with `--overlays`
 `{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md) of changed task files by
 their paths from the workspace root, checked in place of those files for that request alone; no
-other key is allowed. Without `--overlays` a body with `overlay` is refused with `403`
+other key is allowed. The overlay may also hold a task's saved cases, which are validated as the
+catalog validates a case and take no part in the check, so a check answers as it would without
+them; a case written in a directory that holds no task under the overlay, or deleted in one that
+holds no task without it, is reported as a diagnostic of its path, as a file the load refuses is. Without `--overlays` a body with `overlay` is refused with `403`
 `overlays_off` before the overlay or anything else is read. An overlay the catalog refuses is
 answered `400` with `{ "code": "invalid", "message": "<the catalog's message>" }`, which names the
 path at fault; it is the only failure of `POST /check` that carries a message, and the API's
@@ -1033,7 +1036,8 @@ with no `member`.
 With `--overlays`, a test run can carry `overlay` beside `test`: the
 [catalog's overlay](../catalog/README.md) of changed task files by their paths from the workspace
 root, in exactly the shape `POST /check` takes. The run executes the workspace as the overlay
-changes it: the task named by `task`, which can be one the overlay adds, and every call of its tree
+changes it, and a saved case in the overlay is accepted and ignored, as for a check: the server never
+runs a case, which a client replays as a test run of its own: the task named by `task`, which can be one the overlay adds, and every call of its tree
 bind and run against the tasks loaded under the overlay, with the checks every load gets, such as a
 task name inside a connection's namespace or a mount's grants. Nothing else sees the overlaid
 tasks: deployed runs, workflows, `GET /contracts`, `GET /tasks`, `POST /check` without an overlay and every later
@@ -1114,7 +1118,7 @@ until the save is repeated or the files are put right by hand.
 
 A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps drafts. A draft
 is a name, the [deployed commit](#deploying) it was made on, as `base`, and a set of changed task
-files in the shape of the [catalog's overlay](../catalog/README.md#overlays): each path from the
+files and saved cases in the shape of the [catalog's overlay](../catalog/README.md#overlays): each path from the
 workspace root to the file's text, or to `null` for a deletion. A write
 does not check the draft against the workspace or run it, so a draft may hold files that do not
 load, since it is work in progress; only a [publish](#publish-a-draft) checks it and writes it to
@@ -1233,8 +1237,8 @@ and what runs exactly as they were:
    limit or because the client went away, is answered and logged as `POST /check` answers it, and
    so is one that cannot read the repository, `503` `unavailable`.
 7. The draft is written as one commit whose only parent is the deployed commit, with the catalog's
-   [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft
-   set or removed, the [publisher](#server-settings) of the settings as author and committer, the
+   [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft,
+   a saved case's as any other, set or removed, the [publisher](#server-settings) of the settings as author and committer, the
    message as given, and no signature. A commit the catalog refuses is `422` with
    `{ "code": "rejected", "message" }` and the catalog's sentence: files that change nothing, a path
    that is no regular file in the parent, or a repository whose config defines hooks. A git command
@@ -1245,7 +1249,9 @@ and what runs exactly as they were:
    workflow that works now. A refusal is `422` `{ "code": "rejected", "message" }` with the reason,
    as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. The commit is not always what
    the check saw: deleting a task's files under an overlay takes its whole directory, but the
-   commit keeps the rest of it, such as its `cases/`, and such a commit does not load. Deleting every
+   commit keeps the rest of it, such as a README or a case file the draft does not delete, and such
+   a commit does not load. A draft that deletes a task's files with each of its case files
+   removes its `cases/` from the commit too. Deleting every
    task of the workspace also passes the check and is refused here, with
    `<commit>:tasks: No such directory: <commit>:tasks`.
 9. Once shutdown has begun meanwhile it is `503` `closed`.
