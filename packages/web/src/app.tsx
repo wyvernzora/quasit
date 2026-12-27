@@ -56,12 +56,7 @@ export function App() {
         <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
         <main className="min-h-0 flex-1 overflow-auto">
           <div hidden={at.view !== "runs"}>
-            <RunsView
-              active={at.view === "runs"}
-              at={at}
-              workflows={settings.state.answer?.settings.workflows ?? []}
-              onAnswer={useAnswer}
-            />
+            <RunsView active={at.view === "runs"} at={at} workflows={settings.state.answer?.settings.workflows ?? []} />
           </div>
           <div hidden={at.view !== "tasks"}>
             <TasksView active={at.view === "tasks"} at={at} settings={settings} />

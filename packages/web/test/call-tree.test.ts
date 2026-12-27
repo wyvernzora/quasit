@@ -88,6 +88,16 @@ test("keeps each call's test mode, its retries and its conversation", () => {
   expect(children[4]).toMatchObject({ messages: [{ role: "user", text: "hello" }], retries: ["validation"] });
 });
 
+test("keeps that a tool declared it only reads", () => {
+  const events: RunEvent[] = [
+    start("root", "support/route"),
+    start("g", "kv/get", { parentId: "root", driver: "host", revision: undefined, readOnly: true }),
+    start("s", "kv/set", { parentId: "root", driver: "host", revision: undefined }),
+  ];
+  const children = callTree(events, "succeeded")[0]?.children ?? [];
+  expect(children.map(call => call.readOnly)).toEqual([true, undefined]);
+});
+
 test("keeps when a queued call was made and the usage each call reported", () => {
   const usage = { input: 3, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 4, complete: true };
   const events: RunEvent[] = [

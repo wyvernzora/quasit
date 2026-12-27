@@ -14,6 +14,8 @@ export interface Call {
   mode?: Mode;
   /** In a test run, the tool was bound without its connection. */
   unlisted?: true;
+  /** A call to a tool that declared that it only reads. */
+  readOnly?: true;
   /** `running` until it finishes, `unfinished` when the run is no longer running and the call never finished. */
   status: Outcome | "running" | "unfinished";
   input?: Payload;
@@ -45,7 +47,19 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
   let finishes = 0;
   for (const event of events) {
     if (event.type === "started") {
-      const { invocationId: id, parentId, name, driver, revision, mode, unlisted, input, queuedAt, at } = event;
+      const {
+        invocationId: id,
+        parentId,
+        name,
+        driver,
+        revision,
+        mode,
+        unlisted,
+        readOnly,
+        input,
+        queuedAt,
+        at,
+      } = event;
       if (calls.has(id)) continue;
       const call: Call = {
         id,
@@ -59,6 +73,7 @@ export function callTree(events: readonly RunEvent[], run: string): Call[] {
         children: [],
       };
       Object.assign(call, { ...(mode && { mode }), ...(unlisted && { unlisted }), ...(input && { input }) });
+      if (readOnly) call.readOnly = readOnly;
       if (queuedAt !== undefined) call.queuedAt = queuedAt;
       calls.set(id, call);
       const parent = parentId === undefined ? undefined : calls.get(parentId);
