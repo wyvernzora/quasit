@@ -63,6 +63,18 @@
   --run: #1a42b0;
   --link: #1a42b0;
   --code: #f2f3f5;
+  /* A failure's fill and the ink of a banner on it, a failed row, the run chart's bars, a JSON key and code tokens. */
+  --bad-fill: #fdecea;
+  --bad-ink: #7e170f;
+  --row-bad: #fff8ea;
+  --bar: #5e8f6e;
+  --bar-bad: #b42318;
+  --bar-stripe: #f0b4ac;
+  --json-key: #2346b0;
+  --code-keyword: #7c2d96;
+  --code-string: #0e6b3f;
+  --code-comment: #5b6470;
+  --code-number: #9a4a00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -115,6 +127,17 @@
     --run: #86a8ff;
     --link: #86a8ff;
     --code: #12151a;
+    --bad-fill: #3a1d1a;
+    --bad-ink: #ffb4aa;
+    --row-bad: #241f14;
+    --bar: #4e8a63;
+    --bar-bad: #ff7a6b;
+    --bar-stripe: #5a2a26;
+    --json-key: #86a8ff;
+    --code-keyword: #c79bff;
+    --code-string: #5cc98a;
+    --code-comment: #8b929c;
+    --code-number: #f2b35b;
   }
 }
 
@@ -177,6 +200,17 @@
   --color-run: var(--run);
   --color-link: var(--link);
   --color-code: var(--code);
+  --color-bad-fill: var(--bad-fill);
+  --color-bad-ink: var(--bad-ink);
+  --color-row-bad: var(--row-bad);
+  --color-bar: var(--bar);
+  --color-bar-bad: var(--bar-bad);
+  --color-bar-stripe: var(--bar-stripe);
+  --color-json-key: var(--json-key);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-string: var(--code-string);
+  --color-code-comment: var(--code-comment);
+  --color-code-number: var(--code-number);
 }
 
 @layer base {
