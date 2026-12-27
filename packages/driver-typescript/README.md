@@ -257,7 +257,65 @@ without substitutions, `tools["route-ticket"]`, and as the source of a destructu
 names, `const { list, "route-ticket": route } = tools`, one reference per name, also in a
 parameter such as `{ tools: { list } }: Context`. A task whose declarations could not be generated
 is not type-checked and has none; one with syntax or type errors still has every reference its
-tree allows.
+tree allows. A type alone, such as `ReturnType<Context["tools"]["show"]>` or `typeof tools`,
+names nothing.
+
+That reading is only truthful if no use of `tools` hides which tool is meant, so the check refuses
+every other use. Tools are used by name: an expression of the tools type may also be the initializer
+of a variable, or the argument of a function of this file, whose type is exactly the tools type,
+which the reading then follows, and it may be wrapped in parentheses, in a non-null `!`, or in an
+`as` or `satisfies` of that same type. A function counts only when the call can reach no other: a
+function declaration with exactly one body, a `const` that holds a function, or a function called
+where it is written, so neither an overload nor a method, which a subclass or an assignment could
+replace with one whose parameter is typed `any`; and no spread may come before the argument. The
+context is held to the same rule: it may be used as `context.tools` or `context["tools"]`,
+destructured by literal names, or held or passed exactly as `Context`. A task's default export must
+be one function written in `task.ts`, the one the reading follows: read through parentheses, `as`,
+`satisfies` and a non-null `!`, it is a function or arrow expression, or the name of a function
+declaration with exactly one body or of a `const` whose initializer is read the same way. A
+function declaration is a binding an assignment could replace, so an assignment to one of this
+file is refused at its target, whatever wraps it: with `=` or a compound operator, `++` or `--`,
+as a place in a destructuring assignment, or as the head of `for … of` or `for … in`. A call's
+result, a property or element access, a class, a `let` or an import is refused at the default
+export. That function's own second parameter, for an overloaded function its implementation's,
+and the second parameter of every call signature of the export's type must each be, when there is
+one, exactly `Context` as TypeScript types it, so a parameter typed by its context, as in
+`const run: (input: Input, context: Context) => Promise<Output> = async (input, context) => …`,
+passes. Otherwise nothing in its body carries the tools type; a rest parameter in either of its
+first two places is refused too.
+
+```ts
+export default async (input: Input, context: Context): Promise<Output> => {
+  const { tools } = context; // allowed: the context destructured
+  const t = tools; // allowed: a variable of the same type
+  await review(input, t); // allowed: a parameter `Context["tools"]` of this file
+  await t['route-ticket'](input); // a reference to route-ticket
+  Object.keys(tools); // refused: an argument of the library
+  const name = 'list' as 'list' | 'show';
+  await tools[name]({}); // refused: an element access by a value
+  const copy = { ...tools }; // refused: a spread
+  return {};
+};
+
+async function review(input: Input, tools: Context['tools']) {
+  return tools.list(input); // a reference to list
+}
+```
+
+Everything else is refused, one problem per offending expression at its position in `task.ts`,
+with the code `untraceable` and a message that says what is allowed: an element access by any
+other argument, a union of literals and `keyof` included; a rest element or a computed name in a
+destructuring; a spread; a place in an object or array literal; a `return`; a cast or `satisfies`
+to another type; an argument to anything else, as in `Object.keys(tools)`,
+`JSON.stringify(context)` or a generic `<T>(x: T)`; a variable of another type; and a member
+every object has, as in `tools.valueOf()`. A refused default export is placed at the default
+export. A name TypeScript itself refuses, such as a misspelled tool, is left to TypeScript's own
+problem. A task with no binding has nothing to hide and nothing is refused in it. `arguments` and
+`eval`, which see the context through the scope rather than by its type, are refused wherever they
+are used as a value; an `eval` reached without naming it as a value, as `globalThis.eval`, or
+`new Function` runs in the global scope and cannot see the context, so it is left alone. The rule does not attempt other code
+that erases types on purpose; the grants are enforced at run time whatever the code does, and the
+rule only keeps the reading truthful for ordinarily written code.
 
 Generation and type-checking run in a fresh worker thread for each call, so they never hold up the
 caller's event loop or a run in flight. The worker is terminated when `limits.timeoutMs` passes,

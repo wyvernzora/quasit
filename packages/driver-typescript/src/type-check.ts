@@ -66,6 +66,7 @@ export function typeCheck(tasks: readonly { readonly source: string; readonly de
   return problems.map((found, index) => {
     const own = program.getSourceFile(`/tasks/${String(index)}/task.ts`);
     const types = program.getSourceFile(`/tasks/${String(index)}/types.d.ts`);
-    return { problems: found, ...(own && types ? taskFacts(checker, own, types) : { references: [] }) };
+    const facts = own && types ? taskFacts(checker, own, types) : { references: [], problems: [] };
+    return { references: facts.references, problems: [...found, ...facts.problems] };
   });
 }
