@@ -18,3 +18,9 @@ export function ReadFailure({ what, error, onRetry }: Props) {
     </p>
   );
 }
+
+/** What waits for a read: that it is being read, or why it could not be, with a button that reads it again. */
+export function Reading({ what, error, onRetry }: Omit<Props, "error"> & { readonly error: string | undefined }) {
+  if (error !== undefined) return <ReadFailure what={what} error={error} onRetry={onRetry} />;
+  return <p className="text-muted-foreground">Reading {what.replace(/^The /, "the ")}…</p>;
+}

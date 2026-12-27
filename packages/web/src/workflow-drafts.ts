@@ -1,37 +1,42 @@
 import type { Workflow } from "./settings.js";
 import { shortName } from "./task-sets.js";
-import { type FormFields, formOf, type WorkflowDraft, type WorkflowForm } from "./workflow-form.js";
+import { formOf, type WorkflowDraft, type WorkflowForm } from "./workflow-form.js";
 import { everyText, triggerWords, unitSeconds } from "./workflow-words.js";
 
 /**
  * A workflow not saved yet: filed in `folder`, starting `task` named after it when one is given, else the first task
- * a workflow can start, on a daily schedule.
+ * a workflow can start, on a daily schedule, and switched on. Switched to a poll, it polls the first task a workflow
+ * can poll every 60 seconds.
  */
 export function newForm(
   { folder, task }: { readonly folder?: string; readonly task?: string },
   startable: readonly string[],
   pollable: readonly string[],
 ): WorkflowForm {
-  return {
+  const base: WorkflowDraft = {
     name: task === undefined ? "" : shortName(task) + "-schedule",
-    folder: folder ?? "",
+    ...(folder !== undefined && folder !== "" && { folder }),
     task: task ?? startable[0] ?? "",
-    kind: "schedule",
-    source: pollable[0] ?? "",
-    every: "60",
-    unit: "s",
-    cron: "@daily",
-    zone: "",
-    settings: {},
-    input: {},
+    trigger: { source: "schedule", with: { cron: "@daily" } },
+    enabled: true,
   };
+  return { ...formOf(base), source: pollable[0] ?? "", every: "60", unit: "s" };
 }
 
-/** A copy of a workflow, not saved yet, named after it. */
-export const duplicateForm = (workflow: Workflow, fields: FormFields): WorkflowForm => ({
-  ...formOf(workflow, fields),
-  name: workflow.name + "-copy",
-});
+/** The form with `task` chosen: the input typed for the task it leaves kept, and that typed for `task` shown again. */
+export function withTask(form: WorkflowForm, task: string): WorkflowForm {
+  const inputs = new Map(form.inputs).set(form.task, form.input);
+  return { ...form, task, input: inputs.get(task) ?? {}, inputs };
+}
+
+/** A copy of a workflow, not saved yet: all of it but its ID, named after it, and switched on. */
+export function duplicateForm(workflow: Workflow): WorkflowForm {
+  const copy = new Map<string, unknown>(Object.entries(structuredClone(workflow)));
+  copy.delete("id");
+  copy.set("name", workflow.name + "-copy");
+  copy.set("enabled", true);
+  return formOf(Object.fromEntries(copy) as unknown as WorkflowDraft);
+}
 
 /** What a saved workflow now does, as the toast after a save says it. */
 function doesText(workflow: WorkflowDraft) {
@@ -64,3 +69,9 @@ export function triggerHelp(form: WorkflowForm) {
   const every = form.every === "" ? "" : " every " + everyText(Number(form.every) * unitSeconds(form.unit));
   return "Polls " + shortName(form.source) + every + " and starts " + task + " each time it returns items.";
 }
+
+/** Why a copy starts empty: the settings read hold no workflow with the ID it names. */
+export const missingCopy = (id: string | undefined, workflows: readonly Workflow[] | undefined) =>
+  id !== undefined && workflows?.some(workflow => workflow.id === id) === false
+    ? `There is no workflow ${id} to copy, so this form starts a new one.`
+    : undefined;

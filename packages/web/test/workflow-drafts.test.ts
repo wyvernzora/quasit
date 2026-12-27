@@ -1,21 +1,39 @@
 import { expect, test } from "vitest";
 
 import type { Workflow } from "../src/settings.js";
-import { createdText, duplicateForm, nameError, newForm, savedText, triggerHelp } from "../src/workflow-drafts.js";
-import { workflowOf } from "../src/workflow-form.js";
+import {
+  createdText,
+  duplicateForm,
+  missingCopy,
+  nameError,
+  newForm,
+  savedText,
+  triggerHelp,
+  withTask,
+} from "../src/workflow-drafts.js";
+import { formOf, workflowOf } from "../src/workflow-form.js";
 
 const workflow: Workflow = {
   id: "w1",
   name: "triage",
   task: "helpdesk/triage/triage-ticket",
-  trigger: { source: "helpdesk/claim-tickets", every: 60, overlap: true },
+  trigger: { source: "helpdesk/claim-tickets", every: 60, with: { queue: "vip" }, overlap: true },
+  input: { mode: "quick" },
   enabled: false,
   folder: "helpdesk/triage",
 };
-const none = { input: [], settings: [] };
+const none = { input: undefined, settings: undefined };
 
 test("a new workflow is filed where it was opened, starts the task it was opened with, on a daily schedule", () => {
-  expect(newForm({ folder: "helpdesk", task: "reporting/post-digest" }, ["a/one"], ["a/claim"])).toEqual({
+  const form = newForm({ folder: "helpdesk", task: "reporting/post-digest" }, ["a/one"], ["a/claim"]);
+  expect(form).toEqual({
+    base: {
+      name: "post-digest-schedule",
+      folder: "helpdesk",
+      task: "reporting/post-digest",
+      trigger: { source: "schedule", with: { cron: "@daily" } },
+      enabled: true,
+    },
     name: "post-digest-schedule",
     folder: "helpdesk",
     task: "reporting/post-digest",
@@ -31,16 +49,29 @@ test("a new workflow is filed where it was opened, starts the task it was opened
   expect(newForm({}, ["a/one", "a/two"], [])).toMatchObject({ name: "", folder: "", task: "a/one", source: "" });
 });
 
-test("a duplicate is named after the workflow and saves as a new one, on and without overlap", () => {
-  const form = duplicateForm(workflow, none);
+test("a new workflow writes its defaults, and switched to a poll polls the first source every 60 seconds", () => {
+  const form = newForm({ task: "a/one" }, ["a/one"], ["a/claim"]);
+  expect(workflowOf(form, none).workflow).toEqual(form.base);
+  expect(workflowOf({ ...form, kind: "poll" }, none).workflow).toEqual({
+    name: "one-schedule",
+    task: "a/one",
+    trigger: { source: "a/claim", every: 60 },
+    enabled: true,
+  });
+});
+
+test("a duplicate copies all of the workflow but its ID, named after it and on, as a new one", () => {
+  const form = duplicateForm(workflow);
   expect(form.name).toBe("triage-copy");
   expect(workflowOf(form, none).workflow).toEqual({
     name: "triage-copy",
     task: workflow.task,
-    trigger: { source: "helpdesk/claim-tickets", every: 60 },
+    trigger: { source: "helpdesk/claim-tickets", every: 60, with: { queue: "vip" }, overlap: true },
+    input: { mode: "quick" },
     folder: "helpdesk/triage",
     enabled: true,
   });
+  expect(workflowOf(form, { input: undefined, settings: undefined }).workflow).toEqual(workflowOf(form, none).workflow);
 });
 
 test("the browser refuses only an empty name and one with white space at either end", () => {
@@ -51,7 +82,7 @@ test("the browser refuses only an empty name and one with white space at either 
 });
 
 test("the trigger's sentence says what a poll or a schedule starts", () => {
-  const form = duplicateForm(workflow, none);
+  const form = duplicateForm(workflow);
   expect(triggerHelp(form)).toBe("Polls claim-tickets every 60 s and starts triage-ticket each time it returns items.");
   expect(triggerHelp({ ...form, every: "2", unit: "min" })).toBe(
     "Polls claim-tickets every 2 min and starts triage-ticket each time it returns items.",
@@ -73,4 +104,20 @@ test("the toasts after a save and a create", () => {
     "Saved triage. It now runs on the schedule @daily, UTC. Applied at once; nothing to publish.",
   );
   expect(createdText("triage")).toBe("Created triage. It is on. Nothing to publish.");
+});
+
+test("a copy of a workflow the settings do not hold says so, once the settings are read", () => {
+  expect(missingCopy("gone", [workflow])).toBe("There is no workflow gone to copy, so this form starts a new one.");
+  expect(missingCopy("w1", [workflow])).toBeUndefined();
+  expect(missingCopy("gone", undefined)).toBeUndefined();
+  expect(missingCopy(undefined, [workflow])).toBeUndefined();
+});
+
+test("the input typed for a task is shown again when that task is chosen again", () => {
+  const form = { ...formOf(workflow), input: { mode: "deep" } };
+  const other = withTask(form, "helpdesk/other");
+  expect(other).toMatchObject({ task: "helpdesk/other", input: {} });
+  const back = withTask({ ...other, input: { level: "2" } }, workflow.task);
+  expect(back).toMatchObject({ task: workflow.task, input: { mode: "deep" } });
+  expect(withTask(back, "helpdesk/other").input).toEqual({ level: "2" });
 });

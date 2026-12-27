@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Tabs, TabsContent } from "./components/ui/tabs.js";
 import type { ContractsAnswer } from "./may-call.js";
@@ -19,6 +19,8 @@ interface Props {
   readonly problems: readonly Problem[];
   readonly tasks: readonly TaskEntry[] | undefined;
   readonly contracts: ContractsAnswer | undefined;
+  /** What could not be read of the tasks and the contracts, for the overview. */
+  readonly failure: ComponentProps<typeof WorkflowOverview>["failure"];
   readonly tab: WorkflowTab;
   /** A write of the settings is in flight. */
   readonly busy: boolean;
@@ -38,6 +40,7 @@ export function WorkflowPage({
   problems,
   tasks,
   contracts,
+  failure,
   tab,
   busy,
   onSwitch,
@@ -66,7 +69,13 @@ export function WorkflowPage({
           <PageTab value="config">Configuration</PageTab>
           <PageTab value="code">Code</PageTab>
         </PageTabs>
-        <WorkflowOverview workflow={workflow} tasks={tasks} contracts={contracts} problems={problems} />
+        <WorkflowOverview
+          workflow={workflow}
+          tasks={tasks}
+          contracts={contracts}
+          problems={problems}
+          failure={failure}
+        />
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <WorkflowRuns workflow={workflow.id} stats={stats} active={active && tab === "runs"} />
         </TabsContent>

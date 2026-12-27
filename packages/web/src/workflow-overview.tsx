@@ -3,6 +3,7 @@ import { inputText } from "./overview.js";
 import { Arrow } from "./overview-arrow.js";
 import { Box, BoxColumn } from "./overview-box.js";
 import { Help, Panel, PanelTitle } from "./panel.js";
+import { ReadFailure } from "./read-failure.js";
 import { taskHash } from "./route.js";
 import type { Problem, Workflow } from "./settings.js";
 import { shortName } from "./task-sets.js";
@@ -15,15 +16,17 @@ interface Props {
   readonly tasks: readonly TaskEntry[] | undefined;
   readonly contracts: ContractsAnswer | undefined;
   readonly problems: readonly Problem[];
+  /** The first of the tasks and the contracts that could not be read, under what it may call. */
+  readonly failure: { readonly what: string; readonly error: string; readonly onRetry: () => void } | undefined;
 }
 
 const heading = "text-[13px] font-bold text-ink-2";
 
 /**
  * What starts the workflow, the task it starts and what that task may call, in three columns joined by arrows, the
- * first carrying the fixed input.
+ * first carrying the fixed input, and why what it may call could not be read.
  */
-export function WorkflowOverview({ workflow, tasks, contracts, problems }: Props) {
+export function WorkflowOverview({ workflow, tasks, contracts, problems, failure }: Props) {
   const task = tasks?.find(entry => entry.name === workflow.task);
   const input = inputText(workflow.input);
   const nodes = task && tasks ? mayCall(task, tasks, contracts, problems) : [];
@@ -60,6 +63,7 @@ export function WorkflowOverview({ workflow, tasks, contracts, problems }: Props
           ) : (
             <BoxColumn items={nodes} render={node => <CallBox node={node} />} />
           )}
+          {failure && <ReadFailure {...failure} />}
         </div>
       </div>
     </Panel>
