@@ -7,8 +7,9 @@ import { checkLimits } from "@quasit/driver-typescript";
 import type { DeployedCommit } from "./api-commit.js";
 import { fail, failure } from "./api-failure.js";
 import { bounded } from "./check-queue.js";
-import { inHistory, readable } from "./commit-history.js";
+import { inHistory } from "./commit-history.js";
 import { taskFormats } from "./drivers.js";
+import { readable } from "./repository-read.js";
 import { parameters } from "./run-filter.js";
 import { workspaceTasks } from "./workspace-tasks.js";
 import { workspaceTree } from "./workspace-tree.js";
@@ -30,8 +31,9 @@ export interface FilesRoute {
 /**
  * What `read` makes of the workspace, waited for within a check's deadline and while the client stays, or the code
  * of a refusal it answers instead. The catalog's read cannot be stopped, so one past the deadline runs on and is
- * dropped. A workspace the catalog refuses is answered with the catalog's message, as an overlay it refuses is. With
- * `saved` the files are read back after a save has written, so any failure is the server's own.
+ * dropped. A workspace the catalog refuses is answered with the catalog's message, as an overlay it refuses is, but a
+ * repository that cannot be read is `unavailable`, without git's. With `saved` the files are read back after a save has
+ * written, so any failure is the server's own.
  */
 export async function workspaceAnswer(
   c: Context,
@@ -41,7 +43,7 @@ export async function workspaceAnswer(
 ) {
   const { timeoutMs = checkLimits.timeoutMs } = route;
   try {
-    const answer = await bounded(Date.now() + timeoutMs, c.req.raw.signal, read);
+    const answer = await bounded(Date.now() + timeoutMs, c.req.raw.signal, () => readable(read));
     return typeof answer === "string" ? fail(c, answer) : c.json(answer);
   } catch (error) {
     // After a save has written, a failure to read the files back must not read as a refusal that wrote nothing.
@@ -65,13 +67,12 @@ export function filesAnswer(c: Context, route: FilesRoute, saved = false) {
  * commit, so the answer has no flags. Any other name is `not_found`, without saying which kind it was.
  */
 function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, commit: string) {
-  const read = () =>
-    readable(async () => {
-      const deployed = source.commit();
-      if (deployed === undefined) throw new QuasitError(codes.unavailable, "No commit is deployed");
-      if (!(await inHistory(source.repository, commit, deployed))) return "not_found";
-      return workspaceTree(overlay => overlaidCommit(taskFormats, source.repository, commit, overlay));
-    });
+  const read = async () => {
+    const deployed = source.commit();
+    if (deployed === undefined) throw new QuasitError(codes.unavailable, "No commit is deployed");
+    if (!(await inHistory(source.repository, commit, deployed))) return "not_found";
+    return workspaceTree(overlay => overlaidCommit(taskFormats, source.repository, commit, overlay));
+  };
   return workspaceAnswer(c, route, read);
 }
 

@@ -92,12 +92,16 @@ one unit, so one broken task leaves every task out. `GET /settings` and a succes
 then list first in `problems`
 `{ "path": "/workspace", "code": "workspace_invalid", "message": "<the refusal>" }`, where the message
 is the catalog's: it names the file by its path from the workspace root, or at a commit as
-`<first 12 characters of the commit>:<path>`, and can quote a key or a name from a file. The server
+`<first 12 characters of the commit>:<path>`, and can quote a key or a name from a file. When git
+failed to read the repository, as for a missing or corrupt git object, the message is
+`The repository could not be read` instead, with nothing of what git said. The server
 logs one `{"level":"error","msg":"workspace broken","code":"workspace_invalid","message":...}` line
 when the workspace stops loading, and none while it stays so. Over no tasks the rules of the settings
 give the rest: every enabled workflow is [broken](#broken-workflows) and starts nothing, the
 [failure task](#failure-notification) is broken and nothing is notified, and a run, a check or a
-listing fails by itself with the catalog's refusal. A settings write is weighed over no tasks too: an
+listing fails by itself with the catalog's refusal. Over a repository git could not read, a run and
+the contracts are refused as `400` `invalid`, and what reads the repository again (a check, the files,
+the tasks, a task's history) is `503` `unavailable`. A settings write is weighed over no tasks too: an
 enabled workflow or a failure task that is new or changed is refused as naming an unknown task, and
 everything else is stored.
 
@@ -770,7 +774,9 @@ most the deadline of a check, 60 seconds or the embedding host's `checkLimits`, 
 the client goes away, but the read itself is not stopped: it runs to its end and its result is
 dropped. A
 workspace the catalog refuses is answered `400` with `{ "code": "invalid", "message": "<the
-catalog's message>" }`, as an overlay it refuses is, and past the deadline `504` `timeout`.
+catalog's message>" }`, as an overlay it refuses is, and past the deadline `504` `timeout`. A
+repository that cannot be read, such as one whose git objects are gone, is no fault of the
+workspace: it is `503` `unavailable`, and the answer quotes nothing git printed.
 
 `GET /files?commit=<object name>` answers `{ "files": { ... }, "commit" }`, the same files as an
 earlier commit held them, so a page can compare two commits' files itself. The name must be the
@@ -814,8 +820,9 @@ pinned values are never answered, since they can be anything the task's author w
 answered; `GET /contracts` has them. The tasks are read afresh for each request, as `GET /files`
 reads its files: the answer waits for the read at most a check's deadline and no longer once the
 client goes away, a workspace the catalog refuses, one that [does not
-load](#a-workspace-that-does-not-load) included, is answered `400` with the catalog's message, and
-past the deadline it is `504` `timeout`. No connection is asked, nothing is called or written and no
+load](#a-workspace-that-does-not-load) included, is answered `400` with the catalog's message, a
+repository that cannot be read is `503` `unavailable` without git's, and past the deadline it is
+`504` `timeout`. No connection is asked, nothing is called or written and no
 run starts.
 
 `POST /check` checks the workspace a run started now would read, the working tree or the deployed
@@ -860,7 +867,8 @@ What is checked, in order:
    one is reported. It refuses some binding faults itself, so they come out this way, without a
    position: an invalid or repeated alias, a mounted task's target outside the mount's grants and a
    task named inside the namespace of a connection or of the server's own tools, which would make a
-   target ambiguous.
+   target ambiguous. A repository that cannot be read is no fault of the workspace, so it is no
+   diagnostic: the check is answered `503` `unavailable`, quoting nothing git printed.
 2. Every binding of every task, mounted and inference tasks included, binds as a run would bind it,
    by the engine's own binding steps: the target exists, a recorded `revision` and `expected`
    contract match, the server grants it, there is no cycle and the pins are valid against the
@@ -909,7 +917,7 @@ embedding host can set both bounds as `checkLimits`.
 | `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/commit`, `/history` or a commit's files, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or the workflows' trigger state cannot be read                                                                                                                                                                                                                                                                                                                                                  |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/commit`, `/files`, `/tasks`, `/history`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or the workflows' trigger state cannot be read                                                                                                                                                                                                                                                                                             |
 | `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the commit, the files, the tasks or a task's history passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
@@ -1020,7 +1028,8 @@ Without `--overlays` a body with `overlay` is refused `403` `overlays_off` befor
 it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "member":
 "/overlay" }`. An overlay the catalog refuses, or a workspace that does not load under it, is
 answered as `POST /check` answers an overlay it refuses: `400` with `{ "code": "invalid",
-"message": "<the catalog's message>" }`. A task that does not exist under the overlay is `404`
+"message": "<the catalog's message>" }`, but a repository git cannot read is `503` `unavailable`,
+with nothing of what git said. A task that does not exist under the overlay is `404`
 `not_found`. The load under the overlay has a check's deadline, 60 seconds or the embedding host's
 `checkLimits`, and stops when the client goes away; past the deadline it is answered `504` `timeout`
 and no run starts.
@@ -1196,7 +1205,8 @@ and what runs exactly as they were:
 "unreachable", "unusable", "unverified" } }`, the check's diagnostics exactly as `POST /check`
    answers them, without `types`: each names its file and position, and its message can quote the
    source, as there, such as `Cannot find name 'x'.`. The log line quotes none of it. A check that stops, past its deadline or its memory
-   limit or because the client went away, is answered and logged as `POST /check` answers it.
+   limit or because the client went away, is answered and logged as `POST /check` answers it, and
+   so is one that cannot read the repository, `503` `unavailable`.
 7. The draft is written as one commit whose only parent is the deployed commit, with the catalog's
    [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft
    set or removed, the [publisher](#server-settings) of the settings as author and committer, the

@@ -6,7 +6,7 @@ import { codes } from "@quasit/core";
 import type { DeployedCommit } from "./api-commit.js";
 import { fail } from "./api-failure.js";
 import { type FilesRoute, workspaceAnswer } from "./api-files.js";
-import { inHistory, readable } from "./commit-history.js";
+import { inHistory } from "./commit-history.js";
 import { parameters } from "./run-filter.js";
 import { workspaceTasks } from "./workspace-tasks.js";
 
@@ -39,15 +39,14 @@ export function historyRoute(app: Hono, route: FilesRoute, source: DeployedCommi
     const given = parameters(name => c.req.queries(name), ["task", "cursor"]);
     const [task, cursor] = given ?? [];
     if (task === undefined) return fail(c, codes.invalid);
-    const read = () =>
-      readable(async () => {
-        const { tasks, commit } = await workspaceTasks(route.overlaid);
-        const path = tasks.find(({ name }) => name === task)?.path;
-        if (commit === undefined) return codes.unavailable;
-        if (path === undefined) return "not_found";
-        if (cursor !== undefined && !(await inHistory(source.repository, cursor, commit))) return codes.invalid;
-        return page(source.repository, commit, path, cursor);
-      });
+    const read = async () => {
+      const { tasks, commit } = await workspaceTasks(route.overlaid);
+      const path = tasks.find(({ name }) => name === task)?.path;
+      if (commit === undefined) return codes.unavailable;
+      if (path === undefined) return "not_found";
+      if (cursor !== undefined && !(await inHistory(source.repository, cursor, commit))) return codes.invalid;
+      return page(source.repository, commit, path, cursor);
+    };
     return workspaceAnswer(c, route, read);
   });
   return ["/history", "GET, HEAD"] as [string, string];

@@ -7,6 +7,7 @@ import { bounded, checkQueue } from "./check-queue.js";
 import type { Lease } from "./connection-lease.js";
 import { sourceListing } from "./contract-list.js";
 import { OverlaidRefusal } from "./mount-names.js";
+import { readable } from "./repository-read.js";
 import { checkWorkspaceTasks, type TypedTask, type Unverified } from "./workspace-bindings.js";
 
 /** The answer of `POST /check`. */
@@ -60,8 +61,9 @@ async function typeCheck(
  * Check the workspace a run started now would read, under `overlay`, without running anything: its load, every
  * binding and each TypeScript task's types, in one worker at a time. The whole
  * check, its load, listing and wait in line included, has the deadline of `limits`; past it, or when `signal` aborts, it
- * rejects and stops the listing and the worker. A workspace the catalog refuses is answered as one diagnostic. The
- * answer names the commit the load read.
+ * rejects and stops the listing and the worker. A workspace the catalog refuses is answered as one diagnostic, but a
+ * repository that cannot be read rejects as `unavailable`, since nothing in the workspace is at fault. The answer names
+ * the commit the load read.
  */
 export function workspaceChecker({ catalog, connections, roots, limits = checkLimits, ...bindings }: WorkspaceCheck) {
   const queue = checkQueue();
@@ -71,7 +73,7 @@ export function workspaceChecker({ catalog, connections, roots, limits = checkLi
     return bounded(deadline, signal, stop => check(overlay, deadline, stop, held)).finally(held.release);
   };
   async function check(overlay: Overlay, deadline: number, signal: AbortSignal, held: Lease): Promise<CheckAnswer> {
-    const loading = catalog.overlaid(overlay).catch((error: unknown) => {
+    const loading = readable(() => catalog.overlaid(overlay)).catch((error: unknown) => {
       if (error instanceof QuasitError && error.code === codes.invalid) return error;
       throw error;
     });
