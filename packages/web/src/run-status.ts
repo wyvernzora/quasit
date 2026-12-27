@@ -21,6 +21,8 @@ const looks: Readonly<Record<string, StatusLook>> = {
   interrupted: { icon: "stopped", word: "Interrupted", tone: muted, chip: muted },
   cancelled: { icon: "stopped", word: "Cancelled", tone: muted, chip: muted },
   unfinished: { icon: "stopped", word: "Interrupted", tone: muted, chip: muted },
+  /** Not a status of the server's: what a workflow that has started no run shows for its last run. */
+  notrun: { icon: "off", word: "Not run", tone: muted, chip: muted },
 };
 
 /** The look of a status, or the status itself in words for one this page does not know. */

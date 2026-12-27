@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 
-import { route, runHash, setHash, taskHash, workflowRunsHash } from "../src/route.js";
+import {
+  folderHash,
+  newWorkflowHash,
+  route,
+  runHash,
+  setHash,
+  taskHash,
+  workflowHash,
+  workflowRunsHash,
+} from "../src/route.js";
 
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });
@@ -60,4 +69,37 @@ test("a hash names the task list narrowed to a set, which a task's page cannot b
   expect(route("#tasks?set=")).toEqual({ view: "tasks" });
   expect(route(taskHash("support/triage"))).toEqual({ view: "tasks", task: "support/triage", tab: "overview" });
   expect(route(taskHash("a?set=b"))).toEqual({ view: "tasks", task: "a?set=b", tab: "overview" });
+});
+
+test("a hash names the workflows list narrowed to a folder, unsorted being the empty one", () => {
+  expect(folderHash()).toBe("#workflows");
+  expect(folderHash("helpdesk/triage")).toBe("#workflows?folder=helpdesk%2Ftriage");
+  expect(route(folderHash("helpdesk/triage"))).toEqual({ view: "workflows", folder: "helpdesk/triage" });
+  expect(route(folderHash(""))).toEqual({ view: "workflows", folder: "" });
+  expect(route("#workflows?other=1")).toEqual({ view: "workflows" });
+});
+
+test("a hash names a workflow's page by its ID on one of its tabs", () => {
+  expect(workflowHash("0d9c/1f0e")).toBe("#workflows/0d9c%2F1f0e");
+  expect(route(workflowHash("0d9c/1f0e"))).toEqual({ view: "workflows", id: "0d9c/1f0e", wfTab: "runs" });
+  expect(route(workflowHash("w-1", "config"))).toEqual({ view: "workflows", id: "w-1", wfTab: "config" });
+  expect(route(workflowHash("w-1", "code"))).toEqual({ view: "workflows", id: "w-1", wfTab: "code" });
+  // A tab the page does not have opens the first.
+  expect(route("#workflows/w-1/history")).toEqual({ view: "workflows", id: "w-1", wfTab: "runs" });
+});
+
+test("a hash names a new workflow, with the folder and the task it was opened for", () => {
+  expect(newWorkflowHash()).toBe("#workflows/new");
+  expect(route(newWorkflowHash())).toEqual({ view: "workflows", id: "new" });
+  expect(newWorkflowHash("reporting", "ops/post digest")).toBe(
+    "#workflows/new?folder=reporting&task=ops%2Fpost+digest",
+  );
+  expect(route(newWorkflowHash("reporting", "ops/post digest"))).toEqual({
+    view: "workflows",
+    id: "new",
+    folder: "reporting",
+    task: "ops/post digest",
+  });
+  expect(route(newWorkflowHash(""))).toEqual({ view: "workflows", id: "new", folder: "" });
+  expect(route("#workflows/new?task=")).toEqual({ view: "workflows", id: "new" });
 });
