@@ -49,8 +49,10 @@ export class RunBudget {
     // Concurrency bounds one invocation's own calls. Only the engine's ceiling caps a child's manifest.
     left.maxConcurrency = this.#ceiling;
     left.maxBytes += charged;
-    const scope = new RunBudget(limitsFor(limits, left), this.deadline.signal, this);
-    if (charged > scope.#left.maxBytes) scope.deadline.exhaust("maxBytes");
+    const own = limitsFor(limits, left);
+    // Refuse before the child's deadline exists, so a refused call leaves no timer behind.
+    if (charged > own.maxBytes) throw new QuasitError(codes.limit, "Exceeded maxBytes");
+    const scope = new RunBudget(own, this.deadline.signal, this);
     scope.#left.maxBytes -= charged;
     scope.deadline.check();
     return scope;
