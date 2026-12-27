@@ -11,9 +11,10 @@ export const checkUsage = "Usage: quasit check [--server <url>] [--workspace <di
 
 /**
  * Handle the `check` arguments that follow the executable's command: ask the server to check its workspace, write the
- * generated declarations into the checkout at `--types` when given, and print the answer without them as indented
- * JSON. Resolves with 0 when the workspace is clean and 1 when it is not, or prints one line to `error`, nothing to
- * `log`, and resolves with 1.
+ * generated declarations into the checkout at `--types` when given, and print the answer without them or its
+ * `references`, which serve tools rather than a reader, as indented JSON. Resolves with 0 when the workspace is clean,
+ * granted tools it never names included, and 1 when it is not, or prints one line to `error`, nothing to `log`, and
+ * resolves with 1.
  */
 export async function checkCommand(
   args: readonly string[],
@@ -38,7 +39,7 @@ export async function checkCommand(
     const { types, ...answer } = await checkWorkspace(values.server, undefined, overlay);
     // A workspace that does not load reports no types, and its generated files are kept until it loads again.
     if (values.types !== undefined) await writeTypes(values.types, types, answer.ok || Object.keys(types).length > 0);
-    output.log(printable(JSON.stringify(answer, null, 2)));
+    output.log(printable(JSON.stringify({ ...answer, references: undefined }, null, 2)));
     return answer.ok ? 0 : 1;
   } catch (error) {
     output.error(error instanceof ClientError ? printable(error.message) : "The workspace could not be checked");

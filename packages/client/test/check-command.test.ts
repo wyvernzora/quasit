@@ -13,7 +13,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const clean = { ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], types: {} };
+const clean = {
+  ok: true,
+  diagnostics: [],
+  unreachable: [],
+  unusable: [],
+  unverified: [],
+  references: [],
+  unreferenced: [],
+  types: {},
+};
 
 /** A server on 127.0.0.1 that answers every request but `GET /commit` with `handler`, recording what each asked for. */
 async function stub(handler: (request: IncomingMessage, response: ServerResponse) => void) {
@@ -54,8 +63,8 @@ async function run(args: string[]) {
 test("a clean answer is printed without its types, after a POST of {} to /check, and exits 0", async () => {
   const answer = { ...clean, types: { "tasks/a/types.d.ts": "x" }, commit: "0a" };
   const { url, asked } = await answering(200, answer);
-  // Without its types, which JSON leaves out once undefined.
-  const printed = { ...answer, types: undefined };
+  // Without its types and references, which JSON leaves out once undefined.
+  const printed = { ...answer, types: undefined, references: undefined };
   expect(await run(["--server", url])).toEqual({ status: 0, log: [[JSON.stringify(printed, null, 2)]], error: [] });
   expect(asked).toEqual(["GET /commit  ", "POST /check application/json {}"]);
 });
@@ -74,7 +83,17 @@ test("an answer with diagnostics is printed, escaped for a terminal, and exits 1
   expect({ status, error }).toEqual({ status: 1, error: [] });
   const printed = log[0]?.[0] ?? "";
   expect(printed).toContain("\\u009b[31m\\u202e");
-  expect(JSON.parse(printed)).toEqual({ ...answer, types: undefined });
+  expect(JSON.parse(printed)).toEqual({ ...answer, types: undefined, references: undefined });
+});
+
+test("the bindings granted and never referenced are printed, the references are not, and it exits 0", async () => {
+  const unreferenced = [{ file: "tasks/a/task.yaml", alias: "spare" }];
+  const references = [{ file: "tasks/a/task.ts", alias: "used", line: 3, column: 16 }];
+  const { url } = await answering(200, { ...clean, references, unreferenced });
+  const { status, log, error } = await run(["--server", url]);
+  expect({ status, error }).toEqual({ status: 0, error: [] });
+  const printed = JSON.parse(log[0]?.[0] ?? "") as Record<string, unknown>;
+  expect(printed).toEqual({ ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], unreferenced });
 });
 
 /** Run the command, expecting one line on stderr, nothing on stdout and status 1. Resolves with that line. */
@@ -118,6 +137,11 @@ test.each([
   JSON.stringify({ ...clean, diagnostics: [{ file: "a", code: "c" }] }),
   JSON.stringify({ ...clean, diagnostics: [{ file: "a", code: "c", message: "m", line: 0 }] }),
   JSON.stringify({ ...clean, unverified: [{ file: "a" }] }),
+  JSON.stringify({ ...clean, references: undefined }),
+  JSON.stringify({ ...clean, references: [{ file: "a", alias: "b", line: 1 }] }),
+  JSON.stringify({ ...clean, references: [{ file: "a", alias: "b", line: 1, column: 0 }] }),
+  JSON.stringify({ ...clean, unreferenced: undefined }),
+  JSON.stringify({ ...clean, unreferenced: [{ file: "a" }] }),
   JSON.stringify({ ...clean, types: { a: 1 } }),
   JSON.stringify({ ...clean, commit: 1 }),
 ])("the answer %s is not a check", async body => {
