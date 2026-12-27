@@ -1410,6 +1410,7 @@ Every workspace has two host tools for leases: named claims that expire by thems
 workflow skips work that another run already has. A manifest requests them like any other tool, as
 `lease/claim` and `lease/release`, under an alias of its choice, and the server grants them as it
 grants every binding. A trace shows each call with the driver `host` and its full input and output.
+Both change what is held, so neither declares [`readOnly`](../core/README.md#tool-grants).
 
 `lease/claim` takes `{ entries: [{ key, value? }, ...], ttlSeconds, limit? }` and returns
 `{ claimed: [...] }`. It tries the entries in order and wins each one whose key no unexpired lease
@@ -1498,7 +1499,10 @@ starts no run.
 
 Every workspace has four host tools for small pieces of runtime metadata that workflows keep between
 runs, such as when an item was last looked at, a marker that something was handled or a note about
-an item. A trace shows each call with the driver `host` and its full input and output.
+an item. A trace shows each call with the driver `host` and its full input and output. `kv/get` and
+`kv/list` declare [`readOnly: true`](../core/README.md#tool-grants), so the start of each of their
+calls carries it; `kv/set` and `kv/delete` do not. The mark is the tools' own claim and enforces
+nothing.
 
 | Tool        | Input                                    | Output                                          |
 | ----------- | ---------------------------------------- | ----------------------------------------------- |
