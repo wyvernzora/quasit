@@ -10,6 +10,19 @@ export const setOf = (name: string) => name.slice(0, Math.max(name.lastIndexOf("
 export const inSet = (name: string, set: string) =>
   set === "" || setOf(name) === set || setOf(name).startsWith(set + "/");
 
+/**
+ * The order of two `/`-separated paths in a tree: segment by segment, so a path's children follow it before a sibling
+ * whose name only starts with it, `a`, `a/b`, `a-b`.
+ */
+export function pathOrder(a: string, b: string) {
+  const [left, right] = [a.split("/"), b.split("/")];
+  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+    const order = (left[index] ?? "").localeCompare(right[index] ?? "", "en");
+    if (order !== 0) return order;
+  }
+  return left.length - right.length;
+}
+
 /** A set of the tree: its path, its last segment, how deep it sits, and how many tasks it and its sub-sets hold. */
 export interface TaskSet {
   readonly set: string;
@@ -22,7 +35,7 @@ export interface TaskSet {
 export function taskSets(names: readonly string[]): TaskSet[] {
   const sets = names.map(setOf).filter(set => set !== "");
   const prefixes = sets.flatMap(set => set.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/")));
-  return [...new Set(prefixes)].sort().map(set => ({
+  return [...new Set(prefixes)].sort(pathOrder).map(set => ({
     set,
     leaf: shortName(set),
     depth: set.split("/").length,

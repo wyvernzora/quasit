@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { emptyText, inSet, setOf, setTile, shortName, taskSets } from "../src/task-sets.js";
+import { emptyText, inSet, pathOrder, setOf, setTile, shortName, taskSets } from "../src/task-sets.js";
 
 test("a task's short name is the last segment of its name, or the whole name with one segment", () => {
   expect(shortName("support/sweep-tickets")).toBe("sweep-tickets");
@@ -40,6 +40,11 @@ test("the sets are every prefix of the tasks' sets, in order, each counting its 
     { set: "support/triage/rules", leaf: "rules", depth: 3, count: 2 },
   ]);
   expect(taskSets(["heartbeat"])).toEqual([]);
+});
+
+test("a set's sub-sets follow it, before a set whose name only starts with its name", () => {
+  expect(taskSets(["a-foo/x", "a/b/x", "a/x", "a/c/x"]).map(({ set }) => set)).toEqual(["a", "a/b", "a/c", "a-foo"]);
+  expect(["b", "a/b", "a-b", "a"].sort(pathOrder)).toEqual(["a", "a/b", "a-b", "b"]);
 });
 
 test("a set's tile is its last segment's first two letters on one of four colours, the same on every call", () => {
