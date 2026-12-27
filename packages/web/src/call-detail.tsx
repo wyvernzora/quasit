@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { type Answer, answerOf } from "./answers.js";
 import { describe, get, named, type RunSummary } from "./api.js";
-import { pretty } from "./hooks.js";
+import { jsonText } from "./json-text.js";
 import type { Call, Message, Payload } from "./trace.js";
 
 interface Props {
@@ -15,8 +15,13 @@ interface Source {
   readonly files: readonly { name: string; text: string }[];
 }
 
+/** A payload as text, bounded and with what the capture policy hid marked. */
 const shown = (payload: Payload | undefined) =>
-  payload === undefined ? "(not recorded)" : payload.redacted ? "(redacted)" : pretty(payload.value);
+  payload === undefined
+    ? "(not recorded)"
+    : payload.redacted
+      ? "(redacted)"
+      : jsonText(payload.value, payload.redactedPaths);
 
 /** One message of a conversation as text: what it says, or its parts as JSON. */
 function MessageText({ message }: { message: Message }) {
@@ -24,7 +29,7 @@ function MessageText({ message }: { message: Message }) {
   return (
     <div className={"message " + role}>
       <strong>{role}</strong>
-      <pre>{typeof text === "string" ? text : pretty(rest)}</pre>
+      <pre>{typeof text === "string" ? text : jsonText(rest)}</pre>
     </div>
   );
 }
