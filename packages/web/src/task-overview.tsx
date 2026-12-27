@@ -1,4 +1,4 @@
-import { ArrowRight, Braces, Clock, Plug, Repeat } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./components/ui/card.js";
 import { bindingText } from "./overview.js";
@@ -40,11 +40,7 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
             empty="Nothing starts it"
             items={starters}
             render={({ workflow, status }) => (
-              <Box
-                icon={workflow.trigger.source === "schedule" ? Clock : Repeat}
-                title={workflow.name}
-                href="#workflows"
-              >
+              <Box icon="clock" title={workflow.name} href="#workflows">
                 <span>{triggerText(workflow.trigger)}</span>
                 <WorkflowState status={status} />
               </Box>
@@ -56,7 +52,7 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
             empty="No task calls it"
             items={callers}
             render={name => (
-              <Box icon={Braces} title={name} href={taskHash(name)}>
+              <Box icon="task" title={name} href={taskHash(name)}>
                 {kindOf(name)}
               </Box>
             )}
@@ -64,7 +60,7 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
         </div>
         {arrow}
         <div className="min-w-0 self-center">
-          <Box icon={Braces} title={task.name} current>
+          <Box icon="task" title={task.name} current>
             {kindText(task.driver)}
           </Box>
         </div>
@@ -76,7 +72,7 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
             items={task.tools.map(binding => bindingText(binding, tasks))}
             render={binding => (
               <Box
-                icon={binding.task === undefined ? Plug : Braces}
+                icon={binding.task === undefined ? "conn" : "task"}
                 title={binding.target}
                 {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
               >
