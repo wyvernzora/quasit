@@ -199,7 +199,7 @@ tool of a connection that answered does not exist.
   the input or the settings are edited, or written for a new workflow, task or polled task, a
   required checkbox or text is written as it shows, `false` or empty. The browser refuses only an
   empty name, a name with white space at either end, JSON that does not parse, holds a number too
-  large for JSON or is nested too deep to read, and a whole input that is not a JSON object. **Save, applies now** writes the stored workflow with what was edited: every
+  large for JSON or is nested too deep to read, and a whole fixed input or poll settings that are not a JSON object. **Save, applies now** writes the stored workflow with what was edited: every
   value nobody edited, the fields the form does not show included, is written back exactly as
   stored, and what the form does not edit, such as whether the workflow is on, is taken from the
   workflow as stored when it is saved. The form is disabled while the settings are read or written, also when the tab is left and opened again, and while a refused write waits to be sent again. A refusal goes under the field its JSON path names, which takes the focus, or by the
