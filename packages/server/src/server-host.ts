@@ -43,6 +43,11 @@ export interface ServerHost extends ApiOptions {
    */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
+   * The text of `QUASIT_ENCRYPTION_KEY`, the standard base64 of the 32-byte key that seals the secrets a database keeps.
+   * Without it a database keeps none, and text that is not such a key fails start-up. In memory it is not read.
+   */
+  readonly encryptionKey?: string | undefined;
+  /**
    * Opens the inference driver once, for every model a task may name, with the cap on sessions of the stored settings.
    * The engine closes it. When the driver has `stats`, as the inference driver does, `/metrics` reads it at each scrape,
    * and when it has `setMaxSessions` each cap the settings apply later is given to it.

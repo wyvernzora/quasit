@@ -34,6 +34,12 @@ export interface RunRoutes {
 }
 
 /**
+ * The body limit of `POST /runs` when the settings set no `maxBytes`. It is the API's own and smaller than the
+ * engine's default budget, because the API authenticates nobody and parsing a body costs far more than its size.
+ */
+export const defaultMaxBytes = 1048576;
+
+/**
  * Replace the adapter's lightweight request with a global `Request`. `bodyLimit` wraps a body without a
  * `Content-Length` in `new Request(c.req.raw, ...)`, which throws on the lightweight one, because
  * `overrideGlobalObjects: false` leaves the global constructor unaware of it.

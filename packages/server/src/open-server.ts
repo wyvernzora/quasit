@@ -1,6 +1,7 @@
 import { type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
+import { defaultMaxBytes } from "./api-runs.js";
 import { catalogHolder } from "./catalog-holder.js";
 import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
@@ -17,12 +18,6 @@ import { measured } from "./server-metrics.js";
 import { historyOf } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { openWorkspace } from "./open-workspace.js";
-
-/**
- * The body limit of `POST /runs` when the settings set no `maxBytes`. It is the API's own and smaller than the
- * engine's default budget, because the API authenticates nobody and parsing a body costs far more than its size.
- */
-const defaultMaxBytes = 1048576;
 
 /** Open the host for one workspace: its engine, health check, API and workflows. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
@@ -53,7 +48,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const kept = { loaded, recorded, branch, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
   const deployment = serverDeployment({ ...deploying, ...kept, check: check.check, scheduler: () => scheduler });
   const { workflows, pull, source, reread } = deployment;
-  const own = { reader, notifier, log, maxBytes, contracts, check, settings: { keeper: settings, workflows, reread } };
+  const routed = { keeper: settings, workflows, reread, secrets: stores.secrets };
+  const own = { reader, notifier, log, maxBytes, contracts, check, settings: routed };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, pull, source);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];
