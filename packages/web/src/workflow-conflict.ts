@@ -32,6 +32,17 @@ export function conflictOf(answer: SettingsAnswer, base: WorkflowDraft): "change
   return sameJson(owned(stored), owned(base)) ? undefined : "changed";
 }
 
+/**
+ * The ID of `written` when `answer` holds the workflow with that ID as the form edits it there. After a write the
+ * server did not answer, it does exactly when the write was stored, or stored nothing the form edits. A workflow sent
+ * without an ID, which the server would give one, cannot be told from another person's, so it is never found.
+ */
+export function storedAs(answer: SettingsAnswer, written: WorkflowDraft) {
+  const { id } = written;
+  if (id === undefined) return undefined;
+  return answer.settings.workflows.find(each => each.id === id && sameJson(owned(each), owned(written)))?.id;
+}
+
 /** The `stored` workflow with what the form edits taken from `written`, in the stored order, the rest kept as stored. */
 export function overStored(stored: Workflow, written: WorkflowDraft): WorkflowDraft {
   const merged = new Map<string, unknown>(Object.entries(stored));

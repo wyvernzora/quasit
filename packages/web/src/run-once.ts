@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { ApiError, describe, post } from "./api.js";
-import { shortRun } from "./run-words.js";
+import { mayHaveStartedText, shortRun } from "./run-words.js";
 import type { Workflow } from "./settings.js";
 import { shortName } from "./task-sets.js";
 
@@ -46,10 +46,12 @@ export const runningOnce = (id: string) => inFlight.has(id);
 /** The same, for a component, which renders again when it changes. */
 export const useRunningOnce = (id: string) => useSyncExternalStore(subscribe, () => runningOnce(id));
 
-/** What a refusal of running a workflow once says, by the server's answer, or that the server was not reached. */
+/**
+ * What a refusal of running a workflow once says, by the server's answer, or with no answer that a run may have
+ * started, since the server may have started one before the answer was lost.
+ */
 function refusalText(error: unknown, { name, trigger }: Workflow) {
-  if (!(error instanceof ApiError))
-    return "The server could not be reached, so " + name + " did not run: " + describe(error);
+  if (!(error instanceof ApiError)) return mayHaveStartedText(name);
   const { status, code } = error;
   if (status === 404) return name + " is no longer in the server's settings, so it did not run.";
   if (status === 409 && code === "running") return name + " is still running. Try again when its run has ended.";

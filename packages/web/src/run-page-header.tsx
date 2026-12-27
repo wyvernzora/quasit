@@ -1,12 +1,10 @@
-import { useState } from "react";
-
 import type { RunSummary } from "./api.js";
 import { Chip } from "./chip.js";
 import { ConsoleButton } from "./console-button.js";
 import type { Payload } from "./events.js";
 import { Icon } from "./icon.js";
 import { PageHeader } from "./page-header.js";
-import { rerun, stillOn, useRerunning } from "./rerun.js";
+import { rerun, stillOn, useRerunFailure, useRerunning } from "./rerun.js";
 import { runAgain } from "./run-again.js";
 import { statusLook } from "./run-status.js";
 import { runHash, taskHash } from "./route.js";
@@ -49,19 +47,18 @@ function SubLine({ run }: { readonly run: RunSummary }) {
  * The top of a run's page: the breadcrumb back to the runs, the run's short ID with its status, the sub-line, and the
  * buttons that open its task and run it again. Running again starts a run of the same task with the same input and
  * opens it while the run's page is still in view; the button is disabled while that request is in flight, also after
- * leaving the page and opening it again, so one press starts one run.
+ * leaving the page and opening it again, so one press starts one run. What a request that started no run failed with
+ * is shown under the header, also when the page was left and opened again while it waited.
  */
 export function RunPageHeader({ run, input }: Props) {
-  const [error, setError] = useState<string>();
+  const error = useRerunFailure(run.runId);
   const starting = useRerunning(run.runId);
   const again = runAgain(run, input, starting);
   const look = statusLook(run.status);
   const start = () => {
     if (starting) return;
     void rerun(run, input?.value).then(outcome => {
-      if (!stillOn(run.runId, location.hash)) return;
-      if ("runId" in outcome) location.hash = runHash(outcome.runId);
-      else setError(outcome.error);
+      if ("runId" in outcome && stillOn(run.runId, location.hash)) location.hash = runHash(outcome.runId);
     });
   };
   return (
@@ -92,7 +89,7 @@ export function RunPageHeader({ run, input }: Props) {
         }
         sub={<SubLine run={run} />}
       />
-      {error !== undefined && <p className="text-bad">The run could not be started again: {error}</p>}
+      {error !== undefined && <p className="text-bad">{error}</p>}
     </>
   );
 }

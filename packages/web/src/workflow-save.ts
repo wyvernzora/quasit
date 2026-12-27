@@ -2,22 +2,31 @@ import { ApiError, describe } from "./api.js";
 import { refusedField } from "./refusal.js";
 import type { Workflow } from "./settings.js";
 import type { SettingsStore } from "./use-settings.js";
-import { refusedText } from "./workflow-actions.js";
-import { conflictOf, overStored } from "./workflow-conflict.js";
+import { refusedText, unansweredText } from "./workflow-actions.js";
+import { conflictOf, overStored, storedAs } from "./workflow-conflict.js";
 import { nameError } from "./workflow-drafts.js";
 import { type FormFields, saveBody, type WorkflowDraft, type WorkflowForm, workflowOf } from "./workflow-form.js";
 
 /**
  * What came of a save: errors under fields, a refusal no field holds, the workflow stored with its ID, the workflow
- * changed or gone in the settings held, or a write refused `409` over the version it names, which the store reads
- * again.
+ * changed or gone in the settings held, a write refused `409` over the version it names, which the store reads
+ * again, or a write the server did not answer, with the workflow and its ID when the settings read after it hold it.
  */
 export type SaveResult =
   | { readonly errors: Readonly<Record<string, string>> }
   | { readonly refused: string }
   | { readonly saved: WorkflowDraft; readonly id: string }
   | { readonly conflict: "changed" | "gone" }
-  | { readonly reread: number };
+  | { readonly reread: number }
+  | { readonly unanswered: { readonly saved: WorkflowDraft; readonly id: string } | undefined };
+
+/**
+ * A new workflow with an ID of its own, a lower-case UUID the server keeps, so that the settings read after a write
+ * it did not answer say whether it was stored. A page served over plain HTTP from another machine has no
+ * `randomUUID`, so there the workflow goes without one and the server gives it its ID.
+ */
+const identified = (workflow: WorkflowDraft): WorkflowDraft =>
+  "randomUUID" in crypto ? { id: crypto.randomUUID(), ...workflow } : workflow;
 
 /**
  * Save a form over `base`, or as a new workflow without one: refused in the browser for its name or JSON that does
@@ -38,18 +47,26 @@ export async function saveForm(
   if (conflict) return { conflict };
   const { workflow: edited, errors } = workflowOf(form, fields);
   const stored = answer.settings.workflows.find(each => each.id === form.base.id);
-  const workflow = stored ? overStored(stored, edited) : edited;
+  const workflow = stored ? overStored(stored, edited) : identified(edited);
   const name = nameError(form.name);
   if (name !== undefined || Object.keys(errors).length) return { errors: { ...(name && { name }), ...errors } };
   const before = answer.settings.workflows.map(each => each.id);
   const index = base ? before.indexOf(base.id) : before.length;
   const outcome = await settings.write(saveBody(answer, workflow));
   if ("answer" in outcome) {
-    const id = base?.id ?? outcome.answer.settings.workflows.find(each => !before.includes(each.id))?.id ?? "";
+    const id = workflow.id ?? outcome.answer.settings.workflows.find(each => !before.includes(each.id))?.id ?? "";
     return { saved: workflow, id };
   }
   const { error } = outcome;
-  if (!(error instanceof ApiError)) return { refused: describe(error) };
+  if (!(error instanceof ApiError)) {
+    // Unanswered: the store read the settings again, and that read says whether the write was stored.
+    const { reread } = outcome;
+    if (reread && "answer" in reread) {
+      const id = storedAs(reread.answer, workflow);
+      return { unanswered: id === undefined ? undefined : { saved: workflow, id } };
+    }
+    return { refused: unansweredText(reread) };
+  }
   if (error.status === 409) return { reread: answer.version };
   if (error.code !== "invalid") return { refused: describe(error) };
   const key = refusedField(error.message, index, keys);

@@ -1,10 +1,10 @@
-import { ApiError, describe } from "./api.js";
+import { ApiError, describe, unanswered } from "./api.js";
 import { ConsoleButton } from "./console-button.js";
 import { folderHash } from "./route.js";
 import type { Workflow } from "./settings.js";
 import { useSay } from "./toast.js";
 import type { SettingsStore } from "./use-settings.js";
-import { changedText, refusedText } from "./workflow-actions.js";
+import { changedText, refusedText, unansweredText } from "./workflow-actions.js";
 import { deleteBody } from "./workflow-form.js";
 import { goFrom } from "./workflow-save.js";
 
@@ -34,7 +34,8 @@ export function DeleteConfirm({ workflow, settings, onFailed, onKeep }: Props) {
     if (answer === undefined || settings.state.busy !== undefined) return;
     const sent = location.hash;
     void settings.write(deleteBody(answer, workflow.id)).then(outcome => {
-      if ("error" in outcome) onFailed(refusal(outcome.error));
+      if ("error" in outcome && unanswered(outcome.error)) say(unansweredText(outcome.reread), "info");
+      else if ("error" in outcome) onFailed(refusal(outcome.error));
       else {
         goFrom(sent, folderHash(workflow.folder ?? ""));
         say("Deleted workflow " + workflow.name + ". Its runs stay in Runs. Its task is unchanged.");

@@ -63,14 +63,22 @@ test("each answer of the route reads as what came of it", async () => {
   );
 });
 
-test("an answer the page does not know, and a server not reached, say the workflow did not run", async () => {
+test("an answer the page does not know says the workflow did not run", async () => {
   expect(await toast(418, { code: "teapot", message: "Short and stout" })).toBe(
     "triage-new-tickets did not run: teapot: Short and stout",
   );
-  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-  expect(runOnceText(await runOnce(poll), poll)).toBe(
-    "The server could not be reached, so triage-new-tickets did not run: Failed to fetch",
-  );
+});
+
+test("no answer, cut off or past the deadline, says a run may have started and frees the button", async () => {
+  const lost = "The server did not answer, so a run of triage-new-tickets may have started: look for it in Runs.";
+  for (const error of [
+    new TypeError("Failed to fetch"),
+    new DOMException("The operation timed out.", "TimeoutError"),
+  ]) {
+    vi.stubGlobal("fetch", () => Promise.reject(error));
+    expect(runOnceText(await runOnce(poll), poll)).toBe(lost);
+    expect(runningOnce(poll.id)).toBe(false);
+  }
 });
 
 test("a failed poll keeps the source's error code beside the refusal's", async () => {
@@ -89,6 +97,7 @@ test("running once posts an empty JSON object to the workflow's route and settle
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
+    signal: expect.any(AbortSignal) as AbortSignal,
   });
   fetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
   expect(await runOnce(poll)).toEqual({});

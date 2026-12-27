@@ -1,11 +1,21 @@
-import { ApiError, describe } from "./api.js";
+import { ApiError, describe, unanswered } from "./api.js";
 import { runningOnce, runOnce, runOnceText } from "./run-once.js";
 import { switchBody, type Workflow } from "./settings.js";
 import { useSay } from "./toast.js";
 import type { SettingsStore } from "./use-settings.js";
+import type { ReadOutcome } from "./workflows-state.js";
 
 /** What a refusal of a settings write says, as the design phrases the server's refusals. */
 export const refusedText = (message: string) => "The server refused this: " + message;
+
+/** What a write the server did not answer says once the document is read again to show what it holds. */
+export const rereadText = "The server did not answer, so the settings were read again.";
+
+/** What a write the server did not answer says, by what the read of the document after it came to. */
+export const unansweredText = (reread: ReadOutcome | undefined) =>
+  reread !== undefined && "answer" in reread
+    ? rereadText
+    : "The server did not answer, and the settings could not be read again: " + (reread?.error ?? "");
 
 /** What a write that a changed document stopped says, once the document is read again. */
 export const changedText = "The settings changed while this was open. Check the form and save again.";
@@ -23,6 +33,7 @@ export function useWorkflowActions(settings: SettingsStore) {
     const enabled = !workflow.enabled;
     void settings.write(switchBody(answer, workflow.id, enabled)).then(outcome => {
       if ("answer" in outcome) say(workflow.name + " is " + (enabled ? "on" : "off") + " now. " + applies);
+      else if (unanswered(outcome.error)) say(unansweredText(outcome.reread), "info");
       else if (outcome.error instanceof ApiError && outcome.error.status === 409)
         say("The settings changed elsewhere, so the switch was not applied. Check it and try again.", "info");
       else if (outcome.error instanceof ApiError && outcome.error.code === "invalid")

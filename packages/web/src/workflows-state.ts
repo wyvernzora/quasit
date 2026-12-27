@@ -1,4 +1,4 @@
-import { ApiError } from "./api.js";
+import { ApiError, unanswered } from "./api.js";
 import type { SettingsAnswer } from "./settings.js";
 
 /**
@@ -19,15 +19,24 @@ export const mayRead = (state: WorkflowsState) => state.busy === undefined;
 export const reading = (state: WorkflowsState): WorkflowsState =>
   mayRead(state) ? { answer: state.answer, busy: "reading" } : state;
 
+/** What a read of the document came to: the document, or why it could not be read. */
+export type ReadOutcome = { readonly answer: SettingsAnswer } | { readonly error: string };
+
 /** The state once a read settles: its document, or its failure beside the document read before. */
-export const read = (state: WorkflowsState, outcome: { answer: SettingsAnswer } | { error: string }): WorkflowsState =>
+export const read = (state: WorkflowsState, outcome: ReadOutcome): WorkflowsState =>
   "answer" in outcome ? { answer: outcome.answer } : { answer: state.answer, error: outcome.error };
 
 /** The state while a document is written. */
 export const writing = (state: WorkflowsState): WorkflowsState => ({ answer: state.answer, busy: "writing" });
 
-export type WriteOutcome = { readonly answer: SettingsAnswer } | { readonly error: unknown };
+/** What a write came to: the document stored, or its failure, with the read after it when the server did not answer. */
+export type WriteOutcome =
+  { readonly answer: SettingsAnswer } | { readonly error: unknown; readonly reread?: ReadOutcome };
 
-/** Whether a settled write asks for the document to be read again: the server answered `409 conflict`. */
+/**
+ * Whether a settled write asks for the document to be read again: the server answered `409 conflict`, or did not
+ * answer, so that whether the write was stored is known only from what the server holds now.
+ */
 export const rereads = (outcome: WriteOutcome) =>
-  "error" in outcome && outcome.error instanceof ApiError && outcome.error.status === 409;
+  "error" in outcome &&
+  (unanswered(outcome.error) || (outcome.error instanceof ApiError && outcome.error.status === 409));

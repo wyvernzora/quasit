@@ -12,10 +12,20 @@ const at = (version: number, enabled: boolean): SettingsAnswer => ({
 
 const shown = { answer: at(3, false) };
 
-test("only a conflict asks for the document to be read again", () => {
+test("a conflict, or a write the server did not answer, asks for the document to be read again", () => {
   expect(rereads({ answer: at(4, true) })).toBe(false);
   expect(rereads({ error: new ApiError(409, "conflict", undefined) })).toBe(true);
   expect(rereads({ error: new ApiError(400, "invalid", "m") })).toBe(false);
+  expect(rereads({ error: new ApiError(503, "unavailable", undefined) })).toBe(false);
+  expect(rereads({ error: new DOMException("The operation timed out.", "TimeoutError") })).toBe(true);
+  expect(rereads({ error: new TypeError("Failed to fetch") })).toBe(true);
+});
+
+test("the read after a write with no answer settles the store as any read does, failed or not", () => {
+  const during = { answer: at(3, false), busy: "reading" as const };
+  expect(read(during, { answer: at(4, true) })).toEqual({ answer: at(4, true) });
+  expect(read(during, { error: "unavailable" })).toEqual({ answer: at(3, false), error: "unavailable" });
+  expect(mayRead(read(during, { error: "unavailable" }))).toBe(true);
 });
 
 test("a request in flight marks the store busy, and a read settles on its document or its failure", () => {

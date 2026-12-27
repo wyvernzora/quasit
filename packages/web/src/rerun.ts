@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-import { describe, post, type RunSummary } from "./api.js";
+import { describe, post, type RunSummary, unanswered } from "./api.js";
 import { route } from "./route.js";
+import { mayHaveStartedText } from "./run-words.js";
+import { shortName } from "./task-sets.js";
 
-/** What running a run again came to: the run it started, or why none started. */
-export type RerunOutcome = { readonly runId: string } | { readonly error: string };
+/** What running a run again came to: the run it started, why none started, or no answer, so that one may have. */
+export type RerunOutcome = { readonly runId: string } | { readonly error: string } | { readonly unanswered: true };
 
 /**
- * The requests in flight, by the run they start again, kept outside any component so that leaving the run's page and
- * opening it again finds the request still in flight; and what re-renders when one starts or settles.
+ * The requests in flight, by the run they start again, and what the last one that settled failed with, kept outside
+ * any component so that leaving the run's page and opening it again finds the request still in flight, or its
+ * failure; and what re-renders when one starts or settles.
  */
 const inFlight = new Map<string, Promise<RerunOutcome>>();
+const failures = new Map<string, string>();
 const listeners = new Set<() => void>();
 const changed = () => {
   for (const listener of listeners) listener();
@@ -27,19 +31,38 @@ const subscribe = (listener: () => void) => {
 export function rerun(run: RunSummary, input: unknown): Promise<RerunOutcome> {
   const held = inFlight.get(run.runId);
   if (held) return held;
-  const request = post<{ runId: string }>("/runs", { task: run.task, input })
-    .then(
-      ({ runId }): RerunOutcome => ({ runId }),
-      (refusal: unknown): RerunOutcome => ({ error: describe(refusal) }),
+  const request = post<{ runId?: string }>("/runs", { task: run.task, input })
+    .then(({ runId }): RerunOutcome => (runId === undefined ? { unanswered: true } : { runId }))
+    // Also an answer that is not JSON; like one that names no run, it may still have started one.
+    .catch((refusal: unknown): RerunOutcome =>
+      unanswered(refusal) ? { unanswered: true } : { error: describe(refusal) },
     )
-    .finally(() => {
+    .then(outcome => {
       inFlight.delete(run.runId);
+      const text = failureText(run, outcome);
+      if (text !== undefined) failures.set(run.runId, text);
       changed();
+      return outcome;
     });
+  failures.delete(run.runId);
   inFlight.set(run.runId, request);
   changed();
   return request;
 }
+
+/** What a request that started no run says: why none started, or that one may have when the server did not answer. */
+const failureText = (run: RunSummary, outcome: RerunOutcome) =>
+  "runId" in outcome
+    ? undefined
+    : "error" in outcome
+      ? "The run could not be started again: " + outcome.error
+      : mayHaveStartedText(shortName(run.task));
+
+/** What the last request to run the run `runId` again failed with, unless another has started since. */
+export const failureOf = (runId: string) => failures.get(runId);
+
+/** The same, for a component. */
+export const useRerunFailure = (runId: string) => useSyncExternalStore(subscribe, () => failureOf(runId));
 
 /** Whether running the run `runId` again waits for the server's answer, for a component. */
 export const useRerunning = (runId: string) => useSyncExternalStore(subscribe, () => inFlight.has(runId));
