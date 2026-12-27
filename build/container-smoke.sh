@@ -132,6 +132,11 @@ page=$(docker exec "$server" node -e "fetch('http://127.0.0.1:8081/ui/').then(as
   r.headers.get('content-security-policy'), (await r.text()).includes('<div id=\"root\">')))")
 [ "$page" = "200 default-src 'self'; style-src 'self' 'unsafe-inline' true" ] || fail "GET /ui/ answered '$page', not the page with its policy"
 pass "the API serves the web page at /ui/ with its content security policy"
+# The API names the server's version, which the image reads from its deployed package.json.
+version=$(api "$server" /server) || fail "GET /server failed inside the container"
+echo "$version" | jq -e --arg v "$(jq -r .version "$(dirname "$0")/../packages/server/package.json")" '. == {version: $v}' >/dev/null ||
+  fail "GET /server answered $version, not the server package's version"
+pass "GET /server answers the server package's version"
 
 # 2. The server runs as an unprivileged user and is PID 1 itself.
 uid=$(docker exec "$server" id -u)

@@ -12,6 +12,7 @@ import { pullRoute } from "./api-pull.js";
 import { runPaths, type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
 import { secretPaths, secretsRoute } from "./api-secrets.js";
+import { serverRoute } from "./server-route.js";
 import { type SettingsRoute, settingsPaths, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
@@ -56,6 +57,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   app.get("/contracts", async c => c.json(await routes.contracts()));
   commitRoute(app, source, loadTimeoutMs);
   const paths: [string, string][] = [...runPaths, ["/contracts", "GET, HEAD"], ["/commit", "GET, HEAD"]];
+  paths.push(serverRoute(app));
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);
     paths.push(["/check", "POST"]);
