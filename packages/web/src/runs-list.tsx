@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+
+import { get } from "./api.js";
+import { usePoll } from "./hooks.js";
+import { MetricsPanel } from "./metrics-panel.js";
+import { Page, PageHeader } from "./page-header.js";
+import { RunFilterBar } from "./run-filter-bar.js";
+import { RunListSection } from "./run-list-section.js";
+import type { RunStats } from "./run-metrics.js";
+import { anyRun, type Period, type RunFilters, statsPath } from "./run-query.js";
+import type { TasksAnswer } from "./tasks.js";
+import { listRefreshMs, useRunList } from "./use-run-list.js";
+
+interface Props {
+  /** Whether the list is shown, which is when it refreshes. */
+  readonly active: boolean;
+  /** The workflow the address narrows the list to, which replaces the filters when it changes. */
+  readonly workflow: string | undefined;
+  /** The workflows of the settings document, for the Workflow filter. */
+  readonly workflows: readonly { readonly id: string; readonly name: string }[];
+}
+
+/** The tasks' names for the Task filter, read while the list is shown, again on its interval until a read succeeds. */
+function useTaskNames(active: boolean) {
+  const [read, setRead] = useState(false);
+  const tasks = usePoll(() => get<TasksAnswer>("/tasks"), listRefreshMs, active && !read, "tasks");
+  if (!read && tasks.data !== undefined) setRead(true);
+  return tasks.data?.tasks.map(task => task.name) ?? [];
+}
+
+/**
+ * The runs screen: the figures for a period, the filters, and the runs they let through, newest first. The figures
+ * and the newest page are read again every few seconds while the screen is shown. Opening a run runs nothing.
+ */
+export function RunsList({ active, workflow, workflows }: Props) {
+  const [filters, setFilters] = useState<RunFilters>(anyRun);
+  const [period, setPeriod] = useState<Period>("24h");
+  useEffect(() => {
+    if (workflow !== undefined) setFilters({ ...anyRun, workflow });
+  }, [workflow]);
+  const statsAt = statsPath(filters, period);
+  const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
+  const tasks = useTaskNames(active);
+  const list = useRunList(filters, active);
+  const change = (next: Partial<RunFilters>) => {
+    setFilters({ ...filters, ...next });
+    // Once changed, the filters are no longer the workflow's runs the address named, so naming it again applies.
+    if (workflow !== undefined) location.hash = "#runs";
+  };
+  const unfiltered = Object.entries(anyRun).every(([key, value]) => filters[key as keyof RunFilters] === value);
+  return (
+    <Page label="Runs">
+      <PageHeader title="Runs" sub="Opening a run never runs anything." />
+      <MetricsPanel
+        stats={stats.data}
+        error={stats.error}
+        none={unfiltered && list.runs?.length === 0}
+        period={period}
+        onPeriod={setPeriod}
+        onShow={status => {
+          change({ status, workflow: "" });
+        }}
+      />
+      <RunFilterBar filters={filters} onChange={change} workflows={workflows} tasks={tasks} />
+      <RunListSection
+        title="Recent runs, newest first"
+        runs={list.runs}
+        error={list.error}
+        more={list.next !== undefined}
+        onMore={list.more}
+      />
+    </Page>
+  );
+}

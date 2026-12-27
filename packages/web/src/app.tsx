@@ -30,7 +30,7 @@ export function App() {
     setLive(typed);
   };
   const [notice, setNotice] = useState("");
-  const settings = useSettings(at.view === "workflows" || at.view === "tasks");
+  const settings = useSettings(at.view === "workflows" || at.view === "tasks" || at.view === "runs");
   useEffect(() => {
     const changed = () => {
       setAt(route(location.hash));
@@ -55,8 +55,13 @@ export function App() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
         <main className="min-h-0 flex-1 overflow-auto">
-          <div className="view runs" hidden={at.view !== "runs"}>
-            <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
+          <div hidden={at.view !== "runs"}>
+            <RunsView
+              active={at.view === "runs"}
+              at={at}
+              workflows={settings.state.answer?.settings.workflows ?? []}
+              onAnswer={useAnswer}
+            />
           </div>
           <div hidden={at.view !== "tasks"}>
             <TasksView active={at.view === "tasks"} at={at} settings={settings} />
