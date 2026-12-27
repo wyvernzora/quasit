@@ -246,6 +246,19 @@ files are read. Each problem is `{ file, line, column, code, message }` with `fi
 `types.d.ts`, a position from 1 in characters, where a tab is one column and a byte order mark none, `code` `TS<number>` and TypeScript's own message; a problem of the
 default export's contract is placed at the default export.
 
+The same program then reads, from what the code means rather than how it is spelled, where each
+task names its tools: its answer's `references` holds every such place in `task.ts` as
+`{ alias, line, column }`, in order, positioned as a problem is. An expression is known by its
+type, the type of `Context["tools"]` in that task's own declarations, so an alias such as
+`const t = tools` and a helper's parameter typed `Context["tools"]` are followed, and two tasks
+with the same bindings never share one. Such an expression names a tool as the object of a property access,
+`tools.list` or `t?.list`, as the object of an element access by a string literal or a template
+without substitutions, `tools["route-ticket"]`, and as the source of a destructuring by literal
+names, `const { list, "route-ticket": route } = tools`, one reference per name, also in a
+parameter such as `{ tools: { list } }: Context`. A task whose declarations could not be generated
+is not type-checked and has none; one with syntax or type errors still has every reference its
+tree allows.
+
 Generation and type-checking run in a fresh worker thread for each call, so they never hold up the
 caller's event loop or a run in flight. The worker is terminated when `limits.timeoutMs` passes,
 60,000 by default, rejecting with `timeout`, when its V8 heap for long-lived objects exceeds

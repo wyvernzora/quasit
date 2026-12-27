@@ -1,4 +1,5 @@
 import type { TaskTypes } from "./declarations.js";
+import type { ToolReference } from "./task-facts.js";
 import type { TypeProblem } from "./type-check.js";
 
 /** One TypeScript task to check: the text of its `task.ts` and the contracts its types come from. */
@@ -13,4 +14,6 @@ export interface CheckedTask {
   /** The aliases of the bindings whose schemas could not be converted, typed as unknown. */
   readonly untyped: readonly string[];
   readonly problems: readonly TypeProblem[];
+  /** Every place its `task.ts` names one of its tools, in order; none when it was not type-checked. */
+  readonly references: readonly ToolReference[];
 }
