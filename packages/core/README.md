@@ -63,7 +63,7 @@ The caller sees the target's input schema without the pinned properties, in
 pinned values into its arguments, so the target, the trace's input and the
 `maxBytes` charge all see the merged input. A call whose arguments already
 have a pinned key fails with `invalid` before the target runs, like arguments
-the target's schema rejects, and the trace records it with the arguments as
+the target's schema rejects, or with `tool` when a test run refuses the call, and the trace records it with the arguments as
 sent. `expected` still compares the target's full schemas.
 
 A pin may name only properties that the target's input schema declares under
