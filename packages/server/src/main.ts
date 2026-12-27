@@ -16,10 +16,14 @@ const client = clientCommands.get(args[0] ?? "");
 
 /** A client command prints its answer once, so a reader that goes away before it has all of it fails the command. */
 async function runClient(command: (args: readonly string[]) => Promise<number>) {
-  // A pipe's write usually fails after the command has resolved, so the failure replaces its status then.
-  process.stdout.once("error", () => {
+  // A pipe's write usually fails after the command has resolved, so the failure replaces its status then. A command
+  // that prints line by line goes on writing, and every later write fails too, so each failure is handled and the
+  // line is printed once.
+  let failed = false;
+  process.stdout.on("error", () => {
     process.exitCode = 1;
-    console.error("The answer could not be written to stdout");
+    if (!failed) console.error("The answer could not be written to stdout");
+    failed = true;
   });
   const status = await command(args.slice(1));
   process.exitCode ??= status;
