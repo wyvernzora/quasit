@@ -1024,10 +1024,12 @@ text.
 deploys that commit, with no restart. The route exists where the other drafts' routes do and is
 refused as they are: `403` `publish_off` without `--publish`, before a body is read, and `404`
 `not_found` without `--ref` and for a name that breaks the name rule. The body is exactly
-`{ "version", "message" }`, read up to 64 KiB, and a larger one is `413` `limit`: `version` is the
-draft's version that the publisher read, and `message` the commit message, stored as given. A body
-of another shape is `400` with `{ "code": "invalid", "message" }` and a message that names a path and
-the rule, such as `Unknown field in /` or `Expected text at /message`.
+`{ "version", "message" }` and an optional `base`, read up to 64 KiB, and a larger one is `413`
+`limit`: `version` is the draft's version that the publisher read, `message` the commit message,
+stored as given, and `base` the full object name of the commit the publish must land on directly,
+for a publisher that wants no forwarding. A body of another shape is `400` with
+`{ "code": "invalid", "message" }` and a message that names a path and the rule, such as
+`Unknown field in /`, `Expected text at /message` or `Expected a full object name at /base`.
 
 A publish runs in the queue that [pulls](#pull-a-newer-commit) and [settings writes](#settings)
 share, one at a time, so neither is checked against a state the other is about to change. It takes
@@ -1037,7 +1039,11 @@ and what runs exactly as they were:
 1. Once shutdown has begun it is `503` `closed`.
 2. A name that holds no draft is `404` `not_found`, and a `version` that is not the stored one
    `409` `conflict`, so a publisher publishes exactly what it read.
-3. A draft made on another commit than the deployed one, its `base`, is compared with the deployed
+3. A publish whose `base` names another commit than the deployed one is `409` `stale`, with no
+   `paths`, before anything is compared, and its log line's `reason` says so, as in
+   `The publish named 0123456789ab, not the deployed commit`; one that names the deployed commit
+   goes on as one without `base`. Then a draft made on another commit than the deployed one, its
+   `base`, is compared with the deployed
    commit by the catalog's [`differing`](../catalog/README.md#git-repositories): of the draft's
    paths, those whose file is not the same in the two trees. When there are none, the publish goes
    on exactly as for a draft made on the deployed commit: the check, the commit and the gate work on
@@ -1099,7 +1105,8 @@ such as `The ref could not be resolved` for a branch deleted behind the server, 
 not be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's
 own first line, as for a pull. Every other answer is `{ "code" }`, with a `message` for `invalid`
 and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `rejected` by the
-check, and `paths` for `stale`.
+check, and `paths` for `stale` from the draft's files; a `stale` for a `base` the publish named
+carries none.
 Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
 client as no answer at all, as a pull does; its log line says `closed`. Each publish but one whose
 check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no

@@ -41,11 +41,12 @@ export type Published =
  */
 export function publishGate(host: PublishHost) {
   const { repository, deployer, branch, log } = host;
-  async function attempt(name: string, version: number, message: string, signal: AbortSignal) {
+  async function attempt(name: string, request: ReturnType<typeof publishRequest>, signal: AbortSignal) {
+    const { version, message } = request;
     const from = deployer.deployed();
     const ended = deployer.ending();
     if (ended !== undefined) throw new Refusal(codes.closed, ended);
-    const overlay = await publishable(host, { name, version, message }, from);
+    const overlay = await publishable(host, { name, ...request }, from);
     const checked = await host.check(overlay, signal);
     if (!checked.ok) throw new CheckRefusal(checked);
     const author = host.publisher();
@@ -91,7 +92,7 @@ export function publishGate(host: PublishHost) {
     } catch (error) {
       return Promise.resolve(refused(name, error as Refusal));
     }
-    const work = () => attempt(name, request.version, request.message, signal);
+    const work = () => attempt(name, request, signal);
     return host.queue.run(work).catch((error: unknown) => {
       if (error instanceof Refusal) return refused(name, error);
       throw error;
