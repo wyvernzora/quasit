@@ -1,5 +1,6 @@
 import { Chip } from "./chip.js";
 import { PageHeader } from "./page-header.js";
+import { setHash } from "./route.js";
 import { shortName } from "./task-sets.js";
 import { kindText, type TaskEntry } from "./tasks.js";
 
@@ -10,12 +11,15 @@ interface Props {
 }
 
 /**
- * The task's place under the tasks, one step per segment of its name, its name, its kind, the published commit in
+ * The task's place under the tasks, one step per segment of its name, each set a link to the list narrowed to it, its name, its kind, the published commit in
  * view, whether its files come from a mount, and its description.
  */
 export function TaskHeader({ task, commit }: Props) {
   const segments = task.name.split("/");
-  const crumbs = [{ label: "Tasks", href: "#tasks" }, ...segments.map(label => ({ label }))];
+  const crumbs = [
+    { label: "Tasks", href: "#tasks" },
+    ...segments.map((label, index) => ({ label, href: setHash(segments.slice(0, index + 1).join("/")) })),
+  ];
   return (
     <PageHeader
       crumbs={crumbs}
