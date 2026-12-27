@@ -37,6 +37,10 @@ foot, folds it to its icons and back; the browser's `localStorage` keeps the cho
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Any other
 address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
+Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
+seconds, past the 60 the server gives a check or a read of the workspace. A write that fails so, or
+on a dropped connection, may still have been applied, so the page never reports it as refused or as
+done.
 A screen that throws while it renders shows the error and **Reload the page** in its place, and only
 there: the sidebar, the header and the other screens stay as they are, and opening another address
 shows its screen again.
@@ -120,7 +124,8 @@ the trace keeps. **Open task** opens the
 task's page. **Run again** posts the root's input to `POST /runs` for the same task and opens the
 new run if the run's page is still in view when the answer comes; it is enabled only for a run a
 person started by hand, not a test, whose input the trace recorded whole, and disabled while its
-request is in flight, also after leaving the run's page and opening it again, so one press starts one run. When the run failed after a write had completed, a banner says so and names each
+request is in flight, also after leaving the run's page and opening it again, so one press starts one run. With no answer from the
+server it says that a run may have started, to look for in Runs, and is enabled again. When the run failed after a write had completed, a banner says so and names each
 tool that wrote, since the failure did not undo it.
 
 **Calls, in the order they ran** is a tree of the calls nested by caller: each row shows the status,
@@ -167,10 +172,13 @@ itself 8 seconds after it is shown, on **Dismiss**, or when the next one replace
 seconds again. It does not close while the pointer is over it or the keyboard focus is inside it,
 and gets a fresh 8 seconds once both have left. A screen reader is told each toast once, and the
 text stays for it after the toast closes. A switch writes the whole document with only that workflow's `enabled`
-changed; a `409` `conflict` reads the document again and says the switch was not applied. **Run
-once now** sends `POST /workflows/<id>/run` and says whether a run started, with its short ID,
-whether a poll returned nothing so that none started, whether the workflow's run is still going, or
-why the server refused. It is disabled for a broken workflow, with the problem's message as its
+changed; a `409` `conflict` reads the document again and says the switch was not applied. A switch,
+a save or a delete the server does not answer reads the document again before anything is enabled,
+and says that the server did not answer and the settings were read again, so the page shows what
+the server holds, or, when that read fails too, that they could not be read again and why. **Run once now** sends `POST /workflows/<id>/run` and says whether a run started,
+with its short ID, whether a poll returned nothing so that none started, whether the workflow's run
+is still going, or why the server refused; with no answer, that a run may have started, to look for
+in Runs. It is disabled for a broken workflow, with the problem's message as its
 tooltip; a workflow switched off can be run once.
 
 A workflow's page, `#workflows/<id>`, has its folders as a breadcrumb, its switch, a **Broken** chip
@@ -209,7 +217,13 @@ tool of a connection that answered does not exist.
   buttons when no field holds it. A `409` `conflict` reads the document again and saves once more
   when what the form edits of the workflow did not change; when it did, or was deleted, nothing is written and the
   form says so, keeping what was typed, with **Load the server’s version** to start again from the
-  stored workflow. **Duplicate** opens a copy at `#workflows/new?copy=<id>`, and **Delete** asks first.
+  stored workflow. After a save the server did not answer, the form stands on the settings read
+  again: when they hold what was saved, it shows the stored workflow with nothing left to save, and
+  otherwise it keeps what was typed, to be saved again. When that read fails too, the form says so.
+  A new workflow is sent with an ID the page gives it, and counts as saved only when the settings
+  read again hold that ID; a page served over plain HTTP from another machine cannot
+  make one, so there the server gives the ID and a new workflow it did not answer for keeps what was
+  typed; if it was stored after all, saving it again is refused for its name. **Duplicate** opens a copy at `#workflows/new?copy=<id>`, and **Delete** asks first.
 - **Code** shows the task's `task.ts`, or its `task.md`, read only, with the commit it was read at,
   which other workflows start the same task, and **Open task to edit**, which opens the task. For a
   task without a `path` it says why instead, in the History tab's words.
