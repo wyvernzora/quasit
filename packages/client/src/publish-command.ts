@@ -83,7 +83,8 @@ export async function publishCommand(
     );
     return 0;
   } catch (error) {
-    if (error instanceof RejectedCheck) output.log(printable(JSON.stringify(error.check, null, 2)));
+    if (error instanceof RejectedCheck)
+      output.log(printable(JSON.stringify({ ...error.check, references: undefined }, null, 2)));
     output.error(error instanceof ClientError ? printable(error.message) : "The checkout could not be published");
     return 1;
   }

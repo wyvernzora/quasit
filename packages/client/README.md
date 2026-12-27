@@ -52,9 +52,11 @@ quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 
 The command asks a running server for [`POST /check`](../server/README.md#http-api), which checks
 every binding of every task and type-checks every TypeScript task without running anything, and
-prints the answer's JSON without its `types` as `list` prints a listing, with the same escaping of
-terminal controls. It exits with status 0 when the answer is `ok`, and with 1 when it holds
-diagnostics. It shares the URL rule, the refusal of a redirect and the failure lines of `list`;
+prints the answer's JSON without its `types` and its `references` as `list` prints a listing, with
+the same escaping of terminal controls. Its `unreferenced` lists each binding of a TypeScript task
+that is granted and never referenced in the task's code, as `{ file, alias }`; like `unverified`,
+it is no problem. It exits with status 0 when the answer is `ok`, whatever `unreferenced` holds, and
+with 1 when it holds diagnostics. It shares the URL rule, the refusal of a redirect and the failure lines of `list`;
 its deadline for the whole answer is 120 seconds, since a check may wait in line behind another
 and then work for a minute. A `200` that does not have the shape of a check fails with
 `The server's answer is not a check`. `--workspace` names the checkout whose changes are

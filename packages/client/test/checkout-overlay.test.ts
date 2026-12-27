@@ -16,7 +16,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const clean = { ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], types: {} };
+const clean = {
+  ok: true,
+  diagnostics: [],
+  unreachable: [],
+  unusable: [],
+  unverified: [],
+  references: [],
+  unreferenced: [],
+  types: {},
+};
 const done = { run: { runId: "r1", task: "a", startedAt: 1, status: "succeeded" }, events: [] };
 
 /**
