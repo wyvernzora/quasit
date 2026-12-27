@@ -241,8 +241,9 @@ segment of the name as the title, with the full name as its tooltip; chips for i
 server runs (**Published** and its first seven characters) and, for a task whose files a checkout
 does not own, for files from a mount, and the description, or **No description yet.** The overview is
 one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
-the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, and
-then the tasks that call it; with none it says **Nothing starts it**. When one workflow alone starts
+the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
+those whose trigger polls it, then **Told about failures** for the failure task, and then the tasks
+that call it, as the list's row has them; with none it says **Nothing starts it**. When one workflow alone starts
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** lists what it may call, in the manifest's order, each with its kind (**Task**, **Prompt

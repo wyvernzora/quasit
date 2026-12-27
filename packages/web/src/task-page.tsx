@@ -49,7 +49,7 @@ export function TaskPage({ row, tasks, commit, tab, active, workflows }: Props) 
           </PageTab>
         </PageTabs>
         <TabsContent value="overview" className="flex flex-col gap-3.5">
-          <TaskOverview task={task} tasks={tasks} starters={row.starters} callers={row.callers} />
+          <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns

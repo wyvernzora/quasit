@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
-import { bindingText, cut, inputText, starterText } from "../src/overview.js";
+import { bindingText, cut, inputText, starterText, starts } from "../src/overview.js";
 import type { Workflow } from "../src/settings.js";
-import type { TaskEntry } from "../src/tasks.js";
+import { type TaskEntry, taskRows } from "../src/tasks.js";
 
 const tasks: TaskEntry[] = [
   { name: "support/classify", driver: "inference", description: "", path: "tasks/support/classify", tools: [] },
@@ -71,4 +71,22 @@ test("a fixed input reads as its first two fields, cut short after them", () => 
   expect(inputText({ mode: "quick", limit: 5 })).toBe('mode: "quick", limit: 5');
   expect(inputText({ mode: "quick", limit: 5, dry: true })).toBe('mode: "quick", limit: 5, …');
   expect(inputText({ filter: { open: true }, tags: ["a"] })).toBe('filter: {…}, tags: ["a"]');
+});
+
+test("what starts a task on its page are the facts of its row: pollers and the failure settings count too", () => {
+  const entry = (name: string): TaskEntry => ({ name, driver: "typescript", description: "", tools: [] });
+  const poller = { ...workflow, id: "w-2", name: "claim", task: "support/route" };
+  const settings = { workflows: [workflow, poller], server: { onFailure: "support/notify" } };
+  const [sweep, claim, notify, idle] = taskRows(
+    ["support/sweep", "support/claim", "support/notify", "support/idle"].map(entry),
+    settings,
+    [],
+  );
+  expect(sweep && starts(sweep).map(start => Object.keys(start)[0])).toEqual(["workflow"]);
+  expect(claim && starts(claim)).toEqual([
+    { poller: { workflow, status: "on" } },
+    { poller: { workflow: poller, status: "on" } },
+  ]);
+  expect(notify && starts(notify)).toEqual([{ told: true }]);
+  expect(idle && starts(idle)).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { triggerText } from "./settings.js";
-import type { Binding, Starter, TaskEntry } from "./tasks.js";
+import type { Binding, Starter, TaskEntry, TaskRow } from "./tasks.js";
 
 /** How the overview describes a binding: what it is, and the task's page when its target is a task. */
 export interface BindingText {
@@ -59,3 +59,15 @@ export function inputText(input: Readonly<Record<string, unknown>> | undefined) 
     .map(([key, value]) => key + ": " + (isObject(value) ? "{…}" : JSON.stringify(value)));
   return shown.join(", ") + (fields.length > 2 ? ", …" : "");
 }
+
+/** What starts a task on its overview: a workflow that starts it or polls it, the failure settings, or a caller. */
+export type Start =
+  { readonly workflow: Starter } | { readonly poller: Starter } | { readonly told: true } | { readonly caller: string };
+
+/** What starts a task, from the facts of its row in the list, so the page and the list agree. */
+export const starts = (row: TaskRow): Start[] => [
+  ...row.starters.map(workflow => ({ workflow })),
+  ...row.pollers.map(poller => ({ poller })),
+  ...(row.told ? [{ told: true as const }] : []),
+  ...row.callers.map(caller => ({ caller })),
+];
