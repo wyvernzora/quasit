@@ -4,10 +4,14 @@ import type { Problem } from "./settings.js";
 import { shortName } from "./task-sets.js";
 import type { TaskEntry } from "./tasks.js";
 
-/** What `GET /contracts` answers: every tool a run could call now, and the connections that did not list theirs. */
+/**
+ * What `GET /contracts` answers: every tool a run could call now, the connections that did not list theirs, and the
+ * tools a connection listed whose contract cannot be compiled, which `tools` leaves out.
+ */
 export interface ContractsAnswer {
   readonly tools: readonly Tool[];
   readonly unreachable: readonly string[];
+  readonly unusable: readonly string[];
 }
 
 /** One box of what a task may call: a target once however many aliases bind it. */
@@ -38,9 +42,10 @@ const connectionProblem = (problems: readonly Problem[], name: string) =>
 /**
  * What a task may call, one node per target in the manifest's order. A task reads as a prompt task or a task by its
  * driver. A tool reads or writes, a write unless `GET /contracts` shows it declared itself read-only, built in for the
- * server's own or with its connection's name, broken when the connection is unreachable or has a problem. A target
- * that is no task and no tool of a connection that answered does not exist. Until the contracts are read a tool's
- * line is empty.
+ * server's own or with its connection's name, broken when the connection is unreachable or has a problem. A tool the
+ * connection listed with a contract that cannot be compiled cannot be used, and one a broken connection did not list
+ * is broken. Any other target that is no task and no tool of a connection that answered does not exist. Until the
+ * contracts are read a tool's line is empty.
  */
 export function mayCall(
   task: TaskEntry,
@@ -63,7 +68,13 @@ export function mayCall(
     const tool = contracts.tools.find(each => each.name === target);
     const namespace = namespaceOf(target);
     const unreachable = contracts.unreachable.includes(namespace);
-    if (!tool && !unreachable) return { target, title: target, sub: "Does not exist", icon: "broken" };
+    if (!tool && !unreachable) {
+      const unusable = contracts.unusable.includes(target);
+      if (!unusable && !connectionProblem(problems, namespace))
+        return { target, title: target, sub: "Does not exist", icon: "broken" };
+      const sub = (unusable ? "Cannot be used, " : "Broken, ") + namespace;
+      return { target, title: target, sub, icon: "conn", broken: true };
+    }
     const writes = tool?.readOnly !== true;
     const verb = writes ? "Writes, " : "Reads, ";
     if (tool?.kind === "host")

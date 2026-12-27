@@ -30,6 +30,7 @@ const contracts: ContractsAnswer = {
     tool("survey/list", "connection", true),
   ],
   unreachable: ["crm"],
+  unusable: ["zendesk/merge"],
 };
 
 const tasks = [entry("helpdesk/classify", "inference"), entry("helpdesk/route", "typescript")];
@@ -92,6 +93,23 @@ test("a target that is no task and no tool of a connection that answered does no
     ["helpdesk/gone", "Does not exist"],
     ["zendesk/delete", "Does not exist"],
   ]);
+});
+
+test("a tool whose contract cannot be compiled cannot be used, and one a broken connection did not list is broken", () => {
+  const problem = { path: "/settings/connections/billing/auth/secret", code: "secret_missing", message: "m" };
+  expect(nodes(["zendesk/merge", "billing/charge", "billing2/charge"], [problem])).toEqual([
+    ["zendesk/merge", "Cannot be used, zendesk"],
+    ["billing/charge", "Broken, billing"],
+    ["billing2/charge", "Does not exist"],
+  ]);
+  const [unusable] = mayCall(entry("t", "typescript", ["zendesk/merge"]), tasks, contracts, []);
+  expect(unusable).toEqual({
+    target: "zendesk/merge",
+    title: "zendesk/merge",
+    sub: "Cannot be used, zendesk",
+    icon: "conn",
+    broken: true,
+  });
 });
 
 test("two aliases of one target are one node, in the manifest's order", () => {
