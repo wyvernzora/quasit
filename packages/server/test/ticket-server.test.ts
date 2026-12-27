@@ -10,6 +10,7 @@ import { openServer } from "@quasit/server";
 import { serveMcp, type McpTool } from "../../driver-mcp/test/mcp-server.js";
 
 import { call, settledRun } from "./api-workspace.js";
+import type { Reference } from "./check-workspace.js";
 import { connectionSettings, settingsFile } from "./server-workspace.js";
 import { classifierSteps } from "./ticket-engine.js";
 import { ticketFixture, type Scenario } from "./ticket-fixture.js";
@@ -85,8 +86,16 @@ test("the example checks clean against the fixture's tools, with types for each 
   const { port } = await ticketServer("open");
   const checked = await call(port, "POST", "/check", "{}");
   expect(checked.status).toBe(200);
-  const { types, ...rest } = checked.json as { types: Record<string, string> };
-  expect(rest).toEqual({ ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [] });
+  const { types, references, ...rest } = checked.json as { types: Record<string, string>; references: Reference[] };
+  expect(rest).toEqual({ ok: true, diagnostics: [], unreachable: [], unusable: [], unverified: [], unreferenced: [] });
+  expect(references.map(({ file, alias }) => `${file} ${alias}`)).toEqual([
+    "tasks/support/get-ticket/task.ts read",
+    "tasks/support/look-up-policy/task.ts read",
+    "tasks/support/route-if-open/task.ts write",
+    "tasks/support/route-ticket/task.ts get",
+    "tasks/support/route-ticket/task.ts classify",
+    "tasks/support/route-ticket/task.ts route",
+  ]);
   expect(Object.keys(types).sort()).toEqual(
     ["get-ticket", "look-up-policy", "route-if-open", "route-ticket"].map(name => `tasks/support/${name}/types.d.ts`),
   );

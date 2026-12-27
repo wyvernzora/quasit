@@ -139,6 +139,8 @@ test.each([
       unreachable: [],
       unusable: [],
       unverified: [],
+      references: [],
+      unreferenced: [],
       types: {},
     });
     expect(await runCode(server.engine, "echo")).toBe("invalid");

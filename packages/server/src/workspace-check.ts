@@ -8,7 +8,8 @@ import type { Lease } from "./connection-lease.js";
 import { sourceListing } from "./contract-list.js";
 import { OverlaidRefusal } from "./mount-names.js";
 import { readable } from "./repository-read.js";
-import { checkWorkspaceTasks, type TypedTask, type Unverified } from "./workspace-bindings.js";
+import { type Reference, typeFindings, type Unreferenced } from "./type-findings.js";
+import { checkWorkspaceTasks, type Unverified } from "./workspace-bindings.js";
 
 /** The answer of `POST /check`. */
 export interface CheckAnswer {
@@ -17,6 +18,8 @@ export interface CheckAnswer {
   readonly unreachable: readonly string[];
   readonly unusable: readonly string[];
   readonly unverified: readonly Unverified[];
+  readonly references: readonly Reference[];
+  readonly unreferenced: readonly Unreferenced[];
   /** The generated declarations of each TypeScript task under `tasks/`, by the path to write them at. */
   readonly types: Readonly<Record<string, string>>;
   readonly commit?: string;
@@ -29,32 +32,6 @@ export interface WorkspaceCheck extends Omit<BindingChecks, "tasks" | "listed"> 
   /** How the catalog's labels of the workspace begin, each followed by a path from its root. */
   readonly roots: readonly string[];
   readonly limits?: CheckLimits;
-}
-
-/** The type-check's findings, and the declarations of each task a checkout holds, by where they belong. */
-async function typeCheck(
-  typed: readonly TypedTask[],
-  run: (tasks: TypedTask["job"][]) => ReturnType<typeof checkTasks>,
-) {
-  const diagnostics: Diagnostic[] = [];
-  const types: Record<string, string> = {};
-  const checked = typed.length ? await run(typed.map(({ job }) => job)) : [];
-  typed.forEach(({ directory, at, job }, index) => {
-    const result = checked[index];
-    if (!result) return;
-    const file = directory + "/task.yaml";
-    if (result.declarations === undefined)
-      diagnostics.push({ file, code: "untyped", message: "The task's own schemas could not be converted to types" });
-    else if (directory.startsWith("tasks/")) types[directory + "/types.d.ts"] = result.declarations;
-    for (const alias of result.untyped) {
-      const message = `The schemas the tool ${alias} binds could not be converted to types; it is typed as unknown`;
-      const position = at(["tools", job.tools.findIndex(tool => tool.alias === alias)]);
-      diagnostics.push({ file, ...position, code: "untyped", message });
-    }
-    for (const { file: name, ...problem } of result.problems)
-      diagnostics.push({ file: directory + "/" + name, ...problem });
-  });
-  return { diagnostics, types };
 }
 
 /**
@@ -82,17 +59,19 @@ export function workspaceChecker({ catalog, connections, roots, limits = checkLi
     if (loaded instanceof QuasitError) {
       const diagnostics = [loadDiagnostic(loaded.code, loaded.message, roots)];
       const commit = loaded instanceof OverlaidRefusal ? loaded.commit : undefined;
-      const answer = { ok: false, diagnostics, unreachable, unusable, unverified: [], types: {} };
+      const lists = { unverified: [], references: [], unreferenced: [] };
+      const answer = { ok: false, diagnostics, unreachable, unusable, ...lists, types: {} };
       return { ...answer, ...(commit !== undefined && { commit }) };
     }
     const found = checkWorkspaceTasks(loaded, { ...bindings, listed: listing.tools }, held.broken);
     const remaining = () => ({ ...limits, timeoutMs: Math.max(1, deadline - Date.now()) });
-    const typing = await typeCheck(found.typed, jobs =>
+    const typing = await typeFindings(found.typed, jobs =>
       queue(deadline, signal, () => checkTasks(jobs, signal, remaining())),
     );
     const diagnostics = [...found.diagnostics, ...typing.diagnostics].sort(byPosition);
     const { commit } = loaded;
     const answer = { ok: !diagnostics.length, diagnostics, unreachable, unusable, unverified: found.unverified };
-    return { ...answer, types: typing.types, ...(commit !== undefined && { commit }) };
+    const { references, unreferenced, types } = typing;
+    return { ...answer, references, unreferenced, types, ...(commit !== undefined && { commit }) };
   }
 }

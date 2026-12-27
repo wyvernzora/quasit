@@ -915,7 +915,7 @@ escape: 26,214,400 bytes.
 curl -sS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8081/check
 ```
 
-The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, types, commit? }`:
+The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, references, unreferenced, types, commit? }`:
 
 - `diagnostics` holds each problem as `{ file, line?, column?, code, message }`, sorted by file and
   then position. `file` is a path from the workspace root, for a [mounted task](#mounted-tasks) one
@@ -926,6 +926,12 @@ The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, 
   `{ file, alias, target }`, except one to a broken connection, which is a diagnostic with the code
   `unavailable`. Nothing about such a binding can be known, so it is no diagnostic, and
   its tool is typed as taking and returning `unknown`.
+- `references` holds each place a TypeScript task's `task.ts` names one of its tools, as
+  `{ file, alias, line, column }`, `file` the `task.ts` named as in `diagnostics`, sorted by file
+  and then position. `unreferenced` holds each binding of such a task that no reference names, as
+  `{ file, alias }` with `file` its `task.yaml`, as in `unverified`, sorted by file and then alias.
+  Both cover every TypeScript task the check typed, mounted ones included, and an unreferenced
+  binding is no diagnostic: it leaves `ok` as it is, even in a task that has diagnostics.
 - `types` holds the generated declarations of each TypeScript task under `tasks/`, by the path to
   write them at, `tasks/<task directory>/types.d.ts`. Its first line
   is the marker the [TypeScript driver](../driver-typescript/README.md#generated-types) writes. A
@@ -962,8 +968,9 @@ What is checked, in order:
 5. Each typed `task.ts` is read, from its types, for the places it names its tools, as the
    [TypeScript driver](../driver-typescript/README.md#generated-types) describes. A use of `tools`
    or of the context that could hide which tool is meant, such as `Object.keys(tools)`,
-   `tools[name]` or a default export whose second parameter is not typed `Context`, is a
-   diagnostic `untraceable` in `task.ts` at that use, also in a task with type errors. Like any
+   `tools[name]` or a default export that is not a function of `task.ts` typed `Context`, is a
+   diagnostic `untraceable` in `task.ts` at that use, also in a task with type errors. The places
+   that name a tool are the answer's `references`, and the bindings none names `unreferenced`. Like any
    diagnostic it makes `ok` false, so a [publish](#publish-a-draft) of a draft with one is refused.
    A [pull](#pull-a-newer-commit) runs no check, neither the types nor this rule, so it deploys a
    commit that fails them as it deploys any commit that loads.
@@ -1299,7 +1306,7 @@ and what runs exactly as they were:
 6. The workspace is checked under the draft's overlay exactly as [`POST /check`](#http-api) checks
    it, its load, every binding and the types, holding the connections as a check does. A check
    that is not `ok` is `422` with `{ "code": "rejected", "check": { "ok", "diagnostics",
-"unreachable", "unusable", "unverified" } }`, the check's diagnostics exactly as `POST /check`
+"unreachable", "unusable", "unverified", "references", "unreferenced" } }`, the check's diagnostics exactly as `POST /check`
    answers them, without `types`: each names its file and position, and its message can quote the
    source, as there, such as `Cannot find name 'x'.`. The log line quotes none of it. A check that stops, past its deadline or its memory
    limit or because the client went away, is answered and logged as `POST /check` answers it, and
