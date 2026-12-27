@@ -61,7 +61,8 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   const hold = setInterval(() => undefined, 1 << 30);
   try {
     try {
-      server = await openServer({ workspace, ...settings, env: host.env, inference: host.inference, log: write });
+      const { env, encryptionKey, inference } = host;
+      server = await openServer({ workspace, ...settings, env, encryptionKey, inference, log: write });
     } catch (failure) {
       write({
         level: "error",

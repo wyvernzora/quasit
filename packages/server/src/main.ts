@@ -11,6 +11,12 @@ const clientCommands = new Map([
   ["publish", publishCommand],
 ]);
 
+// Taken out of `process.env` once the static imports above have loaded and before the server is loaded, so no child
+// process inherits it and no code that reads `process.env` sees it. The process's initial environment still holds it:
+// on Linux, code in this process and other processes of its user can read it through /proc/<pid>/environ.
+const encryptionKey = process.env.QUASIT_ENCRYPTION_KEY;
+delete process.env.QUASIT_ENCRYPTION_KEY;
+
 const args = process.argv.slice(2);
 const client = clientCommands.get(args[0] ?? "");
 
@@ -41,6 +47,7 @@ async function runServer() {
     ]);
     process.exitCode = await serveCommand(args, {
       env: process.env,
+      encryptionKey,
       signals: process,
       inference: options => createInferenceDriver({ ...options, ...(authPath && { authPath }) }),
     });

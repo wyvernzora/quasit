@@ -1,7 +1,7 @@
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { codes } from "@quasit/core";
+import { codes, type SecretStore } from "@quasit/core";
 
 import { fail } from "./api-failure.js";
 import { globalRequest } from "./api-runs.js";
@@ -19,6 +19,11 @@ export interface SettingsRoute {
   readonly workflows: Pick<WorkflowGate, "write" | "problems"> & { readonly states: WorkflowStates };
   /** Work out the settings again over the tasks a save has written, when the server saves. Never rejects. */
   readonly reread?: () => Promise<void>;
+  /**
+   * Where the secrets that `/secrets` sets are kept, or undefined when the server keeps none. It has no way to read a
+   * value, so no route can answer one.
+   */
+  readonly secrets: Omit<SecretStore, "values"> | undefined;
 }
 
 /** The paths `settingsRoute` answers, with the methods each allows. */

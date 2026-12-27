@@ -1,6 +1,7 @@
 import type { Json } from "@quasit/core";
 
 import { fields, text } from "./fields.js";
+import { isHeaderValue } from "./secret-rules.js";
 
 export interface Credential {
   readonly header: string;
@@ -27,9 +28,7 @@ function secret(env: Readonly<Record<string, string | undefined>>, variable: str
   const subject = `Environment variable ${variable} for connection ${connection}`;
   if (typeof value !== "string" || !value)
     throw new SecretError("secret_missing", path, subject + " is missing or empty");
-  // A header value that fetch rejects would be quoted in its error, so check it here without echoing it.
-  if (!/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(value))
-    throw new SecretError("secret_invalid", path, subject + " is not a valid header value");
+  if (!isHeaderValue(value)) throw new SecretError("secret_invalid", path, subject + " is not a valid header value");
   return value;
 }
 

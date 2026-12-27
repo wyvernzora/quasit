@@ -11,6 +11,7 @@ import { publishRoute } from "./api-publish.js";
 import { pullRoute } from "./api-pull.js";
 import { runPaths, type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
+import { secretPaths, secretsRoute } from "./api-secrets.js";
 import { type SettingsRoute, settingsPaths, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
 import type { ContractList } from "./contract-list.js";
@@ -26,7 +27,7 @@ export interface ApiRoutes extends RunRoutes {
   readonly check?: CheckRoute;
   /** The directory of the built web page, served at `/ui/` when given. */
   readonly page?: string | undefined;
-  /** Answers `GET` and `PUT /settings` and `GET /workflows/state`, when given. */
+  /** Answers `GET` and `PUT /settings`, `GET /workflows/state` and `/secrets`, when given. */
   readonly settings?: SettingsRoute;
 }
 
@@ -75,7 +76,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   }
   if (routes.settings) {
     settingsRoute(app, routes.settings, routes.log, routes.track);
-    paths.push(...settingsPaths);
+    secretsRoute(app, routes.settings.secrets, routes.log, routes.track);
+    paths.push(...settingsPaths, ...secretPaths);
   }
   if (pull) {
     pullRoute(app, pull);
