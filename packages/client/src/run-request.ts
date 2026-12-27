@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
-import { type Case, finite } from "./case-file.js";
+import { type Case, finite } from "@quasit/catalog";
+
 import { casePath, readCaseFile, taskDirectory } from "./case-files.js";
 import { ClientError, isObject } from "./server-request.js";
 

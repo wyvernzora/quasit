@@ -1,4 +1,5 @@
 export { name as taskName } from "./fields.js";
+export { type Case, type CaseAnswer, caseName, caseText, finite, parseCase } from "./case-file.js";
 export { filesystemCatalog } from "./filesystem-catalog.js";
 export type { CommitSummary } from "./commits.js";
 export { identityRule, messageRule, type CommitIdentity, type CommitRequest } from "./commit-fields.js";

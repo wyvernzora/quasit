@@ -70,6 +70,21 @@ commit alike: nothing in it is loaded or validated, even a file named `task.yaml
 part in the task's revision. A symbolic link named `cases` there still fails the load, as any link
 does, and a `cases` directory anywhere else, such as a namespace, is walked like any other.
 
+### Case files
+
+A case is a test run of a task, kept as `cases/<name>.json` in the task's directory, which the
+[client](../client/README.md#cases) replays and compares. The catalog holds the rule for one, so
+that every package that reads or writes a case judges it alike, and never loads a case itself:
+
+- `caseName` is the rule for a name: lowercase ASCII letters, digits, `-` and `_`, starting with
+  a letter or a digit, so a case cannot lie outside its `cases/` directory.
+- `parseCase(text)` resolves to `{ case }` when the text is one JSON object with only `input`,
+  `live`, `answers` and `expect`, of the shapes the client's README gives, and to `{ fault }`,
+  a sentence such as `Unknown member "inputs"`, otherwise. `finite(value)` is its check that a
+  JSON value holds only finite numbers, since `JSON.parse` reads `1e400` as `Infinity`.
+- `caseText(case)` is the text a case is written as: indented JSON with a final newline, its
+  members in the order above and an empty `live` or `answers` left out.
+
 ## Mounts
 
 A service can keep a directory of tasks, laid out exactly like `tasks/`, in its own repository. An

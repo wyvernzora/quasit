@@ -17,6 +17,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
+    "@quasit/catalog": "workspace:*",
     "yaml": "2.9.0"
   }
 }
