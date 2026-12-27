@@ -77,6 +77,10 @@
   --code-string: #0e6b3f;
   --code-comment: #5b6470;
   --code-number: #9a4a00;
+  --diff-add: #e7f4ea;
+  --diff-del: #fce9e7;
+  --diff-add-strong: #bfe3c9;
+  --diff-del-strong: #f6c7c1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -141,6 +145,10 @@
     --code-string: #5cc98a;
     --code-comment: #8b929c;
     --code-number: #f2b35b;
+    --diff-add: #152a1d;
+    --diff-del: #3a1d1a;
+    --diff-add-strong: #22502f;
+    --diff-del-strong: #5a2a26;
   }
 }
 
@@ -215,6 +223,10 @@
   --color-code-string: var(--code-string);
   --color-code-comment: var(--code-comment);
   --color-code-number: var(--code-number);
+  --color-diff-add: var(--diff-add);
+  --color-diff-del: var(--diff-del);
+  --color-diff-add-strong: var(--diff-add-strong);
+  --color-diff-del-strong: var(--diff-del-strong);
 }
 
 @layer base {

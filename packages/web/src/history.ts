@@ -55,10 +55,25 @@ export function selection(state: HistoryState, wanted: string | undefined): numb
   return state.cursor === undefined ? 0 : undefined;
 }
 
-/** The page to read next on its own: the first, then the next while the selected commit is not found. */
+/**
+ * The commit the one at `index` is compared with, what it changed being the difference: the next older one of the
+ * list, `null` for the oldest of the whole history, whose files are all new, and `undefined` while the next older one
+ * is on a page not read yet.
+ */
+export function comparedWith(state: HistoryState, index: number): string | null | undefined {
+  const older = state.commits[index + 1];
+  if (older) return older.commit;
+  return state.cursor === undefined ? null : undefined;
+}
+
+/**
+ * The page to read next on its own: the first, then the next while the selected commit is not found, or while the
+ * commit it is compared with is on it.
+ */
 export function nextRead(state: HistoryState, wanted: string | undefined): string | undefined {
   if (!state.read) return "";
-  if (selection(state, wanted) === undefined) return state.cursor;
+  const index = selection(state, wanted);
+  if (index === undefined || comparedWith(state, index) === undefined) return state.cursor;
   return undefined;
 }
 

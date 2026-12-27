@@ -1,5 +1,6 @@
 import { HistoryList } from "./history-list.js";
-import { selection } from "./history.js";
+import { CommitDiff } from "./commit-diff.js";
+import { comparedWith, selection } from "./history.js";
 import { ReadFailure } from "./read-failure.js";
 import { commitHash } from "./route.js";
 import type { TaskEntry } from "./tasks.js";
@@ -26,19 +27,22 @@ export function TaskHistory({ task, commit, shown, wanted }: Props) {
     return <p className={muted}>The server runs the working tree, so this task has no published commits.</p>;
   if (task.path === undefined)
     return <p className={muted}>This task comes from a mount. Its code is not kept in this workspace.</p>;
-  return <Commits name={task.name} shown={shown} wanted={wanted} />;
+  return <Commits name={task.name} dir={task.path} shown={shown} wanted={wanted} />;
 }
 
 interface CommitsProps {
   readonly name: string;
+  readonly dir: string;
   readonly shown: boolean;
   readonly wanted: string | undefined;
 }
 
 /** The task's commits, read page by page, and the one selected. */
-function Commits({ name, shown, wanted }: CommitsProps) {
+function Commits({ name, dir, shown, wanted }: CommitsProps) {
   const { state, ask } = useHistory(name, shown, wanted);
   const index = selection(state, wanted);
+  const selected = index === undefined ? undefined : state.commits[index]?.commit;
+  const base = index === undefined ? undefined : comparedWith(state, index);
   const { failed, cursor } = state;
   return (
     <div className="flex flex-col gap-3.5">
@@ -56,9 +60,9 @@ function Commits({ name, shown, wanted }: CommitsProps) {
         <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
           <HistoryList
             commits={state.commits}
-            selected={index === undefined ? undefined : state.commits[index]?.commit}
-            onSelect={selected => {
-              location.hash = commitHash(name, selected);
+            selected={selected}
+            onSelect={commit => {
+              location.hash = commitHash(name, commit);
             }}
             onMore={
               cursor !== undefined && state.asking === undefined && !failed
@@ -68,6 +72,11 @@ function Commits({ name, shown, wanted }: CommitsProps) {
                 : undefined
             }
           />
+          <section aria-label="Diff" className="flex min-w-0 flex-col gap-3.5">
+            {selected !== undefined && base !== undefined && shown && (
+              <CommitDiff task={name} dir={dir} commit={selected} base={base} />
+            )}
+          </section>
         </div>
       )}
     </div>
