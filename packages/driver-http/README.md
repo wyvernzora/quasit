@@ -13,7 +13,8 @@ secrets are read.
 ## The `request` tool
 
 An `http` connection publishes one tool, `<name>/request`, such as `tickets-api/request`. Listing it
-contacts nothing. Its contract is authored here and uses the strict schema tier.
+contacts nothing. Its contract is authored here and uses the strict schema tier. It never declares
+[`readOnly`](../core/README.md#tool-grants), because each call chooses its own method.
 
 Input:
 
