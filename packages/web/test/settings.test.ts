@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
 import {
-  otherProblems,
   rowStatus,
   type SettingsAnswer,
   switchBody,
@@ -45,7 +44,7 @@ test("a switch sends back the document read, with only that workflow's enabled c
   expect(JSON.stringify(switchBody(answer, "w-2", false))).toBe(`{"version":7,"settings":${document(false)}}`);
 });
 
-test("a workflow's problem is the one under its index, and the others are listed apart", () => {
+test("a workflow's problem is the one under its index", () => {
   const problems = [
     { path: "/settings/workflows/10/input", code: "input_refused", message: "refused" },
     { path: "/settings/workflows/1/task", code: "unknown_task", message: "Unknown task at /settings/workflows/1/task" },
@@ -55,10 +54,6 @@ test("a workflow's problem is the one under its index, and the others are listed
   expect(workflowProblem(problems, 1)?.code).toBe("unknown_task");
   expect(workflowProblem(problems, 10)?.message).toBe("refused");
   expect(workflowProblem(problems, 0)).toBeUndefined();
-  expect(otherProblems(problems).map(problem => problem.path)).toEqual([
-    "/settings/connections/api/auth/secret",
-    "/settings/server/onFailure",
-  ]);
 });
 
 test("a workflow switched on with a problem reads as broken, not as off", () => {

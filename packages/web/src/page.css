@@ -284,23 +284,3 @@ aside section {
 .usage table {
   width: auto;
 }
-
-.workflows {
-  padding: 1em;
-}
-
-.workflow-table td {
-  vertical-align: top;
-}
-
-.workflow-table td p {
-  margin: 0.2em 0 0;
-}
-
-.workflow-table span.status {
-  white-space: nowrap;
-}
-
-.problems > li {
-  margin-bottom: 0.25em;
-}

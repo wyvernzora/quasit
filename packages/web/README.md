@@ -47,8 +47,8 @@ outside closes it. Beside it is a box to ask for a change to the code, disabled 
 added to the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists
 problems, a warning button counts them ("1 problem", "2 problems") and opens the list, each
 problem's code and message in the server's order and words; it closes on Escape. With no problem it
-shows nothing. The count comes from the same settings document as the [workflows view](#workflows)
-and is read when that one or the [tasks](#tasks) are.
+shows nothing. The count comes from the settings document, read when the page loads and when the
+workflows, the [tasks](#tasks) or the [runs](#runs) are opened.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
@@ -63,8 +63,8 @@ each font's SIL Open Font License beside it in `dist/page/assets/`. The icons ar
 shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
 from the 100-line cap and the project's own lint rules. The screens share the console's page pieces
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
-tables. The tasks and runs screens use these and the theme's colours only. The workflows and editor
-screens keep their own style sheet, `src/page.css`, and stay light in either scheme.
+tables. The tasks and runs screens use these and the theme's colours only. The editor keeps its own
+style sheet, `src/page.css`, and stays light in either scheme.
 
 ## Runs
 
@@ -89,8 +89,7 @@ run at all the panel says that counts appear once something runs.
 The filters, **Workflow** (each workflow of the settings document by name), **Task**, **Status** and
 **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to `GET /runs` as
 `workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with `test=false`. The
-address `#runs?workflow=<id>`, which the [workflows view](#workflows) links to, sets the Workflow
-filter alone; changing a filter leaves that address.
+address `#runs?workflow=<id>` sets the Workflow filter alone; changing a filter leaves that address.
 
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
 first eight characters linking to its page with the full ID as the tooltip, the task's last segment
@@ -139,31 +138,6 @@ the total), marked incomplete when the call reported only part of them; and **Co
 its kind, whether it reads or writes, and the shapes of the input and output it recorded. After these
 come, when there is one, the time it waited for a slot, its mode in a test run, its conversation, and
 a warning that the end of the trace may be missing when the run store reports a partial write.
-
-## Workflows
-
-The workflows view, `#workflows`, lists the workflows of the server's
-[settings document](../server/README.md#settings), one row each in the document's order: a switch,
-the name, the task, the trigger in words (a schedule as its cron expression and zone, a source task
-as `polls <source> every <n> s`), the fixed input as compact JSON, and a link to the workflow's
-runs. A workflow switched on reads as `on`, or as `broken` when the server lists a problem for it,
-whose message the row shows; a workflow switched off reads as `off`. Each state is a word and a
-glyph as well as a colour. With no workflow the view says so. Below the table, each problem that
-is no workflow's, such as a connection whose secret is unset, is listed with its path and message.
-
-The page reads `GET /settings` when it loads, for the header's problems, and the view reads it again
-when it is opened and on **Reload**; nothing polls. A switch
-sends `PUT /settings` with the version and the document last read, changed only in that
-workflow's `enabled`, so every other field, those the page does not know included, goes back as
-read. A stored write shows the answer's document and problems. A `409` `conflict` means the
-document changed elsewhere: the view says that the switch was not applied and reads the document
-again, once, and does not retry. Only when that read succeeds does it show the new document as the
-current one; when it fails, the view says the settings could not be read again and shows the
-failure beside the document it had. Any other refusal, such as `400` `invalid` for switching on a workflow
-whose task is missing, leaves the switch as the server holds it and shows the message on the row.
-The view sends one request at a time: while a read or a write is in flight, every switch and
-**Reload** are disabled, and opening the view again starts no read, since the request in flight
-brings the document. The view creates, edits, deletes and reorders no workflow.
 
 ## Tasks
 

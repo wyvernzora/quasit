@@ -103,9 +103,6 @@ export function runHash(runId: string, invocationId?: string) {
   return "#" + segments.map(encodeURIComponent).join("/");
 }
 
-/** The hash of the runs a workflow started. */
-export const workflowRunsHash = (id: string) => "#runs?" + new URLSearchParams({ workflow: id }).toString();
-
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
 

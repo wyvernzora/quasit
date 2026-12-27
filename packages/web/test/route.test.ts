@@ -9,7 +9,6 @@ import {
   setHash,
   taskHash,
   workflowHash,
-  workflowRunsHash,
 } from "../src/route.js";
 
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
@@ -26,8 +25,7 @@ test("a hash names the tasks, the workflows, or the runs with a run and one of i
 });
 
 test("a hash names the runs of one workflow, its ID escaped", () => {
-  expect(workflowRunsHash("0d9c/1f0e&x")).toBe("#runs?workflow=0d9c%2F1f0e%26x");
-  expect(route(workflowRunsHash("0d9c/1f0e&x"))).toEqual({ view: "runs", workflow: "0d9c/1f0e&x" });
+  expect(route("#runs?workflow=0d9c%2F1f0e%26x")).toEqual({ view: "runs", workflow: "0d9c/1f0e&x" });
   expect(route("#runs?workflow=")).toEqual({ view: "runs" });
   expect(route("#runs?other=1")).toEqual({ view: "runs" });
   expect(route("#tasks?workflow=w")).toEqual({ view: "tasks" });

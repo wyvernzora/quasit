@@ -54,10 +54,6 @@ const workflowsPath = "/settings/workflows/";
 export const workflowProblem = (problems: readonly Problem[], index: number) =>
   problems.find(problem => problem.path.startsWith(workflowsPath + String(index) + "/"));
 
-/** The problems that are no workflow's: a broken connection or server setting. */
-export const otherProblems = (problems: readonly Problem[]) =>
-  problems.filter(problem => !problem.path.startsWith(workflowsPath));
-
 /** How a row reads: switched on and running, switched off, or switched on and broken, which runs nothing. */
 export function rowStatus(workflow: Workflow, problem: Problem | undefined) {
   if (!workflow.enabled) return "off";
