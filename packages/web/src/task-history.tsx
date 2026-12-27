@@ -4,6 +4,7 @@ import { comparedWith, selection } from "./history.js";
 import { ReadFailure } from "./read-failure.js";
 import { commitHash } from "./route.js";
 import type { TaskEntry } from "./tasks.js";
+import { unlistedText } from "./unlisted.js";
 import { useHistory } from "./use-history.js";
 
 interface Props {
@@ -20,15 +21,13 @@ const muted = "text-muted-foreground";
 
 /**
  * A task's History tab: the commits that changed its directory, beside what the selected one changed. A server that
- * reads a working tree has no commits, and a task without a `path` has no directory whose commits it could list: a
- * mounted task, but also one in a directory named `cases` or one too deep for an overlay to name, which the task list
- * does not tell apart.
+ * reads a working tree has no commits, and a task without a `path` has no directory whose commits it could list, for
+ * the reason the task list gives.
  */
 export function TaskHistory({ task, commit, shown, wanted }: Props) {
   if (commit === undefined)
     return <p className={muted}>The server runs the working tree, so this task has no published commits.</p>;
-  if (task.path === undefined)
-    return <p className={muted}>The server has no directory to follow for this task's history.</p>;
+  if (task.unlisted !== undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   return <Commits name={task.name} dir={task.path} shown={shown} wanted={wanted} />;
 }
 

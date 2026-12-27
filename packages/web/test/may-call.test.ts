@@ -7,6 +7,7 @@ const entry = (name: string, driver: string, targets: readonly string[] = []): T
   name,
   driver,
   description: "",
+  path: "tasks/" + name,
   tools: targets.map((target, index) => ({ alias: "a" + String(index), target })),
 });
 

@@ -3,6 +3,7 @@ import { PageHeader } from "./page-header.js";
 import { setHash } from "./route.js";
 import { shortName } from "./task-sets.js";
 import { kindText, type TaskEntry } from "./tasks.js";
+import { unlistedChip } from "./unlisted.js";
 
 interface Props {
   readonly task: TaskEntry;
@@ -12,7 +13,7 @@ interface Props {
 
 /**
  * The task's place under the tasks, one step per segment of its name, each set a link to the list narrowed to it, its name, its kind, the published commit in
- * view, whether its files come from a mount, and its description.
+ * view, why its files are not listed when they are not, and its description.
  */
 export function TaskHeader({ task, commit }: Props) {
   const segments = task.name.split("/");
@@ -29,7 +30,7 @@ export function TaskHeader({ task, commit }: Props) {
         <>
           <Chip icon={task.driver === "inference" ? "model" : "task"}>{kindText(task.driver)}</Chip>
           {commit !== undefined && <Chip icon="cap3">Published {commit.slice(0, 7)}</Chip>}
-          {task.path === undefined && <Chip>Files from a mount</Chip>}
+          {task.unlisted !== undefined && <Chip>{unlistedChip(task.unlisted)}</Chip>}
         </>
       }
       sub={task.description || "No description yet."}
