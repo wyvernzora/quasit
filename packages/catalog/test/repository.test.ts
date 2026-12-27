@@ -368,6 +368,16 @@ describe("hardening", () => {
     );
   });
 
+  it("rejects a blob the object store no longer holds as a GitError, and a tree at the path as no GitError", async () => {
+    const { root, first, repository } = await history();
+    const blob = git(root, "rev-parse", first + ":tasks/a.txt");
+    await rm(join(root, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+    const missing = repository.read(first, ["tasks/a.txt"]);
+    await expect(missing).rejects.toBeInstanceOf(GitError);
+    await expect(missing).rejects.toThrow("git cat-file: No object at " + first.slice(0, 12) + ":tasks/a.txt");
+    await expect(repository.read(first, ["tasks"])).rejects.not.toBeInstanceOf(GitError);
+  });
+
   it("refuses to request a path with a newline", async () => {
     const { first, repository } = await history();
     await expect(repository.read(first, ["tasks/a.txt\nmain:tasks/a.txt"])).rejects.toThrow(
