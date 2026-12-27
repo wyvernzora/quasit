@@ -805,6 +805,7 @@ one or changing its interval takes no commit.
 | --- | --- |
 | ID | Assigned by the server when the workflow is created and never changed. Keys the trigger's cursor and identifies the workflow in history |
 | Name | A label for people, shown in logs and failure notices. Renaming a workflow disturbs neither its cursor nor its history |
+| Folder | Optional, a path of names for people to file the workflow under. Nothing the workflow does reads it |
 | Task | The task each run starts |
 | Trigger | Exactly one: a source, its interval or schedule, whether runs may overlap and the source's settings |
 | Input | Fixed values for some of the task's input properties |

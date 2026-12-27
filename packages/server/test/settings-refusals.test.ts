@@ -24,6 +24,8 @@ const secret = (name: string) => http({ auth: { header: "Authorization", secret:
 const name =
   "Expected 1 to 100 characters, no control character and no white space at either end, at /settings/workflows/0/name";
 
+const folder = (index: number) =>
+  "Expected 1 to 8 parts joined by /, each a valid workflow name, at /settings/workflows/" + String(index) + "/folder";
 const limit = (key: string) => "Expected a nonnegative safe integer at /settings/server/limits/" + key;
 const sessions = "Expected an integer from 1 to 2147483647 at /settings/server/maxSessions";
 const failureTask = "Expected a task name at /settings/server/onFailure";
@@ -107,6 +109,27 @@ test.each<[string, unknown, string]>([
     "Expected well-formed Unicode text at /settings/workflows/0/name",
   ],
   ["a repeated name", { workflows: [workflow(), workflow()] }, "Duplicate workflow name at /settings/workflows/1/name"],
+  [
+    "a repeated name in another folder",
+    { workflows: [workflow({ folder: "a" }), workflow({ folder: "b" })] },
+    "Duplicate workflow name at /settings/workflows/1/name",
+  ],
+  ["an empty folder", at(1, { folder: "" }), folder(1)],
+  ["a folder of nine parts", at(0, { folder: "a/b/c/d/e/f/g/h/i" }), folder(0)],
+  ["a folder with an empty part", at(0, { folder: "support//tickets" }), folder(0)],
+  ["a folder with a leading /", at(0, { folder: "/support" }), folder(0)],
+  ["a folder with a trailing /", at(0, { folder: "support/" }), folder(0)],
+  ["a folder part with white space in front", at(0, { folder: "support/ tickets" }), folder(0)],
+  ["a folder part with white space behind", at(0, { folder: "support /tickets" }), folder(0)],
+  ["a folder part of 101 characters", at(0, { folder: "support/" + "n".repeat(101) }), folder(0)],
+  ["a folder with a control character", at(0, { folder: "support/tick\u0007ets" }), folder(0)],
+  ["a folder that is a number", at(0, { folder: 5 }), folder(0)],
+  ["a null folder", at(0, { folder: null }), folder(0)],
+  [
+    "a folder that is not well-formed Unicode",
+    at(0, { folder: "support\ud800" }),
+    "Expected well-formed Unicode text at /settings/workflows/0/folder",
+  ],
   ["a task that is not a task name", at(1, { task: "support/../x" }), "Invalid name at /settings/workflows/1/task"],
   ["no task", at(0, { task: undefined }), "Expected nonempty text at /settings/workflows/0/task"],
   ["no trigger", at(0, { trigger: undefined }), "Expected an object at /settings/workflows/0/trigger"],
