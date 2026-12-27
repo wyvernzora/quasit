@@ -1,5 +1,6 @@
 export { name as taskName } from "./fields.js";
 export { filesystemCatalog } from "./filesystem-catalog.js";
+export type { CommitSummary } from "./commits.js";
 export { identityRule, messageRule, type CommitIdentity, type CommitRequest } from "./commit-fields.js";
 export { gitCatalog, overlaidCommit } from "./git-catalog.js";
 export { GitError } from "./git.js";

@@ -4,10 +4,12 @@ import { advance } from "./advance.js";
 import { blobs } from "./blobs.js";
 import { writeCommit } from "./commit.js";
 import type { CommitRequest } from "./commit-fields.js";
+import { commits, type CommitSummary } from "./commits.js";
 import { differing } from "./differing.js";
 import { git, GitError } from "./git.js";
 import { locate } from "./locate.js";
 import { names } from "./names.js";
+import { full } from "./object-name.js";
 import { entries } from "./tree.js";
 
 export interface TreeEntry {
@@ -37,17 +39,12 @@ export interface GitRepository {
   read(commit: string, paths: readonly string[]): Promise<Uint8Array[]>;
   /** The paths of `paths` whose file is not the same in the trees of two commits, sorted. */
   differing(from: string, to: string, paths: readonly string[]): Promise<string[]>;
+  /** The commits from `from` along first parents, newest first, at most `count`, with `path` only those that changed it. */
+  commits(from: string, count: number, path?: string): Promise<CommitSummary[]>;
   /** Write the overlay over the parent's tree as one new commit, moving no ref, and answer its full object name. */
   commit(request: CommitRequest): Promise<string>;
   /** Move the local branch `ref` from the commit `from` to `to` only if it is at `from` now, answering whether it moved. */
   advance(ref: string, from: string, to: string): Promise<boolean>;
-}
-
-const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-
-export function full(commit: string) {
-  if (!objectName.test(commit)) throw new QuasitError(codes.invalid, "Expected a full object name: " + commit);
-  return commit;
 }
 
 export async function gitRepository(path: string): Promise<GitRepository> {
@@ -97,6 +94,7 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
     async differing(from, to, paths) {
       return differing(directory, named(from), named(to), paths);
     },
+    commits: async (from, count, path) => commits(directory, named(from), count, path),
     commit: request => writeCommit(repository, named, request),
     advance: (ref, from, to) => advance(repository, named, ref, from, to),
   };
