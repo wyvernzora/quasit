@@ -11,6 +11,7 @@ import type { ServerHost } from "./server-host.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { Scheduler } from "./scheduler.js";
 import type { ServerGate } from "./server-gate.js";
+import { settingsAgain } from "./settings-again.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import { settingsParts } from "./settings-parts.js";
 import { workflowGate } from "./workflow-gate.js";
@@ -79,16 +80,9 @@ export function serverDeployment(deploying: Deploying) {
     ...gated,
     states: workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler),
   };
-  /** Work out the settings again over the tasks a save has changed, unless the read fails or shutdown has begun. */
-  const reread = () =>
-    workflows.queue
-      .run(async () => {
-        const found = await deployed();
-        if (!deploying.closing()) workflows.apply(found);
-      })
-      .catch(() => undefined);
+  const again = settingsAgain(workflows, parts, deployed, deploying.closing);
   if (repository === undefined || host.ref === undefined || now.commit === undefined)
-    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, reread };
+    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, ...again };
   const commits = commitDeployment({
     ...deploying,
     repository,
@@ -99,5 +93,5 @@ export function serverDeployment(deploying: Deploying) {
       tasks = next;
     },
   });
-  return { ...commits, workflows, connections: gate, reread };
+  return { ...commits, workflows, connections: gate, ...again };
 }

@@ -22,7 +22,7 @@ import { openWorkspace } from "./open-workspace.js";
 /** Open the host for one workspace: its engine, health check, API and workflows. Its store is checked first. */
 export async function openServer(host: ServerHost): Promise<Server> {
   const opened = await openWorkspace(host, historyOf(host));
-  const { loaded, recorded, stores, repository, deploy, settings, stored, connections, branch } = opened;
+  const { loaded, recorded, stores, repository, deploy, settings, stored, connections, branch, secrets } = opened;
   const log = logSink(host.log ?? (() => 0));
   const server = serverGate(stored.settings.server, log, max => inference.setMaxSessions?.(max));
   const now: Running = { commit: loaded.commit, tasks: loaded.size };
@@ -47,8 +47,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const deploying = { host, repository, now, catalog, connections, log, notifier, stores, closing: () => closing };
   const kept = { loaded, recorded, branch, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
   const deployment = serverDeployment({ ...deploying, ...kept, check: check.check, scheduler: () => scheduler });
-  const { workflows, pull, source, reread } = deployment;
-  const routed = { keeper: settings, workflows, reread, secrets: stores.secrets };
+  const { workflows, pull, source, reread, reconnect } = deployment;
+  const routed = { keeper: settings, workflows, reread, reconnect, secrets: secrets.store };
   const own = { reader, notifier, log, maxBytes, contracts, check, settings: routed };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, pull, source);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.

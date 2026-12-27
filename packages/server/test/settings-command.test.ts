@@ -10,7 +10,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { settingsCommand, settingsUsage } from "@quasit/client";
 import { openServer } from "@quasit/server";
 
-import { apiServer, call } from "./api-workspace.js";
+import { apiServer, call, putSecrets } from "./api-workspace.js";
 import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
 
 // Start-up can be slow on a loaded machine.
@@ -42,7 +42,7 @@ const sent = {
     "tickets-api": {
       driver: "http",
       baseUrl: "https://tickets.internal.example",
-      auth: { header: "Authorization", secret: "QUASIT_SECRET_TICKETS_TOKEN" },
+      auth: { header: "Authorization", secret: "tickets-token" },
     },
   },
   server: { captureConversation: true },
@@ -50,7 +50,7 @@ const sent = {
 
 /** A made-up value for the connection's secret, so a server holds the connection as usable. No answer may carry it. */
 const token = "made-up-tickets-token-7c41";
-const env = { QUASIT_SECRET_TICKETS_TOKEN: token };
+const env = { "tickets-token": token };
 
 /** A server whose stored document is `sent`, with the document as it stored it. */
 async function source() {
@@ -90,12 +90,14 @@ test("an export is a --settings file that gives a new server the same document, 
     workspace: await serverWorkspace(files),
     memory: true,
     settings: await file(exported),
-    env,
+    env: {},
     apiPort: 0,
     inference: () => Promise.resolve(fakeInference().driver),
     log: () => undefined,
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
+  // A secret is not part of the document: the new server holds it once it is set.
+  await putSecrets(server.apiPort ?? 0, env);
   const got = await call(server.apiPort ?? 0, "GET", "/settings");
   expect(got.text).not.toContain(token);
   expect(got.json).toEqual({ version: 1, settings: from.settings, problems: [] });

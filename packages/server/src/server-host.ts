@@ -37,9 +37,8 @@ export interface ServerHost extends ApiOptions {
    */
   readonly apiPort?: number;
   /**
-   * The secrets the settings' connections name are read from here, and so is `DATABASE_URL`, a Postgres connection
-   * string that keeps run history and trigger state in that database. It is a secret too: no log entry or error quotes
-   * it.
+   * `DATABASE_URL` is read from here, a Postgres connection string that keeps run history and trigger state in that
+   * database. It is a secret: no log entry or error quotes it. The connections' secrets are never read from here.
    */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**

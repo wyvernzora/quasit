@@ -17,7 +17,7 @@ import { openPostgres } from "@quasit/store-postgres";
 
 import { parseYaml } from "../src/parse-yaml.js";
 
-import { call } from "./api-workspace.js";
+import { call, putSecrets } from "./api-workspace.js";
 import { serverWorkspace, settingsFile } from "./server-workspace.js";
 
 export { settingsFile };
@@ -120,8 +120,8 @@ interface Options {
   readonly overlays?: boolean;
   /** Open the API on a free port. */
   readonly api?: boolean;
-  /** The environment, for the secrets that the settings' connections name. */
-  readonly env?: Record<string, string>;
+  /** The secrets that the settings' connections name, set through `PUT /secrets` once the server is open. */
+  readonly secrets?: Record<string, string>;
   /** Keep history and leases in the database this names, instead of in memory. */
   readonly url?: string;
 }
@@ -198,12 +198,10 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   };
   const server = await openServer({
     workspace,
-    ...(options.url
-      ? { env: { ...options.env, DATABASE_URL: options.url } }
-      : { memory: true, env: options.env ?? {}, ...settings }),
+    ...(options.url ? { env: { DATABASE_URL: options.url } } : { memory: true, env: {}, ...settings }),
     ...(options.healthPort && { healthPort: 0 }),
     ...(options.overlays && { apiPort: 0, overlays: true }),
-    ...(options.api && { apiPort: 0 }),
+    ...((options.api === true || options.secrets !== undefined) && { apiPort: 0 }),
     inference: () => Promise.resolve(driver),
     triggers: store,
     log,
@@ -211,6 +209,7 @@ export async function triggerServer(files: Record<string, string>, options: Opti
   onTestFinished(() =>
     options.closeDriver ? server.close({ graceMs: 0 }).catch(() => undefined) : server.close({ graceMs: 0 }),
   );
+  await putSecrets(server.apiPort ?? 0, options.secrets ?? {});
   /**
    * Fails with the condition and the log so far after three seconds unsatisfied, so a hang reads as a failure. The
    * timer comes from `node:timers`, which fake timers leave real.

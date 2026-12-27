@@ -17,8 +17,10 @@ import type { WorkflowStates } from "./workflow-state.js";
 export interface SettingsRoute {
   readonly keeper: SettingsKeeper;
   readonly workflows: Pick<WorkflowGate, "write" | "problems"> & { readonly states: WorkflowStates };
-  /** Work out the settings again over the tasks a save has written, when the server saves. Never rejects. */
+  /** Work out the settings again over the tasks a save has written. Never rejects. */
   readonly reread?: () => Promise<void>;
+  /** Build the connections again over the tasks the server runs, with a secret just set or deleted. */
+  readonly reconnect: () => Promise<void>;
   /**
    * Where the secrets that `/secrets` sets are kept, or undefined when the server keeps none. It has no way to read a
    * value, so no route can answer one.

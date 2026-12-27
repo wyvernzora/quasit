@@ -11,6 +11,8 @@ import {
   type ToolPolicy,
 } from "@quasit/core";
 
+import { secretsOf } from "../../connections/test/secrets.js";
+
 import { secret, serve } from "./server.js";
 
 const schema = { type: "object" };
@@ -37,10 +39,10 @@ it("runs a task that calls the request tool and keeps the secret out of the hist
     "tickets-api": {
       driver: "http",
       baseUrl: origin,
-      auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" },
+      auth: { header: "Authorization", secret: "token" },
     },
   };
-  const connections = connectionsOf(config, { QUASIT_SECRET_TOKEN: secret }, { http: httpConnection });
+  const connections = connectionsOf(config, secretsOf({ token: secret }), { http: httpConnection });
   const open = vi.fn<TaskDriver["open"]>((_, __, invocation) =>
     Promise.resolve({ run: () => invocation.call("tickets", call), dispose: () => Promise.resolve() }),
   );

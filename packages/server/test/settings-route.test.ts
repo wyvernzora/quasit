@@ -16,7 +16,11 @@ function settingsApp(store = inMemoryKeyValueStore()) {
   const deployed = () => Promise.resolve({ tasks: new Map(), mounts: [] });
   const notifier = { send: vi.fn(), watch: vi.fn() };
   const parts = settingsParts(
-    connectionGate(connectionHolder({}), vi.fn(), notifier),
+    connectionGate(
+      connectionHolder(() => "secret_missing"),
+      vi.fn(),
+      notifier,
+    ),
     serverGate({}, vi.fn(), vi.fn()),
   );
   const stored = { version: 0, settings: { workflows: [], connections: {}, server: {} } };
@@ -36,6 +40,7 @@ function settingsApp(store = inMemoryKeyValueStore()) {
           ...workflowGate({ keeper, deployed, parts, log: vi.fn(), notifier, run: vi.fn() }, stored),
           states: () => Promise.resolve([]),
         },
+        reconnect: () => Promise.resolve(),
         secrets: undefined,
       },
     },

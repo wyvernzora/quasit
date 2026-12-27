@@ -98,7 +98,7 @@ test("a connection broken at start-up beside a missing failure task attempts no 
   const api = {
     driver: "http",
     baseUrl: "http://127.0.0.1:9",
-    auth: { header: "Authorization", secret: "QUASIT_SECRET_UNSET" },
+    auth: { header: "Authorization", secret: "unset" },
   };
   const { server, entries } = await apiServer(settled({ connections: { api }, server: { onFailure: "ops/missing" } }));
   await server.close({ graceMs: 60_000 });

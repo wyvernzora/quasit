@@ -29,7 +29,7 @@ connections:
   tickets-api:
     driver: http
     baseUrl: https://tickets.internal.example
-    auth: { header: Authorization, secret: QUASIT_SECRET_TICKETS_TOKEN }
+    auth: { header: Authorization, secret: tickets-token }
 `;
 
 /** A workspace holding `echo` and, at `settings.yaml`, the text given, or a directory when it is undefined. */
@@ -43,7 +43,7 @@ async function withSettings(text: string | undefined) {
 
 /**
  * Run `quasit serve` with the arguments given until it is ready or has exited, and give a way to stop it. The
- * environment sets the secret the settings name.
+ * environment holds a value under the secret's name, which no connection reads.
  */
 async function serve(args: string[]) {
   const lines: string[] = [];
@@ -51,8 +51,8 @@ async function serve(args: string[]) {
   const listeners: (() => void)[] = [];
   const ready = Promise.withResolvers<undefined>();
   const code = serveCommand(["serve", ...args], {
-    // CLOUD_CREDENTIAL holds the value that no line may quote, as a variable not set aside for connections.
-    env: { QUASIT_SECRET_TICKETS_TOKEN: "made-up-token", CLOUD_CREDENTIAL: secret },
+    // CLOUD_CREDENTIAL holds the value that no line may quote.
+    env: { "tickets-token": "made-up-token", CLOUD_CREDENTIAL: secret },
     signals: { on: (_signal, listener) => listeners.push(listener), off: () => undefined },
     inference: () => Promise.resolve(fakeInference().driver),
     output: {
@@ -76,7 +76,9 @@ test("--settings stores the file as the first document, version 1, with its IDs 
   const { workspace, file } = await withSettings(yaml);
   const serving = await serve(["--workspace", workspace, "--memory", "--settings", file, "--api-port", "0"]);
   try {
-    const [broken, ready] = serving.events;
+    // A memory server starts with no secrets, so the connection is broken until its secret is set.
+    const [unset, broken, ready] = serving.events;
+    expect(unset).toEqual({ level: "error", msg: "connection broken", name: "tickets-api", code: "secret_missing" });
     const code = "unknown_task";
     expect(broken).toEqual({ level: "error", msg: "workflow broken", workflow: sentId, name: "tickets-quick", code });
     expect(ready).toMatchObject({ msg: "ready", apiPort: expect.any(Number) as number, workflows: 1 });
@@ -108,7 +110,7 @@ test("--settings stores the file as the first document, version 1, with its IDs 
         "tickets-api": {
           driver: "http",
           baseUrl: "https://tickets.internal.example",
-          auth: { header: "Authorization", secret: "QUASIT_SECRET_TICKETS_TOKEN" },
+          auth: { header: "Authorization", secret: "tickets-token" },
         },
       },
       server: {},
@@ -148,16 +150,9 @@ test.each<[string, string | undefined, (file: string) => string]>([
     file => `${file}: Duplicate workflow name at /workflows/1/name`,
   ],
   [
-    "a secret where its variable's name belongs",
-    yaml.replace("QUASIT_SECRET_TICKETS_TOKEN", secret),
-    file =>
-      `${file}: Expected the name of an environment variable that starts with QUASIT_SECRET_ at /connections/tickets-api/auth/secret`,
-  ],
-  [
-    "a secret named by a variable not set aside for connections",
-    yaml.replace("QUASIT_SECRET_TICKETS_TOKEN", "CLOUD_CREDENTIAL"),
-    file =>
-      `${file}: Expected the name of an environment variable that starts with QUASIT_SECRET_ at /connections/tickets-api/auth/secret`,
+    "a secret where its name belongs",
+    yaml.replace("tickets-token", "Bearer " + secret),
+    file => `${file}: Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /connections/tickets-api/auth/secret`,
   ],
   [
     "a publisher whose name forges an email",

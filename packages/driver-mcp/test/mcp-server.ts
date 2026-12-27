@@ -15,6 +15,8 @@ import { connectionsOf } from "@quasit/connections";
 import { mcpConnection } from "@quasit/driver-mcp";
 import type { JsonObject } from "@quasit/core";
 
+import { secretsOf } from "../../connections/test/secrets.js";
+
 import { secret } from "./server.js";
 
 export interface McpTool {
@@ -114,8 +116,8 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
 
 /** Load one MCP connection named policy with the shared test secret. */
 export function connectMcp(url: string, header = "Authorization") {
-  const source = { policy: { driver: "mcp", url, auth: { header, secret: "QUASIT_SECRET_TOKEN" } } };
-  const connections = connectionsOf(source, { QUASIT_SECRET_TOKEN: secret }, { mcp: mcpConnection });
+  const source = { policy: { driver: "mcp", url, auth: { header, secret: "token" } } };
+  const connections = connectionsOf(source, secretsOf({ token: secret }), { mcp: mcpConnection });
   onTestFinished(connections.close);
   const [policy] = connections.sources;
   if (!policy) throw new Error("Expected the policy source");

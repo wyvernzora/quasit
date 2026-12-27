@@ -1,14 +1,9 @@
-import { isDeepStrictEqual } from "node:util";
-
+import type { Secrets } from "@quasit/connections";
 import type { JsonObject, ToolSource } from "@quasit/core";
 
 import { type Built, lease, settle } from "./connection-lease.js";
-import { buildConnection, ConnectionProblem, type Deployed, takenName } from "./connection-problems.js";
-
-interface Slot {
-  readonly entry: JsonObject;
-  readonly built: Built | ConnectionProblem;
-}
+import { ConnectionProblem, type Deployed, takenName } from "./connection-problems.js";
+import { builtFrom, buildSlot, type Slot } from "./connection-slot.js";
 
 /** Stands for a broken connection, so a run that binds one of its tools fails as the connection being unavailable. */
 const unavailable = (name: string): ToolSource => ({
@@ -24,11 +19,12 @@ const problemsOf = (slots: ReadonlyMap<string, Slot>, deployed: Deployed) =>
 export type ConnectionHolder = ReturnType<typeof connectionHolder>;
 
 /**
- * The connections of the stored settings, built with `env`. An entry that is structurally unchanged keeps what it
- * built. One that is changed or removed is closed once every lease that holds it is released, and at the latest by
- * `close`, so nothing is closed under a run that started with it.
+ * The connections of the stored settings, built with the secrets `secrets` answers. An entry that is structurally
+ * unchanged, and whose secrets answer as they did when it was built, keeps what it built. One that is changed, removed
+ * or whose secret changed is closed once every lease that holds it is released, and at the latest by `close`, so nothing
+ * is closed under a run that started with it.
  */
-export function connectionHolder(env: Readonly<Record<string, string | undefined>>) {
+export function connectionHolder(secrets: Secrets) {
   let slots = new Map<string, Slot>();
   /** What the last check built for entries the document did not hold, which the next write that holds them takes up. */
   let trial = new Map<string, Slot>();
@@ -36,19 +32,15 @@ export function connectionHolder(env: Readonly<Record<string, string | undefined
   let offered = { using: [] as Built[], sources: [] as ToolSource[], broken: new Set<string>(), names: [] as string[] };
   /**
    * The slot of each entry: the one held or last checked when the entry is structurally unchanged, key order ignored,
-   * else a new one. What the last check built and `next` does not take up is closed, as nothing has used it.
+   * and its secrets answer as they did, else a new one. What the last check built and `next` does not take up is
+   * closed, as nothing has used it.
    */
   function slotsOf(connections: JsonObject) {
     const next = new Map<string, Slot>();
     for (const [name, value] of Object.entries(connections)) {
       const entry = value as JsonObject;
-      const held = [slots.get(name), trial.get(name)].find(slot => slot && isDeepStrictEqual(slot.entry, entry));
-      if (held) next.set(name, held);
-      else {
-        const made = buildConnection(name, entry, env);
-        const built = made instanceof ConnectionProblem ? made : { connections: made, users: 0, kept: true };
-        next.set(name, { entry, built });
-      }
+      const held = [slots.get(name), trial.get(name)].find(slot => slot && builtFrom(slot, entry, secrets));
+      next.set(name, held ?? buildSlot(name, entry, secrets));
     }
     for (const [name, { built }] of trial)
       if (next.get(name)?.built !== built && !(built instanceof ConnectionProblem))
