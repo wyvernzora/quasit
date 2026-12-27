@@ -1,0 +1,75 @@
+import { afterEach, expect, test, vi } from "vitest";
+
+import { addTest, refusalText, startTest, testsOf } from "../src/test-store.js";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test("tests are numbered on from the page's first, newest first, and only the last five are kept", () => {
+  for (const runId of ["a", "b", "c", "d", "e", "f", "g"]) addTest("t/keep", runId);
+  expect(testsOf("t/keep")).toEqual([
+    { n: 7, runId: "g" },
+    { n: 6, runId: "f" },
+    { n: 5, runId: "e" },
+    { n: 4, runId: "d" },
+    { n: 3, runId: "c" },
+  ]);
+  expect(testsOf("t/other")).toEqual([]);
+});
+
+test("a second start while the first waits for its answer sends nothing", async () => {
+  const waiting: (() => void)[] = [];
+  const fetch = vi.fn(
+    () =>
+      new Promise<Response>(resolve => {
+        waiting.push(() => {
+          resolve(new Response(JSON.stringify({ runId: "r1" }), { status: 202 }));
+        });
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const first = startTest("t/once", { task: "t/once" });
+  const second = startTest("t/once", { task: "t/once" });
+  await vi.waitFor(() => {
+    expect(waiting.length).toBeGreaterThan(0);
+  });
+  for (const release of waiting) release();
+  expect(await first).toEqual({ runId: "r1" });
+  expect(await second).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(testsOf("t/once")).toEqual([{ n: 1, runId: "r1" }]);
+});
+
+test("a refused start keeps no test and lets the next one through", async () => {
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ code: "invalid" }), { status: 400 })));
+  const refused = await startTest("t/refused", {});
+  expect(refused && "error" in refused).toBe(true);
+  expect(testsOf("t/refused")).toEqual([]);
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ runId: "r2" }), { status: 202 })));
+  expect(await startTest("t/refused", {})).toEqual({ runId: "r2" });
+});
+
+test("an answer with no run in it keeps no test, says one may have started and lets the next one through", async () => {
+  const fetch = vi.fn(() => Promise.resolve(new Response("", { status: 202 })));
+  vi.stubGlobal("fetch", fetch);
+  const empty = await startTest("t/empty", {});
+  expect(empty && "error" in empty && refusalText(empty.error, "t/empty")).toBe(
+    "The server did not answer, so a run of empty may have started: look for it in Runs.",
+  );
+  expect(testsOf("t/empty")).toEqual([]);
+  await startTest("t/empty", {});
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("an answer that names no run keeps no test and says one may have started", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(Response.json({}, { status: 202 }))),
+  );
+  const unnamed = await startTest("t/unnamed", {});
+  expect(unnamed && "error" in unnamed && refusalText(unnamed.error, "t/unnamed")).toBe(
+    "The server did not answer, so a run of unnamed may have started: look for it in Runs.",
+  );
+  expect(testsOf("t/unnamed")).toEqual([]);
+});

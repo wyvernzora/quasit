@@ -7,7 +7,8 @@ import type { IconName } from "./icons.js";
 import { formatDuration } from "./row-text.js";
 import type { Call, Mode } from "./trace.js";
 
-const modes: Readonly<Record<Mode, { word: string; icon: IconName; tone: string }>> = {
+/** How a test run answered a call, in words, by its icon and in its colour. */
+export const modes: Readonly<Record<Mode, { word: string; icon: IconName; tone: string }>> = {
   live: { word: "Live", icon: "live", tone: "text-ok" },
   pinned: { word: "Pinned", icon: "pinned", tone: "text-run" },
   mocked: { word: "Mocked", icon: "mocked", tone: "text-warn" },

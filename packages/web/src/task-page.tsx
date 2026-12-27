@@ -44,6 +44,7 @@ function TabCount({ count }: { readonly count: number | undefined }) {
 export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error }: Props) {
   const { task } = row;
   const workflows = settings.state.answer?.settings.workflows ?? [];
+  const problems = settings.state.answer?.problems ?? [];
   const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
   // One list serves the tab and its count: read on its interval while the tab is shown, and once on Overview.
   const list = useRunList(filters, active, tab === "runs" ? listRefreshMs : 0);
@@ -76,7 +77,7 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
         <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
-          <TaskCode task={task} commit={commit} shown={active && tab === "code"} />
+          <TaskCode task={task} tasks={tasks} commit={commit} shown={active && tab === "code"} problems={problems} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns

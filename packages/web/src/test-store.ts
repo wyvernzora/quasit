@@ -1,0 +1,76 @@
+import { useSyncExternalStore } from "react";
+
+import { describe, post, unanswered } from "./api.js";
+import { mayHaveStartedText } from "./run-words.js";
+import { shortName } from "./task-sets.js";
+import { refusedText } from "./workflow-actions.js";
+
+/** A test a task's panel started: its number, counted on from the first of the page, and the run it is. */
+export interface TestResult {
+  readonly n: number;
+  readonly runId: string;
+}
+
+// ponytail: the last five tests of a task are kept; older ones are in the Runs screens.
+export const keptTests = 5;
+
+/**
+ * The tests of each task started since the page was loaded, newest first, and the requests in flight, kept outside
+ * any component so that leaving the task's page or its tab finds them as they were; and what re-renders on a change.
+ */
+const results = new Map<string, readonly TestResult[]>();
+const inFlight = new Map<string, Promise<unknown>>();
+const listeners = new Set<() => void>();
+const changed = () => {
+  for (const listener of listeners) listener();
+};
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+const none: readonly TestResult[] = [];
+
+/** The tests started for `task`, newest first, the last five of them. */
+export const testsOf = (task: string) => results.get(task) ?? none;
+
+/** Keep a test started for `task` as the newest, numbered after the one before it. */
+export function addTest(task: string, runId: string) {
+  const kept = testsOf(task);
+  results.set(task, [{ n: (kept[0]?.n ?? 0) + 1, runId }, ...kept].slice(0, keptTests));
+  changed();
+}
+
+/**
+ * Start a test of `task` with `body` and keep it once the server answers, settling on the run's ID or the refusal.
+ * While a request for the task waits for its answer, another sends nothing and settles on `undefined`.
+ */
+export function startTest(task: string, body: unknown): Promise<{ runId: string } | { error: unknown } | undefined> {
+  if (inFlight.has(task)) return Promise.resolve(undefined);
+  const request = post<{ runId?: string }>("/runs", body)
+    .then(({ runId }) => {
+      if (runId === undefined) throw new TypeError("The answer names no run.");
+      addTest(task, runId);
+      return { runId };
+    })
+    // Also an answer that is not JSON or names no run: either may still have started one.
+    .catch((error: unknown) => ({ error }))
+    .finally(() => {
+      inFlight.delete(task);
+      changed();
+    });
+  inFlight.set(task, request);
+  changed();
+  return request;
+}
+
+/** The tests of `task` and whether one is being started, for a component, which renders again when they change. */
+export function useTests(task: string) {
+  const tests = useSyncExternalStore(subscribe, () => testsOf(task));
+  const starting = useSyncExternalStore(subscribe, () => inFlight.has(task));
+  return { tests, starting };
+}
+
+/** Why no test of `task` is known to have started: the server's refusal, or that it did not answer, so one may have. */
+export const refusalText = (error: unknown, task: string) =>
+  unanswered(error) ? mayHaveStartedText(shortName(task)) : refusedText(describe(error));
