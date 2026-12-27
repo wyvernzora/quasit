@@ -17,7 +17,7 @@ const looks = {
 } as const;
 
 const base =
-  "h-auto min-h-[34px] gap-[7px] rounded-md border px-[13px] py-0 text-[14px] font-semibold has-[>svg]:px-[13px] " +
+  "h-auto min-h-[34px] gap-[7px] rounded-md border px-[13px] py-0 text-[14px] font-normal has-[>svg]:px-[13px] " +
   "focus-visible:outline-solid focus-visible:ring-0 disabled:pointer-events-auto disabled:cursor-not-allowed " +
   "disabled:border-disabled-border disabled:bg-disabled disabled:text-disabled-foreground disabled:opacity-100";
 
