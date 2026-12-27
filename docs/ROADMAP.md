@@ -357,6 +357,31 @@ under it is refused, and one whose files did not is published on the newer commi
 started before a publish finishes on its original commit. An old run's source still reads
 at its commit after later publishes.
 
+**Status** — Passed. The server ran from its container image with a read-only root, with
+`--publish` on a repository it could write and drafts and run history in Postgres 19, over
+a throwaway repository of TypeScript tasks. No real service was involved. A draft that
+changed a task, added one and deleted one was published as exactly one commit on the
+deployed commit, with the draft's paths as its whole difference, the publisher of the
+settings as author and committer and no signature. The server ran it at once with no
+restart, left the repository's working tree and index as they were, and ran it again after
+a restart on the same database. A manifest that does not parse, a type error and a call to
+a task that does not exist were each refused with the file and the position, and the
+branch, the deployed commit, the stored draft and what ran stayed as they were, with no
+object left behind. Of two drafts made on one commit over the same file, the second was
+refused after the first was published, naming exactly that file, and was published once a
+write had moved it onto the deployed commit. Two drafts over different files were both
+published, the second on the first one's commit with both changes in its tree, and so was a
+draft made before a commit that a pull deployed. A run that was waiting when a publish
+changed its task and the task it calls finished on its original commit with the old text of
+both, the call it made after the publish included, and the next run used the new text. The
+source of a run from before any publish still read at its commit after seven publishes, and
+after one more that deleted the task. The client published a checkout's change as one
+commit and a second one after the checkout had moved onto the first. It refused a checkout
+that had only fetched a newer commit and a checkout with a changed saved case. The requests
+it sends, made by hand in its order, were refused once a pull had overtaken them between
+the write and the publish. Saved cases do not travel in a draft yet, so a change to one
+reaches the server only as a commit that a pull deploys.
+
 ## 10. Edit in the browser
 
 The editor in the browser becomes the main way to change workflows. A model does most of
