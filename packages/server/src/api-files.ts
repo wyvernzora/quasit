@@ -6,6 +6,7 @@ import { checkLimits } from "@quasit/driver-typescript";
 
 import { fail, failure } from "./api-failure.js";
 import { bounded } from "./check-queue.js";
+import { workspaceTasks } from "./workspace-tasks.js";
 import { workspaceTree } from "./workspace-tree.js";
 
 export interface FilesRoute {
@@ -21,16 +22,15 @@ export interface FilesRoute {
 }
 
 /**
- * The workspace's task files, waited for within a check's deadline and while the client stays, with whether overlays
- * and saves are allowed. The catalog's read cannot be stopped, so one past the deadline runs on and is dropped. A
- * workspace the catalog refuses is answered with the catalog's message, as an overlay it refuses is. With `saved` the
- * files are read back after a save has written, so any failure is the server's own.
+ * What `read` makes of the workspace, waited for within a check's deadline and while the client stays. The catalog's
+ * read cannot be stopped, so one past the deadline runs on and is dropped. A workspace the catalog refuses is answered
+ * with the catalog's message, as an overlay it refuses is. With `saved` the files are read back after a save has
+ * written, so any failure is the server's own.
  */
-export async function filesAnswer(c: Context, route: FilesRoute, saved = false) {
-  const { overlaid, overlays, timeoutMs = checkLimits.timeoutMs } = route;
+async function workspaceAnswer(c: Context, route: FilesRoute, read: () => Promise<object>, saved = false) {
+  const { timeoutMs = checkLimits.timeoutMs } = route;
   try {
-    const tree = await bounded(Date.now() + timeoutMs, c.req.raw.signal, () => workspaceTree(overlaid));
-    return c.json({ ...tree, overlays, save: route.save !== undefined });
+    return c.json(await bounded(Date.now() + timeoutMs, c.req.raw.signal, read));
   } catch (error) {
     // After a save has written, a failure to read the files back must not read as a refusal that wrote nothing.
     if (saved) return fail(c, codes.internal);
@@ -40,7 +40,18 @@ export async function filesAnswer(c: Context, route: FilesRoute, saved = false) 
   }
 }
 
-/** `GET /files` answers every file an overlay may replace, as the server reads them now. */
+/** The workspace's task files, with whether overlays and saves are allowed. */
+export function filesAnswer(c: Context, route: FilesRoute, saved = false) {
+  const { overlaid, overlays } = route;
+  const read = async () => ({ ...(await workspaceTree(overlaid)), overlays, save: route.save !== undefined });
+  return workspaceAnswer(c, route, read, saved);
+}
+
+/**
+ * `GET /files` answers every file an overlay may replace, as the server reads them now, and `GET /tasks` the tasks
+ * that read holds, with what each binds.
+ */
 export function filesRoute(app: Hono, route: FilesRoute) {
   app.get("/files", c => filesAnswer(c, route));
+  app.get("/tasks", c => workspaceAnswer(c, route, () => workspaceTasks(route.overlaid)));
 }
