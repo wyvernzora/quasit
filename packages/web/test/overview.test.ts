@@ -92,3 +92,11 @@ test("what starts a task on its page are the facts of its row: pollers and the f
   expect(notify && starts(notify)).toEqual([{ told: true }]);
   expect(idle && starts(idle)).toEqual([]);
 });
+
+test("a workflow that starts the task and polls it too is drawn once, as one that polls it", () => {
+  const entry: TaskEntry = { name: "support/loop", driver: "typescript", description: "", tools: [] };
+  const both = { ...workflow, task: "support/loop", trigger: { source: "support/loop", every: 60 } };
+  const [loop] = taskRows([entry], { workflows: [both] }, []);
+  expect(loop && starts(loop)).toEqual([{ poller: { workflow: both, status: "on" } }]);
+  expect(loop?.started).toEqual(["sweep (polls)"]);
+});
