@@ -208,7 +208,8 @@ tool of a connection that answered does not exist.
   form says so, keeping what was typed, with **Load the server’s version** to start again from the
   stored workflow. **Duplicate** opens a copy at `#workflows/new?copy=<id>`, and **Delete** asks first.
 - **Code** shows the task's `task.ts`, or its `task.md`, read only, with the commit it was read at,
-  which other workflows start the same task, and **Open task to edit**, which opens the task.
+  which other workflows start the same task, and **Open task to edit**, which opens the task. For a
+  task without a `path` it says why instead, in the History tab's words.
 
 `#workflows/new` is a workflow not saved yet, with only its Configuration tab: `?folder=` files it
 and `?task=` makes it start that task, named after it; otherwise it starts the first task it can,
@@ -242,8 +243,10 @@ A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 segment names a tab, **Overview**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
-server runs (**Published** and its first seven characters) and, for a task whose files a checkout
-does not own, for files from a mount, and the description, or **No description yet.** The overview is
+server runs (**Published** and its first seven characters) and, for a task without a `path` in
+`GET /tasks`, for the `unlisted` reason it gives instead: **Files from a mount** for a mounted task,
+**In a cases directory** for a task in a directory named `cases`, and **Path too long** for one
+whose path an overlay cannot name; and the description, or **No description yet.** The overview is
 one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
 the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
 those whose trigger polls it, a workflow that does both among these alone, then **Told about failures** for the failure task, and then the tasks
@@ -305,8 +308,9 @@ answers `400`, is named with the server's message, as the commit in view or the 
 it is compared with, and with no **Try again**, which could not help. Any other failed read shows
 the error and **Try again**. The tab reads only
 while it is shown, and nothing is read again on a timer. A server that reads a working tree has no
-commits, and a task without a `path` in `GET /tasks`, such as a mounted task, has no directory to
-follow; the tab says so instead.
+commits, and a task without a `path` in `GET /tasks` has no directory to follow; the tab says so
+instead, for the reason the chip gives, such as "This task comes from a mount, so its files and
+history are not shown here."
 
 The task list stays mounted under a page and keeps its **Show** choice; one page is mounted at a time.
 
