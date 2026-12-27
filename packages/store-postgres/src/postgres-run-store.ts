@@ -12,7 +12,7 @@ const digest = /^[0-9a-f]{64}$/;
 
 // The run's row lock orders appends from every connection and instance. A sealed or unknown run matches no row.
 const appendEvent = `WITH run AS (
-  UPDATE quasit_runs SET events = events + 1, outcome = $3
+  UPDATE quasit_runs SET events = events + 1, outcome = $3, ended_at = $4
   WHERE run_id = $1 AND outcome IS NULL AND NOT interrupted
   RETURNING events
 ) INSERT INTO quasit_run_events (run_id, seq, event) SELECT $1, events, $2 FROM run`;
@@ -32,8 +32,8 @@ export function postgresRunStore(db: Queryable): RunStore {
   // Appends to one run wait for the previous one, so calls that are not awaited keep their order.
   const tails = new Map<string, Promise<void>>();
 
-  async function insert(runId: string, text: string, outcome: unknown) {
-    const { rowCount } = await guarded(db.query(appendEvent, [runId, text, outcome]));
+  async function insert(runId: string, text: string, outcome: unknown, endedAt: unknown) {
+    const { rowCount } = await guarded(db.query(appendEvent, [runId, text, outcome, endedAt]));
     if (rowCount !== 1) throw new QuasitError(codes.invalid, "Run is missing or ended");
   }
 
@@ -64,10 +64,10 @@ export function postgresRunStore(db: Queryable): RunStore {
       validText(runId);
       // Serialize now to snapshot the caller's data, and seal on the event as serialized.
       const text = JSON.stringify(event);
-      const parsed = JSON.parse(text) as { type?: unknown; status?: unknown };
-      const outcome = parsed.type === "ended" ? parsed.status : null;
+      const parsed = JSON.parse(text) as { type?: unknown; status?: unknown; at?: unknown };
+      const [outcome, endedAt] = parsed.type === "ended" ? [parsed.status, parsed.at] : [null, null];
       // A failed append also fails the ones queued behind it, so the trace never has a gap.
-      const write = (tails.get(runId) ?? Promise.resolve()).then(() => insert(runId, text, outcome));
+      const write = (tails.get(runId) ?? Promise.resolve()).then(() => insert(runId, text, outcome, endedAt));
       tails.set(runId, write);
       const clear = () => {
         if (tails.get(runId) === write) tails.delete(runId);

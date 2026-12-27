@@ -43,7 +43,7 @@ export function inMemoryRunStore(): RunStore {
       if (run?.summary.status !== "running")
         return Promise.reject(new QuasitError(codes.invalid, "Run is missing or ended"));
       run.events.push(structuredClone(event));
-      if (event.type === "ended") run.summary = { ...run.summary, status: event.status };
+      if (event.type === "ended") run.summary = { ...run.summary, status: event.status, endedAt: event.at };
       return Promise.resolve();
     },
     async *list() {

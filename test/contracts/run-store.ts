@@ -69,7 +69,7 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     const summaries = [];
     for await (const summary of store.list()) summaries.push(summary);
     expect(summaries).toHaveLength(2);
-    expect(summaries).toContainEqual({ ...header, status: "failed" });
+    expect(summaries).toContainEqual({ ...header, status: "failed", endedAt: end.at });
     expect(summaries).toContainEqual({ ...next, status: "running" });
     expect(await store.read(next.runId)).toEqual({ ...next, status: "running", events: [] });
   });
@@ -88,7 +88,7 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for await (const summary of store.list()) summaries.push(summary);
     expect(summaries).toHaveLength(2);
     expect(summaries).toContainEqual({ ...open, status: "interrupted" });
-    expect(summaries).toContainEqual({ ...header, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...header, status: "succeeded", endedAt: end.at });
     await expect(store.append(open.runId, end)).rejects.toThrow();
     expect(await store.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [retry] });
     expect(await store.interruptUnfinished()).toEqual([]);
@@ -96,6 +96,40 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     await store.create(later);
     expect(await store.read(later.runId)).toMatchObject({ status: "running" });
     expect(await store.interruptUnfinished()).toEqual([{ ...later, status: "interrupted" }]);
+  });
+
+  it("records when each ended run ended, and gives a running or interrupted run no endedAt key", async () => {
+    const store = await setup();
+    const ended = (["succeeded", "failed", "cancelled"] as const).map((status, index) => ({
+      run: { ...header, runId: `run-${status}` },
+      event: { type: "ended", at: 20 + index, status } satisfies RunEvent,
+    }));
+    const open = { ...header, runId: "run-open" };
+    const cut = { ...header, runId: "run-cut" };
+    // An event before the end, whose time is not the end's.
+    const retry = { type: "retry", at: 15, invocationId: "root", reason: "provider" } satisfies RunEvent;
+    for (const { run, event } of ended) {
+      await store.create(run);
+      await store.append(run.runId, retry);
+      await store.append(run.runId, event);
+    }
+    await store.create(cut);
+    await store.append(cut.runId, retry);
+    expect(await store.interruptUnfinished()).toEqual([{ ...cut, status: "interrupted" }]);
+    await store.create(open);
+    await store.append(open.runId, retry);
+    const summaries = await listed(store);
+    for (const { run, event } of ended) {
+      const summary = { ...run, status: event.status, endedAt: event.at };
+      expect(summaries).toContainEqual(summary);
+      expect(await store.read(run.runId)).toMatchObject(summary);
+    }
+    // Equality ignores a key whose value is undefined, so look at the keys.
+    const unended = [...summaries, await store.read(open.runId), await store.read(cut.runId)].filter(
+      run => run?.runId === open.runId || run?.runId === cut.runId,
+    );
+    expect(unended).toHaveLength(4);
+    for (const run of unended) expect(Object.keys(run ?? {})).not.toContain("endedAt");
   });
 
   it("reads back payload strings, keys and numbers exactly as written", async () => {
@@ -154,10 +188,10 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     const marked = await store.interruptUnfinished();
     expect(marked).toHaveLength(2);
     expect(marked).toContainEqual({ ...open, status: "interrupted" });
-    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", endedAt: end.at, events: [end] });
     expect(await store.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [] });
     const summaries = await listed(store);
-    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded", endedAt: end.at });
     expect(summaries).toContainEqual({ ...open, status: "interrupted" });
     // Equality ignores a key whose value is undefined, so look at the keys and the JSON text.
     const unpinned = [marked, summaries, [await store.read(plain.runId)]].flat().filter(run => run?.runId === "run-3");
@@ -176,9 +210,9 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of [ended, open, plain]) await store.create(run);
     await store.append(ended.runId, end);
     expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
-    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", endedAt: end.at, events: [end] });
     const summaries = await listed(store);
-    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded", endedAt: end.at });
     expect(summaries).toContainEqual({ ...open, status: "interrupted" });
     // Equality ignores a key whose value is undefined, so look at the keys.
     const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
@@ -194,9 +228,9 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of [ended, open, plain]) await store.create(run);
     await store.append(ended.runId, end);
     expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
-    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", endedAt: end.at, events: [end] });
     const summaries = await listed(store);
-    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded", endedAt: end.at });
     expect(summaries).toContainEqual({ ...open, status: "interrupted" });
     // Equality ignores a key whose value is undefined, so look at the keys.
     const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
@@ -213,9 +247,9 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of [ended, open, plain]) await store.create(run);
     await store.append(ended.runId, end);
     expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
-    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [end] });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", endedAt: end.at, events: [end] });
     const summaries = await listed(store);
-    expect(summaries).toContainEqual({ ...ended, status: "succeeded" });
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded", endedAt: end.at });
     expect(summaries).toContainEqual({ ...open, status: "interrupted" });
     const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
     expect(others).toHaveLength(2);

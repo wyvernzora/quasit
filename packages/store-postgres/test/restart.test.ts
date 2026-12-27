@@ -34,7 +34,12 @@ withPostgres("reopening the database", url => {
 
     const after = await openPostgres(url(), limits);
     try {
-      expect(await after.runs.read(ended.runId)).toEqual({ ...ended, status: "succeeded", events: [retry, end] });
+      expect(await after.runs.read(ended.runId)).toEqual({
+        ...ended,
+        status: "succeeded",
+        endedAt: end.at,
+        events: [retry, end],
+      });
       expect(await after.runs.read(open.runId)).toEqual({ ...open, status: "running", events: [root, child] });
       expect(await after.triggers.get("flow#schedule")).toEqual(state);
       expect(await after.runs.interruptUnfinished()).toEqual([{ ...open, status: "interrupted" }]);
@@ -44,7 +49,7 @@ withPostgres("reopening the database", url => {
       for await (const summary of after.runs.list()) summaries.push(summary);
       expect(summaries).toEqual([
         { ...open, status: "interrupted" },
-        { ...ended, status: "succeeded" },
+        { ...ended, status: "succeeded", endedAt: end.at },
       ]);
     } finally {
       await after.close();

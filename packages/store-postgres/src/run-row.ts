@@ -6,6 +6,7 @@ export interface RunRow {
   task: string;
   started_at: number;
   outcome: RunOutcome | null;
+  ended_at: number | null;
   interrupted: boolean;
   commit: string | null;
   test: boolean;
@@ -15,17 +16,18 @@ export interface RunRow {
 }
 
 export const columns =
-  "run_id, task, started_at, outcome, interrupted, commit, test, overlay_digest, workflow_id, workflow_name";
+  "run_id, task, started_at, outcome, ended_at, interrupted, commit, test, overlay_digest, workflow_id, workflow_name";
 
 export function summary(row: RunRow): RunSummary {
-  const { run_id, task, started_at, outcome, interrupted, commit, test, overlay_digest, workflow_id, workflow_name } =
-    row;
+  const { run_id, task, started_at, outcome, ended_at, interrupted, commit, test } = row;
+  const { overlay_digest, workflow_id, workflow_name } = row;
   const status = outcome ?? (interrupted ? "interrupted" : "running");
   return {
     runId: run_id,
     task,
     startedAt: started_at,
     status,
+    ...(ended_at !== null && { endedAt: ended_at }),
     ...(commit !== null && { commit }),
     ...(test && { test }),
     ...(overlay_digest !== null && { overlayDigest: overlay_digest }),

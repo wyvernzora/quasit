@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS quasit_runs (
   task text NOT NULL,
   started_at double precision NOT NULL,
   outcome text CHECK (outcome IN ('succeeded', 'failed', 'cancelled')),
+  ended_at double precision,
   interrupted boolean NOT NULL DEFAULT false,
   events integer NOT NULL DEFAULT 0,
   commit text,
