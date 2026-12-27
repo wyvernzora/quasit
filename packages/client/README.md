@@ -25,7 +25,7 @@ The URL must be `http:` with the host `localhost` or `127.0.0.1` and no user or 
 API listens on the loopback interface only. Any other URL is refused before a request is sent, and a
 redirect is not followed, so the command never sends a request anywhere else. The whole answer must
 arrive within 30 seconds; it is read into memory, with no limit on its size but that deadline. It
-is printed only when it has the shape of a listing, down to each field of each tool, so a field
+is printed only when it has the shape of a listing, down to each field of each tool, so a value
 the command does not know, such as a `schemaTier` other than `"foreign"` or a `readOnly` other than
 `true`, fails it.
 
