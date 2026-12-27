@@ -14,7 +14,7 @@ export function ProblemsButton({ problems = [] }: { readonly problems?: readonly
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <ConsoleButton look="warning" className="flex-none rounded-[10px]">
+        <ConsoleButton look="warning" className="m-0 h-10 flex-none rounded-[10px]">
           <Icon name="broken" />
           {label}
         </ConsoleButton>

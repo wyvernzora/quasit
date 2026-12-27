@@ -14,11 +14,10 @@ interface Props {
  */
 export function ConsoleHeader({ notice, problems }: Props) {
   return (
-    <header className="surround flex h-[58px] flex-none items-center gap-4 px-[18px]">
+    <header className="surround flex h-[58px] flex-none items-center gap-4">
       <VersionMenu />
       <AskBox />
       {notice && <span className="min-w-0 truncate text-muted-foreground">{notice}</span>}
-      <span className="flex-[0_0_4px]" />
       <ProblemsButton problems={problems} />
     </header>
   );
