@@ -87,6 +87,11 @@ withPostgres("quasit serve killed on a database", (url, database) => {
     expect(await interruptions(database)).toStrictEqual([
       { event: "run interrupted", task: "flow", ...named("flow#claim"), runId },
     ]);
+    // The report names the interrupted run in its own row, beside its input.
+    const [report] = await reports(database);
+    const sql = "SELECT origin, failed_run FROM quasit_runs WHERE run_id = $1";
+    const row = (await asAdmin(sql, database, [report?.notificationRunId])).rows[0] as unknown;
+    expect(row).toEqual({ origin: "failure", failed_run: runId });
 
     const third = serveProcess(workspace, env);
     await third.next("ready");

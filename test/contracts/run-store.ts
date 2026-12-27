@@ -256,6 +256,27 @@ export function runStoreContract(setup: () => RunStore | Promise<RunStore>) {
     for (const run of others) expect(Object.keys(run ?? {})).not.toContain("workflow");
   });
 
+  it("keeps a run's origin and failed run through its end and an interruption, and gives any other run neither key", async () => {
+    const store = await setup();
+    const ended = { ...header, origin: "failure" as const, failedRun: "run-0" };
+    const open = { ...header, runId: "run-2", origin: "trigger" as const };
+    const plain = { ...header, runId: "run-3" };
+    for (const run of [ended, open, plain]) await store.create(run);
+    await store.append(ended.runId, end);
+    expect(await store.interruptUnfinished()).toContainEqual({ ...open, status: "interrupted" });
+    expect(await store.read(ended.runId)).toEqual({ ...ended, status: "succeeded", endedAt: end.at, events: [end] });
+    const summaries = await listed(store);
+    expect(summaries).toContainEqual({ ...ended, status: "succeeded", endedAt: end.at });
+    expect(summaries).toContainEqual({ ...open, status: "interrupted" });
+    const others = [...summaries, await store.read(plain.runId), await store.read(open.runId)].filter(
+      run => run?.runId !== ended.runId,
+    );
+    expect(others).toHaveLength(4);
+    for (const run of others) expect(Object.keys(run ?? {})).not.toContain("failedRun");
+    for (const run of others.filter(run => run?.runId === plain.runId))
+      expect(Object.keys(run ?? {})).not.toContain("origin");
+  });
+
   it("hands out a copy of an interrupted run's workflow, so changing it changes no stored run", async () => {
     const store = await setup();
     const open = { ...header, workflow: { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" } };

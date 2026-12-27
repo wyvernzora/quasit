@@ -33,8 +33,10 @@ export function runReads(app: Hono, reader: RunReader) {
     if (!trace) return fail(c, "not_found");
     const { runId, task, startedAt, status, endedAt, commit, test, overlayDigest, workflow, events, incompleteTail } =
       trace;
+    const { origin, failedRun } = trace;
     const pinned = { ...(commit !== undefined && { commit }), ...(overlayDigest !== undefined && { overlayDigest }) };
     const ended = endedAt !== undefined && { endedAt };
+    const started = { ...(origin !== undefined && { origin }), ...(failedRun !== undefined && { failedRun }) };
     const run = {
       runId,
       task,
@@ -44,6 +46,7 @@ export function runReads(app: Hono, reader: RunReader) {
       ...pinned,
       ...(test && { test }),
       ...(workflow && { workflow }),
+      ...started,
     };
     return c.json({ run, events, ...(incompleteTail && { incompleteTail }) });
   });

@@ -24,7 +24,7 @@ try {
 Treat the connection string as a secret. No error the stores throw contains it, nor the host,
 user, database, statement or values that `pg` reports. Each failure is a `QuasitError` with a
 fixed message: `invalid` for a duplicate run or an append to a run that is unknown, ended or
-interrupted, and `unavailable` for anything the database or the connection did. A run ID, task
+interrupted, and `unavailable` for anything the database or the connection did. A run ID, a failed run's ID, task
 name, trigger ID, lease key, or key-value namespace, key, prefix or `after` that is not well-formed
 Unicode or holds a NUL is refused with `invalid` before any query, because `pg` would send a lone
 surrogate as U+FFFD, so that two IDs named one row, and Postgres refuses a NUL in text. A run's
@@ -98,7 +98,9 @@ A trigger source must therefore tolerate seeing items again.
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
-the run's tasks were read under, null for a run without one), `quasit_run_events` (one row per
+the run's tasks were read under, null for a run without one, the workflow's ID and name, null for a
+run no workflow started, the run's origin, and the ID of the run whose failure it reports, each null
+for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the

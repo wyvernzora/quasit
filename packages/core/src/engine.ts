@@ -8,6 +8,7 @@ import type { HostTool, DriverEvent } from "./invocation.js";
 import type { JsonObject } from "./json.js";
 import type { ToolSource } from "./tool-source.js";
 import type { TestPlan } from "./test-plan.js";
+import type { RunOrigin } from "./run-trace.js";
 
 export interface EngineOptions {
   readonly history?: HistoryOptions;
@@ -55,6 +56,10 @@ export interface InvokeOptions {
   readonly sources?: readonly ToolSource[];
   /** The workflow that starts this run, which its header records. */
   readonly workflow?: { readonly id: string; readonly name: string };
+  /** What started this run, which its header records. The engine derives it from nothing else. */
+  readonly origin?: RunOrigin;
+  /** The ID of the run whose failure this run reports, which its header records. */
+  readonly failedRun?: string;
 }
 
 export interface RunResult {

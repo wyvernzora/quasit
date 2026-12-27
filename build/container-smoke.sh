@@ -207,13 +207,13 @@ run_id=$(docker logs "$first" 2>/dev/null | jq -r --slurp \
   'map(select(.msg == "run finished" and .outcome == "succeeded"))[0].runId')
 read=$(api "$first" "/runs/$run_id") || fail "GET /runs/$run_id failed inside the container"
 echo "$read" | jq -e --arg id "$run_id" '.run.runId == $id and .run.task == "flow" and .run.status == "succeeded"
-  and .run.endedAt >= .run.startedAt' >/dev/null || fail "GET /runs/$run_id answered $read"
+  and .run.endedAt >= .run.startedAt and .run.origin == "trigger"' >/dev/null || fail "GET /runs/$run_id answered $read"
 address=$(docker port "$first" 8080/tcp | awk 'NR == 1')
 status=$(curl -sS --max-time 5 -o "$tmp/healthz" -w '%{http_code}' "http://$address/healthz") ||
   fail "GET /healthz through $address got no answer"
 [ "$status" = 200 ] || fail "GET /healthz answered status $status, not 200"
 printf 'ok\n' | cmp -s - "$tmp/healthz" || fail "GET /healthz answered '$(cat "$tmp/healthz")', not exactly ok and a newline"
-pass "on Postgres the workflow set through the API ran as $run_id, which the API reads back with its end time, and /healthz answers on $address"
+pass "on Postgres the workflow set through the API ran as $run_id, which the API reads back with its end time and its trigger origin, and /healthz answers on $address"
 # The run is counted on /metrics, which shares the health port, under its task name and outcome,
 # and the exposition does not quote the run's ID. The sample must be exactly that series and one
 # positive integer, with no timestamp, so that NaN or a value of 0 never passes.
@@ -283,8 +283,8 @@ ready "$server" '.msg == "ready" and .history == "postgres" and .workflows == 1'
 within 30 logged "$server" '.msg == "run finished" and .outcome == "succeeded"' ||
   fail "no run finished with outcome succeeded within 30 s on a read-only root filesystem"
 listed=$(api "$server" "/runs?limit=500") || fail "GET /runs failed inside the restarted container"
-echo "$listed" | jq -e --arg id "$run_id" 'any(.runs[]; .runId == $id and .status == "succeeded")' >/dev/null ||
-  fail "the restarted server does not list run $run_id as succeeded"
+echo "$listed" | jq -e --arg id "$run_id" 'any(.runs[]; .runId == $id and .status == "succeeded" and .origin == "trigger")' \
+  >/dev/null || fail "the restarted server does not list run $run_id as succeeded, started by a trigger"
 docker stop -t 30 "$server" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$server")" = 0 ] || fail "the read-only server did not exit with 0"
 pass "after a restart on the database, a read-only server lists run $run_id and runs the stored workflow"

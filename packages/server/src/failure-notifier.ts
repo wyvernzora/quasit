@@ -1,4 +1,4 @@
-import { type Engine, RunError, type RunHandle, type RunSummary } from "@quasit/core";
+import { type Engine, RunError, type RunHandle } from "@quasit/core";
 
 import { pendingWork } from "./pending-work.js";
 import { code } from "./trigger-poll.js";
@@ -57,7 +57,9 @@ export function failureNotifier(
     const about = subject(notice);
     let handle: RunHandle;
     try {
-      handle = await engine.start(failureTask, notice);
+      // The run the notice names, as the server built it, so the run's summary can name it without its input.
+      const failedRun = about.runId !== undefined && { failedRun: about.runId };
+      handle = await engine.start(failureTask, notice, { origin: "failure", ...failedRun });
     } catch (error) {
       const own = error instanceof RunError ? { notificationRunId: error.runId } : {};
       log({ level: "error", msg: "notification failed", ...about, ...own, error: code(error) });
@@ -97,12 +99,4 @@ export function serverNotifier(
 ): ServerNotifier {
   const pending = pendingWork();
   return { ...failureNotifier(engine, task, log, pending.track), drain: pending.drain };
-}
-
-/** Notify each run start-up marked as interrupted, with the workflow that started it. A test run is not reported. */
-export function notifyInterrupted(notifier: Notifier, interrupted: readonly RunSummary[]) {
-  for (const { task, runId, test, workflow: by } of interrupted) {
-    const named = by && { workflow: by.id, name: by.name };
-    if (!test) notifier.send({ event: "run interrupted", task, runId, ...named });
-  }
 }

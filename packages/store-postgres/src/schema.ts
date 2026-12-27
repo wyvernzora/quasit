@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS quasit_runs (
   test boolean NOT NULL DEFAULT false,
   overlay_digest text,
   workflow_id text,
-  workflow_name text
+  workflow_name text,
+  origin text,
+  failed_run text
 );
 CREATE INDEX IF NOT EXISTS quasit_runs_newest ON quasit_runs (started_at DESC, run_id DESC);
 CREATE TABLE IF NOT EXISTS quasit_run_events (

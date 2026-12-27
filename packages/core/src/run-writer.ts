@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import { codes, QuasitError } from "./errors.js";
 import type { HistoryOptions } from "./history.js";
-import type { RunEvent, RunOutcome } from "./run-trace.js";
+import type { RunEvent, RunHeader, RunOutcome } from "./run-trace.js";
 import type { TaskSnapshot } from "./task-catalog.js";
+
+type Origin = Pick<RunHeader, "origin" | "failedRun">;
 
 /** One serial queue per run. Stop on the first gap, including synchronous store exceptions. */
 export class RunWriter {
@@ -17,6 +19,7 @@ export class RunWriter {
   private overlayDigest: string | undefined;
   private test = false;
   private workflow: { id: string; name: string } | undefined;
+  private origin: Origin = {};
 
   get historyIncomplete() {
     return !!this.history && (!this.finished || this.failed);
@@ -33,11 +36,11 @@ export class RunWriter {
   }
 
   /**
-   * Turn recording off, or mark the run a test run or a workflow's run in its header, as the request asks. Whether the
-   * history captures conversations is read here, once for the run. A test run records every conversation, whatever the
-   * history says. Call before the first write.
+   * Turn recording off, or mark the run a test run, a workflow's run or by its origin in its header, as the request
+   * asks. Whether the history captures conversations is read here, once for the run. A test run records every
+   * conversation, whatever the history says. Call before the first write.
    */
-  follow<T extends { record?: boolean; test?: unknown; workflow?: { id: string; name: string } }>(request: T) {
+  follow<T extends { record?: boolean; test?: unknown; workflow?: { id: string; name: string } } & Origin>(request: T) {
     if (request.record === false) this.#history = undefined;
     const capture = this.#history?.captureConversation;
     if (this.#history && typeof capture === "function")
@@ -45,6 +48,8 @@ export class RunWriter {
     this.test = request.test !== undefined;
     const { workflow } = request;
     if (workflow) this.workflow = { id: workflow.id, name: workflow.name };
+    const { origin, failedRun } = request;
+    this.origin = { ...(origin !== undefined && { origin }), ...(failedRun !== undefined && { failedRun }) };
     if (this.test && this.#history) this.#history = { ...this.#history, captureConversation: true };
     return request;
   }
@@ -79,6 +84,7 @@ export class RunWriter {
       ...(test && { test: true as const }),
       ...(overlayDigest !== undefined && { overlayDigest }),
       ...(workflow && { workflow }),
+      ...this.origin,
     };
     this.enqueue(() => history.store.create(header));
   }

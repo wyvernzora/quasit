@@ -18,7 +18,8 @@ import {
 } from "@quasit/core";
 import type { LogEntry } from "@quasit/server";
 
-import { failureNotifier, serverNotifier } from "../src/failure-notifier.js";
+import { failureNotifier, type Notice, serverNotifier } from "../src/failure-notifier.js";
+import { notifyInterrupted } from "../src/notify-interrupted.js";
 import { startScheduler } from "../src/scheduler.js";
 
 import { notices, notifying, recorded } from "./failure-workspace.js";
@@ -573,12 +574,11 @@ test("the work that watch hands to track stays pending until a failed run's noti
   expect(idle()).toBe(false);
   result.reject(new QuasitError(codes.tool, "Failed"));
   await turns();
-  expect(start).toHaveBeenCalledWith("ops/notify", {
-    event: "run failed",
-    task: "flow",
-    runId: "r1",
-    code: "tool",
-  });
+  expect(start).toHaveBeenCalledWith(
+    "ops/notify",
+    { event: "run failed", task: "flow", runId: "r1", code: "tool" },
+    { origin: "failure", failedRun: "r1" },
+  );
   expect(idle()).toBe(false);
   admitted.resolve({ runId: "n1", result: Promise.resolve({ runId: "n1", output: {} }), settled: Promise.resolve() });
   await turns();
@@ -586,4 +586,53 @@ test("the work that watch hands to track stays pending until a failed run's noti
   expect(entries).toEqual([
     { level: "info", msg: "notification sent", event: "run failed", runId: "r1", notificationRunId: "n1" },
   ]);
+});
+
+/** The options the failure task's run is started with for each notice the notifier is handed. */
+async function startOptions(send: (notifier: ReturnType<typeof failureNotifier>) => void) {
+  const start = vi.fn<Engine["start"]>(() => Promise.reject(new QuasitError(codes.unavailable, "Refused")));
+  const tracked: Promise<void>[] = [];
+  const notifier = failureNotifier(
+    { start } as unknown as Engine,
+    () => "ops/notify",
+    () => undefined,
+    work => tracked.push(work),
+  );
+  send(notifier);
+  await Promise.all(tracked);
+  return start.mock.calls.map(call => call[2]);
+}
+
+test.each<[string, Notice, JsonObject]>([
+  ["run failed", { event: "run failed", task: "flow", runId: "r1", code: "tool" }, { failedRun: "r1" }],
+  [
+    "run refused with the refused run",
+    { event: "run refused", task: "flow", ...named("flow#claim"), runId: "r2", code: "limit" },
+    { failedRun: "r2" },
+  ],
+  ["run refused without a run", { event: "run refused", task: "flow", ...named("flow#claim"), code: "limit" }, {}],
+  [
+    "source failing",
+    { event: "source failing", task: "flow", ...named("flow#claim"), source: "claim", code: "tool" },
+    {},
+  ],
+  ["workflow broken", { event: "workflow broken", ...named("flow#claim"), code: "invalid" }, {}],
+  ["connection broken", { event: "connection broken", name: "tickets", code: "unavailable" }, {}],
+  ["pull refused", { event: "pull refused", code: "conflict", from: "a" }, {}],
+])(
+  "the failure task's run for %s is started as a failure report, naming only the run the notice names",
+  async (_, notice, names) => {
+    const options = await startOptions(notifier => {
+      notifier.send(notice);
+    });
+    expect(options).toStrictEqual([{ origin: "failure", ...names }]);
+  },
+);
+
+test("the failure task's run for a run start-up marked interrupted names that run", async () => {
+  const interrupted = { runId: "r3", task: "flow", startedAt: 1, status: "interrupted" as const };
+  const options = await startOptions(notifier => {
+    notifyInterrupted(notifier, [interrupted]);
+  });
+  expect(options).toStrictEqual([{ origin: "failure", failedRun: "r3" }]);
 });

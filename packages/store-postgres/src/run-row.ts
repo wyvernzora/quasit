@@ -1,4 +1,4 @@
-import type { RunOutcome, RunSummary } from "@quasit/core";
+import type { RunOrigin, RunOutcome, RunSummary } from "@quasit/core";
 
 /** A row of `quasit_runs`, as every query that reads a run selects it. */
 export interface RunRow {
@@ -13,14 +13,17 @@ export interface RunRow {
   overlay_digest: string | null;
   workflow_id: string | null;
   workflow_name: string | null;
+  origin: RunOrigin | null;
+  failed_run: string | null;
 }
 
 export const columns =
-  "run_id, task, started_at, outcome, ended_at, interrupted, commit, test, overlay_digest, workflow_id, workflow_name";
+  "run_id, task, started_at, outcome, ended_at, interrupted, commit, test, overlay_digest, workflow_id, workflow_name, " +
+  "origin, failed_run";
 
 export function summary(row: RunRow): RunSummary {
   const { run_id, task, started_at, outcome, ended_at, interrupted, commit, test } = row;
-  const { overlay_digest, workflow_id, workflow_name } = row;
+  const { overlay_digest, workflow_id, workflow_name, origin, failed_run } = row;
   const status = outcome ?? (interrupted ? "interrupted" : "running");
   return {
     runId: run_id,
@@ -32,5 +35,7 @@ export function summary(row: RunRow): RunSummary {
     ...(test && { test }),
     ...(overlay_digest !== null && { overlayDigest: overlay_digest }),
     ...(workflow_id !== null && workflow_name !== null && { workflow: { id: workflow_id, name: workflow_name } }),
+    ...(origin !== null && { origin }),
+    ...(failed_run !== null && { failedRun: failed_run }),
   };
 }
