@@ -1,11 +1,14 @@
+import { randomBytes } from "node:crypto";
+
 import { describe, onTestFinished } from "vitest";
 
-import { openPostgres, postgresKeyValueStore, postgresLeaseStore } from "@quasit/store-postgres";
+import { openPostgres, postgresKeyValueStore, postgresLeaseStore, postgresSecretStore } from "@quasit/store-postgres";
 
 import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
 import { readOnlyCallsContract } from "../../../test/contracts/read-only-calls.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
+import { secretStoreContract } from "../../../test/contracts/secret-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
 
 import { asAdmin, limits, openPool, withPostgres } from "./database.js";
@@ -14,7 +17,10 @@ withPostgres("the stores on a Postgres server", (url, database) => {
   async function open() {
     const db = await openPostgres(url(), limits);
     onTestFinished(() => db.close());
-    await asAdmin("TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases, quasit_kv", database);
+    await asAdmin(
+      "TRUNCATE quasit_runs, quasit_run_events, quasit_trigger_states, quasit_leases, quasit_kv, quasit_secrets",
+      database,
+    );
     return db;
   }
 
@@ -57,6 +63,22 @@ withPostgres("the stores on a Postgres server", (url, database) => {
         advance(ms) {
           clock += ms;
         },
+      };
+    });
+  });
+
+  describe("postgresSecretStore", () => {
+    secretStoreContract(async () => {
+      await open();
+      const pool = openPool(url());
+      onTestFinished(() => pool.end());
+      let clock = 1_000_000;
+      return {
+        store: postgresSecretStore(pool, randomBytes(32), () => clock),
+        advance(ms) {
+          clock += ms;
+        },
+        now: () => clock,
       };
     });
   });

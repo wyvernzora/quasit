@@ -1,6 +1,6 @@
 import { Client, Pool } from "pg";
 
-import type { KeyValueStore, LeaseStore, RunStore, TriggerStore } from "@quasit/core";
+import type { KeyValueStore, LeaseStore, RunStore, SecretStore, TriggerStore } from "@quasit/core";
 
 import { failure } from "./failure.js";
 import { startLockSession } from "./lock-session.js";
@@ -8,6 +8,7 @@ import { lockStores } from "./lock-stores.js";
 import { postgresKeyValueStore } from "./postgres-key-value-store.js";
 import { postgresLeaseStore } from "./postgres-lease-store.js";
 import { postgresRunStore } from "./postgres-run-store.js";
+import { postgresSecretStore } from "./postgres-secret-store.js";
 import { postgresTriggerStore } from "./postgres-trigger-store.js";
 import { trackedSockets } from "./sockets.js";
 
@@ -16,6 +17,8 @@ export interface PostgresOptions {
   readonly connectionTimeoutMs?: number;
   /** The server cancels a statement, or ends a session idle in a transaction, after this. Defaults to 5,000. */
   readonly statementTimeoutMs?: number;
+  /** The 32-byte AES-256-GCM key that seals `secrets`, which is undefined without one. */
+  readonly secretKey?: Uint8Array;
 }
 
 export interface PostgresStores {
@@ -28,6 +31,7 @@ export interface PostgresStores {
    * is gone, every call fails with `unavailable`, as `Lost the database lock` when the loss has been noticed.
    */
   readonly lockedKeyValues: KeyValueStore;
+  readonly secrets: SecretStore | undefined;
   /** Resolves if the connection that holds the lock ends or fails before `close()`. Never rejects. */
   readonly lost: Promise<void>;
   /** Ends the pool, then releases the lock, destroying after a second any connection that has not ended. Idempotent. */
@@ -42,7 +46,7 @@ const endTimeoutMs = 1_000;
 
 /** Open the stores on a real server. Rejects without opening a pool if another session holds the lock. */
 export async function openPostgres(connectionString: string, options: PostgresOptions = {}): Promise<PostgresStores> {
-  const { connectionTimeoutMs = 5_000, statementTimeoutMs = 5_000 } = options;
+  const { connectionTimeoutMs = 5_000, statementTimeoutMs = 5_000, secretKey } = options;
   const sockets = trackedSockets();
   const config = {
     connectionString,
@@ -91,6 +95,7 @@ export async function openPostgres(connectionString: string, options: PostgresOp
     leases: postgresLeaseStore(pool),
     keyValues: postgresKeyValueStore(pool),
     lockedKeyValues: locked.keyValues,
+    secrets: secretKey && postgresSecretStore(pool, secretKey),
     lost,
     close() {
       closing = true;
