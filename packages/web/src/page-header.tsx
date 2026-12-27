@@ -10,7 +10,7 @@ import {
 } from "./components/ui/breadcrumb.js";
 import { cn } from "./components/ui/utils.js";
 
-/** A step of the breadcrumb: a link to where it leads, or the page itself, the last. */
+/** A step of the breadcrumb: a link to where it leads, a step that leads nowhere, or the page itself, the last. */
 export interface Crumb {
   readonly label: string;
   readonly href?: string;
@@ -38,15 +38,17 @@ export function PageHeader({ crumbs, title, titleClassName, chips, actions, sub 
             {crumbs.map(({ label, href }, index) => (
               <Fragment key={index}>
                 <BreadcrumbItem>
-                  {href === undefined ? (
+                  {index === crumbs.length - 1 ? (
                     <BreadcrumbPage className="text-foreground">{label}</BreadcrumbPage>
+                  ) : href === undefined ? (
+                    label
                   ) : (
                     <BreadcrumbLink href={href} className="font-medium text-link underline underline-offset-2">
                       {label}
                     </BreadcrumbLink>
                   )}
                 </BreadcrumbItem>
-                {href !== undefined && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                {index < crumbs.length - 1 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
               </Fragment>
             ))}
           </BreadcrumbList>

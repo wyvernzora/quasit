@@ -1,42 +1,32 @@
-import { HardDrive } from "lucide-react";
-
-import { Badge } from "./components/ui/badge.js";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "./components/ui/breadcrumb.js";
+import { Chip } from "./chip.js";
+import { PageHeader } from "./page-header.js";
 import { kindText, type TaskEntry } from "./tasks.js";
 
-/** The task's place under the tasks, its name, its kind, whether its files come from a mount, and its description. */
-export function TaskHeader({ task }: { readonly task: TaskEntry }) {
+interface Props {
+  readonly task: TaskEntry;
+  /** The commit the tasks were read at, when the server runs one. */
+  readonly commit: string | undefined;
+}
+
+/**
+ * The task's place under the tasks, one step per segment of its name, its name, its kind, the published commit in
+ * view, whether its files come from a mount, and its description.
+ */
+export function TaskHeader({ task, commit }: Props) {
+  const segments = task.name.split("/");
+  const crumbs = [{ label: "Tasks", href: "#tasks" }, ...segments.map(label => ({ label }))];
   return (
-    <header className="flex flex-col gap-2">
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink href="#tasks">Tasks</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage className="font-mono">{task.name}</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-mono text-2xl font-semibold">{task.name}</h1>
-        <Badge variant="outline">{kindText(task.driver)}</Badge>
-        {task.path === undefined && (
-          <Badge variant="secondary">
-            <HardDrive aria-hidden />
-            Files from a mount
-          </Badge>
-        )}
-      </div>
-      <p className="text-muted-foreground">{task.description}</p>
-    </header>
+    <PageHeader
+      crumbs={crumbs}
+      title={task.name}
+      chips={
+        <>
+          <Chip icon={task.driver === "inference" ? "model" : "task"}>{kindText(task.driver)}</Chip>
+          {commit !== undefined && <Chip icon="cap3">Published {commit.slice(0, 7)}</Chip>}
+          {task.path === undefined && <Chip>Files from a mount</Chip>}
+        </>
+      }
+      sub={task.description || "No description yet."}
+    />
   );
 }

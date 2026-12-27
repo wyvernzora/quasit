@@ -1,11 +1,7 @@
-import { ArrowRight } from "lucide-react";
-
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./components/ui/card.js";
-import { bindingText } from "./overview.js";
-import { Box, BoxGroup } from "./overview-box.js";
+import { bindingText, inputText, starterText } from "./overview.js";
+import { Arrow, Box, BoxColumn } from "./overview-box.js";
+import { Help, Panel, PanelTitle } from "./panel.js";
 import { taskHash } from "./route.js";
-import { triggerText } from "./settings.js";
-import { WorkflowState } from "./status-mark.js";
 import { kindText, type Starter, type TaskEntry } from "./tasks.js";
 
 interface Props {
@@ -15,75 +11,77 @@ interface Props {
   readonly callers: readonly string[];
 }
 
-const heading = "text-sm font-medium text-muted-foreground";
+/** What starts the task: a workflow or a task that calls it. */
+type Start = { readonly workflow: Starter } | { readonly caller: string };
 
-const arrow = (
-  <ArrowRight className="size-5 shrink-0 self-center justify-self-center text-muted-foreground" aria-hidden />
-);
-
-/** What starts the task and which tasks call it, the task itself, and what it may call, joined by arrows. */
-export function TaskOverview({ task, tasks, starters, callers }: Props) {
-  const kindOf = (name: string) => kindText(tasks.find(entry => entry.name === name)?.driver ?? "");
+function StartBox({ start }: { readonly start: Start }) {
+  if ("caller" in start) return <Box icon="task" title={start.caller} sub="Calls it" href={taskHash(start.caller)} />;
+  const { workflow, status } = start.workflow;
   return (
-    <Card className="gap-4">
-      <CardHeader>
-        <CardTitle>Overview</CardTitle>
-        <CardDescription>What starts it, and what it may call</CardDescription>
-      </CardHeader>
-      <CardContent className="grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_2rem_minmax(0,1fr)] gap-x-2 gap-y-3">
+    <Box
+      icon="clock"
+      title={workflow.name}
+      sub={starterText(start.workflow)}
+      href="#workflows"
+      warns={status === "broken"}
+    />
+  );
+}
+
+const heading = "text-[13px] font-bold text-ink-2";
+
+/**
+ * What starts the task, the workflows and the tasks that call it, then the task itself, then what it may call, in
+ * three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
+ */
+export function TaskOverview({ task, tasks, starters, callers }: Props) {
+  const starts: Start[] = [...starters.map(workflow => ({ workflow })), ...callers.map(caller => ({ caller }))];
+  const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
+  const prompt = task.driver === "inference";
+  return (
+    <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
+      <div className="flex items-center gap-2.5">
+        <PanelTitle id="overview-title">Overview</PanelTitle>
+        <Help>What starts it, and what it may call</Help>
+      </div>
+      <div className="grid grid-cols-[minmax(200px,1fr)_120px_minmax(200px,1fr)_56px_minmax(220px,1.15fr)] gap-y-2">
         <h3 className={heading}>Started by</h3>
-        <h3 className={heading + " col-start-3"}>Task</h3>
-        <h3 className={heading + " col-start-5"}>May call</h3>
-        <div className="flex min-w-0 flex-col gap-6 self-center">
-          <BoxGroup
-            title="Started by"
-            empty="Nothing starts it"
-            items={starters}
-            render={({ workflow, status }) => (
-              <Box icon="clock" title={workflow.name} href="#workflows">
-                <span>{triggerText(workflow.trigger)}</span>
-                <WorkflowState status={status} />
-              </Box>
-            )}
-          />
-          <BoxGroup
-            title="Called by"
-            heading
-            empty="No task calls it"
-            items={callers}
-            render={name => (
-              <Box icon="task" title={name} href={taskHash(name)}>
-                {kindOf(name)}
-              </Box>
-            )}
-          />
+        <span />
+        <h3 className={heading}>Task</h3>
+        <span />
+        <h3 className={heading}>May call</h3>
+        <div className="flex min-w-0 flex-col gap-1.5 self-center">
+          {starts.length === 0 ? (
+            <Box icon="off" title="Nothing starts it" sub="Unused" muted />
+          ) : (
+            <BoxColumn items={starts} render={start => <StartBox start={start} />} />
+          )}
         </div>
-        {arrow}
+        <Arrow {...(input && { above: input, below: "fixed input" })} />
         <div className="min-w-0 self-center">
-          <Box icon="task" title={task.name} current>
-            {kindText(task.driver)}
-          </Box>
+          <Box icon={prompt ? "model" : "task"} title={task.name} sub={kindText(task.driver)} current />
         </div>
-        {arrow}
-        <div className="min-w-0 self-center">
-          <BoxGroup
-            title="May call"
-            empty="Calls nothing"
-            items={task.tools.map(binding => bindingText(binding, tasks))}
-            render={binding => (
-              <Box
-                icon={binding.task === undefined ? "conn" : "task"}
-                title={binding.target}
-                {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
-              >
-                <span className="truncate">
-                  {[binding.kind, binding.alias && "as " + binding.alias, binding.pinned].filter(Boolean).join(" · ")}
-                </span>
-              </Box>
-            )}
-          />
+        <Arrow />
+        <div className="flex min-w-0 flex-col gap-1.5 self-center">
+          {task.tools.length === 0 ? (
+            <Help>Nothing: it is granted no tools.</Help>
+          ) : (
+            <BoxColumn
+              items={task.tools.map(binding => bindingText(binding, tasks))}
+              render={binding => (
+                <Box
+                  icon={binding.task === undefined ? "conn" : "task"}
+                  title={binding.target}
+                  sub={[binding.kind, binding.alias && "as " + binding.alias, binding.pinned]
+                    .filter(Boolean)
+                    .join(", ")}
+                  {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
+                />
+              )}
+            />
+          )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

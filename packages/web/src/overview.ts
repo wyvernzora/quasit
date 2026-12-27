@@ -1,4 +1,5 @@
-import type { Binding, TaskEntry } from "./tasks.js";
+import { triggerText } from "./settings.js";
+import type { Binding, Starter, TaskEntry } from "./tasks.js";
 
 /** How the overview describes a binding: what it is, and the task's page when its target is a task. */
 export interface BindingText {
@@ -38,4 +39,23 @@ export const boxLimit = 8;
 export function cut<T>(items: readonly T[], all: boolean) {
   if (all || items.length <= boxLimit) return { shown: items, hidden: 0 };
   return { shown: items.slice(0, boxLimit), hidden: items.length - boxLimit };
+}
+
+const states: Readonly<Record<Starter["status"], string>> = { on: "", off: "Off, ", broken: "Broken, " };
+
+/** How the overview describes a workflow that starts the task: its trigger, after its state when it starts nothing. */
+export const starterText = ({ workflow, status }: Starter) => states[status] + triggerText(workflow.trigger);
+
+const isObject = (value: unknown): value is object =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A workflow's fixed input in brief: its first two fields, an object among them as `{…}`, and `…` for the rest. */
+export function inputText(input: Readonly<Record<string, unknown>> | undefined) {
+  if (input === undefined) return "";
+  const fields = Object.entries(input);
+  if (fields.length === 0) return "{}";
+  const shown = fields
+    .slice(0, 2)
+    .map(([key, value]) => key + ": " + (isObject(value) ? "{…}" : JSON.stringify(value)));
+  return shown.join(", ") + (fields.length > 2 ? ", …" : "");
 }

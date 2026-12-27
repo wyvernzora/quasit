@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { bindingText, cut } from "../src/overview.js";
+import { bindingText, cut, inputText, starterText } from "../src/overview.js";
+import type { Workflow } from "../src/settings.js";
 import type { TaskEntry } from "../src/tasks.js";
 
 const tasks: TaskEntry[] = [
@@ -47,4 +48,27 @@ test("a group shows eight boxes and how many more, or all of them when asked", (
   expect(cut(items.slice(0, 8), false)).toEqual({ shown: items.slice(0, 8), hidden: 0 });
   expect(cut(items.slice(0, 9), false)).toEqual({ shown: items.slice(0, 8), hidden: 1 });
   expect(cut([], false)).toEqual({ shown: [], hidden: 0 });
+});
+
+const workflow: Workflow = {
+  id: "w-1",
+  name: "sweep",
+  task: "support/sweep",
+  trigger: { source: "support/claim", every: 60 },
+  enabled: true,
+};
+
+test("a workflow that starts the task reads as its trigger, after its state when it starts nothing", () => {
+  expect(starterText({ workflow, status: "on" })).toBe("polls support/claim every 60 s");
+  expect(starterText({ workflow, status: "off" })).toBe("Off, polls support/claim every 60 s");
+  expect(starterText({ workflow, status: "broken" })).toBe("Broken, polls support/claim every 60 s");
+});
+
+test("a fixed input reads as its first two fields, cut short after them", () => {
+  expect(inputText(undefined)).toBe("");
+  expect(inputText({})).toBe("{}");
+  expect(inputText({ mode: "quick" })).toBe('mode: "quick"');
+  expect(inputText({ mode: "quick", limit: 5 })).toBe('mode: "quick", limit: 5');
+  expect(inputText({ mode: "quick", limit: 5, dry: true })).toBe('mode: "quick", limit: 5, …');
+  expect(inputText({ filter: { open: true }, tags: ["a"] })).toBe('filter: {…}, tags: ["a"]');
 });

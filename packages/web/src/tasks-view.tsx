@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { get } from "./api.js";
 import { usePoll } from "./hooks.js";
+import { Page, PageHeader } from "./page-header.js";
 import type { Route } from "./route.js";
 import { TaskList } from "./task-list.js";
 import { TaskPage } from "./task-page.js";
@@ -37,8 +38,8 @@ export function TasksView({ active, at, settings }: Props) {
         <TaskList rows={rows} error={tasks.error} settingsError={settingsError} />
       </div>
       {at.task !== undefined && row === undefined && (
-        <section className="flex flex-col gap-2 p-6">
-          <h1 className="text-2xl font-semibold">{tasks.data ? "No such task" : "Task " + at.task}</h1>
+        <Page label={"Task " + at.task}>
+          <PageHeader title={tasks.data ? "No such task" : "Task " + at.task} />
           <p>
             {tasks.error !== undefined
               ? "The tasks could not be read: " + tasks.error + ". "
@@ -47,13 +48,14 @@ export function TasksView({ active, at, settings }: Props) {
                 : "Reading the tasks… "}
             <TextLink href="#tasks">Back to the tasks</TextLink>
           </p>
-        </section>
+        </Page>
       )}
       {row && (
         <TaskPage
           key={row.task.name}
           row={row}
           tasks={tasks.data?.tasks ?? []}
+          commit={tasks.data?.commit}
           tab={at.tab ?? "overview"}
           active={active}
         />
