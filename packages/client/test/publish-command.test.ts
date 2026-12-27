@@ -107,6 +107,29 @@ test.each([
   expect(got).toEqual({ status: 1, log: ["No case was found under tasks/"], error: [line] });
 });
 
+test("a publish refused as stale with paths names them", async () => {
+  const { root, deployed } = await changedCheckout();
+  const paths = ["tasks/a/task.yaml", "tasks/b/task.ts"];
+  const { url } = await draftServer(deployed, publish, [409, { code: "stale", paths }]);
+  const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
+  const line =
+    "The server answered 409 stale: these files changed in the commit the server deployed meanwhile: " +
+    '"tasks/a/task.yaml", "tasks/b/task.ts"; fetch it, move the checkout onto it, then try again';
+  expect(got).toEqual({ status: 1, log: ["No case was found under tasks/"], error: [line] });
+});
+
+test("a publish refused as stale quotes each path, so no control character in one reaches the terminal", async () => {
+  const { root, deployed } = await changedCheckout();
+  const paths = ["tasks/a\u001b[31m/task.yaml", "tasks/b\u0007\n/task.ts"];
+  const { url } = await draftServer(deployed, publish, [409, { code: "stale", paths }]);
+  const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
+  const line =
+    "The server answered 409 stale: these files changed in the commit the server deployed meanwhile: " +
+    String.raw`"tasks/a\u001b[31m/task.yaml", "tasks/b\u0007\n/task.ts"; fetch it, move the checkout onto it, then try again`;
+  expect(got.error).toEqual([line]);
+  for (const control of ["\u0007", "\u001b", "\n"]) expect(got.error.join("")).not.toContain(control);
+});
+
 test("a publish that the commit or the gate refuses prints the code and the message, quoted", async () => {
   const { root, deployed } = await changedCheckout();
   const message = "Workflow w1: Unknown task at /settings/workflows/0/task\n\u001b[31m";
