@@ -44,8 +44,8 @@ export function App() {
         <a href="#runs" className={at.view === "runs" ? "current" : ""}>
           Runs
         </a>
-        <a href="#editor" className={at.view === "editor" ? "current" : ""}>
-          Editor
+        <a href="#tasks" className={at.view === "tasks" ? "current" : ""}>
+          Tasks
         </a>
         <a href="#workflows" className={at.view === "workflows" ? "current" : ""}>
           Workflows
@@ -55,7 +55,7 @@ export function App() {
       <main className="view runs" hidden={at.view !== "runs"}>
         <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
       </main>
-      <main className="view" hidden={at.view !== "editor"}>
+      <main className="view" hidden={at.view !== "tasks"}>
         <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
       </main>
       <main className="view" hidden={at.view !== "workflows"}>
