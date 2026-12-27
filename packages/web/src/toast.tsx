@@ -1,7 +1,8 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
 import { ConsoleButton } from "./console-button.js";
 import { Icon } from "./icon.js";
+import { toastTimer } from "./toast-timer.js";
 
 /** What a toast reports: something that applied at once, with the bolt, or a plain note. */
 export type ToastKind = "now" | "info";
@@ -13,19 +14,53 @@ export const useSay = () => useContext(Say);
 
 /**
  * The page's toast, as the design draws it: one line at the bottom centre of the window over everything, in the colour
- * of what applies at once, that stays until it is dismissed or the next one replaces it. A hidden live region says
- * each to a screen reader.
+ * of what applies at once, that closes by itself as `toastTimer` says, or when it is dismissed or replaced. A hidden
+ * live region says each to a screen reader: each toast puts a new node there holding its text, so the same text said
+ * again is read again, and the node stays after the toast closes, since emptying the region could cut the reading
+ * short.
  */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const [toast, setToast] = useState<{ readonly text: string; readonly kind: ToastKind }>();
+  const [said, setSaid] = useState<{ readonly text: string; readonly times: number }>();
+  const [timer] = useState(() =>
+    toastTimer(() => {
+      setToast(undefined);
+    }),
+  );
+  // A request that outlives the provider may still call `say`, which must not start the timer again once it is gone.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      timer.closed();
+    };
+  }, []);
   const say = (text: string, kind: ToastKind = "now") => {
+    if (!mounted.current) return;
     setToast({ text, kind });
+    setSaid(previous => ({ text, times: (previous?.times ?? 0) + 1 }));
+    timer.shown();
   };
   return (
     <Say.Provider value={say}>
       {children}
       {toast && (
-        <div className="fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]">
+        <div
+          onPointerEnter={() => {
+            timer.hold("pointer", true);
+          }}
+          onPointerLeave={() => {
+            timer.hold("pointer", false);
+          }}
+          onFocus={() => {
+            timer.hold("focus", true);
+          }}
+          onBlur={() => {
+            timer.hold("focus", false);
+          }}
+          className="fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]"
+        >
           <Icon name={toast.kind} />
           <span>{toast.text}</span>
           <ConsoleButton
@@ -34,6 +69,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
             className="border-field bg-transparent text-now-foreground hover:bg-transparent focus-visible:border-field"
             onClick={() => {
               setToast(undefined);
+              timer.closed();
             }}
           >
             <Icon name="x" />
@@ -41,7 +77,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
         </div>
       )}
       <div role="status" aria-live="polite" className="sr-only">
-        {toast?.text}
+        {said && <span key={said.times}>{said.text}</span>}
       </div>
     </Say.Provider>
   );
