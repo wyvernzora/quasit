@@ -26,30 +26,42 @@ corepack pnpm --filter @quasit/web dev
 
 ## Console
 
-The page is a console: a sidebar of sections beside a header and the screen in view. The sidebar
-names the product and lists one link per screen, **Workflows** (`#workflows`), **Tasks** (`#tasks`)
-and **Runs** (`#runs`), marking the one in view as the current page; being links, they also open in a
-new tab. It folds to its icons with the button at the header's left or with Ctrl+B or Cmd+B. The
-[editor](#editor) has no entry of its own: it is at `#files`, linked from the tasks. Any other address
-opens the runs. The screens stay mounted when another is shown, so each keeps what it
-holds.
+The page is a console: a dark sidebar beside a header and the screen in view. The sidebar names the
+product and lists one link per screen, each with its icon: **Dashboard** (`#dashboard`),
+**Notifications** (`#notifications`), **Workflows** (`#workflows`), **Tasks** (`#tasks`), **Runs**
+(`#runs`), **Connections** (`#connections`) and **Settings** (`#settings`). The one in view is marked
+as the current page; being links, they also open in a new tab. Dashboard, Notifications, Connections
+and Settings are not built yet: each shows its title and says so. **Fold sidebar**, at the sidebar's
+foot, folds it to its icons and back; the browser's `localStorage` keeps the choice across a reload.
+The [editor](#editor) has no entry of its own: it is at `#files`, linked from the tasks. Any other
+address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
 
-The header shows the version in view, read from `GET /commit` once when the page loads: **Published**
-and the first 12 characters of the commit the server runs, or **Working tree** when the server reads
-a working tree and so runs no commit. Beside it is the page's last notice, such as an answer added to
-the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists problems, a
-button counts them ("1 problem", "2 problems") and opens the list, each problem's code and message in
-the server's order and words; it closes on Escape. With no problem it shows nothing. The count comes
-from the same settings document as the [workflows view](#workflows) and is read when that one or the
-[tasks](#tasks) are.
+The header starts with the version in view, read from `GET /commit` once when the page loads:
+**Published** and the first seven characters of the commit the server runs, or **Working tree** when
+the server reads a working tree and so runs no commit. It opens a menu, **Version in view**, which
+explains that the version shown is the one viewed, edited and tested, and that workflows run it,
+Published or the working tree, and lists that one version as current; arrow keys move in it, and Escape or a click
+outside closes it. Beside it is a box to ask for a change to the code, disabled and marked
+**Planned**, since asking is not available yet. Then comes the page's last notice, such as an answer
+added to the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists
+problems, a warning button counts them ("1 problem", "2 problems") and opens the list, each
+problem's code and message in the server's order and words; it closes on Escape. With no problem it
+shows nothing. The count comes from the same settings document as the [workflows view](#workflows)
+and is read when that one or the [tasks](#tasks) are.
 
-The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, in shadcn's
-default look (style new-york, base colour neutral) and the system's fonts. The components are copied
-into `src/components/ui/` as shadcn ships them, changed only in formatting and import paths, so that
-directory alone is exempt from the 100-line cap and the project's own lint rules. The colours follow
-the system's light or dark scheme through `prefers-color-scheme`; there is no switch. The tasks
-screen uses the theme's colours only. The runs, workflows and editor screens keep their own style
-sheet, `src/page.css`, and stay light in either scheme.
+The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
+the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
+drafts, success, failure, warnings, running work and links. The colours follow the system's light or
+dark scheme through `prefers-color-scheme`; there is no switch, and the sidebar is dark in both. The
+text is set in Hanken Grotesk and code in JetBrains Mono, both variable fonts from Fontsource
+bundled with the page, Latin only, so the page loads no font from another origin; the build copies
+each font's SIL Open Font License beside it in `dist/page/assets/`. The icons are one SVG sprite in
+`src/icons.ts`, drawn by `src/icon.tsx`. The components are copied into `src/components/ui/` as
+shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
+from the 100-line cap and the project's own lint rules. The screens share the console's page pieces
+built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
+tables. The tasks screen uses these and the theme's colours only. The runs, workflows and editor
+screens keep their own style sheet, `src/page.css`, and stay light in either scheme.
 
 ## Runs
 
@@ -143,30 +155,34 @@ brings the document. The view creates, edits, deletes and reorders no workflow.
 ## Tasks
 
 The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.md#http-api) in a
-table, one row each in the server's order: the name, in a monospace face, as a link to the task's
-page, with its description beneath on one line; its kind, **TypeScript**, **Prompt** or the driver's
-own name; the workflows of the settings document that start it, each a link to the
-[workflows](#workflows), with **Off** or **Broken** as an icon and a word when it starts nothing; how
-many other tasks bind it, named beneath; and how many tools it binds. A text filter narrows the list
-by a piece of the name, ignoring case, and a choice shows all tasks, those a workflow starts, those
-another task calls, or those neither does; a count says how many are shown. **All files** opens the
-[editor](#editor). A workspace that does not load is answered `400`: the screen shows the server's
-message, and the header's problems button lists the details. The tasks are read when the page loads
-and each time the screen is opened, and the settings document is read with them.
+table, one row each in the server's order: the name as a link to the task's page, with its
+description beneath; its kind, **TypeScript**, **Prompt** or the driver's own name; the workflows of
+the settings document that start it, each a link to the [workflows](#workflows), with **Off** or
+**Broken** as an icon and a word when it starts nothing; the other tasks that bind it; and how many
+tools it binds. An empty cell shows a dash. A text filter narrows the list by a piece of the name,
+ignoring case, and **Show** chooses all tasks, those a workflow starts, those another task calls, or
+those neither does; a count says how many are shown. **All files** opens the [editor](#editor). A
+workspace that does not load is answered `400`: the screen shows the server's message, and the
+header's problems button lists the details. The tasks are read when the page loads and each time the
+screen is opened, and the settings document is read with them.
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
 segment names a tab; the page has one, **Overview**, which opens for any. The page shows a breadcrumb
-back to the tasks, the name with its kind as a badge and, for a task whose files a checkout does not
-own, a badge saying they come from a mount, and the description. The overview is one panel of three
-labelled columns joined by arrows: the workflows that start the task, each with its trigger in words
-and its state, and under them the tasks that call it; the task itself; and what it may call, in the
-manifest's order, each with its kind (**Task**, **Prompt task**, or **Tool** and the target's
-namespace), its alias when that is not the target's last segment, and the property names its `with`
-pins. A workflow links to the workflows and a task to its page. Past eight boxes a group shows eight
-and **Show all**. Below it, the task's ten newest runs, refreshed every 3 seconds, show each run's
-status as an icon and a word, a link to the run, who started it (the workflow, **Test** or **By
-hand**), when, how long it took and its commit, when any run names one. A run summary has no
+back to the tasks through the name's segments, the name with chips for its kind, for the commit the
+server runs (**Published** and its first seven characters) and, for a task whose files a checkout
+does not own, for files from a mount, and the description, or **No description yet.** The overview is
+one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
+the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, and
+then the tasks that call it; with none it says **Nothing starts it**. When one workflow alone starts
+the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
+**May call** lists what it may call, in the manifest's order, each with its kind (**Task**, **Prompt
+task**, or **Tool** and the target's namespace), its alias when that is not the target's last
+segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
+workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
+**Show all** with the count. Below it, the task's ten newest runs, refreshed every 3 seconds, show
+each run's status as an icon and a word, a link to the run, who started it (the workflow, **Test** or
+**By hand**), when, how long it took and its commit, when any run names one. A run summary has no
 duration, so each finished run's trace is read once for it. The list stays mounted under a page and
 keeps its filters; one page is mounted at a time.
 
