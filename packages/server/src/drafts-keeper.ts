@@ -18,13 +18,15 @@ export const maxDrafts = 64;
 
 /**
  * A draft: its version, a number no other write has been given, which grows with every write but not by one, the full
- * object name of the commit the server ran when it was created, and its overlay as it was received, each path to a
- * file's text or to `null`.
+ * object name of the commit the server ran when it was created, its overlay as it was received, each path to a file's
+ * text or to `null`, and when it was created and last written, in milliseconds since the Unix epoch.
  */
 export interface StoredDraft extends JsonObject {
   version: number;
   base: string;
   overlay: JsonObject;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export type DraftsKeeper = ReturnType<typeof draftsKeeper>;
@@ -51,8 +53,9 @@ export function draftsKeeper(store: KeyValueStore) {
     list,
     /**
      * Store `overlay` under a new version if `version` is the one stored now, 0 for a draft that does not exist, which
-     * is then created on `base`; an existing draft keeps its own base, unless `rebase` moves it to `base`. Otherwise change nothing and resolve `conflict`, or `limit` when it would create one
-     * draft more than `maxDrafts`. Each write reads the draft after the one before it has ended, so of two writes made
+     * is then created on `base`; an existing draft keeps its creation time, and its own base unless `rebase` moves it
+     * to `base`. Every write sets the time it was last written. Otherwise change nothing and resolve `conflict`, or
+     * `limit` when it would create one draft more than `maxDrafts`. Each write reads the draft after the one before it has ended, so of two writes made
      * on one version, exactly one applies. The new last version is stored before the draft, so a write that fails in
      * between only skips a number.
      */
@@ -64,7 +67,15 @@ export function draftsKeeper(store: KeyValueStore) {
         const last = await store.get(lastVersion.namespace, lastVersion.key);
         const next = ((last?.value as number | undefined) ?? 0) + 1;
         await store.set(lastVersion.namespace, lastVersion.key, next);
-        const draft: StoredDraft = { version: next, base: rebase ? base : (stored?.base ?? base), overlay };
+        const now = Date.now();
+        const createdAt = stored?.createdAt ?? now;
+        const draft: StoredDraft = {
+          version: next,
+          base: rebase ? base : (stored?.base ?? base),
+          overlay,
+          createdAt,
+          updatedAt: now,
+        };
         await store.set(draftsNamespace, name, draft);
         return draft;
       });

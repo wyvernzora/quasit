@@ -1107,14 +1107,16 @@ the repository. With `--ref` and without `--publish`
 every route below is refused with `403` `publish_off` before a body is read; without `--ref` none
 exists, and each is `404` `not_found`.
 
-- `GET /drafts` answers `200` with `{ "drafts": [{ "name", "version", "base", "paths": [...] }] }`,
-  ordered by name, each draft's `paths` sorted, and no file's text.
-- `GET /drafts/<name>` answers `200` with `{ "name", "version", "base", "overlay" }`. A name that
-  holds no draft, or that breaks the name rule, is `404` `not_found`.
+- `GET /drafts` answers `200` with
+  `{ "drafts": [{ "name", "version", "base", "createdAt", "updatedAt", "paths": [...] }] }`, ordered
+  by name, each draft's `paths` sorted, and no file's text.
+- `GET /drafts/<name>` answers `200` with
+  `{ "name", "version", "base", "createdAt", "updatedAt", "overlay" }`. A name that holds no draft,
+  or that breaks the name rule, is `404` `not_found`.
 - `PUT /drafts/<name>` takes `{ "version", "overlay" }` and an optional `base`, and nothing else,
-  and answers `200` with `{ "name", "version", "base" }`. `version` 0 creates the draft, on the
-  commit `GET /commit` names at that moment, including a commit whose files do not load. Any
-  other version replaces the draft's whole file set and keeps its `base`. A `base` that is the
+  and answers `200` with `{ "name", "version", "base", "createdAt", "updatedAt" }`. `version` 0
+  creates the draft, on the commit `GET /commit` names at that moment, including a commit whose
+  files do not load. Any other version replaces the draft's whole file set and keeps its `base`. A `base` that is the
   full object name of the deployed commit also sets the draft's `base` to it, in the same write;
   one that names another commit is refused with `409` `stale` and no `paths`, and nothing
   changes, since the writer worked against a commit that is no longer deployed. Any other `base`
@@ -1127,6 +1129,11 @@ exists, and each is `404` `not_found`.
   it has not read, within the same store; of two writes made on one version exactly one applies.
 - `DELETE /drafts/<name>` answers `200` with `{}` once the draft is gone, and `404` `not_found` when
   there was none. It names no version.
+
+`createdAt` and `updatedAt` are milliseconds since the Unix epoch, by the server's clock, as a
+run's `startedAt` is. The write at version 0 that creates a draft sets both; every later write keeps
+`createdAt` and sets `updatedAt` to its own time. A draft deleted and created again under the same
+name starts anew, with both set by the write that creates it.
 
 A writer resolves a draft that a [publish](#publish-a-draft) refused as `stale` by rewriting it
 against the deployed commit: for each path the refusal names, it either drops the path from the

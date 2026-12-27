@@ -27,16 +27,20 @@ async function behind() {
 const write = (p: Server, name: string, body: object) => call(p.port, "PUT", "/drafts/" + name, JSON.stringify(body));
 const stored = async (p: Server, name: string) => (await call(p.port, "GET", "/drafts/" + name)).json;
 
+/** When a draft was created and last written, which these assertions do not pin. */
+const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
+
 test("a write with the deployed commit as base resolves a stale draft, which then publishes", async () => {
   const { p, version, deployed } = await behind();
   const answer = await write(p, "stale", { version, overlay: echoing("third"), base: deployed });
   const rebased = (answer.json as { version: number }).version;
-  expect([answer.status, answer.json]).toEqual([200, { name: "stale", version: rebased, base: deployed }]);
+  expect([answer.status, answer.json]).toEqual([200, { name: "stale", version: rebased, base: deployed, ...times }]);
   expect(rebased).toBeGreaterThan(version);
   expect(await stored(p, "stale")).toEqual({
     name: "stale",
     version: rebased,
     base: deployed,
+    ...times,
     overlay: echoing("third"),
   });
   const published = await p.publish("stale", rebased);

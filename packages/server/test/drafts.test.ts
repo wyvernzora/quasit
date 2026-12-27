@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { openServer } from "@quasit/server";
 
@@ -13,6 +13,9 @@ vi.setConfig({ testTimeout: 60_000 });
 const second = echoing("second");
 const invalid = { code: "invalid", message: expect.any(String) as string };
 
+/** When a draft was created and last written, which these assertions do not pin. */
+const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
+
 /** The version an answer names. */
 const versionOf = (got: { json: unknown }) => (got.json as { version: number }).version;
 
@@ -22,7 +25,7 @@ test("a draft is created, read, listed, replaced and deleted, and each write is 
   const created = await write("fix-echo", 0, overlay);
   expect(created).toEqual({
     status: 200,
-    json: { name: "fix-echo", version: expect.any(Number) as number, base: head },
+    json: { name: "fix-echo", version: expect.any(Number) as number, base: head, ...times },
   });
   const first = versionOf(created);
   expect(first).toBeGreaterThan(0);
@@ -30,15 +33,15 @@ test("a draft is created, read, listed, replaced and deleted, and each write is 
   expect(another).toBeGreaterThan(first);
   expect(await draft("GET", "fix-echo")).toEqual({
     status: 200,
-    json: { name: "fix-echo", version: first, base: head, overlay },
+    json: { name: "fix-echo", version: first, base: head, ...times, overlay },
   });
   const paths = ["tasks/echo/task.ts", "tasks/echo/task.yaml", "tasks/gone/task.yaml"];
   expect(await draft("GET")).toEqual({
     status: 200,
     json: {
       drafts: [
-        { name: "another", version: another, base: head, paths: [] },
-        { name: "fix-echo", version: first, base: head, paths },
+        { name: "another", version: another, base: head, ...times, paths: [] },
+        { name: "fix-echo", version: first, base: head, ...times, paths },
       ],
     },
   });
@@ -51,18 +54,45 @@ test("a draft is created, read, listed, replaced and deleted, and each write is 
     name: "fix-echo",
     version: latest,
     base: head,
+    ...times,
     overlay: replaced,
   });
   expect(await draft("DELETE", "fix-echo")).toEqual({ status: 200, json: {} });
   expect(await draft("GET", "fix-echo")).toEqual({ status: 404, json: { code: "not_found" } });
   expect(await draft("DELETE", "fix-echo")).toEqual({ status: 404, json: { code: "not_found" } });
-  expect((await draft("GET")).json).toEqual({ drafts: [{ name: "another", version: another, base: head, paths: [] }] });
+  expect((await draft("GET")).json).toEqual({
+    drafts: [{ name: "another", version: another, base: head, ...times, paths: [] }],
+  });
   expect(logged("draft stored").map(({ name, version }) => [name, version])).toEqual([
     ["fix-echo", first],
     ["another", another],
     ["fix-echo", latest],
   ]);
   expect(logged("draft deleted")).toEqual([{ level: "info", msg: "draft deleted", name: "fix-echo" }]);
+});
+
+test("a draft keeps when it was created and when it was last written, and one created again starts anew", async () => {
+  const { head, draft, write } = await draftServer();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const at = (time: string) => Date.parse("2027-01-01T" + time + "Z");
+  vi.setSystemTime(at("08:00:00"));
+  const created = await write("d", 0, second);
+  const made = { createdAt: at("08:00:00"), updatedAt: at("08:00:00") };
+  expect(created.json).toEqual({ name: "d", version: versionOf(created), base: head, ...made });
+  vi.setSystemTime(at("09:30:00"));
+  const replaced = await write("d", versionOf(created), {});
+  const moved = { createdAt: at("08:00:00"), updatedAt: at("09:30:00") };
+  const version = versionOf(replaced);
+  expect(replaced.json).toEqual({ name: "d", version, base: head, ...moved });
+  expect((await draft("GET", "d")).json).toEqual({ name: "d", version, base: head, ...moved, overlay: {} });
+  expect((await draft("GET")).json).toEqual({ drafts: [{ name: "d", version, base: head, ...moved, paths: [] }] });
+  expect((await draft("DELETE", "d")).status).toBe(200);
+  vi.setSystemTime(at("10:00:00"));
+  const again = await write("d", 0, {});
+  expect(again.json).toMatchObject({ createdAt: at("10:00:00"), updatedAt: at("10:00:00") });
 });
 
 test("a write is refused 409 conflict unless it names the stored version", async () => {
@@ -74,7 +104,7 @@ test("a write is refused 409 conflict unless it names the stored version", async
   const replaced = versionOf(await write("d", created, {}));
   expect(replaced).toBeGreaterThan(created);
   expect(await write("d", created, {})).toEqual({ status: 409, json: { code: "conflict" } });
-  expect((await draft("GET", "d")).json).toEqual({ name: "d", version: replaced, base: head, overlay: {} });
+  expect((await draft("GET", "d")).json).toEqual({ name: "d", version: replaced, base: head, ...times, overlay: {} });
   expect(await draft("GET", "missing")).toEqual({ status: 404, json: { code: "not_found" } });
   expect(logged("draft refused")).toHaveLength(4);
   expect(logged("draft refused")[0]).toEqual({

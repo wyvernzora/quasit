@@ -40,7 +40,9 @@ export function draftsRoute(
   app.get("/drafts", async c => {
     const drafts = await keeper.list().catch(() => undefined);
     if (!drafts) return unavailable(c);
-    const listed = drafts.map(({ name, version, base, overlay }) => ({ name, version, base, paths: listing(overlay) }));
+    const listed = drafts.map(({ name, version, base, createdAt, updatedAt, overlay }) => {
+      return { name, version, base, createdAt, updatedAt, paths: listing(overlay) };
+    });
     return c.json({ drafts: listed });
   });
   app.get("/drafts/:name", async c => {
@@ -79,7 +81,8 @@ export function draftsRoute(
     if (written === "conflict") return refused(c, "conflict", "The version is not the one stored");
     if (written === "limit") return refused(c, codes.limit, `At most ${String(maxDrafts)} drafts are kept`);
     log({ level: "info", msg: "draft stored", name, version: written.version });
-    return c.json({ name, version: written.version, base: written.base });
+    const { version, createdAt, updatedAt } = written;
+    return c.json({ name, version, base: written.base, createdAt, updatedAt });
   });
   app.delete("/drafts/:name", async c => {
     const name = c.req.param("name");
