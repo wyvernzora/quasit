@@ -1,4 +1,4 @@
-import type { RunSummary } from "@quasit/core";
+import { runOrigins, type RunSummary } from "@quasit/core";
 
 /** Every value a query gives for a parameter, as Hono's `c.req.queries` answers. */
 export type QueryValues = (name: string) => string[] | undefined;
@@ -15,16 +15,18 @@ export function parameters(values: QueryValues, names: readonly string[]): (stri
 }
 
 /**
- * The runs `task`, `test` and `workflow` keep, read the same way for every route that lists or counts runs;
+ * The runs `task`, `test`, `workflow` and `origin` keep, read the same way for every route that lists or counts runs;
  * `undefined` when one is given wrongly.
  */
 export function runFilter(values: QueryValues): ((summary: RunSummary) => boolean) | undefined {
-  const given = parameters(values, ["task", "test", "workflow"]);
+  const given = parameters(values, ["task", "test", "workflow", "origin"]);
   if (!given) return undefined;
-  const [task, test, workflow] = given;
+  const [task, test, workflow, origin] = given;
   if (test !== undefined && test !== "true" && test !== "false") return undefined;
+  if (origin !== undefined && !(runOrigins as readonly string[]).includes(origin)) return undefined;
   return summary =>
     (task === undefined || summary.task === task) &&
     (test === undefined || (summary.test === true) === (test === "true")) &&
-    (workflow === undefined || summary.workflow?.id === workflow);
+    (workflow === undefined || summary.workflow?.id === workflow) &&
+    (origin === undefined || summary.origin === origin);
 }
