@@ -25,7 +25,7 @@ test("a task call shows its own task, and a host or connection call the task tha
 });
 
 test("a run under an overlay or without a commit says why it has no source before asking", () => {
-  const run = { runId: "r", task: "t", startedAt: 0, status: "succeeded" };
+  const run = { runId: "r", task: "t", startedAt: 0, status: "succeeded", origin: "request" as const };
   const commit = "a".repeat(40);
   expect(sourceBlocked({ ...run, commit })).toBeUndefined();
   expect(String(sourceBlocked(run))).toMatch(/pinned no commit: the server read a working tree/);

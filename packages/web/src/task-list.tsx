@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Page, PageHeader } from "./page-header.js";
-import { Panel, PanelTitle } from "./panel.js";
+import { Note, PanelTitle } from "./panel.js";
 import { emptyText, inSet } from "./task-sets.js";
 import { TaskSetsPanel } from "./task-sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./tasks.js";
@@ -26,22 +26,6 @@ interface Props {
   readonly error: string | undefined;
   /** Why the workflows that start each task are not shown, when they could not be read. */
   readonly settingsError: string | undefined;
-}
-
-interface NoteProps {
-  readonly title: string;
-  readonly alert?: boolean;
-  readonly children?: string | undefined;
-}
-
-/** What stands in for the table: a panel with a line in bold and, below it, what to do; an alert for a failure. */
-function Note({ title, alert = false, children }: NoteProps) {
-  return (
-    <Panel role={alert ? "alert" : undefined} className="items-start px-5 py-[22px]">
-      <strong className="text-[16px]">{title}</strong>
-      {children && <span className="max-w-[70ch] text-ink-2">{children}</span>}
-    </Panel>
-  );
 }
 
 /** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */

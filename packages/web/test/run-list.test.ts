@@ -8,6 +8,7 @@ const run = (extra: Partial<RunSummary> = {}): RunSummary => ({
   task: "support/route-ticket",
   startedAt: 0,
   status: "failed",
+  origin: "request",
   ...extra,
 });
 

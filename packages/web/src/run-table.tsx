@@ -1,48 +1,84 @@
 import type { RunSummary } from "./api.js";
 import { TableHeader } from "./components/ui/table.js";
+import { cn } from "./components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "./data-table.js";
-import { runHash } from "./route.js";
-import { showsCommit, startedByText } from "./run-rows.js";
+import { Icon } from "./icon.js";
+import { runHash, taskHash } from "./route.js";
+import { shortRun, startedBy, startedText, tookText, versionOf, type Words } from "./run-words.js";
 import { RunStatus } from "./status-mark.js";
+import { shortName } from "./task-sets.js";
 import { TextLink } from "./text-link.js";
-import { useTook } from "./use-took.js";
 
-const time = (at: number) => new Date(at).toLocaleString();
+const columns = [
+  ["Status", "w-[13%]"],
+  ["Run", "w-[9%]"],
+  ["Task", "w-[17%]"],
+  ["Started by", "w-[23%]"],
+  ["Started", "w-[15%]"],
+  ["Took", "w-[9%]"],
+  ["Version", "w-[14%]"],
+] as const;
+
+/** Words that lead somewhere as a link, or as plain text. */
+export function WordsText({ words }: { readonly words: Words }) {
+  return words.href === undefined ? words.text : <TextLink href={words.href}>{words.text}</TextLink>;
+}
+
+/** A run's version: its commit in the code face, the violet draft mark for a test run under an overlay, or a dash. */
+export function VersionText({ run }: { readonly run: RunSummary }) {
+  const version = versionOf(run);
+  if (version === undefined) return "—";
+  if ("draft" in version)
+    return (
+      <span className="inline-flex items-center gap-1.5 font-semibold text-draft-ink">
+        <Icon name="draft" />
+        Draft
+      </span>
+    );
+  return <span className="font-mono text-[12.5px]">{version.commit}</span>;
+}
 
 /**
- * Runs as a full-width table, one row each: the status as an icon and a word, the run as a link to it, who started it,
- * when, how long it took, and its commit when the list names one.
+ * Runs as the console's design tables them, one row each: the status, the run and its task as links, who started it,
+ * when, how long it took and the version it ran. A failed run's row is tinted.
  */
 export function RunTable({ runs }: { readonly runs: readonly RunSummary[] }) {
-  const took = useTook(runs);
-  const commit = showsCommit(runs);
+  const now = Date.now();
   return (
     <DataTable>
       <TableHeader>
         <DataRow>
-          <HeadCell>Status</HeadCell>
-          <HeadCell>Run</HeadCell>
-          <HeadCell>Started by</HeadCell>
-          <HeadCell>Started</HeadCell>
-          <HeadCell>Took</HeadCell>
-          {commit && <HeadCell>Commit</HeadCell>}
+          {columns.map(([title, width]) => (
+            <HeadCell key={title} className={width}>
+              {title}
+            </HeadCell>
+          ))}
         </DataRow>
       </TableHeader>
       <DataBody>
         {runs.map(run => (
-          <DataRow key={run.runId}>
+          <DataRow key={run.runId} className={cn(run.status === "failed" && "[&>td]:bg-row-bad")}>
             <Cell>
               <RunStatus status={run.status} />
             </Cell>
             <Cell>
-              <TextLink href={runHash(run.runId)} className="font-mono text-[12.5px]" aria-label={"Run " + run.runId}>
-                {run.runId.slice(0, 8)}
+              <TextLink href={runHash(run.runId)} title={run.runId}>
+                {shortRun(run.runId)}
               </TextLink>
             </Cell>
-            <Cell>{startedByText(run)}</Cell>
-            <Cell>{time(run.startedAt)}</Cell>
-            <Cell>{run.status === "running" ? "Still running" : (took[run.runId] ?? "…")}</Cell>
-            {commit && <Cell className="font-mono text-[12.5px]">{run.commit?.slice(0, 12)}</Cell>}
+            <Cell>
+              <TextLink href={taskHash(run.task)} title={run.task}>
+                {shortName(run.task)}
+              </TextLink>
+            </Cell>
+            <Cell>
+              <WordsText words={startedBy(run)} />
+            </Cell>
+            <Cell>{startedText(run.startedAt, now)}</Cell>
+            <Cell>{tookText(run, now)}</Cell>
+            <Cell>
+              <VersionText run={run} />
+            </Cell>
           </DataRow>
         ))}
       </DataBody>

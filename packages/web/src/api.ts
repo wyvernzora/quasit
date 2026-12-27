@@ -7,11 +7,17 @@ export interface RunSummary {
   readonly task: string;
   readonly startedAt: number;
   readonly status: string;
+  /** When the run recorded its outcome; a running or interrupted run has none. */
+  readonly endedAt?: number;
   readonly commit?: string;
   readonly test?: true;
   readonly overlayDigest?: string;
   /** The workflow that started the run, by its ID and its name when the run started. */
   readonly workflow?: { readonly id: string; readonly name: string };
+  /** What started the run: a request, a workflow's trigger, or the server reporting a failure. */
+  readonly origin: "request" | "trigger" | "failure";
+  /** For a failure report, the run it reports. */
+  readonly failedRun?: string;
 }
 
 export interface RunAnswer {
