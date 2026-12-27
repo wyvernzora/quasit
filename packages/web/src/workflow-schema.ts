@@ -1,4 +1,5 @@
 import type { ContractsAnswer } from "./may-call.js";
+import type { Workflow } from "./settings.js";
 
 type Schema = Readonly<Record<string, unknown>>;
 
@@ -103,3 +104,9 @@ export function settingsFields(contracts: ContractsAnswer, source: string) {
   const input = inputOf(contracts, source);
   return input === undefined ? undefined : fieldsOf(propertiesOf(input).settings);
 }
+
+/** The fields of a workflow's form: its fixed input's, and its poll's settings, none for a schedule. */
+export const formFields = (contracts: ContractsAnswer, { task, trigger }: Workflow) => ({
+  input: inputFields(contracts, task),
+  settings: trigger.source === "schedule" ? [] : settingsFields(contracts, trigger.source),
+});

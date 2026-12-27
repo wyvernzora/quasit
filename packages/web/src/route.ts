@@ -32,6 +32,8 @@ export interface Route {
   readonly wfTab?: WorkflowTab;
   /** The folder the workflows list is narrowed to, or a new workflow is filed in; "" is unsorted. */
   readonly folder?: string;
+  /** The workflow a new one is a copy of. */
+  readonly copy?: string;
 }
 
 /**
@@ -65,7 +67,7 @@ export function route(hash: string): Route {
 
 /**
  * The workflows: the list, with `?folder=` narrowing it, a workflow's page by its ID on one of its tabs, or `new`, with
- * `?folder=` and `?task=` for what the new workflow starts filed under and with.
+ * `?folder=` and `?task=` for what the new workflow starts filed under and with, or `?copy=` for the workflow it copies.
  */
 function workflowsRoute(first: string | undefined, second: string | undefined, query: URLSearchParams): Route {
   const folder = query.get("folder");
@@ -74,7 +76,8 @@ function workflowsRoute(first: string | undefined, second: string | undefined, q
   if (first !== "new")
     return { view: "workflows", id: first, wfTab: workflowTabs.find(tab => tab === second) ?? "runs" };
   const task = query.get("task");
-  return { view: "workflows", id: "new", ...filed, ...(task && { task }) };
+  const copy = query.get("copy");
+  return { view: "workflows", id: "new", ...filed, ...(task && { task }), ...(copy && { copy }) };
 }
 
 /** The hash of the workflows list, narrowed to a folder unless it is `undefined`; "" is unsorted. */
@@ -90,6 +93,9 @@ export function newWorkflowHash(folder?: string, task?: string) {
   const query = new URLSearchParams({ ...(folder !== undefined && { folder }), ...(task !== undefined && { task }) });
   return "#workflows/new" + (query.size ? "?" + query.toString() : "");
 }
+
+/** The hash of a new workflow that copies the one with `id`. */
+export const copyHash = (id: string) => "#workflows/new?" + new URLSearchParams({ copy: id }).toString();
 
 /** The hash of a run, or of one call of it. */
 export function runHash(runId: string, invocationId?: string) {

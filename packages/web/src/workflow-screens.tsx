@@ -9,7 +9,10 @@ import { TextLink } from "./text-link.js";
 import type { SettingsStore } from "./use-settings.js";
 import { useWorkflowActions } from "./workflow-actions.js";
 import { WorkflowList } from "./workflow-list.js";
+import { WorkflowConfig } from "./workflow-config.js";
+import { formOf } from "./workflow-form.js";
 import { WorkflowPage } from "./workflow-page.js";
+import { formFields } from "./workflow-schema.js";
 
 interface Props {
   /** Whether the screens are shown, which is when their runs refresh. */
@@ -61,7 +64,22 @@ export function WorkflowScreens({ active, at, settings }: Props) {
           }}
           onRun={actions.run}
           active={active}
-          config={null}
+          config={
+            contracts.data ? (
+              <WorkflowConfig
+                base={workflow}
+                initial={formOf(workflow, formFields(contracts.data, workflow))}
+                contracts={contracts.data}
+                settings={settings}
+              />
+            ) : (
+              <p className="text-muted-foreground">
+                {contracts.error === undefined
+                  ? "Reading the tasks…"
+                  : "The tasks could not be read: " + contracts.error}
+              </p>
+            )
+          }
           code={null}
         />
       )}

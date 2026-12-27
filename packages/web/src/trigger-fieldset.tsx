@@ -1,0 +1,86 @@
+import { control, Fieldset, FormField, invalid } from "./form-controls.js";
+import { triggerHelp } from "./workflow-drafts.js";
+import type { WorkflowForm } from "./workflow-form.js";
+import { EveryField, Kind } from "./trigger-parts.js";
+
+interface Props {
+  readonly form: WorkflowForm;
+  /** The tasks it can poll, and the one it polls when that is not among them. */
+  readonly sources: readonly string[];
+  readonly errors: Readonly<Record<string, string>>;
+  readonly onChange: (change: Partial<WorkflowForm>) => void;
+}
+
+const help = "text-[12.5px] text-ink-2";
+
+/** What starts the workflow: a schedule's expression and zone, or the task it polls and how often. */
+export function TriggerFieldset({ form, sources, errors, onChange }: Props) {
+  const text = (key: "cron" | "zone") => ({
+    ...invalid(key, errors[key]),
+    type: "text",
+    value: form[key],
+    onChange: (event: { target: { value: string } }) => {
+      onChange({ [key]: event.target.value });
+    },
+  });
+  return (
+    <Fieldset legend="Trigger">
+      <div className="flex gap-[18px]">
+        <Kind
+          checked={form.kind === "schedule"}
+          label="On a schedule"
+          onPick={() => {
+            onChange({ kind: "schedule" });
+          }}
+        />
+        <Kind
+          checked={form.kind === "poll"}
+          label="Poll a task on an interval"
+          onPick={() => {
+            onChange({ kind: "poll" });
+          }}
+        />
+      </div>
+      {form.kind === "schedule" ? (
+        <>
+          <FormField
+            name="cron"
+            label="Cron expression"
+            error={errors.cron}
+            help="Five fields: minute, hour, day of month, month, day of week. Or @hourly, @daily, @weekly, @monthly, @yearly."
+          >
+            <input {...text("cron")} className={control + " max-w-[260px] font-mono text-[12.5px]"} />
+          </FormField>
+          <FormField
+            name="zone"
+            label="Time zone"
+            error={errors.zone}
+            help="A zone name such as Europe/Stockholm. Empty means UTC."
+          >
+            <input {...text("zone")} placeholder="UTC" className={control + " max-w-[260px]"} />
+          </FormField>
+        </>
+      ) : (
+        <>
+          <FormField name="source" label="Task to poll" error={errors.source}>
+            <select
+              {...invalid("source", errors.source)}
+              className={control + " max-w-[420px]"}
+              value={form.source}
+              onChange={event => {
+                onChange({ source: event.target.value, settings: {} });
+              }}
+            >
+              {form.source === "" && <option value="">—</option>}
+              {sources.map(source => (
+                <option key={source}>{source}</option>
+              ))}
+            </select>
+          </FormField>
+          <EveryField form={form} error={errors.every} onChange={onChange} />
+        </>
+      )}
+      <span className={help}>{triggerHelp(form)}</span>
+    </Fieldset>
+  );
+}

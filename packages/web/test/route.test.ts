@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  copyHash,
   folderHash,
   newWorkflowHash,
   route,
@@ -101,5 +102,7 @@ test("a hash names a new workflow, with the folder and the task it was opened fo
     task: "ops/post digest",
   });
   expect(route(newWorkflowHash(""))).toEqual({ view: "workflows", id: "new", folder: "" });
+  expect(copyHash("a b")).toBe("#workflows/new?copy=a+b");
+  expect(route(copyHash("a b"))).toEqual({ view: "workflows", id: "new", copy: "a b" });
   expect(route("#workflows/new?task=")).toEqual({ view: "workflows", id: "new" });
 });

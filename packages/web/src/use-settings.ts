@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { describe, get, put } from "./api.js";
-import { type Settings, type SettingsAnswer, switchBody } from "./settings.js";
+import { type SettingsAnswer, switchBody } from "./settings.js";
 import {
   mayRead,
   read,
@@ -60,7 +60,7 @@ export function useSettings(active: boolean) {
    * Write a whole document over the version it was read at and settle on what came of it. A stored document replaces
    * the one held; a `409 conflict` reads the document again; any other refusal keeps the one held.
    */
-  const write = (body: { readonly version: number; readonly settings: Settings }) => {
+  const write = (body: { readonly version: number; readonly settings: object }) => {
     setState(writing);
     return put<SettingsAnswer>("/settings", body).then(
       (answer): WriteOutcome => {
