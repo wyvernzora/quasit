@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
-import { codes, type JsonObject, RunError } from "@quasit/core";
+import { codes, type JsonObject, type KeyValueStore, RunError } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
 import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
@@ -16,6 +16,14 @@ import { echo, fakeInference, put as writeFiles, serverWorkspace, settingsFile }
 vi.mock("@quasit/connections", async original =>
   (await import("./connection-spy.js")).spied(await original<typeof import("@quasit/connections")>()),
 );
+
+/** The key-value store of the server opened last, which keeps its settings, so a test can make a write fail. */
+const kv = vi.hoisted(() => ({ store: undefined as KeyValueStore | undefined }));
+
+vi.mock("@quasit/core", async original => {
+  const actual = await original<typeof import("@quasit/core")>();
+  return { ...actual, inMemoryKeyValueStore: () => (kv.store = actual.inMemoryKeyValueStore()) };
+});
 
 // Each TypeScript run starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -209,11 +217,15 @@ test.each([
   expect(refused.text + JSON.stringify(entries)).not.toContain(secret);
 });
 
-test("a connection built only to check a write that is refused is closed at shutdown", async () => {
+test.each([
+  ["is refused", { ...idle, policy: policy("http://127.0.0.1:9/mcp") }, 400, false],
+  ["the store fails to take", { ...idle }, 503, true],
+])("a connection built only to check a write that %s is closed at shutdown", async (_, written, status, failing) => {
   const { server, port } = await apiServer({ ...echo, ...tasks });
+  // Fails only the write, after its check has built the connection, so nothing applies the settings again.
+  if (failing && kv.store) vi.spyOn(kv.store, "set").mockRejectedValueOnce(new Error("Store down"));
   const [built, closed] = [connections.built, connections.closed];
-  const refused = await put(port, 0, { ...idle, policy: policy("http://127.0.0.1:9/mcp") });
-  expect(refused.status).toBe(400);
+  expect((await put(port, 0, written)).status).toBe(status);
   await server.close({ graceMs: 1000 });
   expect([connections.built - built, connections.closed - closed]).toEqual([1, 1]);
 });
