@@ -158,8 +158,8 @@ The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.m
 **Task sets** panel. A task's set is its name without the last segment, and every prefix of a set is
 a set too; a task whose name has one segment is in no set. The panel lists **All tasks** and then the
 sets as a tree, each indented under its parent with its last segment, a tile of its first two letters
-and how many tasks it and its sub-sets hold. A tile's colour comes from the top set: `helpdesk` blue,
-`reporting` green, `ops` brown, any other grey. Selecting a set narrows the table to it and its
+and how many tasks it and its sub-sets hold. A tile has one of four colours, chosen by a
+stable hash of the top set's name, so every set under one top set shares it on every load. Selecting a set narrows the table to it and its
 sub-sets under the title "Task set <set>". The set is part of the address as `#tasks?set=<set>`, so a
 reload keeps it. **Show** narrows further to all tasks, those a workflow starts or polls, those another
 task calls, or the unused ones; the task the server settings name for failures is never unused.

@@ -42,11 +42,19 @@ test("the sets are every prefix of the tasks' sets, in order, each counting its 
   expect(taskSets(["heartbeat"])).toEqual([]);
 });
 
-test("a set's tile is its last segment's first two letters on its top set's colour, grey for any other", () => {
+test("a set's tile is its last segment's first two letters on one of four colours, the same on every call", () => {
   expect(setTile("helpdesk/triage")).toEqual({ monogram: "Tr", colour: "#1F4FD1" });
   expect(setTile("reporting")).toEqual({ monogram: "Re", colour: "#2E6B4F" });
-  expect(setTile("ops/x")).toEqual({ monogram: "X", colour: "#8A4500" });
-  expect(setTile("support/rules")).toEqual({ monogram: "Ru", colour: "#4A525D" });
+  expect(setTile("support/rules")).toEqual({ monogram: "Ru", colour: "#8A4500" });
+  expect(setTile("fixture")).toEqual({ monogram: "Fi", colour: "#4A525D" });
+  expect(setTile("support/rules")).toEqual(setTile("support/rules"));
+});
+
+test("a set's tile colour depends only on its top set", () => {
+  expect(setTile("support/a").colour).toBe(setTile("support").colour);
+  expect(setTile("support/b/c").colour).toBe(setTile("support").colour);
+  expect(setTile("fixture/rules").colour).toBe(setTile("fixture").colour);
+  expect(setTile("fixture/rules").colour).not.toBe(setTile("support/rules").colour);
 });
 
 test("an empty list says nothing in the set matches, or across all tasks that every task is in use", () => {
