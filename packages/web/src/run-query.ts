@@ -14,8 +14,15 @@ export const anyRun: RunFilters = { workflow: "", task: "", status: "", startedB
 /** The periods the run figures cover, as `GET /runs/stats` names them. */
 export type Period = "1h" | "24h" | "7d" | "30d";
 
-/** How many runs one page of a list asks for. */
+/** How many rows a list shows at first, and how many more each "Show older runs" adds. */
 export const pageSize = 50;
+
+// ponytail: one request of up to 500 rows per refresh, the most `GET /runs` answers; cursor paging if lists outgrow it.
+/** The most rows a list shows; past it, narrowing the filters shows older runs. */
+export const rowCeiling = 500;
+
+/** How many rows a list shows once older runs are asked for, after showing `limit`. */
+export const moreRows = (limit: number) => Math.min(limit + pageSize, rowCeiling);
 
 /**
  * The query that narrows runs as `GET /runs` and `GET /runs/stats` read it. "By hand" is a request that is not a
@@ -31,11 +38,10 @@ function narrowed(filters: RunFilters, withStatus: boolean) {
   return query;
 }
 
-/** The path of one page of a run list: the newest, or the one after `after`, a cursor an earlier page gave. */
-export function listPath(filters: RunFilters, after?: string) {
+/** The path of a run list's newest `limit` rows. */
+export function listPath(filters: RunFilters, limit = pageSize) {
   const query = narrowed(filters, true);
-  query.set("limit", String(pageSize));
-  if (after !== undefined) query.set("after", after);
+  query.set("limit", String(limit));
   return "/runs?" + query.toString();
 }
 
