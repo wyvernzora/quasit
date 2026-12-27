@@ -88,7 +88,7 @@ export function MetricsPanel({ stats, error, none, period, onPeriod, onShow }: P
               <TileView key={tile.title} tile={tile} first={index === 0} onShow={onShow} />
             ))}
           </div>
-          <RunChart slices={stats.slices} period={period} />
+          <RunChart slices={stats.slices} period={period} byStatus={stats.byStatus} />
         </>
       )}
     </Panel>

@@ -56,7 +56,13 @@ export function WorkflowRuns({ workflow, stats: { data: stats, error, reload }, 
             <ReadFailure what="The run counts" error={error} onRetry={reload} />
           )
         ) : (
-          <RunChart slices={stats.slices} period="24h" height={80} sum={daySum(stats.runs, failed, failedAt)} />
+          <RunChart
+            slices={stats.slices}
+            period="24h"
+            height={80}
+            sum={daySum(stats.runs, failed, failedAt)}
+            byStatus={stats.byStatus}
+          />
         )}
       </Panel>
       <RunListSection
