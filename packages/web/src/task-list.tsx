@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Page, PageHeader } from "./page-header.js";
 import { Note, PanelTitle } from "./panel.js";
-import { emptyText, inSet } from "./task-sets.js";
+import { emptyText, inSet, readFailure } from "./task-sets.js";
 import { TaskSetsPanel } from "./task-sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./tasks.js";
 import { TaskTable } from "./task-table.js";
@@ -22,7 +22,7 @@ interface Props {
   readonly rows: readonly TaskRow[] | undefined;
   /** The set the list is narrowed to, "" for all tasks. */
   readonly set: string;
-  /** The server's refusal to list the tasks. */
+  /** The server's refusal to list the tasks; the rows read before it, if any, are still shown. */
   readonly error: string | undefined;
   /** Why the workflows that start each task are not shown, when they could not be read. */
   readonly settingsError: string | undefined;
@@ -37,12 +37,13 @@ export function TaskList({ rows, set, error, settingsError }: Props) {
     <Page label="Tasks">
       <PageHeader title="Tasks" />
       {settingsError && <p className="text-muted-foreground">The workflows could not be read: {settingsError}</p>}
-      {error !== undefined ? (
-        <Note title={"The tasks could not be read: " + error} alert>
+      {error !== undefined && (
+        <Note title={readFailure(error, rows !== undefined)} alert>
           The problems button in the header lists what the server reports.
         </Note>
-      ) : rows === undefined ? (
-        <p className="text-muted-foreground">Reading the tasks…</p>
+      )}
+      {rows === undefined ? (
+        error === undefined && <p className="text-muted-foreground">Reading the tasks…</p>
       ) : rows.length === 0 ? (
         <Note title="The workspace has no tasks." />
       ) : (

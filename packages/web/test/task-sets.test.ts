@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { emptyText, inSet, pathOrder, setOf, setTile, shortName, taskSets } from "../src/task-sets.js";
+import { emptyText, inSet, pathOrder, readFailure, setOf, setTile, shortName, taskSets } from "../src/task-sets.js";
 
 test("a task's short name is the last segment of its name, or the whole name with one segment", () => {
   expect(shortName("support/sweep-tickets")).toBe("sweep-tickets");
@@ -69,4 +69,11 @@ test("an empty list says nothing in the set matches, or across all tasks that ev
   expect(emptyText("", "called")).toBeUndefined();
   expect(emptyText("", "started")).toBeUndefined();
   expect(emptyText("", "all")).toBeUndefined();
+});
+
+test("a failed read of the tasks says so, and that the tasks still shown may be out of date", () => {
+  expect(readFailure("Service unavailable", false)).toBe("The tasks could not be read: Service unavailable");
+  expect(readFailure("Service unavailable", true)).toBe(
+    "The tasks could not be read: Service unavailable. The tasks shown were read before and may be out of date.",
+  );
 });
