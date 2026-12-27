@@ -1,4 +1,4 @@
-import { bars, chartHeight, chartSummary } from "./run-chart.js";
+import { allSucceeded, bars, chartHeight, chartSummary } from "./run-chart.js";
 import type { Slice } from "./run-metrics.js";
 import type { Period } from "./run-query.js";
 
@@ -9,19 +9,22 @@ interface ChartProps {
   readonly height?: number;
   /** The line beside the legend, in place of the totals. */
   readonly sum?: string;
+  /** The period's runs by status, which tell whether the runs that did not fail all succeeded. */
+  readonly byStatus?: Readonly<Record<string, number>>;
 }
 
 /** The diagonal red stripes the design draws failures in. */
 export const stripes = "bg-[repeating-linear-gradient(45deg,var(--bar-bad)_0_3px,var(--bar-stripe)_3px_6px)]";
 
 /**
- * The runs of a period as one bar per slice, drawn with plain elements: succeeded runs in green, failed ones striped
- * and stacked on top, an axis label under some bars and a tooltip on each, then the legend and the totals, or `sum`
- * in their place.
+ * The runs of a period as one bar per slice, drawn with plain elements: the runs that did not fail in green when the
+ * period's counts show they all succeeded, else in a neutral grey, failed ones striped and stacked on top, an axis
+ * label under some bars and a tooltip on each, then the legend and the totals, or `sum` in their place.
  */
-export function RunChart({ slices, period, height = chartHeight, sum }: ChartProps) {
+export function RunChart({ slices, period, height = chartHeight, sum, byStatus }: ChartProps) {
   const shown = bars(slices, period, height);
-  const { line, label } = chartSummary(slices, period);
+  const { line, label } = chartSummary(slices, period, byStatus);
+  const rest = allSucceeded(slices, byStatus) ? "bg-bar" : "bg-muted-foreground/45";
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div
@@ -33,7 +36,7 @@ export function RunChart({ slices, period, height = chartHeight, sum }: ChartPro
         {shown.map((bar, index) => (
           <div key={index} title={bar.tip} className="flex h-full flex-1 flex-col justify-end">
             {bar.failed > 0 && <div className={stripes + " rounded-t-[2px]"} style={{ height: bar.failed }} />}
-            <div className="bg-bar" style={{ height: bar.ok }} />
+            <div className={rest} style={{ height: bar.rest }} />
           </div>
         ))}
       </div>
@@ -46,8 +49,8 @@ export function RunChart({ slices, period, height = chartHeight, sum }: ChartPro
       </div>
       <div className="flex flex-wrap items-center gap-3.5 text-[12.5px] text-ink-2">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 bg-bar" />
-          Succeeded
+          <span className={"size-3 " + rest} />
+          {rest === "bg-bar" ? "Succeeded" : "Not failed"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className={"size-3 " + stripes} />

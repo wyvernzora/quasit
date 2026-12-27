@@ -7,9 +7,12 @@ export const chartHeight = 96;
 /** The least height of a bar's failed part, so that one failure among many still shows. */
 export const leastFailed = 8;
 
-/** A bar: the heights of its succeeded and failed parts in pixels, its axis label, and its tooltip. */
+/**
+ * A bar: the heights in pixels of its runs that did not fail and of its failed part, its axis label, and its tooltip.
+ * The slices count runs and failures only, so the runs that did not fail are one part, succeeded or not.
+ */
 export interface Bar {
-  readonly ok: number;
+  readonly rest: number;
   readonly failed: number;
   readonly label: string;
   readonly tip: string;
@@ -38,25 +41,41 @@ export function axisLabel(from: string, period: Period, index: number) {
 }
 
 /**
- * One bar per slice, as tall as its runs against the busiest slice in a chart `height` pixels tall: the succeeded part
- * below and the failed part stacked on top, at least `leastFailed` pixels when there is any failure.
+ * One bar per slice, as tall as its runs against the busiest slice in a chart `height` pixels tall: the runs that did
+ * not fail below and the failed part stacked on top, at least `leastFailed` pixels when there is any failure.
  */
 export function bars(slices: readonly Slice[], period: Period, height = chartHeight): Bar[] {
   const most = Math.max(1, ...slices.map(slice => slice.runs));
   return slices.map(({ from, runs, failed }, index) => ({
-    ok: Math.round(((runs - failed) / most) * height),
+    rest: Math.round(((runs - failed) / most) * height),
     failed: failed ? Math.max(leastFailed, Math.round((failed / most) * height)) : 0,
     label: axisLabel(from, period, index),
     tip: when(from, period) + ", " + count(runs) + " runs" + (failed ? ", " + String(failed) + " failed" : ""),
   }));
 }
 
-/** The chart's totals, as the line under it says them. */
-export function chartSummary(slices: readonly Slice[], period: Period) {
-  const runs = slices.reduce((sum, slice) => sum + slice.runs, 0);
-  const failed = slices.reduce((sum, slice) => sum + slice.failed, 0);
+const sum = (slices: readonly Slice[], key: "runs" | "failed") =>
+  slices.reduce((total, slice) => total + slice[key], 0);
+
+/**
+ * Whether every run of the chart that did not fail succeeded, as the period's counts by status tell, so its bars can
+ * say succeeded. Without the counts that is unknown.
+ */
+export function allSucceeded(slices: readonly Slice[], byStatus?: Readonly<Record<string, number>>) {
+  return byStatus !== undefined && (byStatus.succeeded ?? 0) === sum(slices, "runs") - sum(slices, "failed");
+}
+
+/**
+ * The chart's totals, as the line under it says them: the runs and the failed ones, and when the period's counts by
+ * status show runs that neither failed nor succeeded, how many succeeded and how many are other.
+ */
+export function chartSummary(slices: readonly Slice[], period: Period, byStatus?: Readonly<Record<string, number>>) {
+  const [runs, failed] = [sum(slices, "runs"), sum(slices, "failed")];
+  const succeeded = byStatus?.succeeded ?? 0;
   const { words, per } = periodWords(period);
-  const totals = count(runs) + " runs, " + String(failed) + " failed";
+  const plain = byStatus === undefined || allSucceeded(slices, byStatus);
+  const others = plain ? "" : ", " + count(succeeded) + " succeeded, " + count(runs - failed - succeeded) + " other";
+  const totals = count(runs) + " runs, " + String(failed) + " failed" + others;
   return {
     line: totals + ", one bar per " + per + ".",
     label: "Runs per " + per + " by result, " + words + ". " + totals + ".",
