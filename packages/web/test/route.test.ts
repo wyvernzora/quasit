@@ -37,6 +37,7 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
     tab: "overview",
   });
   expect(route("#tasks/t/overview")).toEqual({ view: "tasks", task: "t", tab: "overview" });
+  expect(route("#tasks/t/runs")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   // A tab the page does not have opens the first.
   expect(route("#tasks/t/code")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t", tab: "overview" });
