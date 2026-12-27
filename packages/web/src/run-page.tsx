@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { get, type RunAnswer, runPath } from "./api.js";
+import { get, type RunAnswer } from "./api.js";
+import { runPath } from "./api-path.js";
 import { writeBanner } from "./call-facts.js";
 import { CallPanel } from "./call-panel.js";
 import { CallsPanel } from "./calls-panel.js";

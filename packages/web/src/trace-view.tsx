@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import type { Answer } from "./answers.js";
-import { get, named, type RunAnswer } from "./api.js";
+import { get, type RunAnswer } from "./api.js";
+import { named } from "./api-path.js";
 import { CallDetail } from "./call-detail.js";
 import { usePoll } from "./hooks.js";
 import { type Call, callTree } from "./trace.js";

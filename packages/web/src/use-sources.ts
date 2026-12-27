@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
-import { describe, get, named } from "./api.js";
+import { describe, get } from "./api.js";
+import { named } from "./api-path.js";
 import { noSources, type SourceFiles, type SourceLoad, type Sources, withSource } from "./source.js";
 
 /**
