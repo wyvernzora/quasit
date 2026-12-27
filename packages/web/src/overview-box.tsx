@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 
-import { Button } from "./components/ui/button.js";
 import { cn } from "./components/ui/utils.js";
+import { ConsoleButton } from "./console-button.js";
 import { Icon } from "./icon.js";
 import type { IconName } from "./icons.js";
 import { cut } from "./overview.js";
@@ -9,77 +9,92 @@ import { cut } from "./overview.js";
 interface BoxProps {
   readonly icon: IconName;
   readonly title: string;
+  /** What it is, on the line under its name. */
+  readonly sub: string;
   readonly href?: string;
   /** The task itself, set apart from the boxes around it. */
   readonly current?: boolean;
-  readonly children?: ReactNode;
+  /** A box for nothing, in muted text. */
+  readonly muted?: boolean;
+  /** A box whose line under its name warns. */
+  readonly warns?: boolean;
 }
 
-/** One box of the overview: an icon, a name and what it is, as a link when it leads somewhere. */
-export function Box({ icon, title, href, current, children }: BoxProps) {
+/** One box of the overview, as the design draws its nodes: an icon, a name and what it is, a link when it leads on. */
+export function Box({ icon, title, sub, href, current, muted, warns }: BoxProps) {
   const className = cn(
-    "flex min-w-0 items-start gap-3 rounded-md border bg-card p-3 text-sm",
-    current && "border-2 border-foreground/40 bg-muted",
-    href !== undefined && "outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "flex h-[50px] w-full min-w-0 items-center gap-[9px] overflow-hidden rounded-md border border-node bg-card px-2.5 py-1.5 text-left",
+    current && "border-2 border-foreground bg-node-current",
+    muted && "text-muted-foreground",
+    href !== undefined && "hover:border-ring",
   );
   const content = (
     <>
-      <Icon name={icon} className="mt-0.5 text-muted-foreground" />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate font-mono font-medium" title={title}>
-          {title}
+      <Icon name={icon} />
+      <span className="min-w-0 flex-1">
+        <strong className={cn("block truncate", current && "text-[15px]")}>{title}</strong>
+        <span className={cn("block truncate text-[12.5px] text-muted-foreground", warns && "font-semibold text-warn")}>
+          {sub}
         </span>
-        <span className="flex flex-col text-xs text-muted-foreground">{children}</span>
       </span>
     </>
   );
   return href === undefined ? (
-    <div className={className}>{content}</div>
+    <div className={className} title={title + ", " + sub}>
+      {content}
+    </div>
   ) : (
-    <a href={href} className={className}>
+    <a href={href} className={className} title={title + ", " + sub}>
       {content}
     </a>
   );
 }
 
-interface GroupProps<T> {
-  readonly title: string;
-  /** Whether the group shows its title, which the overview otherwise shows above its column. */
-  readonly heading?: boolean;
-  /** What the group says when it holds nothing. */
-  readonly empty: string;
+/** Boxes in a column that shows the first eight and a button for the rest, so many boxes do not push the page. */
+export function BoxColumn<T>({
+  items,
+  render,
+}: {
   readonly items: readonly T[];
   readonly render: (item: T) => ReactNode;
-}
-
-/** A titled group of boxes that shows the first eight and a button for the rest, so many boxes do not push the page. */
-export function BoxGroup<T>({ title, heading = false, empty, items, render }: GroupProps<T>) {
+}) {
   const [all, setAll] = useState(false);
   const { shown, hidden } = cut(items, all);
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-label={title}>
-      {heading && <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>}
-      {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {shown.map((item, index) => (
-            <li key={index}>{render(item)}</li>
-          ))}
-        </ul>
-      )}
+    <>
+      <ul className="flex flex-col gap-1.5">
+        {shown.map((item, index) => (
+          <li key={index}>{render(item)}</li>
+        ))}
+      </ul>
       {hidden > 0 && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="m-0 self-start"
+        <ConsoleButton
+          small
+          className="self-start"
           onClick={() => {
             setAll(true);
           }}
         >
           Show all {items.length}
-        </Button>
+        </ConsoleButton>
       )}
-    </section>
+    </>
+  );
+}
+
+/** The arrow from one column to the next, with what flows along it written above and below when there is any. */
+export function Arrow({ above, below }: { readonly above?: string; readonly below?: string }) {
+  return (
+    <div aria-hidden="true" className="flex flex-col items-stretch justify-center gap-1 self-center px-2">
+      {above && (
+        <span className="max-w-[104px] self-center truncate rounded-sm border border-rule bg-code px-1.5 py-px font-mono text-[11.5px]">
+          {above}
+        </span>
+      )}
+      <span className="relative block h-0.5 bg-foreground">
+        <span className="absolute top-[-5px] right-[-2px] border-y-[6px] border-l-[9px] border-y-transparent border-l-foreground" />
+      </span>
+      {below && <span className="self-center text-[11.5px] text-muted-foreground">{below}</span>}
+    </div>
   );
 }

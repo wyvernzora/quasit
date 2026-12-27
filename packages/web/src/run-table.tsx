@@ -1,5 +1,6 @@
 import type { RunSummary } from "./api.js";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/ui/table.js";
+import { TableHeader } from "./components/ui/table.js";
+import { Cell, DataBody, DataRow, DataTable, HeadCell } from "./data-table.js";
 import { runHash } from "./route.js";
 import { showsCommit, startedByText } from "./run-rows.js";
 import { RunStatus } from "./status-mark.js";
@@ -16,35 +17,35 @@ export function RunTable({ runs }: { readonly runs: readonly RunSummary[] }) {
   const took = useTook(runs);
   const commit = showsCommit(runs);
   return (
-    <Table>
+    <DataTable>
       <TableHeader>
-        <TableRow>
-          <TableHead>Status</TableHead>
-          <TableHead>Run</TableHead>
-          <TableHead>Started by</TableHead>
-          <TableHead>Started</TableHead>
-          <TableHead>Took</TableHead>
-          {commit && <TableHead>Commit</TableHead>}
-        </TableRow>
+        <DataRow>
+          <HeadCell>Status</HeadCell>
+          <HeadCell>Run</HeadCell>
+          <HeadCell>Started by</HeadCell>
+          <HeadCell>Started</HeadCell>
+          <HeadCell>Took</HeadCell>
+          {commit && <HeadCell>Commit</HeadCell>}
+        </DataRow>
       </TableHeader>
-      <TableBody>
+      <DataBody>
         {runs.map(run => (
-          <TableRow key={run.runId}>
-            <TableCell>
+          <DataRow key={run.runId}>
+            <Cell>
               <RunStatus status={run.status} />
-            </TableCell>
-            <TableCell>
-              <TextLink href={runHash(run.runId)} className="font-mono" aria-label={"Run " + run.runId}>
+            </Cell>
+            <Cell>
+              <TextLink href={runHash(run.runId)} className="font-mono text-[12.5px]" aria-label={"Run " + run.runId}>
                 {run.runId.slice(0, 8)}
               </TextLink>
-            </TableCell>
-            <TableCell>{startedByText(run)}</TableCell>
-            <TableCell>{time(run.startedAt)}</TableCell>
-            <TableCell>{run.status === "running" ? "Still running" : (took[run.runId] ?? "…")}</TableCell>
-            {commit && <TableCell className="font-mono">{run.commit?.slice(0, 12)}</TableCell>}
-          </TableRow>
+            </Cell>
+            <Cell>{startedByText(run)}</Cell>
+            <Cell>{time(run.startedAt)}</Cell>
+            <Cell>{run.status === "running" ? "Still running" : (took[run.runId] ?? "…")}</Cell>
+            {commit && <Cell className="font-mono text-[12.5px]">{run.commit?.slice(0, 12)}</Cell>}
+          </DataRow>
         ))}
-      </TableBody>
-    </Table>
+      </DataBody>
+    </DataTable>
   );
 }
