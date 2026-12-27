@@ -1,8 +1,8 @@
-import type { CheckAnswer, Diagnostic, FilesAnswer } from "./api.js";
+import type { CheckAnswer, FilesAnswer } from "./api.js";
 import { CodeLines } from "./code-blocks.js";
 import { ProblemsStrip } from "./problems-strip.js";
 import { ReadFailure } from "./read-failure.js";
-import { markedLines } from "./task-problems.js";
+import { isNote, markedLines, type TaskProblems } from "./task-problems.js";
 import type { TaskEntry } from "./tasks.js";
 import { unlistedText } from "./unlisted.js";
 import { codeChip, codeFile } from "./workflow-code.js";
@@ -19,8 +19,8 @@ interface Props {
   readonly commit: string | undefined;
   readonly files: ReadState<FilesAnswer>;
   readonly check: ReadState<CheckAnswer>;
-  /** What the check found under the task's directory. */
-  readonly errors: readonly Diagnostic[];
+  /** What the check found that is the task's own, and how many errors lie elsewhere. */
+  readonly found: TaskProblems;
 }
 
 const muted = "px-3 py-2.5 text-muted-foreground";
@@ -30,7 +30,7 @@ const muted = "px-3 py-2.5 text-muted-foreground";
  * the lines a problem names marked, and the Problems strip. A task without a path, a file the server does not list and
  * a failed read say so as the workflow's Code tab does.
  */
-export function CodeView({ task, commit, files, check, errors }: Props) {
+export function CodeView({ task, commit, files, check, found }: Props) {
   if (task.path === undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   const { path } = task;
   const file = files.data && codeFile(task, files.data.files);
@@ -44,7 +44,14 @@ export function CodeView({ task, commit, files, check, errors }: Props) {
     ) : file === undefined ? (
       <p className={muted}>The workspace has no task.ts or task.md for this task.</p>
     ) : (
-      <CodeLines lines={file.text.split("\n")} path={file.name} marked={markedLines(errors, path + "/" + file.name)} />
+      <CodeLines
+        lines={file.text.split("\n")}
+        path={file.name}
+        marked={markedLines(
+          found.own.filter(each => !isNote(each)),
+          path + "/" + file.name,
+        )}
+      />
     );
   return (
     <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
@@ -55,7 +62,7 @@ export function CodeView({ task, commit, files, check, errors }: Props) {
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">{body}</div>
-      <ProblemsStrip task={{ ...task, path }} check={check} errors={errors} />
+      <ProblemsStrip task={{ ...task, path }} check={check} found={found} />
     </section>
   );
 }
