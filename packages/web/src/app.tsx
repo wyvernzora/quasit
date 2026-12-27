@@ -8,13 +8,14 @@ import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
 import { route } from "./route.js";
 import { RunsView } from "./runs-view.js";
+import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { useSettings } from "./use-settings.js";
 import { WorkflowsView } from "./workflows-view.js";
 
 /**
- * The console: the sections beside a header and the screen in view. The three views stay mounted so that switching
- * keeps what each holds, with the test plan they share.
+ * The console: the sections beside a header and the screen in view. The views stay mounted so that switching keeps
+ * what each holds, with the test plan the runs and the files share.
  */
 export function App() {
   const [at, setAt] = useState(() => route(location.hash));
@@ -28,7 +29,7 @@ export function App() {
     setLive(typed);
   };
   const [notice, setNotice] = useState("");
-  const settings = useSettings(at.view === "workflows");
+  const settings = useSettings(at.view === "workflows" || at.view === "tasks");
   useEffect(() => {
     const changed = () => {
       setAt(route(location.hash));
@@ -55,7 +56,10 @@ export function App() {
           <div className="view runs" hidden={at.view !== "runs"}>
             <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
           </div>
-          <div className="view" hidden={at.view !== "tasks"}>
+          <div hidden={at.view !== "tasks"}>
+            <TasksView active={at.view === "tasks"} settings={settings} />
+          </div>
+          <div className="view" hidden={at.view !== "files"}>
             <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
           </div>
           <div className="view" hidden={at.view !== "workflows"}>
