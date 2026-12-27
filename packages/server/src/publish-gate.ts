@@ -6,7 +6,7 @@ import type { Deployer } from "./deployer.js";
 import type { DraftsKeeper } from "./drafts-keeper.js";
 import type { Queue } from "./one-at-a-time.js";
 import { failedStep, Refusal } from "./pull-answer.js";
-import { publishable } from "./publish-draft.js";
+import { publishable, type StalePaths, StaleRefusal } from "./publish-draft.js";
 import { CheckRefusal, type CheckSummary, publishRequest } from "./publish-request.js";
 import { describe } from "./stages.js";
 import type { LogEntry } from "./trigger-run.js";
@@ -28,10 +28,10 @@ export interface PublishHost {
   readonly log: (entry: LogEntry) => void;
 }
 
-/** A publish's answer, or its refusal: a code, with the rule or the reason, or with what the check found. */
+/** A publish's answer, or its refusal: a code, with the rule or the reason, what the check found or the stale paths. */
 export type Published =
   | { readonly commit: string; readonly previous: string; readonly draft: string }
-  | { readonly code: Refusal["code"]; readonly message?: string; readonly check?: CheckSummary };
+  | ({ readonly code: Refusal["code"]; readonly message?: string; readonly check?: CheckSummary } & StalePaths);
 
 /**
  * Publish a draft: check it as `POST /check` does, write it as one commit on the deployed commit, move the branch and
@@ -80,6 +80,7 @@ export function publishGate(host: PublishHost) {
     const from = deployer.deployed();
     log({ level: "error", msg: "publish refused", code, draft: name, from, ...(to !== undefined && { to }), reason });
     if (refusal instanceof CheckRefusal) return { code, check: refusal.check };
+    if (refusal instanceof StaleRefusal) return { code, paths: refusal.paths };
     return code === codes.invalid || code === "rejected" ? { code, message: answer } : { code };
   }
   /** Publish the draft `name` as `body` asks, once everything queued before has ended. */

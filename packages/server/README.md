@@ -1024,7 +1024,18 @@ and what runs exactly as they were:
 1. Once shutdown has begun it is `503` `closed`.
 2. A name that holds no draft is `404` `not_found`, and a `version` that is not the stored one
    `409` `conflict`, so a publisher publishes exactly what it read.
-3. A draft made on another commit than the deployed one is `409` `stale`.
+3. A draft made on another commit than the deployed one, its `base`, is compared with the deployed
+   commit by the catalog's [`differing`](../catalog/README.md#git-repositories): of the draft's
+   paths, those whose file is not the same in the two trees. When there are none, the publish goes
+   on exactly as for a draft made on the deployed commit: the check, the commit and the gate work on
+   the deployed commit, so the new commit's parent is the deployed commit and it keeps everything
+   the commits since `base` changed. A file changed and changed back in between is the same. The
+   stored draft is not rewritten, so after a later refusal it still records its old `base`.
+   Otherwise the publish is `409` with `{ "code": "stale", "paths": [...] }`, the differing paths
+   sorted, and its log line's `reason` gives the short `base` and the number of files, as in
+   `The draft was made on 0123456789ab, and 2 of its files differ in the deployed commit`, but no
+   path. A comparison that fails as a git command, as for a `base` the repository no longer holds,
+   is `422` `rejected` with `The draft's commit could not be compared with the deployed commit`.
 4. The repository is checked again not to be shallow, as a pull checks, and refused `422` `rejected`
    with `The workspace is a shallow clone, …` if it is. The branch must be at the deployed commit; otherwise it is `409` `behind`: commits
    arrived that no pull has deployed, and a pull comes first.
@@ -1070,11 +1081,12 @@ and what runs exactly as they were:
 
 A publish answers `200` with `{ "commit", "previous", "draft" }`: the new deployed commit, the one
 before and the draft's name. No answer of a publish quotes what git printed or names a path on disk.
-Where a git command fails, in step 4, 7 or 8, the `message` is a fixed sentence for the step, such
-as `The ref could not be resolved` for a branch deleted behind the server, `The commit could not
-be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's own
-first line, as for a pull. Every other answer is `{ "code" }`, with a `message` for `invalid` and
-for `rejected` in step 4, by the commit or by the gate, and a `check` for `rejected` by the check.
+Where a git command fails, in step 3, 4, 7 or 8, the `message` is a fixed sentence for the step,
+such as `The ref could not be resolved` for a branch deleted behind the server, `The commit could
+not be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's
+own first line, as for a pull. Every other answer is `{ "code" }`, with a `message` for `invalid`
+and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `rejected` by the
+check, and `paths` for `stale`.
 Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
 client as no answer at all, as a pull does; its log line says `closed`. Each publish but one whose
 check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no
