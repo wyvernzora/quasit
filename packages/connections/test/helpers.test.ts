@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 
 import { baseUrl, credential, SecretError } from "@quasit/connections";
 
+import { secretsOf } from "./secrets.js";
+
 it.each(["https://user@t.example", "https://:placeholder@t.example"])("rejects a URL with credentials: %s", href => {
   expect(() => baseUrl(href, "/c/url")).toThrow(
     new Error("Expected an http or https URL without credentials, query or fragment at /c/url"),
@@ -13,69 +15,57 @@ it("rejects a URL that is not text", () => {
 });
 
 it("rejects a header name that is not a token", () => {
-  expect(() =>
-    credential({ header: "X Key", secret: "QUASIT_SECRET_A" }, { QUASIT_SECRET_A: "x" }, "c", "/c/auth"),
-  ).toThrow(new Error("Invalid header name at /c/auth/header"));
-});
-
-const prefixRule = "Expected the name of an environment variable that starts with QUASIT_SECRET_ at /c/auth/secret";
-
-it("rejects an environment variable name with a hyphen after the prefix, even if the variable is set", () => {
-  const name = "QUASIT_SECRET_A-B";
-  expect(() => credential({ header: "X-Key", secret: name }, { [name]: "x" }, "c", "/c/auth")).toThrow(
-    new Error(prefixRule),
+  expect(() => credential({ header: "X Key", secret: "a" }, secretsOf({ a: "x" }), "c", "/c/auth")).toThrow(
+    new Error("Invalid header name at /c/auth/header"),
   );
 });
 
-it.each(["PATH", "DATABASE_URL", "quasit_secret_x", "XQUASIT_SECRET_A"])(
-  "rejects %s, a name outside the connection variables, even if the variable is set",
+const nameRule = "Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /c/auth/secret";
+
+it.each(["a.b", "a b", "a/b", "ä", "x".repeat(65), "QUASIT_SECRET_A=1", "Bearer made-up"])(
+  "rejects the secret name %j without quoting it, even when a secret of that name is held",
   name => {
     let thrown: unknown;
     try {
-      credential({ header: "X-Key", secret: name }, { [name]: "x" }, "c", "/c/auth");
+      credential({ header: "X-Key", secret: name }, secretsOf({ [name]: "x" }), "c", "/c/auth");
     } catch (error) {
       thrown = error;
     }
-    expect(thrown).toEqual(new Error(prefixRule));
+    expect(thrown).toEqual(new Error(nameRule));
     expect(thrown).not.toBeInstanceOf(SecretError);
     expect((thrown as Error).message).not.toContain(name);
   },
 );
 
-it("rejects the bare prefix, even if the variable is set", () => {
-  const name = "QUASIT_SECRET_";
-  expect(() => credential({ header: "X-Key", secret: name }, { [name]: "x" }, "c", "/c/auth")).toThrow(
-    new Error(prefixRule),
-  );
-});
+it.each(["a", "Z", "0", "_", "-", "tickets-token", "QUASIT_SECRET_TICKETS_TOKEN", "x".repeat(64)])(
+  "sends the value held under the secret name %j",
+  name => {
+    const secrets = secretsOf({ [name]: "Bearer made-up", other: "made-up-other" });
+    expect(credential({ header: "X-Key", secret: name }, secrets, "c", "/c/auth")).toEqual({
+      header: "X-Key",
+      secret: "Bearer made-up",
+    });
+  },
+);
 
-it("accepts the prefix followed by one character", () => {
-  expect(credential({ header: "X-Key", secret: "QUASIT_SECRET_A" }, { QUASIT_SECRET_A: "x" }, "c", "/c/auth")).toEqual({
-    header: "X-Key",
-    secret: "x",
-  });
-});
-
-it.each([" x", "x "])("rejects a secret with whitespace at either end: %j", value => {
-  expect(() =>
-    credential({ header: "X-Key", secret: "QUASIT_SECRET_A" }, { QUASIT_SECRET_A: value }, "c", "/c/auth"),
-  ).toThrow(
-    new SecretError(
-      "secret_invalid",
-      "/c/auth/secret",
-      "Environment variable QUASIT_SECRET_A for connection c is not a valid header value",
-    ),
-  );
+it("looks up only the name the entry gives", () => {
+  const asked: string[] = [];
+  const secrets = (name: string) => {
+    asked.push(name);
+    return { value: "made-up" };
+  };
+  credential({ header: "X-Key", secret: "tickets-token" }, secrets, "c", "/c/auth");
+  expect(asked).toEqual(["tickets-token"]);
 });
 
 it.each([
-  ["unset", {}, "secret_missing", "is missing or empty"],
-  ["empty", { QUASIT_SECRET_A: "" }, "secret_missing", "is missing or empty"],
-  ["not a header value", { QUASIT_SECRET_A: "x\ny" }, "secret_invalid", "is not a valid header value"],
-])("names a secret that is %s by a code and the path of its entry", (_, env, code, rule) => {
+  ["secret_missing", "is not set"],
+  ["secret_unreadable", "does not decrypt with the server's key"],
+  ["secrets_off", "cannot be read because the secret store is off"],
+] as const)("names a secret whose lookup answers %s by that code and the path of its entry", (code, rule) => {
   let thrown: unknown;
   try {
-    credential({ header: "X-Key", secret: "QUASIT_SECRET_A" }, env, "c", "/c/auth");
+    credential({ header: "X-Key", secret: "tickets-token" }, secretsOf({}, code), "c", "/c/auth");
   } catch (error) {
     thrown = error;
   }
@@ -83,6 +73,6 @@ it.each([
   expect(thrown).toMatchObject({
     code,
     path: "/c/auth/secret",
-    message: "Environment variable QUASIT_SECRET_A for connection c " + rule,
+    message: "Secret tickets-token for connection c " + rule,
   });
 });

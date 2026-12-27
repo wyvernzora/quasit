@@ -9,13 +9,13 @@ import { type LogEntry, openServer, type Server, type ServerHost } from "@quasit
 import { echo, fakeInference, serverWorkspace, settingsOption } from "./server-workspace.js";
 
 /**
- * Open a server with the API on a free port and the fake inference driver, or the driver given, with the environment
- * and other host settings given. It is closed when the test finishes.
+ * Open a server with the API on a free port and the fake inference driver, or the driver given, with the other host
+ * settings given, and set each of `secrets` through `PUT /secrets`. It is closed when the test finishes.
  */
 export async function apiServer(
   files: Record<string, string> = echo,
   driver?: Awaited<ReturnType<ServerHost["inference"]>>,
-  env = {},
+  secrets: Record<string, string> = {},
   settings: Partial<Pick<ServerHost, "overlays" | "save" | "checkLimits" | "healthPort">> = {},
 ) {
   const workspace = await serverWorkspace(files);
@@ -25,7 +25,7 @@ export async function apiServer(
     workspace,
     memory: true,
     ...(await settingsOption(workspace)),
-    env,
+    env: {},
     apiPort: 0,
     inference: () => Promise.resolve(driver ?? fake.driver),
     log: entry => entries.push(entry),
@@ -33,7 +33,16 @@ export async function apiServer(
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
   if (server.apiPort === undefined) throw new Error("No API port");
+  await putSecrets(server.apiPort, secrets);
   return { server, fake, entries, workspace, port: server.apiPort };
+}
+
+/** Set each of `secrets` through `PUT /secrets`, which answers once the connections that name it are built again. */
+export async function putSecrets(port: number, secrets: Record<string, string>) {
+  for (const [name, value] of Object.entries(secrets)) {
+    const answer = await call(port, "PUT", "/secrets/" + name, JSON.stringify({ value }));
+    if (answer.status !== 204) throw new Error(`PUT /secrets/${name} answered ${String(answer.status)}`);
+  }
 }
 
 /** The body as JSON, or as the text itself when it is not JSON, so that an assertion shows what came back. */

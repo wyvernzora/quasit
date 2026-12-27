@@ -6,25 +6,16 @@ import { isObject } from "./test-plan-request.js";
 /** The namespaces of the server's own tools. A connection of the same name would publish its tools inside them. */
 export const reserved = ["kv", "lease"];
 
-/**
- * An environment that holds every variable, so that a check reads no real one and never fails because one is unset. A
- * secret's name is checked by the drivers' shared rule.
- */
-const everyVariable = new Proxy<Record<string, string>>(
-  {},
-  {
-    getOwnPropertyDescriptor: () => ({ value: "set", writable: true, enumerable: true, configurable: true }),
-    get: () => "set",
-  },
-);
+/** Every name holds a value, so that a check reads no real secret and never fails because one is not set. */
+const everySecret = () => ({ value: "set" });
 
 /**
- * Check `connections` at the JSON Pointer `path` by the drivers' rules, without opening anything or reading the
- * environment, and refuse a name the server's own tools take.
+ * Check `connections` at the JSON Pointer `path` by the drivers' rules, without opening anything or reading a secret,
+ * and refuse a name the server's own tools take. A secret's name is checked by the drivers' shared rule.
  */
 export async function settingsConnections(value: Json, path: string): Promise<JsonObject> {
   if (!isObject(value)) throw new Error("Expected an object at " + path);
-  const connections = connectionsOf(value, everyVariable, connectionDrivers, path);
+  const connections = connectionsOf(value, everySecret, connectionDrivers, path);
   // Building acquires nothing, so closing only releases what the drivers built.
   await connections.close();
   const taken = connections.sources.find(source => reserved.includes(source.name));

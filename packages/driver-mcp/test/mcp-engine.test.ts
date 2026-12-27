@@ -14,6 +14,8 @@ import {
   type TaskDriver,
 } from "@quasit/core";
 
+import { secretsOf } from "../../connections/test/secrets.js";
+
 import { serveMcp, text, type McpTool } from "./mcp-server.js";
 import { secret } from "./server.js";
 
@@ -42,8 +44,8 @@ const task = (args: JsonObject, target: string): TaskRevision => ({
 });
 
 function engineFor(url: string, args: JsonObject, target = "policy/lookup", run?: TaskDriver["open"]) {
-  const config = { policy: { driver: "mcp", url, auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" } } };
-  const connections = connectionsOf(config, { QUASIT_SECRET_TOKEN: secret }, { mcp: mcpConnection });
+  const config = { policy: { driver: "mcp", url, auth: { header: "Authorization", secret: "token" } } };
+  const connections = connectionsOf(config, secretsOf({ token: secret }), { mcp: mcpConnection });
   const open = vi.fn<TaskDriver["open"]>(
     run ??
       ((artifact, _, invocation) =>

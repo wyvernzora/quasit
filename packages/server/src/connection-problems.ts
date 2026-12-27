@@ -1,5 +1,5 @@
 import type { WorkspaceSnapshot } from "@quasit/catalog";
-import { type Connections, connectionsOf, SecretError } from "@quasit/connections";
+import { type Connections, connectionsOf, SecretError, type Secrets } from "@quasit/connections";
 import { type JsonObject, namespace } from "@quasit/core";
 
 import { connectionDrivers } from "./drivers.js";
@@ -13,7 +13,7 @@ export const connectionsPath = "/settings/connections";
 
 /**
  * Why a connection cannot be used now: its code, the JSON Pointer of what breaks the rule, and the rule at that path.
- * The rule names no value but the connection's name and a variable's, both of which passed a name rule.
+ * The rule names no value but the connection's name and a secret's, both of which passed a name rule.
  */
 export class ConnectionProblem {
   readonly message: string;
@@ -28,16 +28,12 @@ export class ConnectionProblem {
 }
 
 /**
- * Build one connection of a stored document with the server's environment, which contacts nothing, or name why it
- * cannot be built. The document passed the shape check, so only its secret can fail here.
+ * Build one connection of a stored document with the server's secrets, which contacts nothing, or name why it cannot
+ * be built. The document passed the shape check, so only its secret can fail here.
  */
-export function buildConnection(
-  name: string,
-  entry: JsonObject,
-  env: Readonly<Record<string, string | undefined>>,
-): Connections | ConnectionProblem {
+export function buildConnection(name: string, entry: JsonObject, secrets: Secrets): Connections | ConnectionProblem {
   try {
-    return connectionsOf({ [name]: entry }, env, connectionDrivers, connectionsPath);
+    return connectionsOf({ [name]: entry }, secrets, connectionDrivers, connectionsPath);
   } catch (error) {
     if (!(error instanceof SecretError)) throw error;
     return new ConnectionProblem(name, error.code, error.path, error.message);

@@ -3,11 +3,12 @@ import { expect, it } from "vitest";
 import { connectionsOf } from "@quasit/connections";
 
 import { echoDriver } from "./fake-drivers.js";
+import { secretsOf } from "./secrets.js";
 
 const drivers = { echo: echoDriver };
 
 it("builds no connections from an empty object", async () => {
-  const { sources, close } = connectionsOf({}, {}, drivers);
+  const { sources, close } = connectionsOf({}, secretsOf({}), drivers);
   expect(sources).toEqual([]);
   await close();
 });
@@ -22,5 +23,5 @@ it.each([
   ["a scalar entry", { policy: "echo" }, "Expected an object at /policy"],
   ["a list entry", { policy: ["echo"] }, "Expected an object at /policy"],
 ])("rejects %s", (_, value, problem) => {
-  expect(() => connectionsOf(value, { A: "x" }, drivers)).toThrow(problem);
+  expect(() => connectionsOf(value, secretsOf({ A: "x" }), drivers)).toThrow(problem);
 });

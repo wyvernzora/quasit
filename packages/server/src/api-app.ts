@@ -76,7 +76,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   }
   if (routes.settings) {
     settingsRoute(app, routes.settings, routes.log, routes.track);
-    secretsRoute(app, routes.settings.secrets, routes.log, routes.track);
+    secretsRoute(app, routes.settings, routes.log, routes.track);
     paths.push(...settingsPaths, ...secretPaths);
   }
   if (pull) {

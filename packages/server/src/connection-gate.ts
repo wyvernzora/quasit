@@ -10,8 +10,8 @@ import type { LogEntry } from "./trigger-run.js";
 export type ConnectionGate = ReturnType<typeof connectionGate>;
 
 /**
- * Keep the runs on the connections of the stored settings. A connection that cannot be built with the server's
- * environment, or whose name the deployed tasks take, is broken: it is not offered, and is logged and notified once
+ * Keep the runs on the connections of the stored settings. A connection that cannot be built with the secrets the
+ * server keeps, or whose name the deployed tasks take, is broken: it is not offered, and is logged and notified once
  * when it becomes so.
  */
 export function connectionGate(holder: ConnectionHolder, log: (entry: LogEntry) => void, notifier: Notifier) {

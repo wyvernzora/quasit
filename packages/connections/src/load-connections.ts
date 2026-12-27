@@ -1,17 +1,17 @@
 import type { Json } from "@quasit/core";
 
-import type { Connection, ConnectionDriver, Connections } from "./connection.js";
+import type { Connection, ConnectionDriver, Connections, Secrets } from "./connection.js";
 import { object } from "./fields.js";
 
 /**
  * Build the connections of an object that maps each name to its entry. Each entry's `driver` names one of `drivers`,
- * which build it. Secrets are read from `env` now, so a missing one fails here. Close the result after closing the
- * engine.
+ * which build it. Secrets are looked up by name in `secrets` now, so a missing one fails here. Close the result after
+ * closing the engine.
  * Every path in an error and every entry's path start with `base`, the object's JSON Pointer.
  */
 export function connectionsOf(
   value: Json,
-  env: Readonly<Record<string, string | undefined>>,
+  secrets: Secrets,
   drivers: Readonly<Record<string, ConnectionDriver>>,
   base = "",
 ): Connections {
@@ -25,7 +25,7 @@ export function connectionsOf(
     const create =
       typeof data.driver === "string" && Object.hasOwn(drivers, data.driver) ? drivers[data.driver] : undefined;
     if (!create) throw new Error("Expected " + names.join(" or ") + " at " + path + "/driver");
-    loaded.push(create(name, data, env, path));
+    loaded.push(create(name, data, secrets, path));
   }
   return {
     sources: loaded.map(connection => connection.source),

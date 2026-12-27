@@ -61,7 +61,7 @@ const listed = [
 ];
 
 const mcp = (url: string) =>
-  `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
+  `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: token }\n`;
 
 test("answers every task by name with its driver, its directory and its bindings, and no pinned value", async () => {
   const { port } = await apiServer(files);
@@ -77,7 +77,7 @@ test("asks no connection, as a listing of the contracts does", async () => {
     { definition: { name: "lookup", inputSchema: { type: "object" } }, call: () => text("") },
   ]);
   const settings = { [settingsFile]: connectionSettings(mcp(policy.url)) };
-  const { port } = await apiServer({ ...files, ...settings }, undefined, { QUASIT_SECRET_TOKEN: secret });
+  const { port } = await apiServer({ ...files, ...settings }, undefined, { token: secret });
   const before = policy.received.length;
   expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed });
   expect(policy.received.length).toBe(before);

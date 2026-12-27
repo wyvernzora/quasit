@@ -49,7 +49,7 @@ test.each([
 });
 
 test("a pull whose mount takes the name of a connection that is already broken is not refused", async () => {
-  const broken = { api: { ...api, auth: { header: "Authorization", secret: "QUASIT_SECRET_UNSET_TOKEN" } } };
+  const broken = { api: { ...api, auth: { header: "Authorization", secret: "unset-token" } } };
   const p = await pullServer({ ...base, [settingsFile]: pullSettings(broken) });
   const mount = {
     "mounts.yaml": "api: { path: vendor/bundle }\n",

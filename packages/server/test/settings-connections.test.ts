@@ -69,11 +69,11 @@ async function policyServer(answer = "found") {
   };
 }
 
-/** The `policy` connection to `url`, with its secret in `QUASIT_SECRET_TOKEN`. */
+/** The `policy` connection to `url`, with its secret in `token`. */
 const policy = (url: string): JsonObject => ({
   driver: "mcp",
   url,
-  auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" },
+  auth: { header: "Authorization", secret: "token" },
 });
 
 /** Store `connections` over `version` and answer the status and the body. */
@@ -90,7 +90,7 @@ const failure = async (running: Promise<unknown>) => {
 
 test("a connection added through PUT /settings is called by the next run with no restart", async () => {
   const mcp = await policyServer();
-  const { server, port, entries } = await apiServer({ ...echo, ...tasks }, undefined, { QUASIT_SECRET_TOKEN: secret });
+  const { server, port, entries } = await apiServer({ ...echo, ...tasks }, undefined, { token: secret });
   await failure(server.engine.invoke("check", {}));
   const stored = await put(port, 0, { policy: policy(mcp.url) });
   expect([stored.status, stored.json.problems]).toEqual([200, []]);
@@ -105,7 +105,7 @@ test.each(["changed", "removed"])(
     const first = await policyServer("first");
     const second = await policyServer("second");
     const { server, port, workspace } = await apiServer({ ...echo, ...tasks }, undefined, {
-      QUASIT_SECRET_TOKEN: secret,
+      token: secret,
     });
     expect((await put(port, 0, { policy: policy(first.url) })).status).toBe(200);
     const run = await server.engine.start("relay", {});
@@ -128,11 +128,11 @@ test.each(["changed", "removed"])(
 
 test("an entry sent again with its keys reordered keeps its connection and its session", async () => {
   const mcp = await policyServer();
-  const { server, port } = await apiServer({ ...echo, ...tasks }, undefined, { QUASIT_SECRET_TOKEN: secret });
+  const { server, port } = await apiServer({ ...echo, ...tasks }, undefined, { token: secret });
   expect((await put(port, 0, { policy: policy(mcp.url) })).status).toBe(200);
   await server.engine.invoke("check", {});
   const [built, closed] = [connections.built, connections.closed];
-  const reordered = { auth: { secret: "QUASIT_SECRET_TOKEN", header: "Authorization" }, url: mcp.url, driver: "mcp" };
+  const reordered = { auth: { secret: "token", header: "Authorization" }, url: mcp.url, driver: "mcp" };
   expect((await put(port, 1, { policy: reordered })).status).toBe(200);
   await server.engine.invoke("check", {});
   expect([connections.built, connections.closed, mcp.sessions.size]).toEqual([built, closed, 1]);
@@ -144,7 +144,7 @@ async function brokenWorkspace(url: string) {
   return serverWorkspace(notifying({ ...echo, ...tasks, [settingsFile]: settings }));
 }
 
-test("a connection whose variable is unset is broken: the server starts, lists it, reports it once and fails its runs as unavailable", async () => {
+test("a connection whose secret is not set is broken: the server starts, lists it, reports it once and fails its runs as unavailable", async () => {
   const mcp = await policyServer();
   const workspace = await brokenWorkspace(mcp.url);
   const entries: JsonObject[] = [];
@@ -152,7 +152,7 @@ test("a connection whose variable is unset is broken: the server starts, lists i
     workspace,
     memory: true,
     settings: join(workspace, settingsFile),
-    env: { OTHER: secret },
+    env: { token: secret },
     apiPort: 0,
     inference: () => Promise.resolve(fakeInference().driver),
     log: entry => entries.push(entry),
@@ -161,7 +161,7 @@ test("a connection whose variable is unset is broken: the server starts, lists i
     const port = server.apiPort ?? 0;
     await expect(server.engine.invoke("echo", { a: 1 })).resolves.toMatchObject({ output: { a: 1 } });
     const path = "/settings/connections/policy/auth/secret";
-    const message = `Environment variable QUASIT_SECRET_TOKEN for connection policy is missing or empty at ${path}`;
+    const message = `Secret token for connection policy is not set at ${path}`;
     const got = await call(port, "GET", "/settings");
     expect((got.json as JsonObject).problems).toEqual([{ path, code: "secret_missing", message }]);
     const unavailable = await failure(server.engine.invoke("check", {}));
@@ -190,28 +190,13 @@ test("a connection whose variable is unset is broken: the server starts, lists i
   } finally {
     await server.close({ graceMs: 0 });
   }
-  const restarted = await openServer({
-    workspace,
-    memory: true,
-    settings: join(workspace, settingsFile),
-    env: { QUASIT_SECRET_TOKEN: secret },
-    inference: () => Promise.resolve(fakeInference().driver),
-  });
-  try {
-    await expect(restarted.engine.invoke("check", {})).resolves.toMatchObject({ output: { found: "found" } });
-  } finally {
-    await restarted.close({ graceMs: 0 });
-  }
 });
 
-test.each([
-  ["unset", {}, "is missing or empty"],
-  ["not a header value", { QUASIT_SECRET_TOKEN: secret + "\n" }, "is not a valid header value"],
-])("a new connection whose variable is %s is refused, quoting no value", async (_, env, rule) => {
+test("a new connection whose secret is not set is refused, quoting no value", async () => {
   const mcp = await policyServer();
-  const { port, entries } = await apiServer({ ...echo, ...tasks }, undefined, env);
+  const { port, entries } = await apiServer({ ...echo, ...tasks }, undefined, { other: secret });
   const refused = await put(port, 0, { policy: policy(mcp.url) });
-  const message = `Environment variable QUASIT_SECRET_TOKEN for connection policy ${rule} at /settings/connections/policy/auth/secret`;
+  const message = `Secret token for connection policy is not set at /settings/connections/policy/auth/secret`;
   expect([refused.status, refused.json]).toEqual([400, { code: codes.invalid, message }]);
   expect((await call(port, "GET", "/settings")).json).toMatchObject({ version: 0 });
   expect(refused.text + JSON.stringify(entries)).not.toContain(secret);

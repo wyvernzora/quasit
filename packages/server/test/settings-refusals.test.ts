@@ -174,9 +174,9 @@ test.each<[string, unknown, string]>([
     "Expected an http or https URL without credentials, query or fragment at /settings/connections/tickets-api/baseUrl",
   ],
   [
-    "a secret named with a hyphen",
-    { connections: secret("QUASIT_SECRET_TICKETS-TOKEN") },
-    "Expected the name of an environment variable that starts with QUASIT_SECRET_ at /settings/connections/tickets-api/auth/secret",
+    "a secret named with a dot",
+    { connections: secret("tickets.token") },
+    "Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /settings/connections/tickets-api/auth/secret",
   ],
   [
     "a connection that takes the name of the server's own tools",
@@ -238,7 +238,7 @@ test.each<[string, string, string]>([
 });
 
 test.each([["that no name allows", "Bearer sk-live-51HxQqmKdD2Ta5ehUuhf7NpR4"]])(
-  "a secret pasted where its variable's name belongs, in characters %s, is quoted in no answer or log line",
+  "a secret pasted where its name belongs, in characters %s, is quoted in no answer or log line",
   async (_case, value) => {
     const { port, entries } = await apiServer();
     const settings = {
@@ -294,36 +294,15 @@ test("a number out of JSON's range is refused, and nothing is stored", async () 
   expect((await call(port, "GET", "/settings")).json).toMatchObject({ version: 0 });
 });
 
-test("a secret named by a variable the server has but did not set aside for connections is refused", async () => {
-  const marker = "made-up-cloud-credential-3d9f";
-  const { port, entries } = await apiServer(undefined, undefined, { CLOUD_CREDENTIAL: marker });
-  const before = await call(port, "GET", "/settings");
-  const settings = { connections: secret("CLOUD_CREDENTIAL") };
-  const refused = await call(port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
-  expect([refused.status, refused.json]).toEqual([
-    400,
-    {
-      code: "invalid",
-      message:
-        "Expected the name of an environment variable that starts with QUASIT_SECRET_ at /settings/connections/tickets-api/auth/secret",
-    },
-  ]);
-  const after = await call(port, "GET", "/settings");
-  expect(after.json).toEqual(before.json);
-  expect(after.json).toMatchObject({ version: 0 });
-  for (const text of [refused.text, after.text, JSON.stringify(entries)]) expect(text).not.toContain(marker);
-});
-
 test("a secret's name with a space is refused at its own path, quoting neither the name nor the header", async () => {
   const { port, entries } = await apiServer();
-  const settings = { connections: http({ auth: { header: "tok_a", secret: "QUASIT_SECRET_tok a" } }) };
+  const settings = { connections: http({ auth: { header: "tok_a", secret: "tok a" } }) };
   const refused = await call(port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
   expect([refused.status, refused.json]).toEqual([
     400,
     {
       code: "invalid",
-      message:
-        "Expected the name of an environment variable that starts with QUASIT_SECRET_ at /settings/connections/tickets-api/auth/secret",
+      message: "Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /settings/connections/tickets-api/auth/secret",
     },
   ]);
   for (const text of ["tok_a", "tok a"]) {
@@ -333,8 +312,8 @@ test("a secret's name with a space is refused at its own path, quoting neither t
 });
 
 test("a secret whose valid name is not in capitals is accepted, as the drivers accept it", async () => {
-  const { port } = await apiServer(undefined, undefined, { QUASIT_SECRET_tok_a: "made-up-value" });
-  const settings = { connections: http({ auth: { header: "tok_a", secret: "QUASIT_SECRET_tok_a" } }) };
+  const { port } = await apiServer(undefined, undefined, { tok_a: "made-up-value" });
+  const settings = { connections: http({ auth: { header: "tok_a", secret: "tok_a" } }) };
   const stored = await call(port, "PUT", "/settings", JSON.stringify({ version: 0, settings }));
   expect(stored.status).toBe(200);
   expect(stored.json).toMatchObject({ version: 1, settings: { connections: settings.connections } });

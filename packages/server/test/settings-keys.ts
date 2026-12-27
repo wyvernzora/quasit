@@ -35,7 +35,7 @@ export const pastedKeys: [string, Record<string, unknown>, string, string][] = [
   ],
   [
     "a connection's auth",
-    { connections: http({ auth: { header: "Authorization", secret: "QUASIT_SECRET_TICKETS_TOKEN", [pasted]: 1 } }) },
+    { connections: http({ auth: { header: "Authorization", secret: "tickets-token", [pasted]: 1 } }) },
     "Unknown field in",
     "/connections/tickets-api/auth",
   ],

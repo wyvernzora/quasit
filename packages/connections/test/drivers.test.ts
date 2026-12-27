@@ -3,13 +3,17 @@ import { expect, it } from "vitest";
 import { connectionsOf } from "@quasit/connections";
 
 import { closed, echoDriver, quietDriver } from "./fake-drivers.js";
+import { secretsOf } from "./secrets.js";
 
 it("builds an entry with a driver the caller registers", async () => {
   const source = {
     "tickets-api": { driver: "quiet", baseUrl: "https://t.example" },
     mirror: { driver: "echo", tools: ["ping", "pong"] },
   };
-  const { sources, close } = connectionsOf(source, { ECHO_PREFIX: ">" }, { quiet: quietDriver, echo: echoDriver });
+  const { sources, close } = connectionsOf(source, secretsOf({ "echo-prefix": ">" }), {
+    quiet: quietDriver,
+    echo: echoDriver,
+  });
   expect(sources.map(source => source.name)).toEqual(["tickets-api", "mirror"]);
   const tools = await sources[1]?.list(AbortSignal.abort());
   expect(tools?.map(tool => [tool.contract.name, tool.contract.description, tool.driver])).toEqual([
@@ -27,13 +31,13 @@ it.each([
   ["no driver", { policy: { url: "https://p.example/mcp" } }],
   ["an inherited property name", { policy: { driver: "toString" } }],
 ])("names the registered drivers in order for %s", (_, source) => {
-  expect(() => connectionsOf(source, {}, { quiet: quietDriver, echo: echoDriver })).toThrow(
+  expect(() => connectionsOf(source, secretsOf({}), { quiet: quietDriver, echo: echoDriver })).toThrow(
     new Error("Expected quiet or echo at /policy/driver"),
   );
 });
 
 it("does not match a numeric driver to a driver registered under the same digits", () => {
-  expect(() => connectionsOf({ policy: { driver: 7 } }, {}, { 7: echoDriver })).toThrow(
+  expect(() => connectionsOf({ policy: { driver: 7 } }, secretsOf({}), { 7: echoDriver })).toThrow(
     new Error("Expected 7 at /policy/driver"),
   );
 });
@@ -45,5 +49,5 @@ it.each([
     "at /policy/driver",
   ],
 ])("rejects %s", (_, source, problem) => {
-  expect(() => connectionsOf(source, {}, { echo: echoDriver })).toThrow(problem);
+  expect(() => connectionsOf(source, secretsOf({}), { echo: echoDriver })).toThrow(problem);
 });

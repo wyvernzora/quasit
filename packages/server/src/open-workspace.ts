@@ -3,6 +3,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { connectionHolder } from "./connection-holder.js";
 import { deployedCommit, storeDeployed } from "./deployment.js";
 import type { ServerHost } from "./server-host.js";
+import { secretKeeper } from "./secret-keeper.js";
 import { type HistoryChoice, openStores } from "./server-stores.js";
 import { settingsFile } from "./settings-file.js";
 import { settingsKeeper } from "./settings-keeper.js";
@@ -17,8 +18,8 @@ import { commitWorkspace, treeWorkspace } from "./workspace-load.js";
  * closes whatever this has opened before it is rethrown. `recorded` says whether the commit was stored by an earlier
  * start, and `branch` the full name of the branch a server that publishes moves. `deploy` stores the commit when no
  * commit was stored and its files load, which start-up does as its last step. `settings` keeps the settings document, which
- * a settings file the host names starts at version 1, and `stored` is the document start-up runs. `connections` builds
- * the document's connections with the host's environment, once start-up applies them.
+ * a settings file the host names starts at version 1, and `stored` is the document start-up runs. `secrets` keeps the
+ * secrets, read here, and `connections` builds the document's connections with them, once start-up applies them.
  */
 export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   // Read before anything is opened, so a file that is refused leaves nothing to close.
@@ -27,11 +28,15 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   const settings = settingsKeeper(opened.stores.lockedKeyValues);
   // Only in memory, where a write cannot fail.
   if (first) await settings.replace(0, first);
-  const stored = await stage("The settings could not be read", () => settings.read()).catch(async (error: unknown) => {
+  const read = async () => {
+    const stored = await stage("The settings could not be read", () => settings.read());
+    return { stored, secrets: await stage("The secrets could not be read", () => secretKeeper(opened.stores.secrets)) };
+  };
+  const { stored, secrets } = await read().catch(async (error: unknown) => {
     await opened.stores.close().catch(() => undefined);
     throw error;
   });
-  return { ...opened, settings, stored, connections: connectionHolder(host.env) };
+  return { ...opened, settings, stored, secrets, connections: connectionHolder(secrets.lookup) };
 }
 
 async function openSource(host: ServerHost, choice: HistoryChoice) {

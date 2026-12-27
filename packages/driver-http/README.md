@@ -4,11 +4,11 @@
 Register it with [`connectionsOf`](../connections/README.md), which describes the entries and how
 secrets are read.
 
-| Key       | Meaning                                                                                |
-| --------- | -------------------------------------------------------------------------------------- |
-| `driver`  | `http`                                                                                 |
-| `baseUrl` | An `http` or `https` URL without credentials, query or fragment                        |
-| `auth`    | Optional. `header` is the header name. `secret` names the environment variable to send |
+| Key       | Meaning                                                                               |
+| --------- | ------------------------------------------------------------------------------------- |
+| `driver`  | `http`                                                                                |
+| `baseUrl` | An `http` or `https` URL without credentials, query or fragment                       |
+| `auth`    | Optional. `header` is the header name. `secret` names the secret whose value it sends |
 
 ## The `request` tool
 

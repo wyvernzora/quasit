@@ -178,25 +178,23 @@ test("a signal during start-up stops the server before any workflow polls", asyn
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
 });
 
-test("a connection whose secret is no header value is broken, and no line quotes a secret", async () => {
+test("a connection reads no secret from the environment, so it is broken until its secret is set", async () => {
   const workspace = await serverWorkspace({
     ...echo,
     [settingsFile]: connectionSettings(
-      [
-        "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: QUASIT_SECRET_API_KEY } }",
-        "bad: { driver: http, baseUrl: https://bad.test, auth: { header: X-Key, secret: QUASIT_SECRET_BAD_KEY } }",
-      ].join("\n"),
+      "api: { driver: http, baseUrl: https://api.test, auth: { header: X-Key, secret: api-key } }",
     ),
   });
-  const env = { QUASIT_SECRET_API_KEY: "private-api-key", QUASIT_SECRET_BAD_KEY: "private\nbad-key" };
+  // Every spelling the environment could once have held the value under.
+  const env = { "api-key": "private-api-key", QUASIT_SECRET_API_KEY: "private-api-key", API_KEY: "private-api-key" };
   const serving = start(["serve", "--workspace", workspace, "--memory", ...withSettings(workspace)], env);
   await opened.server.promise;
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);
   expect(serving.events().filter(event => event.msg === "connection broken")).toEqual([
-    { level: "error", msg: "connection broken", name: "bad", code: "secret_invalid" },
+    { level: "error", msg: "connection broken", name: "api", code: "secret_missing" },
   ]);
-  for (const value of ["private-api-key", "bad-key"]) expect(serving.lines.join("\n")).not.toContain(value);
+  expect(serving.lines.join("\n")).not.toContain("private-api-key");
 });
 
 const secret = "private-env-value";

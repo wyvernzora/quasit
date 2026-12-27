@@ -6,6 +6,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { connectionsOf } from "@quasit/connections";
 import { mcpConnection } from "@quasit/driver-mcp";
 
+import { secretsOf } from "../../connections/test/secrets.js";
+
 import { serveRaw } from "./raw-mcp.js";
 
 afterEach(() => {
@@ -22,7 +24,9 @@ async function stalling(count: number) {
     stalled.resolve(true);
     return true;
   });
-  const connections = connectionsOf({ policy: { driver: "mcp", url: server.url } }, {}, { mcp: mcpConnection });
+  const connections = connectionsOf({ policy: { driver: "mcp", url: server.url } }, secretsOf({}), {
+    mcp: mcpConnection,
+  });
   const [source] = connections.sources;
   if (!source) throw new Error("Expected the policy source");
   return { ...server, connections, source, stalled: stalled.promise };

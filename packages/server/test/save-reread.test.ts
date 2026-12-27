@@ -29,7 +29,7 @@ async function deployment(closing: boolean) {
     catalog: catalogHolder(loaded.tasks, workspace),
     loaded,
     recorded: false,
-    connections: connectionHolder({}),
+    connections: connectionHolder(() => "secret_missing"),
     server: serverGate({}, log, vi.fn()),
     keyValues: store,
     log,

@@ -8,6 +8,7 @@ import { connectionsOf } from "@quasit/connections";
 import { type HostTool, inMemoryKeyValueStore, inMemoryLeaseStore } from "@quasit/core";
 import { connectionDrivers, taskFormats } from "@quasit/server";
 
+import { secretsOf } from "../../connections/test/secrets.js";
 import { connectMcp, serveMcp, text, type McpTool } from "../../driver-mcp/test/mcp-server.js";
 import { secret, serve } from "../../driver-mcp/test/server.js";
 import { commit } from "../../../test/git-fixture.js";
@@ -46,8 +47,8 @@ function counted(calls: string[], definition: McpTool["definition"]): McpTool {
 }
 
 const mcp = (name: string, url: string) =>
-  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
-const env = { QUASIT_SECRET_TOKEN: secret };
+  `${name}:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: token }\n`;
+const env = { token: secret };
 
 interface Listed {
   tools: { name: string }[];
@@ -102,7 +103,7 @@ test("the listing holds exactly the tasks the loader loads, the server's tools a
     input: manifest.input,
     output: manifest.output,
   }));
-  const sources = connectionsOf(parseYaml(connections), env, connectionDrivers);
+  const sources = connectionsOf(parseYaml(connections), secretsOf(env), connectionDrivers);
   onTestFinished(sources.close);
   const published = await Promise.all(sources.sources.map(source => source.list(AbortSignal.timeout(10_000))));
   const own = [...leaseTools(inMemoryLeaseStore()), ...keyValueTools(inMemoryKeyValueStore())];

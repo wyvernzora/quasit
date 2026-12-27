@@ -75,7 +75,7 @@ message only when Quasit wrote it, such as a field path in a
 files: a workspace that does not load starts with no tasks. Any other failure, for example from the inference driver or the
 filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
 from the workspace files except names: the keys each format defines, connection names that pass
-the name rule, task names and the environment variable named under `secret`, so never put a secret
+the name rule, task names and the secret name under `secret`, so never put a secret
 where a name belongs. An unknown key or a connection name that breaks the rule is reported by the
 path of the object that holds it, never by itself.
 
@@ -244,7 +244,7 @@ docker run --detach --name quasit --stop-timeout 35 --read-only --tmpfs /tmp \
   --volume "$PWD/my-workspace:/workspace:ro" \
   --volume quasit-credentials:/credentials \
   --publish 127.0.0.1:8080:8080 \
-  --env DATABASE_URL --env QUASIT_ENCRYPTION_KEY --env QUASIT_SECRET_TICKETS_TOKEN \
+  --env DATABASE_URL --env QUASIT_ENCRYPTION_KEY \
   example/quasit-server
 ```
 
@@ -272,8 +272,8 @@ shares its network namespace with `--network container:quasit`:
 docker exec quasit node -e 'fetch("http://127.0.0.1:8081/runs").then(r => r.text()).then(console.log)'
 ```
 
-Pass each environment variable that the [connections](#connections) name under `secret` with `--env` or
-`--env-file`, and a provider's API key, such as `OPENAI_API_KEY`, the same way. `QUASIT_AUTH_PATH`
+Set the [secrets](#secrets) that the [connections](#connections) name through the API once the server
+runs. Pass a provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`. `QUASIT_AUTH_PATH`
 is set to `/credentials/auth.json`. The image provides no way to sign in to a provider. For
 [Codex OAuth](../driver-inference/README.md#openai-codex-oauth), sign in on a host as that section
 describes and copy the file into the volume, where it belongs to `node` with mode `0600`:
@@ -383,7 +383,7 @@ history, workflow state, [leases](#leases), [key-value entries](#key-value-store
 Postgres 19. The ready line
 says `"history":"postgres"`, and workflow cursors, leases and key-value entries survive a restart.
 
-The connection string is a secret, like the variables that the [connections](#connections) name. No log line,
+The connection string is a secret, like the [secrets](#secrets) that the connections name. No log line,
 start-up message or API response quotes it or anything the database or `pg` reports: a database
 that cannot be reached or refuses the login fails start-up with `Could not open the database`, and
 a failed query is answered or logged by its code only.
@@ -1826,7 +1826,7 @@ restart. The server runs the document's [workflows](#workflows), [connections](#
     "tickets-api": {
       "driver": "http",
       "baseUrl": "https://tickets.internal.example",
-      "auth": { "header": "Authorization", "secret": "QUASIT_SECRET_TICKETS_TOKEN" }
+      "auth": { "header": "Authorization", "secret": "tickets-token" }
     }
   },
   "server": { "limits": { "timeoutMs": 3600000 }, "captureConversation": true }
@@ -1911,20 +1911,21 @@ connection it built, an MCP session included. One that is changed or removed is 
 and is closed once every run that started with it has ended, and at the latest at shutdown.
 Building a connection contacts nothing.
 
-A connection is broken when it cannot be built with the server's environment, because the variable
-it names under `secret` is unset, empty or not a header value, or when a deployed task takes its
-name: a [mount](#mounted-tasks) of that name, or a task named inside its namespace. A broken
+A connection is broken when it cannot be built with the server's [secrets](#secrets), because the
+secret it names under `secret` is not set, does not decrypt or cannot be read with the store off,
+or when a deployed task takes its name: a [mount](#mounted-tasks) of that name, or a task named inside its namespace. A broken
 connection stays in the document and is not offered: a run that binds one of its tools fails as
 `unavailable`, as does a binding to it in a [check](#http-api), not as an unknown tool. Start-up
 never fails for one, so the settings can be repaired through the API. Which connections are broken
-is worked out again at start-up, for every stored document and for every
-[pull](#pull-a-newer-commit). Each that becomes broken logs one `connection broken` line at
+is worked out again at start-up, for every stored document, for every
+[pull](#pull-a-newer-commit) and for every write of a secret. Each that becomes broken logs one `connection broken` line at
 `level: "error"`, with its `name` and `code`, and is [reported](#failure-notification) once.
 `problems`, beside the [broken workflows](#broken-workflows), lists each as
 `{ "path": "/settings/connections/<name>/...", "code", "message" }`, where `code` is
-`secret_missing`, `secret_invalid`, `taken_by_mount` or `taken_by_task`, and the message, such as
-`Environment variable QUASIT_SECRET_TICKETS_TOKEN for connection tickets-api is missing or empty at /settings/connections/tickets-api/auth/secret`,
-names the connection and the variable but no value.
+`secret_missing`, `secret_unreadable`, `secrets_off`, `taken_by_mount` or `taken_by_task`, and the
+message, such as
+`Secret tickets-token for connection tickets-api is not set at /settings/connections/tickets-api/auth/secret`,
+names the connection and the secret but no value.
 
 A `PUT` refuses `400` `invalid` a connection that is new or changed and would be broken, and the
 removal of a connection, or a rename, while a deployed task binds one of its tools, with
@@ -1967,8 +1968,16 @@ curl -sS -X DELETE http://127.0.0.1:8081/secrets/tickets-token
 - `503` `unavailable` when the store cannot be read or written. The server stays up. A write
   answered so may still be applied by the database later, as the [database](#database) describes.
 
-With `--memory` the values are kept in memory, in the clear, and are gone when the process ends.
-That server neither needs nor reads `QUASIT_ENCRYPTION_KEY`.
+A connection names a secret under `auth.secret` and sends its value as the header. A `PUT` or
+`DELETE` builds again each connection whose secret it changed before it answers, so the next run
+uses the new value with no restart and no write of the settings. A connection whose secret is not
+set is [broken](#connections) with `secret_missing`, one whose value does not decrypt with
+`secret_unreadable`, and every connection that names a secret with `secrets_off` while the store is
+off. The server reads no secret from its environment.
+
+With `--memory` the values are kept in memory, in the clear, and are gone when the process ends, so
+its connections that name a secret start broken until it is set. That server neither needs nor
+reads `QUASIT_ENCRYPTION_KEY`.
 
 With a database, the values are kept in it, each encrypted with AES-256-GCM under the key that
 `QUASIT_ENCRYPTION_KEY` holds as standard base64 of exactly 32 bytes, such as the output of
@@ -2101,7 +2110,7 @@ names no local branch as `--publish` does. `memory: true` keeps history and work
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
 without `memory` start-up refuses it.
-`env` holds the secrets the [connections](#connections) name and [`DATABASE_URL`](#database).
+`env` holds [`DATABASE_URL`](#database); no secret is read from it.
 `encryptionKey` is the text of `QUASIT_ENCRYPTION_KEY`, which seals the [secrets](#secrets) a
 database keeps; the command takes it out of the process's environment, and a program that embeds
 the host should do the same before it loads anything else. The

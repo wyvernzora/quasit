@@ -6,6 +6,8 @@ import { onTestFinished } from "vitest";
 
 import { connectionsOf } from "@quasit/connections";
 import { httpConnection } from "@quasit/driver-http";
+
+import { secretsOf } from "../../connections/test/secrets.js";
 export const secret = "Bearer s3cr3t-token-value";
 
 export interface Received {
@@ -43,9 +45,9 @@ export async function serve(handler: Handler = (_, response) => response.end()) 
 /** Load one HTTP connection named tickets-api and return its request tool. */
 export async function requestTool(baseUrl: string) {
   const source = {
-    "tickets-api": { driver: "http", baseUrl, auth: { header: "Authorization", secret: "QUASIT_SECRET_TOKEN" } },
+    "tickets-api": { driver: "http", baseUrl, auth: { header: "Authorization", secret: "token" } },
   };
-  const { sources } = connectionsOf(source, { QUASIT_SECRET_TOKEN: secret }, { http: httpConnection });
+  const { sources } = connectionsOf(source, secretsOf({ token: secret }), { http: httpConnection });
   const [tool] = (await sources[0]?.list(AbortSignal.timeout(1000))) ?? [];
   if (!tool) throw new Error("Expected the request tool");
   return tool;
