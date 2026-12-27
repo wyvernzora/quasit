@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { caseText, parseCase } from "@quasit/client";
+import { caseText, parseCase } from "@quasit/catalog";
 
 test("a case defaults its input to {} and its live targets and answers to none", () => {
   expect(parseCase("{}")).toEqual({ case: { input: {}, live: [], answers: {} } });

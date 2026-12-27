@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { expect, test, vi } from "vitest";
 
-import { parseCase, type RunAnswer, runCommand, testCommand } from "@quasit/client";
+import { parseCase } from "@quasit/catalog";
+import { type RunAnswer, runCommand, testCommand } from "@quasit/client";
 
 import { caseServer, caseWorkspace, captured, fixtureConnection, unreachableModel } from "./case-workspace.js";
 

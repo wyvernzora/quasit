@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 
 import { parseDocument } from "yaml";
 
-import { finite } from "./case-file.js";
+import { finite } from "@quasit/catalog";
+
 import { ClientError } from "./server-request.js";
 
 /**

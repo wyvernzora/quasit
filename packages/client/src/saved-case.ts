@@ -1,4 +1,5 @@
-import type { Case, CaseAnswer } from "./case-file.js";
+import type { Case, CaseAnswer } from "@quasit/catalog";
+
 import { writeCase } from "./case-files.js";
 import { canonical } from "./json-equal.js";
 import { printable } from "./printable.js";

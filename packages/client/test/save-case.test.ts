@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 
-import { caseText, runCommand } from "@quasit/client";
+import { caseText } from "@quasit/catalog";
+import { runCommand } from "@quasit/client";
 
 import { capture, directory, run, runServer } from "./run-stub.js";
 

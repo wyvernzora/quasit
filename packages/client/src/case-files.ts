@@ -4,11 +4,9 @@ import { dirname, join } from "node:path";
 
 import { parse } from "yaml";
 
-import { type Case, caseText, parseCase } from "./case-file.js";
-import { ClientError, isObject } from "./server-request.js";
+import { type Case, caseName, caseText, parseCase } from "@quasit/catalog";
 
-/** A case name, which cannot leave its `cases/` directory. */
-export const caseName = /^[a-z0-9][a-z0-9_-]*$/;
+import { ClientError, isObject } from "./server-request.js";
 
 /** A segment of a task name as the catalog accepts one, so a name cannot leave `tasks/` either. */
 const segment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;

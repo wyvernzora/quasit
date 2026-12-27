@@ -1,6 +1,10 @@
-import { isObject } from "./server-request.js";
-
 type JsonObject = Record<string, unknown>;
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A case name, which cannot leave its `cases/` directory. */
+export const caseName = /^[a-z0-9][a-z0-9_-]*$/;
 
 /** One answer of a test run: a recorded call when it has an `input`, otherwise the fixed answer for any input. */
 export interface CaseAnswer {
