@@ -22,15 +22,21 @@ export interface FilesRoute {
 }
 
 /**
- * What `read` makes of the workspace, waited for within a check's deadline and while the client stays. The catalog's
- * read cannot be stopped, so one past the deadline runs on and is dropped. A workspace the catalog refuses is answered
- * with the catalog's message, as an overlay it refuses is. With `saved` the files are read back after a save has
- * written, so any failure is the server's own.
+ * What `read` makes of the workspace, waited for within a check's deadline and while the client stays, or the code
+ * of a refusal it answers instead. The catalog's read cannot be stopped, so one past the deadline runs on and is
+ * dropped. A workspace the catalog refuses is answered with the catalog's message, as an overlay it refuses is. With
+ * `saved` the files are read back after a save has written, so any failure is the server's own.
  */
-async function workspaceAnswer(c: Context, route: FilesRoute, read: () => Promise<object>, saved = false) {
+export async function workspaceAnswer(
+  c: Context,
+  route: FilesRoute,
+  read: () => Promise<object | string>,
+  saved = false,
+) {
   const { timeoutMs = checkLimits.timeoutMs } = route;
   try {
-    return c.json(await bounded(Date.now() + timeoutMs, c.req.raw.signal, read));
+    const answer = await bounded(Date.now() + timeoutMs, c.req.raw.signal, read);
+    return typeof answer === "string" ? fail(c, answer) : c.json(answer);
   } catch (error) {
     // After a save has written, a failure to read the files back must not read as a refusal that wrote nothing.
     if (saved) return fail(c, codes.internal);
