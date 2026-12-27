@@ -132,11 +132,11 @@ commit, `path` is walked in the commit's tree, and a symbolic link on it fails t
 - If one component is a submodule entry, the rest of the path is read inside that submodule at
   exactly the commit the entry records, from the submodule's own object store; an empty rest
   mounts the submodule's whole tree. A second submodule entry on the way fails the load, and so
-  does one below the mounted directory.
+  does one below the mounted directory, unless it is a task's skipped `cases/` or below one.
 
 So the two sources do not refuse the same mounts. In a working tree a checked-out submodule is a
 plain directory, so a `path` may pass through any number of them and a mount may hold one, while
-from a commit either fails the load.
+from a commit either fails the load, a skipped `cases/` apart.
 
 The store is found without `.gitmodules` and without any working tree. For a submodule at `<sub>`
 of a repository whose git directory is `<gitdir>`, the candidates are `<gitdir>/modules/<sub>`
@@ -570,7 +570,9 @@ never touched. A caller moves a branch to the commit with [`advance`](#moving-a-
 - The tree passes through an index, so it is written in git's canonical form. A parent tree that
   only plumbing could have written, with an empty tree entry, a legacy mode such as `100664` or
   entries out of order, comes out with the empty entry dropped, the mode normalised and the
-  entries sorted, so over such a parent files that change nothing can still yield a commit.
+  entries sorted in each directory on the way to a path of the overlay, while every other
+  directory keeps the parent's tree as it is, so over such a parent files that change nothing can
+  still yield a commit.
 - Each blob holds exactly the UTF-8 of its text: `hash-object --no-filters` applies no
   line-ending conversion and no filter, whatever `core.autocrlf` or the repository's attributes
   say.
