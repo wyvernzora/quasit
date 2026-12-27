@@ -1,8 +1,9 @@
 # @quasit/store-postgres
 
 `openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts), a
-[TriggerStore](../core/src/trigger-store.ts), a [LeaseStore](../core/src/lease-store.ts) and a
-[KeyValueStore](../core/src/key-value-store.ts) on a Postgres server. It uses `pg` and was tested
+[TriggerStore](../core/src/trigger-store.ts), a [LeaseStore](../core/src/lease-store.ts), a
+[KeyValueStore](../core/src/key-value-store.ts) and, given a key, a
+[SecretStore](../core/src/secret-store.ts) on a Postgres server. It uses `pg` and was tested
 against Postgres 19.
 
 ```ts
@@ -78,6 +79,9 @@ seconds.
 | `connectionTimeoutMs` |       5,000 | How long to wait for a new connection                                           |
 | `statementTimeoutMs`  |       5,000 | `statement_timeout` and `idle_in_transaction_session_timeout` for every session |
 
+`secretKey`, 32 bytes, is the AES-256-GCM key of the secret store. Without it `secrets` is
+undefined; see [Secrets](#secrets).
+
 `pg`'s client-side `query_timeout` is one second longer than the statement timeout, so a server
 that stops answering cannot hold a caller forever. The server's own timeout normally fires first.
 
@@ -94,7 +98,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ## Schema
 
-`applySchema(db)` creates five tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates six tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -104,14 +108,16 @@ for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
-Unix epoch, null for an entry that never expires).
+Unix epoch, null for an entry that never expires) and `quasit_secrets` (one row per secret name,
+with the sealed value as `bytea` and the time of its last write in milliseconds since the Unix
+epoch).
 Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an
 idempotent statement cannot make to an existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
 `postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
-`postgresKeyValueStore(db, now?)` and `applySchema(db)` take any `Queryable`,
+`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, key, now?)` and `applySchema(db)` take any `Queryable`,
 such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
 set no timeouts.
 
@@ -188,6 +194,21 @@ cannot deadlock. A row the sweep skipped is removed by a later `set`.
 `after` with `COLLATE "C"`, which is code point order whatever the database's collation is. It
 scans every row of the namespace; a namespace with very many keys will need an index that supports
 a range scan.
+
+### Secrets
+
+The secret store follows the [SecretStore](../core/README.md#secrets) contract. Each value is
+encrypted with AES-256-GCM from `node:crypto` under `secretKey`, with a fresh random 12-byte nonce
+for every write and the secret's name as additional authenticated data, and stored as one `bytea`:
+the nonce, the ciphertext and the 16-byte tag. A value moved under another name, a row that was
+changed or cut short, and a value sealed with another key all fail the tag check, list as
+`unreadable` and are undefined in `values()`; a later `set` of the name replaces it. `list()` opens
+each value only to tell whether it is readable, and returns no value. The key is never stored. There is no key
+rotation: after a change of key every value lists as `unreadable` until it is set again.
+
+The encryption protects the values in the database, its dumps and its backups, which hold no value
+in the clear. It does not protect them from whoever holds the key, nor from the process that
+uses them. Like the lease store, it reads time only from its `now`. Each operation is one statement.
 
 ## Tests
 

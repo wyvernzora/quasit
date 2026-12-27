@@ -565,6 +565,33 @@ callers the types do not reach. Length and count bounds are left to the caller.
 reads time only from its `now`, as the lease store does. The engine never
 touches the store.
 
+## Secrets
+
+A `SecretStore` keeps secret values by name for a host that sends them on its
+connections' behalf, such as the token a connection puts in a header.
+
+```ts
+const store = inMemorySecretStore();
+await store.set('tickets-token', 'Bearer made-up');
+await store.list(); // [{ name: 'tickets-token', updatedAt: 1700000000000 }]
+await store.values(); // Map { 'tickets-token' => 'Bearer made-up' }
+await store.delete('tickets-token');
+```
+
+`list()` returns every secret in code point order of its name, each with only
+its `name` and `updatedAt`, the time of its last `set` in milliseconds since the
+Unix epoch: a listing never carries a value. A store that cannot recover a
+stored value, such as one that encrypts and holds a value sealed with another
+key, lists it with `unreadable: true` instead of failing. `values()` returns
+every value by name, undefined for one that cannot be recovered, for the host
+to read once when it starts and then keep current itself. `set` replaces the value
+and its time, and deleting a name that holds nothing is not an error. The store
+checks neither names nor values: the host does.
+
+`inMemorySecretStore(now?)` keeps the values in the clear for the life of the
+process and reads time only from its `now`, as the lease store does. The
+engine never touches the store.
+
 ## Inspect a run
 
 Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup

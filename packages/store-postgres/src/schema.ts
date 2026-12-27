@@ -2,7 +2,8 @@ import type { Queryable } from "./queryable.js";
 
 /**
  * Events, trigger states and key-value entries are JSON text, not jsonb, which would reject a NUL character in a
- * string, reorder keys and normalise numbers. Every statement is idempotent.
+ * string, reorder keys and normalise numbers. A secret is one sealed value: nonce, ciphertext and tag. Every statement is
+ * idempotent.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_runs (
@@ -42,6 +43,11 @@ CREATE TABLE IF NOT EXISTS quasit_kv (
   value text NOT NULL,
   expires_at double precision,
   PRIMARY KEY (namespace, key)
+);
+CREATE TABLE IF NOT EXISTS quasit_secrets (
+  name text PRIMARY KEY,
+  sealed bytea NOT NULL,
+  updated_at double precision NOT NULL
 );
 `;
 

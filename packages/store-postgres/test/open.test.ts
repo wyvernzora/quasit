@@ -21,6 +21,7 @@ withPostgres("concurrent opens on a fresh database", (url, database) => {
         { tablename: "quasit_leases" },
         { tablename: "quasit_run_events" },
         { tablename: "quasit_runs" },
+        { tablename: "quasit_secrets" },
         { tablename: "quasit_trigger_states" },
       ]);
       const header = { runId: "run-1", task: "example", startedAt: 1 };
