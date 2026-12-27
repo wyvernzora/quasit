@@ -805,7 +805,7 @@ so is the parameter on a server without `--ref`.
 `GET /tasks` answers `{ "tasks": [...], "commit"? }`: every task a run started now could start or
 call, of the working tree or the [deployed commit](#deploying), which `commit` then names, as
 `GET /files` names it. Each task is
-`{ name, driver, description, path?, tools }`, sorted by `name`:
+`{ name, driver, description, path | unlisted, tools }`, sorted by `name`:
 
 ```json
 {
@@ -820,10 +820,12 @@ call, of the working tree or the [deployed commit](#deploying), which `commit` t
 `name` is what a manifest gives as `target` and a workflow as `task`, and `driver` is the task's
 driver, as `GET /contracts` gives it. `path` is the task's directory from the workspace root, the
 prefix of its files' paths in `GET /files`. It is present exactly when `GET /files` lists the task's
-manifest, so a task without it is one whose manifest an overlay cannot name: a [mounted
-task](#mounted-tasks), a task in a directory named `cases`, or a task whose manifest path the
-[overlay rules](../catalog/README.md#overlays) cannot address, one over 1,024 UTF-8 bytes or with
-more than 32 directory names below `tasks/`. `GET /files` checks each file by itself, so it may
+manifest, and every other task has `unlisted` instead, which says why an overlay cannot name its
+manifest: `mounted` for a [mounted task](#mounted-tasks), `cases` for a task in a directory named
+`cases`, and `long` for a task whose manifest path the [overlay rules](../catalog/README.md#overlays)
+cannot address, one over 1,024 UTF-8 bytes or with more than 32 directory names below `tasks/`,
+unless it is in a directory named `cases` too, which gives `cases`. A
+task has one of the two, never both. `GET /files` checks each file by itself, so it may
 still list the implementation of a task without a `path` whose own path is short enough. `tools`
 holds the manifest's bindings in the manifest's order, each as `{ alias, target, pinned? }`, where
 `pinned` names the input properties the binding's `with` fixes, sorted, and is absent when it fixes
