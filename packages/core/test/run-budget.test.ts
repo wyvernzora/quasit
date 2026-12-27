@@ -222,3 +222,24 @@ it("gives a root invocation under no limits the default ceilings that count usag
     maxBytes: 67108862,
   });
 });
+
+it("leaves no deadline timer behind for a child call refused for its input's size", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const { engine, open } = fixture(
+      async ({ call }, name) => {
+        if (name !== "root") return {};
+        await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
+        return {};
+      },
+      {},
+      { maxBytes: 1 },
+    );
+    await engine.invoke("root", {});
+    await engine.close();
+    expect(open).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
