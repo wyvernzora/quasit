@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { describe } from "./api.js";
-import { type Outcome, type PollState, requestLog, settle } from "./poll-state.js";
+import { type Outcome, type PollState, reads, requestLog, settle } from "./poll-state.js";
 
 /**
- * Load `load` once for each `key`, and again every `ms` while `active` and the page is visible, never starting a
- * request while one for the same key is in flight, and keep its latest answer or failure. A new key drops the answer
- * for the old one, and an answer to a request made before the latest is ignored. `reload` reads again at once.
+ * Load `load` for `key` and keep its latest answer or failure. With no interval, `ms` 0, it loads once for each key.
+ * With one it loads only while `active`: when it becomes active, and every `ms` while the page is visible, never
+ * starting a request while one for the same key is in flight. A new key drops the answer for the old one, and an
+ * answer to a request made before the latest is ignored. `reload` reads again at once.
  */
 export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, key: string) {
   const [state, setState] = useState<PollState<T>>({ key });
   const loader = useRef(load);
   loader.current = load;
   const [log] = useState(requestLog);
+  // The key last read, so that with no interval a key is read once, however often `active` or the interval change.
+  const readFor = useRef<string>(undefined);
   const read = useCallback(
     (force: boolean) => {
       const request = log.begin(key, force);
       if (request === undefined) return;
+      readFor.current = key;
       const settled = (outcome: Outcome<T>) => {
         const latest = log.end(request);
         setState(previous => settle(previous, key, latest, outcome));
@@ -33,17 +37,19 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, 
     [key],
   );
   useEffect(() => {
+    if (!reads(ms, active)) return;
+    if (ms === 0) {
+      if (readFor.current !== key) read(false);
+      return;
+    }
     read(false);
-  }, [read]);
-  useEffect(() => {
-    if (!active) return;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") read(false);
     }, ms);
     return () => {
       clearInterval(timer);
     };
-  }, [read, ms, active]);
+  }, [read, ms, active, key]);
   const reload = useCallback(() => {
     read(true);
   }, [read]);

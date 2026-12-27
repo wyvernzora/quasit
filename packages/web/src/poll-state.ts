@@ -18,6 +18,9 @@ export function settle<T>(previous: PollState<T>, key: string, latest: boolean, 
   return previous.key === key ? { ...previous, error: outcome.error } : { key, error: outcome.error };
 }
 
+/** Whether a poll reads: with no interval, `ms` 0, once for each key; with one, only while `active`. */
+export const reads = (ms: number, active: boolean) => ms === 0 || active;
+
 /**
  * The requests of one poll. A request for a key does not start while one for the same key is in flight, unless it is
  * forced, so answers slower than the interval are still shown; a request for another key always starts. `end` says
