@@ -14,6 +14,8 @@ export interface Workflow {
   readonly trigger: Trigger;
   readonly input?: Readonly<Record<string, unknown>>;
   readonly enabled: boolean;
+  /** The folder people file it under, its parts joined by `/`; a workflow without one is unsorted. */
+  readonly folder?: string;
 }
 
 /** The settings document: the workflows, and connections and server settings this page only sends back. */

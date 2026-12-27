@@ -55,14 +55,20 @@ export interface Tool {
   readonly description: string;
   readonly input: unknown;
   readonly output: unknown;
+  /** The tool declared that it only reads. */
+  readonly readOnly?: true;
 }
 
-/** A refusal, with the code the API answered and the catalog's message when it gave one. */
+/**
+ * A refusal, with the code the API answered, the catalog's message when it gave one, and the `error` it named when it
+ * gave one, such as the code a failed poll's source answered.
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string | undefined,
+    readonly error?: string,
   ) {
     super(message ?? code);
   }
@@ -71,8 +77,8 @@ export class ApiError extends Error {
 async function answer<T>(response: Response): Promise<T> {
   const body: unknown = await response.json().catch(() => undefined);
   if (response.ok) return body as T;
-  const { code = "internal", message } = (body ?? {}) as { code?: string; message?: string };
-  throw new ApiError(response.status, code, message);
+  const { code = "internal", message, error } = (body ?? {}) as { code?: string; message?: string; error?: unknown };
+  throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
 }
 
 /** `GET` a path of the API, on the origin that served the page. */

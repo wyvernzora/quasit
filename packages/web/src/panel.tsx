@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Card } from "./components/ui/card.js";
 import { cn } from "./components/ui/utils.js";
@@ -22,14 +22,17 @@ interface NoteProps {
   readonly title: string;
   readonly alert?: boolean;
   readonly children?: string | undefined;
+  /** A button under the words that does what they suggest. */
+  readonly action?: ReactNode;
 }
 
 /** What stands in for a table: a panel with a line in bold and, below it, what to do; an alert for a failure. */
-export function Note({ title, alert = false, children }: NoteProps) {
+export function Note({ title, alert = false, children, action }: NoteProps) {
   return (
     <Panel role={alert ? "alert" : undefined} className="items-start px-5 py-[22px]">
       <strong className="text-[16px]">{title}</strong>
       {children && <span className="max-w-[70ch] text-ink-2">{children}</span>}
+      {action}
     </Panel>
   );
 }

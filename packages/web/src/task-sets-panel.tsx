@@ -5,7 +5,7 @@ import { setHash } from "./route.js";
 import { setTile, taskSets } from "./task-sets.js";
 
 interface RowProps {
-  readonly set: string;
+  readonly href: string;
   readonly current: boolean;
   readonly depth: number;
   readonly label: string;
@@ -14,14 +14,14 @@ interface RowProps {
   readonly count: number;
 }
 
-const tileClass =
+export const tileClass =
   "inline-flex size-[22px] flex-none items-center justify-center rounded-[5px] text-[10.5px] font-bold tracking-[.02em]";
 
-/** One row of the tree: a link to the list narrowed to the set, indented by its depth, with its tile and count. */
-function Row({ set, current, depth, label, tile, text, count }: RowProps) {
+/** One row of a tree: a link to the list narrowed to it, indented by its depth, with its tile and count. */
+export function TreeRow({ href, current, depth, label, tile, text, count }: RowProps) {
   return (
     <a
-      href={setHash(set)}
+      href={href}
       aria-current={current ? "true" : undefined}
       aria-label={label}
       className="flex min-h-8 w-full items-center gap-2 rounded-[5px] py-1 pr-2 hover:bg-accent aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_0_0_0_1.5px_var(--ring)]"
@@ -39,8 +39,8 @@ export function TaskSetsPanel({ names, current }: { readonly names: readonly str
   return (
     <nav aria-label="Task sets" className="flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-2.5">
       <h2 className="px-2 pb-1 text-[14px] font-bold">Task sets</h2>
-      <Row
-        set=""
+      <TreeRow
+        href={setHash("")}
         current={current === ""}
         depth={0}
         label={"All tasks, " + String(names.length)}
@@ -55,9 +55,9 @@ export function TaskSetsPanel({ names, current }: { readonly names: readonly str
       {taskSets(names).map(({ set, leaf, depth, count }) => {
         const { monogram, colour } = setTile(set);
         return (
-          <Row
+          <TreeRow
             key={set}
-            set={set}
+            href={setHash(set)}
             current={current === set}
             depth={depth}
             label={"Task set " + set + ", " + String(count) + " tasks"}

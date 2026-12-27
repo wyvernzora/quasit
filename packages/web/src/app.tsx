@@ -13,7 +13,7 @@ import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
 import { useSettings } from "./use-settings.js";
-import { WorkflowsView } from "./workflows-view.js";
+import { WorkflowScreens } from "./workflow-screens.js";
 
 /**
  * The console: the sections beside a header and the screen in view. The views stay mounted so that switching keeps
@@ -70,8 +70,8 @@ export function App() {
             <div className="view" hidden={at.view !== "files"}>
               <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
             </div>
-            <div className="view" hidden={at.view !== "workflows"}>
-              <WorkflowsView settings={settings} />
+            <div hidden={at.view !== "workflows"}>
+              <WorkflowScreens active={at.view === "workflows"} at={at} settings={settings} />
             </div>
             {unbuilt.map(screen => at.view === screen && <UnbuiltView key={screen} screen={screen} />)}
           </main>
