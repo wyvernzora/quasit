@@ -25,6 +25,7 @@ export function keyValueTools(store: KeyValueStore): HostTool[] {
     {
       contract: getContract,
       driver: "host",
+      readOnly: true,
       async execute(input) {
         const found = await stored(store.get(input.namespace as string, input.key as string));
         return found ? { found: true, value: found.value } : { found: false };
@@ -53,6 +54,7 @@ export function keyValueTools(store: KeyValueStore): HostTool[] {
     {
       contract: listContract,
       driver: "host",
+      readOnly: true,
       async execute(input) {
         const limit = (input.limit as number | undefined) ?? defaultLimit;
         const { prefix, after } = input as { prefix?: string; after?: string };
