@@ -1,6 +1,9 @@
-import { trigger as triggerShape } from "@quasit/catalog";
-import { type JsonObject, pinSchema, type TaskRevision } from "@quasit/core";
+import { isDeepStrictEqual } from "node:util";
 
+import { trigger as triggerShape } from "@quasit/catalog";
+import { type Json, type JsonObject, pinSchema, type TaskRevision } from "@quasit/core";
+
+import { defaultZone } from "./schedule-settings.js";
 import { property, triggerSource } from "./trigger-source.js";
 import type { ServerTrigger } from "./triggers.js";
 
@@ -29,6 +32,27 @@ export interface BrokenWorkflow {
 type Tasks = ReadonlyMap<string, TaskRevision>;
 
 /**
+ * A trigger at `path` checked for its shape, with its defaults spelled out, a schedule's time zone included, so that a
+ * default spelled out or left out is no change to it.
+ */
+function shapedTrigger(value: Json | undefined, path: string) {
+  const shaped = triggerShape(value ?? null, path);
+  return shaped.source === "schedule" ? { ...shaped, with: { timezone: defaultZone, ...shaped.with } } : shaped;
+}
+
+/** What a workflow does, its defaults spelled out: its name and its folder change none of it. */
+const action = ({ task, trigger, input, enabled }: JsonObject) => [
+  task,
+  shapedTrigger(trigger, "/trigger"),
+  input ?? {},
+  enabled === true,
+];
+
+/** Whether two workflows, either of which may be missing, do the same. */
+export const sameAction = (one?: JsonObject, other?: JsonObject) =>
+  isDeepStrictEqual(one && action(one), other && action(other));
+
+/**
  * The trigger of one workflow, at the JSON Pointer `at`, whose shape is checked: its task exists and declares `items`
  * in its input, which receives the fixed input as a tool binding's target receives its pinned values, the fixed input
  * holds no `items`, the schema requires nothing more, and the trigger's source fits it. No message names a value.
@@ -52,7 +76,7 @@ export function workflowTrigger(tasks: Tasks, workflow: JsonObject, at: string):
   const required = Array.isArray(schema.required) ? schema.required : [];
   if (required.some(key => key !== "items"))
     throw fail("input_incomplete", "/input", "The input schema of the task requires a property the input does not fix");
-  const trigger = triggerShape(workflow.trigger ?? null, at + "/trigger");
+  const trigger = shapedTrigger(workflow.trigger, at + "/trigger");
   const source = triggerSource(tasks, trigger, (code, field, rule) => fail(code, "/trigger" + field, rule));
   const identity = { id, name, task, input, overlap: trigger.overlap, config: [task, input, { ...trigger }] };
   if ("schedule" in source) return { ...identity, schedule: source.schedule };
