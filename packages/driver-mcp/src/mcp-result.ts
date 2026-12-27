@@ -24,14 +24,16 @@ const maxErrorText = 1024;
 /**
  * Text blocks of an error result, joined, with the credential removed if the server echoed it, then capped. A
  * credential split across adjacent blocks would survive the removal, so then none of the server's text is reported.
+ * Text that is only white space is no text, and leading white space is cut before the cap, so the cap keeps text.
  */
 function errorText(result: CallToolResult, secret: string | undefined) {
   const blocks = result.content.flatMap(block => (block.type === "text" ? [block.text] : []));
   const text = blocks.join("\n");
-  if (!secret) return text.slice(0, maxErrorText);
+  if (!text.trim()) return "";
+  if (!secret) return text.trimStart().slice(0, maxErrorText);
   const redacted = text.replaceAll(secret, "[redacted]");
   if (blocks.join("").includes(secret) && redacted.replaceAll("\n", "").includes(secret)) return "";
-  return redacted.slice(0, maxErrorText);
+  return redacted.trimStart().slice(0, maxErrorText);
 }
 
 /**
