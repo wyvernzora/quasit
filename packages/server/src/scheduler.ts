@@ -5,11 +5,11 @@ import type { Engine, TriggerStore } from "@quasit/core";
 import { failureNotifier, type Notifier } from "./failure-notifier.js";
 import { pendingWork } from "./pending-work.js";
 import type { PollOutcome } from "./server-metrics.js";
-import { type LogEntry, replaced, type TickContext } from "./trigger-run.js";
+import { startPolling } from "./trigger-polling.js";
+import { type LogEntry, replaced } from "./trigger-run.js";
 import { startSchedule } from "./trigger-schedule.js";
 import { triggerStates } from "./trigger-state.js";
-import { triggerTick } from "./trigger-tick.js";
-import type { PolledTrigger, ServerTrigger } from "./triggers.js";
+import type { ServerTrigger } from "./triggers.js";
 
 export interface Scheduler {
   /**
@@ -22,6 +22,11 @@ export interface Scheduler {
    */
   replace(triggers: readonly ServerTrigger[]): void;
   /**
+   * When the trigger of the workflow with this ID ticks next, in milliseconds since the Unix epoch, as its timer holds
+   * it, or undefined when no trigger with the ID runs or it will not tick again. After `stop`, undefined.
+   */
+  next(id: string): number | undefined;
+  /**
    * Fire no further tick and cancel the polls in flight. Resolves once every poll and run already started has been
    * observed to the end. The notifications are the notifier's to drain.
    */
@@ -29,26 +34,9 @@ export interface Scheduler {
 }
 
 /**
- * Poll at start and then every interval, measured between tick starts. Missed ticks are not replayed. The first tick
- * waits for a zero-delay timer, so a caller that stops the scheduler in the turn that started it polls nothing.
- */
-function startPolling(trigger: PolledTrigger, context: TickContext) {
-  const tick = triggerTick(trigger, context);
-  let interval: NodeJS.Timeout | undefined;
-  const start = setTimeout(() => {
-    tick();
-    interval = setInterval(tick, trigger.everyMs);
-  }, 0);
-  return () => {
-    clearTimeout(start);
-    clearInterval(interval);
-  };
-}
-
-/**
- * Start every trigger: a polled one as above, a schedule at the times its expression names. Their failures are reported
- * through `notifier`, which the host shares with every other run it starts. Without one, nothing is reported. Each tick
- * of a polled trigger is counted through `poll`, by the workflow's ID.
+ * Start every trigger: a polled one as `startPolling` does, a schedule at the times its expression names. Their failures
+ * are reported through `notifier`, which the host shares with every other run it starts. Without one, nothing is
+ * reported. Each tick of a polled trigger is counted through `poll`, by the workflow's ID.
  */
 export function startScheduler(
   engine: Engine,
@@ -70,12 +58,13 @@ export function startScheduler(
   function begin(trigger: ServerTrigger) {
     const cancel = new AbortController();
     const context = { ...shared, signal: cancel.signal };
-    const stopTrigger = "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context);
+    const timers = "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context);
     return {
       trigger,
+      next: timers.next,
       stop: (reason?: typeof replaced) => {
         cancel.abort(reason);
-        stopTrigger();
+        timers.stop();
       },
     };
   }
@@ -95,6 +84,7 @@ export function startScheduler(
       running = kept;
       for (const trigger of next) if (!kept.has(trigger.id)) running.set(trigger.id, begin(trigger));
     },
+    next: id => running?.get(id)?.next(),
     async stop() {
       for (const { stop } of running?.values() ?? []) stop();
       running = undefined;
