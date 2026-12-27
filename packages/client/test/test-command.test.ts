@@ -179,6 +179,16 @@ test("a named task without a case asks the server for nothing, since no case nee
   expect(fetching).not.toHaveBeenCalled();
 });
 
+test("a workspace named through a symbolic link is searched where it resolves, as git reads it", async () => {
+  const workspace = await directory({ "tasks/a/task.yaml": yaml, "tasks/a/cases/one.json": "{}" });
+  const outer = await directory({});
+  await symlink(join(workspace, "tasks"), join(outer, "link"));
+  const { url } = await casesServer(() => succeeded({}));
+  // `link/..` is the workspace once the link is resolved, and `outer` when the path is read as text.
+  const args = ["--server", url, "--workspace", join(outer, "link") + "/.."];
+  expect(await capture(testCommand, args)).toEqual({ status: 0, log: ["ok a one"], error: [] });
+});
+
 test("a workspace without a case exits 0 with a note and sends nothing", async () => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
   // A tasks/ that is a link is not searched, as the catalog refuses it, and workflows/ is not searched at all.

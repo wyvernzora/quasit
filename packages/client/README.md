@@ -171,7 +171,9 @@ quasit test [<task>...] [--server <url>] [--workspace <dir>]
 ```
 
 The command finds every `cases/*.json` of a task under `tasks/` of the workspace,
-or only those of the tasks named, and replays them one after another, sorted by task and name. A
+or only those of the tasks named, and replays them one after another, sorted by task and name. The
+search starts at the workspace's real path, as git reads it, so a `--workspace` such as `link/..`
+names the directory above the link's target. A
 `tasks/` that is a symbolic link is not searched and the search follows no link below it, so
 it reads nothing outside the workspace, and mounted tasks, which lie outside `tasks/`, have no
 cases. Each case is a test run with the case's input and answers and no live target, whatever the
