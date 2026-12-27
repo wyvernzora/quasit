@@ -1,0 +1,50 @@
+import { type CallPath, pathCeiling } from "./call-paths.js";
+import type { ReadState } from "./code-view.js";
+import type { ContractsAnswer } from "./may-call.js";
+import { Help } from "./panel.js";
+import { Reading } from "./read-failure.js";
+import { TestCallRow } from "./test-call-row.js";
+import { type Modes, rowIndex, type TestMode } from "./test-modes.js";
+
+interface Props {
+  /** The paths listed, none until the contracts are read, and whether the listing stopped at the ceiling. */
+  readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean } | undefined;
+  readonly contracts: ReadState<ContractsAnswer>;
+  readonly modes: Modes;
+  readonly mocks: ReadonlyMap<string, string>;
+  readonly mockErrors: ReadonlyMap<string, string>;
+  readonly setMode: (target: string, mode: TestMode) => void;
+  readonly setMock: (target: string, text: string) => void;
+}
+
+/**
+ * The test panel's "Calls this run can make": a row per path, or that the contracts are being read or why they could
+ * not be; and, when the paths stop at the ceiling, what the server does with a target no row names.
+ */
+export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMode, setMock }: Props) {
+  const index = rowIndex(paths?.rows ?? []);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <h3 className="text-[13px] font-bold text-ink-2">Calls this run can make</h3>
+      <Help className="mb-1.5">Set before the run starts. Connection and built-in tools start refused.</Help>
+      {paths === undefined ? (
+        <Reading what="The tools it may call" error={contracts.error} onRetry={contracts.reload} />
+      ) : (
+        paths.rows.map(row => (
+          <TestCallRow
+            key={row.key}
+            {...{ row, index, modes, setMode, setMock }}
+            mock={mocks.get(row.node.target) ?? "{}"}
+            error={mockErrors.get(row.node.target)}
+          />
+        ))
+      )}
+      {paths?.cut && (
+        <Help className="border-t border-hairline pt-[7px]">
+          Only the first {String(pathCeiling)} paths are listed; a tool not listed is refused and a task not listed
+          runs.
+        </Help>
+      )}
+    </div>
+  );
+}

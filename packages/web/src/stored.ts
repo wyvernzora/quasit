@@ -32,3 +32,16 @@ export const isKeptPlan: Accepts<Omit<TestPlan, "live">> = (value): value is Omi
 /** The changes kept in the browser: by path, each a text or `null` and the server's text or `null`. */
 export const isOverlay: Accepts<Overlay> = (value): value is Overlay =>
   isRecord(value) && Object.values(value).every(entry => isRecord(entry) && isText(entry.text) && isText(entry.base));
+
+/** A task's test as its Code tab keeps it: the input and the mocked answers by target, as text. */
+export interface KeptTest {
+  readonly input: string;
+  readonly answers: Readonly<Record<string, string>>;
+}
+
+/** The same, read back; which targets are live is never kept, so a reload never leaves a write armed. */
+export const isKeptTest: Accepts<KeptTest> = (value): value is KeptTest =>
+  isRecord(value) &&
+  typeof value.input === "string" &&
+  isRecord(value.answers) &&
+  Object.values(value.answers).every(answer => typeof answer === "string");

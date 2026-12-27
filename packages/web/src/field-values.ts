@@ -40,7 +40,7 @@ const finite = (value: unknown): boolean =>
  * A JSON text's value, or why it is refused: it does not parse, holds a number too large for JSON to keep, or is
  * nested too deep to walk, which overflows the stack with an error whose kind differs between browsers.
  */
-const parsed = (text: string): { value: unknown } | string => {
+export const parsed = (text: string): { value: unknown } | string => {
   try {
     const value = JSON.parse(text) as unknown;
     return finite(value) ? { value } : "Not valid JSON: a number is too large.";

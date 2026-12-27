@@ -1,0 +1,81 @@
+import type { CallPath } from "./call-paths.js";
+
+/** How a test run answers a call: it runs or is made for real, it gets the answer written for it, or it is refused. */
+export type TestMode = "live" | "mocked" | "refused";
+
+/**
+ * The mode chosen for each target. The server sets a mode per target, so every row of one target shares it. A map, as
+ * every collection by target is, since a task may be named as a member every object inherits, such as `constructor`.
+ */
+export type Modes = ReadonlyMap<string, TestMode>;
+
+/** The modes a row offers: a task runs or is answered; a tool may also be refused. */
+export const modeChoices = (row: CallPath): readonly TestMode[] =>
+  row.node.task === undefined ? ["live", "mocked", "refused"] : ["live", "mocked"];
+
+/** A row's mode: the one chosen for its target, else a task runs and a tool is refused, as the server does. */
+export function modeOf(row: CallPath, modes: Modes): TestMode {
+  const { target, task } = row.node;
+  return modes.get(target) ?? (task === undefined ? "refused" : "live");
+}
+
+/** The rows by their keys, which name them, so that a row's parent is found without scanning every row. */
+export type RowIndex = ReadonlyMap<string, CallPath>;
+
+export const rowIndex = (rows: readonly CallPath[]): RowIndex => new Map(rows.map(row => [row.key, row]));
+
+/** The first task above a row that does not run, so that the run never reaches the row; none when every one runs. */
+export function blockedBy(row: CallPath, index: RowIndex, modes: Modes): CallPath | undefined {
+  const parent = (of: CallPath) => (of.parent === undefined ? undefined : index.get(of.parent));
+  for (let above = parent(row); above; above = parent(above)) if (modeOf(above, modes) !== "live") return above;
+  return undefined;
+}
+
+/** The rows a run can reach, each with its mode. */
+export function reachedRows(rows: readonly CallPath[], modes: Modes) {
+  const index = rowIndex(rows);
+  return rows.filter(row => !blockedBy(row, index, modes)).map(row => ({ row, mode: modeOf(row, modes) }));
+}
+
+/** The connection a tool belongs to as the sentences name it: the server's own storage, or its namespace. */
+const whose = ({ node }: CallPath) =>
+  node.builtIn ? "built-in storage" : node.target.slice(0, Math.max(node.target.indexOf("/"), 0));
+
+/**
+ * The sentence under a row, in the design's words, and whether it warns: that the run never reaches it, that it calls
+ * back into a task above it, or what its mode does.
+ */
+export function rowText(row: CallPath, index: RowIndex, modes: Modes): { text: string; warn?: true } {
+  const blocked = blockedBy(row, index, modes);
+  if (blocked) return { text: "Not reached: " + blocked.node.title + " is " + modeOf(blocked, modes) + "." };
+  if (row.loop) return { text: "Calls back into a task already above it." };
+  const mode = modeOf(row, modes);
+  if (mode === "mocked") return { text: "Answers what you write:" };
+  if (mode === "refused") return { text: "Refused. The run stops if it makes this call." };
+  if (row.node.task !== undefined)
+    return { text: row.prompt ? "Runs the prompt with the model." : "Runs the code in the version in view." };
+  if (row.writes) return { text: "Live: this changes " + whose(row) + " for real.", warn: true };
+  return { text: "Live: reads " + whose(row) + "." };
+}
+
+/** How many rows the run can reach in each mode; a row under a task that does not run counts in none. */
+export function modeCounts(rows: readonly CallPath[], modes: Modes): Readonly<Record<TestMode, number>> {
+  const counts = { live: 0, mocked: 0, refused: 0 };
+  for (const { mode } of reachedRows(rows, modes)) counts[mode] += 1;
+  return counts;
+}
+
+/**
+ * What a reload keeps of the modes: only the mocked answers, so that a reload never leaves a write armed. A target
+ * with a kept answer is mocked again, and every other is a task that runs or a tool that is refused.
+ */
+export function keptAnswers(mocks: ReadonlyMap<string, string>, modes: Modes): Record<string, string> {
+  return Object.fromEntries([...mocks].filter(([target]) => modes.get(target) === "mocked"));
+}
+
+/** The answers a reload starts from, which were kept by their own targets only, and their modes: each mocked. */
+export function fromKept(answers: Readonly<Record<string, string>>) {
+  const mocks: ReadonlyMap<string, string> = new Map(Object.entries(answers));
+  const modes: Modes = new Map([...mocks.keys()].map(target => [target, "mocked"]));
+  return { mocks, modes };
+}

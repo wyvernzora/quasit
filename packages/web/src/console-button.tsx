@@ -5,8 +5,9 @@ import { cn } from "./components/ui/utils.js";
 
 /**
  * The design's buttons: plain; what applies at once, solid ink with its bolt; what goes into a draft, dashed violet;
- * publish, solid violet; a warning; a button that removes something, outlined in red; and the one that confirms it,
- * solid red. Each keeps its border when focused and reads as disabled without fading.
+ * publish, solid violet; a warning; a button that removes something, outlined in red; the one that confirms it, or
+ * runs a test that writes for real, solid red; and the one that runs a test, solid blue. Each keeps its border when
+ * focused and reads as disabled without fading.
  */
 const looks = {
   plain: "border-input bg-card text-foreground hover:bg-secondary focus-visible:border-input",
@@ -19,6 +20,7 @@ const looks = {
     "border-[#a11e14] bg-card text-[#a11e14] hover:bg-bad-fill focus-visible:border-[#a11e14] " +
     "dark:border-bad dark:text-bad dark:focus-visible:border-bad",
   risk: "border-bad bg-bad text-card hover:bg-bad/90 focus-visible:border-bad",
+  go: "border-ring bg-ring text-card hover:bg-ring/90 focus-visible:border-ring",
 } as const;
 
 const base =
