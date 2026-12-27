@@ -4,7 +4,7 @@ import { folderLabel, inFolder } from "./folders.js";
 import { Icon } from "./icon.js";
 import { Page, PageHeader } from "./page-header.js";
 import { Note, PanelTitle } from "./panel.js";
-import { ReadFailure } from "./read-failure.js";
+import { SettingsFailure } from "./read-failure.js";
 import { newWorkflowHash } from "./route.js";
 import { workflowProblem } from "./settings.js";
 import type { SettingsStore } from "./use-settings.js";
@@ -54,15 +54,7 @@ export function WorkflowList({ settings, folder, active }: Props) {
   return (
     <Page label="Workflows">
       <PageHeader title="Workflows" actions={<NewButton folder={folder} />} />
-      {error && (
-        <ReadFailure
-          what="The settings"
-          error={error}
-          onRetry={() => {
-            location.reload();
-          }}
-        />
-      )}
+      {error && <SettingsFailure error={error} />}
       {answer === undefined ? (
         !error && <p className="text-muted-foreground">Reading the workflows…</p>
       ) : (
