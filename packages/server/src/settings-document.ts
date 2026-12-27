@@ -18,6 +18,15 @@ export const emptySettings = (): Settings => ({ workflows: [], connections: {}, 
 
 const keys = ["workflows", "connections", "server"];
 
+/** The levels of objects and arrays a document may nest, itself the first. Deeper ones cannot be compared safely. */
+const maxDepth = 32;
+
+/** Whether `value` nests objects and arrays more than `levels` deep, without walking further than that. */
+const deeper = (value: Json, levels: number): boolean =>
+  value !== null &&
+  typeof value === "object" &&
+  (!levels || Object.values(value).some(item => deeper(item, levels - 1)));
+
 /**
  * Check a settings document at the JSON Pointer `base` by shape alone: no task is looked up, no connection opened and
  * no environment read. Resolves with the document as it is kept, every key present and every workflow with an ID.
@@ -27,6 +36,9 @@ const keys = ["workflows", "connections", "server"];
 export async function settingsDocument(value: Json | undefined, base: string): Promise<Settings> {
   try {
     if (!isObject(value)) throw new Error("Expected an object at " + (base || "/"));
+    // Before anything walks the document without a bound, as a comparison with the stored one does.
+    if (deeper(value, maxDepth))
+      throw new Error(`Expected at most ${String(maxDepth)} levels of nesting in ${base || "/"}`);
     // A number out of JSON's range parses as Infinity, which would be stored as null.
     if (!json(value)) throw new Error("Expected only finite numbers in " + (base || "/"));
     const unknown = Object.keys(value).find(key => !keys.includes(key));
