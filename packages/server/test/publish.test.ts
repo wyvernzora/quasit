@@ -110,7 +110,7 @@ test("two publishes of two drafts at once: exactly one applies and the other is 
   const answers = await Promise.all([p.publish("one", one), p.publish("two", two)]);
   const statuses = answers.map(answer => answer.status).sort();
   expect(statuses).toEqual([200, 409]);
-  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "stale" });
+  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "stale", paths: ["tasks/echo/task.ts"] });
   expect(git(p.root, "rev-list", "--count", `${p.head}..main`)).toBe("1");
   expect(p.server.commit).toBe(p.branch());
 });

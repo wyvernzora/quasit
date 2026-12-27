@@ -59,7 +59,7 @@ test.each<[string, Case, number, unknown]>([
       },
     },
     409,
-    { code: "stale" },
+    { code: "stale", paths: ["tasks/echo/task.ts"] },
   ],
   [
     "a branch ahead of the deployed commit",

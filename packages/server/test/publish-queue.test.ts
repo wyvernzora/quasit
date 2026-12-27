@@ -125,7 +125,7 @@ test("a publish made while a pull is storing a newer commit is refused as stale"
     () => p.publish("fix", version),
   );
   expect(pulled.json).toEqual({ commit: to, previous: p.head, changed: true });
-  expect([published.status, published.json]).toEqual([409, { code: "stale" }]);
+  expect([published.status, published.json]).toEqual([409, { code: "stale", paths: ["tasks/echo/task.ts"] }]);
   expect([p.server.commit, p.branch()]).toEqual([to, to]);
 });
 

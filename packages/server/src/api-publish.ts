@@ -46,6 +46,7 @@ export function publishRoute(
       if (!("code" in published)) return c.json(published);
       const { code } = published;
       if (code === codes.invalid) return c.json(published, 400);
+      if (published.paths) return c.json(published, 409);
       return code === "rejected" ? c.json(published, 422) : fail(c, code);
     } catch (error) {
       return checkFailure(c, error, log);
