@@ -81,9 +81,9 @@ async function answer<T>(response: Response): Promise<T> {
   throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
 }
 
-/** `GET` a path of the API, on the origin that served the page. */
+/** `GET` a path of the API on the page's origin; a read with no whole answer in 30 seconds fails like any other. */
 export async function get<T>(path: string): Promise<T> {
-  return answer<T>(await fetch(path));
+  return answer<T>(await fetch(path, { signal: AbortSignal.timeout(30_000) }));
 }
 
 /** `POST` JSON to a path of the API. */
