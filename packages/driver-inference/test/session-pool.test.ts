@@ -392,3 +392,26 @@ test("a waiter that is served leaves no abort listener on its signal", async () 
   await expect(waiting).resolves.toMatchObject({ type: "text", text: "done" });
   expect(listeners()).toBe(0);
 });
+
+test.each([
+  ["while it waits for a slot that is freed in the same turn", true],
+  ["in the turn it is given a free slot", false],
+])("a request cancelled %s opens no backend session and gives its slot back", async (_, wait) => {
+  const conversation: Conversation = { prompt: () => Promise.reject(new Error("unused")), dispose: () => undefined };
+  const open = vi.fn<Backend["open"]>(() => Promise.resolve(conversation));
+  const runtime = createHost({ models: [], open, settle: () => Promise.resolve() }, { maxSessions: 1 });
+  onTestFinished(() => runtime.close());
+  const held = wait ? await runtime.createSession(config) : undefined;
+  const controller = new AbortController();
+  const cancelled = runtime.run({ ...config, prompt: "go", signal: controller.signal });
+  if (held) {
+    void held.close();
+    queueMicrotask(() => {
+      controller.abort();
+    });
+  } else controller.abort();
+  await expect(cancelled).rejects.toMatchObject({ code: codes.cancelled });
+  expect(open).toHaveBeenCalledTimes(held ? 1 : 0);
+  expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0 });
+  await (await runtime.createSession(config)).close();
+});

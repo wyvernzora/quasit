@@ -27,6 +27,8 @@ export function createHost(backend: Backend, options: InferenceDriverOptions): S
     const { options, tools, limits } = prepareSession(request, ceilings);
     await pool.take(signal);
     try {
+      // The request can be cancelled while take() resumes. Open nothing for it then.
+      if (signal?.aborted) throw new QuasitError(codes.cancelled, "Session request cancelled");
       const conversation = await backend.open({ ...options, tools }, limits, invocation);
       const session = bindSession(conversation, tools, metrics, limits, idle, () => {
         sessions.delete(session);
