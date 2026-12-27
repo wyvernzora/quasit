@@ -74,8 +74,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A response's answer. Only a body that is not JSON, such as an empty one, reads as nothing; any other failure to read
+ * it, such as the deadline firing while it arrives, fails the request.
+ */
 async function answer<T>(response: Response): Promise<T> {
-  const body: unknown = await response.json().catch(() => undefined);
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  });
   if (response.ok) return body as T;
   const { code = "internal", message, error } = (body ?? {}) as { code?: string; message?: string; error?: unknown };
   throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
