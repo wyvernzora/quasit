@@ -25,12 +25,13 @@ export interface StalePaths {
 /**
  * The overlay of the draft a publish names, once it is the version the publisher read and none of its files differs
  * between the commit it was made on and `from`, the deployed commit, the branch is still at `from`, and the catalog
- * would write `message` and the overlay changes something. Each refusal is a `Refusal`, in that order. A draft made on
- * an older commit is published as if made on `from`, and is not rewritten.
+ * would write `message` and the overlay changes something. A `base` the publisher names must be `from`, before anything
+ * is compared. Each refusal is a `Refusal`, in that order. A draft made on an older commit is published as if made on
+ * `from`, and is not rewritten.
  */
 export async function publishable(
   host: Pick<PublishHost, "drafts" | "repository" | "branch">,
-  { name, version, message }: { name: string; version: number; message: string },
+  { name, version, message, base }: { name: string; version: number; message: string; base?: string },
   from: string,
 ) {
   const draft = await host.drafts.read(name).catch(() => {
@@ -38,6 +39,8 @@ export async function publishable(
   });
   if (!draft) throw new Refusal("not_found", "No draft has this name");
   if (draft.version !== version) throw new Refusal("conflict", "The version is not the one stored");
+  if (base !== undefined && base !== from)
+    throw new Refusal("stale", `The publish named ${base.slice(0, 12)}, not the deployed commit`);
   if (draft.base !== from) {
     const paths = Object.keys(draft.overlay);
     const differing = await host.repository.differing(draft.base, from, paths).catch((error: unknown) => {

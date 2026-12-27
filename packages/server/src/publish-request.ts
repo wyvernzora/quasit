@@ -1,3 +1,4 @@
+import { objectName } from "./draft-request.js";
 import { Refusal } from "./pull-answer.js";
 import { isObject } from "./test-plan-request.js";
 import type { CheckAnswer } from "./workspace-check.js";
@@ -6,18 +7,22 @@ import type { CheckAnswer } from "./workspace-check.js";
 export const publishMaxBytes = 65536;
 
 /**
- * What `POST /drafts/<name>/publish` takes: `{ version, message }` and nothing else, worded as `PUT /settings` words
- * it. Whether the catalog accepts `message` is checked later, with `messageRule`, in the publish's own order.
+ * What `POST /drafts/<name>/publish` takes: `{ version, message }`, an optional `base`, a full object name, and nothing
+ * else, worded as `PUT /settings` words it. Whether the catalog accepts `message`, and whether `base` is the deployed
+ * commit, is checked later, in the publish's own order.
  */
 export function publishRequest(body: unknown) {
   const refuse = (message: string) => new Refusal("invalid", message);
   if (!isObject(body)) throw refuse("Expected an object at /");
-  if (Object.keys(body).some(key => key !== "version" && key !== "message")) throw refuse("Unknown field in /");
-  const { version, message } = body;
+  if (Object.keys(body).some(key => key !== "version" && key !== "message" && key !== "base"))
+    throw refuse("Unknown field in /");
+  const { version, message, base } = body;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
     throw refuse("Expected a nonnegative safe integer at /version");
   if (typeof message !== "string") throw refuse("Expected text at /message");
-  return { version, message };
+  if (base !== undefined && (typeof base !== "string" || !objectName.test(base)))
+    throw refuse("Expected a full object name at /base");
+  return { version, message, ...(base !== undefined && { base }) };
 }
 
 /** What a publish refused by the check answers: the check's answer without `types` or `commit`. */

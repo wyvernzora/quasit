@@ -11,7 +11,7 @@ export const nameRule = "A draft name is 1 to 63 characters of a-z, 0-9 and -, a
 
 export const draftName = (name: string) => namePattern.test(name);
 
-const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+export const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /**
  * What `PUT /drafts/<name>` writes: the body's shape, worded as `PUT /settings` words it, with `base` a full object
