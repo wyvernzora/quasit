@@ -1,6 +1,6 @@
-import { Button } from "./components/ui/button.js";
-import { Icon } from "./icon.js";
+import { ConsoleButton } from "./console-button.js";
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "./components/ui/popover.js";
+import { Icon } from "./icon.js";
 import { problemsLabel } from "./problems.js";
 import type { Problem } from "./settings.js";
 
@@ -14,10 +14,10 @@ export function ProblemsButton({ problems = [] }: { readonly problems?: readonly
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="border-warn text-warn hover:text-warn">
+        <ConsoleButton look="warning" className="flex-none">
           <Icon name="broken" />
           {label}
-        </Button>
+        </ConsoleButton>
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-[70vh] w-96 overflow-auto">
         <PopoverHeader>
