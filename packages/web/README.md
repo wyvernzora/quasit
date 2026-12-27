@@ -36,6 +36,8 @@ and Settings are not built yet: each shows its title and says so. **Fold sidebar
 foot, folds it to its icons and back; the browser's `localStorage` keeps the choice across a reload.
 The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Any other
 address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
+A screen that throws while it renders shows the error and **Reload the page** in its place; the
+sidebar and the header stay, and opening another address shows its screen again.
 
 The header starts with the version in view, read from `GET /commit` once when the page loads:
 **Published** and the first seven characters of the commit the server runs, or **Working tree** when
