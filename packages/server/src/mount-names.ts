@@ -65,9 +65,9 @@ export function checkedCatalog(
   };
   return {
     snapshot: async () => checked(await catalog.snapshot()),
-    overlaid: async overlay => {
+    overlaid: async (overlay, options) => {
       try {
-        return checked(await catalog.overlaid(overlay));
+        return checked(await catalog.overlaid(overlay, options));
       } catch (error) {
         throw error instanceof QuasitError && error.code === codes.invalid ? new OverlaidRefusal(error, commit) : error;
       }

@@ -42,6 +42,6 @@ export async function deployedTasks(read: () => Promise<WorkspaceSnapshot>, work
 export function refusedCatalog(problem: WorkspaceProblem, repository: GitRepository, commit: string): OverlayCatalog {
   return {
     snapshot: () => Promise.reject(new QuasitError(codes.invalid, problem.message)),
-    overlaid: overlay => overlaidCommit(taskFormats, repository, commit, overlay),
+    overlaid: (overlay, options) => overlaidCommit(taskFormats, repository, commit, overlay, options),
   };
 }
