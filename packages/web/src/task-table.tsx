@@ -1,59 +1,52 @@
 import { TableHeader } from "./components/ui/table.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "./data-table.js";
-import { taskHash } from "./route.js";
-import { WorkflowState } from "./status-mark.js";
-import { shortName } from "./task-sets.js";
-import { kindText, type TaskRow } from "./tasks.js";
+import { setHash, taskHash } from "./route.js";
+import { setOf, shortName } from "./task-sets.js";
+import { kindText, startedText, type TaskRow } from "./tasks.js";
 import { TextLink } from "./text-link.js";
 
-/** The workflows that start a task, each a link to the workflows with its state in words when it starts nothing. */
-function Starters({ row }: { readonly row: TaskRow }) {
-  if (row.starters.length === 0) return "—";
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {row.starters.map(({ workflow, status }) => (
-        <li key={workflow.id} className="flex flex-wrap items-center gap-x-2">
-          <TextLink href="#workflows">{workflow.name}</TextLink>
-          <WorkflowState status={status} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
- * One row per task: its name as a link to its page with its description beneath, its kind, the workflows that start
- * it, the tasks that call it, and how many tools it binds.
+ * One row per task: its short name as a link to its page with its description beneath, its set as a link to the list
+ * narrowed to it, its kind, who starts it, and the tasks that call it.
  */
 export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
   return (
     <DataTable className="table-fixed">
       <TableHeader>
         <DataRow>
-          <HeadCell className="w-[34%]">Task</HeadCell>
-          <HeadCell className="w-[12%]">Kind</HeadCell>
-          <HeadCell>Started by</HeadCell>
-          <HeadCell className="w-[20%]">Called by</HeadCell>
-          <HeadCell className="w-20 text-right">Calls</HeadCell>
+          <HeadCell className="w-[27%]">Task</HeadCell>
+          <HeadCell className="w-[15%]">Set</HeadCell>
+          <HeadCell className="w-[10%]">Kind</HeadCell>
+          <HeadCell className="w-[19%]">Started by</HeadCell>
+          <HeadCell>Called by</HeadCell>
         </DataRow>
       </TableHeader>
       <DataBody>
-        {rows.map(row => (
-          <DataRow key={row.task.name}>
-            <Cell>
-              <TextLink href={taskHash(row.task.name)} title={row.task.name}>
-                {shortName(row.task.name)}
-              </TextLink>
-              <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
-            </Cell>
-            <Cell>{kindText(row.task.driver)}</Cell>
-            <Cell>
-              <Starters row={row} />
-            </Cell>
-            <Cell className="break-words">{row.callers.join(", ") || "—"}</Cell>
-            <Cell className="text-right">{row.task.tools.length}</Cell>
-          </DataRow>
-        ))}
+        {rows.map(row => {
+          const set = setOf(row.task.name);
+          return (
+            <DataRow key={row.task.name}>
+              <Cell>
+                <TextLink href={taskHash(row.task.name)} title={row.task.name}>
+                  {shortName(row.task.name)}
+                </TextLink>
+                <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
+              </Cell>
+              <Cell className="break-words">
+                {set ? (
+                  <TextLink href={setHash(set)} className="font-mono text-[12.5px]">
+                    {set}
+                  </TextLink>
+                ) : (
+                  "—"
+                )}
+              </Cell>
+              <Cell>{kindText(row.task.driver)}</Cell>
+              <Cell className="break-words">{startedText(row)}</Cell>
+              <Cell className="break-words">{row.callers.join(", ") || "—"}</Cell>
+            </DataRow>
+          );
+        })}
       </DataBody>
     </DataTable>
   );
