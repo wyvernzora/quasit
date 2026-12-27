@@ -4,9 +4,11 @@ import { advance } from "./advance.js";
 import { blobs } from "./blobs.js";
 import { writeCommit } from "./commit.js";
 import type { CommitRequest } from "./commit-fields.js";
+import { differing } from "./differing.js";
 import { git, GitError } from "./git.js";
 import { locate } from "./locate.js";
 import { names } from "./names.js";
+import { entries } from "./tree.js";
 
 export interface TreeEntry {
   /** The octal mode `ls-tree` prints, such as `100644`, `040000`, `120000` or `160000`. */
@@ -33,6 +35,8 @@ export interface GitRepository {
   tree(commit: string, path: string): Promise<TreeEntry[]>;
   /** The contents of blobs at paths that `tree` returned for the same commit, in order. */
   read(commit: string, paths: readonly string[]): Promise<Uint8Array[]>;
+  /** The paths of `paths` whose file is not the same in the trees of two commits, sorted. */
+  differing(from: string, to: string, paths: readonly string[]): Promise<string[]>;
   /** Write the overlay over the parent's tree as one new commit, moving no ref, and answer its full object name. */
   commit(request: CommitRequest): Promise<string>;
   /** Move the local branch `ref` from the commit `from` to `to` only if it is at `from` now, answering whether it moved. */
@@ -85,19 +89,13 @@ export async function gitDirectory(directory: string): Promise<GitRepository> {
       return stdout.toString("utf8").trim() === "true";
     },
     async tree(commit, path) {
-      const { stdout } = await git(directory, ["ls-tree", "-r", "-t", "-z", named(commit), "--", path]);
-      return stdout
-        .toString("utf8")
-        .split("\0")
-        .filter(Boolean)
-        .map(record => {
-          const tab = record.indexOf("\t");
-          const [mode = "", , object = ""] = record.slice(0, tab).split(" ");
-          return { mode, object, path: record.slice(tab + 1) };
-        });
+      return entries(directory, named(commit), path);
     },
     async read(commit, paths) {
       return blobs(directory, named(commit), paths);
+    },
+    async differing(from, to, paths) {
+      return differing(directory, named(from), named(to), paths);
     },
     commit: request => writeCommit(repository, named, request),
     advance: (ref, from, to) => advance(repository, named, ref, from, to),
