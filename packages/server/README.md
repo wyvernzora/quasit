@@ -980,9 +980,11 @@ exists, and each is `404` `not_found`.
   changes, since the writer worked against a commit that is no longer deployed. Any other `base`
   is `400` `invalid` with `Expected a full object name at /base`. Each write gives the draft a new `version`,
   taken from one sequence for all drafts, so a draft's versions grow but not by one, and a version
-  is never given twice, also after a draft is deleted and created again under the same name. A write that names any version but the stored one, 0 for a draft that does
+  is never given twice, also after a draft is deleted and created again under the same name, for
+  as long as the server keeps its store: with `--memory` a restart forgets the drafts and starts
+  the versions again. A write that names any version but the stored one, 0 for a draft that does
   not exist, is refused with `409` `conflict` and no message, so a client never overwrites a write
-  it has not read; of two writes made on one version exactly one applies.
+  it has not read, within the same store; of two writes made on one version exactly one applies.
 - `DELETE /drafts/<name>` answers `200` with `{}` once the draft is gone, and `404` `not_found` when
   there was none. It names no version.
 
