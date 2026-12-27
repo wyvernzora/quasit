@@ -169,7 +169,7 @@ task's page, the full name as its tooltip, with the description beneath; the set
 face, as a link to the list narrowed to it; its kind, **TypeScript**, **Prompt** or the driver's own
 name; who starts it, as the workflows of the settings document that start it and those whose trigger
 polls it, marked "(polls)", or **Told about failures** for the failure task; and the other tasks that
-bind it. An empty cell shows a dash. With no row to show, the table reads **No tasks match**, then
+bind it, each by the last segment of its name with the full name as its tooltip. An empty cell shows a dash. With no row to show, the table reads **No tasks match**, then
 "Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
 task." for the unused across all tasks. A workspace that does not load is answered `400`: the screen
 shows the server's message, and the header's problems button lists the details. The tasks are read
