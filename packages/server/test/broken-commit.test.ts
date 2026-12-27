@@ -53,7 +53,7 @@ test("a commit whose manifest does not parse starts with no tasks, the workspace
     workflowId("flow#claim"),
   ]);
   expect(p.seen("run started")).toEqual([]);
-  expect((await call(p.port, "GET", "/commit")).json).toEqual({ commit: p.head });
+  expect((await call(p.port, "GET", "/commit")).json).toMatchObject({ commit: p.head });
   await expect(p.server.engine.invoke("echo", {})).rejects.toMatchObject({ code: codes.invalid });
 });
 
@@ -64,7 +64,7 @@ test("a pull of a fixed commit loads it, clears the problems and starts the work
   expect(await problems(p.port)).toEqual([]);
   expect([p.server.commit, p.server.tasks]).toEqual([to, 5]);
   await until(() => p.seen("run finished").some(entry => entry.workflow === flow.id));
-  expect((await call(p.port, "GET", "/commit")).json).toEqual({ commit: to });
+  expect((await call(p.port, "GET", "/commit")).json).toMatchObject({ commit: to });
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "first" } });
   expect(p.seen("workspace broken")).toHaveLength(1);
 });

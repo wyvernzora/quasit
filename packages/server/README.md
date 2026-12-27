@@ -716,12 +716,20 @@ in flight. Tasks that cannot be read are answered as a run's start is answered f
 catalog's code, such as `400` `invalid` for a broken task file, and without a `runId`; then no
 connection is asked.
 
-`GET /commit` answers `{ "commit": "<object name>" }`, the [deployed commit](#deploying) that a run
-started now would read, when the server runs a commit, and `{}` when it reads a working tree. While
+`GET /commit` answers `{ "commit": "<object name>", "message", "committedAt" }`, the
+[deployed commit](#deploying) that a run started now would read, when the server runs a commit,
+and `{}` when it reads a working tree. `message` is the commit's subject, as git's `%s` reads it:
+its first line, or the lines of its first paragraph joined by spaces. `committedAt` is its
+committer date in milliseconds since the Unix epoch, as a run's `startedAt` is, or `0` when git
+reads no date, as for a commit dated before 1970. While
 the commit's files [do not load](#a-workspace-that-does-not-load) it is the commit start-up read,
 from which a pull moves, and which a run started now is refused for. It
 reads no task file and asks no connection, so a client can learn cheaply what the server runs, as
-the [client](../client/README.md) does before it sends a checkout's changes as an overlay.
+the [client](../client/README.md) does before it sends a checkout's changes as an overlay. The
+subject and the date are read from the repository on each request, and a repository that cannot
+be read is `503` `unavailable`. The read is waited for as `GET /files` waits for its own, at most
+the deadline of a check and no longer once the client goes away, and past the deadline the answer
+is `504` `timeout`.
 
 `GET /settings` and `PUT /settings` read and replace the [settings document](#settings),
 `GET /workflows/state` answers [what each workflow last did and when it next runs](#workflow-state),
@@ -869,7 +877,7 @@ embedding host can set both bounds as `checkLimits`.
 | `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or the workflows' trigger state cannot be read                                                                                                                                                                                                                                                                                |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/commit`, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or the workflows' trigger state cannot be read                                                                                                                                                                                                                                   |
 | `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                 |
 

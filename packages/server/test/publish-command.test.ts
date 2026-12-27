@@ -90,7 +90,7 @@ test("a publish of a changed, an added and a deleted task file adds one commit w
     "D\ttasks/spare/task.ts",
     "D\ttasks/spare/task.yaml",
   ]);
-  expect((await call(p.port, "GET", "/commit")).json).toEqual({ commit: to });
+  expect((await call(p.port, "GET", "/commit")).json).toMatchObject({ commit: to });
   expect(await drafts(p.port)).toEqual(none);
 });
 
