@@ -1,11 +1,15 @@
 import type { Context, Hono } from "hono";
 
-import type { OverlayCatalog } from "@quasit/catalog";
+import { type OverlayCatalog, overlaidCommit } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 import { checkLimits } from "@quasit/driver-typescript";
 
+import type { DeployedCommit } from "./api-commit.js";
 import { fail, failure } from "./api-failure.js";
 import { bounded } from "./check-queue.js";
+import { inHistory, readable } from "./commit-history.js";
+import { taskFormats } from "./drivers.js";
+import { parameters } from "./run-filter.js";
 import { workspaceTasks } from "./workspace-tasks.js";
 import { workspaceTree } from "./workspace-tree.js";
 
@@ -19,6 +23,8 @@ export interface FilesRoute {
   readonly save?: string;
   /** Work out the settings again over the tasks a save has written, which never rejects. */
   readonly saved?: () => Promise<void>;
+  /** On a server that runs a commit, what `GET /files?commit=` reads. */
+  readonly source?: DeployedCommit | undefined;
 }
 
 /**
@@ -54,10 +60,33 @@ export function filesAnswer(c: Context, route: FilesRoute, saved = false) {
 }
 
 /**
- * `GET /files` answers every file an overlay may replace, as the server reads them now, and `GET /tasks` the tasks
- * that read holds, with what each binds.
+ * The task files of `commit`, the deployed commit or an ancestor of it, read as `GET /files` reads the deployed
+ * commit's and as a run's source is read at its commit, afresh and kept by nothing. Nothing can be saved to an old
+ * commit, so the answer has no flags. Any other name is `not_found`, without saying which kind it was.
+ */
+function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, commit: string) {
+  const read = () =>
+    readable(async () => {
+      const deployed = source.commit();
+      if (deployed === undefined) throw new QuasitError(codes.unavailable, "No commit is deployed");
+      if (!(await inHistory(source.repository, commit, deployed))) return "not_found";
+      return workspaceTree(overlay => overlaidCommit(taskFormats, source.repository, commit, overlay));
+    });
+  return workspaceAnswer(c, route, read);
+}
+
+/**
+ * `GET /files` answers every file an overlay may replace, as the server reads them now, or with `commit` as an earlier
+ * commit held them, and `GET /tasks` the tasks that read holds, with what each binds. Only a server that runs a commit
+ * reads another one.
  */
 export function filesRoute(app: Hono, route: FilesRoute) {
-  app.get("/files", c => filesAnswer(c, route));
+  app.get("/files", c => {
+    const given = parameters(name => c.req.queries(name), ["commit"]);
+    if (!given) return fail(c, codes.invalid);
+    const [commit] = given;
+    if (commit === undefined) return filesAnswer(c, route);
+    return route.source ? filesAtAnswer(c, route, route.source, commit) : fail(c, codes.invalid);
+  });
   app.get("/tasks", c => workspaceAnswer(c, route, () => workspaceTasks(route.overlaid)));
 }
