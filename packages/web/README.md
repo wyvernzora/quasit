@@ -305,7 +305,8 @@ answers `400`, is named with the server's message, as the commit in view or the 
 it is compared with, and with no **Try again**, which could not help. Any other failed read shows
 the error and **Try again**. The tab reads only
 while it is shown, and nothing is read again on a timer. A server that reads a working tree has no
-commits, and a mounted task's files are in no commit of this repository; the tab says so instead.
+commits, and a task without a `path` in `GET /tasks`, such as a mounted task, has no directory to
+follow; the tab says so instead.
 
 The task list stays mounted under a page and keeps its **Show** choice; one page is mounted at a time.
 
