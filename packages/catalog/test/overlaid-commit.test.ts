@@ -3,8 +3,10 @@ import { expect, it } from "vitest";
 import { gitCatalog, overlaidCommit, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
+import { commit } from "../../../test/git-fixture.js";
+
 import { at, committed, task } from "./both.js";
-import { formats } from "./workspace.js";
+import { formats, metadata } from "./workspace.js";
 
 it("loads an overlay over a commit whose own files do not load, and refuses one that leaves them broken", async () => {
   const { repository, head } = await committed({ ...at("good", task), "bad/task.yaml": "description: Bad\n" });
@@ -18,9 +20,25 @@ it("loads an overlay over a commit whose own files do not load, and refuses one 
   );
 });
 
-it("gives what the commit catalog's own overlaid load gives", async () => {
-  const { repository, head } = await committed(at("good", task));
+it("gives the tasks of a commit that holds the overlaid tree, named by the commit it lays over, with their files and directories", async () => {
+  const { root, put, repository, head } = await committed(at("good", task));
   const overlay = parseOverlay({ "tasks/good/task.txt": "changed" }, formats);
-  const catalog = await gitCatalog(formats, repository, head);
-  expect(await overlaidCommit(formats, repository, head, overlay)).toEqual(await catalog.overlaid(overlay));
+  const overlaid = await overlaidCommit(formats, repository, head, overlay);
+  await put("good/task.txt", "changed");
+  const { tasks } = await (await gitCatalog(formats, repository, commit(root))).snapshot();
+  expect(overlaid).toEqual({
+    tasks,
+    commit: head,
+    mounts: [],
+    files: new Map([
+      [
+        "good",
+        [
+          { name: "task.yaml", text: metadata },
+          { name: "task.txt", text: "changed" },
+        ],
+      ],
+    ]),
+    directories: new Map([["good", "tasks/good"]]),
+  });
 });
