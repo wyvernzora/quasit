@@ -58,10 +58,12 @@ const workflow: Workflow = {
   enabled: true,
 };
 
-test("a workflow that starts the task reads as its trigger, after its state when it starts nothing", () => {
-  expect(starterText({ workflow, status: "on" })).toBe("polls support/claim every 60 s");
-  expect(starterText({ workflow, status: "off" })).toBe("Off, polls support/claim every 60 s");
-  expect(starterText({ workflow, status: "broken" })).toBe("Broken, polls support/claim every 60 s");
+test("a workflow that starts the task reads as the workflows list words its trigger, after its state if it is idle", () => {
+  expect(starterText({ workflow, status: "on" })).toBe("polls claim every 60 s");
+  expect(starterText({ workflow, status: "off" })).toBe("Off, polls claim every 60 s");
+  expect(starterText({ workflow, status: "broken" })).toBe("Broken, polls claim every 60 s");
+  const daily = { ...workflow, trigger: { source: "schedule", with: { cron: "0 7 * * *" } } };
+  expect(starterText({ workflow: daily, status: "on" })).toBe("0 7 * * *, UTC");
 });
 
 test("a fixed input reads as its first two fields, cut short after them", () => {
