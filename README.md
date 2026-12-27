@@ -2,7 +2,7 @@
 
 Quasit is a workflow engine for workflows written as code, built to replace an n8n instance. A workspace holds tasks, each a `tasks/<name>/task.yaml` manifest with one implementation file; the server's settings hold the connections to external systems and the workflows that start any of its tasks. A task is a tool with a contract, and it composes other tools by calling them.
 
-A driver runs each tool. The `typescript` and `inference` task drivers run what the workspace wrote. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and can record every call of a run in a trace. The server holds one engine for a workspace, starts runs from its triggers and an HTTP API, and keeps run history in Postgres or in memory.
+A driver runs each tool. The `typescript` and `inference` task drivers run what the workspace wrote. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and can record every call of a run in a trace. The server holds one engine for a workspace, starts runs from its triggers and an HTTP API, and keeps run history, and the secrets its connections send, in Postgres or in memory.
 
 The design is a draft. The [design](docs/DESIGN.md) describes the engine and the server, and also proposes a web IDE and OpenAPI connections, which do not exist yet. The [roadmap](docs/ROADMAP.md) orders the work to replace n8n and the checks for migrating workflows. The previous standalone worker, wire protocol, client SDK and n8n integration are available on [`archive/wire-v1`](https://github.com/wyvernzora/quasit/tree/archive/wire-v1).
 
