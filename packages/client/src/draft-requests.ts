@@ -31,7 +31,7 @@ async function draftRequest(
     if (stale && error.refusal?.status === 409 && isObject(answer) && answer.code === "stale")
       throw new ClientError(stale);
     if (!error.refusal && unanswered) throw new ClientError(error.message + unanswered);
-    throw explained(error);
+    throw explained(error, method);
   }
 }
 

@@ -91,13 +91,13 @@ test.each([
     put,
     413,
     "limit",
-    "the changes or the message are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less",
+    "the changes are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less",
   ],
   [
     publish,
     413,
     "limit",
-    "the changes or the message are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less",
+    "the message is more than the server reads, or the server's check of the changes ran out of memory, which its log shows as check stopped",
   ],
   [publish, 503, "closed", "the server is shutting down, so try again once it runs"],
   [
