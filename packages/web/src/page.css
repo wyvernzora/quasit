@@ -250,7 +250,7 @@ aside section {
   margin: 0.25em 0;
 }
 
-.state.absent {
+.view .state.absent {
   color: #666;
   font-style: italic;
 }
