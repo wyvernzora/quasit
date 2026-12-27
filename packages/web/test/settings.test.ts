@@ -1,13 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
-  rowStatus,
-  type SettingsAnswer,
-  switchBody,
-  triggerText,
-  type Workflow,
-  workflowProblem,
-} from "../src/settings.js";
+import { rowStatus, type SettingsAnswer, switchBody, type Workflow, workflowProblem } from "../src/settings.js";
 
 const workflow = (extra: Partial<Workflow> = {}): Workflow => ({
   id: "w-1",
@@ -16,20 +9,6 @@ const workflow = (extra: Partial<Workflow> = {}): Workflow => ({
   trigger: { source: "support/claim", every: 60 },
   enabled: true,
   ...extra,
-});
-
-test("a trigger reads as its cron expression and zone, or as the source it polls and how often", () => {
-  expect(triggerText({ source: "support/claim", every: 3600, with: { leaseSeconds: 600 } })).toBe(
-    "polls support/claim every 3600 s",
-  );
-  expect(triggerText({ source: "schedule", with: { cron: "0 * * * *" } })).toBe("0 * * * *");
-  expect(triggerText({ source: "schedule", with: { cron: "0 9 * * MON", timezone: "Europe/Stockholm" } })).toBe(
-    "0 9 * * MON (Europe/Stockholm)",
-  );
-  // A disabled workflow is checked for its shape only, so its trigger can lack what running it would need.
-  expect(triggerText({ source: "support/claim" })).toBe("polls support/claim");
-  expect(triggerText({ source: "schedule" })).toBe("schedule");
-  expect(triggerText({ source: "schedule", with: { cron: "" } })).toBe("schedule");
 });
 
 test("a switch sends back the document read, with only that workflow's enabled changed", () => {

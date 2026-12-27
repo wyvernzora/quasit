@@ -38,16 +38,6 @@ export interface SettingsAnswer {
   readonly problems: readonly Problem[];
 }
 
-/** A trigger in words: a schedule as its cron expression and zone, a task source as what it polls and how often. */
-export function triggerText({ source, every, with: settings }: Trigger) {
-  if (source === "schedule") {
-    const { cron, timezone } = settings ?? {};
-    const expression = typeof cron === "string" && cron !== "" ? cron : "schedule";
-    return typeof timezone === "string" ? expression + " (" + timezone + ")" : expression;
-  }
-  return "polls " + source + (every === undefined ? "" : " every " + String(every) + " s");
-}
-
 const workflowsPath = "/settings/workflows/";
 
 /** The first problem of the workflow at `index` of the document, if the server lists one. */

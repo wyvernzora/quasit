@@ -1,5 +1,5 @@
-import { triggerText } from "./settings.js";
 import type { Binding, Starter, TaskEntry, TaskRow } from "./tasks.js";
+import { triggerWords, wordsText } from "./workflow-words.js";
 
 /** How the overview describes a binding: what it is, and the task's page when its target is a task. */
 export interface BindingText {
@@ -43,8 +43,12 @@ export function cut<T>(items: readonly T[], all: boolean) {
 
 const states: Readonly<Record<Starter["status"], string>> = { on: "", off: "Off, ", broken: "Broken, " };
 
-/** How the overview describes a workflow that starts the task: its trigger, after its state when it starts nothing. */
-export const starterText = ({ workflow, status }: Starter) => states[status] + triggerText(workflow.trigger);
+/**
+ * How the overview describes a workflow that starts the task: its trigger in the workflows list's words, after its
+ * state when it starts nothing.
+ */
+export const starterText = ({ workflow, status }: Starter) =>
+  states[status] + wordsText(triggerWords(workflow.trigger));
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
