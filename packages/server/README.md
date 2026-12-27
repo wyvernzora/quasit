@@ -959,6 +959,14 @@ What is checked, in order:
    `task.ts` with TypeScript's position, code `TS<number>` and message, and one of the default
    export's shape is placed at the default export. A tool whose schemas cannot be converted is a
    diagnostic `untyped` at its binding and is typed as unknown.
+5. Each typed `task.ts` is read, from its types, for the places it names its tools, as the
+   [TypeScript driver](../driver-typescript/README.md#generated-types) describes. A use of `tools`
+   or of the context that could hide which tool is meant, such as `Object.keys(tools)`,
+   `tools[name]` or a default export whose second parameter is not typed `Context`, is a
+   diagnostic `untraceable` in `task.ts` at that use, also in a task with type errors. Like any
+   diagnostic it makes `ok` false, so a [publish](#publish-a-draft) of a draft with one is refused.
+   A [pull](#pull-a-newer-commit) runs no check, neither the types nor this rule, so it deploys a
+   commit that fails them as it deploys any commit that loads.
 
 No task code runs, no task, tool or model is called, no run starts and nothing is written to the
 workspace, the repository or the store. Connections are asked for their tools as `GET /contracts`

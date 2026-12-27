@@ -36,13 +36,14 @@ const cases = {
     binding("lookup", "support/lookup", "with: { scope: s }"),
   ),
   ...caller("export", "export default (input: Input): string => input.topic;\n"),
+  ...caller("untraced", calling("{ text: Object.keys(tools).join() }")),
   ...caller(
     "handwritten",
     "interface Mine { id: number }\nexport default (input: Mine) => ({ text: String(input.id) });\n",
   ),
 };
 
-test("each type error of a task is a diagnostic at its position in task.ts, with TypeScript's code and message", async () => {
+test("each type error of a task, and each use of its tools that hides which tool is meant, is a diagnostic in task.ts", async () => {
   const { port } = await apiServer({ ...lookup, ...cases });
   const answer = await checked(port);
   const file = (name: string) => cases[`tasks/${name}/task.ts`] ?? "";
@@ -60,6 +61,7 @@ test("each type error of a task is a diagnostic at its position in task.ts, with
     expected("pinned", "scope", "TS2322", "lookup("),
     expected("result", "n:", "TS2322"),
     expected("shape", "topic", "TS2322", "lookup("),
+    expected("untraced", "tools", "untraceable", "keys("),
   ]);
   expect(answer.diagnostics[0]?.message).toMatch(/lokup.*lookup/);
   expect(answer.ok).toBe(false);

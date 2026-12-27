@@ -46,6 +46,10 @@ interface Case {
 const second = echoing("second");
 const typeError = 'export default (input: object) => { const n: number = "text"; return { ...input, n }; };\n';
 const unbound = manifest("tools: [{ alias: t, target: support/nothere }]\n");
+const untraced = {
+  "tasks/echo/task.yaml": manifest("tools: [{ alias: t, target: notify }]\n"),
+  "tasks/echo/task.ts": "export default (input: object, context: any) => ({ ...input, n: context.tools.t });\n",
+};
 
 test.each<[string, Case, number, unknown]>([
   ["a wrong version", { overlay: second, version: stored => stored + 1 }, 409, { code: "conflict" }],
@@ -118,6 +122,30 @@ test.each<[string, Case, number, unknown]>([
             column: 9,
             code: "unavailable",
             message: "Missing or ambiguous tool: support/nothere",
+          },
+        ],
+        unreachable: [],
+        unusable: [],
+        unverified: [],
+      },
+    },
+  ],
+  [
+    "a use of the tools that hides which tool is meant",
+    { overlay: untraced },
+    422,
+    {
+      code: "rejected",
+      check: {
+        ok: false,
+        diagnostics: [
+          {
+            file: "tasks/echo/task.ts",
+            line: 1,
+            column: 1,
+            code: "untraceable",
+            message:
+              "The default export's second parameter is typed `Context`, so that its `tools` are used only by naming a tool",
           },
         ],
         unreachable: [],

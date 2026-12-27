@@ -1,7 +1,10 @@
 import ts from "typescript";
 
+import { sameFileArgument } from "./same-file-call.js";
+
 /** The types of one task's declarations that its tools are known by, and the aliases of its bindings. */
 export interface ToolsTypes {
+  readonly context: ts.Type;
   readonly tools: ts.Type;
   readonly aliases: ReadonlySet<string>;
 }
@@ -23,23 +26,50 @@ function access(node: ts.Expression) {
   return { at, name: ts.isStringLiteralLike(at) ? at.text : undefined };
 }
 
-/** How each expression of the tools type is used: one that names a tool literally is passed to `record`. */
-export function toolUses(types: ToolsTypes, record: (alias: string, at: ts.Node) => void) {
-  const named = (alias: string, at: ts.Node) => {
+/**
+ * How each expression of the tools or the context type is used. A use either names a tool, which is passed to
+ * `record`, keeps the value in a place of the same type, which the analysis then follows, or neither, and is answered
+ * false: such a use could hide which tool is meant.
+ */
+export function toolUses(checker: ts.TypeChecker, types: ToolsTypes, record: (alias: string, at: ts.Node) => void) {
+  /** A name that is no tool's either is a member every object has, such as `valueOf`, or one TypeScript refuses. */
+  function named(alias: string | undefined, at: ts.Node) {
+    if (alias === undefined) return false;
     if (types.aliases.has(alias)) record(alias, at);
-  };
+    return types.aliases.has(alias) || !checker.getPropertyOfType(types.tools, alias);
+  }
+  /** Whether `node` stays a value of exactly `type`: wrapped, or held by a variable or a parameter of that type. */
+  function kept(node: ts.Expression, type: ts.Type) {
+    const { parent } = node;
+    if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) return true;
+    if (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent))
+      return checker.getTypeFromTypeNode(parent.type) === type;
+    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent)) && parent.initializer === node)
+      return checker.getTypeAtLocation(parent.name) === type;
+    return ts.isCallExpression(parent) && sameFileArgument(checker, parent, node, type);
+  }
   return {
-    /** A use of an expression of the tools type. */
+    /** Whether a use of an expression of the tools type can be followed. */
     tools(node: ts.Expression) {
       const found = access(node);
-      if (found?.name !== undefined) named(found.name, found.at);
+      return found ? named(found.name, found.at) : kept(node, types.tools);
     },
-    /** A destructuring of the tools type. */
-    pattern(node: ts.ObjectBindingPattern) {
-      for (const element of node.elements) {
+    /** Whether a use of an expression of the context type can be followed. */
+    context(node: ts.Expression) {
+      const found = access(node);
+      if (!found) return kept(node, types.context);
+      const { name } = found;
+      return name === "tools" || (name !== undefined && !checker.getPropertyOfType(types.context, name));
+    },
+    /** The elements of a destructuring of the tools or the context type that cannot be followed. */
+    pattern(node: ts.ObjectBindingPattern, type: ts.Type) {
+      return node.elements.filter(element => {
         const name = literalName(element);
-        if (name !== undefined) named(name, element.propertyName ?? element.name);
-      }
+        if (name === undefined) return true;
+        if (type === types.tools) return !named(name, element.propertyName ?? element.name);
+        // A default for `tools` would change the binding's type, and with it what is followed.
+        return name === "tools" && checker.getTypeAtLocation(element.name) !== types.tools;
+      });
     },
   };
 }
