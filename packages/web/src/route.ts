@@ -15,6 +15,8 @@ export type Unbuilt = (typeof unbuilt)[number];
 export interface Route {
   readonly view: "runs" | "tasks" | "files" | "workflows" | Unbuilt;
   readonly task?: string;
+  /** The set the task list is narrowed to. */
+  readonly set?: string;
   readonly tab?: TaskTab;
   readonly runId?: string | undefined;
   readonly invocationId?: string | undefined;
@@ -23,7 +25,7 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, `#files`, `#workflows`, a screen not built yet such as
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, or with `?set=<set>`, `#files`, `#workflows`, a screen not built yet such as
  * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or with `?workflow=<id>`. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
@@ -37,7 +39,8 @@ export function route(hash: string): Route {
   }
   const [view, first, second] = segments;
   if (view === "tasks") {
-    if (!first) return { view: "tasks" };
+    const set = new URLSearchParams(query).get("set");
+    if (!first) return set ? { view: "tasks", set } : { view: "tasks" };
     return { view: "tasks", task: first, tab: taskTabs.find(tab => tab === second) ?? "overview" };
   }
   if (view === "files") return { view: "files" };
@@ -61,3 +64,6 @@ export const workflowRunsHash = (id: string) => "#runs?" + new URLSearchParams({
 
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
+
+/** The hash of the task list narrowed to a set, or of all tasks for "". */
+export const setHash = (set: string) => (set === "" ? "#tasks" : "#tasks?" + new URLSearchParams({ set }).toString());

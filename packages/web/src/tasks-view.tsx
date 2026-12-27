@@ -35,7 +35,7 @@ export function TasksView({ active, at, settings }: Props) {
   return (
     <>
       <div hidden={at.task !== undefined}>
-        <TaskList rows={rows} error={tasks.error} settingsError={settingsError} />
+        <TaskList rows={rows} set={at.set ?? ""} error={tasks.error} settingsError={settingsError} />
       </div>
       {at.task !== undefined && row === undefined && (
         <Page label={"Task " + at.task}>
