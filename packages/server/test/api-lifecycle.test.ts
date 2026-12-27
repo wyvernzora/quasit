@@ -16,6 +16,9 @@ import { echo, fakeInference, inference, serverWorkspace, settingsFile } from ".
 
 const secret = "planted-secret-91be";
 
+/** The global Request and Response before this file imports anything or any test starts a server. */
+const pristine = vi.hoisted(() => ({ Request: globalThis.Request, Response: globalThis.Response }));
+
 const mocks = vi.hoisted(() => ({
   /** Replaces the store's `interruptUnfinished`, and receives the real one. */
   interrupt: undefined as
@@ -266,10 +269,9 @@ test("no answer quotes a secret that a task throws or a connection fails with, a
 });
 
 test("serving the API leaves the global Request and Response as they were", async () => {
-  const globals = { Request: globalThis.Request, Response: globalThis.Response };
   const { port } = await apiServer();
-  expect({ Request: globalThis.Request, Response: globalThis.Response }).toEqual(globals);
+  expect({ Request: globalThis.Request, Response: globalThis.Response }).toEqual(pristine);
   expect((await call(port, "GET", "/runs")).status).toBe(200);
-  expect(globalThis.Request).toBe(globals.Request);
-  expect(globalThis.Response).toBe(globals.Response);
+  expect(globalThis.Request).toBe(pristine.Request);
+  expect(globalThis.Response).toBe(pristine.Response);
 });
