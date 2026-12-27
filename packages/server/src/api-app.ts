@@ -65,7 +65,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
     const { save } = routes.check;
     const timeout = loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs };
     const saved = routes.settings?.reread && { saved: routes.settings.reread };
-    const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved };
+    const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved, source };
     filesRoute(app, files);
     saveRoute(app, files);
     paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD"]);
