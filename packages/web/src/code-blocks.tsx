@@ -52,7 +52,7 @@ export function JsonBlock({
   );
 }
 
-const colours: Readonly<Record<TokenKind, string>> = {
+export const colours: Readonly<Record<TokenKind, string>> = {
   keyword: "text-code-keyword",
   string: "text-code-string",
   comment: "text-code-comment",

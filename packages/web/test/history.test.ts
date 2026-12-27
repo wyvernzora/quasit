@@ -4,6 +4,7 @@ import {
   answered,
   asking,
   committedText,
+  comparedWith,
   type HistoryCommit,
   historyStart,
   nextRead,
@@ -43,7 +44,6 @@ test("the address selects its commit, else the newest, reading on while it may b
   expect(selection(first, "b")).toBe(1);
   expect(selection(first, "a")).toBeUndefined();
   expect(nextRead(first, "a")).toBe("b");
-  expect(nextRead(first, "b")).toBeUndefined();
   const all = answered(asking(first, "b"), "t", "b", { page: { commits: [commit("a")] } });
   expect(selection(all, "gone")).toBe(0);
   expect(nextRead(all, "gone")).toBeUndefined();
@@ -56,4 +56,17 @@ test("a commit's date is its day, with the time today and the year in another ye
   expect(committedText(at, new Date(2026, 11, 24, 9, 0, 0).getTime())).toBe("Today 07:00");
   expect(committedText(at, new Date(2027, 0, 2, 9, 0, 0).getTime())).toBe("24 Dec 2026");
   expect(committedText(0, at)).toBe("—");
+});
+
+test("a commit is compared with the next older one, the oldest of the whole history with nothing", () => {
+  const all = answered(asking(first, "b"), "t", "b", { page: { commits: [commit("a")] } });
+  expect(comparedWith(all, 0)).toBe("b");
+  expect(comparedWith(all, 1)).toBe("a");
+  expect(comparedWith(all, 2)).toBeNull();
+});
+
+test("the last commit of a page waits for the next page, which is read for it", () => {
+  expect(comparedWith(first, 1)).toBeUndefined();
+  expect(nextRead(first, "b")).toBe("b");
+  expect(nextRead(first, "c")).toBeUndefined();
 });
