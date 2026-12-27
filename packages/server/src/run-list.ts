@@ -1,5 +1,7 @@
 import { type RunSummary, runStatuses } from "@quasit/core";
 
+import { parameters, type QueryValues, runFilter } from "./run-filter.js";
+
 /** One page of `GET /runs`, and the cursor of the page after it when a matching run follows. */
 export interface RunPage {
   readonly runs: RunSummary[];
@@ -17,28 +19,18 @@ type Position = readonly [startedAt: number, runId: string];
 /** Long enough for any cursor this route writes for an engine's run IDs, short enough to refuse junk early. */
 const maxCursor = 512;
 
-/** Each known parameter at most once and never empty; `undefined` when one is given wrongly. */
-export function listQuery(values: (name: string) => string[] | undefined): Query | undefined {
-  const one = (name: string) => {
-    const given = values(name);
-    if (given === undefined) return { value: undefined };
-    return given.length === 1 && given[0] !== "" ? { value: given[0] } : undefined;
-  };
-  const [limit, task, status, test, workflow, after] = ["limit", "task", "status", "test", "workflow", "after"].map(
-    one,
-  );
-  if (!limit || !task || !status || !test || !workflow || !after) return undefined;
-  const count = limit.value ?? "50";
+/** The page `GET /runs` asks for; `undefined` when a parameter is given wrongly. */
+export function listQuery(values: QueryValues): Query | undefined {
+  const filter = runFilter(values);
+  const given = parameters(values, ["limit", "status", "after"]);
+  if (!filter || !given) return undefined;
+  const [limit, status, after] = given;
+  const count = limit ?? "50";
   if (!/^[1-9]\d{0,2}$/.test(count) || Number(count) > 500) return undefined;
-  if (status.value !== undefined && !(runStatuses as readonly string[]).includes(status.value)) return undefined;
-  if (test.value !== undefined && test.value !== "true" && test.value !== "false") return undefined;
-  const position = after.value === undefined ? undefined : readCursor(after.value);
-  if (after.value !== undefined && !position) return undefined;
-  const keep = (summary: RunSummary) =>
-    (task.value === undefined || summary.task === task.value) &&
-    (status.value === undefined || summary.status === status.value) &&
-    (test.value === undefined || (summary.test === true) === (test.value === "true")) &&
-    (workflow.value === undefined || summary.workflow?.id === workflow.value);
+  if (status !== undefined && !(runStatuses as readonly string[]).includes(status)) return undefined;
+  const position = after === undefined ? undefined : readCursor(after);
+  if (after !== undefined && !position) return undefined;
+  const keep = (summary: RunSummary) => filter(summary) && (status === undefined || summary.status === status);
   return { limit: Number(count), keep, ...(position && { after: position }) };
 }
 

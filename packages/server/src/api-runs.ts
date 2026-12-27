@@ -44,6 +44,13 @@ export const globalRequest: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+/** The paths `runRoutes` serves, with the methods each allows. */
+export const runPaths: [string, string][] = [
+  ["/runs", "GET, HEAD, POST"],
+  ["/runs/stats", "GET, HEAD"],
+  ["/runs/:runId", "GET, HEAD"],
+];
+
 /** `POST /runs` starts a run without waiting for it. The routes of `runReads` only read history. */
 export function runRoutes(app: Hono, routes: RunRoutes) {
   const { engine, tasks, reader, notifier, log, track, maxBytes } = routes;
