@@ -65,25 +65,32 @@ const colours: Readonly<Record<TokenKind, string>> = {
 export function CodeBlock({ lines, path }: { readonly lines: readonly string[]; readonly path: string }) {
   return (
     <div className="max-h-[300px] overflow-auto rounded-md border border-hairline">
-      <div className="overflow-auto py-2 font-mono text-[12.5px] leading-[19px]">
-        {lines.map((line, index) => (
-          <div key={index} className="flex min-h-[19px] whitespace-pre">
-            <span
-              aria-hidden="true"
-              className="w-11 flex-none pr-3.5 text-right text-[#68717d] dark:text-muted-foreground"
-            >
-              {index + 1}
-            </span>
-            <span>
-              {paint(line, path).map((token, at) => (
-                <span key={at} className={colours[token.kind]}>
-                  {token.text}
-                </span>
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
+      <CodeLines lines={lines} path={path} />
+    </div>
+  );
+}
+
+/** Numbered lines of code, painted by the language of `path`. */
+export function CodeLines({ lines, path }: { readonly lines: readonly string[]; readonly path: string }) {
+  return (
+    <div className="overflow-auto py-2 font-mono text-[12.5px] leading-[19px]">
+      {lines.map((line, index) => (
+        <div key={index} className="flex min-h-[19px] whitespace-pre">
+          <span
+            aria-hidden="true"
+            className="w-11 flex-none pr-3.5 text-right text-[#68717d] dark:text-muted-foreground"
+          >
+            {index + 1}
+          </span>
+          <span>
+            {paint(line, path).map((token, at) => (
+              <span key={at} className={colours[token.kind]}>
+                {token.text}
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

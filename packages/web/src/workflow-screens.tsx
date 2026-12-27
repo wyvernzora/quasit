@@ -1,4 +1,4 @@
-import { get } from "./api.js";
+import { type FilesAnswer, get } from "./api.js";
 import { usePoll } from "./hooks.js";
 import type { ContractsAnswer } from "./may-call.js";
 import { Page, PageHeader } from "./page-header.js";
@@ -9,6 +9,7 @@ import { TextLink } from "./text-link.js";
 import type { SettingsStore } from "./use-settings.js";
 import { useWorkflowActions } from "./workflow-actions.js";
 import { WorkflowList } from "./workflow-list.js";
+import { WorkflowCode } from "./workflow-code-tab.js";
 import { WorkflowConfig } from "./workflow-config.js";
 import { formOf } from "./workflow-form.js";
 import { WorkflowPage } from "./workflow-page.js";
@@ -28,6 +29,7 @@ interface Props {
 export function WorkflowScreens({ active, at, settings }: Props) {
   const opened = at.id ?? "";
   const tasks = usePoll(() => get<TasksAnswer>("/tasks"), 0, false, "tasks " + opened);
+  const files = usePoll(() => get<FilesAnswer>("/files"), 0, false, "files " + opened);
   const contracts = usePoll(() => get<ContractsAnswer>("/contracts"), 0, false, "contracts " + opened);
   const actions = useWorkflowActions(settings);
   const { answer, busy } = settings.state;
@@ -80,7 +82,15 @@ export function WorkflowScreens({ active, at, settings }: Props) {
               </p>
             )
           }
-          code={null}
+          code={
+            <WorkflowCode
+              workflow={workflow}
+              workflows={workflows}
+              task={tasks.data?.tasks.find(entry => entry.name === workflow.task)}
+              files={tasks.data && files.data}
+              error={files.error ?? tasks.error}
+            />
+          }
         />
       )}
     </>
