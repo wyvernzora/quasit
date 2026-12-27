@@ -90,6 +90,8 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
       ...broken.map(({ problem }) => ({ path: problem.path, code: problem.code, message: problem.message })),
       ...host.parts.problems(),
     ],
+    /** The workflows of the settings the server runs on now, in their order. */
+    workflows: () => kept.workflows,
     /** The number of enabled workflows, broken ones included. */
     count: () => kept.workflows.filter(workflow => workflow.enabled === true).length,
     /** The rule that the first enabled workflow that runs now would break over `deployed`, if one would. */

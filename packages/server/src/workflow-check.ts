@@ -15,6 +15,9 @@ export class WorkflowProblem extends Error {
   }
 }
 
+/** Where the state of the workflow with this ID is kept for its source, so another source never gets its cursor. */
+export const stateKey = (id: string, source: string) => id + "#" + source;
+
 /** A workflow that cannot run over the tasks it was checked against, at its index in the document. */
 export interface BrokenWorkflow {
   readonly index: number;
@@ -53,7 +56,7 @@ export function workflowTrigger(tasks: Tasks, workflow: JsonObject, at: string):
   const source = triggerSource(tasks, trigger, (code, field, rule) => fail(code, "/trigger" + field, rule));
   const identity = { id, name, task, input, overlap: trigger.overlap, config: [task, input, { ...trigger }] };
   if ("schedule" in source) return { ...identity, schedule: source.schedule };
-  return { ...identity, ...source, stateKey: id + "#" + source.source };
+  return { ...identity, ...source, stateKey: stateKey(id, source.source) };
 }
 
 /**

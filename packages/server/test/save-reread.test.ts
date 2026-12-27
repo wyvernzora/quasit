@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { inMemoryKeyValueStore } from "@quasit/core";
+import { inMemoryKeyValueStore, inMemoryTriggerStore } from "@quasit/core";
 
 import { catalogHolder } from "../src/catalog-holder.js";
 import { connectionHolder } from "../src/connection-holder.js";
@@ -37,7 +37,8 @@ async function deployment(closing: boolean) {
     closing: () => closing,
     keeper: settingsKeeper(store),
     stored: { version: 1, settings: { workflows: [yearly], connections: {}, server: {} } },
-    scheduler: () => ({ replace }),
+    stores: { triggers: inMemoryTriggerStore() },
+    scheduler: () => ({ replace, next: () => undefined }),
   });
   return { deployed, replace };
 }

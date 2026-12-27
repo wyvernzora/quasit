@@ -48,7 +48,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const reader = runReader(stores.runs, () => true);
   const maxBytes = () => server.settings().limits.maxBytes ?? defaultMaxBytes;
   let closing = false;
-  const deploying = { host, repository, now, catalog, connections, log, notifier, closing: () => closing };
+  const deploying = { host, repository, now, catalog, connections, log, notifier, stores, closing: () => closing };
   const kept = { loaded, recorded, branch, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
   const deployment = serverDeployment({ ...deploying, ...kept, check: check.check, scheduler: () => scheduler });
   const { workflows, pull, source, reread } = deployment;
