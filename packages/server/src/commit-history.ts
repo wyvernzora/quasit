@@ -1,5 +1,4 @@
 import { GitError, type GitRepository } from "@quasit/catalog";
-import { codes, QuasitError } from "@quasit/core";
 
 /**
  * Whether `name` is the full object name of `deployed` or of a commit reachable from it. Any other name, such as an
@@ -14,18 +13,4 @@ export async function inHistory(repository: GitRepository, name: string, deploye
     return false;
   }
   return repository.isAncestor(name, deployed);
-}
-
-/**
- * Read through the repository, where a git command that fails means a repository that cannot be read now. A refusal of
- * the deployed catalog's load carries such a failure as its cause.
- */
-export async function readable<T>(read: () => Promise<T>) {
-  try {
-    return await read();
-  } catch (error) {
-    const failed = error instanceof GitError || (error instanceof Error && error.cause instanceof GitError);
-    if (failed) throw new QuasitError(codes.unavailable, "The repository could not be read");
-    throw error;
-  }
 }
