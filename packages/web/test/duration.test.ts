@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
-import { duration, formatDuration, rowLabel } from "../src/row-text.js";
-import type { Call } from "../src/trace.js";
+import { formatDuration } from "../src/row-text.js";
 
 test("a duration reads in ms under a second, in seconds to a tenth under a minute, and in minutes beyond", () => {
   expect([0, 6, 999].map(formatDuration)).toEqual(["0 ms", "6 ms", "999 ms"]);
@@ -14,16 +13,4 @@ test("a duration reads in ms under a second, in seconds to a tenth under a minut
     "1 min 12 s",
     "60 min 0 s",
   ]);
-});
-
-test("a row shows its call's duration, and says it in its accessible name, as the same text", () => {
-  const call: Call = {
-    ...{ id: "c", name: "kv/set", driver: "host", task: false, status: "succeeded", startedAt: 0, durationMs: 6712 },
-    ...{ messages: [], retries: [], children: [] },
-  };
-  expect(duration(call)).toBe("6.7 s");
-  expect(rowLabel(call, { onPath: false, origin: false, completed: false })).toBe("kv/set, host, succeeded, 6.7 s");
-  const running: Call = { ...call, status: "running" };
-  delete running.durationMs;
-  expect(duration(running)).toBe("");
 });

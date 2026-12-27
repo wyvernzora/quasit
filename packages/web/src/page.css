@@ -207,44 +207,9 @@ aside section {
   font-size: 0.8em;
 }
 
-/* The runs view fills the content column below the header, and each of its panes scrolls on its own. The other views
-   scroll as a whole. */
-.view.runs {
-  height: 100%;
-}
-
-.run-panes {
-  display: grid;
-  grid-template-columns: minmax(16em, 1fr) minmax(20em, 1.5fr) minmax(24em, 2fr);
-  height: 100%;
-}
-
-.pane {
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  padding: 0.75em 1em;
-  border-right: 1px solid #ddd;
-}
-
-/* Text in the list and the tree breaks anywhere it must, so no row can be wider than its pane. */
-.pane.list,
-.pane.tree {
-  overflow-wrap: anywhere;
-}
-
-/* A status's glyph and word stay together, in a heading as in a row. */
-.run-panes span.status {
-  white-space: nowrap;
-}
-
 .filters input {
   width: 10em;
   max-width: 100%;
-}
-
-.pane h2 {
-  margin-top: 0;
 }
 
 .filters {
@@ -254,82 +219,9 @@ aside section {
   margin-bottom: 0.5em;
 }
 
-button.link {
-  border: none;
-  background: none;
-  padding: 0;
-  margin: 0 0.5em 0 0;
-  color: #0550ae;
-  text-decoration: underline;
-  cursor: pointer;
-  text-align: left;
-}
-
-/* Each run is one compact entry that wraps within the pane, so the list never scrolls sideways. */
-.run-list > li {
-  border-bottom: 1px solid #eee;
-  border-left: 4px solid transparent;
-}
-
-.run-list > li.selected {
-  border-left-color: #0969da;
-}
-
-.run-list button {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0.3em 0.4em;
-  border: none;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.run-task {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.run-list > li.selected .run-task {
-  font-weight: bold;
-}
-
-.run-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.6em;
-  font-size: 0.85em;
-  color: #444;
-}
-
 .commit,
 .code-name {
   font-family: ui-monospace, monospace;
-}
-
-.call-facts {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.1em 0.5em;
-  font-size: 0.9em;
-}
-
-.call-facts .mode,
-.call-facts .code-name {
-  margin-left: 0;
-}
-
-.twisty {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.duration {
-  color: #666;
 }
 
 .code-name {
@@ -337,19 +229,11 @@ button.link {
   color: #b00020;
 }
 
-.call.on-path {
-  border-left: 3px solid #b00020;
-}
-
 .mark {
   padding: 0 0.4em;
   border: 1px solid currentColor;
   border-radius: 0.3em;
   font-size: 0.85em;
-}
-
-.call.on-path .mark {
-  color: #b00020;
 }
 
 .call.completed .mark {
@@ -360,87 +244,15 @@ button.link {
   background: #57606a;
 }
 
-.failure-summary {
-  border: 1px solid #b00020;
-  padding: 0.25em 0.75em;
-  margin-bottom: 0.75em;
-}
-
-.failure-summary p {
-  margin: 0.4em 0;
-}
-
-.call-pane h3 {
-  margin-top: 0;
-}
-
-details.section {
-  border-top: 1px solid #ddd;
-  padding: 0.25em 0;
-}
-
-details.section > summary {
-  cursor: pointer;
-}
-
-details.section > summary h3 {
-  display: inline;
-  font-size: 1em;
-}
-
 /* The four states of a payload look different, and each also says what it is in words. */
 .view .state {
   font-size: 0.9em;
   margin: 0.25em 0;
 }
 
-.state.value {
-  color: #1a7f37;
-}
-
-.state.redacted {
-  padding: 0 0.4em;
-  background: #fff8c5;
-  border: 1px dashed #9a6700;
-  color: #6b4a00;
-}
-
 .state.absent {
   color: #666;
   font-style: italic;
-}
-
-.state.none {
-  color: #b00020;
-}
-
-.json-children {
-  padding-left: 1.2em;
-  border-left: 1px dotted #ccc;
-}
-
-.json-line,
-.json > summary {
-  font-family: ui-monospace, monospace;
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-}
-
-.json-key {
-  color: #8250df;
-}
-
-.json-string {
-  color: #0a3069;
-}
-
-.json-number {
-  color: #0550ae;
-}
-
-.json-summary {
-  color: #666;
 }
 
 .conversation {
@@ -471,40 +283,6 @@ details.section > summary h3 {
 
 .usage table {
   width: auto;
-}
-
-/* The code sits beside the trace when the call pane is wide enough, and below it when it is not. */
-.pane.detail {
-  container-type: inline-size;
-}
-
-.call-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0 1.5em;
-}
-
-@container (min-width: 56em) {
-  .call-columns {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
-[role='tablist'] {
-  margin: 0.25em 0;
-}
-
-button.tab {
-  border: 1px solid #ccc;
-  background: #f5f5f7;
-  margin: 0 0.25em 0 0;
-  padding: 0.2em 0.6em;
-  cursor: pointer;
-}
-
-button.tab.selected {
-  background: #dbe9ff;
-  border-color: #0969da;
 }
 
 .workflows {
