@@ -482,6 +482,13 @@ types. The [editor](#7-web-ide) will manage its data, or a model will
 generate it, so the two files stay the only format. The [check](../packages/driver-typescript/README.md#generated-types)
 generates each task's input, output and tool types from the manifests,
 and a task can import them in place of the handwritten interfaces.
+The check also reads, from a TypeScript task's types, every place its
+code names one of its tools, and reports each grant the code never
+names. That reading is truthful only if `tools` is used by name, so the
+check refuses a use that would hide which tool is meant, such as
+`Object.keys(tools)`, as the
+[TypeScript driver](../packages/driver-typescript/README.md#generated-types)
+describes.
 
 ### Evaluation
 
