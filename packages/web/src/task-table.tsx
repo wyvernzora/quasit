@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { TableHeader } from "./components/ui/table.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "./data-table.js";
 import { setHash, taskHash } from "./route.js";
@@ -7,7 +9,7 @@ import { TextLink } from "./text-link.js";
 
 /**
  * One row per task: its short name as a link to its page with its description beneath, its set as a link to the list
- * narrowed to it, its kind, who starts it, and the tasks that call it.
+ * narrowed to it, its kind, who starts it, and the tasks that call it, each by its short name.
  */
 export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
   return (
@@ -43,7 +45,16 @@ export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
               </Cell>
               <Cell>{kindText(row.task.driver)}</Cell>
               <Cell className="break-words">{startedText(row)}</Cell>
-              <Cell className="break-words">{row.callers.join(", ") || "—"}</Cell>
+              <Cell className="break-words">
+                {row.callers.length === 0
+                  ? "—"
+                  : row.callers.map((name, index) => (
+                      <Fragment key={name}>
+                        {index > 0 && ", "}
+                        <span title={name}>{shortName(name)}</span>
+                      </Fragment>
+                    ))}
+              </Cell>
             </DataRow>
           );
         })}
