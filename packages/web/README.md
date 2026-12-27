@@ -277,7 +277,9 @@ directory from [`GET /history`](../server/README.md#http-api), newest first: eac
 seven characters, its subject, and its date ("Today 09:15", "12 Dec", with the year in another year). The newest is selected;
 selecting another puts it in the address as `#tasks/<name>/history/<commit>`, so a reload and the
 back button keep it, the pages being read until the named commit is found, and a name the history
-does not hold selecting the newest. While the server has older commits, **Show older commits** reads
+does not hold selecting the newest. A segment that is not a full object name, 40 lower-case hex
+characters, names no commit and reads no page for it, and pages are read on their own for a name only up to 200
+commits, four pages, so a link to an older commit opens the newest until **Show older commits** reads the page that holds it. While the server has older commits, **Show older commits** reads
 the next 50. Beside the list, how many files the selected commit changed under the task's
 directory ("3 files changed"), then one panel per file, the first eight and **Show all** with the
 count for the rest, as the overview's columns do. A panel shows the file's path, from the task's
