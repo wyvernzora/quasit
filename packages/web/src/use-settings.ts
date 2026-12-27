@@ -1,22 +1,13 @@
 import { useEffect, useState } from "react";
 
 import { describe, get, put } from "./api.js";
-import { type SettingsAnswer, switchBody } from "./settings.js";
-import {
-  mayRead,
-  read,
-  reading,
-  rereads,
-  type WorkflowsState,
-  type WriteOutcome,
-  writing,
-  written,
-} from "./workflows-state.js";
+import type { SettingsAnswer } from "./settings.js";
+import { mayRead, read, reading, rereads, type WorkflowsState, type WriteOutcome, writing } from "./workflows-state.js";
 
 /**
- * The settings document as the workflows view and the header's problems share it, so one request serves both. It is
- * read when the page loads, when the workflows view is opened and on Reload, never on a timer, and a switch's answer
- * replaces it.
+ * The settings document as the workflows, tasks and runs screens and the header's problems share it, so one request
+ * serves them all. It is read when the page loads and when one of those screens is opened, never on a timer, and a
+ * stored write's answer replaces it.
  */
 export function useSettings(active: boolean) {
   const [state, setState] = useState<WorkflowsState>({});
@@ -40,22 +31,6 @@ export function useSettings(active: boolean) {
   useEffect(() => {
     if (active || state.answer === undefined) reload();
   }, [active]);
-  const toggle = (answer: SettingsAnswer, id: string, enabled: boolean) => {
-    if (!mayRead(state)) return;
-    setState(writing);
-    const settled = (outcome: WriteOutcome) => {
-      setState(previous => written(previous, id, outcome));
-      if (rereads(outcome)) load();
-    };
-    put<SettingsAnswer>("/settings", switchBody(answer, id, enabled)).then(
-      stored => {
-        settled({ answer: stored });
-      },
-      (error: unknown) => {
-        settled({ error });
-      },
-    );
-  };
   /**
    * Write a whole document over the version it was read at and settle on what came of it. A stored document replaces
    * the one held; a `409 conflict` reads the document again; any other refusal keeps the one held.
@@ -75,7 +50,7 @@ export function useSettings(active: boolean) {
       },
     );
   };
-  return { state, reload, toggle, write };
+  return { state, write };
 }
 
 export type SettingsStore = ReturnType<typeof useSettings>;
