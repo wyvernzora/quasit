@@ -256,12 +256,15 @@ test("a checkout that lacks the server's commit is told to fetch it and move ont
   expect(await drafts(p.port)).toEqual(none);
 });
 
-/** Run `before` once, just before the command's write of the draft reaches the server, after it read the draft. */
-function beforeWrite(before: () => Promise<void>) {
+/**
+ * Run `before` once, just before the command's request with `method` reaches the server: by default its write of the
+ * draft, after it read the draft.
+ */
+function beforeWrite(before: () => Promise<void>, method = "PUT") {
   const original = globalThis.fetch;
   let done = false;
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    if (init?.method === "PUT" && !done) {
+    if (init?.method === method && !done) {
       done = true;
       await before();
     }
@@ -271,6 +274,22 @@ function beforeWrite(before: () => Promise<void>) {
     spy.mockRestore();
   });
 }
+
+test("a server that moves between the write and the publish of the draft publishes nothing", async () => {
+  const p = await publishing();
+  await put(p.checkout, echoing("second"));
+  let moved = "";
+  // The newer commit changes another file than the checkout, so a publish without base would be forwarded onto it.
+  beforeWrite(async () => {
+    moved = await p.advance({ "tasks/spare/task.ts": "export default () => ({ later: true });\n" });
+    expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
+  }, "POST");
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  const line =
+    "The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again";
+  expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
+  expect([p.branch(), p.server.commit, p.seen("published")]).toEqual([moved, moved, []]);
+});
 
 test("a server that moves between the read and the write of the draft changes no draft and publishes nothing", async () => {
   const p = await publishing();

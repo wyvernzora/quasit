@@ -327,9 +327,12 @@ failure at any of them prints one line on stderr, exits with status 1 and sends 
    long as the server keeps its store: a server run with `--memory` that restarts in between
    forgets its drafts and gives versions anew, so the version of step 4 can then name another
    writer's draft.
-6. It publishes the draft with the version of step 5 and the message, and waits up to 300 seconds,
-   since a publish waits its turn behind pulls and other publishes and then checks the whole
-   workspace.
+6. It publishes the draft with the version of step 5, the message and the commit of step 1 as
+   `base`, and waits up to 300 seconds, since a publish waits its turn behind pulls and other
+   publishes and then checks the whole workspace. The server refuses a publish whose `base` is not
+   the commit it runs as `409` `stale`, so a publish always lands directly on the commit of step 1,
+   never forwarded onto a newer one: the new commit is that commit with the checkout's changes,
+   which is what fetching it and moving the checkout onto it relies on.
 
 A publish that goes through prints the answer, `{ "commit", "previous", "draft" }`, as indented
 JSON with the escaping `list` uses, and on stderr
@@ -343,8 +346,8 @@ stderr and exits with status 1:
 | `The server answered 422 rejected: the checkout's changes do not pass the server's check`                                                                                    | The check refused the draft; its answer is printed on stdout as `check` prints one, without `commit` |
 | `The server answered 422 rejected: "<message>"`, or `400 invalid`                                                                                                            | The commit or the gate refused the draft, or the message, with the server's message quoted as JSON   |
 | `The server answered 409 behind: commits reached the branch that no pull has deployed, so pull on the server first`                                                          | The branch is ahead of the deployed commit                                                           |
-| `The server answered 409 stale: these files changed in the commit the server deployed meanwhile: "<path>", "<path>"; fetch it, move the checkout onto it, then try again`    | A pull or a publish landed between steps 5 and 6 and changed files of the draft, each quoted as JSON |
-| `The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again`                      | The same refusal from a server whose answer names no files                                           |
+| `The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again`                      | A pull or a publish landed between steps 5 and 6, so the server no longer runs the commit of step 1  |
+| `The server answered 409 stale: these files changed in the commit the server deployed meanwhile: "<path>", "<path>"; fetch it, move the checkout onto it, then try again`    | The same, from a server that compared the draft's files with a newer one; each path quoted as JSON   |
 | `The server answered 409 conflict: another writer changed the draft meanwhile, so try again`                                                                                 | Another writer wrote the draft between steps 4 and 5, or between steps 5 and 6                       |
 | `The server answered 404 not_found: another writer removed the draft meanwhile, so try again`                                                                                | Another writer deleted the draft before step 6                                                       |
 | `The server answered 403 publish_off: start it with --publish to publish a checkout's changes`                                                                               | The server was started without `--publish`                                                           |

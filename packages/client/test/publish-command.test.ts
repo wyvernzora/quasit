@@ -189,7 +189,7 @@ test("a publish sends the draft over the version it was given and prints the ans
   expect(requests).toEqual(["GET /commit", read, put, publish]);
   const overlay = { "tasks/a/task.yaml": "description: y\n" };
   expect(JSON.parse(bodies[put] ?? "")).toEqual({ version: 0, overlay, base: deployed });
-  expect(JSON.parse(bodies[publish] ?? "")).toEqual({ version: 7, message: "Say y\n" });
+  expect(JSON.parse(bodies[publish] ?? "")).toEqual({ version: 7, message: "Say y\n", base: deployed });
 });
 
 const stored = (changed: object) => ({ name: "checkout", version: 7, base: "", ...changed });
