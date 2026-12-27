@@ -43,7 +43,10 @@ export function PageHeader({ crumbs, title, titleClassName, chips, actions, sub 
                   ) : href === undefined ? (
                     label
                   ) : (
-                    <BreadcrumbLink href={href} className="font-medium text-link underline underline-offset-2">
+                    <BreadcrumbLink
+                      href={href}
+                      className="font-medium text-muted-foreground underline underline-offset-2 hover:text-muted-foreground"
+                    >
                       {label}
                     </BreadcrumbLink>
                   )}
