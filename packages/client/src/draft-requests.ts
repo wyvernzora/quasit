@@ -65,11 +65,12 @@ export interface Published {
 }
 
 /**
- * Publish `version` of the draft `name` with `message`, waiting five minutes at most: a publish waits its turn behind
- * pulls and other publishes and then checks the whole workspace.
+ * Publish `version` of the draft `name` with `message` directly on `base`, which the server refuses once it runs
+ * another commit, waiting five minutes at most: a publish waits its turn behind pulls and other publishes and then
+ * checks the whole workspace.
  */
-export async function publishDraft(server: string, name: string, version: number, message: string) {
-  const body = JSON.stringify({ version, message });
+export async function publishDraft(server: string, name: string, version: number, message: string, base: string) {
+  const body = JSON.stringify({ version, message, base });
   const unanswered = ": the publish may still go through, so ask GET /commit before trying again";
   const answer = await draftRequest(server, `/drafts/${name}/publish`, 300_000, body, "POST", false, unanswered);
   const { commit, previous, draft } = isObject(answer) ? answer : {};
