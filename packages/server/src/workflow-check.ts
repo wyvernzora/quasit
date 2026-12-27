@@ -85,20 +85,22 @@ export function workflowTrigger(tasks: Tasks, workflow: JsonObject, at: string):
 
 /**
  * The triggers of the enabled workflows that pass the checks over `tasks`, and the enabled ones that do not, each with
- * the first rule it breaks, at its path under `/settings/workflows`. A disabled workflow is neither.
+ * the first rule it breaks, at its path under `/settings/workflows`. A disabled workflow is neither: one that passes is
+ * `idle`, a trigger that runs no timer, and one that does not is left out.
  */
 export function workflowTriggers(workflows: readonly JsonObject[], tasks: Tasks) {
   const triggers: ServerTrigger[] = [];
+  const idle: ServerTrigger[] = [];
   const broken: BrokenWorkflow[] = [];
   for (const [index, workflow] of workflows.entries()) {
-    if (workflow.enabled !== true) continue;
+    const enabled = workflow.enabled === true;
     try {
-      triggers.push(workflowTrigger(tasks, workflow, "/settings/workflows/" + String(index)));
+      (enabled ? triggers : idle).push(workflowTrigger(tasks, workflow, "/settings/workflows/" + String(index)));
     } catch (problem) {
       if (!(problem instanceof WorkflowProblem)) throw problem;
       const { id, name } = workflow as { id: string; name: string };
-      broken.push({ index, id, name, problem });
+      if (enabled) broken.push({ index, id, name, problem });
     }
   }
-  return { triggers, broken };
+  return { triggers, idle, broken };
 }

@@ -5,18 +5,24 @@ import { codes, type SecretStore } from "@quasit/core";
 
 import { fail } from "./api-failure.js";
 import { globalRequest } from "./api-runs.js";
+import { workflowRunPath, workflowRunRoute } from "./api-workflow-run.js";
 import { jsonBody } from "./run-request.js";
 import { settingsDocument } from "./settings-document.js";
 import type { SettingsKeeper } from "./settings-keeper.js";
 import { isObject } from "./test-plan-request.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { WorkflowGate } from "./workflow-gate.js";
+import type { RunOnce } from "./workflow-run.js";
 import type { WorkflowStates } from "./workflow-state.js";
 
 /** Where the settings are kept, what checks a write against the tasks and runs the stored workflows, and their state. */
 export interface SettingsRoute {
   readonly keeper: SettingsKeeper;
-  readonly workflows: Pick<WorkflowGate, "write" | "problems"> & { readonly states: WorkflowStates };
+  readonly workflows: Pick<WorkflowGate, "write" | "problems"> & {
+    readonly states: WorkflowStates;
+    /** Tick the workflow with this ID once now. */
+    readonly runOnce: (id: string) => Promise<RunOnce>;
+  };
   /** Work out the settings again over the tasks a save has written. Never rejects. */
   readonly reread?: () => Promise<void>;
   /** Build the connections again over the tasks the server runs, with a secret just set or deleted. */
@@ -32,6 +38,7 @@ export interface SettingsRoute {
 export const settingsPaths: [string, string][] = [
   ["/settings", "GET, HEAD, PUT"],
   ["/workflows/state", "GET, HEAD"],
+  workflowRunPath,
 ];
 
 /** The largest body `PUT /settings` reads, counted while reading. A document of a few hundred kilobytes fits. */
@@ -54,7 +61,8 @@ async function request(body: unknown) {
  * overwrites a write it has not read, and only when no enabled workflow that it adds or changes breaks a rule over the
  * tasks the server runs. A refusal's message names a path and a rule, never a value, and so does its log entry. A store
  * that cannot be read or written is `unavailable`, and each write is tracked, so shutdown waits for it before the store
- * closes. `GET /workflows/state` answers the state of each workflow, or `unavailable` when its store cannot be read.
+ * closes. `GET /workflows/state` answers the state of each workflow, or `unavailable` when its store cannot be read,
+ * and `POST /workflows/<id>/run` ticks one.
  */
 export function settingsRoute(
   app: Hono,
@@ -62,6 +70,7 @@ export function settingsRoute(
   log: (entry: LogEntry) => void,
   track: (work: Promise<void>) => void,
 ) {
+  workflowRunRoute(app, workflows.runOnce);
   app.get("/workflows/state", async c => {
     const states = await workflows.states().catch(() => undefined);
     return states ? c.json({ workflows: states }) : fail(c, codes.unavailable);

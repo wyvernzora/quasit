@@ -38,7 +38,7 @@ async function deployment(closing: boolean) {
     keeper: settingsKeeper(store),
     stored: { version: 1, settings: { workflows: [yearly], connections: {}, server: {} } },
     stores: { triggers: inMemoryTriggerStore() },
-    scheduler: () => ({ replace, next: () => undefined }),
+    scheduler: () => ({ replace, next: () => undefined, request: () => "closed" as const }),
   });
   return { deployed, replace };
 }

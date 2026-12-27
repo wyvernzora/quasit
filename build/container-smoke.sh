@@ -214,6 +214,22 @@ status=$(curl -sS --max-time 5 -o "$tmp/healthz" -w '%{http_code}' "http://$addr
 [ "$status" = 200 ] || fail "GET /healthz answered status $status, not 200"
 printf 'ok\n' | cmp -s - "$tmp/healthz" || fail "GET /healthz answered '$(cat "$tmp/healthz")', not exactly ok and a newline"
 pass "on Postgres the workflow set through the API ran as $run_id, which the API reads back with its end time and its trigger origin, and /healthz answers on $address"
+# The workflow ticks once more when asked. A tick of its own can be in flight, which refuses the
+# request as running, so it is asked again until a run starts.
+workflow_id=$(echo "${stored#200 }" | jq -r '.settings.workflows[0].id')
+run_once() {
+  local answer
+  answer=$(docker exec "$first" node -e "fetch('http://127.0.0.1:8081/workflows/' + process.argv[1] + '/run', {
+    method: 'POST', headers: { 'content-type': 'application/json' } }).then(async r => console.log(r.status, await r.text()))" \
+    "$workflow_id") || return 1
+  [[ "$answer" == "202 "* ]] && echo "${answer#202 }" >"$tmp/run-once"
+}
+within 30 run_once || fail "POST /workflows/$workflow_id/run started no run within 30 s"
+requested=$(jq -r .runId "$tmp/run-once")
+listed=$(api "$first" "/runs?workflow=$workflow_id&origin=request") || fail "GET /runs of the workflow's requests failed"
+echo "$listed" | jq -e --arg id "$requested" '[.runs[].runId] == [$id]' >/dev/null ||
+  fail "GET /runs?workflow=$workflow_id&origin=request answered $listed, not run $requested alone"
+pass "POST /workflows/<id>/run started run $requested, which GET /runs lists as the workflow's request"
 # The run is counted on /metrics, which shares the health port, under its task name and outcome,
 # and the exposition does not quote the run's ID. The sample must be exactly that series and one
 # positive integer, with no timestamp, so that NaN or a value of 0 never passes.

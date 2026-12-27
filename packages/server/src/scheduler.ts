@@ -6,6 +6,7 @@ import { failureNotifier, type Notifier } from "./failure-notifier.js";
 import { pendingWork } from "./pending-work.js";
 import type { PollOutcome } from "./server-metrics.js";
 import { startPolling } from "./trigger-polling.js";
+import { type Requested, requestedTicks } from "./trigger-request.js";
 import { type LogEntry, replaced } from "./trigger-run.js";
 import { startSchedule } from "./trigger-schedule.js";
 import { triggerStates } from "./trigger-state.js";
@@ -18,9 +19,12 @@ export interface Scheduler {
    * stops: its timers stop and its poll in flight is cancelled, even one whose source has already returned, so it starts
    * no run and leaves the trigger's state as it was before the tick. The runs they started go on and are still waited
    * for. Each new trigger starts as at start. One that keeps its ID keeps its overlap state, so it neither overlaps a
-   * run nor polls beside a poll from before. After `stop` it does nothing.
+   * run nor ticks beside a poll from before. A requested tick is cancelled too, unless `triggers` or `idle`, those
+   * of the workflows switched off, hold its trigger unchanged. After `stop` it does nothing.
    */
-  replace(triggers: readonly ServerTrigger[]): void;
+  replace(triggers: readonly ServerTrigger[], idle?: readonly ServerTrigger[]): void;
+  /** Tick it once now, timer or none, moving no timer: `running` where its timer would skip, `closed` after `stop`. */
+  request(trigger: ServerTrigger): Promise<Requested> | "running" | "closed";
   /**
    * When the trigger of the workflow with this ID ticks next, in milliseconds since the Unix epoch, as its timer holds
    * it, or undefined when no trigger with the ID runs or it will not tick again. After `stop`, undefined.
@@ -50,6 +54,7 @@ export function startScheduler(
   const { track } = pending;
   const reporter = notifier ?? failureNotifier(engine, () => undefined, log, track);
   const shared = { engine, store, log, track, notifier: reporter, poll, state: triggerStates() };
+  const requested = requestedTicks(shared);
   /**
    * Start one trigger, and return what stops it. Every run is refused once the server closes, so a poll still in flight
    * could only claim items that cannot run. A replaced trigger is not polled again, so its poll in flight is cancelled
@@ -57,7 +62,7 @@ export function startScheduler(
    */
   function begin(trigger: ServerTrigger) {
     const cancel = new AbortController();
-    const context = { ...shared, signal: cancel.signal };
+    const context = { ...shared, signal: cancel.signal, origin: "trigger" as const };
     const timers = "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context);
     return {
       trigger,
@@ -70,8 +75,9 @@ export function startScheduler(
   }
   let running: Map<string, ReturnType<typeof begin>> | undefined = new Map(triggers.map(t => [t.id, begin(t)]));
   return {
-    replace(next) {
+    replace(next, idle = []) {
       if (!running) return;
+      requested.replace([...next, ...idle]);
       const kept = new Map<string, ReturnType<typeof begin>>();
       for (const trigger of next) {
         const current = running.get(trigger.id);
@@ -85,8 +91,10 @@ export function startScheduler(
       for (const trigger of next) if (!kept.has(trigger.id)) running.set(trigger.id, begin(trigger));
     },
     next: id => running?.get(id)?.next(),
+    request: trigger => (running ? requested.request(trigger) : "closed"),
     async stop() {
       for (const { stop } of running?.values() ?? []) stop();
+      requested.stop();
       running = undefined;
       await pending.drain();
     },

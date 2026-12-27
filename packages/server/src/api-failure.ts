@@ -16,18 +16,23 @@ const statuses: Readonly<Record<string, ContentfulStatusCode>> = {
   conflict: 409,
   stale: 409,
   behind: 409,
+  running: 409,
   [codes.limit]: 413,
   unsupported_media_type: 415,
   rejected: 422,
   [codes.internal]: 500,
+  poll_failed: 502,
   [codes.busy]: 503,
   [codes.closed]: 503,
   [codes.unavailable]: 503,
   [codes.timeout]: 504,
 };
 
-/** Answer `{ code }` and the run or the request member it is about, if any. A body never carries a message. */
-export function fail(c: Context, code: string, run: { runId?: string; member?: string } = {}) {
+/**
+ * Answer `{ code }` and the run, the request member or the source's failure `error` it is about, if any. A body never
+ * carries a message.
+ */
+export function fail(c: Context, code: string, run: { runId?: string; member?: string; error?: string } = {}) {
   const status = statuses[code];
   return status === undefined ? c.json({ code: codes.internal, ...run }, 500) : c.json({ code, ...run }, status);
 }

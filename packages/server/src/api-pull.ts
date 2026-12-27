@@ -8,7 +8,7 @@ import { globalRequest } from "./api-runs.js";
 import type { Pull } from "./pull-answer.js";
 
 /** Nothing, or a JSON object with no key, the only bodies `POST /pull` takes. Whitespace alone is neither. */
-function empty(text: string) {
+export function empty(text: string) {
   if (text === "") return true;
   try {
     const body: unknown = JSON.parse(text);

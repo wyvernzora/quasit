@@ -39,6 +39,7 @@ function settingsApp(store = inMemoryKeyValueStore()) {
         workflows: {
           ...workflowGate({ keeper, deployed, parts, log: vi.fn(), notifier, run: vi.fn() }, stored),
           states: () => Promise.resolve([]),
+          runOnce: () => Promise.resolve("not_found"),
         },
         reconnect: () => Promise.resolve(),
         secrets: undefined,

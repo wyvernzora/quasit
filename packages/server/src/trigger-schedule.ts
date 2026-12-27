@@ -2,22 +2,39 @@ import { named, type TickContext, triggerRuns } from "./trigger-run.js";
 import type { ScheduleTrigger } from "./triggers.js";
 
 /**
+ * Fire the trigger once for `scheduledAt`: ask for one run with that time as the only item, unless the guard a polled
+ * tick shares holds the workflow. That is `polling` while a poll it made under its previous trigger is in flight, until
+ * the source's execution has stopped, or `running` while a run it started is active and the trigger allows no overlap.
+ * Resolves once the run is admitted or refused.
+ */
+export function scheduleTick(trigger: ScheduleTrigger, context: TickContext) {
+  const runs = triggerRuns(trigger, context);
+  const state = context.state(trigger.id);
+  return (scheduledAt: Date) =>
+    state.polling
+      ? ("polling" as const)
+      : !trigger.overlap && runs.active()
+        ? ("running" as const)
+        : runs.launch([{ scheduledAt: scheduledAt.toISOString() }]);
+}
+
+/**
  * Start one run of the workflow's task at each time the trigger's expression names after now, with that time as the only
- * item. A time that falls while a run the trigger started is active is skipped, unless the trigger allows overlap. A
- * timer that wakes after several due times fires once, for the latest, and the trigger waits for the next time after
- * that. Returns what stops it and `next`, the time it fires next in milliseconds since the Unix epoch.
+ * item. A time that falls while the guard of `scheduleTick` holds the workflow is skipped. A timer that wakes after
+ * several due times fires once, for the latest, and the trigger waits for the next time after that. Returns what stops
+ * it and `next`, the time it fires next in milliseconds since the Unix epoch.
  */
 export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
   const { schedule } = trigger;
-  const runs = triggerRuns(trigger, context);
+  const tick = scheduleTick(trigger, context);
   let timer: NodeJS.Timeout | undefined;
   let next = schedule.nextRun(new Date());
   function fire(scheduledAt: Date) {
-    if (!trigger.overlap && runs.active()) {
-      context.log({ level: "info", msg: "tick skipped", ...named(trigger), reason: "running" });
+    const started = tick(scheduledAt);
+    if (typeof started === "string") {
+      context.log({ level: "info", msg: "tick skipped", ...named(trigger), reason: started });
       return;
     }
-    const started = runs.launch([{ scheduledAt: scheduledAt.toISOString() }]);
     context.track(started.then(() => undefined));
   }
   // A Node timer counts on a monotonic clock, which stands still while the machine is suspended and does not follow a
