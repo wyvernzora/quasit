@@ -971,16 +971,27 @@ exists, and each is `404` `not_found`.
   ordered by name, each draft's `paths` sorted, and no file's text.
 - `GET /drafts/<name>` answers `200` with `{ "name", "version", "base", "overlay" }`. A name that
   holds no draft, or that breaks the name rule, is `404` `not_found`.
-- `PUT /drafts/<name>` takes `{ "version", "overlay" }` and nothing else, and answers `200` with
-  `{ "name", "version", "base" }`. `version` 0 creates the draft, on the commit `GET /commit`
-  names at that moment, including a commit whose files do not load. Any other version replaces
-  the draft's whole file set and keeps its `base`. Each write gives the draft a new `version`,
+- `PUT /drafts/<name>` takes `{ "version", "overlay" }` and an optional `base`, and nothing else,
+  and answers `200` with `{ "name", "version", "base" }`. `version` 0 creates the draft, on the
+  commit `GET /commit` names at that moment, including a commit whose files do not load. Any
+  other version replaces the draft's whole file set and keeps its `base`. A `base` that is the
+  full object name of the deployed commit also sets the draft's `base` to it, in the same write;
+  one that names another commit is refused with `409` `stale` and no `paths`, and nothing
+  changes, since the writer worked against a commit that is no longer deployed. Any other `base`
+  is `400` `invalid` with `Expected a full object name at /base`. Each write gives the draft a new `version`,
   taken from one sequence for all drafts, so a draft's versions grow but not by one, and a version
   is never given twice, also after a draft is deleted and created again under the same name. A write that names any version but the stored one, 0 for a draft that does
   not exist, is refused with `409` `conflict` and no message, so a client never overwrites a write
   it has not read; of two writes made on one version exactly one applies.
 - `DELETE /drafts/<name>` answers `200` with `{}` once the draft is gone, and `404` `not_found` when
   there was none. It names no version.
+
+A writer resolves a draft that a [publish](#publish-a-draft) refused as `stale` by rewriting it
+against the deployed commit: for each path the refusal names, it either drops the path from the
+overlay or keeps its own text, and writes the result with `base` set to the deployed commit. The
+publish then compares nothing and the draft's text wins for every path it keeps. The server merges
+nothing and never looks into the files to resolve; a write is one store write under the version
+check, never a deletion and a new draft.
 
 A name is 1 to 63 characters of `a-z`, `0-9` and `-`, and does not start with `-`. A `PUT` to any
 other name is refused `400` with `{ "code": "invalid", "message": "A draft name is 1 to 63
@@ -999,7 +1010,7 @@ server stops and in the [database](#database) they survive a restart. Writes and
 at a time, and shutdown waits for one under way. A store that cannot be read or written is answered
 `503` `unavailable`. Each write is logged as `draft stored` with the `name` and the `version`, each
 deletion as `draft deleted` with the `name`, and each write the route itself refuses, as `invalid`
-for its name or its body, as `conflict` or as the 65th draft, as `draft refused` at
+for its name or its body, as `conflict`, as `stale` or as the 65th draft, as `draft refused` at
 `level: "error"` with its `code` and a `reason`, the message for `invalid`. A body over the ceiling,
 which is answered `413` `limit` before the route reads it, as for `PUT /settings`, and a request
 refused as `publish_off` are not logged. No entry quotes a file's
