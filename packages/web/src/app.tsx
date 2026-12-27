@@ -12,14 +12,15 @@ import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
-import { isKeptPlan } from "./stored.js";
 import { settingsScreen, useSettings } from "./use-settings.js";
 import { ViewBoundary } from "./view-boundary.js";
 import { WorkflowScreens } from "./workflow-screens.js";
+import { isKeptPlan } from "./stored.js";
 
 /**
  * The console: the sections beside a header and the screen in view. The views stay mounted so that switching keeps
- * what each holds, with the test plan the runs and the files share.
+ * what each holds, with the test plan the runs and the files share. Each has its own error boundary, so a screen that
+ * throws while it renders shows its error only where it is shown, and the others keep what they hold.
  */
 export function App() {
   const [at, setAt] = useState(() => route(location.hash));
@@ -59,25 +60,38 @@ export function App() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
           <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
           <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-page dark:border">
-            <ViewBoundary at={location.hash}>
-              <div hidden={at.view !== "runs"}>
+            <div hidden={at.view !== "runs"}>
+              <ViewBoundary at={location.hash}>
                 <RunsView
                   active={at.view === "runs"}
                   at={at}
                   workflows={settings.state.answer?.settings.workflows ?? []}
                 />
-              </div>
-              <div hidden={at.view !== "tasks"}>
+              </ViewBoundary>
+            </div>
+            <div hidden={at.view !== "tasks"}>
+              <ViewBoundary at={location.hash}>
                 <TasksView active={at.view === "tasks"} at={at} settings={settings} />
-              </div>
-              <div className="view" hidden={at.view !== "files"}>
+              </ViewBoundary>
+            </div>
+            <div className="view" hidden={at.view !== "files"}>
+              <ViewBoundary at={location.hash}>
                 <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
-              </div>
-              <div hidden={at.view !== "workflows"}>
+              </ViewBoundary>
+            </div>
+            <div hidden={at.view !== "workflows"}>
+              <ViewBoundary at={location.hash}>
                 <WorkflowScreens active={at.view === "workflows"} at={at} settings={settings} />
-              </div>
-              {unbuilt.map(screen => at.view === screen && <UnbuiltView key={screen} screen={screen} />)}
-            </ViewBoundary>
+              </ViewBoundary>
+            </div>
+            {unbuilt.map(
+              screen =>
+                at.view === screen && (
+                  <ViewBoundary key={screen} at={location.hash}>
+                    <UnbuiltView screen={screen} />
+                  </ViewBoundary>
+                ),
+            )}
           </main>
         </div>
       </div>
