@@ -1,0 +1,72 @@
+import { folderLabel } from "./folders.js";
+import { control, FormField, invalid } from "./form-controls.js";
+import type { WorkflowForm } from "./workflow-form.js";
+
+interface Props {
+  readonly form: WorkflowForm;
+  readonly errors: Readonly<Record<string, string>>;
+  /** The folders it can be filed in, "" for unsorted. */
+  readonly folders: readonly string[];
+  /** The tasks it can start. */
+  readonly tasks: readonly string[];
+  readonly onChange: (change: Partial<WorkflowForm>) => void;
+}
+
+/** The form's first fields: the workflow's name, its folder, and the task it starts, whose change clears the input. */
+export function ConfigBasics({ form, errors, folders, tasks, onChange }: Props) {
+  return (
+    <>
+      <FormField name="name" label="Name" error={errors.name}>
+        <input
+          {...invalid("name", errors.name)}
+          value={form.name}
+          type="text"
+          className={control + " max-w-[420px]"}
+          onChange={event => {
+            onChange({ name: event.target.value });
+          }}
+        />
+      </FormField>
+      <FormField
+        name="folder"
+        label="Folder"
+        error={errors.folder}
+        help="Folders only organise the list. Moving a workflow applies when you save."
+      >
+        <select
+          {...invalid("folder", errors.folder)}
+          className={control + " max-w-[420px] font-mono text-[12.5px]"}
+          value={form.folder}
+          onChange={event => {
+            onChange({ folder: event.target.value });
+          }}
+        >
+          {folders.map(folder => (
+            <option key={folder} value={folder}>
+              {folderLabel(folder)}
+            </option>
+          ))}
+        </select>
+      </FormField>
+      <FormField
+        name="task"
+        label="Task it starts"
+        error={errors.task}
+        help="Workflows always start the Published version of the task."
+      >
+        <select
+          {...invalid("task", errors.task)}
+          className={control + " max-w-[420px]"}
+          value={form.task}
+          onChange={event => {
+            onChange({ task: event.target.value, input: {} });
+          }}
+        >
+          {tasks.map(task => (
+            <option key={task}>{task}</option>
+          ))}
+        </select>
+      </FormField>
+    </>
+  );
+}
