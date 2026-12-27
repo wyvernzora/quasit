@@ -13,11 +13,11 @@ HTTP and MCP [connections](#3-connections), the server with its HTTP API and
 Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
 Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
-today, and so does running and deploying a
-[git commit](#4-workspace-and-versioning), and
-[publishing](#publishing) drafts. OpenAPI connections,
-[deployment settings](#deployment-settings) kept by the server
-and the [web IDE](#7-web-ide) are proposals.
+today, and so do running and deploying a
+[git commit](#4-workspace-and-versioning),
+[publishing](#publishing) drafts and the
+[deployment settings](#deployment-settings) the server keeps. OpenAPI
+connections and the [web IDE](#7-web-ide) are proposals.
 The [roadmap](ROADMAP.md) orders them. Verify implementation status in
 the source.
 
@@ -936,8 +936,7 @@ atomic creation and ordered persistence.
 
 ### Deployment settings
 
-Implemented, apart from the author of published commits, which comes
-with [publishing](#publishing). The server keeps what a deployment
+Implemented. The server keeps what a deployment
 runs and reaches, apart from the code, and no commit holds any of it.
 
 | Setting | Content |
