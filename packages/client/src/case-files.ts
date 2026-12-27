@@ -26,14 +26,17 @@ const isReal = async (path: string, file = false) => {
   return (file ? found?.isFile() : found?.isDirectory()) === true;
 };
 
+/** How the catalog reads a manifest: text keys, the core schema, no custom tags and no aliases. */
+const manifestOptions = { stringKeys: true, schema: "core", resolveKnownTags: false, maxAliasCount: 0 } as const;
+
 /**
  * Check that the manifest in `directory` names the task `task`, by giving no `name` or that one. A case of a directory
- * whose manifest names another task would run that other task's code. A manifest that is not YAML is left to the
- * server, whose refusal names the line at fault.
+ * whose manifest names another task would run that other task's code. The manifest is read as the catalog reads it, so
+ * the two agree on its name. A manifest that is not YAML is left to the server, whose refusal names the line at fault.
  */
 export async function checkTaskName(directory: string, task: string) {
   const manifest: unknown = await readFile(join(directory, "task.yaml"), "utf8")
-    .then(text => parse(text) as unknown)
+    .then(text => parse(text, manifestOptions) as unknown)
     .catch(() => undefined);
   const name = isObject(manifest) ? manifest.name : undefined;
   if (name !== undefined && name !== task)

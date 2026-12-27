@@ -144,6 +144,16 @@ test("a case of a directory whose manifest names another task is refused and not
   expect(fetching).toHaveBeenCalledTimes(2);
 });
 
+test("a manifest naming another task is refused even when its keys collide under YAML's default schema", async () => {
+  const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
+  // The catalog reads keys as text, so "01" and "1" are two properties of task b, not one key given twice.
+  const manifest = "name: b\ndescription: x\ninput:\n  type: object\n  properties:\n    01: {}\n    1: {}\n";
+  const workspace = await directory({ "tasks/a/task.yaml": manifest, "tasks/a/cases/x.json": "{}" });
+  const { error } = await capture(runCommand, ["a", "--case", "x", "--workspace", workspace]);
+  expect(error).toEqual([`The task.yaml in ${join(workspace, "tasks/a")} names another task than "a"`]);
+  expect(fetching).not.toHaveBeenCalled();
+});
+
 test.each([
   ["the case file", "tasks/a/b/cases/x.json"],
   ["the cases directory", "tasks/a/b/cases"],
