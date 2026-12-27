@@ -5,13 +5,14 @@ import { codeChip, codeFile, othersText } from "../src/workflow-code.js";
 
 const task = { name: "helpdesk/triage/triage-ticket", driver: "typescript", description: "", tools: [] };
 const placed = { ...task, path: "tasks/helpdesk/triage/triage-ticket" };
+const mounted = { ...task, unlisted: "mounted" } as const;
 
 test("a task's file is its task.ts, else its task.md, and a mounted task has none", () => {
   const files = { "tasks/helpdesk/triage/triage-ticket/task.md": "# Prompt", "tasks/other/task.ts": "x" };
   expect(codeFile(placed, files)).toEqual({ label: "triage-ticket/task.md", name: "task.md", text: "# Prompt" });
   const both = { ...files, "tasks/helpdesk/triage/triage-ticket/task.ts": "code" };
   expect(codeFile(placed, both)).toEqual({ label: "triage-ticket/task.ts", name: "task.ts", text: "code" });
-  expect(codeFile(task, both)).toBeUndefined();
+  expect(codeFile(mounted, both)).toBeUndefined();
   expect(codeFile(placed, {})).toBeUndefined();
 });
 

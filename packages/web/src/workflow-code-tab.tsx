@@ -9,6 +9,7 @@ import { ReadFailure } from "./read-failure.js";
 import { taskHash } from "./route.js";
 import type { Workflow } from "./settings.js";
 import type { TaskEntry } from "./tasks.js";
+import { unlistedText } from "./unlisted.js";
 import { codeChip, codeFile, othersText } from "./workflow-code.js";
 
 interface Props {
@@ -30,8 +31,7 @@ export function WorkflowCode({ workflow, workflows, task, files, error, onRetry 
   if (error !== undefined) return <ReadFailure what="The files" error={error} onRetry={onRetry} />;
   if (files === undefined) return <p className={muted}>Reading the files…</p>;
   if (task === undefined) return <p className={muted}>The server lists no task named {workflow.task}.</p>;
-  if (task.path === undefined)
-    return <p className={muted}>This task comes from a mount. Its code is not kept in this workspace.</p>;
+  if (task.unlisted !== undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   const file = codeFile(task, files.files);
   const others = othersText(workflows, workflow);
   return (

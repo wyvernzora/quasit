@@ -1,4 +1,5 @@
 import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "./settings.js";
+import type { Unlisted } from "./unlisted.js";
 
 /** A binding of a task's manifest: the alias the task calls, its target, and the input properties its `with` pins. */
 export interface Binding {
@@ -7,14 +8,13 @@ export interface Binding {
   readonly pinned?: readonly string[];
 }
 
-/** A task as `GET /tasks` describes it. `path` is absent for a task whose files a checkout does not own. */
-export interface TaskEntry {
+/** A task as `GET /tasks` describes it: its directory as `path`, or for a task whose files it lists none, why not. */
+export type TaskEntry = {
   readonly name: string;
   readonly driver: string;
   readonly description: string;
-  readonly path?: string;
   readonly tools: readonly Binding[];
-}
+} & ({ readonly path: string; readonly unlisted?: never } | { readonly unlisted: Unlisted; readonly path?: never });
 
 /** What `GET /tasks` answers. */
 export interface TasksAnswer {
