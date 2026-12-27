@@ -1,4 +1,4 @@
-import type { Overlay, OverlayCatalog } from "@quasit/catalog";
+import type { OverlaidOptions, Overlay, OverlayCatalog } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { relativeMessage, workspaceRoots } from "./check-diagnostics.js";
@@ -13,9 +13,9 @@ export function catalogHolder(initial: OverlayCatalog, workspace: string) {
   let current = initial;
   return {
     snapshot: () => current.snapshot(),
-    overlaid: async (overlay: Overlay) => {
+    overlaid: async (overlay: Overlay, options?: OverlaidOptions) => {
       try {
-        return await current.overlaid(overlay);
+        return await current.overlaid(overlay, options);
       } catch (error) {
         // The refusal keeps its class and what it carries, such as the commit it read; only its message changes.
         if (error instanceof QuasitError && error.code === codes.invalid)

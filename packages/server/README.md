@@ -769,11 +769,19 @@ every task file of the workspace a run started now would read, the working tree 
 [deployed commit](#deploying), which `commit` then names. Each file is keyed by its path from the
 workspace root, the path an [overlay](#a-test-run-under-an-overlay) names it with, and the paths are
 sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
-implementation file under `tasks/`. A [mounted task](#mounted-tasks)'s files, a
-task's saved cases and any other file, such as a README or `mounts.yaml`, are
-not included. `overlays` and `save` say whether the server was started with `--overlays` and with
-`--save`. The workspace is
-read afresh for each request, with the checks every load gets. The answer waits for the read at
+implementation file under `tasks/`, and each of its saved cases, a
+[case file](../catalog/README.md#case-files) `cases/<name>.json` in its directory. A case file is
+read as text and never checked, so one that is not a valid case is listed as it is, to be seen and
+put right; one whose bytes are no text an overlay could hold, such as an empty file, and a symbolic
+link are left out. A [mounted task](#mounted-tasks)'s files and cases, a task in a namespace named
+`cases`, and any other file, such as a README, a file in `cases/` with another name or
+`mounts.yaml`, are not included. `overlays` and `save` say whether the server was started with
+`--overlays` and with `--save`. The workspace is
+read afresh for each request, with the checks every load gets; only this read, and the one a
+[save](#save-files) answers with, reads case files, never a run or a check. The answer has no bound
+of its own on the number of files or their bytes, case files included: only the read's deadline
+below bounds it. An overlay sent back is held to the catalog's limits, 512 paths and 4 MiB of
+text, and a case file counts toward them as any file does. The answer waits for the read at
 most the deadline of a check, 60 seconds or the embedding host's `checkLimits`, and no longer once
 the client goes away, but the read itself is not stopped: it runs to its end and its result is
 dropped. A
@@ -2157,7 +2165,8 @@ instead. A task named exactly
 The [connections](#connections) and [server settings](#server-settings) change with the settings,
 with no restart. The inference driver opens once, without a list of models. Tasks are read again for
 every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
-saved test cases, in a `cases/` directory beside its files, are never read. The catalog accepts
+saved test cases, in a `cases/` directory beside its files, are never read by a run or a check:
+only `GET /files` and the answer of a [save](#save-files) read them, as text. The catalog accepts
 the tasks only as a whole: while any task is invalid the server runs
 [none](#a-workspace-that-does-not-load), and a broken task file added while it runs makes every run
 fail until the file is fixed. A task whose model Pi does
