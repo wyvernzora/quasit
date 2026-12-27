@@ -45,6 +45,9 @@ test("the sets are every prefix of the tasks' sets, in order, each counting its 
 test("a set's sub-sets follow it, before a set whose name only starts with its name", () => {
   expect(taskSets(["a-foo/x", "a/b/x", "a/x", "a/c/x"]).map(({ set }) => set)).toEqual(["a", "a/b", "a/c", "a-foo"]);
   expect(["b", "a/b", "a-b", "a"].sort(pathOrder)).toEqual(["a", "a/b", "a-b", "b"]);
+  // By the alphabet, not by code unit, where every capital letter comes before every small one.
+  expect(["b", "B", "a", "A/b"].sort(pathOrder)).toEqual(["a", "A/b", "b", "B"]);
+  expect(["sets/b", "Sets/a", "sets/A"].sort(pathOrder)).toEqual(["sets/A", "sets/b", "Sets/a"]);
 });
 
 test("a set's tile is its last segment's first two letters on one of four colours, the same on every call", () => {
