@@ -44,15 +44,24 @@ export function answered(state: HistoryState, task: string, cursor: string, outc
   return { task, commits: [...state.commits, ...outcome.page.commits], read: true, cursor: outcome.page.cursor };
 }
 
+// ponytail: pages are read on their own for a commit the address names only up to 200 commits, four pages; a link to an older one opens the newest until its page is asked for. A server route that finds a commit's place would lift it.
+export const searched = 200;
+
+/** The commit the address names, when it names one by its full object name; any other segment names none. */
+const named = (wanted: string | undefined) =>
+  wanted !== undefined && /^[0-9a-f]{40}$/.test(wanted) ? wanted : undefined;
+
 /**
  * Which commit is selected: the one the address names, else the newest; `undefined` while the named one may still be
- * on a page not read yet, or before there is any. A name the whole history does not hold selects the newest.
+ * on a page not read yet, or before there is any. A name that the whole history does not hold, or that is not among
+ * the commits read once `searched` of them are, selects the newest.
  */
 export function selection(state: HistoryState, wanted: string | undefined): number | undefined {
   if (state.commits.length === 0) return undefined;
-  const index = wanted === undefined ? 0 : state.commits.findIndex(({ commit }) => commit === wanted);
+  const name = named(wanted);
+  const index = name === undefined ? 0 : state.commits.findIndex(({ commit }) => commit === name);
   if (index >= 0) return index;
-  return state.cursor === undefined ? 0 : undefined;
+  return state.cursor === undefined || state.commits.length >= searched ? 0 : undefined;
 }
 
 /**
