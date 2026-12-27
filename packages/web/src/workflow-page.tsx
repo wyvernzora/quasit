@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Tabs, TabsContent } from "./components/ui/tabs.js";
 import type { ContractsAnswer } from "./may-call.js";
+import { useDayStats, WorkflowRuns } from "./workflow-runs.js";
 import { Page } from "./page-header.js";
 import { PageTab, PageTabs } from "./page-tabs.js";
 import { type WorkflowTab, workflowHash } from "./route.js";
@@ -23,8 +24,9 @@ interface Props {
   readonly busy: boolean;
   readonly onSwitch: () => void;
   readonly onRun: (workflow: Workflow) => void;
-  /** The tabs' contents, each under the overview. */
-  readonly runs: ReactNode;
+  /** Whether the page is shown, which is when its runs refresh. */
+  readonly active: boolean;
+  /** The other tabs' contents, each under the overview. */
   readonly config: ReactNode;
   readonly code: ReactNode;
 }
@@ -40,8 +42,10 @@ export function WorkflowPage({
   busy,
   onSwitch,
   onRun,
+  active,
   ...tabs
 }: Props) {
+  const stats = useDayStats(workflow.id, active);
   return (
     <Page label={"Workflow " + workflow.name}>
       <WorkflowHeader workflow={workflow} problem={problem} busy={busy} onSwitch={onSwitch} onRun={onRun} />
@@ -53,13 +57,18 @@ export function WorkflowPage({
         className="gap-3.5"
       >
         <PageTabs>
-          <PageTab value="runs">Runs</PageTab>
+          <PageTab value="runs" className="gap-1.5">
+            Runs
+            {stats.data && (
+              <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{stats.data.runs}</span>
+            )}
+          </PageTab>
           <PageTab value="config">Configuration</PageTab>
           <PageTab value="code">Code</PageTab>
         </PageTabs>
         <WorkflowOverview workflow={workflow} tasks={tasks} contracts={contracts} problems={problems} />
         <TabsContent value="runs" className="flex flex-col gap-3.5">
-          {tabs.runs}
+          <WorkflowRuns workflow={workflow.id} stats={stats} active={active && tab === "runs"} />
         </TabsContent>
         <TabsContent value="config" className="flex flex-col gap-3.5">
           {tabs.config}

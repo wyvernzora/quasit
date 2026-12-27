@@ -38,14 +38,14 @@ export function axisLabel(from: string, period: Period, index: number) {
 }
 
 /**
- * One bar per slice, as tall as its runs against the busiest slice: the succeeded part below and the failed part
- * stacked on top, at least `leastFailed` pixels when there is any failure.
+ * One bar per slice, as tall as its runs against the busiest slice in a chart `height` pixels tall: the succeeded part
+ * below and the failed part stacked on top, at least `leastFailed` pixels when there is any failure.
  */
-export function bars(slices: readonly Slice[], period: Period): Bar[] {
+export function bars(slices: readonly Slice[], period: Period, height = chartHeight): Bar[] {
   const most = Math.max(1, ...slices.map(slice => slice.runs));
   return slices.map(({ from, runs, failed }, index) => ({
-    ok: Math.round(((runs - failed) / most) * chartHeight),
-    failed: failed ? Math.max(leastFailed, Math.round((failed / most) * chartHeight)) : 0,
+    ok: Math.round(((runs - failed) / most) * height),
+    failed: failed ? Math.max(leastFailed, Math.round((failed / most) * height)) : 0,
     label: axisLabel(from, period, index),
     tip: when(from, period) + ", " + count(runs) + " runs" + (failed ? ", " + String(failed) + " failed" : ""),
   }));

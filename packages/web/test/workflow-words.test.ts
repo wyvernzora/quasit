@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { everyText, interval, lastRunText, triggerWords, wordsText } from "../src/workflow-words.js";
+import { daySum, everyText, interval, lastRunText, triggerWords, wordsText } from "../src/workflow-words.js";
 
 test("an interval is written in the largest unit that divides it at least twice", () => {
   expect(everyText(60)).toBe("60 s");
@@ -47,4 +47,13 @@ test("a schedule reads as its expression and its zone, UTC when it names none", 
 test("the words as one line put the zone after the expression", () => {
   expect(wordsText({ cron: "0 9 * * MON", zone: "UTC" })).toBe("0 9 * * MON, UTC");
   expect(wordsText({ text: "polls claim every 60 s" })).toBe("polls claim every 60 s");
+});
+
+test("the chart's line counts the day's runs and failures, timing a lone failure", () => {
+  const at = new Date(2026, 11, 27, 3, 12, 40).getTime();
+  expect(daySum(0, 0)).toBe("0 runs in the last 24 hours.");
+  expect(daySum(1, 0)).toBe("1 run in the last 24 hours, 0 failed.");
+  expect(daySum(1912, 2, at)).toBe("1,912 runs in the last 24 hours, 2 failed.");
+  expect(daySum(912, 1, at)).toBe("912 runs in the last 24 hours, 1 failed at 03:12.");
+  expect(daySum(912, 1)).toBe("912 runs in the last 24 hours, 1 failed.");
 });

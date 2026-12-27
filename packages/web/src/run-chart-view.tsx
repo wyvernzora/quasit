@@ -2,15 +2,25 @@ import { bars, chartHeight, chartSummary } from "./run-chart.js";
 import type { Slice } from "./run-metrics.js";
 import type { Period } from "./run-query.js";
 
+interface ChartProps {
+  readonly slices: readonly Slice[];
+  readonly period: Period;
+  /** The height of the tallest bar in pixels. */
+  readonly height?: number;
+  /** The line beside the legend, in place of the totals. */
+  readonly sum?: string;
+}
+
 /** The diagonal red stripes the design draws failures in. */
 export const stripes = "bg-[repeating-linear-gradient(45deg,var(--bar-bad)_0_3px,var(--bar-stripe)_3px_6px)]";
 
 /**
  * The runs of a period as one bar per slice, drawn with plain elements: succeeded runs in green, failed ones striped
- * and stacked on top, an axis label under some bars and a tooltip on each, then the legend and the totals.
+ * and stacked on top, an axis label under some bars and a tooltip on each, then the legend and the totals, or `sum`
+ * in their place.
  */
-export function RunChart({ slices, period }: { readonly slices: readonly Slice[]; readonly period: Period }) {
-  const shown = bars(slices, period);
+export function RunChart({ slices, period, height = chartHeight, sum }: ChartProps) {
+  const shown = bars(slices, period, height);
   const { line, label } = chartSummary(slices, period);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -18,7 +28,7 @@ export function RunChart({ slices, period }: { readonly slices: readonly Slice[]
         role="img"
         aria-label={label}
         className="flex items-end gap-[3px] border-b-[1.5px] border-input pt-1.5"
-        style={{ height: chartHeight }}
+        style={{ height }}
       >
         {shown.map((bar, index) => (
           <div key={index} title={bar.tip} className="flex h-full flex-1 flex-col justify-end">
@@ -44,7 +54,7 @@ export function RunChart({ slices, period }: { readonly slices: readonly Slice[]
           Failed, striped and stacked on top
         </span>
         <span className="flex-1" />
-        <strong>{line}</strong>
+        <strong>{sum ?? line}</strong>
       </div>
     </div>
   );
