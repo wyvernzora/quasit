@@ -33,8 +33,6 @@ const options = {
   enableConstEnums: false,
   cwd: "/",
   $refOptions: { resolve: { external: false, file: false, http: false } },
-  // Length bounds would become tuples, one element per item: a bound of millions from a 100-byte schema.
-  ignoreMinAndMaxItems: true,
 } as const;
 
 /** The most text one tool's types may take, and the task's own. A tool over it is typed as unknown. */

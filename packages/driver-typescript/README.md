@@ -227,9 +227,12 @@ one: a definition under `$defs` or `definitions` reached through a `$ref` with n
 since a definition is left as it is because the converter would carry `unknown` over the keywords
 of every schema that refers to it, and a schema whose only keywords are `format`, `contentMediaType`,
 `contentEncoding` or a bound such as `minLength`. A 2020-12 tuple, `prefixItems` with `items`, is
-converted as draft 2019-09 writes it, so `[string, number]` stays a tuple. Array
-length bounds, `minItems` and `maxItems`, are not reflected in the types: such an array is a plain
-array, because the converter would write one tuple element per item.
+converted as draft 2019-09 writes it, so `[string, number]` stays a tuple. A tuple's elements at
+and past its `minItems`, 0 when it has none, are optional: without `minItems` that tuple is
+`[] | [string] | [string, number]`. A tuple closed to more elements whose `minItems` is past its
+length admits nothing, and its type is the tuple of its listed elements, all required. Other array length bounds, `minItems` of an array that lists no
+elements and every `maxItems`, are not reflected in the types: such an array is a plain array,
+because the converter would write one tuple element per item.
 
 Every `task.ts` is checked twice in one program, with `strict` on and the ES2022 library the
 transpile target names, without the DOM, Node or any package, whatever a task's triple-slash

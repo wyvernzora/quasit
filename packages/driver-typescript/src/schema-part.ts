@@ -44,12 +44,22 @@ const tuple = new Map([
   ["items", "additionalItems"],
 ]);
 
+// The converter would expand a length bound into a tuple of one element per item: a bound of millions from a 100-byte
+// schema. Only a tuple's `minItems` is kept, which marks its listed elements at and past it as optional.
+const bounds = (key: string, listed: boolean) => key === "maxItems" || (key === "minItems" && !listed);
+
 function walk(schema: Json, base: string, definition = false): Json {
   if (!isObject(schema)) return schema;
   const tupled = Array.isArray(schema.prefixItems);
+  const listing = tupled ? schema.prefixItems : schema.items;
+  const listed = Array.isArray(listing);
+  // A closed tuple whose `minItems` is past its length admits nothing. The converter would give it an open tail, so the
+  // bound is cut to the length: the type is the tuple of the listed elements, all required.
+  const closedAt = listed && schema[tupled ? "items" : "additionalItems"] === false ? listing.length : Infinity;
   const entries = Object.entries(schema).flatMap(([given, value]): [string, Json][] => {
-    if (dropped.has(given) || (tupled && given === "additionalItems")) return [];
+    if (dropped.has(given) || bounds(given, listed) || (tupled && given === "additionalItems")) return [];
     const key = (tupled ? tuple.get(given) : undefined) ?? given;
+    if (key === "minItems" && typeof value === "number") return [[key, Math.min(value, closedAt)]];
     if (key === "$ref") return [[key, rebase(value, base)]];
     if (key === "description" && typeof value === "string") return [[key, inert(value)]];
     if (lists.has(key) && Array.isArray(value)) return [[key, value.map(child => walk(child, base))]];
