@@ -3,6 +3,7 @@
 @import 'tailwindcss' source('.');
 @import 'tw-animate-css';
 @import './page.css' layer(base);
+@import './fonts.css';
 
 /* The console's design, Graphite: its light colours as the design draws them, its dark colours from the style's dark
    tokens. shadcn/ui's variable names carry the colours its components read; the design's own tokens follow. Tailwind's
@@ -117,6 +118,11 @@
   }
 }
 
+@theme {
+  --font-sans: 'Hanken Grotesk Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, monospace;
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -179,7 +185,7 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
     font-size: 14px;
     line-height: 1.45;
   }
