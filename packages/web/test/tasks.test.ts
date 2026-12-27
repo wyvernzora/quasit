@@ -48,15 +48,12 @@ test("a task is called by the other tasks that bind it", () => {
   expect(calledBy(tasks, "a")).toEqual([]);
 });
 
-test("the list filters by a piece of the name and by whether a workflow starts or a task calls each", () => {
+test("the list filters by whether a workflow starts or a task calls each", () => {
   const tasks = [task("s/route", ["s/classify"]), task("s/classify"), task("s/sweep"), task("s/idle")];
   const rows = taskRows(tasks, [workflow("1", "s/route"), workflow("2", "s/sweep", { enabled: false })], []);
-  const names = (text: string, usage: Usage) => rows.filter(row => shows(row, text, usage)).map(row => row.task.name);
-  expect(names("", "all")).toEqual(["s/route", "s/classify", "s/sweep", "s/idle"]);
-  expect(names("", "started")).toEqual(["s/route", "s/sweep"]);
-  expect(names("", "called")).toEqual(["s/classify"]);
-  expect(names("", "unused")).toEqual(["s/idle"]);
-  expect(names(" ROUTE ", "all")).toEqual(["s/route"]);
-  expect(names("s/", "unused")).toEqual(["s/idle"]);
-  expect(names("route", "called")).toEqual([]);
+  const names = (usage: Usage) => rows.filter(row => shows(row, usage)).map(row => row.task.name);
+  expect(names("all")).toEqual(["s/route", "s/classify", "s/sweep", "s/idle"]);
+  expect(names("started")).toEqual(["s/route", "s/sweep"]);
+  expect(names("called")).toEqual(["s/classify"]);
+  expect(names("unused")).toEqual(["s/idle"]);
 });

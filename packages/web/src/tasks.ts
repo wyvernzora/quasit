@@ -63,9 +63,8 @@ export function taskRows(tasks: readonly TaskEntry[], workflows: readonly Workfl
   }));
 }
 
-/** Whether a row passes the filters: its name holds the text, ignoring case, and it is used as asked. */
-export function shows(row: TaskRow, text: string, usage: Usage) {
-  if (!row.task.name.toLowerCase().includes(text.trim().toLowerCase())) return false;
+/** Whether a row is used as the filter asks. */
+export function shows(row: TaskRow, usage: Usage) {
   const started = row.starters.length > 0;
   const called = row.callers.length > 0;
   if (usage === "started") return started;
