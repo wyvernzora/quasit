@@ -51,7 +51,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
 | Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Built |
 | Active switch | A workflow's `enabled` setting | Built |
-| Error workflow | [On-failure hook](#failures) that invokes a task | Built for triggered runs and polls |
+| Error workflow | [On-failure hook](#failures) that invokes a task | Built |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Built |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
@@ -71,14 +71,14 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
 | Session | Disposable driver state for an invocation, such as a conversation |
-| Workspace | The git repository that holds tasks. Today it also holds configuration |
+| Workspace | The git repository that holds tasks |
 | Deployment setting | A workflow, a connection or a server setting. The server keeps it, and no commit holds it |
 
 ## Architecture
 
 ```text
   git workspace ---> catalog ------+
-  tasks, configuration             |
+  tasks                            |
                                    v
   trigger sources ------------> engine ------> run trace, key-value store
   web IDE                          |
@@ -146,9 +146,8 @@ Three sources fill the namespace.
 - The catalog supplies tasks.
 - Each [connection](#3-connections) supplies the tools it publishes, under
   the connection's name.
-- The host supplies builtins such as the [lease tools](#leases), the
-  [key-value tools](#key-value-store) and the schedule
-  [trigger source](#5-triggers).
+- The host supplies builtins such as the [lease tools](#leases) and the
+  [key-value tools](#key-value-store).
 
 A task requests each tool by a local alias and a target name. The host's
 policy decides which requests to grant. Resolve the entire reachable graph
@@ -159,7 +158,7 @@ A binding can pin part of the target's input with `with`. The caller, a
 model included, is shown the target without the pinned properties and
 sends the rest, and the engine merges the pinned values into every call
 through that alias. A call that sends a pinned property fails as
-`invalid`, so a caller cannot override one. The engine checks the values
+`invalid`, or as `tool` when a test run refuses the call, so a caller cannot override one. The engine checks the values
 against the target's input schema while it resolves the graph. A value the
 schema rejects, a property it does not declare, or a keyword at its root
 whose meaning removing a property could change, such as `anyOf` or `$ref`,
@@ -219,7 +218,7 @@ Use two tiers.
 | Contract | Validation |
 | --- | --- |
 | Authored: tasks and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
-| Foreign: tools published by a connection | [Full JSON Schema](../packages/core/src/compile-foreign-schema.ts) with object roots, the same size and depth caps and a bound on reference expansion |
+| Foreign: tools published by an MCP connection | [Full JSON Schema](../packages/core/src/compile-foreign-schema.ts) with object roots, the same size and depth caps and a bound on reference expansion |
 
 Both tiers validate the original value with type coercion, default insertion
 and property removal disabled. Never drop a constraint to make a schema
@@ -561,7 +560,7 @@ connections:
 
 | Driver | Tools it publishes | Notes |
 | --- | --- | --- |
-| `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret. The task never sees it |
+| `http` | One `request` tool that takes a method, path, query and body | The host attaches the secret |
 | `mcp` | Each tool the server lists | Use the official MCP SDK |
 | `openapi` | One tool per operation in the service's specification | Later, through UTCP, when a service publishes a specification |
 
@@ -663,7 +662,7 @@ started it.
 
 With `--ref`, every run records the full object name of the commit it
 executed. The commit identifies the code of the whole dependency closure,
-mounted tasks included, so the source a run executed stays readable at
+mounted tasks included, so the source a run without an overlay executed stays readable at
 that commit through the
 [run-source endpoint](../packages/server/README.md#http-api) for as long as
 the repository holds it and, for a mounted task, the submodule's store
@@ -734,7 +733,7 @@ stays the store of history, and every run still pins a commit.
   and names those files, and each is resolved by taking one side whole.
   The server merges nothing.
 - **Workflows.** Implemented. A publish that would leave an enabled
-  [workflow](#workflows) without its task or its source, or with fixed
+  [workflow](#workflows) that works without its task or its source, or with fixed
   input the task no longer accepts, is refused.
 - **Saved cases.** Implemented. The client replays them before it
   publishes, as
@@ -832,9 +831,9 @@ one or changing its interval takes no commit.
   What it needs to know arrives as input, so a test run and a saved case
   supply it like any other value, and renaming a workflow changes no
   behaviour. History records the workflow of each run it started.
-- **Checked against the code.** The server checks a workflow when it is
+- **Checked against the code.** The server checks an enabled workflow when it is
   set and again whenever the deployed commit moves: the task and the
-  source exist, the source has the shape of a trigger source, the fixed
+  source exist, a source task declares an `items` array in its output, the fixed
   values fit the task's input schema, and that schema requires nothing
   beyond them and `items`. A change that fails is refused: a workflow
   when it is set, and a commit that would break an enabled workflow that
@@ -908,9 +907,10 @@ protocol and no durable resume.
 
 The host runs the task that the server settings name as `onFailure`
 when a run that a trigger or the API started fails, when a triggered run is refused,
-when a source starts failing, and at start-up for each run that a previous process left
-unfinished. Its input names the event, the workflow, the run, the
-trigger or both, the source of a failing source, and the error code of
+when a source starts failing, when a workflow or a connection breaks, when a pull is refused by a server that is not shutting down,
+and at start-up for each run that a previous process left
+unfinished. Its input names the event, what it concerns, such as a workflow, a run or
+a failing source, and the error code of
 every event but an interrupted run, and holds no message or payload. Every failed
 poll is recorded, but only a change of state notifies: a source that stays
 down notifies once, and so does a trigger whose batch is refused on every
@@ -967,7 +967,7 @@ runs and reaches, apart from the code, and no commit holds any of it.
 - **Applied while running.** A change takes no restart. A run in flight
   keeps the connections and limits it started with, as it keeps its
   commit.
-- **Checked.** A setting that names a task is checked against the
+- **Checked.** A setting that names a task, other than a disabled workflow, is checked against the
   deployed tasks when it is set and whenever the deployed commit moves.
   A connection that deployed tasks bind cannot be deleted.
 - **Reported, never fatal.** A setting the server cannot use when it
@@ -1101,7 +1101,8 @@ A case keeps a test run as a regression test: a file in the task's
 the expected output. The client saves one from the trace of a run that
 succeeded, with an answer for every call a replay answers, so it replays
 with every service away and asks no model, except when the root task is
-itself an inference task, which always runs. It replays every case of a
+itself an inference task, which always runs, or when the case holds no answer
+for a call of an inference task that failed in the run, so that task runs. It replays every case of a
 workspace with nothing live, failing a case whose run fails or whose
 output differs. Cases are committed with the workspace. The server never
 runs one: it lists them beside the task files, takes them in an
@@ -1234,7 +1235,7 @@ These observations cover the engine that exists.
 | Caught failure | A TypeScript parent over `Promise.allSettled()` returns the results of the children that succeeded and the `code` of the one that failed. The trace shows which child failed |
 | Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
 | Leases | A poll of a lease-claiming source never delivers an item whose lease an earlier run still holds. A released or expired lease delivers it again |
-| Pinned input | A pinned property is absent from the tool its caller is shown. A call that sends it fails as `invalid`. A binding that pins a value the target's schema rejects fails the run before the root starts |
+| Pinned input | A pinned property is absent from the tool its caller is shown. A call that sends it fails as `invalid`, or as `tool` when a test run refuses the call. A binding that pins a value the target's schema rejects fails the run before the root starts |
 | Key-value store | A key with a time-to-live is gone once it expires. A binding of a key-value tool that pins no namespace is refused. Two namespaces do not see each other's keys. With a database, entries survive a restart |
 
 Deployment requires all three retention checks. Unbounded retention is
