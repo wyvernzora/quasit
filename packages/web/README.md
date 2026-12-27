@@ -162,8 +162,11 @@ broken one, else the next time `GET /workflows/state` gives ("in 42 s", "in 12 m
 tomorrow", "30 Dec 07:00"), or a dash. The state and the newest runs are read again every three
 seconds while the screen is shown.
 
-What applies at once says what came of it in a toast at the foot of the screen, which stays until
-**Dismiss** or the next one. A switch writes the whole document with only that workflow's `enabled`
+What applies at once says what came of it in a toast at the foot of the screen, which closes by
+itself 8 seconds after it is shown, on **Dismiss**, or when the next one replaces it and starts the 8
+seconds again. It does not close while the pointer is over it or the keyboard focus is inside it,
+and gets a fresh 8 seconds once both have left. A screen reader is told each toast once, and the
+text stays for it after the toast closes. A switch writes the whole document with only that workflow's `enabled`
 changed; a `409` `conflict` reads the document again and says the switch was not applied. **Run
 once now** sends `POST /workflows/<id>/run` and says whether a run started, with its short ID,
 whether a poll returned nothing so that none started, whether the workflow's run is still going, or
