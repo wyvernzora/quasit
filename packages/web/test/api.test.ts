@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { describe, get, runPath } from "../src/api.js";
+import { describe, get } from "../src/api.js";
+import { runPath } from "../src/api-path.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
