@@ -18,7 +18,7 @@ Without `--overlays` the editor can check and run the files only as they are sav
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/history`, `/settings` and `/tasks` to `127.0.0.1:8081`:
+`/history`, `/settings`, `/tasks`, `/workflows` and `/server` to `127.0.0.1:8081`:
 
 ```sh
 corepack pnpm --filter @quasit/web dev
@@ -48,7 +48,7 @@ added to the test plan. On the right, when [`GET /settings`](../server/README.md
 problems, a warning button counts them ("1 problem", "2 problems") and opens the list, each
 problem's code and message in the server's order and words; it closes on Escape. With no problem it
 shows nothing. The count comes from the settings document, read when the page loads and when the
-workflows, the [tasks](#tasks) or the [runs](#runs) are opened.
+[workflows](#workflows), the [tasks](#tasks) or the [runs](#runs) are opened.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
@@ -138,6 +138,77 @@ the total), marked incomplete when the call reported only part of them; and **Co
 its kind, whether it reads or writes, and the shapes of the input and output it recorded. After these
 come, when there is one, the time it waited for a slot, its mode in a test run, its conversation, and
 a warning that the end of the trace may be missing when the run store reports a partial write.
+
+## Workflows
+
+The workflows screen, `#workflows`, lists the workflows of the server's
+[settings document](../server/README.md#settings) beside **Folders**: **All workflows**, then each
+folder in use as a tree with its count and a tile coloured by its top folder's name, and
+**unsorted** for the workflows filed in none. A folder opens at `#workflows?folder=<folder>` and
+narrows the table to the workflows in it and in the folders under it. **New workflow** opens a new
+one filed in the folder in view. With no workflow to show, a note says so and offers one.
+
+The table has a row per workflow in the document's order: its switch, its name linking to its page,
+the task's last segment linking to the task, the trigger in words ("polls claim-tickets every 60 s",
+or a schedule's cron expression and time zone, UTC when it names none), its newest run's status and
+time from `GET /runs?workflow=<id>&limit=1` ("Not yet" without one), when it next runs, and **Run
+once now**. A workflow switched on with a problem in the settings answer is broken, with the
+problem's message under its name. Next run reads "Off" for a workflow switched off, "Blocked" for a
+broken one, else the next time `GET /workflows/state` gives ("in 42 s", "in 12 min", "17:40", "07:00
+tomorrow", "30 Dec 07:00"), or a dash. The state and the newest runs are read again every three
+seconds while the screen is shown.
+
+What applies at once says what came of it in a toast at the foot of the screen, which stays until
+**Dismiss** or the next one. A switch writes the whole document with only that workflow's `enabled`
+changed; a `409` `conflict` reads the document again and says the switch was not applied. **Run
+once now** sends `POST /workflows/<id>/run` and says whether a run started, with its short ID,
+whether a poll returned nothing so that none started, whether the workflow's run is still going, or
+why the server refused. It is disabled for a broken workflow, with the problem's message as its
+tooltip; a workflow switched off can be run once.
+
+A workflow's page, `#workflows/<id>`, has its folders as a breadcrumb, its switch, a **Broken** chip
+and the problem's message when it is broken, and **Run once now**. Its tab is part of the address
+(`/runs`, `/config` or `/code`). Under the tabs the overview shows in three columns what starts it,
+the task it polls, which opens that task, or its schedule, which opens the Configuration tab; the
+task it starts, with its fixed input on the arrow; and what that task may call, one box per target:
+a task as a prompt task or a task, a tool as reading or writing through its connection or built in.
+A tool writes unless [`GET /contracts`](../server/README.md#http-api) says it only reads; its box is
+amber and broken when its connection did not answer or has a problem. A tool its connection listed
+with a contract that cannot be compiled, named in `unusable`, cannot be used, a tool of a connection
+with a problem that did not list it is broken, and any other target that is neither a task nor a
+tool of a connection that answered does not exist.
+
+- **Runs** charts the workflow's runs of the last 24 hours per hour, with the day's runs and
+  failures under the chart and the time of the failure when there was only one, and lists its runs
+  as the runs screen does. The tab's count is the day's runs.
+- **Configuration** is the workflow's form: **Name**; **Folder**; **Task it starts**, among the
+  tasks whose input declares `items`; **Trigger**, **On a schedule** with a cron expression and a
+  time zone, or **Poll a task on an interval** with a task whose output declares `items` as an array
+  and how often; **Poll settings**, when the polled task declares settings of its own; and **Fixed
+  input**, one field per property of the task's input but `items`; the input typed for a task comes
+  back when that task is chosen again. A property is a text, a number,
+  a checkbox, or a select of an enum's own members only when that control can hold every value its
+  schema allows; any other property is a JSON text of its stored value, and the whole fixed input or
+  poll settings are one JSON text when their schema cannot be drawn as fields, allows properties it
+  does not name (as one without `additionalProperties: false` does), they hold a property
+  no field shows, or the server lists no such task. Only what is drawn is checked and written. Once
+  the input or the settings are edited, or written for a new workflow, task or polled task, a
+  required checkbox or text is written as it shows, `false` or empty. The browser refuses only an
+  empty name, a name with white space at either end, JSON that does not parse, holds a number too
+  large for JSON or is nested too deep to read, and a whole input that is not a JSON object. **Save, applies now** writes the stored workflow with what was edited: every
+  value nobody edited, the fields the form does not show included, is written back exactly as
+  stored, and what the form does not edit, such as whether the workflow is on, is taken from the
+  workflow as stored when it is saved. The form is disabled while the settings are read or written, also when the tab is left and opened again, and while a refused write waits to be sent again. A refusal goes under the field its JSON path names, which takes the focus, or by the
+  buttons when no field holds it. A `409` `conflict` reads the document again and saves once more
+  when what the form edits of the workflow did not change; when it did, or was deleted, nothing is written and the
+  form says so, keeping what was typed, with **Load the server’s version** to start again from the
+  stored workflow. **Duplicate** opens a copy at `#workflows/new?copy=<id>`, and **Delete** asks first.
+- **Code** shows the task's `task.ts`, or its `task.md`, read only, with the commit it was read at,
+  which other workflows start the same task, and **Open task to edit**, which opens the task.
+
+`#workflows/new` is a workflow not saved yet, with only its Configuration tab: `?folder=` files it
+and `?task=` makes it start that task, named after it; otherwise it starts the first task it can,
+on a daily schedule. **Create workflow, applies now** saves it switched on and opens its page.
 
 ## Tasks
 
