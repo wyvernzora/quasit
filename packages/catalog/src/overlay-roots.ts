@@ -8,15 +8,18 @@ import { overlaySource } from "./overlay-source.js";
 import type { Entry, Source } from "./source.js";
 import type { LoadedTask, TaskFile } from "./tasks.js";
 import type { Tree, Workspace, WorkspaceCatalog, WorkspaceSnapshot } from "./workspace.js";
+import type { OverlaidOptions } from "./workspace-cases.js";
 
 /** A snapshot of a workspace under an overlay, with the files each task was loaded from, by its name. */
 export interface OverlaidSnapshot extends WorkspaceSnapshot {
   readonly files: ReadonlyMap<string, readonly TaskFile[]>;
+  /** With `OverlaidOptions.cases`, the text of each case file of the workspace's own tasks, by its path, sorted. */
+  readonly cases?: ReadonlyMap<string, string>;
 }
 
 /** A catalog that can also load its workspace under an overlay, afresh each time and without keeping it. */
 export interface OverlayCatalog extends WorkspaceCatalog {
-  overlaid(overlay: Overlay): Promise<OverlaidSnapshot>;
+  overlaid(overlay: Overlay, options?: OverlaidOptions): Promise<OverlaidSnapshot>;
 }
 
 /** Refuse an overlay that reaches into a mounted namespace, naming its path rather than `mounts.yaml`. */

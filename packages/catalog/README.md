@@ -308,6 +308,18 @@ one in flight. `overlaidCommit(formats, repository, commit, overlay)` is the com
 `overlaid` without the catalog, so an overlay can be loaded over a commit whose own files do not
 load, which `gitCatalog` rejects.
 
+`overlaid(overlay, { cases: true })`, and `overlaidCommit` with the same last argument, also read
+the case files, for a caller that lists them beside the task files: the snapshot then holds
+`cases`, the text of each case file of the workspace's own tasks by its path from the workspace
+root, sorted, as the overlay leaves them, a case it writes included and one it deletes left out.
+Without the option a load reads no case and the snapshot has no `cases`. A case file is listed
+exactly when an overlay may name its path: a regular file named `<name>.json` by `caseName`,
+directly in the `cases/` of a task the load found under `tasks/`, not of a mounted task, a
+namespace or a task in a namespace named `cases`. It is read as text and never checked, so a file
+that is not a case is listed as it is, while one whose bytes are no text an overlay could hold,
+such as an empty file or one that is not UTF-8, is left out; an overlay may still replace or
+delete it. A symbolic link is left out too, and nothing it points at is read.
+
 ```ts
 const overlay = parseOverlay(await request.json(), formats);
 const { tasks, files } = await catalog.overlaid(overlay);
@@ -331,7 +343,8 @@ included, with each error naming the file as the base reader names it:
   it; and nothing in it that the walk would check is a symbolic link. So deleting both files of a
   task removes it with its leftovers, and a namespace left with nothing at all goes too. A task
   below a deleted task stays, and the directory becomes its namespace, without the `cases/` of
-  the task it held. Each directory of the workspace is still listed at most once per load.
+  the task it held. Each directory of the workspace is still listed at most once per load, apart
+  from a commit's tree, which is read once more when the load's case files are asked for.
 - Only regular files change. A symbolic link stays where it is, on the way to an overlay's file,
   at its name or in a deleted task's directory, and fails the load as it would without the
   overlay. A file where the overlay needs a directory fails the load with

@@ -6,6 +6,9 @@ const isObject = (value: unknown): value is JsonObject =>
 /** A case name, which cannot leave its `cases/` directory. */
 export const caseName = /^[a-z0-9][a-z0-9_-]*$/;
 
+/** Whether a file in a task's `cases/` is a case file by its name, `<name>.json`. */
+export const isCaseFile = (file: string) => file.endsWith(".json") && caseName.test(file.slice(0, -".json".length));
+
 /** One answer of a test run: a recorded call when it has an `input`, otherwise the fixed answer for any input. */
 export interface CaseAnswer {
   readonly input?: JsonObject;

@@ -6,34 +6,48 @@ import type { OverlayCatalog } from "./overlay-roots.js";
 import type { GitRepository } from "./repository.js";
 import { markers as markersOf, message, type Formats } from "./tasks.js";
 import { loadWorkspace } from "./workspace.js";
+import type { OverlaidOptions } from "./workspace-cases.js";
 
 /**
  * Load the tasks/ tree and every mount at one commit, rejecting as `gitCatalog` does, with each task's files, under
  * an overlay if one is given.
  */
-export async function loadCommit(formats: Formats, repository: GitRepository, commit: string, overlay?: Overlay) {
+export async function loadCommit(
+  formats: Formats,
+  repository: GitRepository,
+  commit: string,
+  overlay?: Overlay,
+  options?: OverlaidOptions,
+) {
   const resolved = await repository.resolve(commit);
   const root = resolved.slice(0, 12) + ":tasks";
   let catalog: TaskCatalog;
   let loaded: Awaited<ReturnType<typeof loadWorkspace>>;
   try {
     const names = markersOf(formats);
-    loaded = await loadWorkspace(formats, gitWorkspace(repository, resolved, names), names, overlay);
+    loaded = await loadWorkspace(formats, gitWorkspace(repository, resolved, names), names, overlay, options);
     catalog = inMemoryCatalog(loaded.tasks, resolved);
   } catch (error) {
     if (error instanceof QuasitError) throw error;
     throw new QuasitError(codes.invalid, root + ": " + message(error));
   }
   await catalog.snapshot();
-  return { catalog, mounts: loaded.mounts, files: loaded.files, directories: loaded.directories };
+  const { mounts, files, directories, cases } = loaded;
+  return { catalog, mounts, files, directories, ...(cases && { cases }) };
 }
 
 /**
  * Load the tasks/ tree and every mount at `commit` under `overlay`, afresh, as `gitCatalog`'s `overlaid` does. The
  * commit's own files need not load, so an overlay can be judged by itself over a commit that does not.
  */
-export async function overlaidCommit(formats: Formats, repository: GitRepository, commit: string, overlay: Overlay) {
-  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, overlay);
+export async function overlaidCommit(
+  formats: Formats,
+  repository: GitRepository,
+  commit: string,
+  overlay: Overlay,
+  options?: OverlaidOptions,
+) {
+  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, overlay, options);
   return { ...(await catalog.snapshot()), ...loaded };
 }
 
@@ -47,6 +61,6 @@ export async function gitCatalog(formats: Formats, repository: GitRepository, co
   const { commit: resolved = commit } = await catalog.snapshot();
   return {
     snapshot: async () => ({ ...(await catalog.snapshot()), mounts }),
-    overlaid: overlay => overlaidCommit(formats, repository, resolved, overlay),
+    overlaid: (overlay, options) => overlaidCommit(formats, repository, resolved, overlay, options),
   };
 }

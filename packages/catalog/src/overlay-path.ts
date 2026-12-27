@@ -1,6 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import { caseName } from "./case-file.js";
+import { isCaseFile } from "./case-file.js";
 import { name } from "./fields.js";
 import { markers, type Formats } from "./tasks.js";
 
@@ -19,8 +19,7 @@ const caseRule =
 /** Whether a path's directories and file name a case file directly in the `cases/` of a directory below tasks/. */
 const inCases = (directories: readonly string[], file: string) => {
   const at = directories.indexOf("cases");
-  const stem = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
-  return at > 0 && at === directories.length - 1 && caseName.test(stem);
+  return at > 0 && at === directories.length - 1 && isCaseFile(file);
 };
 
 /**
