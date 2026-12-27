@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 
-import { caseText } from "@quasit/catalog";
+import { caseText, parseCase } from "@quasit/catalog";
 import { runCommand } from "@quasit/client";
 
 import { capture, directory, run, runServer } from "./run-stub.js";
@@ -175,6 +175,38 @@ test("--save-case records a target whose name is a property of every object, suc
       expect: { done: true },
     }),
   );
+});
+
+/** A value whose deepest member lies `levels` levels below it. */
+const deep = (levels: number): object => (levels === 1 ? { a: 1 } : { a: deep(levels - 1) });
+
+test("--save-case saves a case that reads back when its values nest as deep as the TypeScript driver allows", async () => {
+  const workspace = await directory(task);
+  const [rootStart, rootEnd] = call("a/b", undefined, deep(64), ok(deep(64)), typescript);
+  const pinned = call("kv/get", rootStart.invocationId, deep(64), ok(deep(64)), { driver: "host", mode: "pinned" });
+  const events = [rootStart, ...pinned, rootEnd, { type: "ended", at: 3, status: "succeeded" }];
+  const { url } = await runServer([[200, run("succeeded", events)]]);
+  const result = await capture(runCommand, ["a/b", "--server", url, "--workspace", workspace, "--save-case", "x"]);
+  expect(result.status).toBe(0);
+  const text = await readFile(join(workspace, "tasks/a/b/cases/x.json"), "utf8");
+  expect(parseCase(text)).toEqual({
+    case: {
+      input: deep(64),
+      live: [],
+      answers: { "kv/get": [{ input: deep(64), output: deep(64) }] },
+      expect: deep(64),
+    },
+  });
+});
+
+test("--save-case refuses a case nested deeper than a case may nest, which another driver can record, and writes nothing", async () => {
+  const saved = await saving(root => call("crm/get", root, {}, ok(deep(125)), { driver: "http", mode: "live" }));
+  expect(saved.status).toBe(1);
+  expect(saved.error).toEqual([
+    "Started the run r1",
+    "The case breaks the rule of a case, so no case was saved: Expected at most 128 nested levels",
+  ]);
+  expect(saved.text).toBeUndefined();
 });
 
 test("--save-case warns that a failed call is answered on replay by a later call of an equal input", async () => {

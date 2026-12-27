@@ -158,7 +158,10 @@ on the input each target received, the binding's `with` merged in, whatever the 
   answers both with the first.
 
 The command refuses `--save-case` when the run did not succeed, after printing the run, and checks
-the name and finds the task's directory before it starts the run. The file is indented JSON with
+the name and finds the task's directory before it starts the run. It checks the case it built by
+the [catalog's rule](../catalog/README.md#case-files) before writing it, and writes none that the
+rule refuses, such as a value another driver recorded deeper than a case may nest, failing with
+`The case breaks the rule of a case, so no case was saved: <fault>`. The file is indented JSON with
 a trailing newline and its members in the format's order, so it diffs well; every object inside
 keeps the order of its members, since a task may read them in that order. When the request that
 replays the case, its input and answers, is over 1,048,576 bytes, a warning on stderr says that the
@@ -185,8 +188,8 @@ case names, waited for as `run` waits. It passes when the run succeeded and, whe
 Each case prints one line, `ok <task> <name>` or `FAIL <task> <name>`, and a failure prints its
 reasons below it, indented: the run that failed with its failure code and the target of the first
 call that failed, the expected and the actual output, each with its keys sorted, or why the case
-file could not be used. Whatever goes wrong with one case, such as a malformed file, a directory
-whose manifest names another task or JSON nested too deep to send, fails that case only. A task or
+file could not be used. Whatever goes wrong with one case, such as a malformed file, one nested
+deeper than a case may nest or a directory whose manifest names another task, fails that case only. A task or
 case name holding a character JSON escapes is printed JSON-quoted, a failure code is printed only
 when it has the API's shape, and every control in a reason is escaped, so nothing from the server
 or the checkout acts on the terminal. The command exits with

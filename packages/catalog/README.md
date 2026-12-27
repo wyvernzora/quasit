@@ -80,8 +80,12 @@ that every package that reads or writes a case judges it alike, and never loads 
   a letter or a digit, so a case cannot lie outside its `cases/` directory.
 - `parseCase(text)` resolves to `{ case }` when the text is one JSON object with only `input`,
   `live`, `answers` and `expect`, of the shapes the client's README gives, and to `{ fault }`,
-  a sentence such as `Unknown member "inputs"`, otherwise. `finite(value)` is its check that a
-  JSON value holds only finite numbers, since `JSON.parse` reads `1e400` as `Infinity`.
+  a sentence such as `Unknown member "inputs"`, otherwise. A case nests at most 128 levels below
+  its root, so that no walk of it exhausts the stack, well clear of the 64 levels below its own
+  root that the TypeScript driver bounds each value to; a deeper one is
+  `Expected at most 128 nested levels`. `finite(value, depth?)` is its check that a JSON value
+  holds only finite numbers, since `JSON.parse` reads `1e400` as `Infinity`, and nothing more
+  than `depth` levels below it; it walks without recursion, so no nesting exhausts the stack.
 - `caseText(case)` is the text a case is written as: indented JSON with a final newline, its
   members in the order above and an empty `live` or `answers` left out.
 
@@ -256,20 +260,29 @@ object mapping a path from the workspace root to the file's text, or to `null` t
 ```
 
 - A path has `/` separators and is `tasks`, then one or more directory names that
-  follow the rules for a name, then a task file: `task.yaml` or the implementation file of one of
-  `formats`. Nothing else is addressable: not `mounts.yaml`, `connections.yaml` or
-  any other file, not a directory named `cases` anywhere on the path, so a task's saved cases and
-  a task inside a namespace named `cases` are out of reach, and not a path with a leading `/`, an
-  empty, `.` or `..` segment, a backslash or a NUL.
+  follow the rules for a name, then either a task file, `task.yaml` or the implementation file of
+  one of `formats`, or a [case file](#case-files): `cases/<name>.json`, where the name is
+  lowercase ASCII letters, digits, `-` and `_`, starting with a letter or a digit, as
+  `caseName` says. Nothing else is addressable: not `mounts.yaml`, `connections.yaml` or
+  any other file, and not a path with a leading `/`, an empty, `.` or `..` segment, a backslash or
+  a NUL. A directory named `cases` may stand only directly before a case file's name, so a task
+  inside a namespace named `cases` is out of reach, and any other path through a `cases/`
+  directory, such as `tasks/x/cases/notes.txt`, `tasks/x/cases/sub/one.json`,
+  `tasks/x/cases/One.json` or `tasks/cases/one.json`, is refused with
+  `A path in a cases/ directory must be tasks/<task directory>/cases/<name>.json, …`.
 - A path holds at most 32 directory names below `tasks/` and at most 1,024 UTF-8 bytes, as
   `overlayPaths.maxDirectories` and `overlayPaths.maxBytes` say. Both are fixed, since a load
-  walks each directory on a path one call deeper.
+  walks each directory on a path one call deeper. The `cases` of a case file's path is not
+  counted, since the walk skips it, so every task within the limit can hold cases.
 - `overlayPath(path, formats)` says whether a path passes these rules, for a caller that lists
   the files an overlay may replace.
 - No path may be a directory of another, as `tasks/x/task.yaml` is of
   `tasks/x/task.yaml/y/task.yaml`: the refusal names both, the first such pair in path order.
 - A text follows the rule for a file read from disk, nonempty after trimming and free of NUL, and
   must be well-formed Unicode, without a lone surrogate. A deletion is exactly `null`.
+- A case file's text must also be a case, by `parseCase`: otherwise it is refused as
+  `Not a case: <fault>`, such as `Not a case: Unknown member "inputs"`. It counts toward
+  `maxBytes` as any text does, and the limit is checked before its JSON is read.
 - An empty object changes nothing. Anything but a plain object is refused, and so is any value
   other than text or `null`.
 - `limits` holds `maxEntries`, the most paths, and `maxBytes`, the most UTF-8 bytes of all texts
@@ -332,6 +345,19 @@ included, with each error naming the file as the base reader names it:
   a commit without `tasks/` would be refused.
 - Paths are case-sensitive in both readers, as in a commit, also on a file system that ignores
   case: `tasks/X/task.yaml` over an existing `tasks/x` writes to another directory, `X`.
+- Case files are inert: the walk skips a task's `cases/`, so the load never reads an overlay's
+  case files and gives exactly what it gives without them. A case file the overlay writes must
+  lie in the `cases/` of a task the workspace has under the overlay, one of its own and not a
+  mounted one; otherwise the load fails with
+  `<path>: A case must lie beside a task's files, and <directory>/ holds no task under the overlay`,
+  naming the file as the base reader names it, since the walk would take its `cases/` for a
+  namespace, where a file is ignored, or for a task without a manifest. That covers a directory that does not exist, a namespace and
+  a task whose files the same overlay deletes. A case file the overlay deletes is a file of the
+  workspace, and a case exactly when it lies in the `cases/` of a task the workspace has without
+  the overlay, so a task can be deleted with its cases; otherwise the load fails with
+  `<path>: A case must lie beside a task's files, and <directory>/ holds no task without the overlay`.
+  A path that only looks like a case, such as a `.json` file of a task in a directory named
+  `cases`, cannot be deleted, even when the overlay writes a task in the directory above.
 - Nothing is written anywhere: the working tree, the repository and its refs stay as they were.
 
 ## Reading a commit

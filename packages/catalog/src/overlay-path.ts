@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
+import { caseName } from "./case-file.js";
 import { name } from "./fields.js";
 import { markers, type Formats } from "./tasks.js";
 
@@ -11,7 +12,21 @@ export function refuse(path: string, reason: string): never {
   throw new QuasitError(codes.invalid, "Overlay " + JSON.stringify(path) + ": " + reason);
 }
 
-/** Only a task's own files are addressable, so an overlay cannot reach configuration, a mount or saved cases. */
+const caseRule =
+  "A path in a cases/ directory must be tasks/<task directory>/cases/<name>.json, with a name of lowercase letters, " +
+  "digits, - and _ that starts with a letter or a digit";
+
+/** Whether a path's directories and file name a case file directly in the `cases/` of a directory below tasks/. */
+const inCases = (directories: readonly string[], file: string) => {
+  const at = directories.indexOf("cases");
+  const stem = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
+  return at > 0 && at === directories.length - 1 && caseName.test(stem);
+};
+
+/**
+ * Only a task's own files and its saved cases are addressable, so an overlay cannot reach configuration or a mount.
+ * Resolves with whether the path is a case file, whose directory's walk skips `cases/`.
+ */
 export function checkPath(path: string, files: readonly string[]) {
   if (Buffer.byteLength(path, "utf8") > overlayPaths.maxBytes)
     refuse(path, "A path may hold at most " + String(overlayPaths.maxBytes) + " bytes");
@@ -22,18 +37,28 @@ export function checkPath(path: string, files: readonly string[]) {
   const [root, ...directories] = parts;
   const file = directories.pop() ?? "";
   if (root !== "tasks") refuse(path, "Expected a path under tasks/");
-  if (!directories.length || !files.includes(file))
+  const isCase = inCases(directories, file);
+  if (isCase) directories.pop();
+  else if (directories.includes("cases")) refuse(path, caseRule);
+  else if (!directories.length || !files.includes(file))
     refuse(path, "Expected " + files.join(", ") + " in a directory under " + root + "/");
+  // A case's `cases/` is not walked, so its task directory is held to the limit of the task's own files.
   if (directories.length > overlayPaths.maxDirectories)
     refuse(path, "A path may hold at most " + String(overlayPaths.maxDirectories) + " directories below " + root + "/");
   for (const directory of directories) {
-    if (directory === "cases") refuse(path, "A path may not lie in a cases/ directory");
     try {
       name(directory, path);
     } catch {
       refuse(path, "Invalid directory name " + JSON.stringify(directory));
     }
   }
+  return isCase;
+}
+
+/** The task directory of a path that `checkPath` accepted as a case file, or undefined for a task file's path. */
+export function caseDirectory(path: string) {
+  const parts = path.split("/");
+  return parts.at(-2) === "cases" ? parts.slice(0, -2).join("/") : undefined;
 }
 
 /**

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { codes, QuasitError } from "@quasit/core";
 
+import { parseCase } from "./case-file.js";
 import { checkText } from "./source.js";
 import { checkPath, refuse } from "./overlay-path.js";
 import { markers, message, type Formats } from "./tasks.js";
@@ -34,6 +35,12 @@ function checkValue(path: string, value: unknown) {
   }
 }
 
+/** A case file's text must hold a case, by the rule the client reads one with, so a case the server keeps replays. */
+function checkCase(path: string, text: string) {
+  const parsed = parseCase(text);
+  if ("fault" in parsed) refuse(path, "Not a case: " + parsed.fault);
+}
+
 /**
  * Validate an overlay received as JSON: one plain object mapping each path to the file's text or to `null`. Every
  * entry is checked before anything is loaded, within `limits`; a refusal is a `QuasitError` naming the path.
@@ -50,10 +57,11 @@ export function parseOverlay(value: unknown, formats: Formats, limits: Partial<O
   let bytes = 0;
   const overlay = new Map<string, string | null>();
   for (const [path, text] of entries) {
-    checkPath(path, files);
+    const isCase = checkPath(path, files);
     const checked = checkValue(path, text);
     bytes += checked === null ? 0 : Buffer.byteLength(checked, "utf8");
     if (bytes > maxBytes) refuse(path, "The texts exceed " + String(maxBytes) + " bytes together");
+    if (isCase && checked !== null) checkCase(path, checked);
     overlay.set(path, checked);
   }
   // A file on the way to another path would make the load depend on which of the two it applies first.
