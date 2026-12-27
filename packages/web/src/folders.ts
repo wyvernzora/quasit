@@ -21,9 +21,12 @@ export function inFolder(workflow: Workflow, folder: string | undefined) {
 const prefixes = (folder: string) =>
   folder === "" ? [""] : folder.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
 
-/** Folders sorted by name as the console shows them, part by part, unsorted among them by its name. */
+/**
+ * Folders sorted by name as the console shows them, part by part, and unsorted last, so that it never falls between a
+ * folder a person named unsorted and that folder's sub-folders.
+ */
 const sorted = (folders: Iterable<string>) =>
-  [...new Set(folders)].sort((a, b) => pathOrder(folderLabel(a), folderLabel(b)));
+  [...new Set(folders)].sort((a, b) => (a === "" || b === "" ? Number(a === "") - Number(b === "") : pathOrder(a, b)));
 
 /** A folder of the tree: its path, its last part, how deep it sits, and how many workflows it and its sub-folders hold. */
 export interface FolderNode {
@@ -33,7 +36,7 @@ export interface FolderNode {
   readonly count: number;
 }
 
-/** The folders the workflows are filed in, every prefix of each and unsorted when one is in none, each counted. */
+/** The folders the workflows are filed in, every prefix of each and unsorted last when one is in none, each counted. */
 export function folderTree(workflows: readonly Workflow[]): FolderNode[] {
   return sorted(workflows.flatMap(workflow => prefixes(folderOf(workflow)))).map(folder => ({
     folder,

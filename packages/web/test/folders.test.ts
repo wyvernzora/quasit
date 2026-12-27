@@ -66,3 +66,9 @@ test("the Folder select offers unsorted, the folders in use with their prefixes,
   ]);
   expect(folderOptions([], "")).toEqual([""]);
 });
+
+test("unsorted comes last, after a folder of that name and its sub-folders and after one that sorts later", () => {
+  const tree = folderTree([workflow("a", "unsorted/x"), workflow("b"), workflow("c", "zeta")]);
+  expect(tree.map(node => node.folder)).toEqual(["unsorted", "unsorted/x", "zeta", ""]);
+  expect(folderOptions([workflow("a", "zeta")], "unsorted")).toEqual(["unsorted", "zeta", ""]);
+});
