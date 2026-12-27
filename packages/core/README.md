@@ -558,8 +558,7 @@ string, is not well-formed Unicode or contains a NUL is refused with `invalid`
 before anything is read, swept or written, and so are a value that
 `JSON.stringify` gives no text for, such as `undefined` or a function, a
 `ttlSeconds` that is not a finite number and a `limit` that is not a
-non-negative safe integer. The types already forbid these; the checks are for
-callers the types do not reach. Length and count bounds are left to the caller.
+non-negative safe integer. Length and count bounds are left to the caller.
 
 `inMemoryKeyValueStore(now?)` keeps entries for the life of the process and
 reads time only from its `now`, as the lease store does. The engine never
