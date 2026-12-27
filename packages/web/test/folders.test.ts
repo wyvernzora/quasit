@@ -30,6 +30,16 @@ test("the tree has every folder and prefix in use, unsorted among them, each cou
   ]);
 });
 
+test("a folder's sub-folders follow it, before a folder whose name only starts with its name", () => {
+  const tree = folderTree([workflow("x", "a/b"), workflow("y", "a-b"), workflow("z", "a/c")]);
+  expect(tree.map(({ folder, depth }) => [folder, depth])).toEqual([
+    ["a", 1],
+    ["a/b", 2],
+    ["a/c", 2],
+    ["a-b", 1],
+  ]);
+});
+
 test("a tree of workflows in no folder is unsorted alone, and no workflows make no tree", () => {
   expect(folderTree([workflow("a"), workflow("b")])).toEqual([{ folder: "", leaf: "unsorted", depth: 1, count: 2 }]);
   expect(folderTree([])).toEqual([]);

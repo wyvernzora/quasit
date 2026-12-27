@@ -1,5 +1,5 @@
 import type { Workflow } from "./settings.js";
-import { shortName } from "./task-sets.js";
+import { pathOrder, shortName } from "./task-sets.js";
 
 /** A workflow's folder, or "" for one filed in none, which the console calls unsorted. */
 export const folderOf = (workflow: Workflow) => workflow.folder ?? "";
@@ -21,9 +21,9 @@ export function inFolder(workflow: Workflow, folder: string | undefined) {
 const prefixes = (folder: string) =>
   folder === "" ? [""] : folder.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
 
-/** Folders sorted by name as the console shows them, unsorted among them by its name. */
+/** Folders sorted by name as the console shows them, part by part, unsorted among them by its name. */
 const sorted = (folders: Iterable<string>) =>
-  [...new Set(folders)].sort((a, b) => folderLabel(a).localeCompare(folderLabel(b), "en"));
+  [...new Set(folders)].sort((a, b) => pathOrder(folderLabel(a), folderLabel(b)));
 
 /** A folder of the tree: its path, its last part, how deep it sits, and how many workflows it and its sub-folders hold. */
 export interface FolderNode {
