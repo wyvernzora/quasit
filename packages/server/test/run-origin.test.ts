@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { codes, QuasitError, type RunSummary } from "@quasit/core";
 
@@ -62,6 +62,18 @@ function originCases(open: (options: Options) => Promise<Opened>) {
     // The run's own read answers the same summary as the list.
     const read = await call(port, "GET", "/runs/" + String(report?.runId));
     expect((read.json as { run: RunSummary }).run).toMatchObject({ origin: "failure", failedRun: triggered });
+    const origin = async (query: string) => {
+      const got = await call(port, "GET", "/runs?" + query);
+      return (got.json as { runs: RunSummary[] }).runs.map(run => run.runId);
+    };
+    expect(await origin("origin=failure")).toEqual([report?.runId]);
+    expect(await origin("origin=trigger")).toEqual([triggered]);
+    expect((await origin("origin=request")).sort()).toEqual([requested, tested].sort());
+    expect(await origin("origin=request&test=true")).toEqual([tested]);
+    // The fake clock stands still, and a window counts only runs started before the request, so move it on.
+    vi.setSystemTime(Date.now() + 1);
+    const counted = await call(port, "GET", "/runs/stats?origin=request&task=ops/notify&test=false");
+    expect((counted.json as { runs: number }).runs).toBe(1);
   });
 }
 

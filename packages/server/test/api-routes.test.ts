@@ -350,6 +350,32 @@ test("GET /runs keeps only the runs of the workflow asked for, by its ID, whatev
   expect(await ids("workflow=tickets-quick")).toEqual([]);
 });
 
+test("GET /runs keeps only the runs of the origin asked for, alone and together with the task and the kind", async () => {
+  const workflow = { id: "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11", name: "tickets-quick" };
+  const { ask } = stubApp({
+    reader: listing([
+      summary("r1", 1, { origin: "request" }),
+      summary("r2", 2, { origin: "request", test: true }),
+      summary("r3", 3, { origin: "request", task: "a", workflow }),
+      summary("t1", 4, { origin: "trigger", workflow }),
+      summary("t2", 5, { origin: "trigger", task: "a", workflow }),
+      summary("f1", 6, { origin: "failure", task: "a", failedRun: "t2" }),
+      summary("n1", 7),
+    ]),
+  });
+  const ids = async (query: string) =>
+    ((await ask("GET", "/runs?" + query)).json as { runs: { runId: string }[] }).runs.map(run => run.runId);
+  expect(await ids("origin=request")).toEqual(["r3", "r2", "r1"]);
+  expect(await ids("origin=trigger")).toEqual(["t2", "t1"]);
+  expect(await ids("origin=failure")).toEqual(["f1"]);
+  expect(await ids("origin=request&task=a")).toEqual(["r3"]);
+  expect(await ids("origin=request&test=true")).toEqual(["r2"]);
+  expect(await ids("origin=request&test=false&task=echo")).toEqual(["r1"]);
+  expect(await ids("origin=trigger&task=a&test=false")).toEqual(["t2"]);
+  expect(await ids("origin=failure&test=true")).toEqual([]);
+  expect(await ids("origin=request&workflow=" + workflow.id)).toEqual(["r3"]);
+});
+
 test("GET /runs accepts every status a run summary can carry", async () => {
   const reader = listing(runStatuses.map((status, index) => summary(status, index, { status })));
   const { ask } = stubApp({ reader });
@@ -434,6 +460,11 @@ test.each([
   "test=true&test=false",
   "workflow=",
   "workflow=a&workflow=b",
+  "origin=",
+  "origin=bogus",
+  "origin=Request",
+  "origin=failure&origin=failure",
+  "origin=request&origin=trigger",
   "after=",
   "after=%21" + cursor([1, "r1"]),
   "after=" + Buffer.from("not json").toString("base64url"),

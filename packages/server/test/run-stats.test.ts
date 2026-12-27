@@ -212,6 +212,31 @@ test("keeps only the runs of the task, the workflow and the kind asked for, each
   expect(await counted("task=a&test=false&workflow=" + workflow.id + "&window=7d")).toEqual([2, 0]);
 });
 
+test("keeps only the runs of the origin asked for, alone and together with the task and the kind", async () => {
+  const at = now - hour;
+  const ask = stubApp([
+    run(at, { task: "a", origin: "request" }),
+    run(at, { task: "a", origin: "request", test: true }),
+    run(at, { task: "b", origin: "request" }),
+    run(at, { task: "a", origin: "trigger" }),
+    run(at, { task: "notify", origin: "failure", failedRun: "run-1" }),
+    run(at),
+    run(at - 24 * hour, { task: "a", origin: "trigger" }),
+  ]);
+  const counted = async (query: string) => {
+    const { runs, previousRuns } = await stats(ask, "?" + query);
+    return [runs, previousRuns];
+  };
+  expect(await counted("origin=request")).toEqual([3, 0]);
+  expect(await counted("origin=trigger")).toEqual([1, 1]);
+  expect(await counted("origin=failure")).toEqual([1, 0]);
+  expect(await counted("origin=request&task=a")).toEqual([2, 0]);
+  expect(await counted("origin=request&test=true")).toEqual([1, 0]);
+  expect(await counted("origin=request&task=a&test=false")).toEqual([1, 0]);
+  expect(await counted("origin=trigger&task=a&window=7d")).toEqual([2, 0]);
+  expect(await counted("origin=failure&task=a")).toEqual([0, 0]);
+});
+
 test.each([
   "?window=90d",
   "?window=30D",
@@ -223,6 +248,11 @@ test.each([
   "?test=yes",
   "?test=true&test=true",
   "?workflow=",
+  "?origin=",
+  "?origin=bogus",
+  "?origin=Failure",
+  "?origin=trigger&origin=trigger",
+  "?origin=request&origin=failure",
 ])("answers %s with 400 invalid", async query => {
   const got = await stubApp([run(now - 1)])(query);
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });

@@ -580,14 +580,15 @@ own default and smaller than the engine's default budget. With `--overlays` it i
 chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
 reset instead of the `413`.
 
-`GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&workflow=<id>&after=<cursor>` answers
+`GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&workflow=<id>&origin=<origin>&after=<cursor>` answers
 `{ "runs": [...], "next"?: "<cursor>" }`, the run summaries `{ runId, task, startedAt, status, endedAt?, commit?, test?,
 overlayDigest?, workflow?, origin, failedRun? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
 the order is total and the same on every request. It holds at most `limit` of them. `limit` is an integer from 1 to 500
 and defaults to 50. Every other parameter is optional and narrows the list, all of them together: `task` keeps the runs
 of exactly that task, `status` the runs with that status, one of `succeeded`, `failed`, `cancelled`, `running` and
-`interrupted`, `test=true` only [test runs](#test-runs), `test=false` only the others, and `workflow` the runs
-that the [workflow](#settings) with that ID started, whatever it was named when they started.
+`interrupted`, `test=true` only [test runs](#test-runs), `test=false` only the others, `workflow` the runs
+that the [workflow](#settings) with that ID started, whatever it was named when they started, and `origin` the runs
+whose `origin` is exactly that one, `request`, `trigger` or `failure`.
 
 `next` is present exactly when at least one more matching run follows the last one in `runs`. Sending it back as
 `after`, with the same filters, answers the page after that run. A cursor is opaque: build none and read none, only
@@ -597,11 +598,11 @@ page was read. A run that starts while a client is paging normally sorts before 
 the same start time as the cursor's run, or an older one, can appear on a later page.
 
 A known parameter given twice or empty, a `limit` out of range, a `status` that is not one of those, a `test` that is
-neither `true` nor `false` and an `after` the server cannot read or longer than 512 characters answer `400`
+neither `true` nor `false`, an `origin` that is not one of those three and an `after` the server cannot read or longer than 512 characters answer `400`
 `invalid`. Parameters the route does not know are ignored. Each request reads every run summary in history and
 filters and pages them in the server, so its cost grows with history whatever the filters and the page.
 
-`GET /runs/stats?window=<1h|24h|7d|30d>&task=<name>&workflow=<id>&test=<true|false>` answers figures for the
+`GET /runs/stats?window=<1h|24h|7d|30d>&task=<name>&workflow=<id>&test=<true|false>&origin=<origin>` answers figures for the
 runs that started in the window ending at the request, read from the same summaries:
 
 ```json
@@ -627,7 +628,7 @@ runs that started in it and how many of those `failed`: 12 slices of 5 minutes f
 of a day for `7d` and 30 of a day for `30d`. The slices roll with the request and are aligned to no clock or
 calendar, so no time zone enters. A run that starts exactly on the boundary of two slices is counted in the later
 one. `running` counts every run whose status is `running` at the request, whenever it started, and
-`oldestStartedAt` is the earliest start among them, absent when `count` is 0. `task`, `workflow` and `test` narrow
+`oldestStartedAt` is the earliest start among them, absent when `count` is 0. `task`, `workflow`, `test` and `origin` narrow
 every figure as they narrow `GET /runs`, and are refused the same way; `status`, `limit` and `after` are parameters
 this route does not know and ignores. A `window` other than those four, empty or given twice, answers `400`
 `invalid`. Like `GET /runs`, each request reads every run summary in history and counts in the server, so its cost
