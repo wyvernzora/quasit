@@ -102,8 +102,8 @@ give the rest: every enabled workflow is [broken](#broken-workflows) and starts 
 listing fails by itself with the catalog's refusal. Over a repository git could not read, a run and
 the contracts are refused as `400` `invalid`, and what reads the repository again (a check, the files,
 the tasks, a task's history) is `503` `unavailable`. A settings write is weighed over no tasks too: an
-enabled workflow or a failure task that is new or changed is refused as naming an unknown task, and
-everything else is stored.
+enabled workflow or a failure task that is new or changed is refused as naming an unknown task, so is
+a new or changed connection that cannot be used, and everything else is stored.
 
 The tasks are loaded again wherever the settings are worked out over them. A server that runs a
 commit loads them at start-up and at each [pull](#pull-a-newer-commit). A first start whose commit
@@ -112,7 +112,7 @@ stored commit that stops loading stays stored. `POST /pull` loads what the ref n
 commit included: one that loads is deployed with no restart, and one that does not is refused and
 changes nothing. Over a working tree the tasks are read again for every run, so a run
 works as soon as the files are right, and the settings are worked out again at the next settings
-write, stored or refused as `invalid`, and after each successful [save](#save-files), before it is answered. A
+write whose body has the right shape, stored or refused as `invalid`, and after each successful [save](#save-files), before it is answered. A
 tree that stops loading while the server runs is found at the next of these in the same way.
 
 ## Run a commit
@@ -373,8 +373,7 @@ docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --r
 - `--ref HEAD` names the commit synced last when it is read. To pin one instead, give a full
   object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
   `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
-- Start-up fails until the sidecar has published its first commit, that is until the `current`
-  link exists, so start the server after that or give it a restart policy, as
+- Start-up fails until the sidecar has moved `HEAD` to its first commit, so start the server after that or give it a restart policy, as
   `--restart unless-stopped` does above. git-sync also moves `HEAD` before it has fetched a changed
   submodule and published the link, so a server started in that moment can find a mount whose
   submodule commit has not arrived yet and start with no tasks; a pull or a restart then loads it.
@@ -418,7 +417,9 @@ still writes through its other connections, so if the database released the lock
 it ended the session during the partition, another server can be writing too for up to about
 those 20 seconds.
 
-Start-up marks unfinished runs as interrupted as its last step, on the lock connection. If that
+Start-up marks unfinished runs as interrupted as its last step but one, on the lock connection;
+the last stores the deployed commit when none is stored and its files load, and a start-up that fails there has marked
+the runs and never reports them. If that
 connection was lost earlier in start-up, for example while the inference driver was opening, the
 marking fails and marks nothing, so a server that has taken the lock meanwhile keeps its runs.
 Start-up then fails with `Lost the database lock`, or with `Database request failed` if the
@@ -598,7 +599,7 @@ whose `origin` is exactly that one, `request`, `trigger` or `failure`.
 `after`, with the same filters, answers the page after that run. A cursor is opaque: build none and read none, only
 send back one the server gave. It names a place in the order, not a run, so it keeps working after the run it was
 taken from is gone. Following `next` never answers a run twice and never skips a run that was there when the first
-page was read. A run that starts while a client is paging normally sorts before the cursor and is not seen. One with
+page was read and still matches the filters. A run that starts while a client is paging normally sorts before the cursor and is not seen. One with
 the same start time as the cursor's run, or an older one, can appear on a later page.
 
 A known parameter given twice or empty, a `limit` out of range, a `status` that is not one of those, a `test` that is
@@ -685,7 +686,8 @@ commits are collected, as by `git gc` once nothing refers to them, or with no re
 when the repository borrows its objects from another store through `objects/info/alternates` and
 that store collects the commit. A borrowed store that is gone altogether cannot be read, which is
 `500` `internal`. A repository that holds the commit but whose
-tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal`.
+tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal` unless
+that commit's load is the one kept.
 
 `GET /contracts` answers `{ "tools": [...], "unreachable": [...], "unusable": [...], "commit"? }`: everything a run
 started now could call. `tools` has one entry for each task, each of the server's own tools and each
@@ -955,8 +957,9 @@ check is skipped and the engine answers, with a recorded failed run as for a wor
 A run the engine refuses to start is still recorded as failed in history, where it can appear a
 moment after the answer, and the body names it as `runId`. There are two exceptions. A closing
 engine admits and records nothing, and its `closed` answer names no run. And when the refusal is
-that history itself could not be written, the body still carries the `runId` the engine chose, but
-no run is stored under it. A run whose input the task's schema rejects is admitted: it is
+that history itself could not be written, the body still carries the `runId` the engine chose, and
+no run is stored under it unless the database applied the write that the server saw fail,
+which leaves the run `running` until a start-up marks it interrupted. A run whose input the task's schema rejects is admitted: it is
 answered `202` and then fails.
 
 A run started through the API is logged like a workflow's run but without `workflow` and `name`: `run started`
@@ -1052,7 +1055,7 @@ answered as `POST /check` answers an overlay it refuses: `400` with `{ "code": "
 "message": "<the catalog's message>" }`, but a repository git cannot read is `503` `unavailable`,
 with nothing of what git said. A task that does not exist under the overlay is `404`
 `not_found`. The load under the overlay has a check's deadline, 60 seconds or the embedding host's
-`checkLimits`, and stops when the client goes away; past the deadline it is answered `504` `timeout`
+`checkLimits`, and is no longer waited for once the client goes away; past the deadline it is answered `504` `timeout`
 and no run starts.
 
 History records `overlayDigest`, the SHA-256 digest of the overlay's entries in any order, on the
@@ -1279,7 +1282,7 @@ and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `
 check, and `paths` for `stale` from the draft's files; a `stale` for a `base` the publish named
 carries none.
 Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
-client as no answer at all, as a pull does; its log line says `closed`. Each publish but one whose
+client as no answer at all, as a pull does; its log line says `closed`. A publish answered `413`, or `404` for a name no draft can have, logs nothing. Each other publish but one whose
 check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no
 `publish refused`. The line is `published` with `draft`, `from`, `to` and the `tasks` and
 `workflows` the server runs now, or `publish refused` at `level: "error"` with `code`, `draft`,
@@ -1641,8 +1644,8 @@ from the claim to the end of the work on the item, so that the lease cannot expi
 goes on. A polled source claims during its poll, before the workflow's run is admitted. The run can
 then take as long as its task took to open, which can include waiting for capacity, plus its
 timeout, the `timeoutMs` [limit](#server-settings). A run that fails without releasing
-keeps its item claimed until the lease expires, and the item is delivered again at the first poll
-after that, so the time-to-live is also the delay before the item is tried again. With `--memory`
+keeps its item claimed until the lease expires, and the item can be delivered again from the first
+poll after that, so the time-to-live is also the least delay before the item is tried again. With `--memory`
 leases are lost when the server stops; in the [database](#database) they are kept across a
 restart, and expiry follows the server's clock.
 
@@ -1711,7 +1714,8 @@ nothing.
 The namespace is the manifest's decision, never the caller's. The server refuses a binding of any
 of the four tools unless its `with` [pins](../core/README.md#tool-grants) a string `namespace`, and
 the run then fails with `tool` before anything runs. The caller, a model included, sees each tool
-without a `namespace` property and cannot send one: a call that does fails as `invalid`. So no
+without a `namespace` property and cannot send one: a call that does fails as `invalid`, or as `tool`
+when a test run refuses it. So no
 caller chooses a namespace, each binding reaches only the namespace it pins, and two bindings with
 different namespaces, even in one task, never see each other's keys. Binding another task as a tool
 grants what that task does with its own bindings, which can reach namespaces of its own.
@@ -2014,7 +2018,8 @@ exactly one applies. It answers:
   and never quotes a value from the document, nor a key the format does not define: an unknown
   key is reported as `Unknown field in <path>`, the object that holds it, and a connection name
   that breaks the name rule as `Invalid connection name at /settings/connections`. So a secret
-  pasted where a name belongs, or as a key, reaches no answer and no log line.
+  pasted where a name belongs, or as a key, reaches no answer and no log line, unless it passes the
+  rule of a connection's or a secret's name there.
 - `503` `unavailable` when the store cannot be read or written.
 
 [`quasit settings export`](../client/README.md#move-the-settings) prints a server's document, and
