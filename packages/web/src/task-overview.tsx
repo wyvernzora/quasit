@@ -1,52 +1,25 @@
-import { bindingText, inputText, starterText } from "./overview.js";
+import { bindingText, inputText, starts } from "./overview.js";
 import { Arrow } from "./overview-arrow.js";
 import { Box, BoxColumn } from "./overview-box.js";
 import { Help, Panel, PanelTitle } from "./panel.js";
 import { taskHash } from "./route.js";
+import { StartBox } from "./start-box.js";
 import { shortName } from "./task-sets.js";
-import { kindText, type Starter, type TaskEntry } from "./tasks.js";
+import { kindText, type TaskEntry, type TaskRow } from "./tasks.js";
 
 interface Props {
-  readonly task: TaskEntry;
+  readonly row: TaskRow;
   readonly tasks: readonly TaskEntry[];
-  readonly starters: readonly Starter[];
-  readonly callers: readonly string[];
-}
-
-/** What starts the task: a workflow or a task that calls it. */
-type Start = { readonly workflow: Starter } | { readonly caller: string };
-
-function StartBox({ start }: { readonly start: Start }) {
-  if ("caller" in start)
-    return (
-      <Box
-        icon="task"
-        title={shortName(start.caller)}
-        hint={start.caller}
-        sub="Calls it"
-        href={taskHash(start.caller)}
-      />
-    );
-  const { workflow, status } = start.workflow;
-  return (
-    <Box
-      icon="clock"
-      title={workflow.name}
-      sub={starterText(start.workflow)}
-      href="#workflows"
-      warns={status === "broken"}
-    />
-  );
 }
 
 const heading = "text-[13px] font-bold text-ink-2";
 
 /**
- * What starts the task, the workflows and the tasks that call it, then the task itself, then what it may call, in
- * three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
+ * What starts the task, the workflows that start or poll it, the failure settings and the tasks that call it, then the
+ * task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
  */
-export function TaskOverview({ task, tasks, starters, callers }: Props) {
-  const starts: Start[] = [...starters.map(workflow => ({ workflow })), ...callers.map(caller => ({ caller }))];
+export function TaskOverview({ row, tasks }: Props) {
+  const { task, starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
   const prompt = task.driver === "inference";
   return (
@@ -62,10 +35,10 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
         <span />
         <h3 className={heading}>May call</h3>
         <div className="flex min-w-0 flex-col gap-1.5 self-center">
-          {starts.length === 0 ? (
+          {starts(row).length === 0 ? (
             <Box icon="off" title="Nothing starts it" sub="Unused" muted />
           ) : (
-            <BoxColumn items={starts} render={start => <StartBox start={start} />} />
+            <BoxColumn items={starts(row)} render={start => <StartBox start={start} />} />
           )}
         </div>
         <Arrow {...(input && { above: input, below: "fixed input" })} />

@@ -33,12 +33,23 @@ export interface Starter {
   readonly status: "on" | "off" | "broken";
 }
 
-/** The workflows whose task is `name`, in the document's order, each with its state. */
-export function startedBy(workflows: readonly Workflow[], problems: readonly Problem[], name: string): Starter[] {
-  return workflows.flatMap((workflow, index) =>
-    workflow.task === name ? [{ workflow, status: rowStatus(workflow, workflowProblem(problems, index)) }] : [],
+/** Whether a workflow's trigger polls the task `name`. A schedule's source is the built-in `schedule`, not a task. */
+const polls = ({ trigger }: Workflow, name: string) => trigger.source !== "schedule" && trigger.source === name;
+
+/** The workflows `match` picks, in the document's order, each with its state. */
+function picked(workflows: readonly Workflow[], problems: readonly Problem[], match: (workflow: Workflow) => boolean) {
+  return workflows.flatMap((workflow, index): Starter[] =>
+    match(workflow) ? [{ workflow, status: rowStatus(workflow, workflowProblem(problems, index)) }] : [],
   );
 }
+
+/** The workflows whose task is `name`, in the document's order, each with its state. */
+export const startedBy = (workflows: readonly Workflow[], problems: readonly Problem[], name: string) =>
+  picked(workflows, problems, workflow => workflow.task === name);
+
+/** The workflows whose trigger polls the task `name`, in the document's order, each with its state. */
+export const polledBy = (workflows: readonly Workflow[], problems: readonly Problem[], name: string) =>
+  picked(workflows, problems, workflow => polls(workflow, name));
 
 /** The other tasks that bind `name`, by name, in the list's order. */
 export const calledBy = (tasks: readonly TaskEntry[], name: string) =>
@@ -55,9 +66,6 @@ export function failureTask(settings: Settings | undefined) {
   return typeof task === "string" ? task : undefined;
 }
 
-/** Whether a workflow's trigger polls the task `name`. A schedule's source is the built-in `schedule`, not a task. */
-const polls = ({ trigger }: Workflow, name: string) => trigger.source !== "schedule" && trigger.source === name;
-
 /** The workflows that start a task or poll it, by name in the document's order, one that polls it marked so. */
 export const startedNames = (workflows: readonly Workflow[], name: string) =>
   workflows
@@ -65,23 +73,25 @@ export const startedNames = (workflows: readonly Workflow[], name: string) =>
     .map(workflow => workflow.name + (polls(workflow, name) ? " (polls)" : ""));
 
 /**
- * A task of the list with the workflows that start it, those that start or poll it by name, whether it is told about
- * failures, and who calls it.
+ * A task of the list with the workflows that start it, those that poll it, those that start or poll it by name,
+ * whether it is told about failures, and who calls it.
  */
 export interface TaskRow {
   readonly task: TaskEntry;
   readonly starters: readonly Starter[];
+  readonly pollers: readonly Starter[];
   readonly started: readonly string[];
   readonly told: boolean;
   readonly callers: readonly string[];
 }
 
-/** One row per task, with its starters and its callers. */
+/** One row per task, with its starters, its pollers and its callers. */
 export function taskRows(tasks: readonly TaskEntry[], settings: Settings | undefined, problems: readonly Problem[]) {
   const workflows = settings?.workflows ?? [];
   return tasks.map(task => ({
     task,
     starters: startedBy(workflows, problems, task.name),
+    pollers: polledBy(workflows, problems, task.name),
     started: startedNames(workflows, task.name),
     told: task.name === failureTask(settings),
     callers: calledBy(tasks, task.name),
