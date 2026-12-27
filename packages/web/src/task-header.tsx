@@ -1,5 +1,6 @@
 import { Chip } from "./chip.js";
 import { PageHeader } from "./page-header.js";
+import { shortName } from "./task-sets.js";
 import { kindText, type TaskEntry } from "./tasks.js";
 
 interface Props {
@@ -18,7 +19,8 @@ export function TaskHeader({ task, commit }: Props) {
   return (
     <PageHeader
       crumbs={crumbs}
-      title={task.name}
+      title={shortName(task.name)}
+      titleHint={task.name}
       chips={
         <>
           <Chip icon={task.driver === "inference" ? "model" : "task"}>{kindText(task.driver)}</Chip>

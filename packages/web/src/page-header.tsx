@@ -8,7 +8,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "./components/ui/breadcrumb.js";
-import { cn } from "./components/ui/utils.js";
 
 /** A step of the breadcrumb: a link to where it leads, a step that leads nowhere, or the page itself, the last. */
 export interface Crumb {
@@ -19,7 +18,8 @@ export interface Crumb {
 interface Props {
   readonly crumbs?: readonly Crumb[];
   readonly title: string;
-  readonly titleClassName?: string;
+  /** What the title stands for in full, when it is cut short. */
+  readonly titleHint?: string;
   /** The chips beside the title. */
   readonly chips?: ReactNode;
   /** The buttons at the title row's end. */
@@ -29,7 +29,7 @@ interface Props {
 }
 
 /** The top of a screen as the design draws it: the breadcrumb, the title row with its chips and actions, the sub-line. */
-export function PageHeader({ crumbs, title, titleClassName, chips, actions, sub }: Props) {
+export function PageHeader({ crumbs, title, titleHint, chips, actions, sub }: Props) {
   return (
     <header className="flex flex-col gap-1.5">
       {crumbs && (
@@ -58,7 +58,7 @@ export function PageHeader({ crumbs, title, titleClassName, chips, actions, sub 
         </Breadcrumb>
       )}
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 tabIndex={-1} className={cn("text-[24px] font-bold tracking-[-0.01em]", titleClassName)}>
+        <h1 tabIndex={-1} title={titleHint} className="text-[24px] font-bold tracking-[-0.01em]">
           {title}
         </h1>
         {chips}

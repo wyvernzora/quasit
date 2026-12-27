@@ -2,6 +2,7 @@ import { TableHeader } from "./components/ui/table.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "./data-table.js";
 import { taskHash } from "./route.js";
 import { WorkflowState } from "./status-mark.js";
+import { shortName } from "./task-sets.js";
 import { kindText, type TaskRow } from "./tasks.js";
 import { TextLink } from "./text-link.js";
 
@@ -40,7 +41,9 @@ export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
         {rows.map(row => (
           <DataRow key={row.task.name}>
             <Cell>
-              <TextLink href={taskHash(row.task.name)}>{row.task.name}</TextLink>
+              <TextLink href={taskHash(row.task.name)} title={row.task.name}>
+                {shortName(row.task.name)}
+              </TextLink>
               <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
             </Cell>
             <Cell>{kindText(row.task.driver)}</Cell>

@@ -9,6 +9,8 @@ import { cut } from "./overview.js";
 interface BoxProps {
   readonly icon: IconName;
   readonly title: string;
+  /** What the box stands for in full, as its tooltip, in place of its name and line. */
+  readonly hint?: string;
   /** What it is, on the line under its name. */
   readonly sub: string;
   readonly href?: string;
@@ -21,7 +23,7 @@ interface BoxProps {
 }
 
 /** One box of the overview, as the design draws its nodes: an icon, a name and what it is, a link when it leads on. */
-export function Box({ icon, title, sub, href, current, muted, warns }: BoxProps) {
+export function Box({ icon, title, hint, sub, href, current, muted, warns }: BoxProps) {
   const className = cn(
     "flex h-[50px] w-full min-w-0 items-center gap-[9px] overflow-hidden rounded-md border border-node bg-card px-2.5 py-1.5 text-left",
     current && "border-2 border-foreground bg-node-current",
@@ -40,11 +42,11 @@ export function Box({ icon, title, sub, href, current, muted, warns }: BoxProps)
     </>
   );
   return href === undefined ? (
-    <div className={className} title={title + ", " + sub}>
+    <div className={className} title={hint ?? title + ", " + sub}>
       {content}
     </div>
   ) : (
-    <a href={href} className={className} title={title + ", " + sub}>
+    <a href={href} className={className} title={hint ?? title + ", " + sub}>
       {content}
     </a>
   );

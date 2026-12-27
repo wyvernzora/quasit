@@ -2,6 +2,7 @@ import { bindingText, inputText, starterText } from "./overview.js";
 import { Arrow, Box, BoxColumn } from "./overview-box.js";
 import { Help, Panel, PanelTitle } from "./panel.js";
 import { taskHash } from "./route.js";
+import { shortName } from "./task-sets.js";
 import { kindText, type Starter, type TaskEntry } from "./tasks.js";
 
 interface Props {
@@ -15,7 +16,16 @@ interface Props {
 type Start = { readonly workflow: Starter } | { readonly caller: string };
 
 function StartBox({ start }: { readonly start: Start }) {
-  if ("caller" in start) return <Box icon="task" title={start.caller} sub="Calls it" href={taskHash(start.caller)} />;
+  if ("caller" in start)
+    return (
+      <Box
+        icon="task"
+        title={shortName(start.caller)}
+        hint={start.caller}
+        sub="Calls it"
+        href={taskHash(start.caller)}
+      />
+    );
   const { workflow, status } = start.workflow;
   return (
     <Box
@@ -59,7 +69,13 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
         </div>
         <Arrow {...(input && { above: input, below: "fixed input" })} />
         <div className="min-w-0 self-center">
-          <Box icon={prompt ? "model" : "task"} title={task.name} sub={kindText(task.driver)} current />
+          <Box
+            icon={prompt ? "model" : "task"}
+            title={shortName(task.name)}
+            hint={task.name}
+            sub={kindText(task.driver)}
+            current
+          />
         </div>
         <Arrow />
         <div className="flex min-w-0 flex-col gap-1.5 self-center">
@@ -71,7 +87,8 @@ export function TaskOverview({ task, tasks, starters, callers }: Props) {
               render={binding => (
                 <Box
                   icon={binding.task === undefined ? "conn" : "task"}
-                  title={binding.target}
+                  title={binding.task === undefined ? binding.target : shortName(binding.target)}
+                  hint={binding.target}
                   sub={[binding.kind, binding.alias && "as " + binding.alias, binding.pinned]
                     .filter(Boolean)
                     .join(", ")}
