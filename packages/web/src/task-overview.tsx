@@ -1,5 +1,6 @@
 import { bindingText, inputText, starterText } from "./overview.js";
-import { Arrow, Box, BoxColumn } from "./overview-box.js";
+import { Arrow } from "./overview-arrow.js";
+import { Box, BoxColumn } from "./overview-box.js";
 import { Help, Panel, PanelTitle } from "./panel.js";
 import { taskHash } from "./route.js";
 import { shortName } from "./task-sets.js";
