@@ -104,7 +104,7 @@ Do this before porting the first workflow that fans out.
 
 - Make `maxConcurrency` the number of calls one invocation may have in flight, and queue
   calls beyond it in the engine. Queue inference sessions the same way across runs. A
-  queued call holds nothing and waits within its caller's deadline. Start a task's timeout
+  queued call holds no slot and waits within its caller's deadline. Start a task's timeout
   again once its driver has opened it.
 - Let a TypeScript task catch a failed call with `try`/`catch`, `.catch()` or
   `Promise.allSettled()`. An uncaught failure still fails the task with the call's code.
@@ -286,7 +286,7 @@ The server keeps it as [deployment settings](DESIGN.md#deployment-settings).
 - Move the connections out of `connections.yaml`. Apply a change without a restart, and let
   a run in flight keep the connections it started with.
 - Move the settings of `quasit.yaml` the same way.
-- Check each setting that names a task against the deployed tasks when it is set and
+- Check each setting that names a task, other than a disabled workflow, against the deployed tasks when it is set and
   whenever the deployed commit moves. Refuse a commit that would break an enabled workflow
   or the failure task, and refuse to delete a connection that deployed tasks bind.
 - [Keep the server up](DESIGN.md#architecture) whatever the settings and the workspace hold.
@@ -435,9 +435,6 @@ These wait until a workflow needs them or the migration is complete.
   publishes a specification. Delete that service's handwritten HTTP wrapper tasks.
 - **Webhook source** — Add when a workflow needs to start from an inbound request.
 - **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
-- **Tool namespacing** — Host tools such as `lease/claim` share one flat namespace with
-  connections and tasks. Decide whether host-provided tools get a reserved
-  [namespace](DESIGN.md#open-questions).
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
 - **Mirror** — The commits the server publishes exist only in its own repository. Push them
