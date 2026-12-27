@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { codes, inMemoryCatalog } from "@quasit/core";
+import { codes, createRunInspector, inMemoryCatalog } from "@quasit/core";
 
 import { failure } from "./run-failure.js";
 import { callThrough, task, testEngine } from "./test-run-fixture.js";
@@ -52,4 +52,19 @@ it("records the workflow a run is started for on its header and summary, and non
   const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
   expect(others).toHaveLength(2);
   for (const run of others) expect(Object.keys(run ?? {})).not.toContain("workflow");
+});
+
+it("answers from a run's tree every field the run list answers for it", async () => {
+  const { engine, store } = testEngine([task("root")], {});
+  const overlayDigest = "cd".repeat(32);
+  const commit = "0123456789abcdef".repeat(2) + "01234567";
+  const base = inMemoryCatalog([task("root")], commit);
+  const tasks = { snapshot: async () => ({ ...(await base.snapshot()), overlayDigest }) };
+  const workflow = { id: "6b1d3c4e-2f0a-4e8b-9c7d-1a2b3c4d5e6f", name: "nightly" };
+  const { runId } = await engine.invoke("root", {}, { tasks, workflow, test: {} });
+  const inspector = createRunInspector(store);
+  let listed;
+  for await (const summary of inspector.list()) if (summary.runId === runId) listed = summary;
+  expect(listed).toMatchObject({ commit, overlayDigest, workflow, test: true });
+  expect(await inspector.tree(runId)).toMatchObject({ ...listed });
 });

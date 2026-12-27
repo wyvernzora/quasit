@@ -2,12 +2,16 @@ import { invocationRecords, summarizeInvocation } from "./invocation-records.js"
 import { addUsage } from "./invocation-usage.js";
 import { invocationNode } from "./invocation-node.js";
 import type { InvocationNode, RunTree } from "./run-inspection.js";
+import { runSummary } from "./run-summary.js";
 import type { RunTrace } from "./run-trace.js";
 import type { TokenUsage } from "./token-usage.js";
 
-/** Parents start before their children. Attach in start order without recursively summing subtrees. */
+/**
+ * Parents start before their children. Attach in start order without recursively summing subtrees. The tree starts from
+ * the run's summary, so it answers whatever the run list answers.
+ */
 export function indexRunTree(trace: RunTrace) {
-  const { runId, task, startedAt, commit, status, incompleteTail, events } = trace;
+  const { startedAt, incompleteTail, events } = trace;
   const calls: InvocationNode[] = [];
   const nodes = new Map<string, ReturnType<typeof invocationNode>>();
   const records = invocationRecords(events);
@@ -35,11 +39,7 @@ export function indexRunTree(trace: RunTrace) {
   const end = events.find(event => event.type === "ended");
   if (usage && (!end || incompleteTail || unfinished)) usage.complete = false;
   const tree: RunTree = {
-    runId,
-    task,
-    startedAt,
-    ...(commit !== undefined && { commit }),
-    status,
+    ...runSummary(trace),
     ...(incompleteTail !== undefined && { incompleteTail }),
     ...(end && { finishedAt: end.at, durationMs: end.at - startedAt }),
     ...(end?.error !== undefined && { error: end.error }),
