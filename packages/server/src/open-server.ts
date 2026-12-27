@@ -2,10 +2,11 @@ import { type RunSummary, runReader } from "@quasit/core";
 
 import { apiListener } from "./api-listener.js";
 import { catalogHolder } from "./catalog-holder.js";
-import { notifyInterrupted, serverNotifier } from "./failure-notifier.js";
+import { serverNotifier } from "./failure-notifier.js";
 import { healthCheck } from "./health-check.js";
 import { logSink } from "./log-sink.js";
 import { checkedCatalog } from "./mount-names.js";
+import { notifyInterrupted } from "./notify-interrupted.js";
 import { openEngine } from "./open-engine.js";
 import { startScheduler } from "./scheduler.js";
 import { serverClose } from "./server-close.js";

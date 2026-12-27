@@ -17,8 +17,9 @@ const appendEvent = `WITH run AS (
   RETURNING events
 ) INSERT INTO quasit_run_events (run_id, seq, event) SELECT $1, events, $2 FROM run`;
 
-const createRun = `INSERT INTO quasit_runs (run_id, task, started_at, commit, test, overlay_digest, workflow_id, workflow_name)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
+const createRun = `INSERT INTO quasit_runs
+(run_id, task, started_at, commit, test, overlay_digest, workflow_id, workflow_name, origin, failed_run)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`;
 const listRuns = `SELECT ${columns} FROM quasit_runs ORDER BY started_at DESC, run_id DESC`;
 const markRuns = `UPDATE quasit_runs SET interrupted = true WHERE outcome IS NULL AND NOT interrupted RETURNING ${columns}`;
 
@@ -38,8 +39,9 @@ export function postgresRunStore(db: Queryable): RunStore {
   }
 
   return {
-    async create({ runId, task, startedAt, commit, test, overlayDigest, workflow }) {
+    async create({ runId, task, startedAt, commit, test, overlayDigest, workflow, origin, failedRun }) {
       validText(runId, task, ...(workflow ? [workflow.id, workflow.name] : []));
+      if (failedRun !== undefined) validText(failedRun);
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         throw new QuasitError(codes.invalid, "Commit is not a hexadecimal object name");
       if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
@@ -54,6 +56,8 @@ export function postgresRunStore(db: Queryable): RunStore {
           test === true,
           overlayDigest ?? null,
           ...named,
+          origin ?? null,
+          failedRun ?? null,
         ]);
       } catch (error) {
         if ((error as { code?: unknown }).code === "23505") throw new QuasitError(codes.invalid, "Duplicate run");

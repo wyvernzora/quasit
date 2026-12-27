@@ -344,6 +344,13 @@ store accepts only 64 lowercase hexadecimal characters and rejects any other val
 A host that starts a run for one of its workflows passes `workflow: { id, name }` to `start` or
 `invoke`. The run's header, summary and trace record it, and any other run has no `workflow` key.
 
+A host can say what started a run by passing `origin` to `start` or `invoke`, one of `runOrigins`:
+`request`, a request the host received, `trigger`, one of its workflows' triggers, or `failure`, the
+host reporting a failure. A run that reports the failure of another run can also be given
+`failedRun`, that run's ID. The run's header, summary and trace record each one passed, and a run
+started without one has no such key. The engine records exactly what it is given and derives neither
+from anything else, nor from `workflow` or `test`, so a host can start a workflow's task on request.
+
 A run's summary, and so its trace, records `endedAt`, the `at` of its `ended` event, once the run has
 an outcome. A running run has no `endedAt` key, and neither has one marked `interrupted`, because no
 store sees when a crashed run stopped.

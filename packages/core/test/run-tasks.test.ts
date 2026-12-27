@@ -68,3 +68,20 @@ it("answers from a run's tree every field the run list answers for it", async ()
   expect(listed).toMatchObject({ commit, overlayDigest, workflow, test: true });
   expect(await inspector.tree(runId)).toMatchObject({ ...listed });
 });
+
+it("records the origin and the failed run a run is started with on its header and summary, and none for any other run", async () => {
+  const { engine, store } = testEngine([task("root")], {});
+  const reporting = await engine.invoke("root", {}, { origin: "failure", failedRun: "run-1" });
+  const requested = await engine.invoke("root", {}, { origin: "request" });
+  const plain = await engine.invoke("root", {});
+  expect(await store.read(reporting.runId)).toMatchObject({ origin: "failure", failedRun: "run-1" });
+  const summaries = [];
+  for await (const summary of store.list()) summaries.push(summary);
+  expect(summaries).toContainEqual(expect.objectContaining({ runId: reporting.runId, failedRun: "run-1" }));
+  expect(summaries).toContainEqual(expect.objectContaining({ runId: requested.runId, origin: "request" }));
+  const others = [...summaries, await store.read(plain.runId)].filter(run => run?.runId === plain.runId);
+  expect(others).toHaveLength(2);
+  for (const run of others) expect(Object.keys(run ?? {})).not.toContain("origin");
+  const unnamed = [...summaries, await store.read(requested.runId)].filter(run => run?.runId !== reporting.runId);
+  for (const run of unnamed) expect(Object.keys(run ?? {})).not.toContain("failedRun");
+});

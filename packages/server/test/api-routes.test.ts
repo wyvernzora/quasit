@@ -199,8 +199,8 @@ test("a run is started with its input, which defaults to an empty object, and an
   const got = await ask(...post('{"task":"echo","input":{"a":[1]}}'));
   expect({ status: got.status, json: got.json }).toEqual({ status: 202, json: { runId: "r1" } });
   expect(start.mock.calls).toEqual([
-    ["echo", {}],
-    ["echo", { a: [1] }],
+    ["echo", {}, { origin: "request" }],
+    ["echo", { a: [1] }, { origin: "request" }],
   ]);
 });
 
@@ -610,7 +610,7 @@ test("a catalog that cannot be read for the task check leaves the answer to the 
   const { ask, start } = stubApp({ tasks: () => Promise.reject(new Error(secret)) });
   const got = await ask(...post('{"task":"echo"}'));
   expect({ status: got.status, json: got.json }).toEqual({ status: 202, json: { runId: "r1" } });
-  expect(start).toHaveBeenCalledWith("echo", {});
+  expect(start).toHaveBeenCalledWith("echo", {}, { origin: "request" });
 });
 
 /** Every run's ID starts with the commit it recorded, over a repository whose `holds` is the spy returned. */

@@ -582,7 +582,7 @@ reset instead of the `413`.
 
 `GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&workflow=<id>&after=<cursor>` answers
 `{ "runs": [...], "next"?: "<cursor>" }`, the run summaries `{ runId, task, startedAt, status, endedAt?, commit?, test?,
-overlayDigest?, workflow? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
+overlayDigest?, workflow?, origin, failedRun? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
 the order is total and the same on every request. It holds at most `limit` of them. `limit` is an integer from 1 to 500
 and defaults to 50. Every other parameter is optional and narrows the list, all of them together: `task` keeps the runs
 of exactly that task, `status` the runs with that status, one of `succeeded`, `failed`, `cancelled`, `running` and
@@ -634,7 +634,7 @@ this route does not know and ignores. A `window` other than those four, empty or
 grows with history whatever the window. The path cannot name a run: the server's run IDs are UUIDs, never `stats`,
 and the route is matched before `GET /runs/<runId>`.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, endedAt?, commit?, test?, overlayDigest?, workflow? }, "events": [...] }`,
+`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, endedAt?, commit?, test?, overlayDigest?, workflow?, origin, failedRun? }, "events": [...] }`,
 with the trace events exactly as the [run history](../core/README.md#run-history) records them,
 and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
@@ -645,7 +645,17 @@ endpoints include `commit`, the commit the run's tasks were read at, only for a 
 one, and leave the key out otherwise. A run records one when the server
 [runs a commit](#run-a-commit), and none when it reads a working tree. Both include `workflow`,
 `{ "id", "name" }`, for a run that a workflow started: the workflow's ID and its name when the run
-started. Any other run has no `workflow` key. A read only reads history:
+started. Any other run has no `workflow` key. Both include `origin`, what started the run:
+`request` for a run started through `POST /runs`, a [test run](#test-runs) included, which also has
+`test: true`; `trigger` for a run a workflow's trigger started, which also has `workflow`; and
+`failure` for a run of the [failure task](#failure-notification) that the server started to report a
+failure. Every run this server records has an `origin`, and neither field is worked out from another:
+`origin` is what the server said when it started the run. A `failure` run whose notice names a run,
+`run failed`, `run interrupted`, and `run refused` when it has a `runId`, also has `failedRun`, that
+run's ID, copied from the notice the server built, so a list can name it without reading the run's
+input. When the run it names could not be recorded at all, such as a triggered run refused because
+the history store was unavailable, `failedRun` still names it, and `GET /runs/<runId>` answers `404`
+for that ID. Any other run has no `failedRun` key. A read only reads history:
 it never calls a task, a tool or a model.
 
 `GET /runs/<runId>/source/<task>` answers `{ "task", "commit", "files": [{ "name", "text" }, ...] }`,
@@ -1678,8 +1688,10 @@ A `PUT` refuses `400` `invalid` a failure task that is new or changed and names 
 broken. A pull is refused when its candidate lacks the task a working failure task names, and not
 for one that is already broken.
 
-The server reports a failure by starting one ordinary recorded run of the failure task. Its input is
-exactly one of these objects, with no error message, payload, item, cursor or setting:
+The server reports a failure by starting one ordinary recorded run of the failure task, whose
+summary has `origin: "failure"` and, when the notice has a `runId`, `failedRun` with that ID, as
+[`GET /runs`](#http-api) shows. Its input is exactly one of these objects, with no error message,
+payload, item, cursor or setting:
 
 ```text
 { "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "workflow": "<workflow ID>", "name": "<workflow name>" }

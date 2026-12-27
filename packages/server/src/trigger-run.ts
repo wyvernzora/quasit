@@ -52,7 +52,7 @@ export function triggerRuns(trigger: ServerTrigger, { engine, log, track, notifi
     // The name when the run starts, which its header keeps after a rename.
     const workflow = { id, name: trigger.name };
     try {
-      handle = await engine.start(task, { ...trigger.input, items }, { workflow });
+      handle = await engine.start(task, { ...trigger.input, items }, { workflow, origin: "trigger" });
     } catch (error) {
       own.running--;
       const runId = error instanceof RunError ? { runId: error.runId } : {};

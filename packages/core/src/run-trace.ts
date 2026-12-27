@@ -3,6 +3,11 @@ import type { Json } from "./json.js";
 import type { CallMode } from "./test-plan.js";
 import type { TokenUsage } from "./token-usage.js";
 
+/** What started a run, as the host that started it says: a request to it, a workflow's trigger, or a failure report. */
+export const runOrigins = ["request", "trigger", "failure"] as const;
+
+export type RunOrigin = (typeof runOrigins)[number];
+
 /** Timestamps are milliseconds since the Unix epoch. */
 export interface RunHeader {
   readonly runId: string;
@@ -16,6 +21,10 @@ export interface RunHeader {
   readonly overlayDigest?: string;
   /** The workflow that started the run, by its ID and by its name when the run started. */
   readonly workflow?: { readonly id: string; readonly name: string };
+  /** What started the run, when the host that started it said. */
+  readonly origin?: RunOrigin;
+  /** The ID of the run whose failure this run reports, when the host that started it named one. */
+  readonly failedRun?: string;
 }
 
 const outcomes = ["succeeded", "failed", "cancelled"] as const;

@@ -19,7 +19,7 @@ export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
     create(header) {
-      const { runId, task, startedAt, commit, test, overlayDigest, workflow } = header;
+      const { runId, task, startedAt, commit, test, overlayDigest, workflow, origin, failedRun } = header;
       if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
         return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
       if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
@@ -34,6 +34,8 @@ export function inMemoryRunStore(): RunStore {
         ...(test === true && { test }),
         ...(overlayDigest !== undefined && { overlayDigest }),
         ...(workflow !== undefined && { workflow }),
+        ...(origin !== undefined && { origin }),
+        ...(failedRun !== undefined && { failedRun }),
       });
       runs.set(runId, { summary, events: [] });
       return Promise.resolve();

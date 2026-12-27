@@ -72,9 +72,9 @@ export function runRoutes(app: Hono, routes: RunRoutes) {
     if (snapshot && !snapshot.tasks.has(task)) return fail(c, "not_found");
     let handle: RunHandle;
     try {
-      // A normal run is started exactly as it always was. A test run with an overlay reads only the overlaid tasks.
+      // A normal run is started with its origin alone. A test run with an overlay reads only the overlaid tasks.
       const read = own && { tasks: { snapshot: () => Promise.resolve(own.snapshot) } };
-      handle = await (test ? engine.start(task, input, { test, ...read }) : engine.start(task, input));
+      handle = await engine.start(task, input, { origin: "request", ...(test && { test, ...read }) });
     } catch (error) {
       return failure(c, error);
     }
