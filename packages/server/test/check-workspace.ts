@@ -14,12 +14,21 @@ export interface Diagnostic {
   message: string;
 }
 
+export interface Reference {
+  file: string;
+  alias: string;
+  line: number;
+  column: number;
+}
+
 export interface Checked {
   ok: boolean;
   diagnostics: Diagnostic[];
   unreachable: string[];
   unusable: string[];
   unverified: { file: string; alias: string; target: string }[];
+  references: Reference[];
+  unreferenced: { file: string; alias: string }[];
   types: Record<string, string>;
   commit?: string;
 }
