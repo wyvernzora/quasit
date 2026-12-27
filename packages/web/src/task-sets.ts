@@ -30,15 +30,25 @@ export function taskSets(names: readonly string[]): TaskSet[] {
   }));
 }
 
-/** The colours of the top sets the console's design names; every other set's tile is grey. */
-const tileColours: Readonly<Record<string, string>> = { helpdesk: "#1F4FD1", reporting: "#2E6B4F", ops: "#8A4500" };
+/** The design's four tile colours. */
+const tileColours = ["#8A4500", "#2E6B4F", "#4A525D", "#1F4FD1"] as const;
 
-/** A set's tile: the first two letters of its last segment, the first in capitals, on its top set's colour. */
+/** A stable hash of a name, FNV-1a over its UTF-16 code units, so a name gets the same colour on every load. */
+function hash(name: string) {
+  let value = 0x811c9dc5;
+  for (let index = 0; index < name.length; index++) value = Math.imul(value ^ name.charCodeAt(index), 0x01000193);
+  return value >>> 0;
+}
+
+/**
+ * A set's tile: the first two letters of its last segment, the first in capitals, on a colour chosen by its top set's
+ * name, so every set under one top set shares it and top sets beside each other mostly differ.
+ */
 export function setTile(set: string) {
   const leaf = shortName(set);
   return {
     monogram: leaf.charAt(0).toUpperCase() + leaf.slice(1, 2),
-    colour: tileColours[set.split("/")[0] ?? ""] ?? "#4A525D",
+    colour: tileColours[hash(set.split("/")[0] ?? "") % tileColours.length] ?? tileColours[0],
   };
 }
 
