@@ -20,13 +20,15 @@ const muted = "text-muted-foreground";
 
 /**
  * A task's History tab: the commits that changed its directory, beside what the selected one changed. A server that
- * reads a working tree has no commits, and a mounted task's files are in no commit of this repository.
+ * reads a working tree has no commits, and a task without a `path` has no directory whose commits it could list: a
+ * mounted task, but also one in a directory named `cases` or one too deep for an overlay to name, which the task list
+ * does not tell apart.
  */
 export function TaskHistory({ task, commit, shown, wanted }: Props) {
   if (commit === undefined)
     return <p className={muted}>The server runs the working tree, so this task has no published commits.</p>;
   if (task.path === undefined)
-    return <p className={muted}>This task comes from a mount. Its code is not kept in this workspace.</p>;
+    return <p className={muted}>The server has no directory to follow for this task's history.</p>;
   return <Commits name={task.name} dir={task.path} shown={shown} wanted={wanted} />;
 }
 
