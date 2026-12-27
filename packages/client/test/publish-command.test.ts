@@ -28,9 +28,9 @@ async function changedCheckout() {
 }
 
 /**
- * A server at `deployed` that stores every draft, and answers the request `refused` names, as `<method> <path>`, with
- * `refusal`, or never when it is undefined, calling `held` once it has the whole request. Every request is kept as
- * `<method> <path>`, and the body of each by it.
+ * A server at `deployed` that holds no draft and stores every one, and answers the request `refused` names, as
+ * `<method> <path>`, with `refusal`, or never when it is undefined, calling `held` once it has the whole request. Every
+ * request is kept as `<method> <path>`, and the body of each by it.
  */
 async function draftServer(deployed: string, refused: string, refusal?: readonly [number, object], held?: () => void) {
   const requests: string[] = [];
@@ -50,7 +50,7 @@ async function draftServer(deployed: string, refused: string, refusal?: readonly
         return;
       }
       if (asked === "GET /commit") return void send(200, { commit: deployed });
-      if (request.method === "DELETE") return void send(404, { code: "not_found" });
+      if (request.method === "GET") return void send(404, { code: "not_found" });
       if (request.method === "PUT") return void send(200, { name: "checkout", version: 7, base: deployed });
       send(200, { commit: deployed, previous: deployed, draft: "checkout" });
     });
@@ -67,6 +67,7 @@ async function draftServer(deployed: string, refused: string, refusal?: readonly
 
 const publish = "POST /drafts/checkout/publish";
 const put = "PUT /drafts/checkout";
+const read = "GET /drafts/checkout";
 
 test.each([
   [
@@ -77,6 +78,12 @@ test.each([
   ],
   [publish, 409, "conflict", "another writer changed the draft meanwhile, so try again"],
   [put, 409, "conflict", "another writer changed the draft meanwhile, so try again"],
+  [
+    read,
+    503,
+    "unavailable",
+    "the server could not read or write its store or its branch, so read its log, then try again",
+  ],
   [publish, 404, "not_found", "another writer removed the draft meanwhile, so try again"],
   [publish, 409, "behind", "commits reached the branch that no pull has deployed, so pull on the server first"],
   [publish, 403, "publish_off", "start it with --publish to publish a checkout's changes"],
@@ -105,6 +112,24 @@ test.each([
   const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
   const line = `The server answered ${String(status)} ${code}: ${meaning}`;
   expect(got).toEqual({ status: 1, log: ["No case was found under tasks/"], error: [line] });
+});
+
+test("a draft that exists is replaced in one write over the version the server holds", async () => {
+  const { root, deployed } = await changedCheckout();
+  const { url, requests, bodies } = await draftServer(deployed, read, [200, { name: "checkout", version: 5 }]);
+  const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
+  expect(got.status).toBe(0);
+  expect(requests).toEqual(["GET /commit", read, put, publish]);
+  expect(JSON.parse(bodies[put] ?? "")).toMatchObject({ version: 5, base: deployed });
+});
+
+test("a write refused as stale names the commit the changes were computed against and publishes nothing", async () => {
+  const { root, deployed } = await changedCheckout();
+  const { url, requests } = await draftServer(deployed, put, [409, { code: "stale" }]);
+  const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
+  const line = `The server moved from ${deployed.slice(0, 12)} while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`;
+  expect(got).toEqual({ status: 1, log: ["No case was found under tasks/"], error: [line] });
+  expect(requests).toEqual(["GET /commit", read, put]);
 });
 
 test("a publish refused as stale with paths names them", async () => {
@@ -152,7 +177,7 @@ test("a publish whose answer does not arrive may still go through, which the lin
   const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "x"]);
   const line = `No complete answer came from ${url}: the publish may still go through, so ask GET /commit before trying again`;
   expect(got.error).toEqual([line]);
-  expect(requests).toEqual(["GET /commit", "DELETE /drafts/checkout", put, publish]);
+  expect(requests).toEqual(["GET /commit", read, put, publish]);
 });
 
 test("a publish sends the draft over the version it was given and prints the answer", async () => {
@@ -161,8 +186,9 @@ test("a publish sends the draft over the version it was given and prints the ans
   const got = await capture(publishCommand, ["--server", url, "--workspace", root, "--message", "Say y\n"]);
   expect(got.status).toBe(0);
   expect(JSON.parse(got.log.at(-1) ?? "")).toEqual({ commit: deployed, previous: deployed, draft: "checkout" });
-  expect(requests).toEqual(["GET /commit", "DELETE /drafts/checkout", put, publish]);
-  expect(JSON.parse(bodies[put] ?? "")).toEqual({ version: 0, overlay: { "tasks/a/task.yaml": "description: y\n" } });
+  expect(requests).toEqual(["GET /commit", read, put, publish]);
+  const overlay = { "tasks/a/task.yaml": "description: y\n" };
+  expect(JSON.parse(bodies[put] ?? "")).toEqual({ version: 0, overlay, base: deployed });
   expect(JSON.parse(bodies[publish] ?? "")).toEqual({ version: 7, message: "Say y\n" });
 });
 

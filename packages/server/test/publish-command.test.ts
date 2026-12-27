@@ -256,31 +256,57 @@ test("a checkout that lacks the server's commit is told to fetch it and move ont
   expect(await drafts(p.port)).toEqual(none);
 });
 
-test("a server that moves while the changes are sent leaves no draft and publishes nothing", async () => {
-  const p = await publishing();
-  await put(p.checkout, echoing("second"));
-  let moved = "";
+/** Run `before` once, just before the command's write of the draft reaches the server, after it read the draft. */
+function beforeWrite(before: () => Promise<void>) {
   const original = globalThis.fetch;
-  // The pull lands after the command asked for the commit and before it writes the draft.
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    if (init?.method === "DELETE" && !moved) {
-      moved = await p.advance({
-        "tasks/later/task.yaml": manifest(),
-        "tasks/later/task.ts": "export default () => ({});\n",
-      });
-      expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
+  let done = false;
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (init?.method === "PUT" && !done) {
+      done = true;
+      await before();
     }
     return original(input, init);
   });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+}
+
+test("a server that moves between the read and the write of the draft changes no draft and publishes nothing", async () => {
+  const p = await publishing();
+  await p.draft("checkout", echoing("theirs"));
+  const theirs = (await call(p.port, "GET", "/drafts/checkout")).json;
+  await put(p.checkout, echoing("second"));
+  let moved = "";
+  beforeWrite(async () => {
+    moved = await p.advance(echoing("later"));
+    expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
+  });
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
-  const [from, to] = [p.head.slice(0, 12), moved.slice(0, 12)];
-  const line = `The server moved from ${from} to ${to} while the changes were sent, so nothing was published: fetch ${to}, move the checkout onto it, then try again`;
+  const line = `The server moved from ${p.head.slice(0, 12)} while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`;
   expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
-  expect(await drafts(p.port)).toEqual(none);
+  expect((await call(p.port, "GET", "/drafts/checkout")).json).toEqual(theirs);
+  expect(theirs).toMatchObject({ base: p.head, overlay: echoing("theirs") });
   expect([p.branch(), p.server.commit, p.seen("published")]).toEqual([moved, moved, []]);
 });
 
-test("a draft named checkout on an older commit is replaced, and the publish goes through", async () => {
+test("another writer's write between the read and the write of the draft is a conflict that keeps theirs", async () => {
+  const p = await publishing();
+  await put(p.checkout, echoing("second"));
+  beforeWrite(async () => {
+    await p.draft("checkout", echoing("theirs"));
+  });
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  const line = "The server answered 409 conflict: another writer changed the draft meanwhile, so try again";
+  expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
+  expect((await call(p.port, "GET", "/drafts/checkout")).json).toMatchObject({
+    base: p.head,
+    overlay: echoing("theirs"),
+  });
+  expect([p.branch(), p.seen("published")]).toEqual([p.head, []]);
+});
+
+test("a draft named checkout on an older commit is replaced in one write, and the publish goes through", async () => {
   const p = await publishServer(files, { overlays: true });
   await p.draft("checkout", echoing("old draft"));
   const later = await p.advance({
@@ -297,6 +323,9 @@ test("a draft named checkout on an older commit is replaced, and the publish goe
   expect(git(p.root, "cat-file", "blob", p.branch() + ":tasks/echo/task.ts")).toBe(
     echoing("second")["tasks/echo/task.ts"].trim(),
   );
+  // The fixture's own write, then the command's one.
+  expect(p.seen("draft stored")).toHaveLength(2);
+  expect(p.seen("draft deleted")).toEqual([]);
   expect(await drafts(p.port)).toEqual(none);
 });
 
