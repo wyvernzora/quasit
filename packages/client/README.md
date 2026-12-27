@@ -311,40 +311,47 @@ failure at any of them prints one line on stderr, exits with status 1 and sends 
    `The checkout does not differ from the server's commit <first 12 characters>, so there is nothing to publish`.
 3. It replays every saved case of the workspace under the difference, as
    [`test`](#replay-the-cases) with no task named does, and prints the same lines on stdout. A case
-   that fails stops the command with `A saved case failed, so nothing was published`, before any
-   draft exists. A workspace with no case prints `No case was found under tasks/`, as `test` does,
+   that fails stops the command with `A saved case failed, so nothing was published`, before the
+   draft is read or written. A workspace with no case prints `No case was found under tasks/`, as `test` does,
    and goes on.
-4. It deletes the draft, whatever it held, and writes it again with version `0` and the
-   difference, so the server makes it on the commit it runs then. When that is not the commit of
-   step 1, a pull landed in between and the difference was computed against the wrong commit,
-   which would undo what the newer commit changed: the command deletes the draft again and fails
-   with
-   `The server moved from <commit> to <commit> while the changes were sent, so nothing was published: fetch <commit>, move the checkout onto it, then try again`.
+4. It reads the draft's version with [`GET /drafts/<name>`](../server/README.md#drafts), or takes
+   `0` when there is none.
+5. It replaces the draft in one conditional write, `PUT /drafts/<name>` with that version, the
+   difference and the commit of step 1 as `base`, so an older draft of the name, on whatever
+   commit, gives way to one on the commit the difference was computed against. When the server
+   deployed another commit since step 1, the difference would undo what the newer commit changed,
+   and the server refuses the write, `409` `stale`, with nothing written; the command fails with
+   `The server moved from <first 12 characters> while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`.
    The checkout must also move onto the fetched commit before the next try, which step 2 checks.
-5. It publishes the draft with the version of step 4 and the message, and waits up to 300 seconds,
+   Another writer's write between steps 4 and 5 is `409` `conflict` and keeps their draft, for as
+   long as the server keeps its store: a server run with `--memory` that restarts in between
+   forgets its drafts and gives versions anew, so the version of step 4 can then name another
+   writer's draft.
+6. It publishes the draft with the version of step 5 and the message, and waits up to 300 seconds,
    since a publish waits its turn behind pulls and other publishes and then checks the whole
    workspace.
 
 A publish that goes through prints the answer, `{ "commit", "previous", "draft" }`, as indented
 JSON with the escaping `list` uses, and on stderr
 `The server's repository now holds <first 12 characters>: fetch it and move the checkout onto it before its next check, run, test or publish`,
-and exits with status 0. A refusal leaves the draft on the server, and the next `publish` replaces
-it. Each prints one line on stderr and exits with status 1:
+and exits with status 0. A refused publish leaves the draft on the server, on the commit of step 1,
+and the next `publish` replaces it; a refused write changes no draft. Each prints one line on
+stderr and exits with status 1:
 
 | Line                                                                                                                                                                         | When                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `The server answered 422 rejected: the checkout's changes do not pass the server's check`                                                                                    | The check refused the draft; its answer is printed on stdout as `check` prints one, without `commit` |
 | `The server answered 422 rejected: "<message>"`, or `400 invalid`                                                                                                            | The commit or the gate refused the draft, or the message, with the server's message quoted as JSON   |
 | `The server answered 409 behind: commits reached the branch that no pull has deployed, so pull on the server first`                                                          | The branch is ahead of the deployed commit                                                           |
-| `The server answered 409 stale: these files changed in the commit the server deployed meanwhile: "<path>", "<path>"; fetch it, move the checkout onto it, then try again`    | A pull or a publish landed between steps 4 and 5 and changed files of the draft, each quoted as JSON |
+| `The server answered 409 stale: these files changed in the commit the server deployed meanwhile: "<path>", "<path>"; fetch it, move the checkout onto it, then try again`    | A pull or a publish landed between steps 5 and 6 and changed files of the draft, each quoted as JSON |
 | `The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again`                      | The same refusal from a server whose answer names no files                                           |
-| `The server answered 409 conflict: another writer changed the draft meanwhile, so try again`                                                                                 | Another writer wrote the draft between the command's own requests                                    |
-| `The server answered 404 not_found: another writer removed the draft meanwhile, so try again`                                                                                | Another writer deleted the draft before step 5                                                       |
+| `The server answered 409 conflict: another writer changed the draft meanwhile, so try again`                                                                                 | Another writer wrote the draft between steps 4 and 5, or between steps 5 and 6                       |
+| `The server answered 404 not_found: another writer removed the draft meanwhile, so try again`                                                                                | Another writer deleted the draft before step 6                                                       |
 | `The server answered 403 publish_off: start it with --publish to publish a checkout's changes`                                                                               | The server was started without `--publish`                                                           |
 | `The server answered 413 limit: the changes or the message are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less` | The draft or the message is over the server's ceiling, or the server keeps 64 drafts                 |
 | `The server answered 503 closed: the server is shutting down, so try again once it runs`                                                                                     | Shutdown has begun                                                                                   |
 | `The server answered 503 unavailable: the server could not read or write its store or its branch, so read its log, then try again`                                           | The server's store or repository failed                                                              |
-| `No complete answer came from <origin>: the publish may still go through, so ask GET /commit before trying again`                                                            | No whole answer to step 5 arrived within 300 seconds                                                 |
+| `No complete answer came from <origin>: the publish may still go through, so ask GET /commit before trying again`                                                            | No whole answer to step 6 arrived within 300 seconds                                                 |
 
 The cases replay under an overlay, so a workspace with a case needs a server started with
 `--overlays` too; without it each case fails step 3 with the `403 overlays_off` line, as `test`

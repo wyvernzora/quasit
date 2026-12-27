@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 import { replayCases } from "./case-replay.js";
 import { RejectedCheck } from "./draft-refusal.js";
-import { deleteDraft, publishDraft, writeDraft } from "./draft-requests.js";
+import { draftVersion, publishDraft, writeDraft } from "./draft-requests.js";
 import { defaultServer } from "./list-command.js";
 import { printable } from "./printable.js";
 import { publishChanges } from "./publish-changes.js";
@@ -18,8 +18,9 @@ const short = (commit: string) => commit.slice(0, 12);
 
 /**
  * Send the checkout's difference from the server's commit as the draft `draft`, after its saved cases pass under it,
- * and publish the draft with `message`. The draft is written anew on the commit the difference was computed against,
- * or deleted again, since a draft on a newer commit would undo what that commit changed.
+ * and publish the draft with `message`. The draft is replaced in one write on the commit the difference was computed
+ * against, which the server refuses once it runs another, since a draft on a newer commit would undo what that commit
+ * changed.
  */
 async function publish(
   server: string,
@@ -42,14 +43,7 @@ async function publish(
     );
   if ((await replayCases(server, workspace, [], output, () => Promise.resolve(overlay))) !== 0)
     throw new ClientError("A saved case failed, so nothing was published");
-  await deleteDraft(server, draft);
-  const { version, base } = await writeDraft(server, draft, overlay);
-  if (base !== commit) {
-    await deleteDraft(server, draft).catch(() => undefined);
-    throw new ClientError(
-      `The server moved from ${short(commit)} to ${short(base)} while the changes were sent, so nothing was published: fetch ${short(base)}, move the checkout onto it, then try again`,
-    );
-  }
+  const version = await writeDraft(server, draft, await draftVersion(server, draft), overlay, commit);
   return publishDraft(server, draft, version, message);
 }
 

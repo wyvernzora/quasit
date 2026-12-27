@@ -8,40 +8,53 @@ const isCommit = (value: unknown): value is string =>
 const isVersion = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 /**
- * One request to a draft's route, with a refusal explained. A 404 resolves with undefined when `missing` allows it, and
- * `unanswered` is added to the line of a request that got no complete answer.
+ * One request to a draft's route, with a refusal explained. A 404 resolves with undefined when `missing` allows it,
+ * `unanswered` is added to the line of a request that got no complete answer, and `stale` replaces the line of a `409`
+ * `stale`.
  */
 async function draftRequest(
   server: string,
   path: string,
   timeoutMs: number,
-  body: string,
+  body: string | undefined,
   method = "POST",
   missing = false,
   unanswered = "",
+  stale = "",
 ) {
   try {
     return await requestServer(server, path, timeoutMs, body, 200, method);
   } catch (error) {
     if (!(error instanceof ClientError)) throw error;
     if (missing && error.refusal?.status === 404) return undefined;
+    const { answer } = error.refusal ?? {};
+    if (stale && error.refusal?.status === 409 && isObject(answer) && answer.code === "stale")
+      throw new ClientError(stale);
     if (!error.refusal && unanswered) throw new ClientError(error.message + unanswered);
     throw explained(error);
   }
 }
 
-/** Delete the draft `name`, which may not exist. */
-export async function deleteDraft(server: string, name: string) {
-  await draftRequest(server, "/drafts/" + name, 30_000, "", "DELETE", true);
+/** The version of the draft `name`, or 0 when there is none, which is the version a write that creates it names. */
+export async function draftVersion(server: string, name: string) {
+  const answer = await draftRequest(server, "/drafts/" + name, 30_000, undefined, "GET", true);
+  if (answer === undefined) return 0;
+  if (!isObject(answer) || !isVersion(answer.version))
+    throw new ClientError("The server's answer is not a stored draft");
+  return answer.version;
 }
 
-/** Create the draft `name` anew with `overlay`, and resolve with its version and the commit the server made it on. */
-export async function writeDraft(server: string, name: string, overlay: object) {
-  const body = JSON.stringify({ version: 0, overlay });
-  const answer = await draftRequest(server, "/drafts/" + name, 30_000, body, "PUT");
+/**
+ * Replace the draft `name` at `version` with `overlay` on `base`, the commit the overlay was computed against, in one
+ * write that the server refuses unless `base` is the commit it runs, and resolve with the draft's new version.
+ */
+export async function writeDraft(server: string, name: string, version: number, overlay: object, base: string) {
+  const body = JSON.stringify({ version, overlay, base });
+  const stale = `The server moved from ${base.slice(0, 12)} while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`;
+  const answer = await draftRequest(server, "/drafts/" + name, 30_000, body, "PUT", false, "", stale);
   if (!isObject(answer) || !isVersion(answer.version) || !isCommit(answer.base))
     throw new ClientError("The server's answer is not a stored draft");
-  return { version: answer.version, base: answer.base };
+  return answer.version;
 }
 
 /** The answer of a publish: the commit deployed now, the one before and the draft's name. */
