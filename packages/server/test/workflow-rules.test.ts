@@ -186,3 +186,46 @@ test("a disabled workflow is still refused for its shape, and problems is no fie
   expect((await call(port, "PUT", "/settings", body)).status).toBe(400);
   expect((await call(port, "GET", "/settings")).json).toMatchObject({ version: 1 });
 });
+
+test("a write that only renames or files a broken workflow stores it, still broken, and one that changes its trigger is refused", async () => {
+  const sound = workflow("sound", "flow", claim);
+  const broken = workflow("checked", "missing", claim);
+  const problem = { path: at + "/task", code: "unknown_task", message: `Unknown task at ${at}/task` };
+  const t = await triggerServer({ ...files, [settingsFile]: settingsOf([sound, broken]) }, { api: true });
+  for (const [sent, version] of [
+    [{ ...broken, folder: "support" }, 2],
+    [{ ...broken, folder: "support/tickets" }, 3],
+    [broken, 4],
+    [{ ...broken, name: "renamed" }, 5],
+  ] as const) {
+    const stored = await t.put([sound, sent]);
+    expect([stored.status, stored.json]).toMatchObject([200, { version, problems: [problem] }]);
+  }
+  expect(t.count("workflow broken")).toBe(1);
+  const refused = await t.put([sound, { ...broken, name: "renamed", trigger: { ...claim, every: 120 } }]);
+  expect([refused.status, refused.json]).toEqual([400, { code: "invalid", message: problem.message }]);
+});
+
+test("a broken workflow sent back renamed with its trigger's defaults spelled out is stored, still broken, and one that changes what it does is refused", async () => {
+  const sound = workflow("sound", "flow", claim);
+  const broken = workflow("checked", "missing", claim);
+  const problem = { path: at + "/task", code: "unknown_task", message: `Unknown task at ${at}/task` };
+  const t = await triggerServer({ ...files, [settingsFile]: settingsOf([sound, broken]) }, { api: true });
+  for (const [trigger, version] of [
+    [{ ...claim, overlap: false }, 2],
+    [{ ...claim, with: {} }, 3],
+    [{ ...claim, overlap: false, with: {} }, 4],
+  ] as const) {
+    const stored = await t.put([sound, { ...broken, name: "renamed-" + String(version), trigger }]);
+    expect([stored.status, stored.json]).toMatchObject([200, { version, problems: [problem] }]);
+  }
+  for (const changed of [
+    { ...broken, trigger: { ...claim, every: 120, overlap: false } },
+    { ...broken, trigger: { source: "plain", every: 60, with: {} } },
+    { ...broken, task: "absent" },
+  ]) {
+    const refused = await t.put([sound, changed]);
+    expect([refused.status, refused.json]).toEqual([400, { code: "invalid", message: problem.message }]);
+  }
+  expect(t.count("workflow broken")).toBe(1);
+});

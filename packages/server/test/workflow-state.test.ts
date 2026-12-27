@@ -99,6 +99,21 @@ test("a store read held open across a tick answers the next tick after the poll 
   expect(await answer).toEqual([200, { workflows: [after] }]);
 });
 
+test("a schedule sent again with its default time zone spelled out keeps its timer", async () => {
+  clocks("2027-01-01T00:00:30.000Z");
+  const timed = (settings: object) =>
+    workflow("timed", "flow", { source: "schedule", with: { cron: "*/5 * * * *", ...settings } });
+  const t = await triggerServer({ ...files, [settingsFile]: settingsOf([timed({})]) }, { api: true });
+  const port = t.server.apiPort ?? 0;
+  await vi.advanceTimersByTimeAsync(4.5 * minute);
+  await t.until(() => t.count("run finished") === 1);
+  const kept = { id: workflowId("timed"), nextAt: Date.parse("2027-01-01T00:10:00.000Z") };
+  // A step of the wall clock back moves no time a running schedule holds, while a restarted one counts from the step.
+  vi.setSystemTime(new Date("2027-01-01T00:01:00.000Z"));
+  expect((await t.put([timed({ timezone: "UTC" })])).status).toBe(200);
+  expect(await state(port)).toEqual([200, { workflows: [kept] }]);
+});
+
 test("a trigger store that cannot be read is answered unavailable, and the server stays up", async () => {
   const states = inMemoryTriggerStore();
   let down = true;

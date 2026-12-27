@@ -273,8 +273,8 @@ test("a server started with a broken and a sound workflow comes up, runs the sou
   // A write that changes the sound workflow and sends the broken one back unchanged is stored and reports nothing again.
   const changed = await t.put([broken, { ...sound, input: { mode: "quick" } }]);
   expect([changed.status, changed.json]).toMatchObject([200, { version: 2, problems: [problem] }]);
-  // One that changes the broken workflow without fixing it is refused.
-  const refused = await t.put([{ ...broken, name: "still-broken" }, sound]);
+  // One that changes what the broken workflow does without fixing it is refused.
+  const refused = await t.put([{ ...broken, input: { mode: "quick" } }, sound]);
   expect([refused.status, refused.json]).toEqual([400, { code: "invalid", message: problem.message }]);
   expect(t.count("workflow broken")).toBe(1);
   expect(t.calls("notify")).toBe(1);

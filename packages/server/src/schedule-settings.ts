@@ -13,6 +13,9 @@ function knownZone(zone: string) {
   }
 }
 
+/** The time zone of a schedule that names none. */
+export const defaultZone = "UTC";
+
 /**
  * Refuse a trigger by a rule's error code, the field under the trigger that breaks it, such as `/with/cron`, and the
  * rule. Neither names a value, so a refusal quotes no setting.
@@ -26,7 +29,7 @@ export type TriggerFail = (code: string, field: string, rule: string) => Error;
  */
 export function scheduleOf(every: number | undefined, settings: JsonObject, fail: TriggerFail): Cron {
   if (every !== undefined) throw fail("every_unexpected", "/every", "A schedule takes no every");
-  const { cron, timezone = "UTC", ...rest } = settings;
+  const { cron, timezone = defaultZone, ...rest } = settings;
   const invalid = (field: string, rule: string) => fail("schedule_invalid", field, rule);
   if (Object.keys(rest).length) throw invalid("/with", "Unknown schedule setting");
   if (typeof cron !== "string") throw invalid("/with/cron", "Expected a cron expression as text");

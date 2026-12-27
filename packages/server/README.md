@@ -1305,9 +1305,10 @@ stays broken across a later write or pull is not reported again. `GET /settings`
 `PUT /settings` list what the server cannot run as `problems`, each
 `{ "path": "/settings/workflows/<i>/...", "code", "message" }`, with the first rule it breaks.
 Breakage blocks no other change: a `PUT` refuses only an enabled workflow that fails the check and
-is new or differs in any field from the stored workflow with its ID, so a broken workflow sent back
-unchanged is stored and stays broken. A pull is refused only when an enabled workflow that works now
-would break.
+is new or does other than the stored workflow with its ID. What a workflow does is its task, its
+input, its trigger and whether it is switched on, with defaults spelled out or left out alike, so a
+broken workflow sent back unchanged, or with only another `name` or `folder`, is stored and stays
+broken. A pull is refused only when an enabled workflow that works now would break.
 
 ### Polling
 

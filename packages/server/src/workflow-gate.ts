@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { codes } from "@quasit/core";
 
 import type { Deployed } from "./connection-problems.js";
@@ -10,7 +8,7 @@ import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import type { SettingsParts } from "./settings-parts.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { ServerTrigger } from "./triggers.js";
-import { type BrokenWorkflow, workflowTriggers } from "./workflow-check.js";
+import { type BrokenWorkflow, sameAction, workflowTriggers } from "./workflow-check.js";
 
 export interface WorkflowHost {
   readonly keeper: SettingsKeeper;
@@ -56,8 +54,9 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   }
   /**
    * Store `settings` over `version` and run on it, unless its other parts refuse it or an enabled workflow that is new,
-   * or differs from the stored one with its ID, breaks a rule: one that comes back broken and unchanged is stored. A
-   * refused write works out again what is broken over the tasks it read, so the refusal and `problems` agree.
+   * or does other than the stored one with its ID, breaks a rule: one that comes back broken and doing the same, though
+   * renamed or filed elsewhere, is stored. A refused write works out again what is broken over the tasks it read, so
+   * the refusal and `problems` agree.
    */
   async function write(version: number, settings: Settings): Promise<Written> {
     const read = await Promise.all([host.keeper.read(), host.deployed()]).catch(() => undefined);
@@ -65,7 +64,7 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
     const [current, deployed] = read;
     if (current.version !== version) return "conflict";
     const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
-    const changed = ({ id, index }: BrokenWorkflow) => !isDeepStrictEqual(before.get(id), settings.workflows[index]);
+    const changed = ({ id, index }: BrokenWorkflow) => !sameAction(before.get(id), settings.workflows[index]);
     const refused =
       host.parts.refusal(current.settings, settings, deployed) ??
       workflowTriggers(settings.workflows, deployed.tasks).broken.find(changed)?.problem.message;
