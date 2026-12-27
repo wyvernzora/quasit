@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { route, runHash, taskHash, workflowRunsHash } from "../src/route.js";
+import { route, runHash, setHash, taskHash, workflowRunsHash } from "../src/route.js";
 
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });
@@ -50,4 +50,13 @@ test("a hash names each screen not built yet, which ignores anything after its n
   expect(route("#connections")).toEqual({ view: "connections" });
   expect(route("#settings")).toEqual({ view: "settings" });
   expect(route("#settings/server?x=1")).toEqual({ view: "settings" });
+});
+
+test("a hash names the task list narrowed to a set, which a task's page cannot be mistaken for", () => {
+  expect(setHash("support/triage")).toBe("#tasks?set=support%2Ftriage");
+  expect(route(setHash("support/triage"))).toEqual({ view: "tasks", set: "support/triage" });
+  expect(setHash("")).toBe("#tasks");
+  expect(route("#tasks?set=")).toEqual({ view: "tasks" });
+  expect(route(taskHash("support/triage"))).toEqual({ view: "tasks", task: "support/triage", tab: "overview" });
+  expect(route(taskHash("a?set=b"))).toEqual({ view: "tasks", task: "a?set=b", tab: "overview" });
 });

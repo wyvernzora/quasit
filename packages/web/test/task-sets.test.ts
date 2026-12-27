@@ -1,9 +1,59 @@
 import { expect, test } from "vitest";
 
-import { shortName } from "../src/task-sets.js";
+import { emptyText, inSet, setOf, setTile, shortName, taskSets } from "../src/task-sets.js";
 
 test("a task's short name is the last segment of its name, or the whole name with one segment", () => {
   expect(shortName("support/sweep-tickets")).toBe("sweep-tickets");
   expect(shortName("a/b/c")).toBe("c");
   expect(shortName("heartbeat")).toBe("heartbeat");
+});
+
+test("a task's set is its name without the last segment, and a name with one segment is in none", () => {
+  expect(setOf("support/sweep-tickets")).toBe("support");
+  expect(setOf("a/b/c")).toBe("a/b");
+  expect(setOf("heartbeat")).toBe("");
+});
+
+test("a task is in its set and every set above it, and all tasks are in the empty set", () => {
+  expect(inSet("a/b/c", "a/b")).toBe(true);
+  expect(inSet("a/b/c", "a")).toBe(true);
+  expect(inSet("a/b/c", "a/b/c")).toBe(false);
+  expect(inSet("ab/c", "a")).toBe(false);
+  expect(inSet("heartbeat", "")).toBe(true);
+  expect(inSet("a/b/c", "")).toBe(true);
+  expect(inSet("ops/digest", "")).toBe(true);
+  expect(inSet("heartbeat", "a")).toBe(false);
+});
+
+test("the sets are every prefix of the tasks' sets, in order, each counting its sub-sets' tasks", () => {
+  const names = [
+    "support/triage/rules/match",
+    "support/triage/assign",
+    "ops/digest",
+    "support/triage/rules/x",
+    "heartbeat",
+  ];
+  expect(taskSets(names)).toEqual([
+    { set: "ops", leaf: "ops", depth: 1, count: 1 },
+    { set: "support", leaf: "support", depth: 1, count: 3 },
+    { set: "support/triage", leaf: "triage", depth: 2, count: 3 },
+    { set: "support/triage/rules", leaf: "rules", depth: 3, count: 2 },
+  ]);
+  expect(taskSets(["heartbeat"])).toEqual([]);
+});
+
+test("a set's tile is its last segment's first two letters on its top set's colour, grey for any other", () => {
+  expect(setTile("helpdesk/triage")).toEqual({ monogram: "Tr", colour: "#1F4FD1" });
+  expect(setTile("reporting")).toEqual({ monogram: "Re", colour: "#2E6B4F" });
+  expect(setTile("ops/x")).toEqual({ monogram: "X", colour: "#8A4500" });
+  expect(setTile("support/rules")).toEqual({ monogram: "Ru", colour: "#4A525D" });
+});
+
+test("an empty list says nothing in the set matches, or across all tasks that every task is in use", () => {
+  expect(emptyText("ops", "unused")).toBe("Nothing in ops matches this filter.");
+  expect(emptyText("ops", "started")).toBe("Nothing in ops matches this filter.");
+  expect(emptyText("", "unused")).toBe("Every task is in use by a workflow or another task.");
+  expect(emptyText("", "called")).toBeUndefined();
+  expect(emptyText("", "started")).toBeUndefined();
+  expect(emptyText("", "all")).toBeUndefined();
 });
