@@ -32,14 +32,15 @@ withPostgres("drafts on a Postgres database", (url, database) => {
     expect(gone.status).toBe(200);
     expect((await call(first.port, "DELETE", "/drafts/gone")).status).toBe(200);
     const stored = await call(first.port, "PUT", "/drafts/fix", body);
-    expect(stored.json).toEqual({ name: "fix", version: expect.any(Number) as number, base: head });
-    const { version } = stored.json as { version: number };
+    const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
+    expect(stored.json).toEqual({ name: "fix", version: expect.any(Number) as number, base: head, ...times });
+    const { version, createdAt, updatedAt } = stored.json as { version: number; createdAt: number; updatedAt: number };
     expect(version).toBeGreaterThan((gone.json as { version: number }).version);
     await first.server.close({ graceMs: 0 });
     const second = await open();
     try {
       const read = await call(second.port, "GET", "/drafts/fix");
-      expect(read.json).toEqual({ name: "fix", version, base: head, overlay });
+      expect(read.json).toEqual({ name: "fix", version, base: head, createdAt, updatedAt, overlay });
       const again = await call(second.port, "PUT", "/drafts/gone", body);
       expect(again.status).toBe(200);
       expect((again.json as { version: number }).version).toBeGreaterThan(version);

@@ -90,7 +90,8 @@ test("a store that cannot be read or written is answered 503 unavailable", async
   vi.spyOn(store, "get").mockImplementationOnce(lost);
   expect(await ask("PUT", "/drafts/d", write)).toEqual([503, { code: codes.unavailable }]);
   const [status, stored] = await ask("PUT", "/drafts/d", write);
-  expect([status, stored]).toEqual([200, { name: "d", version: expect.any(Number) as number, base }]);
+  const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
+  expect([status, stored]).toEqual([200, { name: "d", version: expect.any(Number) as number, base, ...times }]);
   vi.spyOn(store, "get").mockImplementationOnce(lost);
   expect(await ask("GET", "/drafts/d")).toEqual([503, { code: codes.unavailable }]);
   vi.spyOn(store, "list").mockImplementationOnce(lost);
