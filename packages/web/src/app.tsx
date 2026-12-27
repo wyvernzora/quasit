@@ -12,7 +12,7 @@ import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
-import { useSettings } from "./use-settings.js";
+import { settingsScreen, useSettings } from "./use-settings.js";
 import { WorkflowScreens } from "./workflow-screens.js";
 
 /**
@@ -31,7 +31,7 @@ export function App() {
     setLive(typed);
   };
   const [notice, setNotice] = useState("");
-  const settings = useSettings(at.view === "workflows" || at.view === "tasks" || at.view === "runs");
+  const settings = useSettings(settingsScreen(at.view));
   useEffect(() => {
     const changed = () => {
       setAt(route(location.hash));
