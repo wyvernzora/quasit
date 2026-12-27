@@ -43,9 +43,10 @@ export function VersionMenu() {
         role="menu"
         aria-label="Version in view"
         align="start"
-        sideOffset={6}
+        sideOffset={14}
+        alignOffset={8}
         onKeyDown={moveFocus}
-        className="w-[340px] rounded-lg border-field p-1.5 shadow-[0_12px_28px_rgba(20,23,28,.18)]"
+        className="w-[340px] rounded-lg border-field p-1.5 shadow-[0_14px_32px_rgba(15,17,21,.24),0_2px_6px_rgba(15,17,21,.12)] dark:bg-secondary dark:shadow-[0_14px_32px_rgba(0,0,0,.6)]"
       >
         <div className="px-2.5 pt-1.5 pb-2 text-[12.5px] text-muted-foreground">
           The version you view, edit and test. {runs}
@@ -55,7 +56,7 @@ export function VersionMenu() {
           role="menuitemradio"
           aria-checked="true"
           aria-current="true"
-          className="flex w-full items-start gap-2.5 rounded-md bg-selected px-2.5 py-2 text-left"
+          className="flex w-full items-start gap-2.5 rounded-md bg-selected px-2.5 py-2 text-left dark:bg-sidebar-hover"
           onClick={() => {
             setOpen(false);
           }}

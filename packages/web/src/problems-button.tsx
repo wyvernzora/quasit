@@ -19,7 +19,12 @@ export function ProblemsButton({ problems = [] }: { readonly problems?: readonly
           {label}
         </ConsoleButton>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-96 overflow-auto">
+      <PopoverContent
+        align="end"
+        sideOffset={14}
+        alignOffset={8}
+        className="max-h-[70vh] w-96 overflow-auto shadow-[0_14px_32px_rgba(15,17,21,.24),0_2px_6px_rgba(15,17,21,.12)] dark:bg-secondary dark:shadow-[0_14px_32px_rgba(0,0,0,.6)]"
+      >
         <PopoverHeader>
           <PopoverTitle>What the server cannot run</PopoverTitle>
         </PopoverHeader>
