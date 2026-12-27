@@ -29,7 +29,7 @@ export function HeadCell({ className, ...props }: ComponentProps<typeof TableHea
     <TableHead
       scope="col"
       className={cn(
-        "h-auto border-b border-hairline bg-muted px-3 py-[9px] text-[12.5px] font-semibold text-muted-foreground",
+        "h-auto border-b border-hairline bg-secondary px-3 py-[9px] text-[12.5px] font-semibold text-muted-foreground",
         className,
       )}
       {...props}
