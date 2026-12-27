@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { type PollState, requestLog, settle } from "../src/poll-state.js";
+import { type PollState, reads, requestLog, settle } from "../src/poll-state.js";
 
 const shown: PollState<string> = { key: "B", data: "B's runs" };
 
@@ -40,4 +40,10 @@ test("a new key or a forced read starts at once, and the request it replaced no 
   const forced = log.begin("B", true) ?? 0;
   expect(log.end(other)).toBe(false);
   expect(log.end(forced)).toBe(true);
+});
+
+test("a poll with an interval reads only while active, and one without reads once for each key", () => {
+  expect(reads(3000, false)).toBe(false);
+  expect(reads(3000, true)).toBe(true);
+  expect(reads(0, false)).toBe(true);
 });
