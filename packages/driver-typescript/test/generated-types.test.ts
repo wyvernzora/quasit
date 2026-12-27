@@ -102,6 +102,31 @@ test("a 2020-12 tuple types its elements in order", async () => {
   expect(codes(await check([t], call('["a", "b"]')))).toEqual(["TS2322"]);
 });
 
+test.each([
+  ["a 2020-12 tuple", { prefixItems: [{ type: "string" }, { type: "integer" }], items: false }],
+  ["a draft-07 tuple", { items: [{ type: "string" }, { type: "integer" }], additionalItems: false }],
+])("%s types the elements at or past minItems as optional", async (_, elements) => {
+  const call = (value: string) =>
+    `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
+  const typed = (minItems?: number) =>
+    tool("t", closed({ pair: { type: "array", ...elements, ...(minItems !== undefined && { minItems }) } }));
+  for (const value of ["[]", '["x"]', '["x", 1]']) expect((await check([typed()], call(value))).problems).toEqual([]);
+  expect(codes(await check([typed()], call('["x", 1, 2]')))).toEqual(["TS2322"]);
+  expect(codes(await check([typed(1)], call("[]")))).toEqual(["TS2322"]);
+  expect((await check([typed(1)], call('["x"]'))).problems).toEqual([]);
+});
+
+test.each([
+  ["a 2020-12 tuple", { prefixItems: [{ type: "string" }], items: false }],
+  ["a draft-07 tuple", { items: [{ type: "string" }], additionalItems: false }],
+])("%s closed to more elements stays closed when its minItems is past its length", async (_, elements) => {
+  const t = tool("t", closed({ pair: { type: "array", ...elements, minItems: 3 } }));
+  const call = (value: string) =>
+    `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
+  expect((await check([t], call('["x"]'))).problems).toEqual([]);
+  expect(codes(await check([t], call('["x", 1]')))).toEqual(["TS2322"]);
+});
+
 test("a file named like one of TypeScript's libraries is read only from TypeScript's own directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "quasit-lib-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
