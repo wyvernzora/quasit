@@ -52,6 +52,19 @@ export default defineConfig(
     },
   },
   {
+    // shadcn/ui components are copied in as the project ships them, so they keep its size, shape and idioms.
+    files: ['packages/web/src/components/ui/**'],
+    rules: {
+      'max-lines': 'off',
+      'quasit/no-deep-inline-props': 'off',
+      'quasit/no-large-inline-construct-instantiation': 'off',
+      'quasit/no-single-use-constants-module': 'off',
+      '@typescript-eslint/consistent-type-definitions': 'off',
+      '@typescript-eslint/no-confusing-void-expression': 'off',
+      '@typescript-eslint/restrict-template-expressions': 'off',
+    },
+  },
+  {
     files: ['packages/*/src/index.ts'],
     rules: {
       'no-restricted-syntax': [
