@@ -418,7 +418,15 @@ leaves the queue, and its start carries `queuedAt`, the time the call was made.
 A call that never runs, because it fails in the queue or just as it leaves it,
 still records one start with `queuedAt` and a failed or cancelled finish. That
 start carries the call's input, which is charged against `maxBytes` when the call
-is made, before it waits, because a waiting call holds its input. Each finish includes only that invocation's reported usage,
+is made, before it waits, because a waiting call holds its input. An input its
+callee's own `maxBytes` cannot hold is never recorded as that call's input (what
+the caller records of itself, such as a model's message that holds the
+arguments, is not the call's record): every child task call,
+whether it runs or a test run answers it, `pinned` or `mocked`, is checked for
+that once, when it is made and before it can wait. One that fails the check
+takes no slot and records a start without input or `queuedAt` and a finish
+failed with `limit`. A refusal when the callee's budget is made, such as a
+deadline already past, keeps its input. Each finish includes only that invocation's reported usage,
 summed across local attempts, including the report that exceeded a quota and
 any final reports during disposal. Sum finishes once to obtain the run total.
 Inputs must fit the remaining byte budget before the field policy runs. A
