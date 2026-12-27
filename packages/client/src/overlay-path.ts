@@ -1,22 +1,13 @@
-/** The task files the server's drivers read: the manifest and the TypeScript and inference implementations. */
-const markers = new Set(["task.yaml", "task.ts", "task.md"]);
+import { overlayFile } from "@quasit/catalog";
 
-/** A directory name as the catalog accepts one. */
-const segment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
+/** The task files the server's drivers read: the manifest and the TypeScript and inference implementations. */
+export const markers = ["task.yaml", "task.ts", "task.md"];
 
 /**
- * Whether the server's overlay rule accepts a path from the workspace root: `tasks/`, then one to 32 directory names, none of them `cases`, then a task file, in at most 1,024 UTF-8 bytes. The catalog's own rule is
- * restated here so that the client does not depend on the catalog; a test of the server package keeps the two in step.
+ * Whether the server's overlay rule accepts a path from the workspace root: the catalog's own rule, over the task files
+ * of the server's drivers, which the client names here rather than load the drivers; a test of the server package keeps
+ * the list in step. A task's file or one of its saved cases is accepted.
  */
 export function overlayPath(path: string) {
-  const [root, ...directories] = path.split("/");
-  const file = directories.pop() ?? "";
-  return (
-    root === "tasks" &&
-    markers.has(file) &&
-    directories.length > 0 &&
-    directories.length <= 32 &&
-    directories.every(directory => directory !== "cases" && segment.test(directory)) &&
-    Buffer.byteLength(path, "utf8") <= 1024
-  );
+  return overlayFile(path, markers);
 }

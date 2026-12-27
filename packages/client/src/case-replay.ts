@@ -1,4 +1,4 @@
-import { findCases } from "./case-search.js";
+import type { FoundCase } from "./case-search.js";
 import { replayCase } from "./case-verdict.js";
 import type { Overlay } from "./checkout-overlay.js";
 import { printable } from "./printable.js";
@@ -11,19 +11,18 @@ const plain = (reason: string) =>
   printable(reason.replace(/[^ -￿]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
 
 /**
- * Replay every case of the workspace, or of the tasks `named`, one after another under the overlay `overlay` gives,
+ * Replay every case `found`, or those of the tasks `named`, one after another under the overlay `overlay` gives,
  * printing one line per case, `ok` or `FAIL` with its task and name, and the reasons of a failure below it. The overlay
  * is asked for only when there is a case to replay. Resolves with 1 when a case failed or a task named has none, and
  * with 0 otherwise.
  */
 export async function replayCases(
   server: string,
-  workspace: string,
+  found: readonly FoundCase[],
   named: readonly string[],
   output: Pick<Console, "log" | "error">,
   overlay: (warn: (line: string) => void) => Promise<Overlay | undefined>,
 ): Promise<number> {
-  const found = await findCases(workspace);
   if (!named.length && !found.length) {
     output.log("No case was found under tasks/");
     return 0;

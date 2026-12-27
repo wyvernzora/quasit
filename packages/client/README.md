@@ -116,7 +116,8 @@ lines of `list` apply to every request, and a usage error prints the command's u
 
 A case is a test run of a task kept in a file beside the task's own,
 `<root>/<task directory>/cases/<name>.json`, where both catalog readers skip it and the server
-never reads it. The name is lowercase ASCII letters, digits, `-` and `_`, starting with a letter or
+never runs it: the server lists, keeps and publishes case files as [overlays](../catalog/README.md#overlays)
+carry them, and the client replays them. The name is lowercase ASCII letters, digits, `-` and `_`, starting with a letter or
 a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
 
 ```json
@@ -134,7 +135,8 @@ a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
 run's [`test`](../server/README.md#test-runs) and default to none. `expect`, when present, is the
 root output the run must produce. Any other member, or a number too large to be finite, such as
 `1e400`, fails the case. The client checks only the
-shape; the server checks each target and answer when the case runs.
+shape, by the [catalog's rule](../catalog/README.md#case-files), which the server applies to a case
+an overlay carries; the server checks each target and answer when the case runs.
 
 ### Save a case
 
@@ -251,9 +253,14 @@ difference is computed with the `git` on `PATH` in the directory `--workspace` n
 the top of its checkout: every file under `tasks/` that differs from the commit,
 committed since or not, and every untracked file there that the checkout's ignore rules do not
 ignore. A deleted file is sent as `null`. Only the paths the server's overlay rule accepts are
-sent, a task's `task.yaml`, `task.ts` or `task.md`, never a file under a `cases/` directory, and
-only regular files, so a symbolic link is left out. git runs with the checkout's own
-configuration, without its file system monitor and without taking optional locks.
+sent, a task's `task.yaml`, `task.ts` or `task.md`, and only regular files, so a symbolic link is
+left out. The rule also accepts a task's saved cases, `cases/<name>.json`, and no other file in a
+`cases/` directory, but `check`, `run` and `test` leave them out before reading them: the server
+ignores cases for a check or a run, and a case it refused, such as one that is no case, would
+refuse every request that carried it, so not even a case that is not UTF-8 fails them. Only [`publish`](#publish-a-checkouts-changes) sends them. git runs with the checkout's own
+configuration, without its file system monitor, without taking optional locks and without
+replacement objects, which the server's git does not use either, so a commit reads as the server
+reads it.
 
 - A commit the checkout does not hold fails the command with
   `The checkout does not hold the server's commit <first 12 characters>: fetch it, then try again`,
@@ -262,7 +269,7 @@ configuration, without its file system monitor and without taking optional locks
   stderr that names it. So is a `--workspace` that is not the top of a git checkout, and then no
   overlay is sent.
 - A checkout that does not differ sends no overlay.
-- A file to send that is not UTF-8 fails the command with
+- A file to send that is not UTF-8, a saved case included for `publish`, fails the command with
   `The checkout's file "<path>" could not be read as UTF-8 text`, and nothing is sent, as the
   catalog would refuse it.
 - `POST /runs` with an overlay waits up to 120 seconds for its answer, as `check` does, since the
@@ -304,18 +311,26 @@ failure at any of them prints one line on stderr, exits with status 1 and sends 
    everything the commit changed, and publishing that difference would undo it. Otherwise it fails
    with
    `The checkout's HEAD does not descend from the server's commit <first 12 characters>: fetch it, rebase or merge the checkout onto it, then try again`.
-   A draft carries only the text of task files, so the command then fails when anything under
-   `tasks/` differs from the commit in a way a draft cannot carry, where `check` leaves it out: a
-   path the overlay rule does not accept, such as a saved case, also of a deleted task, a path that
-   is no regular file in the checkout, such as a symbolic link, or a tracked file whose mode
-   differs. The line names the paths, sorted, ten at most and how many more:
+   A draft carries only the text of task files and saved cases, so the command then fails when
+   anything under `tasks/` differs from the commit in a way a draft cannot carry, where `check`
+   leaves it out: a path the overlay rule does not accept, such as a README or a file in `cases/`
+   that is no case file, also of a deleted task, a path that is no regular file in the checkout,
+   such as a symbolic link, or a tracked file whose mode differs. The line names the paths, sorted, ten at most and how many more:
    `A draft cannot carry these changes under tasks/: "<path>", ... Such changes reach the server only as a commit in its repository that a pull deploys`.
    An untracked new file that is executable is sent as text and published as an ordinary file.
    It then computes the checkout's difference from that commit as [`check` does](#send-a-checkouts-changes),
-   with the same warnings. A checkout that does not differ fails with
+   with the same warnings, its saved cases included: an edited, an added and a deleted case are
+   published with the task files, and so are the cases of a task the checkout deletes. A checkout that does not differ fails with
    `The checkout does not differ from the server's commit <first 12 characters>, so there is nothing to publish`.
-3. It replays every saved case of the workspace under the difference, as
-   [`test`](#replay-the-cases) with no task named does, and prints the same lines on stdout. A case
+3. It replays every saved case the draft would publish under the difference's task files, as
+   [`test`](#replay-the-cases) with no task named does, and prints the same lines on stdout. These
+   are the cases of the commit with the difference over them, each beside a `task.yaml` and none
+   inside the `cases/` of a task, where the server finds no task, read as
+   the draft holds them, the difference's text or the commit's, with the manifest the draft holds
+   too: a case file the checkout changes after the difference was computed is not read again, and
+   an ignored one, which the draft does not carry, is not replayed. A committed file that is not
+   UTF-8 fails its case with
+   `The file "<path>" of the commit <first 12 characters> could not be read as UTF-8 text`. A case
    that fails stops the command with `A saved case failed, so nothing was published`, before the
    draft is read or written. A workspace with no case prints `No case was found under tasks/`, as `test` does,
    and goes on.

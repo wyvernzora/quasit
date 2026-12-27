@@ -8,7 +8,7 @@ export { GitError } from "./git.js";
 export type { OverlaidSnapshot, OverlayCatalog } from "./overlay-roots.js";
 export type { OverlaidOptions } from "./workspace-cases.js";
 export { overlayDigest, overlayLimits, parseOverlay, type Overlay, type OverlayLimits } from "./overlay.js";
-export { overlayPath, overlayPaths } from "./overlay-path.js";
+export { overlayFile, overlayPath, overlayPaths } from "./overlay-path.js";
 export { gitRepository, type GitRepository, type TreeEntry } from "./repository.js";
 export { trigger } from "./requests.js";
 export { taskSources } from "./task-source.js";
