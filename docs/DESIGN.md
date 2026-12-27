@@ -739,7 +739,12 @@ stays the store of history, and every run still pins a commit.
 - **Saved cases.** Implemented. The client replays them before it
   publishes, as
   [`quasit publish`](../packages/client/README.md#publish-a-checkouts-changes)
-  describes. The server still never reads them.
+  describes, and a draft carries a task's case files with its other
+  files, so a publish writes them into its commit. The server checks
+  that each case written is a case beside a task of the draft, and
+  each deleted lies beside a task of the commit the server runs when
+  the draft is published,
+  and never runs one.
 
 Publishing covers task files, which is all the repository is to hold
 apart from mounts. A commit made elsewhere, such as the bump of a
@@ -1098,8 +1103,10 @@ succeeded, with an answer for every call a replay answers, so it replays
 with every service away and asks no model, except when the root task is
 itself an inference task, which always runs. It replays every case of a
 workspace with nothing live, failing a case whose run fails or whose
-output differs. Cases are committed with the workspace; the server never
-reads them.
+output differs. Cases are committed with the workspace. The server never
+runs one: it lists them beside the task files, takes them in an
+overlay, where a load ignores them, and writes them into a draft's
+commit.
 
 ## Trust boundary
 
