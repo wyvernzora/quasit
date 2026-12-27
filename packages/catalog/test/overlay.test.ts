@@ -116,8 +116,8 @@ describe("a load under an overlay, from a working tree and from a commit alike",
       elsewhere: "tasks/ns/y",
       "tickets/a/get": "vendor/bundle/a/get",
     };
-    expect(Object.fromEntries(loaded(disk).directories ?? [])).toEqual(expected);
-    expect(Object.fromEntries(loaded(commit).directories ?? [])).toEqual(expected);
+    expect(Object.fromEntries(loaded(disk).directories)).toEqual(expected);
+    expect(Object.fromEntries(loaded(commit).directories)).toEqual(expected);
   });
 
   it("changes nothing when it is empty, and reads nothing from a workflows/ directory", async () => {

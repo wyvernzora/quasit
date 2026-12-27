@@ -10,14 +10,19 @@ export interface ListedBinding {
   readonly pinned?: readonly string[];
 }
 
-/** A task as `GET /tasks` lists it. `path` is its directory when `GET /files` lists its files. */
-export interface ListedTask {
+/** Why `GET /files` lists no manifest of a task: it is mounted, in a directory named `cases`, or too long a path. */
+export type Unlisted = "mounted" | "cases" | "long";
+
+/**
+ * A task as `GET /tasks` lists it: `path`, its directory, exactly when `GET /files` lists its manifest, else `unlisted`
+ * says why not.
+ */
+export type ListedTask = {
   readonly name: string;
   readonly driver: string;
   readonly description: string;
-  readonly path?: string;
   readonly tools: readonly ListedBinding[];
-}
+} & ({ readonly path: string; readonly unlisted?: never } | { readonly unlisted: Unlisted; readonly path?: never });
 
 /** The answer of `GET /tasks`. */
 export interface WorkspaceTasks {
@@ -33,18 +38,29 @@ function listedBinding({ alias, target, with: pins = {} }: ToolBinding): ListedB
 }
 
 /**
- * Every task of the workspace, read afresh as `GET /files` reads its files, with what each binds. A task has a `path`
- * exactly when an overlay may name its files, by the rule `GET /files` lists them by, so a mounted task has none. No
- * connection is asked. A workspace that does not load rejects as an overlaid load does.
+ * Where `GET /files` lists a task's files: its directory, when an overlay may name its manifest by the rule the files
+ * are listed by, else why not. A mounted task lies in its mount's namespace, which the catalog makes its name begin
+ * with; any other lies in its directory below tasks/, whatever its manifest names it, which an overlay cannot name
+ * when a directory on the way is named `cases` or the path breaks the bounds on a path.
+ */
+function placed(name: string, directory: string, mounts: readonly string[]): { path: string } | { unlisted: Unlisted } {
+  if (mounts.some(namespace => name.startsWith(namespace + "/"))) return { unlisted: "mounted" };
+  if (overlayPath(directory + "/task.yaml", taskFormats)) return { path: directory };
+  return { unlisted: directory.split("/").includes("cases") ? "cases" : "long" };
+}
+
+/**
+ * Every task of the workspace, read afresh as `GET /files` reads its files, with what each binds and where its files
+ * are listed. No connection is asked. A workspace that does not load rejects as an overlaid load does.
  */
 export async function workspaceTasks(overlaid: OverlayCatalog["overlaid"]): Promise<WorkspaceTasks> {
-  const { tasks, directories, commit } = await overlaid(parseOverlay({}, taskFormats));
+  const { tasks, directories, mounts, commit } = await overlaid(parseOverlay({}, taskFormats));
   const listed = Array.from(tasks, ([name, { manifest }]): ListedTask => {
-    const directory = directories?.get(name);
-    const own = directory !== undefined && overlayPath(directory + "/task.yaml", taskFormats);
+    const directory = directories.get(name);
+    if (directory === undefined) throw new Error("The catalog placed no directory for the task " + name);
     const { driver, description } = manifest;
     const tools = (manifest.tools ?? []).map(listedBinding);
-    return { name, driver, description, ...(own && { path: directory }), tools };
+    return { name, driver, description, ...placed(name, directory, mounts), tools };
   });
   listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return { tasks: listed, ...(commit !== undefined && { commit }) };

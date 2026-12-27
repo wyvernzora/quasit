@@ -55,7 +55,7 @@ test("the deadline holds while the workspace loads, with no TypeScript task to t
 
 test("the deadline and the client's going away each stop a listing that does not answer", async () => {
   const { catalog, held } = heldCatalog();
-  held.resolve({ tasks: new Map(), mounts: [], files: new Map() });
+  held.resolve({ tasks: new Map(), mounts: [], files: new Map(), directories: new Map() });
   const late = silentSource();
   await expect(checker(catalog, [late.source], 10)(none, never)).rejects.toMatchObject({ code: codes.timeout });
   expect(late.signals.map(signal => signal.aborted)).toEqual([true]);

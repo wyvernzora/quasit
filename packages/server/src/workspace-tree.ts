@@ -20,7 +20,7 @@ export async function workspaceTree(overlaid: OverlayCatalog["overlaid"]): Promi
   const { files, directories, cases, commit } = await overlaid(parseOverlay({}, taskFormats), { cases: true });
   const found: [string, string][] = [...(cases ?? [])];
   for (const [task, taskFiles] of files) {
-    const directory = directories?.get(task);
+    const directory = directories.get(task);
     if (directory === undefined) continue;
     for (const { name, text } of taskFiles)
       if (overlayPath(directory + "/" + name, taskFormats)) found.push([directory + "/" + name, text]);
