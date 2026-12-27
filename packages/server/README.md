@@ -1225,8 +1225,9 @@ on, found once at start-up; when that build is missing, the server starts as usu
 
 A workflow starts a task on its own. Workflows are kept in the [settings document](#settings), not
 in the workspace, and are changed through `PUT /settings` with no commit and no restart. Each names
-a `task`, one `trigger`, an optional fixed `input` and whether it is `enabled`, and has an `id` that
-names it in history, log lines, failure notices and metrics whatever it is called. The server runs
+a `task`, one `trigger`, an optional fixed `input`, whether it is `enabled` and optionally the
+`folder` people file it under, which changes nothing it does, and has an `id` that names it in
+history, log lines, failure notices and metrics whatever it is called. The server runs
 one trigger for each enabled workflow. A trigger on a source task polls that task and starts one
 run of the workflow's task for each poll that returns items. The source `schedule` is built in and
 starts runs at the times a cron expression names instead; see [Schedules](#schedules). A disabled
@@ -1777,7 +1778,11 @@ and `{}`. A workflow has a `name` of 1 to 100 characters with no control charact
 space at either end, unique among the workflows, a `task` name, one `trigger` with `source`, `every`,
 `with` and `overlap`, checked as the [catalog](../catalog/README.md#manifest) checks a trigger's
 shape, an optional `input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
-workflows; a workflow written without one is given one, and one that is sent is kept.
+workflows; a workflow written without one is given one, and one that is sent is kept. An optional `folder`, such as
+`support/tickets`, files the workflow for people: one to eight parts joined by `/`, each a valid name by the rule a
+workflow's `name` follows, so neither end is a `/` and no part is empty. Without it the workflow is at the top level,
+and an empty string is refused. The server keeps it as sent and reads it for nothing else: it is in no run, log line
+or metric, and names stay unique across folders.
 `connections` maps each connection's name to its [entry](../connections/README.md#entries) and
 `server` holds the [server settings](#server-settings), where `onFailure` must be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
 [Workflows](#workflows) describes. A connection is checked as [Connections](#connections) describes,
