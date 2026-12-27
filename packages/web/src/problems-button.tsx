@@ -1,6 +1,5 @@
-import { TriangleAlert } from "lucide-react";
-
 import { Button } from "./components/ui/button.js";
+import { Icon } from "./icon.js";
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "./components/ui/popover.js";
 import { problemsLabel } from "./problems.js";
 import type { Problem } from "./settings.js";
@@ -16,7 +15,7 @@ export function ProblemsButton({ problems = [] }: { readonly problems?: readonly
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="border-warn text-warn hover:text-warn">
-          <TriangleAlert aria-hidden />
+          <Icon name="broken" />
           {label}
         </Button>
       </PopoverTrigger>

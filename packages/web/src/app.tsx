@@ -6,6 +6,7 @@ import { ConsoleHeader } from "./console-header.js";
 import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
+import { IconSprite } from "./icon.js";
 import { route } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { TasksView } from "./tasks-view.js";
@@ -49,6 +50,7 @@ export function App() {
   };
   return (
     <SidebarProvider className="h-svh">
+      <IconSprite />
       <ConsoleSidebar view={at.view} />
       <SidebarInset className="min-h-0 min-w-0">
         <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />

@@ -1,12 +1,13 @@
-import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Button } from "./components/ui/button.js";
 import { cn } from "./components/ui/utils.js";
+import { Icon } from "./icon.js";
+import type { IconName } from "./icons.js";
 import { cut } from "./overview.js";
 
 interface BoxProps {
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
   readonly title: string;
   readonly href?: string;
   /** The task itself, set apart from the boxes around it. */
@@ -15,7 +16,7 @@ interface BoxProps {
 }
 
 /** One box of the overview: an icon, a name and what it is, as a link when it leads somewhere. */
-export function Box({ icon: Icon, title, href, current, children }: BoxProps) {
+export function Box({ icon, title, href, current, children }: BoxProps) {
   const className = cn(
     "flex min-w-0 items-start gap-3 rounded-md border bg-card p-3 text-sm",
     current && "border-2 border-foreground/40 bg-muted",
@@ -23,7 +24,7 @@ export function Box({ icon: Icon, title, href, current, children }: BoxProps) {
   );
   const content = (
     <>
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <Icon name={icon} className="mt-0.5 text-muted-foreground" />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate font-mono font-medium" title={title}>
           {title}

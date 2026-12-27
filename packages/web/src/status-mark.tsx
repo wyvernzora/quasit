@@ -1,41 +1,32 @@
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleDot,
-  CirclePause,
-  CircleSlash,
-  CircleX,
-  LoaderCircle,
-  type LucideIcon,
-  TriangleAlert,
-} from "lucide-react";
-
+import { cn } from "./components/ui/utils.js";
+import { Icon } from "./icon.js";
+import type { IconName } from "./icons.js";
 import type { Starter } from "./tasks.js";
 
 interface Look {
-  readonly icon: LucideIcon;
+  readonly icon: IconName;
   readonly word: string;
   readonly tone: string;
 }
 
 const runs: Readonly<Record<string, Look>> = {
-  succeeded: { icon: CircleCheck, word: "Succeeded", tone: "text-ok" },
-  failed: { icon: CircleX, word: "Failed", tone: "text-bad" },
-  running: { icon: LoaderCircle, word: "Running", tone: "text-run" },
-  cancelled: { icon: CircleSlash, word: "Cancelled", tone: "text-muted-foreground" },
-  interrupted: { icon: CircleAlert, word: "Interrupted", tone: "text-warn" },
+  succeeded: { icon: "ok", word: "Succeeded", tone: "text-ok" },
+  failed: { icon: "failed", word: "Failed", tone: "text-bad" },
+  running: { icon: "running", word: "Running", tone: "text-run" },
+  cancelled: { icon: "stopped", word: "Cancelled", tone: "text-muted-foreground" },
+  interrupted: { icon: "broken", word: "Interrupted", tone: "text-warn" },
 };
 
 const workflows: Readonly<Record<Starter["status"], Look | undefined>> = {
   on: undefined,
-  off: { icon: CirclePause, word: "Off", tone: "text-muted-foreground" },
-  broken: { icon: TriangleAlert, word: "Broken", tone: "text-bad" },
+  off: { icon: "off", word: "Off", tone: "text-muted-foreground" },
+  broken: { icon: "broken", word: "Broken", tone: "text-warn" },
 };
 
-function Mark({ look: { icon: Icon, word, tone } }: { readonly look: Look }) {
+function Mark({ look: { icon, word, tone } }: { readonly look: Look }) {
   return (
-    <span className={"inline-flex items-center gap-1 " + tone}>
-      <Icon className="size-4 shrink-0" aria-hidden />
+    <span className={cn("inline-flex items-center gap-1.5 font-semibold", tone)}>
+      <Icon name={icon} />
       {word}
     </span>
   );
@@ -43,7 +34,7 @@ function Mark({ look: { icon: Icon, word, tone } }: { readonly look: Look }) {
 
 /** A run's status as an icon and a word, so that it is never told by colour alone. */
 export function RunStatus({ status }: { readonly status: string }) {
-  return <Mark look={runs[status] ?? { icon: CircleDot, word: status, tone: "" }} />;
+  return <Mark look={runs[status] ?? { icon: "info", word: status, tone: "" }} />;
 }
 
 /** "Off" or "Broken" for a workflow that starts nothing, as an icon and a word; nothing for one that is on. */
