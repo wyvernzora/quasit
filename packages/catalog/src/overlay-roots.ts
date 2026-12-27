@@ -13,6 +13,8 @@ import type { OverlaidOptions } from "./workspace-cases.js";
 /** A snapshot of a workspace under an overlay, with the files each task was loaded from, by its name. */
 export interface OverlaidSnapshot extends WorkspaceSnapshot {
   readonly files: ReadonlyMap<string, readonly TaskFile[]>;
+  /** Each task's directory, which every catalog that loads under an overlay knows. */
+  readonly directories: ReadonlyMap<string, string>;
   /** With `OverlaidOptions.cases`, the text of each case file of the workspace's own tasks, by its path, sorted. */
   readonly cases?: ReadonlyMap<string, string>;
 }

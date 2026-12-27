@@ -59,6 +59,6 @@ export async function expectWritten(files: Files, outside: Files, overlay: Recor
   expect(commit).toEqual({ tasks: { ...loaded(disk), commit: head } });
   expect(plain.commit).toEqual({ tasks: { ...snapshot, commit: plain.head } });
   expect([...read.keys()].sort()).toEqual([...snapshot.tasks.keys()].sort());
-  expect([...(directories?.keys() ?? [])].sort()).toEqual([...snapshot.tasks.keys()].sort());
+  expect([...directories.keys()].sort()).toEqual([...snapshot.tasks.keys()].sort());
   return disk;
 }

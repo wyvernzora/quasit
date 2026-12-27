@@ -53,7 +53,7 @@ export function checkWorkspaceTasks(
   const unverified: Unverified[] = [];
   const typed: TypedTask[] = [];
   for (const [name, task] of tasks) {
-    const directory = directories?.get(name) ?? name;
+    const directory = directories.get(name) ?? name;
     const file = directory + "/task.yaml";
     const at = yamlPositions(text(snapshot, name, "task.yaml"));
     const results = checks.get(name) ?? [];

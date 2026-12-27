@@ -40,7 +40,7 @@ const files = {
 };
 
 const listed = [
-  { name: "bundle/echo", driver: "typescript", description: "Echo", tools: [] },
+  { name: "bundle/echo", driver: "typescript", description: "Echo", unlisted: "mounted", tools: [] },
   {
     name: "support/classify",
     driver: "inference",
@@ -117,14 +117,28 @@ test("with --ref answers the tasks of the deployed commit and names it, whatever
   expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, commit: head });
 });
 
-test("gives no path to a task whose files an overlay cannot name", async () => {
-  const { port } = await apiServer({ "tasks/cases/task.yaml": manifest("Cases"), "tasks/cases/task.ts": code });
+test("gives a task in a directory named cases no path but that reason", async () => {
+  const { port } = await apiServer({
+    "tasks/cases/task.yaml": manifest("Cases"),
+    "tasks/cases/task.ts": code,
+    "tasks/a/cases/b/task.yaml": manifest("Below"),
+    "tasks/a/cases/b/task.ts": code,
+  });
   expect((await call(port, "GET", "/files")).json).toMatchObject({ files: {} });
-  const cases = { name: "cases", driver: "typescript", description: "Cases", tools: [] };
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [cases] });
+  const cases = { name: "cases", driver: "typescript", description: "Cases", unlisted: "cases", tools: [] };
+  const below = { name: "a/cases/b", driver: "typescript", description: "Below", unlisted: "cases", tools: [] };
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [below, cases] });
 });
 
-test("gives no path to a task whose manifest path is too long for an overlay, though its implementation is listed", async () => {
+test("gives a task more than 32 directories below tasks/ no path but that its path is too long", async () => {
+  const deep = Array.from({ length: 33 }, (_, index) => "d" + String(index)).join("/");
+  const { port } = await apiServer({ [`tasks/${deep}/task.yaml`]: manifest("Deep"), [`tasks/${deep}/task.ts`]: code });
+  expect((await call(port, "GET", "/files")).json).toMatchObject({ files: {} });
+  const task = { name: deep, driver: "typescript", description: "Deep", unlisted: "long", tools: [] };
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [task] });
+});
+
+test("gives a task whose manifest path has too many bytes for an overlay no path but that reason, though its implementation is listed", async () => {
   // 1,009 bytes of directories: the manifest's path is 1,025 bytes and the implementation's 1,023. No working tree
   // holds such a path on every machine, so the task is written into a commit only.
   const directory = ["a".repeat(252), "b".repeat(252), "c".repeat(252), "d".repeat(250)].join("/");
@@ -136,11 +150,39 @@ test("gives no path to a task whose manifest path is too long for an overlay, th
   git(root, "commit", "-q", "-m", "Add a long task");
   const head = git(root, "rev-parse", "HEAD");
   const { port } = await serveAt(root, "main");
-  const long = { name: directory, driver: "typescript", description: "Long", tools: [] };
+  const long = { name: directory, driver: "typescript", description: "Long", unlisted: "long", tools: [] };
   expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [long, ...listed], commit: head });
   const listing = (await call(port, "GET", "/files")).json as { files: Record<string, unknown> };
   expect(Object.keys(listing.files)).toContain(`tasks/${directory}/task.ts`);
   expect(Object.keys(listing.files)).not.toContain(`tasks/${directory}/task.yaml`);
+});
+
+const named = (directory: string, name: string) => ({
+  [`${directory}/task.yaml`]: `name: ${name}\n` + manifest(name),
+  [`${directory}/task.ts`]: code,
+});
+const task = (name: string, where: { path: string } | { unlisted: string }) => ({
+  name,
+  driver: "typescript",
+  description: name,
+  ...where,
+  tools: [],
+});
+const deep = "tasks/" + Array.from({ length: 33 }, (_, index) => "d" + String(index)).join("/");
+
+test.each([
+  ["tasks/a named b", named("tasks/a", "b"), [task("b", { path: "tasks/a" })]],
+  [
+    "tasks/a named b and tasks/b named a",
+    { ...named("tasks/a", "b"), ...named("tasks/b", "a") },
+    [task("a", { path: "tasks/b" }), task("b", { path: "tasks/a" })],
+  ],
+  ["tasks/x named a/cases", named("tasks/x", "a/cases"), [task("a/cases", { path: "tasks/x" })]],
+  ["tasks/a/cases/b named plain", named("tasks/a/cases/b", "plain"), [task("plain", { unlisted: "cases" })]],
+  ["33 directories deep named short", named(deep, "short"), [task("short", { unlisted: "long" })]],
+])("places a task by its directory, not by the name its manifest gives: %s", async (_, workspace, tasks) => {
+  const { port } = await apiServer(workspace);
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks });
 });
 
 test("answers a read that passes its deadline 504 timeout, and a later request as the read finds it", async () => {
@@ -150,7 +192,7 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
   });
   const reading = Promise.withResolvers<undefined>();
   const echo = { manifest: { driver: "typescript", description: "Echo" } };
-  const loaded = { tasks: new Map([["echo", echo]]), directories: new Map([["echo", "tasks/echo"]]) };
+  const loaded = { tasks: new Map([["echo", echo]]), directories: new Map([["echo", "tasks/echo"]]), mounts: [] };
   const overlaid = vi
     .fn<OverlayCatalog["overlaid"]>()
     .mockImplementationOnce(() => {
