@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { describe, get } from "../src/api.js";
+import { ApiError, describe, get } from "../src/api.js";
 import { runPath } from "../src/api-path.js";
 
 afterEach(() => {
@@ -32,4 +32,24 @@ test("a read the server does not answer within 30 seconds fails like any other f
     (error: unknown) => describe(error),
   );
   expect(failure).toBe("The operation timed out.");
+});
+
+test("a body that stops arriving at the deadline fails the read, though the answer was OK", async () => {
+  const timedOut = new DOMException("The operation timed out.", "TimeoutError");
+  const response = { ok: true, status: 200, json: () => Promise.reject(timedOut) } as unknown as Response;
+  vi.stubGlobal("fetch", () => Promise.resolve(response));
+  const failure = await get("/runs").then(
+    () => "answered",
+    (error: unknown) => describe(error),
+  );
+  expect(failure).toBe("The operation timed out.");
+});
+
+test("an empty body reads as nothing when OK, and as a refusal coded internal when refused", async () => {
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 200 })));
+  await expect(get("/runs")).resolves.toBeUndefined();
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 503 })));
+  const refused = await get("/runs").catch((error: unknown) => error);
+  expect(refused).toBeInstanceOf(ApiError);
+  expect(refused).toMatchObject({ status: 503, code: "internal", message: "internal" });
 });
