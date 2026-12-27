@@ -6,6 +6,7 @@ import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
 import { filesRoute } from "./api-files.js";
 import { apiGuard } from "./api-guard.js";
+import { historyRoute } from "./api-history.js";
 import { publishRoute } from "./api-publish.js";
 import { pullRoute } from "./api-pull.js";
 import { runPaths, type RunRoutes, runRoutes } from "./api-runs.js";
@@ -68,6 +69,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
     filesRoute(app, files);
     saveRoute(app, files);
     paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD"]);
+    if (source) paths.push(historyRoute(app, files, source));
   }
   if (routes.settings) {
     settingsRoute(app, routes.settings, routes.log, routes.track);
