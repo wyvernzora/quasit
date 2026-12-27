@@ -34,6 +34,7 @@ product and lists one link per screen, each with its icon: **Dashboard** (`#dash
 as the current page; being links, they also open in a new tab. Dashboard, Notifications, Connections
 and Settings are not built yet: each shows its title and says so. **Fold sidebar**, at the sidebar's
 foot, folds it to its icons and back; the browser's `localStorage` keeps the choice across a reload.
+What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Any other
 address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
 A screen that throws while it renders shows the error and **Reload the page** in its place; the
