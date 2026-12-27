@@ -19,6 +19,22 @@ export function ReadFailure({ what, error, onRetry }: Props) {
   );
 }
 
+/**
+ * The settings document could not be read, over the workflows read before if there are any. They are read with the
+ * page, so reading them again is loading the page again.
+ */
+export function SettingsFailure({ error }: { readonly error: string }) {
+  return (
+    <ReadFailure
+      what="The settings"
+      error={error}
+      onRetry={() => {
+        location.reload();
+      }}
+    />
+  );
+}
+
 /** What waits for a read: that it is being read, or why it could not be, with a button that reads it again. */
 export function Reading({ what, error, onRetry }: Omit<Props, "error"> & { readonly error: string | undefined }) {
   if (error !== undefined) return <ReadFailure what={what} error={error} onRetry={onRetry} />;

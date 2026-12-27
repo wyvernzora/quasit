@@ -9,8 +9,11 @@ import { TaskHeader } from "./task-header.js";
 import { TaskOverview } from "./task-overview.js";
 import { TaskRuns } from "./task-runs.js";
 import { readFailure } from "./task-sets.js";
+import { TaskWorkflows } from "./task-workflows.js";
+import { taskWorkflowRows } from "./task-workflow-rows.js";
 import type { TaskEntry, TaskRow } from "./tasks.js";
 import { listRefreshMs, taskRunCount, useRunList } from "./use-run-list.js";
+import type { SettingsStore } from "./use-settings.js";
 
 interface Props {
   readonly row: TaskRow;
@@ -20,14 +23,23 @@ interface Props {
   readonly tab: TaskTab;
   /** Whether the tasks view is shown, which is when the page's lists refresh. */
   readonly active: boolean;
-  readonly workflows: readonly { readonly id: string; readonly name: string }[];
+  readonly settings: SettingsStore;
   /** Why the tasks could not be read again, the page showing what was read before. */
   readonly error: string | undefined;
 }
 
+/** A tab's count in its grey pill, when there is one. */
+function TabCount({ count }: { readonly count: number | undefined }) {
+  return (
+    count !== undefined && <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
+  );
+}
+
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ row, tasks, commit, tab, active, workflows, error }: Props) {
+
+export function TaskPage({ row, tasks, commit, tab, active, settings, error }: Props) {
   const { task } = row;
+  const workflows = settings.state.answer?.settings.workflows ?? [];
   const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
   // One list serves the tab and its count: read on its interval while the tab is shown, and once on Overview.
   const list = useRunList(filters, active, tab === "runs" ? listRefreshMs : 0);
@@ -47,9 +59,11 @@ export function TaskPage({ row, tasks, commit, tab, active, workflows, error }: 
           <PageTab value="overview">Overview</PageTab>
           <PageTab value="runs" className="gap-1.5">
             Runs
-            {runs !== undefined && (
-              <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{runs}</span>
-            )}
+            <TabCount count={runs} />
+          </PageTab>
+          <PageTab value="workflows" className="gap-1.5">
+            Workflows
+            <TabCount count={taskWorkflowRows(settings.state.answer, task.name)?.length} />
           </PageTab>
         </PageTabs>
         <TabsContent value="overview" className="flex flex-col gap-3.5">
@@ -64,6 +78,9 @@ export function TaskPage({ row, tasks, commit, tab, active, workflows, error }: 
             list={list}
             workflows={workflows}
           />
+        </TabsContent>
+        <TabsContent value="workflows" className="flex flex-col gap-3.5">
+          <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
         </TabsContent>
       </Tabs>
     </Page>
