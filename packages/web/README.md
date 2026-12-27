@@ -18,7 +18,7 @@ Without `--overlays` the editor can check and run the files only as they are sav
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/settings` and `/tasks` to `127.0.0.1:8081`:
+`/history`, `/settings` and `/tasks` to `127.0.0.1:8081`:
 
 ```sh
 corepack pnpm --filter @quasit/web dev
