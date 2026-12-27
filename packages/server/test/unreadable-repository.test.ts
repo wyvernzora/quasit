@@ -30,6 +30,21 @@ async function lose(root: string) {
   throw new Error("The tree still reads");
 }
 
+/**
+ * Delete the blob of `tasks/echo/task.ts` at `HEAD`, which git's batch read reports as missing without failing, and
+ * answer what git says when it is read alone.
+ */
+async function loseBlob(root: string) {
+  const blob = git(root, "rev-parse", "HEAD:tasks/echo/task.ts");
+  await rm(join(root, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+  try {
+    git(root, "cat-file", "-p", "HEAD:tasks/echo/task.ts");
+  } catch (error) {
+    return String((error as { stderr: unknown }).stderr).trim();
+  }
+  throw new Error("The blob still reads");
+}
+
 /** The answer is `503` `unavailable` alone, so it quotes nothing of what git said. */
 function unavailable(answer: Answer, said: string) {
   expect(said).toMatch(/^(error|fatal): /);
@@ -46,6 +61,16 @@ test.each([
   const said = await lose(root);
   unavailable(await call(port, method, path, body), said);
   expect(await call(port, "GET", "/runs")).toMatchObject({ status: 200 });
+});
+
+test.each([
+  ["GET", "/files", undefined],
+  ["POST", "/check", "{}"],
+])("%s %s of a repository that lost a task file's blob is unavailable", async (method, path, body) => {
+  const { root } = await repository(echoing("first"));
+  const { port } = await serveAt(root, "main");
+  const said = await loseBlob(root);
+  unavailable(await call(port, method, path, body), said);
 });
 
 test("a test run under an overlay over a repository whose tasks cannot be read is unavailable, and starts nothing", async () => {
