@@ -9,7 +9,7 @@ import { filesRoute } from "./api-files.js";
 import { apiGuard } from "./api-guard.js";
 import { publishRoute } from "./api-publish.js";
 import { pullRoute } from "./api-pull.js";
-import { type RunRoutes, runRoutes } from "./api-runs.js";
+import { runPaths, type RunRoutes, runRoutes } from "./api-runs.js";
 import { saveRoute } from "./api-save.js";
 import { type SettingsRoute, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
@@ -58,12 +58,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   // A client learns what the server runs without paying for a live listing. Only a server that runs a commit names one,
   // even one whose files do not load, which is the commit a pull moves from.
   app.get("/commit", c => c.json(source ? { commit: source.commit() } : {}));
-  const paths: [string, string][] = [
-    ["/runs", "GET, HEAD, POST"],
-    ["/runs/:runId", "GET, HEAD"],
-    ["/contracts", "GET, HEAD"],
-    ["/commit", "GET, HEAD"],
-  ];
+  const paths: [string, string][] = [...runPaths, ["/contracts", "GET, HEAD"], ["/commit", "GET, HEAD"]];
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);
     paths.push(["/check", "POST"]);

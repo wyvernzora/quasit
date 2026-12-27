@@ -4,8 +4,9 @@ import { codes, type RunReader, type RunSummary } from "@quasit/core";
 
 import { fail } from "./api-failure.js";
 import { listQuery, runPage } from "./run-list.js";
+import { statsQuery, statsTally } from "./run-stats.js";
 
-/** `GET /runs` and `GET /runs/<runId>` only read history: they never call a task, a tool or a model. */
+/** `GET /runs`, `GET /runs/stats` and `GET /runs/<runId>` only read history: they never call a task, a tool or a model. */
 export function runReads(app: Hono, reader: RunReader) {
   app.get("/runs", async c => {
     const query = listQuery(name => c.req.queries(name));
@@ -16,6 +17,16 @@ export function runReads(app: Hono, reader: RunReader) {
     const runs: RunSummary[] = [];
     for await (const summary of reader.list()) runs.push(summary);
     return c.json(runPage(runs, query));
+  });
+  // Before `/runs/:runId`, which would otherwise answer it. The engine's run IDs are UUIDs, so none is `stats`.
+  app.get("/runs/stats", async c => {
+    const query = statsQuery(name => c.req.queries(name));
+    if (!query) return fail(c, codes.invalid);
+    const tally = statsTally(query, Date.now());
+    // ponytail: reads every summary in history on each request and counts here, so its cost grows with history, the
+    // ceiling it shares with `GET /runs`. The same page in the run reader contract would bound it by the window.
+    for await (const summary of reader.list()) tally.add(summary);
+    return c.json(tally.answer());
   });
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
