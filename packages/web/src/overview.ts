@@ -68,9 +68,14 @@ export function inputText(input: Readonly<Record<string, unknown>> | undefined) 
 export type Start =
   { readonly workflow: Starter } | { readonly poller: Starter } | { readonly told: true } | { readonly caller: string };
 
-/** What starts a task, from the facts of its row in the list, so the page and the list agree. */
+/**
+ * What starts a task, from the facts of its row in the list, so the page and the list agree: a workflow that starts
+ * the task and polls it too is one that polls it, drawn once, as the list marks it "(polls)".
+ */
 export const starts = (row: TaskRow): Start[] => [
-  ...row.starters.map(workflow => ({ workflow })),
+  ...row.starters
+    .filter(starter => !row.pollers.some(poller => poller.workflow.id === starter.workflow.id))
+    .map(workflow => ({ workflow })),
   ...row.pollers.map(poller => ({ poller })),
   ...(row.told ? [{ told: true as const }] : []),
   ...row.callers.map(caller => ({ caller })),
