@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  commitHash,
   copyHash,
   folderHash,
   newWorkflowHash,
@@ -47,6 +48,12 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(route("#tasks/t/overview")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/runs")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   expect(route("#tasks/t/workflows")).toEqual({ view: "tasks", task: "t", tab: "workflows" });
+  expect(route("#tasks/t/history")).toEqual({ view: "tasks", task: "t", tab: "history" });
+  expect(route("#tasks/t/history/")).toEqual({ view: "tasks", task: "t", tab: "history" });
+  expect(route(commitHash("a/b", "c1"))).toEqual({ view: "tasks", task: "a/b", tab: "history", commit: "c1" });
+  expect(commitHash("t", "c/1")).toBe("#tasks/t/history/c%2F1");
+  // Only the History tab names a commit.
+  expect(route("#tasks/t/runs/c1")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   // A tab the page does not have opens the first.
   expect(route("#tasks/t/code")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t", tab: "overview" });

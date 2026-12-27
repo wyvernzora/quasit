@@ -57,6 +57,7 @@ export function TasksView({ active, at, settings }: Props) {
           tasks={tasks.data?.tasks ?? []}
           commit={tasks.data?.commit}
           tab={at.tab ?? "overview"}
+          selected={at.commit}
           active={active}
           settings={settings}
           error={tasks.error}
