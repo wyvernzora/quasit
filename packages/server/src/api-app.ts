@@ -76,7 +76,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
     const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved };
     filesRoute(app, files);
     saveRoute(app, files);
-    paths.push(["/files", "GET, HEAD, POST"]);
+    paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD"]);
   }
   if (routes.settings) {
     settingsRoute(app, routes.settings, routes.log, routes.track);

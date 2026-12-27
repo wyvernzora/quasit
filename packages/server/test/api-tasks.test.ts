@@ -1,0 +1,183 @@
+import { Hono } from "hono";
+import { expect, onTestFinished, test, vi } from "vitest";
+
+import type { OverlaidSnapshot, OverlayCatalog } from "@quasit/catalog";
+
+import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
+import { secret } from "../../driver-mcp/test/server.js";
+import { commit, feed, git } from "../../../test/git-fixture.js";
+import { filesRoute } from "../src/api-files.js";
+
+import { apiServer, call } from "./api-workspace.js";
+import { repository, serveAt } from "./ref-workspace.js";
+import { connectionSettings, inference, put, settingsFile } from "./server-workspace.js";
+
+// A load of the workspace can take seconds on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+const manifest = (description: string, tools = "") =>
+  `description: ${description}\ndriver: typescript\ninput: { type: object }\noutput: { type: object }\n${tools}`;
+const code = "export default (input: object) => ({ ...input });\n";
+/** A pinned value that must never reach the answer. */
+const planted = "planted-pin-value-7d2a";
+
+const route = manifest(
+  "Route a ticket",
+  "tools:\n" +
+    `  - { alias: zeta, target: support/classify, with: { tone: ${planted}, channel: ${planted}-2 } }\n` +
+    "  - { alias: archive, target: bundle/echo }\n",
+);
+
+/** A TypeScript task that binds, a prompt task and a mounted task, which tasks/ may bind. */
+const files = {
+  "tasks/support/route/task.yaml": route,
+  "tasks/support/route/task.ts": code,
+  "tasks/support/classify/task.yaml": inference("fake/any"),
+  "tasks/support/classify/task.md": "Classify the message.\n",
+  "mounts.yaml": "bundle:\n  path: vendor/bundle\n",
+  "vendor/bundle/echo/task.yaml": manifest("Echo"),
+  "vendor/bundle/echo/task.ts": code,
+};
+
+const listed = [
+  { name: "bundle/echo", driver: "typescript", description: "Echo", tools: [] },
+  {
+    name: "support/classify",
+    driver: "inference",
+    description: "Fake inference",
+    path: "tasks/support/classify",
+    tools: [],
+  },
+  {
+    name: "support/route",
+    driver: "typescript",
+    description: "Route a ticket",
+    path: "tasks/support/route",
+    tools: [
+      { alias: "zeta", target: "support/classify", pinned: ["channel", "tone"] },
+      { alias: "archive", target: "bundle/echo" },
+    ],
+  },
+];
+
+const mcp = (url: string) =>
+  `policy:\n  driver: mcp\n  url: ${url}\n  auth: { header: Authorization, secret: QUASIT_SECRET_TOKEN }\n`;
+
+test("answers every task by name with its driver, its directory and its bindings, and no pinned value", async () => {
+  const { port } = await apiServer(files);
+  const got = await call(port, "GET", "/tasks");
+  expect(got.status).toBe(200);
+  expect(got.headers["cache-control"]).toBe("no-store");
+  expect(got.json).toEqual({ tasks: listed });
+  expect(got.text).not.toContain(planted);
+});
+
+test("asks no connection, as a listing of the contracts does", async () => {
+  const policy = await serveMcp([
+    { definition: { name: "lookup", inputSchema: { type: "object" } }, call: () => text("") },
+  ]);
+  const settings = { [settingsFile]: connectionSettings(mcp(policy.url)) };
+  const { port } = await apiServer({ ...files, ...settings }, undefined, { QUASIT_SECRET_TOKEN: secret });
+  const before = policy.received.length;
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed });
+  expect(policy.received.length).toBe(before);
+  // The fixture sees a listing: the contracts ask the connection for its tools.
+  expect((await call(port, "GET", "/contracts")).status).toBe(200);
+  expect(policy.received.length).toBeGreaterThan(before);
+});
+
+test("answers a workspace that does not load as the files are answered for it", async () => {
+  const { port, workspace } = await apiServer({ ...files, "tasks/broken/task.yaml": "description: Broken\n" });
+  const got = await call(port, "GET", "/tasks");
+  expect(got.status).toBe(400);
+  expect(got.json).toEqual({
+    code: "invalid",
+    message: expect.stringMatching(/^tasks\/broken\/task\.yaml: /) as string,
+  });
+  expect(got.json).toEqual((await call(port, "GET", "/files")).json);
+  expect(got.text).not.toContain(workspace);
+});
+
+test("names no commit on a working tree and reads it afresh for each request", async () => {
+  const { port, workspace } = await apiServer(files);
+  const first = (await call(port, "GET", "/tasks")).json;
+  expect(first).toEqual({ tasks: listed });
+  expect(first).not.toHaveProperty("commit");
+  await put(workspace, { "tasks/added/task.yaml": manifest("Added"), "tasks/added/task.ts": code });
+  const added = { name: "added", driver: "typescript", description: "Added", path: "tasks/added", tools: [] };
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [added, ...listed] });
+});
+
+test("with --ref answers the tasks of the deployed commit and names it, whatever the working tree holds", async () => {
+  const { root, head } = await repository(files);
+  const { port } = await serveAt(root, "main");
+  await put(root, { "tasks/later/task.yaml": manifest("Later"), "tasks/later/task.ts": code });
+  commit(root);
+  await put(root, { "tasks/support/route/task.yaml": "description: [\n" });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, commit: head });
+});
+
+test("gives no path to a task whose files an overlay cannot name", async () => {
+  const { port } = await apiServer({ "tasks/cases/task.yaml": manifest("Cases"), "tasks/cases/task.ts": code });
+  expect((await call(port, "GET", "/files")).json).toMatchObject({ files: {} });
+  const cases = { name: "cases", driver: "typescript", description: "Cases", tools: [] };
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [cases] });
+});
+
+test("gives no path to a task whose manifest path is too long for an overlay, though its implementation is listed", async () => {
+  // 1,009 bytes of directories: the manifest's path is 1,025 bytes and the implementation's 1,023. No working tree
+  // holds such a path on every machine, so the task is written into a commit only.
+  const directory = ["a".repeat(252), "b".repeat(252), "c".repeat(252), "d".repeat(250)].join("/");
+  const { root } = await repository(files);
+  for (const [file, text] of Object.entries({ "task.yaml": manifest("Long"), "task.ts": code })) {
+    const blob = feed(root, text, "hash-object", "-w", "--stdin");
+    git(root, "update-index", "--add", "--cacheinfo", `100644,${blob},tasks/${directory}/${file}`);
+  }
+  git(root, "commit", "-q", "-m", "Add a long task");
+  const head = git(root, "rev-parse", "HEAD");
+  const { port } = await serveAt(root, "main");
+  const long = { name: directory, driver: "typescript", description: "Long", tools: [] };
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [long, ...listed], commit: head });
+  const listing = (await call(port, "GET", "/files")).json as { files: Record<string, unknown> };
+  expect(Object.keys(listing.files)).toContain(`tasks/${directory}/task.ts`);
+  expect(Object.keys(listing.files)).not.toContain(`tasks/${directory}/task.yaml`);
+});
+
+test("answers a read that passes its deadline 504 timeout, and a later request as the read finds it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const reading = Promise.withResolvers<undefined>();
+  const echo = { manifest: { driver: "typescript", description: "Echo" } };
+  const loaded = { tasks: new Map([["echo", echo]]), directories: new Map([["echo", "tasks/echo"]]) };
+  const overlaid = vi
+    .fn<OverlayCatalog["overlaid"]>()
+    .mockImplementationOnce(() => {
+      reading.resolve(undefined);
+      return new Promise(() => undefined);
+    })
+    .mockResolvedValue(loaded as unknown as OverlaidSnapshot);
+  const app = new Hono();
+  filesRoute(app, { overlaid, overlays: false, timeoutMs: 5000 });
+  const answered = Promise.resolve(app.request("/tasks"));
+  await reading.promise;
+  await vi.advanceTimersByTimeAsync(4999);
+  let settled = false;
+  void answered.then(() => (settled = true));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settled).toBe(true);
+  const late = await answered;
+  expect([late.status, await late.json()]).toEqual([504, { code: "timeout" }]);
+  const later = await app.request("/tasks");
+  const tasks = [{ name: "echo", driver: "typescript", description: "Echo", path: "tasks/echo", tools: [] }];
+  expect([later.status, await later.json()]).toEqual([200, { tasks }]);
+});
+
+test("takes no other method", async () => {
+  const { port } = await apiServer(files);
+  const got = await call(port, "POST", "/tasks", "{}");
+  expect([got.status, got.headers.allow, got.json]).toEqual([405, "GET, HEAD", { code: "method_not_allowed" }]);
+});
