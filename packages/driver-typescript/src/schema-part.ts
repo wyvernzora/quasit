@@ -53,10 +53,13 @@ function walk(schema: Json, base: string, definition = false): Json {
   const tupled = Array.isArray(schema.prefixItems);
   const listing = tupled ? schema.prefixItems : schema.items;
   const listed = Array.isArray(listing);
+  const rest = listed ? schema[tupled ? "items" : "additionalItems"] : undefined;
   // A closed tuple whose `minItems` is past its length admits nothing. The converter would give it an open tail, so the
   // bound is cut to the length: the type is the tuple of the listed elements, all required.
-  const closedAt = listed && schema[tupled ? "items" : "additionalItems"] === false ? listing.length : Infinity;
-  const entries = Object.entries(schema).flatMap(([given, value]): [string, Json][] => {
+  const closedAt = listed && rest === false ? listing.length : Infinity;
+  // A tuple that says nothing of its further elements admits any, where the converter would admit none.
+  const open: [string, Json][] = listed && rest === undefined ? [["additionalItems", true]] : [];
+  const kept = Object.entries(schema).flatMap(([given, value]): [string, Json][] => {
     if (dropped.has(given) || bounds(given, listed) || (tupled && given === "additionalItems")) return [];
     const key = (tupled ? tuple.get(given) : undefined) ?? given;
     if (key === "minItems" && typeof value === "number") return [[key, Math.min(value, closedAt)]];
@@ -72,6 +75,7 @@ function walk(schema: Json, base: string, definition = false): Json {
     }
     return [[key, single.has(key) ? walk(value, base) : value]];
   });
+  const entries = [...kept, ...open];
   // `fromEntries` defines each key as an own property, so a key named `__proto__` stays data.
   const any = !definition && entries.length > 0 && entries.every(([key]) => annotations.has(key));
   const type = closedEmpty(schema) ? nothing : any ? "unknown" : undefined;
