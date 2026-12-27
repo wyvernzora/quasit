@@ -45,6 +45,11 @@ local contracts and calls `invocation.call(alias, input)`. The host operation
 receives only validated arguments and a cancellation signal. Keep credentials
 in the callback and enforce resource restrictions there.
 
+A host tool, static or listed by a [source](#tool-sources), may set `driver`, the name a trace
+shows for what runs it (`host` when absent), and `readOnly: true` to say that it only reads. That
+mark is the tool's own claim, kept for display and warnings: the engine enforces nothing with it,
+and any value but `true` counts as absent.
+
 Each target name must identify exactly one host operation or catalog task.
 The optional `revision` pins a task. The optional `expected` input and output
 schemas must match the target structurally, including array order. Cycles,
@@ -433,6 +438,10 @@ failed with `limit`. A refusal when the callee's budget is made, such as a
 deadline already past, keeps its input. Each finish includes only that invocation's reported usage,
 summed across local attempts, including the report that exceeded a quota and
 any final reports during disposal. Sum finishes once to obtain the run total.
+A start names its target and `driver`, a task's or a tool's. The start of a call to a tool that
+declared `readOnly: true` as the run registered it carries `readOnly: true`, also when a test run
+answers the call without calling the tool. A call to a task, an answered task call included, and a
+call to a tool bound `unlisted` never carry it.
 Inputs must fit the remaining byte budget before the field policy runs. A
 rejected input never expands a shared subtree to capture its individual paths.
 An unresolved request records only a failure under `<unresolved>`. A closed

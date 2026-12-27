@@ -4,6 +4,7 @@ import { openPostgres, postgresKeyValueStore, postgresLeaseStore } from "@quasit
 
 import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
+import { readOnlyCallsContract } from "../../../test/contracts/read-only-calls.js";
 import { runStoreContract } from "../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
 
@@ -19,6 +20,10 @@ withPostgres("the stores on a Postgres server", (url, database) => {
 
   describe("postgresRunStore", () => {
     runStoreContract(async () => (await open()).runs);
+  });
+
+  describe("postgresRunStore under the engine", () => {
+    readOnlyCallsContract(async () => (await open()).runs);
   });
 
   describe("postgresTriggerStore", () => {
