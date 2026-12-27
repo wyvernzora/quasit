@@ -47,7 +47,9 @@ function hostTool(connection: string, tool: Tool, session: Session, auth: Creden
     }
     return toolResult(name, result, tool.outputSchema !== undefined, auth?.secret);
   }
-  return { contract, driver: "mcp", schemaTier: "foreign", execute } satisfies HostTool;
+  // Only the boolean `true` marks the tool. The mark is the server's claim and enforces nothing.
+  const readOnly = tool.annotations?.readOnlyHint === true && { readOnly: true as const };
+  return { contract, driver: "mcp", schemaTier: "foreign", ...readOnly, execute } satisfies HostTool;
 }
 
 /**

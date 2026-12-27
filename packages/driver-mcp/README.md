@@ -44,6 +44,12 @@ between runs. Each tool keeps its input schema as the SDK parsed it, which drops
 server's description, or an empty one, cut to 4,096 characters, the most an inference task
 accepts for a tool. A description is advisory text, so the cut never fails a run.
 
+A tool whose listing has `annotations.readOnlyHint` set to the boolean `true` is published with
+[`readOnly: true`](../core/README.md#tool-grants), so a trace marks its calls as reads. Any other
+tool, with `readOnlyHint: false`, without the hint or without `annotations`, is published without
+it, and no other annotation is read. The mark is the server's own claim and enforces nothing. A
+hint that is not a boolean is one the SDK rejects, which fails the listing as below.
+
 The connection leaves a tool out, so a binding to it fails the run as a missing tool, when:
 
 - its name is not one segment of ASCII letters, digits, `_`, `-` and `.`, starting with a letter,
