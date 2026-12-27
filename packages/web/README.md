@@ -60,72 +60,82 @@ each font's SIL Open Font License beside it in `dist/page/assets/`. The icons ar
 shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
 from the 100-line cap and the project's own lint rules. The screens share the console's page pieces
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
-tables. The tasks screen uses these and the theme's colours only. The runs, workflows and editor
+tables. The tasks and runs screens use these and the theme's colours only. The workflows and editor
 screens keep their own style sheet, `src/page.css`, and stay light in either scheme.
 
 ## Runs
 
-The runs view is three panes, each scrolled on its own: the runs, the selected run's call tree and
-the selected call. It only reads: every request it makes is a `GET`.
+The runs screen, `#runs`, only reads: opening a run never runs anything. It has three parts.
 
-The run list shows each run's task, status, start, whether it is a test run and its commit, 50 at a
-time, newest first, and refreshes every 3 seconds. It can be narrowed to a task's exact name, a
-status, and test runs or the others. The URL `#runs?workflow=<id>`, which the
-[workflows view](#workflows) links to, narrows it to the runs that workflow started and clears the
-other filters; the filter shows the workflow's ID with **Clear**, and stays while a run is opened.
-The server filters and pages: the filters are sent to `GET /runs` as `task`, `status`, `test` and
-`workflow`, and **Older** asks for the page after the `next` cursor
-the last answer gave, as `after`, and is disabled when the answer gave none; **Newer** goes back. The
-runs answered are narrowed by the filters again, in case a server ignores them.
+**Runs in** a period, chosen from **Last hour**, **24 hours** (the default), **7 days** and **30 days**,
+reads [`GET /runs/stats`](../server/README.md#http-api) for the period, narrowed as the table is
+except by status. Four tiles show the runs, with how the count compares with the period before
+("Up 3% on …", "Down …", "Same as …", or "None in …" when the period before had none); the failed
+runs as a share ("Under 0.1% of runs", or "No failures"); the runs running now, with how long the
+oldest has run, or "Nothing running"; and the median duration with the slowest 5%. **Show failed**
+and **Show running** set the Status filter and clear the Workflow filter. Under the tiles a chart has
+one bar per slice the server answers, as tall as its runs against the busiest slice, the failed
+part striped and stacked on top and at least 8 pixels high when there is one. The slices count
+only runs and failures, so the runs that did not fail are one part: green, **Succeeded**, when the
+period's counts by status show that they all succeeded, else grey, **Not failed**, and the line
+under the chart then says how many succeeded and how many are other; each bar's tooltip
+names its slice, and the axis labels every third time of the last hour, every third hour of 24
+hours, every day of 7 days and every fifth date of 30 days, all in the browser's time zone. With no
+run at all the panel says that counts appear once something runs.
 
-A run opens as its call tree, nested in dispatch order. Each row shows the target, the driver, the
-status as a glyph and a word, the duration, the error code of a failed call and, in a test run, the
-mode (`live`, `pinned`, `mocked` or `refused`) and `unlisted` for a tool bound without its
-connection. The tree is a WAI-ARIA tree: Up and Down move, Right expands or enters, Left collapses or
-goes to the caller, Home and End go to the ends, and Enter or Space selects. In a run that failed,
-the rows from the root to where the failure began are marked. Below any call that failed, was
-cancelled or never finished, also one whose caller caught its failure in a run that succeeded, each
-host or connection call that succeeded and was not pinned or mocked is marked as completed before
-the failure, since its effect may have happened. A line above the tree names where the failure began and
-lists those calls. An interrupted run was cut off by the server's end rather than by a failure, so
-the line names no origin and lists the calls still open at that point instead.
+The filters, **Workflow** (each workflow of the settings document by name), **Task**, **Status** and
+**Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to `GET /runs` as
+`workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with `test=false`. The
+address `#runs?workflow=<id>`, which the [workflows view](#workflows) links to, sets the Workflow
+filter alone; changing a filter leaves that address.
 
-The URL names the selected call as `#runs/<runId>/<invocationId>`, so a reload and the browser's back
-and forward keep it; a run opened without a call selects its root. A run still running refreshes
-every 2 seconds and keeps the selection, the collapsed calls and the open sections.
+**Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
+first eight characters linking to its page with the full ID as the tooltip, the task's last segment
+linking to its page, who started it, when ("Today 09:13:58", "Yesterday …", "24 Dec 07:00:00"), how
+long it took ("… so far" while it runs, a dash for a run that ended without recording when), and the
+version it ran: the commit's first seven characters, **Draft** for a test run under an overlay, or a
+dash. Who started it is the workflow by name, linking to the workflows; **Test**; **By hand**, with
+the workflow when one is named; or for the server's failure task **Failure of** the run it reports,
+linking to that run, or **Told about a failure**. A failed run's row is tinted. With no run to show
+the table reads **No runs match these filters**. The list shows the newest 50 runs, and
+**Show older runs**, while the server has older ones, 50 more, up to 500; past those a line says to
+narrow the filters to see older runs. Every read of the list is one `GET /runs` with a `limit` of as
+many rows as it shows, so the list is always one answer of the server, and changing a filter shows
+50 again. The figures and the list are read again every 3 seconds while the screen is shown. An
+answer read for other filters, or for another number of rows, is dropped. The list stays mounted under a run's page, so it keeps its filters and period.
 
-The selected call shows collapsible sections, which stay open or closed from one call to the next;
-the first two start open:
+A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<invocationId>`, so a
+reload and the browser's back and forward keep it; without a call the root is selected. A run still
+running is read again every 2 seconds. The header shows the short ID and the status, and under it
+the task, who started it ("started by <workflow>", "started by hand", "a test", "told about the
+failure of <run>"), when, how long it took, and the commit or "a draft". A run that ended with an
+error before its first call says so under the header with the error's code, the only part of it
+the trace keeps. **Open task** opens the
+task's page. **Run again** posts the root's input to `POST /runs` for the same task and opens the
+new run if the run's page is still in view when the answer comes; it is enabled only for a run a
+person started by hand, not a test, whose input the trace recorded whole, and disabled while its
+request is in flight, also after leaving the run's page and opening it again, so one press starts one run. When the run failed after a write had completed, a banner says so and names each
+tool that wrote, since the failure did not undo it.
 
-- **Input**, and **Output** or, for a call that failed or was cancelled, **Failure**: its code, the
-  message its tool reported when the trace kept one, and a link to the call below it where the
-  failure began. A value is a tree of disclosures, with large or deep arrays and objects collapsed.
-  Four states are labelled and styled apart: a value recorded, shown as JSON even when it is `""`,
-  `null`, `{}` or `[]`, with each field the capture policy hid marked as redacted; a value redacted
-  whole; a value not recorded; and no output, because the call failed, was cancelled or has not
-  finished.
-- **Conversation**, for an inference call: the prompts and the model's replies in order, each tool
-  call with the reply it got, a submission that validation rejected with the feedback the model was
-  given, the correction after it and the accepted answer. A prompt sent again because the model
-  answered without submitting is marked. Without a conversation the section says why, as far as the
-  trace tells: the test plan answered the call, or it ended before its first prompt, or outside a
-  test run the conversation is kept only when the settings set `server.captureConversation: true`.
-- **Usage and timing**: the start, the time waited for a slot, the duration, the token counts the
-  call reported and those of its whole subtree, each category the trace records, with a count no
-  report gave shown as unknown and a sum marked incomplete while a call below has not finished. The
-  trace does not count model requests; for an inference call the section counts the model replies in
-  the conversation and the provider retries, and lists every retry.
-- **Source**, beside the others when the pane is wide and below them when it is narrow: the files of
-  the call's task at the run's commit from `GET /runs/<runId>/source/<task>`, `task.yaml` and the
-  implementation as two tabs, each read-only in CodeMirror with its file's language. For a host or
-  connection call it is the task that made the call, labelled as such. The files are asked for when
-  the section is opened, once per task while the run is open. When there is nothing to show it says
-  why: the run was a test run under an overlay, whose changed files history does not keep; the run
-  pinned no commit because the server read a working tree; or the server's refusal.
+**Calls, in the order they ran** is a tree of the calls nested by caller: each row shows the status,
+what the call targets (a model, a task, a built-in tool or a connection's tool), the name (a task by
+its last segment, a tool by its full name), a **write** chip for a write, the status word, how long it
+took, the output in brief or how it failed, and a bar of when it ran in the run. A call to a built-in
+or connection tool is a write unless its start declares it read-only; a call a test answered from a
+pin or a mock wrote nothing. The tree is one tab stop: Up, Down, Home and End move and select. Under
+it a note says why a run that a workflow or the server started cannot be run again.
 
-**Use as answer** adds the selected call to the test plan as an answer. It is offered only for a host,
-connection or inference call that succeeded and whose input and output were both recorded whole, as
-JSON objects with no field redacted.
+The selected call's panel shows its name and status, how it failed, and for a write whether it
+completed; its **Input** and **Output** as JSON, with each value the capture policy hid marked **redacted** in its
+place, a recorded `null` as `null`, "Nothing was recorded." for a value not recorded, and a value
+nested more than 100 levels deep cut there and marked; **Timing**, when it started into the run and how long
+it took, with each time the model was asked again and why; for an inference call the **Tokens** it
+reported (new input, cached input read and written, reasoning, the answer without its reasoning, and
+the total), marked incomplete when the call reported only part of them; and **Code that ran**: for a task its implementation at the run's commit from
+`GET /runs/<runId>/source/<task>`, or a line saying the code of this run was not kept, and for a tool
+its kind, whether it reads or writes, and the shapes of the input and output it recorded. After these
+come, when there is one, the time it waited for a slot, its mode in a test run, its conversation, and
+a warning that the end of the trace may be missing when the run store reports a partial write.
 
 ## Workflows
 
@@ -177,7 +187,7 @@ when the page loads and each time the screen is opened, and the settings documen
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
-segment names a tab; the page has one, **Overview**, which opens for any. The page shows a breadcrumb
+segment names a tab, **Overview** or **Runs**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
 server runs (**Published** and its first seven characters) and, for a task whose files a checkout
@@ -191,10 +201,13 @@ A task's box, in any column, shows the last segment of its name, and a tool's it
 task**, or **Tool** and the target's namespace), its alias when that is not the target's last
 segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
-**Show all** with the count. Below it, the task's ten newest runs, refreshed every 3 seconds, show
-each run's status as an icon and a word, a link to the run, who started it (the workflow, **Test** or
-**By hand**), when, how long it took and its commit, when any run names one. A run summary has no
-duration, so each finished run's trace is read once for it. The list stays mounted under a page and
+**Show all** with the count.
+
+The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
+runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
+the tab is shown, and once when the page opens on Overview. The tab counts the runs when the list
+holds them all and its filters narrow it to the task alone, and shows no count when older runs
+follow, since counting those would mean reading them all. The task list stays mounted under a page and
 keeps its **Show** choice; one page is mounted at a time.
 
 ## Editor
