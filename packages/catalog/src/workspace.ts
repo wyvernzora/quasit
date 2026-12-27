@@ -6,6 +6,7 @@ import { listedOnce, overlayTasks, refuseStrayCases } from "./overlay-roots.js";
 import type { Source } from "./source.js";
 import { loaded, type Placed } from "./task-directories.js";
 import { collect, message, type Formats } from "./tasks.js";
+import { overlaidCases, type OverlaidOptions } from "./workspace-cases.js";
 
 /** A snapshot that also names the namespaces `mounts.yaml` mounted, so a host can check them against its own names. */
 export interface WorkspaceSnapshot extends TaskSnapshot, Placed {
@@ -30,6 +31,11 @@ export interface Workspace {
   /** The text of `mounts.yaml`, or nothing when the workspace has none. */
   mounts(): Promise<string | undefined>;
   mount(path: string): Promise<Tree>;
+  /**
+   * The text of each case file, a regular file named by the case name rule directly in `cases/`, of the task
+   * directories at `directories` below tasks/, by its path from the workspace root.
+   */
+  cases(directories: readonly string[]): Promise<Map<string, string>>;
 }
 
 async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
@@ -43,14 +49,16 @@ async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
 
 /**
  * Load the workspace's own tasks from tasks/, then those of every mount that `mounts.yaml` names, finding tasks by
- * `names`. The files of each task are kept by its name, as the load read them. An overlay changes only tasks/;
- * `mounts.yaml` and the mounts are read from the workspace itself.
+ * `names`. The files of each task are kept by its name, as the load read them, and with `options.cases` the case files
+ * of the workspace's own tasks. An overlay changes only tasks/; `mounts.yaml` and the mounts are read from the
+ * workspace itself.
  */
 export async function loadWorkspace(
   formats: Formats,
   workspace: Workspace,
   names: readonly string[],
   overlay?: Overlay,
+  options: OverlaidOptions = {},
 ) {
   const label = workspace.label("tasks");
   const read = await within(label, () => workspace.tasks());
@@ -69,6 +77,8 @@ export async function loadWorkspace(
   if (overlay) tree = overlayTasks(workspace, overlay, namespaces, names, base);
   const tasks = await within(label, () => collect(formats, tree.source, tree.root, names, undefined, namespaces));
   if (overlay) await refuseStrayCases(overlay, tasks, base, names, path => workspace.label(path));
+  // Only the workspace's own tasks have cases an overlay can reach.
+  const directories = tasks.map(({ path }) => path);
   for (const mount of mounts) {
     const mounted = await within(file, () => workspace.mount(mount.path));
     tasks.push(
@@ -77,5 +87,6 @@ export async function loadWorkspace(
       )),
     );
   }
-  return loaded(tasks, mounts);
+  const cases = options.cases ? await within(label, () => overlaidCases(workspace, directories, overlay)) : undefined;
+  return { ...loaded(tasks, mounts), ...(cases && { cases }) };
 }

@@ -8,6 +8,7 @@ import type { Overlay } from "./overlay.js";
 import type { OverlayCatalog } from "./overlay-roots.js";
 import { markers, message, type Formats } from "./tasks.js";
 import { loadWorkspace } from "./workspace.js";
+import type { OverlaidOptions } from "./workspace-cases.js";
 
 /**
  * Capture the workspace path now and read a fresh tasks/ tree, and every mount, for every run, or for every load
@@ -16,10 +17,10 @@ import { loadWorkspace } from "./workspace.js";
 export function filesystemCatalog(formats: Formats, workspace = process.cwd()): OverlayCatalog {
   const base = resolve(workspace);
   const names = markers(formats);
-  async function load(overlay?: Overlay) {
+  async function load(overlay?: Overlay, options?: OverlaidOptions) {
     let loaded;
     try {
-      loaded = await loadWorkspace(formats, diskWorkspace(base, await realpath(base)), names, overlay);
+      loaded = await loadWorkspace(formats, diskWorkspace(base, await realpath(base)), names, overlay, options);
     } catch (error) {
       if (error instanceof QuasitError) throw error;
       throw new QuasitError(codes.invalid, join(base, "tasks") + ": " + message(error));
@@ -29,6 +30,7 @@ export function filesystemCatalog(formats: Formats, workspace = process.cwd()): 
       mounts: loaded.mounts,
       files: loaded.files,
       directories: loaded.directories,
+      ...(loaded.cases && { cases: loaded.cases }),
     };
   }
   return {

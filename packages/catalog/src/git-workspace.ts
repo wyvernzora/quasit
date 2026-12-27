@@ -1,8 +1,12 @@
+import { basename, dirname } from "node:path/posix";
+
+import { isCaseFile } from "./case-file.js";
 import type { GitRepository } from "./repository.js";
 import { decode } from "./source.js";
 import { submoduleStore } from "./submodule-store.js";
 import { treeSource } from "./tree-source.js";
 import type { Tree, Workspace } from "./workspace.js";
+import { caseFileText } from "./workspace-cases.js";
 
 /**
  * The tree at `path` in a commit. Each component must be a directory there, except that one may be a submodule
@@ -46,6 +50,20 @@ export function gitWorkspace(repository: GitRepository, commit: string, markers:
       return treeSource(repository, commit, markers, "tasks", await repository.tree(commit, "tasks"));
     },
     mount: path => mountTree(repository, commit, path, markers),
+    async cases(directories) {
+      const held = new Set(directories.map(directory => "tasks/" + directory + "/cases"));
+      const paths = (await repository.tree(commit, "tasks"))
+        .filter(({ mode }) => mode === "100644" || mode === "100755")
+        .map(({ path }) => path)
+        .filter(path => held.has(dirname(path)) && isCaseFile(basename(path)));
+      const texts = await repository.read(commit, paths);
+      const cases = new Map<string, string>();
+      paths.forEach((path, at) => {
+        const text = caseFileText(texts[at] ?? new Uint8Array(), basename(path));
+        if (text !== undefined) cases.set(path, text);
+      });
+      return cases;
+    },
     async mounts() {
       const file = "mounts.yaml";
       const entry = (await repository.tree(commit, file)).find(found => found.path === file);
