@@ -52,13 +52,13 @@ export function App() {
         </a>
         <span className="notice">{notice}</span>
       </nav>
-      <main className="runs" hidden={at.view !== "runs"}>
+      <main className="view runs" hidden={at.view !== "runs"}>
         <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
       </main>
-      <main hidden={at.view !== "editor"}>
+      <main className="view" hidden={at.view !== "editor"}>
         <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
       </main>
-      <main hidden={at.view !== "workflows"}>
+      <main className="view" hidden={at.view !== "workflows"}>
         <WorkflowsView active={at.view === "workflows"} />
       </main>
     </>

@@ -10,6 +10,56 @@ body {
   color: #1d1d1f;
 }
 
+/* Tailwind's reset turns headings, paragraphs, links and form controls into plain text. The views styled here keep
+   the look they had before it: light, with each control drawn as one. */
+.view {
+  color-scheme: light;
+  background: #fff;
+  color: #1d1d1f;
+}
+
+.view h2 {
+  margin: 0.83em 0;
+  font-size: 1.5em;
+  font-weight: bold;
+}
+
+.view h3 {
+  margin: 1em 0;
+  font-size: 1.17em;
+  font-weight: bold;
+}
+
+.view h4 {
+  margin: 1.33em 0;
+  font-weight: bold;
+}
+
+.view p {
+  margin: 1em 0;
+}
+
+.view a {
+  color: #0550ae;
+  text-decoration: underline;
+}
+
+.view :is(button, input, select, textarea) {
+  padding: 1px 6px;
+  font-size: 13.33px;
+  border: 1px solid #767676;
+  border-radius: 3px;
+  background: #fff;
+}
+
+.view button {
+  background: #efefef;
+}
+
+.view :disabled {
+  opacity: 0.5;
+}
+
 nav {
   display: flex;
   gap: 1em;
@@ -68,7 +118,7 @@ th {
   border-bottom: 1px solid #eee;
 }
 
-.selected {
+.view .selected {
   background: #dbe9ff;
 }
 
@@ -378,7 +428,7 @@ details.section > summary h3 {
 }
 
 /* The four states of a payload look different, and each also says what it is in words. */
-.state {
+.view .state {
   font-size: 0.9em;
   margin: 0.25em 0;
 }
