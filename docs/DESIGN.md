@@ -553,7 +553,7 @@ connections:
   tickets-api:
     driver: http
     baseUrl: https://tickets.internal.example
-    auth: { header: Authorization, secret: QUASIT_SECRET_TICKETS_TOKEN }
+    auth: { header: Authorization, secret: tickets-token }
   policy:
     driver: mcp
     url: https://policy.internal.example/mcp
@@ -579,11 +579,15 @@ connections:
 - **OpenAPI.** Once a service publishes a specification, its connection
   entry changes driver and the handwritten HTTP wrapper tasks for that
   service are deleted.
-- **Secrets.** Read static secrets from the host's environment by
-  reference, only from variables whose names start with `QUASIT_SECRET_`.
-  Whoever writes a connection also chooses where its secret is sent, so
-  no other variable of the host's environment can be sent anywhere.
-  Refreshing third-party OAuth credentials is out of scope.
+- **Secrets.** A connection names a static secret that the server keeps,
+  set through its API and never read back, and never one from the host's
+  environment. In the database each value is sealed with AES-256-GCM under
+  a key the host gives at start-up, without which the store is off. The
+  encryption protects the database, its dumps and its backups. It does not
+  protect a secret from whoever can reach the API: that client chooses
+  where a connection sends its secret. Setting or removing a secret builds
+  the connections that name it again, with no restart. Refreshing
+  third-party OAuth credentials is out of scope.
 - **Definition.** A connection is a
   [deployment setting](#deployment-settings), changed through the server
   with no commit and no restart.
@@ -943,7 +947,7 @@ runs and reaches, apart from the code, and no commit holds any of it.
 | Setting | Content |
 | --- | --- |
 | [Workflow](#workflows) | A task, one trigger, fixed input and whether it is enabled |
-| [Connection](#3-connections) | A name, a driver, an address and the name of the environment variable that holds its secret |
+| [Connection](#3-connections) | A name, a driver, an address and the name of the secret it sends |
 | Server | Run limits, the number of inference sessions, conversation capture, the [failure task](#failures) and the author of published commits |
 
 - **Where.** In the server's key-value store, in the database or in
@@ -953,9 +957,8 @@ runs and reaches, apart from the code, and no commit holds any of it.
   a file, for backup and to seed a server, and a server started with
   `--memory` can read such a file at start-up. An exported workflow
   carries its ID, so a server that applies the file keeps it.
-- **Secrets.** A setting never holds a secret, only the name of the
-  `QUASIT_SECRET_` environment variable to read it from, as a connection
-  does now.
+- **Secrets.** A setting never holds a secret, only the name of one the
+  server keeps apart from the settings, as a connection does now.
 - **Applied while running.** A change takes no restart. A run in flight
   keeps the connections and limits it started with, as it keeps its
   commit.
@@ -963,7 +966,7 @@ runs and reaches, apart from the code, and no commit holds any of it.
   deployed tasks when it is set and whenever the deployed commit moves.
   A connection that deployed tasks bind cannot be deleted.
 - **Reported, never fatal.** A setting the server cannot use when it
-  starts, such as a connection whose environment variable is unset, is
+  starts, such as a connection whose secret is not set, is
   left out and listed with the settings as a problem, with its place in
   them and the reason. [The server starts](#architecture) with the rest.
 - **No history.** A setting has a current value only. The repository

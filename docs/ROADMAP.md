@@ -27,7 +27,7 @@ archive branch for a later revisit.
   that a workspace manifest requests. The manifest is the reviewed request. The CLI
   stands in for the server until phase 2 and gets no other new command.
 - Load [connections](DESIGN.md#3-connections) from the workspace. Build the HTTP
-  connection with a base URL and a secret read from the environment. Build the MCP
+  connection with a base URL and a secret the server keeps. Build the MCP
   connection on the official SDK with live tool listing.
 - Wrap an MCP result that has no output schema in an object. Mount every published tool
   under its connection's name.
@@ -276,8 +276,8 @@ operations: it changes on its own schedule, and pausing a trigger should not tak
 The server keeps it as [deployment settings](DESIGN.md#deployment-settings).
 
 - Add a settings store, in memory and in Postgres, and an API that reads and changes
-  workflows, connections and server settings. A setting holds the name of an environment
-  variable, never a secret.
+  workflows, connections and server settings. A setting holds the name of a secret the
+  server keeps, never the secret.
 - Make a [workflow](DESIGN.md#workflows) a setting: an ID the server assigns, a name, the
   task it starts, exactly one trigger, fixed input and whether it is enabled. Give the task
   the trigger's items together with the fixed input. Remove `triggers` from the manifest and
@@ -303,8 +303,8 @@ its runs. Two workflows start one task with different fixed input, and each run 
 workflow. A workflow whose fixed input the task's schema rejects is refused when it is set.
 A commit that deletes a task an enabled workflow starts is refused at the pull. A connection
 added through the API is called by the next run, and a run in flight finishes on the
-connections it started with. No secret is stored or returned. A server whose settings hold a
-workflow on a task that does not exist and a connection whose environment variable is unset,
+connections it started with. No setting holds a secret, and no answer returns one. A server whose settings hold a
+workflow on a task that does not exist and a connection whose secret is not set,
 and whose workspace holds a task file that does not parse, starts, lists each as a problem
 and runs what it can. Settings exported from one
 server and applied to an empty one start the same workflows. The deployed commit holds no
