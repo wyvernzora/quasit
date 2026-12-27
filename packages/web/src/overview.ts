@@ -1,0 +1,41 @@
+import type { Binding, TaskEntry } from "./tasks.js";
+
+/** How the overview describes a binding: what it is, and the task's page when its target is a task. */
+export interface BindingText {
+  readonly target: string;
+  /** The alias the task calls it by, when that is not the target's last segment. */
+  readonly alias?: string;
+  /** "Task", "Prompt task", or "Tool" with the target's namespace. */
+  readonly kind: string;
+  /** The name of the task it calls, when the target is one. */
+  readonly task?: string;
+  /** The pinned property names in words, when the binding pins any. */
+  readonly pinned?: string;
+}
+
+/** A binding in words, its target looked up among the tasks: a task by its kind, anything else as a namespace's tool. */
+export function bindingText({ alias, target, pinned }: Binding, tasks: readonly TaskEntry[]): BindingText {
+  const task = tasks.find(entry => entry.name === target);
+  const namespace = target.includes("/") ? target.slice(0, target.indexOf("/")) : undefined;
+  const kind = task
+    ? task.driver === "inference"
+      ? "Prompt task"
+      : "Task"
+    : "Tool" + (namespace === undefined ? "" : ", " + namespace);
+  return {
+    target,
+    ...(alias === target.slice(target.lastIndexOf("/") + 1) ? {} : { alias }),
+    kind,
+    ...(task === undefined ? {} : { task: task.name }),
+    ...(pinned === undefined || pinned.length === 0 ? {} : { pinned: "Pinned: " + pinned.join(", ") }),
+  };
+}
+
+/** How many boxes a group shows before it offers to show the rest. */
+export const boxLimit = 8;
+
+/** The boxes a group shows: all when asked for or when they fit, else the first eight and how many more there are. */
+export function cut<T>(items: readonly T[], all: boolean) {
+  if (all || items.length <= boxLimit) return { shown: items, hidden: 0 };
+  return { shown: items.slice(0, boxLimit), hidden: items.length - boxLimit };
+}
