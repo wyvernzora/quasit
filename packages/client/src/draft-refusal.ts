@@ -31,6 +31,15 @@ export function explained(error: unknown): unknown {
   if (named === "422 rejected" && isObject(answer) && isCheck(answer.check)) return new RejectedCheck(answer.check);
   if (named === "422 rejected" && isObject(answer) && typeof answer.message === "string")
     return new ClientError("The server answered 422 rejected: " + JSON.stringify(answer.message));
+  const paths = isObject(answer) && Array.isArray(answer.paths) ? answer.paths : [];
+  if (named === "409 stale" && paths.length && paths.every(path => typeof path === "string")) {
+    // Quoted as JSON, as the server's other text is, so a control character in a path reaches no terminal.
+    const quoted = paths.map(path => JSON.stringify(path)).join(", ");
+    const files = "these files changed in the commit the server deployed meanwhile: " + quoted;
+    return new ClientError(
+      `The server answered ${named}: ${files}; fetch it, move the checkout onto it, then try again`,
+    );
+  }
   const meaning = meanings[named];
   return meaning === undefined ? error : new ClientError(`The server answered ${named}: ${meaning}`);
 }
