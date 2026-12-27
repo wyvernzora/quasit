@@ -11,14 +11,21 @@ import type { SettingsKeeper } from "./settings-keeper.js";
 import { isObject } from "./test-plan-request.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { WorkflowGate } from "./workflow-gate.js";
+import type { WorkflowStates } from "./workflow-state.js";
 
-/** Where the settings are kept, and what checks a write against the tasks and runs the stored workflows. */
+/** Where the settings are kept, what checks a write against the tasks and runs the stored workflows, and their state. */
 export interface SettingsRoute {
   readonly keeper: SettingsKeeper;
-  readonly workflows: Pick<WorkflowGate, "write" | "problems">;
+  readonly workflows: Pick<WorkflowGate, "write" | "problems"> & { readonly states: WorkflowStates };
   /** Work out the settings again over the tasks a save has written, when the server saves. Never rejects. */
   readonly reread?: () => Promise<void>;
 }
+
+/** The paths `settingsRoute` answers, with the methods each allows. */
+export const settingsPaths: [string, string][] = [
+  ["/settings", "GET, HEAD, PUT"],
+  ["/workflows/state", "GET, HEAD"],
+];
 
 /** The largest body `PUT /settings` reads, counted while reading. A document of a few hundred kilobytes fits. */
 export const settingsMaxBytes = 1048576;
@@ -40,7 +47,7 @@ async function request(body: unknown) {
  * overwrites a write it has not read, and only when no enabled workflow that it adds or changes breaks a rule over the
  * tasks the server runs. A refusal's message names a path and a rule, never a value, and so does its log entry. A store
  * that cannot be read or written is `unavailable`, and each write is tracked, so shutdown waits for it before the store
- * closes.
+ * closes. `GET /workflows/state` answers the state of each workflow, or `unavailable` when its store cannot be read.
  */
 export function settingsRoute(
   app: Hono,
@@ -48,6 +55,10 @@ export function settingsRoute(
   log: (entry: LogEntry) => void,
   track: (work: Promise<void>) => void,
 ) {
+  app.get("/workflows/state", async c => {
+    const states = await workflows.states().catch(() => undefined);
+    return states ? c.json({ workflows: states }) : fail(c, codes.unavailable);
+  });
   app.get("/settings", async c => {
     const stored = await keeper.read().catch(() => undefined);
     return stored ? c.json({ ...stored, problems: workflows.problems() }) : fail(c, codes.unavailable);

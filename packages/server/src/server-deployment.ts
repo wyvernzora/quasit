@@ -1,5 +1,5 @@
 import type { GitRepository } from "@quasit/catalog";
-import type { KeyValueStore } from "@quasit/core";
+import type { KeyValueStore, TriggerStore } from "@quasit/core";
 
 import type { CheckRoute } from "./api-check.js";
 import type { catalogHolder } from "./catalog-holder.js";
@@ -14,6 +14,7 @@ import type { ServerGate } from "./server-gate.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import { settingsParts } from "./settings-parts.js";
 import { workflowGate } from "./workflow-gate.js";
+import { workflowStates } from "./workflow-state.js";
 import { treeSnapshot } from "./workspace-files.js";
 import type { LoadedWorkspace } from "./workspace-load.js";
 import { deployedTasks } from "./workspace-problem.js";
@@ -46,6 +47,8 @@ export interface Deploying {
   /** The server settings of the stored settings, which every run reads as it starts. */
   readonly server: ServerGate;
   readonly keyValues: KeyValueStore;
+  /** Where each workflow's trigger state is kept, which `GET /workflows/state` reads. */
+  readonly stores: { readonly triggers: TriggerStore };
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
   readonly closing: () => boolean;
@@ -53,7 +56,7 @@ export interface Deploying {
   /** The settings document start-up runs. */
   readonly stored: StoredSettings;
   /** The scheduler, which has started before the API answers a write or a pull. */
-  readonly scheduler: () => Pick<Scheduler, "replace">;
+  readonly scheduler: () => Pick<Scheduler, "replace" | "next">;
 }
 
 /**
@@ -71,7 +74,11 @@ export function serverDeployment(deploying: Deploying) {
   };
   const gate = connectionGate(connections, deploying.log, deploying.notifier);
   const parts = settingsParts(gate, deploying.server);
-  const workflows = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
+  const gated = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
+  const workflows = {
+    ...gated,
+    states: workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler),
+  };
   /** Work out the settings again over the tasks a save has changed, unless the read fails or shutdown has begun. */
   const reread = () =>
     workflows.queue

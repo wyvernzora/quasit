@@ -712,7 +712,8 @@ from which a pull moves, and which a run started now is refused for. It
 reads no task file and asks no connection, so a client can learn cheaply what the server runs, as
 the [client](../client/README.md) does before it sends a checkout's changes as an overlay.
 
-`GET /settings` and `PUT /settings` read and replace the [settings document](#settings).
+`GET /settings` and `PUT /settings` read and replace the [settings document](#settings), and
+`GET /workflows/state` answers [what each workflow last did and when it next runs](#workflow-state).
 
 `GET /files` answers `{ "files": { "<path>": "<text>", ... }, "commit"?, "overlays", "save" }`: the text of
 every task file of the workspace a run started now would read, the working tree or the
@@ -837,7 +838,7 @@ embedding host can set both bounds as `checkLimits`.
 
 | Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, the run statistics, a run, a run's task source, the commit, the workspace's files or tasks, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, or a file of the [web page](#web-page)                                                                                                                                                                                                                                         |
+| `200`  |                          | A list of runs or of contracts, the run statistics, a run, a run's task source, the commit, the workspace's files or tasks, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, a file of the [web page](#web-page), or the workflows' state                                                                                                                                                                                                                   |
 | `202`  |                          | A run was started                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document that breaks a rule, a draft whose name, body or overlay is refused, a `GET /runs` or `/runs/stats` parameter is ill-formed, the engine refuses the run with `invalid`, or the tasks cannot be read for `/contracts`, `/files` or `/tasks` |
@@ -846,14 +847,14 @@ embedding host can set both bounds as `checkLimits`.
 | `403`  | `publish_off`            | `/drafts` or `/drafts/<name>` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `404`  | `not_found`              | No such path, `/pull`, `/drafts` and a run's task source without `--ref` included, no draft of that name, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                                                                                                                                          |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/stats`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                                               |
+| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/stats`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                           |
 | `409`  | `conflict`               | A `PUT /settings` or a draft's write names a version other than the one stored                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                      |
 | `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory, or a draft would be the 65th                                                                                                                                                                                                                                       |
 | `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                         |
 | `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, or the settings or the drafts cannot be read or stored                                                                                                                                                                                                                                                                                              |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, a pull cannot store the deployed commit, the settings or the drafts cannot be read or stored, or the workflows' trigger state cannot be read                                                                                                                                                                                                                                                 |
 | `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -1406,6 +1407,47 @@ An expression with `*` or a step in its minute or hour field, such as `*/20 * * 
 times that exist: none in the skipped hour, and on both passes through the repeated hour. Where a
 gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
 so `30 23 * * *` does not run that day.
+
+### Workflow state
+
+`GET /workflows/state` answers `200` with what the server remembers of each workflow between ticks
+and when it next ticks it, one entry for each workflow of the settings it runs on, in the
+document's order:
+
+```json
+{
+  "workflows": [
+    {
+      "id": "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11",
+      "polledAt": 1798761630000,
+      "nextAt": 1798761690000
+    },
+    {
+      "id": "7a3e52c4-1b8d-4e0a-b6f1-93d2c5a0e4f7",
+      "polledAt": 1798761630000,
+      "error": "unavailable"
+    },
+    { "id": "2b6f0d8a-5c1e-4f3b-9a7d-0e8c4b2a6d19", "nextAt": 1798761900000 }
+  ]
+}
+```
+
+Times are milliseconds since the Unix epoch, as a run's `startedAt` is. `polledAt` is when the
+workflow's last poll finished and `error` the error code it failed with, both from the
+[stored state](#polling) of the workflow and its source, so a workflow switched off keeps them.
+`polledAt` is absent before the first poll, and `error` when the last poll succeeded. A schedule
+keeps no state, so it has neither. `nextAt` is when the scheduler will next tick the workflow, as
+its timer holds it: for a workflow on a source task, the moment it starts until its first tick, and
+then `every` after its last tick, which after a step of the machine's clock is still the time the
+tick will happen at; for a schedule, the next time its expression names after the last
+one it fired at, which a step of the machine's clock does not move. A workflow that is switched off
+or [broken](#broken-workflows) runs no trigger and has no `nextAt`, nor does any once shutdown has
+begun.
+
+The answer reads the settings the server runs on, the trigger store and the scheduler, and nothing
+else: it asks no connection and reads no task file and no run. A trigger store that cannot be read
+is `503` `unavailable`, and the server stays up. The route is there whenever `GET /settings` is,
+answers `GET` and `HEAD`, and starts nothing.
 
 ## Leases
 
