@@ -30,7 +30,7 @@ export function TasksView({ active, at, settings }: Props) {
     mounted.current = true;
   }, [active]);
   const { answer, error: settingsError } = settings.state;
-  const rows = tasks.data && taskRows(tasks.data.tasks, answer?.settings.workflows ?? [], answer?.problems ?? []);
+  const rows = tasks.data && taskRows(tasks.data.tasks, answer?.settings, answer?.problems ?? []);
   const row = rows?.find(({ task }) => task.name === at.task);
   return (
     <>

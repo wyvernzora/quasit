@@ -1,7 +1,17 @@
 import { expect, test } from "vitest";
 
 import type { Workflow } from "../src/settings.js";
-import { calledBy, kindText, shows, startedBy, type TaskEntry, taskRows, type Usage } from "../src/tasks.js";
+import {
+  calledBy,
+  failureTask,
+  kindText,
+  shows,
+  startedBy,
+  startedText,
+  type TaskEntry,
+  taskRows,
+  type Usage,
+} from "../src/tasks.js";
 
 const task = (name: string, targets: string[] = []): TaskEntry => ({
   name,
@@ -48,12 +58,46 @@ test("a task is called by the other tasks that bind it", () => {
   expect(calledBy(tasks, "a")).toEqual([]);
 });
 
-test("the list filters by whether a workflow starts or a task calls each", () => {
+test("the list filters by whether a workflow starts or polls, or a task calls each; the failure task is in use", () => {
   const tasks = [task("s/route", ["s/classify"]), task("s/classify"), task("s/sweep"), task("s/idle")];
-  const rows = taskRows(tasks, [workflow("1", "s/route"), workflow("2", "s/sweep", { enabled: false })], []);
+  const tasks2 = [...tasks, task("s/claim"), task("s/notify")];
+  const poll = workflow("3", "s/route", { trigger: { source: "s/claim", every: 60 } });
+  const workflows = [workflow("1", "s/route"), workflow("2", "s/sweep", { enabled: false }), poll];
+  const rows = taskRows(tasks2, { workflows, server: { onFailure: "s/notify" } }, []);
   const names = (usage: Usage) => rows.filter(row => shows(row, usage)).map(row => row.task.name);
-  expect(names("all")).toEqual(["s/route", "s/classify", "s/sweep", "s/idle"]);
-  expect(names("started")).toEqual(["s/route", "s/sweep"]);
+  expect(names("all")).toEqual(["s/route", "s/classify", "s/sweep", "s/idle", "s/claim", "s/notify"]);
+  expect(names("started")).toEqual(["s/route", "s/sweep", "s/claim"]);
   expect(names("called")).toEqual(["s/classify"]);
   expect(names("unused")).toEqual(["s/idle"]);
+});
+
+test("who starts a task reads as its workflows in order, a poller marked, else the failure task, else a dash", () => {
+  const tasks = [task("s/route"), task("s/claim"), task("s/notify"), task("s/idle")];
+  const workflows = [
+    workflow("1", "s/route"),
+    workflow("2", "s/route", { trigger: { source: "s/claim", every: 60 } }),
+    workflow("3", "s/claim"),
+    workflow("4", "s/route", { trigger: { source: "s/claim", every: 30 } }),
+  ];
+  const rows = taskRows(tasks, { workflows, server: { onFailure: "s/notify" } }, []);
+  expect(rows.map(startedText)).toEqual([
+    "wf-1, wf-2, wf-4",
+    "wf-2 (polls), wf-3, wf-4 (polls)",
+    "Told about failures",
+    "—",
+  ]);
+});
+
+test("a schedule polls no task, so a task named schedule is started only by the workflows whose task it is", () => {
+  const tasks = [task("schedule"), task("s/route")];
+  const workflows = [workflow("1", "s/route"), workflow("2", "schedule")];
+  const rows = taskRows(tasks, { workflows }, []);
+  expect(rows.map(startedText)).toEqual(["wf-2", "wf-1"]);
+});
+
+test("the failure task is the one the server settings name, and none when they name none", () => {
+  expect(failureTask({ workflows: [], server: { onFailure: "s/notify" } })).toBe("s/notify");
+  expect(failureTask({ workflows: [], server: {} })).toBeUndefined();
+  expect(failureTask({ workflows: [] })).toBeUndefined();
+  expect(failureTask(undefined)).toBeUndefined();
 });

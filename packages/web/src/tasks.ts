@@ -1,4 +1,4 @@
-import { type Problem, rowStatus, type Workflow, workflowProblem } from "./settings.js";
+import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "./settings.js";
 
 /** A binding of a task's manifest: the alias the task calls, its target, and the input properties its `with` pins. */
 export interface Binding {
@@ -47,28 +47,56 @@ export const calledBy = (tasks: readonly TaskEntry[], name: string) =>
 /** Which tasks the list shows: all, those a workflow starts, those another task calls, or those neither does. */
 export type Usage = "all" | "started" | "called" | "unused";
 
-/** A task of the list with who starts it and who calls it. */
+/** The task the settings document names to report failures, from its server settings. */
+export function failureTask(settings: Settings | undefined) {
+  const server = settings?.server;
+  const task =
+    typeof server === "object" && server !== null ? (server as Record<string, unknown>).onFailure : undefined;
+  return typeof task === "string" ? task : undefined;
+}
+
+/** Whether a workflow's trigger polls the task `name`. A schedule's source is the built-in `schedule`, not a task. */
+const polls = ({ trigger }: Workflow, name: string) => trigger.source !== "schedule" && trigger.source === name;
+
+/** The workflows that start a task or poll it, by name in the document's order, one that polls it marked so. */
+export const startedNames = (workflows: readonly Workflow[], name: string) =>
+  workflows
+    .filter(workflow => workflow.task === name || polls(workflow, name))
+    .map(workflow => workflow.name + (polls(workflow, name) ? " (polls)" : ""));
+
+/**
+ * A task of the list with the workflows that start it, those that start or poll it by name, whether it is told about
+ * failures, and who calls it.
+ */
 export interface TaskRow {
   readonly task: TaskEntry;
   readonly starters: readonly Starter[];
+  readonly started: readonly string[];
+  readonly told: boolean;
   readonly callers: readonly string[];
 }
 
 /** One row per task, with its starters and its callers. */
-export function taskRows(tasks: readonly TaskEntry[], workflows: readonly Workflow[], problems: readonly Problem[]) {
+export function taskRows(tasks: readonly TaskEntry[], settings: Settings | undefined, problems: readonly Problem[]) {
+  const workflows = settings?.workflows ?? [];
   return tasks.map(task => ({
     task,
     starters: startedBy(workflows, problems, task.name),
+    started: startedNames(workflows, task.name),
+    told: task.name === failureTask(settings),
     callers: calledBy(tasks, task.name),
   }));
 }
 
-/** Whether a row is used as the filter asks. */
+/** Who starts a task in words: the workflows, else "Told about failures" for the failure task, else a dash. */
+export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told ? "Told about failures" : "—");
+
+/** Whether a row is used as the filter asks. The failure task is in use, though nothing starts or calls it. */
 export function shows(row: TaskRow, usage: Usage) {
-  const started = row.starters.length > 0;
+  const started = row.started.length > 0;
   const called = row.callers.length > 0;
   if (usage === "started") return started;
   if (usage === "called") return called;
-  if (usage === "unused") return !started && !called;
+  if (usage === "unused") return !started && !called && !row.told;
   return true;
 }
