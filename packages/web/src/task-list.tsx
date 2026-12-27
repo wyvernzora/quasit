@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import { Input } from "./components/ui/input.js";
-import { ConsoleButton } from "./console-button.js";
 import { Page, PageHeader } from "./page-header.js";
 import { Panel } from "./panel.js";
 import { shows, type TaskRow, type Usage } from "./tasks.js";
@@ -14,7 +12,8 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
   { value: "unused", label: "Unused" },
 ];
 
-const field = "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 focus-visible:outline-solid";
+const field =
+  "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
 interface Props {
   /** The rows once the tasks are read. */
@@ -35,38 +34,19 @@ function Note({ title, children }: { readonly title: string; readonly children?:
   );
 }
 
-/** The workspace's tasks, narrowed by a piece of the name and by how each is used, with a count of those shown. */
+/** The workspace's tasks, narrowed by how each is used. */
 export function TaskList({ rows, error, settingsError }: Props) {
-  const [text, setText] = useState("");
   const [usage, setUsage] = useState<Usage>("all");
-  const shown = rows?.filter(row => shows(row, text, usage));
+  const shown = rows?.filter(row => shows(row, usage));
   return (
     <Page label="Tasks">
-      <PageHeader
-        title="Tasks"
-        actions={
-          <ConsoleButton asChild>
-            <a href="#files">All files</a>
-          </ConsoleButton>
-        }
-      />
+      <PageHeader title="Tasks" />
       <div className="flex flex-wrap items-center gap-3.5">
-        <Input
-          type="search"
-          name="filter"
-          aria-label="Filter by name"
-          placeholder="Filter by name"
-          className={field + " h-auto w-64 shadow-none focus-visible:border-input focus-visible:ring-0 md:text-[14px]"}
-          value={text}
-          onChange={event => {
-            setText(event.target.value);
-          }}
-        />
         <label className="flex items-center gap-[7px] font-semibold">
           Show
           <select
             name="usage"
-            className={field + " font-normal"}
+            className={field}
             value={usage}
             onChange={event => {
               setUsage(event.target.value as Usage);
@@ -79,11 +59,6 @@ export function TaskList({ rows, error, settingsError }: Props) {
             ))}
           </select>
         </label>
-        {rows && shown && (
-          <span className="text-[12.5px] text-muted-foreground" aria-live="polite">
-            {shown.length} of {rows.length} {rows.length === 1 ? "task" : "tasks"}
-          </span>
-        )}
       </div>
       {settingsError && <p className="text-muted-foreground">The workflows could not be read: {settingsError}</p>}
       {error !== undefined ? (
