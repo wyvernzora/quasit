@@ -19,6 +19,19 @@ const first = answered(asking(historyStart("t"), ""), "t", "", {
   page: { commits: [commit(C), commit(B)], cursor: B },
 });
 
+/** The first `count` pages of a long history, 50 commits each, with the cursor of the next. */
+const pages = (count: number) =>
+  Array.from({ length: count }, (_, page) => page).reduce(
+    (state, page) =>
+      answered(asking(state, state.cursor ?? ""), "t", state.cursor ?? "", {
+        page: {
+          commits: Array.from({ length: 50 }, (_, at) => commit((page * 50 + at).toString(16).padStart(40, "0"))),
+          cursor: (page * 50 + 49).toString(16).padStart(40, "0"),
+        },
+      }),
+    historyStart("t"),
+  );
+
 test("the first page is read first, and each page read is added after those before it", () => {
   expect(nextRead(historyStart("t"), undefined)).toBe("");
   expect(first.commits.map(each => each.commit)).toEqual([C, B]);
@@ -38,6 +51,7 @@ test("a failed read keeps what was read and remembers the page to ask for again"
   const failed = answered(asking(first, B), "t", B, { error: "down" });
   expect(failed.failed).toEqual({ cursor: B, error: "down" });
   expect(failed.commits).toHaveLength(2);
+  expect(failed.cursor).toBe(B);
   expect(asking(failed, B).failed).toBeUndefined();
 });
 
@@ -80,20 +94,20 @@ test("a commit segment that is no full object name selects the newest, and no pa
 });
 
 test("a commit the first 200 commits do not hold selects the newest, and no further page is read for it", () => {
-  const pages = (count: number) =>
-    Array.from({ length: count }, (_, page) => page).reduce(
-      (state, page) =>
-        answered(asking(state, state.cursor ?? ""), "t", state.cursor ?? "", {
-          page: {
-            commits: Array.from({ length: 50 }, (_, at) => commit((page * 50 + at).toString(16).padStart(40, "0"))),
-            cursor: (page * 50 + 49).toString(16).padStart(40, "0"),
-          },
-        }),
-      historyStart("t"),
-    );
   const three = pages(3);
   expect([selection(three, D), nextRead(three, D)]).toEqual([undefined, three.cursor]);
   const four = pages(4);
   expect(four.commits).toHaveLength(200);
   expect([selection(four, D), nextRead(four, D)]).toEqual([0, undefined]);
+});
+
+test("an empty first page is read once, and selects nothing", () => {
+  const empty = answered(asking(historyStart("t"), ""), "t", "", { page: { commits: [] } });
+  expect([empty.read, nextRead(empty, undefined), selection(empty, undefined)]).toEqual([true, undefined, undefined]);
+});
+
+test("the last commit read waits for the next page, also beyond the first page", () => {
+  const two = pages(2);
+  expect(comparedWith(two, 98)).toBe(two.commits[99]?.commit);
+  expect(comparedWith(two, 99)).toBeUndefined();
 });
