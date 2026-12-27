@@ -233,3 +233,23 @@ test("a catalog that cannot be read is answered by its code before any source is
   });
   expect(list).not.toHaveBeenCalled();
 });
+
+test("an entry carries readOnly only for a tool that declared it, whether the server's own or a connection's", async () => {
+  const reads = (name: string): HostTool => ({ ...tool(name), readOnly: true });
+  const task = {
+    revision: "r",
+    manifest: { name: "note", driver: "typescript", description: "note", ...schemas },
+    artifact: { version: 1, payload: {} },
+  };
+  const wiki = source("wiki", () => Promise.resolve([reads("wiki/search"), tool("wiki/edit")]));
+  const own = [reads("kv/get"), tool("kv/set")];
+  const { tools } = await contractLister(inMemoryCatalog([task]), own, held([wiki]))();
+  // An entry that is not read-only has no readOnly at all, not readOnly: false.
+  expect(tools.map(entry => [entry.name, entry.kind, Object.hasOwn(entry, "readOnly"), entry.readOnly])).toEqual([
+    ["kv/get", "host", true, true],
+    ["kv/set", "host", false, undefined],
+    ["note", "task", false, undefined],
+    ["wiki/edit", "connection", false, undefined],
+    ["wiki/search", "connection", true, true],
+  ]);
+});

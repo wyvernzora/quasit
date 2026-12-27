@@ -25,7 +25,8 @@ API listens on the loopback interface only. Any other URL is refused before a re
 redirect is not followed, so the command never sends a request anywhere else. The whole answer must
 arrive within 30 seconds; it is read into memory, with no limit on its size but that deadline. It
 is printed only when it has the shape of a listing, down to each field of each tool, so a field
-the command does not know, such as a `schemaTier` other than `"foreign"`, fails it.
+the command does not know, such as a `schemaTier` other than `"foreign"` or a `readOnly` other than
+`true`, fails it.
 
 Descriptions and schemas come from tasks and connections. JSON leaves DEL, the C1 controls and the
 bidirectional controls unescaped, and a terminal can act on them, so the command prints each as a

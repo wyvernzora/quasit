@@ -9,6 +9,8 @@ export interface ListedTool {
   readonly input: Record<string, unknown>;
   readonly output: Record<string, unknown>;
   readonly schemaTier?: "foreign";
+  /** Only for a tool that declared it only reads. The tool's own claim, which nothing enforces. */
+  readonly readOnly?: true;
 }
 
 /** The answer of `GET /contracts`. */
@@ -21,13 +23,14 @@ export interface ContractList {
 
 function isTool(value: unknown) {
   if (!isObject(value)) return false;
-  const { name, kind, driver, description, input, output, schemaTier } = value;
+  const { name, kind, driver, description, input, output, schemaTier, readOnly } = value;
   return (
     [name, driver, description].every(field => typeof field === "string") &&
     ["task", "host", "connection"].includes(kind as string) &&
     isObject(input) &&
     isObject(output) &&
-    (schemaTier === undefined || schemaTier === "foreign")
+    (schemaTier === undefined || schemaTier === "foreign") &&
+    (readOnly === undefined || readOnly === true)
   );
 }
 

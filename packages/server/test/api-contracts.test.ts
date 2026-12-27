@@ -69,6 +69,7 @@ const entry = (tool: HostTool, kind: string) => ({
   input: tool.contract.input,
   output: tool.contract.output,
   ...(tool.schemaTier === "foreign" && { schemaTier: "foreign" }),
+  ...(tool.readOnly === true && { readOnly: true }),
 });
 
 const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);

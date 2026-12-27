@@ -675,13 +675,15 @@ tasks cannot be read there, as when a submodule's store is gone, answers `500` `
 `GET /contracts` answers `{ "tools": [...], "unreachable": [...], "unusable": [...], "commit"? }`: everything a run
 started now could call. `tools` has one entry for each task, each of the server's own tools and each
 tool a connection publishes, sorted by name, as `{ name, kind, driver, description, input, output,
-schemaTier? }`. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
+schemaTier?, readOnly? }`. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
 [lease](#leases) and [key-value](#key-value-store) tools or `connection`. `driver` is a task's
 driver, and for a tool what a trace shows: `host` for the server's own, the connection's driver, such
 as `mcp` or `http`, for a connection's. `input` and `output` are the contract's JSON Schemas exactly
 as the engine holds them, so an MCP tool's input names the dialect that the MCP driver adds, and
 `schemaTier` is `foreign` for a connection tool whose schemas the engine checks as a third party's
-and absent otherwise. The tasks come from a fresh snapshot, of the working tree or of the
+and absent otherwise. `readOnly` is `true` for a tool that declared that it only reads, such as
+`kv/get`, `kv/list` or an MCP tool with the [read-only hint](../driver-mcp/README.md#discovery), and
+absent on every other tool and on every task. It is the tool's own claim and enforces nothing. The tasks come from a fresh snapshot, of the working tree or of the
 [deployed commit](#deploying), which `commit` then names, as `GET /runs` names a run's.
 
 Every request asks each connection for its tools live, all at once, and gives each 5 seconds. A

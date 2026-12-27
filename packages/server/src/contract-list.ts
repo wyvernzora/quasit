@@ -14,6 +14,8 @@ export interface ListedTool {
   readonly output: JsonObject;
   /** Only for a tool whose schemas the engine compiles as a third party's. */
   readonly schemaTier?: "foreign";
+  /** Only for a tool that declared it only reads. The tool's own claim, which nothing enforces. */
+  readonly readOnly?: true;
 }
 
 export interface ContractList {
@@ -27,12 +29,16 @@ export interface ContractList {
   readonly commit?: string;
 }
 
-/** A tool as the engine registers it: a driver that is not a string is shown as `host`, and only `foreign` is kept. */
+/**
+ * A tool as the engine registers it: a driver that is not a string is shown as `host`, and only a `foreign` tier and a
+ * `readOnly` of `true` are kept.
+ */
 function hostEntry(tool: HostTool, kind: "host" | "connection"): ListedTool {
   const { name, description, input, output } = tool.contract;
   const driver = typeof tool.driver === "string" ? tool.driver : "host";
   const foreign = tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };
-  return { name, kind, driver, description, input, output, ...foreign };
+  const readOnly = tool.readOnly === true && { readOnly: true as const };
+  return { name, kind, driver, description, input, output, ...foreign, ...readOnly };
 }
 
 /**
