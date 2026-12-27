@@ -1,0 +1,61 @@
+import type { CheckAnswer, Diagnostic, FilesAnswer } from "./api.js";
+import { CodeLines } from "./code-blocks.js";
+import { ProblemsStrip } from "./problems-strip.js";
+import { ReadFailure } from "./read-failure.js";
+import { markedLines } from "./task-problems.js";
+import type { TaskEntry } from "./tasks.js";
+import { unlistedText } from "./unlisted.js";
+import { codeChip, codeFile } from "./workflow-code.js";
+
+/** A read as `useRead` holds it: its answer or why it failed, and how to read it again. */
+export interface ReadState<T> {
+  readonly data?: T;
+  readonly error?: string;
+  readonly reload: () => void;
+}
+
+interface Props {
+  readonly task: TaskEntry;
+  readonly commit: string | undefined;
+  readonly files: ReadState<FilesAnswer>;
+  readonly check: ReadState<CheckAnswer>;
+  /** What the check found under the task's directory. */
+  readonly errors: readonly Diagnostic[];
+}
+
+const muted = "px-3 py-2.5 text-muted-foreground";
+
+/**
+ * The left column of a task's Code tab: the bar with the file's path and the version it was read at, the code with
+ * the lines a problem names marked, and the Problems strip. A task without a path, a file the server does not list and
+ * a failed read say so as the workflow's Code tab does.
+ */
+export function CodeView({ task, commit, files, check, errors }: Props) {
+  if (task.path === undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  const { path } = task;
+  const file = files.data && codeFile(task, files.data.files);
+  const body =
+    files.error !== undefined ? (
+      <div className="px-3 py-2.5">
+        <ReadFailure what="The files" error={files.error} onRetry={files.reload} />
+      </div>
+    ) : files.data === undefined ? (
+      <p className={muted}>Reading the files…</p>
+    ) : file === undefined ? (
+      <p className={muted}>The workspace has no task.ts or task.md for this task.</p>
+    ) : (
+      <CodeLines lines={file.text.split("\n")} path={file.name} marked={markedLines(errors, path + "/" + file.name)} />
+    );
+  return (
+    <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
+      <div className="flex min-h-[42px] flex-wrap items-center gap-2.5 border-b border-border px-3 py-1.5">
+        <span className="font-mono text-[12.5px] font-semibold">{file?.label ?? path}</span>
+        <span className="text-[12.5px] font-semibold text-muted-foreground">
+          {codeChip(files.data?.commit ?? commit)}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+      <ProblemsStrip task={{ ...task, path }} check={check} errors={errors} />
+    </section>
+  );
+}

@@ -69,7 +69,7 @@ export function App() {
                 />
               </ViewBoundary>
             </div>
-            <div hidden={at.view !== "tasks"}>
+            <div className="h-full" hidden={at.view !== "tasks"}>
               <ViewBoundary at={location.hash}>
                 <TasksView active={at.view === "tasks"} at={at} settings={settings} />
               </ViewBoundary>

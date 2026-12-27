@@ -5,6 +5,7 @@ import { Page } from "./page-header.js";
 import { PageTab, PageTabs } from "./page-tabs.js";
 import { type TaskTab, taskHash } from "./route.js";
 import { anyRun, type RunFilters } from "./run-query.js";
+import { TaskCode } from "./task-code.js";
 import { TaskHeader } from "./task-header.js";
 import { TaskHistory } from "./task-history.js";
 import { TaskOverview } from "./task-overview.js";
@@ -48,7 +49,7 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
   const list = useRunList(filters, active, tab === "runs" ? listRefreshMs : 0);
   const runs = taskRunCount(list, filters, task.name);
   return (
-    <Page label={"Task " + task.name}>
+    <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
       <TaskHeader task={task} commit={commit} />
       {error !== undefined && <p className="text-bad">{readFailure(error, true)}</p>}
       <Tabs
@@ -56,10 +57,11 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
         onValueChange={next => {
           location.hash = taskHash(task.name) + "/" + next;
         }}
-        className="gap-3.5"
+        className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
       >
         <PageTabs>
           <PageTab value="overview">Overview</PageTab>
+          <PageTab value="code">Code</PageTab>
           <PageTab value="runs" className="gap-1.5">
             Runs
             <TabCount count={runs} />
@@ -72,6 +74,9 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
         </PageTabs>
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
+        </TabsContent>
+        <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
+          <TaskCode task={task} commit={commit} shown={active && tab === "code"} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns

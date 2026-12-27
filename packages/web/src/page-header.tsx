@@ -8,6 +8,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "./components/ui/breadcrumb.js";
+import { cn } from "./components/ui/utils.js";
 
 /** A step of the breadcrumb: a link to where it leads, a step that leads nowhere, or the page itself, the last. */
 export interface Crumb {
@@ -70,10 +71,18 @@ export function PageHeader({ crumbs, title, titleHint, chips, actions, sub }: Pr
   );
 }
 
-/** A screen in the console's main area, padded and spaced as the design's. */
-export function Page({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+/** A screen in the console's main area, padded and spaced as the design's; `className` adds to its look. */
+export function Page({
+  label,
+  className,
+  children,
+}: {
+  readonly label: string;
+  readonly className?: string | undefined;
+  readonly children: ReactNode;
+}) {
   return (
-    <section aria-label={label} className="flex min-h-full flex-col gap-3.5 px-6 pt-[18px] pb-7">
+    <section aria-label={label} className={cn("flex min-h-full flex-col gap-3.5 px-6 pt-[18px] pb-7", className)}>
       {children}
     </section>
   );

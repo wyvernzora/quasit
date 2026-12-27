@@ -1,5 +1,5 @@
 /** The tabs of a task's page, the first being the one a page opens on. */
-export const taskTabs = ["overview", "runs", "workflows", "history"] as const;
+export const taskTabs = ["overview", "code", "runs", "workflows", "history"] as const;
 
 export type TaskTab = (typeof taskTabs)[number];
 
