@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { addAnswer, type Answer } from "./answers.js";
+import { SidebarInset, SidebarProvider } from "./components/ui/sidebar.js";
+import { ConsoleHeader } from "./console-header.js";
+import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
 import { route } from "./route.js";
@@ -8,7 +11,10 @@ import { RunsView } from "./runs-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { WorkflowsView } from "./workflows-view.js";
 
-/** The three views, kept mounted so that switching keeps what each holds, with the test plan they share. */
+/**
+ * The console: the sections beside a header and the screen in view. The three views stay mounted so that switching
+ * keeps what each holds, with the test plan they share.
+ */
 export function App() {
   const [at, setAt] = useState(() => route(location.hash));
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
@@ -39,28 +45,22 @@ export function App() {
     }
   };
   return (
-    <>
-      <nav>
-        <a href="#runs" className={at.view === "runs" ? "current" : ""}>
-          Runs
-        </a>
-        <a href="#tasks" className={at.view === "tasks" ? "current" : ""}>
-          Tasks
-        </a>
-        <a href="#workflows" className={at.view === "workflows" ? "current" : ""}>
-          Workflows
-        </a>
-        <span className="notice">{notice}</span>
-      </nav>
-      <main className="view runs" hidden={at.view !== "runs"}>
-        <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
-      </main>
-      <main className="view" hidden={at.view !== "tasks"}>
-        <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
-      </main>
-      <main className="view" hidden={at.view !== "workflows"}>
-        <WorkflowsView active={at.view === "workflows"} />
-      </main>
-    </>
+    <SidebarProvider className="h-svh">
+      <ConsoleSidebar view={at.view} />
+      <SidebarInset className="min-h-0 min-w-0">
+        <ConsoleHeader notice={notice} />
+        <div className="min-h-0 flex-1 overflow-auto">
+          <div className="view runs" hidden={at.view !== "runs"}>
+            <RunsView active={at.view === "runs"} at={at} onAnswer={useAnswer} />
+          </div>
+          <div className="view" hidden={at.view !== "tasks"}>
+            <EditorView plan={plan} setPlan={setPlan} onAnswer={useAnswer} />
+          </div>
+          <div className="view" hidden={at.view !== "workflows"}>
+            <WorkflowsView active={at.view === "workflows"} />
+          </div>
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
