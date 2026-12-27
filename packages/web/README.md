@@ -33,7 +33,7 @@ product and lists one link per screen, each with its icon: **Dashboard** (`#dash
 as the current page; being links, they also open in a new tab. Dashboard, Notifications, Connections
 and Settings are not built yet: each shows its title and says so. **Fold sidebar**, at the sidebar's
 foot, folds it to its icons and back; the browser's `localStorage` keeps the choice across a reload.
-The [editor](#editor) has no entry of its own: it is at `#files`, linked from the tasks. Any other
+The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Any other
 address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
 
 The header starts with the version in view, read from `GET /commit` once when the page loads:
@@ -154,28 +154,39 @@ brings the document. The view creates, edits, deletes and reorders no workflow.
 
 ## Tasks
 
-The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.md#http-api) in a
-table, one row each in the server's order: the name as a link to the task's page, with its
-description beneath; its kind, **TypeScript**, **Prompt** or the driver's own name; the workflows of
-the settings document that start it, each a link to the [workflows](#workflows), with **Off** or
-**Broken** as an icon and a word when it starts nothing; the other tasks that bind it; and how many
-tools it binds. An empty cell shows a dash. A text filter narrows the list by a piece of the name,
-ignoring case, and **Show** chooses all tasks, those a workflow starts, those another task calls, or
-those neither does; a count says how many are shown. **All files** opens the [editor](#editor). A
-workspace that does not load is answered `400`: the screen shows the server's message, and the
-header's problems button lists the details. The tasks are read when the page loads and each time the
-screen is opened, and the settings document is read with them.
+The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.md#http-api) beside a
+**Task sets** panel. A task's set is its name without the last segment, and every prefix of a set is
+a set too; a task whose name has one segment is in no set. The panel lists **All tasks** and then the
+sets as a tree, each indented under its parent with its last segment, a tile of its first two letters
+and how many tasks it and its sub-sets hold. A tile's colour comes from the top set: `helpdesk` blue,
+`reporting` green, `ops` brown, any other grey. Selecting a set narrows the table to it and its
+sub-sets under the title "Task set <set>". The set is part of the address as `#tasks?set=<set>`, so a
+reload keeps it. **Show** narrows further to all tasks, those a workflow starts or polls, those another
+task calls, or the unused ones; the task the server settings name for failures is never unused.
+
+The table has one row per task, in the server's order: the last segment of the name as a link to the
+task's page, the full name as its tooltip, with the description beneath; the set, in the monospace
+face, as a link to the list narrowed to it; its kind, **TypeScript**, **Prompt** or the driver's own
+name; who starts it, as the workflows of the settings document that start it and those whose trigger
+polls it, marked "(polls)", or **Told about failures** for the failure task; and the other tasks that
+bind it. An empty cell shows a dash. With no row to show, the table reads **No tasks match**, then
+"Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
+task." for the unused across all tasks. A workspace that does not load is answered `400`: the screen
+shows the server's message, and the header's problems button lists the details. The tasks are read
+when the page loads and each time the screen is opened, and the settings document is read with them.
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
 segment names a tab; the page has one, **Overview**, which opens for any. The page shows a breadcrumb
-back to the tasks through the name's segments, the name with chips for its kind, for the commit the
+back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
+segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
 server runs (**Published** and its first seven characters) and, for a task whose files a checkout
 does not own, for files from a mount, and the description, or **No description yet.** The overview is
 one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
 the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, and
 then the tasks that call it; with none it says **Nothing starts it**. When one workflow alone starts
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
+A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** lists what it may call, in the manifest's order, each with its kind (**Task**, **Prompt
 task**, or **Tool** and the target's namespace), its alias when that is not the target's last
 segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
@@ -184,7 +195,7 @@ workflow links to the workflows and a task to its page. Past eight boxes a colum
 each run's status as an icon and a word, a link to the run, who started it (the workflow, **Test** or
 **By hand**), when, how long it took and its commit, when any run names one. A run summary has no
 duration, so each finished run's trace is read once for it. The list stays mounted under a page and
-keeps its filters; one page is mounted at a time.
+keeps its **Show** choice; one page is mounted at a time.
 
 ## Editor
 
