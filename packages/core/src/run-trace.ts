@@ -45,6 +45,8 @@ interface CallStart {
   name: string;
   revision?: string;
   driver: string;
+  /** The tool declared, for this run, that it only reads. Never on a task call. Nothing enforces it. */
+  readOnly?: true;
   /** In a test run, how the call was answered. A task call that ran has none. */
   mode?: CallMode;
   /** In a test run, the tool was bound without its source, because the source could not list. */

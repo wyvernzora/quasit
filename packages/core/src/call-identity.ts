@@ -14,5 +14,6 @@ export function callIdentity(target: BoundTool | ReturnType<typeof resolveTask>)
   const { tool } = target;
   const revision = "revision" in target && { revision: target.revision };
   const unlisted = "unlisted" in tool && tool.unlisted === true && { unlisted: true as const };
-  return { name: tool.contract.name, driver: tool.driver ?? "host", ...revision, ...mode, ...unlisted };
+  const readOnly = tool.readOnly === true && { readOnly: true as const };
+  return { name: tool.contract.name, driver: tool.driver ?? "host", ...readOnly, ...revision, ...mode, ...unlisted };
 }

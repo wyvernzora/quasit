@@ -12,6 +12,8 @@ export interface HostTool {
   readonly driver?: string;
   /** Use "foreign" for schemas published by a third-party server. Defaults to "strict". */
   readonly schemaTier?: SchemaTier;
+  /** The tool's own claim that it only reads, which a trace shows. Nothing enforces it. Only `true` counts. */
+  readonly readOnly?: true;
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 }
 

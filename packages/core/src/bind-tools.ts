@@ -21,7 +21,8 @@ export function hostRegistry(tools: readonly HostTool[]) {
       throw new QuasitError(codes.invalid, "Invalid or duplicate host tool: " + contract.name);
     const foreign = tool.schemaTier === "foreign" && { schemaTier: tool.schemaTier };
     const driver = typeof tool.driver === "string" && { driver: tool.driver };
-    hosts.set(contract.name, { contract, ...driver, ...foreign, execute: tool.execute.bind(tool) });
+    const readOnly = tool.readOnly === true && { readOnly: true as const };
+    hosts.set(contract.name, { contract, ...driver, ...foreign, ...readOnly, execute: tool.execute.bind(tool) });
   }
   return hosts;
 }
