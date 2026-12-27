@@ -28,17 +28,32 @@ const isAnswer = (value: unknown) =>
   isObject(value.output) &&
   (value.input === undefined || isObject(value.input));
 
-/** Whether a JSON value holds only finite numbers. `JSON.parse` reads `1e400` as Infinity, which prints as `null`. */
-export function finite(value: unknown): boolean {
-  if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value !== "object" || value === null) return true;
-  return Object.values(value).every(finite);
+/**
+ * How many levels below its root a case's JSON may nest, so that no walk of a case's value exhausts the stack. It lies
+ * well clear of any bound a driver holds a value to: a case holds its input one level down and a recorded answer's
+ * output four, while the TypeScript driver bounds each value at 64 levels below its own root.
+ */
+export const maxCaseDepth = 128;
+
+/**
+ * Whether a JSON value holds only finite numbers, and nothing more than `depth` levels below it. `JSON.parse` reads
+ * `1e400` as Infinity, which prints as `null`. The walk keeps its own stack, so no nesting exhausts the call stack.
+ */
+export function finite(value: unknown, depth = Infinity): boolean {
+  const stack: [unknown, number][] = [[value, 0]];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    const [item, at] = next;
+    if (at > depth || (typeof item === "number" && !Number.isFinite(item))) return false;
+    if (typeof item === "object" && item !== null) for (const child of Object.values(item)) stack.push([child, at + 1]);
+  }
+  return true;
 }
 
 /** The reason a case file's JSON is not a case, or undefined when it is one. */
 function fault(value: unknown) {
   if (!isObject(value)) return "Expected a JSON object";
   if (!finite(value)) return "Expected every number to be finite";
+  if (!finite(value, maxCaseDepth)) return `Expected at most ${String(maxCaseDepth)} nested levels`;
   const unknown = Object.keys(value).find(key => !members.has(key));
   if (unknown !== undefined) return "Unknown member " + JSON.stringify(unknown);
   const { input = {}, live = [], answers = {}, expect } = value;

@@ -2,7 +2,7 @@ import { codes, QuasitError, type TaskCatalog, type TaskSnapshot } from "@quasit
 
 import { parseMounts } from "./mounts.js";
 import type { Overlay } from "./overlay.js";
-import { overlayTasks } from "./overlay-roots.js";
+import { listedOnce, overlayTasks, refuseStrayCases } from "./overlay-roots.js";
 import type { Source } from "./source.js";
 import { loaded, type Placed } from "./task-directories.js";
 import { collect, message, type Formats } from "./tasks.js";
@@ -53,7 +53,11 @@ export async function loadWorkspace(
   overlay?: Overlay,
 ) {
   const label = workspace.label("tasks");
-  let tree = await within(label, () => workspace.tasks());
+  const read = await within(label, () => workspace.tasks());
+  // The base, each directory listed once however often the load, the overlay's walk or the check of its deleted
+  // cases asks for it.
+  const base = { source: listedOnce(read.source), root: read.root };
+  let tree: Tree = base;
   const listed = await within(label, () => tree.source.list(tree.root));
   const top = listed.filter(({ kind }) => kind === "directory").map(({ name }) => name);
   const file = workspace.label("mounts.yaml");
@@ -62,8 +66,9 @@ export async function loadWorkspace(
     return source === undefined ? [] : parseMounts(source, top);
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
-  if (overlay) tree = overlayTasks(workspace, overlay, namespaces, names, tree);
+  if (overlay) tree = overlayTasks(workspace, overlay, namespaces, names, base);
   const tasks = await within(label, () => collect(formats, tree.source, tree.root, names, undefined, namespaces));
+  if (overlay) await refuseStrayCases(overlay, tasks, base, names, path => workspace.label(path));
   for (const mount of mounts) {
     const mounted = await within(file, () => workspace.mount(mount.path));
     tasks.push(

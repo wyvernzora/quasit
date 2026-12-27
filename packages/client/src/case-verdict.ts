@@ -42,7 +42,7 @@ export async function replayCase(server: string, { task, name, path }: FoundCase
     const runId = await startRun(server, { task, input, test, ...(overlay && { overlay }) });
     return verdict(await waitForRun(server, runId), expect);
   } catch (error) {
-    // Whatever goes wrong with one case, such as JSON nested too deep to send, fails that case alone.
+    // Whatever goes wrong with one case fails that case alone.
     return [error instanceof ClientError ? error.message : "The case could not be replayed"];
   }
 }

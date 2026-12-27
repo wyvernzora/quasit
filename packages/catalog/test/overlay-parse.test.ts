@@ -36,6 +36,9 @@ describe("parseOverlay", () => {
   const segments = "Expected a relative path with no empty, . or .. segment";
   const roots = "Expected a path under tasks/";
   const files = "Expected task.yaml, task.txt, task.note in a directory under ";
+  const cases =
+    "A path in a cases/ directory must be tasks/<task directory>/cases/<name>.json, with a name of lowercase " +
+    "letters, digits, - and _ that starts with a letter or a digit";
   it.each([
     ["a leading slash", "/tasks/x/task.yaml", segments],
     ["a dot segment", "tasks/./x/task.yaml", segments],
@@ -54,9 +57,8 @@ describe("parseOverlay", () => {
     ["a task file directly in a root", "tasks/task.yaml", files + "tasks/"],
     ["tasks/ alone", "tasks", files + "tasks/"],
     ["a file that is not a task file", "tasks/x/README.md", files + "tasks/"],
-    ["a file inside a cases/ directory", "tasks/x/cases/task.yaml", "A path may not lie in a cases/ directory"],
-    ["a nested cases/ directory", "tasks/x/cases/y/task.txt", "A path may not lie in a cases/ directory"],
-    ["a cases/ directory beside task files", "tasks/x/cases/one.json", files + "tasks/"],
+    ["a task file inside a cases/ directory", "tasks/x/cases/task.yaml", cases],
+    ["a task file below a cases/ directory", "tasks/x/cases/y/task.txt", cases],
     ["an invalid directory name", "tasks/bad name/task.yaml", 'Invalid directory name "bad name"'],
     ["a directory starting with a dot", "tasks/.x/task.yaml", 'Invalid directory name ".x"'],
   ])("refuses %s, naming the path", (_, path, problem) => {
@@ -188,6 +190,10 @@ describe("overlayPath", () => {
       "workflows/a/task.yaml",
       "tasks/task.yaml",
       "tasks/A b/task.yaml",
+      "tasks/a/cases/one.json",
+      "tasks/a/cases/One.json",
+      "tasks/cases/one.json",
+      "tasks/a/cases/b/one.json",
     ];
     for (const path of [...paths, ...more]) {
       let parsed = true;

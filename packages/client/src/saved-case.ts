@@ -1,4 +1,4 @@
-import type { Case, CaseAnswer } from "@quasit/catalog";
+import { type Case, type CaseAnswer, caseText, parseCase } from "@quasit/catalog";
 
 import { writeCase } from "./case-files.js";
 import { canonical } from "./json-equal.js";
@@ -74,13 +74,20 @@ export function savedCase({ events, incompleteTail }: RunAnswer, warn: (line: st
   return { input: root.input.value, live: [], answers, expect: output };
 }
 
-/** Save the case that replays a run that succeeded, printing each warning and then where it was written. */
+/**
+ * Save the case that replays a run that succeeded, printing each warning and then where it was written. A case the
+ * catalog's rule refuses, such as one a driver recorded deeper than a case may nest, is not written, since no replay
+ * could read it.
+ */
 export async function saveCase(answer: RunAnswer, directory: string, name: string, output: Pick<Console, "error">) {
   if (answer.run.status !== "succeeded") throw new ClientError("The run did not succeed, so no case was saved");
   const warn = (line: string) => {
     output.error(printable(line));
   };
   const saved = savedCase(answer, warn);
+  const checked = parseCase(caseText(saved));
+  if ("fault" in checked)
+    throw new ClientError("The case breaks the rule of a case, so no case was saved: " + checked.fault);
   // The request `quasit test` sends to replay it, which the server reads only up to its body ceiling.
   const { input, answers } = saved;
   const bytes = Buffer.byteLength(JSON.stringify({ task: answer.run.task, input, test: { answers } }));

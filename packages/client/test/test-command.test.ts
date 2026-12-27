@@ -262,7 +262,7 @@ test("a case of a directory whose manifest names another task fails, and the oth
   expect(bodies.map(({ task }) => task)).toEqual(["c"]);
 });
 
-test("a case that cannot be replayed at all fails alone, and the others still run", async () => {
+test("a case nested deeper than a case may nest fails alone, and the others still run", async () => {
   const deep = "[".repeat(10_000) + "]".repeat(10_000);
   const workspace = await directory({
     "tasks/a/task.yaml": yaml,
@@ -270,9 +270,10 @@ test("a case that cannot be replayed at all fails alone, and the others still ru
     "tasks/a/cases/fine.json": "{}",
   });
   const { url } = await casesServer(() => succeeded({}));
+  const path = join(workspace, "tasks/a/cases/deep.json");
   expect(await capture(testCommand, ["--server", url, "--workspace", workspace])).toEqual({
     status: 1,
-    log: ["FAIL a deep", "  The case could not be replayed", "ok a fine"],
+    log: ["FAIL a deep", `  The case ${path} is not a case: Expected at most 128 nested levels`, "ok a fine"],
     error: [],
   });
 });

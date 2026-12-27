@@ -99,3 +99,17 @@ test("a case prints in the format's order without empty members, every object in
     '{\n  "input": {},\n  "live": [\n    "b",\n    "a"\n  ]\n}\n',
   );
 });
+
+/** A case whose input nests `levels` objects, the input itself the first, around a number. */
+const nested = (levels: number) => '{"input":' + '{"a":'.repeat(levels) + "1" + "}".repeat(levels) + "}";
+
+test("a case may nest 128 levels below its root and no deeper, however deep, without exhausting the stack", () => {
+  expect(parseCase(nested(127))).toMatchObject({ case: { input: { a: {} } } });
+  const fault = "Expected at most 128 nested levels";
+  expect(parseCase(nested(128))).toEqual({ fault });
+  const answered = (levels: number) => parseCase('{"answers":{"a/b":[{"output":' + nested(levels) + "}]}}");
+  expect(answered(123)).toMatchObject({ case: { answers: { "a/b": [{ output: { input: { a: {} } } }] } } });
+  expect(answered(124)).toEqual({ fault });
+  expect(parseCase(nested(6_000))).toEqual({ fault });
+  expect(parseCase(nested(1_000_000))).toEqual({ fault });
+});
