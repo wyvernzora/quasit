@@ -16,10 +16,37 @@ export interface Source {
   read(directory: string, file: string): Promise<string>;
 }
 
+/** A directory of tasks: the source that reads it and the label of its top directory there. */
+export interface Tree {
+  source: Source;
+  root: string;
+}
+
 export interface Directory {
   directory: string;
   name: string;
   files: Set<string>;
+}
+
+/** The task files of a directory's listing and the names of its directories, refusing a link or a strange file. */
+function taskEntries(entries: Entry[], directory: string, markers: readonly string[]) {
+  const children: string[] = [];
+  const files = new Set<string>();
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.kind === "link") {
+      throw new Error("Symlink not allowed: " + path);
+    }
+    if (markers.includes(entry.name)) {
+      if (entry.kind !== "file") {
+        throw new Error("Expected a regular file: " + path);
+      }
+      files.add(entry.name);
+    } else if (entry.kind === "directory") {
+      children.push(taskName(entry.name, path));
+    }
+  }
+  return { children, files };
 }
 
 export async function* directories(
@@ -28,18 +55,13 @@ export async function* directories(
   markers: readonly string[],
   name = "",
 ): AsyncGenerator<Directory> {
-  const children: string[] = [];
-  const files = new Set<string>();
-  for (const entry of await source.list(directory)) {
-    const path = join(directory, entry.name);
-    if (entry.kind === "link") throw new Error("Symlink not allowed: " + path);
-    if (markers.includes(entry.name)) {
-      if (entry.kind !== "file") throw new Error("Expected a regular file: " + path);
-      files.add(entry.name);
-    } else if (entry.kind === "directory") children.push(taskName(entry.name, path));
+  const { children, files } = taskEntries(await source.list(directory), directory, markers);
+  if (files.size && !name) {
+    throw new Error("Place task files in a named directory under " + directory);
   }
-  if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
-  if (files.size || (name && !children.length)) yield { directory, name, files };
+  if (files.size || (name && !children.length)) {
+    yield { directory, name, files };
+  }
   // A task keeps its saved test cases in `cases/`, which is neither a task nor a namespace.
   const walked = files.size ? children.filter(child => child !== "cases") : children;
   for (const child of walked.sort()) {
@@ -49,7 +71,9 @@ export async function* directories(
 
 /** The rule every task file's text meets, however it was read. */
 export function checkText(value: string, file: string) {
-  if (!value.trim() || value.includes("\0")) throw new Error("Expected nonempty text in " + file);
+  if (!value.trim() || value.includes("\0")) {
+    throw new Error("Expected nonempty text in " + file);
+  }
   return value;
 }
 

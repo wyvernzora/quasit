@@ -4,7 +4,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { parseCase } from "../case/file.js";
 import { checkText } from "../task/source.js";
-import { markers, message, type Formats } from "../task/load.js";
+import { errorMessage, markerFiles, type Formats } from "../task/load.js";
 
 import { checkPath, refuse } from "./path.js";
 
@@ -32,7 +32,7 @@ function checkValue(path: string, value: unknown) {
   try {
     return checkText(value, path.slice(path.lastIndexOf("/") + 1));
   } catch (error) {
-    refuse(path, message(error));
+    refuse(path, errorMessage(error));
   }
 }
 
@@ -54,7 +54,7 @@ export function parseOverlay(value: unknown, formats: Formats, limits: Partial<O
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > maxEntries)
     throw new QuasitError(codes.invalid, "Overlay: Expected at most " + String(maxEntries) + " paths");
-  const files = markers(formats);
+  const files = markerFiles(formats);
   let bytes = 0;
   const overlay = new Map<string, string | null>();
   for (const [path, text] of entries) {
