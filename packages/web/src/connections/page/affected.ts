@@ -7,13 +7,13 @@ import type { TaskEntry } from "../../tasks/entries.js";
  * is followed once, so bindings that loop back end.
  */
 function reaches(tasks: ReadonlyMap<string, TaskEntry>, start: string, name: string) {
-  const seen = new Set<string>();
+  const visited = new Set<string>();
   const queue = [start];
   for (let task = queue.shift(); task !== undefined; task = queue.shift()) {
-    if (seen.has(task)) {
+    if (visited.has(task)) {
       continue;
     }
-    seen.add(task);
+    visited.add(task);
     const targets = tasks.get(task)?.tools.map(tool => tool.target) ?? [];
     if (targets.some(target => inNamespace(target, name))) {
       return true;

@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { ConsoleButton } from "../../controls/button.js";
 import { boundText, deletedText } from "../words.js";
 import { connectionHash } from "../../routes/hashes.js";
 import { deleteSecret } from "../secret-requests.js";
@@ -9,7 +8,7 @@ import type { ConnectionReads } from "../use-reads.js";
 import type { SettingsStore } from "../../settings/use-document.js";
 import { goFrom } from "../../workflow/config/save.js";
 
-import { Refused, TasksUnread } from "./delete-banners.js";
+import { deleteQuestion, Refused, TasksUnread } from "./delete-banners.js";
 import { deleteGate, removeConnection } from "./remove.js";
 
 /**
@@ -29,44 +28,55 @@ export function useConnectionDelete(name: string, settings: SettingsStore, reads
     if (answer === undefined || settings.state.busy !== undefined) {
       return;
     }
-    const at = location.hash;
+    const from = location.hash;
     void removeConnection(settings.write, deleteSecret, answer, name).then(result => {
       void reads.refresh();
       if ("refused" in result) {
         setShown({ refused: result.refused });
         return;
       }
-      goFrom(at, connectionHash());
+      goFrom(from, connectionHash());
       say(deletedText(name));
     });
   };
   const banner =
-    shown === undefined ? null : typeof shown === "object" ? (
-      <Refused text={shown.refused} />
-    ) : typeof gate === "string" ? (
-      <TasksUnread failed={gate === "failed"} onRetry={() => void reads.tasks.load()} />
-    ) : gate.length ? (
-      <Refused text={boundText(name, gate)} />
-    ) : (
-      <div
-        role="alertdialog"
-        aria-labelledby="connection-delete"
-        className="flex flex-wrap items-center gap-2.5 rounded-lg border-[1.5px] border-bad bg-card px-3.5 py-2.5"
-      >
-        <strong id="connection-delete">
-          Delete this connection? No published task uses it. It is removed at once.
-        </strong>
-        <ConsoleButton look="risk" autoFocus disabled={settings.state.busy !== undefined} onClick={confirm}>
-          Delete connection
-        </ConsoleButton>
-        <ConsoleButton
-          onClick={() => {
+    shown === undefined
+      ? null
+      : deleteBanner({
+          shown,
+          name,
+          gate,
+          reads,
+          settings,
+          confirm,
+          onKeep: () => {
             setShown(undefined);
-          }}
-        >
-          Keep it
-        </ConsoleButton>
-      </div>
-    );
+          },
+        });
   return { ask, banner };
+}
+
+/** What the delete banner shows once Delete was pressed, and what its buttons do. */
+interface BannerContext {
+  readonly shown: "asked" | { readonly refused: string };
+  readonly name: string;
+  readonly gate: ReturnType<typeof deleteGate>;
+  readonly reads: ConnectionReads;
+  readonly settings: SettingsStore;
+  readonly confirm: () => void;
+  readonly onKeep: () => void;
+}
+
+/** The server's refusal, the tasks not read yet, the tasks that bind the connection, or the question. */
+function deleteBanner({ shown, name, gate, reads, settings, confirm, onKeep }: BannerContext) {
+  if (typeof shown === "object") {
+    return <Refused text={shown.refused} />;
+  }
+  if (typeof gate === "string") {
+    return <TasksUnread failed={gate === "failed"} onRetry={() => void reads.tasks.load()} />;
+  }
+  if (gate.length) {
+    return <Refused text={boundText(name, gate)} />;
+  }
+  return deleteQuestion(settings.state.busy !== undefined, confirm, onKeep);
 }
