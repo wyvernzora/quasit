@@ -50,7 +50,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const deployment = serverDeployment({ ...deploying, ...kept, check: check.check, scheduler: () => scheduler });
   const { workflows, pull, source, reread, reconnect } = deployment;
   const routed = { keeper: settings, workflows, reread, reconnect, secrets: secrets.store };
-  const own = { reader, notifier, log, maxBytes, contracts, check, settings: routed };
+  const own = { reader, notifier, log, maxBytes, contracts, check, settings: routed, tokens: tokens.hours };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, pull, source);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.
   let interrupted: readonly RunSummary[];

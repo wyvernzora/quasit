@@ -10,6 +10,7 @@ import type { Notifier } from "./failure-notifier.js";
 import { overlaidTasks } from "./run-overlay.js";
 import { jsonBody, runRequest } from "./run-request.js";
 import { isObject } from "./test-plan-request.js";
+import type { TokensKeeper } from "./token-counts.js";
 import { code } from "./trigger-poll.js";
 import type { LogEntry } from "./trigger-run.js";
 
@@ -31,6 +32,8 @@ export interface RunRoutes {
   readonly track: (work: Promise<void>) => void;
   /** The largest body `POST /runs` reads, counted while reading, as it is when each request arrives. */
   readonly maxBytes: () => number;
+  /** Reads the model tokens counted per task and hour, for `GET /runs/tokens`. */
+  readonly tokens: TokensKeeper["hours"];
 }
 
 /**
@@ -54,6 +57,7 @@ export const globalRequest: MiddlewareHandler = async (c, next) => {
 export const runPaths: [string, string][] = [
   ["/runs", "GET, HEAD, POST"],
   ["/runs/stats", "GET, HEAD"],
+  ["/runs/tokens", "GET, HEAD"],
   ["/runs/:runId", "GET, HEAD"],
 ];
 
@@ -97,5 +101,5 @@ export function runRoutes(app: Hono, routes: RunRoutes) {
     );
     return c.json({ runId }, 202);
   });
-  runReads(app, reader);
+  runReads(app, reader, routes.tokens);
 }

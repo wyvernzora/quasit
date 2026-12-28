@@ -12,7 +12,7 @@ export const tokensNamespace = "quasit/tokens";
 /** How long an hour's entry is kept after its last count, so that old hours expire by the store's own expiry. */
 export const tokensTtlSeconds = 40 * 24 * 60 * 60;
 
-const hourMs = 3_600_000;
+export const hourMs = 3_600_000;
 
 export type TokensKeeper = ReturnType<typeof tokensKeeper>;
 
@@ -37,6 +37,14 @@ export function tokensKeeper(store: KeyValueStore) {
         counts.set(task, (counts.get(task) ?? 0) + tokens);
         await store.set(tokensNamespace, key, Object.fromEntries(counts), tokensTtlSeconds);
       });
+    },
+    /** Each hour with a count that starts at or after `from` and before `to`, oldest first. */
+    hours: async (from: number, to: number) => {
+      const after = new Date(from - 1).toISOString();
+      const entries = await store.list(tokensNamespace, { after, limit: (to - from) / hourMs });
+      return entries
+        .filter(({ key }) => Date.parse(key) < to)
+        .map(({ key, value }) => ({ from: key, tokens: value as Record<string, number> }));
     },
   };
 }

@@ -86,6 +86,7 @@ function commitApp(head: string, commits: GitRepository["commits"]) {
       log: vi.fn(),
       track: () => undefined,
       maxBytes: () => 1048576,
+      tokens: () => Promise.resolve([]),
       contracts: () => Promise.reject(new Error("unused")),
       check: { overlays: false, check: vi.fn(), timeoutMs: 5000 },
     },

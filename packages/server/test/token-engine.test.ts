@@ -1,35 +1,14 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
-import { createEngine, inMemoryKeyValueStore, inMemoryRunStore, type TaskDriver } from "@quasit/core";
+import { createEngine, inMemoryKeyValueStore, inMemoryRunStore } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
 import { countedRuns } from "../src/token-counter.js";
 import { tokensKeeper } from "../src/token-counts.js";
 
 import { inference, serverWorkspace } from "./server-workspace.js";
-
-/**
- * Stands in for the inference driver: a task of model `fake/<n>` reports `n` tokens, calls its `child` tool when it
- * has one, and fails after reporting them when its model is `fake/<n>/fail`.
- */
-const tokenDriver: TaskDriver = {
-  versions: [1],
-  close: () => Promise.resolve(),
-  open({ payload }, _contract, invocation) {
-    const [, tokens, fails] = (payload.model as string).split("/");
-    return Promise.resolve({
-      async run() {
-        const totalTokens = Number(tokens);
-        invocation.emit({ type: "usage", usage: { complete: false, totalTokens } });
-        if (invocation.tools.some(tool => tool.name === "child")) await invocation.call("child", {}).catch(() => ({}));
-        if (fails) throw new Error("planted");
-        return {};
-      },
-      dispose: () => Promise.resolve(),
-    });
-  },
-};
+import { tokenDriver } from "./token-driver.js";
 
 test("a nested call's tokens count once, under its own name, as each finished event holds only its own", async () => {
   const workspace = await serverWorkspace({

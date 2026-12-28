@@ -23,6 +23,7 @@ function draftsApp(store = inMemoryKeyValueStore(), publish = true) {
       log: vi.fn(),
       track: work => tracked.push(work),
       maxBytes: () => 64,
+      tokens: () => Promise.resolve([]),
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
     },
     () => true,
