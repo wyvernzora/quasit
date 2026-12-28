@@ -11,8 +11,9 @@ export const defaults = Object.freeze({
 export type Limits = { -readonly [K in keyof typeof defaults]: number };
 
 export function boundedInteger(name: string, value: number) {
-  if (!Number.isSafeInteger(value) || value < (name === "maxCorrections" ? 0 : 1) || value > 2147483647)
+  if (!Number.isSafeInteger(value) || value < (name === "maxCorrections" ? 0 : 1) || value > 2147483647) {
     throw new QuasitError(codes.invalid, "Invalid limit: " + name);
+  }
   return value;
 }
 

@@ -63,7 +63,8 @@ test("without models a credentials path opens the driver and nothing is written 
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });
-  const [home, auth] = [join(root, "home"), join(root, "auth")];
+  const home = join(root, "home");
+  const auth = join(root, "auth");
   mkdirSync(home);
   mkdirSync(auth);
   vi.stubEnv("HOME", home);

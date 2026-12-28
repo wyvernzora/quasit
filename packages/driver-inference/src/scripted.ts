@@ -15,16 +15,22 @@ interface Step {
 }
 
 function validArguments(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
   return isDeepStrictEqual(value, JSON.parse(JSON.stringify(value)));
 }
 
 function snapshot(steps: readonly Step[]): readonly Step[] {
   try {
-    if (!Array.isArray(steps) || !steps.length) throw new TypeError();
+    if (!Array.isArray(steps) || !steps.length) {
+      throw new TypeError();
+    }
     const script: readonly Step[] = structuredClone(steps);
     for (const { name, arguments: args } of script) {
-      if (typeof name !== "string" || !name.trim() || !validArguments(args)) throw new TypeError();
+      if (typeof name !== "string" || !name.trim() || !validArguments(args)) {
+        throw new TypeError();
+      }
     }
     return script;
   } catch {
@@ -55,7 +61,9 @@ export async function createScriptedDriver(
       faux.appendResponses([
         ({ messages }) => {
           const step = script[messages.filter(message => message.role === "assistant").length];
-          if (!step) throw new Error("Script exhausted");
+          if (!step) {
+            throw new Error("Script exhausted");
+          }
           return fauxAssistantMessage(fauxToolCall(step.name, step.arguments));
         },
       ]);

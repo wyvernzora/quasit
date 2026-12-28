@@ -1,9 +1,12 @@
 import { type Artifact, type TaskDriver, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { Model, Session, SessionOptions, Tool } from "../driver/contract.js";
+import type { Update } from "../driver/result.js";
 
 function settings({ version, payload }: Artifact, models: readonly Model[]): SessionOptions {
-  if (version !== 1) throw new QuasitError(codes.unavailable, "Unsupported inference artifact version");
+  if (version !== 1) {
+    throw new QuasitError(codes.unavailable, "Unsupported inference artifact version");
+  }
   const { model, instructions, reasoningEffort } = payload;
   if (
     typeof model !== "string" ||
@@ -11,12 +14,38 @@ function settings({ version, payload }: Artifact, models: readonly Model[]): Ses
     typeof instructions !== "string" ||
     !instructions.trim() ||
     Object.keys(payload).some(key => !["model", "instructions", "reasoningEffort"].includes(key))
-  )
+  ) {
     throw new QuasitError(codes.invalid, "Invalid inference artifact");
-  if (reasoningEffort === undefined) return { model, instructions };
+  }
+  if (reasoningEffort === undefined) {
+    return { model, instructions };
+  }
   const effort = models.find(entry => entry.id === model)?.reasoningEfforts.find(level => level === reasoningEffort);
-  if (!effort) throw new QuasitError(codes.unavailable, "Unsupported model or reasoning level");
+  if (!effort) {
+    throw new QuasitError(codes.unavailable, "Unsupported model or reasoning level");
+  }
   return { model, instructions, reasoningEffort: effort };
+}
+
+function grantedTools(invocation: Invocation) {
+  return invocation.tools.map<Tool>(({ name, description, input, schemaTier }) => ({
+    name,
+    description,
+    inputSchema: input,
+    ...(schemaTier && { schemaTier }),
+    execute: args => invocation.call(name, args),
+  }));
+}
+
+function progressForwarder(invocation: Invocation) {
+  return (event: Update) => {
+    if (event.type === "text") {
+      invocation.emit({ type: "progress", text: event.delta });
+    }
+    if (event.type === "retry") {
+      invocation.emit(event);
+    }
+  };
 }
 
 /** Each execution owns one session in the same pool as direct runtime calls. */
@@ -28,13 +57,7 @@ export function inferenceTasks(
     versions: [1],
     async open(artifact, contract, invocation) {
       const options = settings(artifact, models);
-      const tools = invocation.tools.map<Tool>(({ name, description, input, schemaTier }) => ({
-        name,
-        description,
-        inputSchema: input,
-        ...(schemaTier && { schemaTier }),
-        execute: args => invocation.call(name, args),
-      }));
+      const tools = grantedTools(invocation);
       const session = await createSession({ ...options, tools }, invocation);
       return {
         async run(input) {
@@ -42,12 +65,11 @@ export function inferenceTasks(
             prompt: JSON.stringify(input),
             outputSchema: contract.output,
             signal: invocation.signal,
-            onUpdate(event) {
-              if (event.type === "text") invocation.emit({ type: "progress", text: event.delta });
-              if (event.type === "retry") invocation.emit(event);
-            },
+            onUpdate: progressForwarder(invocation),
           });
-          if (result.type !== "structured") throw new QuasitError(codes.structured, "Missing submission");
+          if (result.type !== "structured") {
+            throw new QuasitError(codes.structured, "Missing submission");
+          }
           return result.output;
         },
         dispose: () => session.close(),

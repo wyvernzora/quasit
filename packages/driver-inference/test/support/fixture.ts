@@ -14,7 +14,9 @@ export const outputSchema = {
 };
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  for (const close of cleanup.splice(0)) await close();
+  for (const close of cleanup.splice(0)) {
+    await close();
+  }
 });
 
 export async function setup(overrides: InferenceDriverOptions = {}, contextWindow = 128000) {
