@@ -1,10 +1,10 @@
 # @quasit/catalog
 
 `filesystemCatalog(formats, workspace = process.cwd())` returns a
-[`TaskCatalog`](../core/src/task-catalog.ts) for `<workspace>/tasks/`. Inject it into a host and take one snapshot per run. The catalog never imports or executes a task.
+[`TaskCatalog`](../core/src/task/catalog.ts) for `<workspace>/tasks/`. Inject it into a host and take one snapshot per run. The catalog never imports or executes a task.
 
 `formats` maps each driver name a manifest may use to that driver's
-[`TaskFormat`](../core/src/task.ts): its implementation file, its extra manifest keys and how
+[`TaskFormat`](../core/src/task/manifest.ts): its implementation file, its extra manifest keys and how
 the file becomes an artifact. The catalog names no driver itself. `@quasit/driver-typescript` exports
 `typescriptTask` and `@quasit/driver-inference` exports `inferenceTask`.
 
@@ -214,7 +214,7 @@ limits:
 
 Use a single YAML mapping with JSON-compatible values, unique keys and no aliases. Every
 manifest requires a `driver` registered in `formats`, a `description` and explicit object-root
-`input` and `output` schemas from the [core subset](../core/src/compile-schema.ts). Unknown
+`input` and `output` schemas from the [core subset](../core/src/schema/compile.ts). Unknown
 settings fail validation, including a key that only another format adds. An unknown key is
 reported as `Unknown field in <path>`, the path of the object that holds it, never by the key
 itself, which could be anything.
