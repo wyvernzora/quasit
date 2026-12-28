@@ -34,7 +34,9 @@ async function service(status = 200) {
     );
   });
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No port");
+  if (!address || typeof address === "string") {
+    throw new Error("No port");
+  }
   return "http://127.0.0.1:" + String(address.port);
 }
 

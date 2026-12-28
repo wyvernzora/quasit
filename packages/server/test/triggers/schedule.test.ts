@@ -108,8 +108,12 @@ test("a time is skipped while a run is active, also after its timeout until the 
   expect(t.times()).toEqual(["2027-01-01T00:01:00.000Z"]);
   held.resolve({});
   const runId = String(t.entries[0]?.runId);
-  while ((await t.server.engine.runs.read(runId))?.status === "running") await setImmediate();
-  for (let turn = 0; turn < 5; turn++) await setImmediate();
+  while ((await t.server.engine.runs.read(runId))?.status === "running") {
+    await setImmediate();
+  }
+  for (let turn = 0; turn < 5; turn++) {
+    await setImmediate();
+  }
   await vi.advanceTimersByTimeAsync(minute);
   await t.settle();
   expect(t.times()).toEqual(["2027-01-01T00:01:00.000Z", "2027-01-01T00:04:00.000Z"]);
@@ -225,7 +229,9 @@ test("a log sink that closes the server as a time is skipped leaves no timer", a
   const t = await scheduleServer(scheduled('{ cron: "* * * * *" }'), {
     handlers: { flow: (_, signal) => run.hold(signal) },
     log(entry) {
-      if (entry.msg === "tick skipped") closing = t.server.close({ graceMs: 0 });
+      if (entry.msg === "tick skipped") {
+        closing = t.server.close({ graceMs: 0 });
+      }
     },
   });
   await vi.advanceTimersByTimeAsync(30000);

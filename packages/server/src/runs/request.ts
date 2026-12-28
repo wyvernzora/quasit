@@ -20,11 +20,17 @@ const members = new Set(["task", "input", "test", "overlay"]);
  * apart, by the same code as `POST /check`'s.
  */
 export function runRequest(body: unknown): { request: RunRequest } | { member?: string } {
-  if (!isObject(body) || Object.keys(body).some(key => !members.has(key))) return {};
+  if (!isObject(body) || Object.keys(body).some(key => !members.has(key))) {
+    return {};
+  }
   const { task, input = {}, test } = body;
-  if (typeof task !== "string" || !isObject(input)) return {};
+  if (typeof task !== "string" || !isObject(input)) {
+    return {};
+  }
   // An overlay changes code that runs, so it is only tried in a test run, with every effect off unless named.
-  if (test === undefined) return Object.hasOwn(body, "overlay") ? { member: "/overlay" } : { request: { task, input } };
+  if (test === undefined) {
+    return Object.hasOwn(body, "overlay") ? { member: "/overlay" } : { request: { task, input } };
+  }
   const parsed = testPlan(test);
   return "plan" in parsed ? { request: { task, input, test: parsed.plan } } : parsed;
 }

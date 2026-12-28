@@ -54,7 +54,9 @@ vi.mock("../../dist/pull/candidate.js", async original => {
         held.entered.resolve(undefined);
         await held.release.promise;
       }
-      if ("error" in settled) throw settled.error;
+      if ("error" in settled) {
+        throw settled.error;
+      }
       return settled.value;
     };
   return {

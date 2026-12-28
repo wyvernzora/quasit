@@ -60,7 +60,9 @@ vi.mock("@quasit/connections", async original => {
     connectionsOf(...args: Parameters<typeof spied.connectionsOf>) {
       const built = spied.connectionsOf(...args);
       const failing = mocks.failing;
-      if (!failing) return built;
+      if (!failing) {
+        return built;
+      }
       return { ...built, sources: built.sources.map(({ name }) => ({ name, list: () => Promise.reject(failing) })) };
     },
   };
@@ -156,7 +158,9 @@ test("every request is answered 503 until the unfinished runs are marked, then t
     apiPort: 0,
     inference: () => Promise.resolve(fake.driver),
   });
-  while (listening.servers().filter(server => server.listening).length === 0) await sleep(5);
+  while (listening.servers().filter(server => server.listening).length === 0) {
+    await sleep(5);
+  }
   const [api] = listening.servers();
   const port = (api?.address() as { port: number }).port;
   const early = await Promise.all([call(port, "GET", "/runs"), call(port, "POST", "/runs", '{"task":"echo"}')]);

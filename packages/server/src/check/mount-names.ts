@@ -17,16 +17,18 @@ function refusal(
   const { mounts, tasks, directories } = snapshot;
   const names = new Set([...reserved, ...connections]);
   const mount = mounts.find(name => names.has(name));
-  if (mount !== undefined)
+  if (mount !== undefined) {
     return new QuasitError(codes.invalid, `mounts.yaml: The mount name ${mount} is taken by ${owner(mount)}`);
+  }
   for (const task of tasks.keys()) {
     const taken = namespace(task);
     const at = directories?.get(task);
-    if (taken !== undefined && names.has(taken))
+    if (taken !== undefined && names.has(taken)) {
       return new QuasitError(
         codes.invalid,
         `${at === undefined ? "" : at + "/task.yaml: "}The task name ${task} is inside the namespace of ${owner(taken)}`,
       );
+    }
   }
   return undefined;
 }
@@ -34,7 +36,9 @@ function refusal(
 /** Refuse a mount or task name taken by the server's own tools or by one of the working `connections`. */
 export function checkNames(snapshot: Pick<WorkspaceSnapshot, "mounts" | "tasks">, connections: readonly string[]) {
   const error = refusal(snapshot, connections);
-  if (error !== undefined) throw error;
+  if (error !== undefined) {
+    throw error;
+  }
 }
 
 /** A workspace refused under an overlay, naming the commit it was read at, if any. */
@@ -60,7 +64,9 @@ export function checkedCatalog(
 ): OverlayCatalog {
   const checked = <T extends WorkspaceSnapshot>(snapshot: T) => {
     const error = refusal(snapshot, connections());
-    if (error !== undefined) throw error;
+    if (error !== undefined) {
+      throw error;
+    }
     return snapshot;
   };
   return {

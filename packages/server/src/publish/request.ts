@@ -25,19 +25,31 @@ const fields = new Set(["version", "overlay", "message", "base"]);
  */
 export function publishRequest(body: unknown): PublishAsk {
   const refuse = (message: string) => new Refusal("invalid", message);
-  if (!isObject(body)) throw refuse("Expected an object at /");
-  if (Object.keys(body).some(key => !fields.has(key))) throw refuse("Unknown field in /");
+  if (!isObject(body)) {
+    throw refuse("Expected an object at /");
+  }
+  if (Object.keys(body).some(key => !fields.has(key))) {
+    throw refuse("Unknown field in /");
+  }
   const { version, overlay, message, base } = body;
-  if (typeof message !== "string") throw refuse("Expected text at /message");
-  if (base !== undefined && (typeof base !== "string" || !objectName.test(base)))
+  if (typeof message !== "string") {
+    throw refuse("Expected text at /message");
+  }
+  if (base !== undefined && (typeof base !== "string" || !objectName.test(base))) {
     throw refuse("Expected a full object name at /base");
+  }
   if (overlay !== undefined) {
-    if (version !== undefined) throw refuse("Expected /version or /overlay, not both");
-    if (base === undefined) throw refuse("Expected a full object name at /base");
+    if (version !== undefined) {
+      throw refuse("Expected /version or /overlay, not both");
+    }
+    if (base === undefined) {
+      throw refuse("Expected a full object name at /base");
+    }
     return { overlay: pushedOverlay(overlay), message, base };
   }
-  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
     throw refuse("Expected a nonnegative safe integer at /version");
+  }
   return { version, message, ...(base !== undefined && { base }) };
 }
 
@@ -46,7 +58,9 @@ function pushedOverlay(overlay: unknown) {
   try {
     parseOverlay(overlay, taskFormats);
   } catch (error) {
-    if (error instanceof QuasitError && error.code === codes.invalid) throw new Refusal("invalid", error.message);
+    if (error instanceof QuasitError && error.code === codes.invalid) {
+      throw new Refusal("invalid", error.message);
+    }
     throw error;
   }
   return overlay as JsonObject;

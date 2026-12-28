@@ -44,8 +44,12 @@ function listedBinding({ alias, target, with: pins = {} }: ToolBinding): ListedB
  * when a directory on the way is named `cases` or the path breaks the bounds on a path.
  */
 function placed(name: string, directory: string, mounts: readonly string[]): { path: string } | { unlisted: Unlisted } {
-  if (mounts.some(namespace => name.startsWith(namespace + "/"))) return { unlisted: "mounted" };
-  if (overlayPath(directory + "/task.yaml", taskFormats)) return { path: directory };
+  if (mounts.some(namespace => name.startsWith(namespace + "/"))) {
+    return { unlisted: "mounted" };
+  }
+  if (overlayPath(directory + "/task.yaml", taskFormats)) {
+    return { path: directory };
+  }
   return { unlisted: directory.split("/").includes("cases") ? "cases" : "long" };
 }
 
@@ -58,7 +62,9 @@ export async function workspaceTasks(overlaid: OverlayCatalog["overlaid"], overl
   const { tasks, directories, mounts, commit } = await overlaid(overlay);
   const listed = Array.from(tasks, ([name, { manifest }]): ListedTask => {
     const directory = directories.get(name);
-    if (directory === undefined) throw new Error("The catalog placed no directory for the task " + name);
+    if (directory === undefined) {
+      throw new Error("The catalog placed no directory for the task " + name);
+    }
     const { driver, description } = manifest;
     const tools = (manifest.tools ?? []).map(listedBinding);
     return { name, driver, description, ...placed(name, directory, mounts), tools };

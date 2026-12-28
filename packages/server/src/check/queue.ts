@@ -26,8 +26,12 @@ export function checkQueue() {
       try {
         await Promise.race([ahead, given]);
         // The line may have been empty, or have emptied, after either.
-        if (signal.aborted) throw cancelled();
-        if (Date.now() >= deadline) throw timeout();
+        if (signal.aborted) {
+          throw cancelled();
+        }
+        if (Date.now() >= deadline) {
+          throw timeout();
+        }
       } finally {
         clearTimeout(timer);
         listener[Symbol.dispose]();
@@ -45,7 +49,9 @@ export function checkQueue() {
  * is given aborts once either has happened or the work is done, so that whatever it started stops.
  */
 export async function bounded<T>(deadline: number, signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
-  if (signal.aborted) throw new QuasitError(codes.cancelled, "The check was cancelled");
+  if (signal.aborted) {
+    throw new QuasitError(codes.cancelled, "The check was cancelled");
+  }
   const stop = new AbortController();
   const { promise: stopped, reject } = Promise.withResolvers<never>();
   const timer = setTimeout(() => {

@@ -54,9 +54,12 @@ function originCases(open: (options: Options) => Promise<Opened>) {
     expect(report).toMatchObject({ task: "ops/notify", origin: "failure", failedRun: triggered });
     expect(byId(requested)).toMatchObject({ task: "ops/notify", origin: "request" });
     expect(byId(tested)).toMatchObject({ task: "ops/notify", origin: "request", test: true });
-    for (const runId of [triggered, requested, tested])
+    for (const runId of [triggered, requested, tested]) {
       expect(Object.keys(byId(runId) ?? {})).not.toContain("failedRun");
-    for (const runId of [requested, tested]) expect(Object.keys(byId(runId) ?? {})).not.toContain("workflow");
+    }
+    for (const runId of [requested, tested]) {
+      expect(Object.keys(byId(runId) ?? {})).not.toContain("workflow");
+    }
     expect(Object.keys(byId(requested) ?? {})).not.toContain("test");
     // The run's own read answers the same summary as the list.
     const read = await call(port, "GET", "/runs/" + String(report?.runId));

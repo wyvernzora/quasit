@@ -21,7 +21,9 @@ async function healthServer(files: Record<string, string> = echo) {
     inference: () => Promise.resolve(fake.driver),
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.healthPort === undefined) throw new Error("No health port");
+  if (server.healthPort === undefined) {
+    throw new Error("No health port");
+  }
   return { server, fake, port: server.healthPort };
 }
 
@@ -181,7 +183,9 @@ test("an idle keep-alive connection, a silent one and a half-sent request do not
   });
   expect(await ask(port, "GET", "/healthz", agent)).toMatchObject({ status: 200 });
   const [kept] = Object.values(agent.freeSockets).flat();
-  if (!kept) throw new Error("The agent kept no connection");
+  if (!kept) {
+    throw new Error("The agent kept no connection");
+  }
   const silent = await raw(port);
   const partial = await raw(port);
   partial.write("GET /healthz HTTP/1.1\r\nHost: pro");

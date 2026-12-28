@@ -12,7 +12,9 @@ const pointer = (...path: (string | number)[]) =>
 
 /** A target as a manifest names one: segments of text without controls or `*`, joined by `/`. */
 function isName(value: unknown): value is string {
-  if (typeof value !== "string" || !value.isWellFormed() || /[\p{Cc}*]/u.test(value)) return false;
+  if (typeof value !== "string" || !value.isWellFormed() || /[\p{Cc}*]/u.test(value)) {
+    return false;
+  }
   return Buffer.byteLength(value) <= testPlanLimits.maxNameBytes && value.split("/").every(part => part !== "");
 }
 
@@ -28,18 +30,30 @@ type Parsed = { plan: TestPlan } | { member: string };
 
 /** The answers of one target, or the member that is wrong. At most one entry has no `input`. */
 function answersOf(target: string, entries: unknown): string | undefined {
-  if (!Array.isArray(entries)) return pointer("test", "answers", target);
+  if (!Array.isArray(entries)) {
+    return pointer("test", "answers", target);
+  }
   let fixed = false;
   for (const [index, entry] of entries.entries()) {
     const at = (...rest: string[]) => pointer("test", "answers", target, index, ...rest);
-    if (!isObject(entry)) return at();
+    if (!isObject(entry)) {
+      return at();
+    }
     const other = Object.keys(entry).find(key => key !== "input" && key !== "output");
-    if (other !== undefined) return at(other);
-    if (!isObject(entry.output)) return at("output");
+    if (other !== undefined) {
+      return at(other);
+    }
+    if (!isObject(entry.output)) {
+      return at("output");
+    }
     if (entry.input === undefined) {
-      if (fixed) return at();
+      if (fixed) {
+        return at();
+      }
       fixed = true;
-    } else if (!isObject(entry.input)) return at("input");
+    } else if (!isObject(entry.input)) {
+      return at("input");
+    }
   }
   return undefined;
 }
@@ -49,21 +63,37 @@ function answersOf(target: string, entries: unknown): string | undefined {
  * with no other key, each target a name, each input and output a JSON object, and within the ceilings above.
  */
 export function testPlan(value: unknown): Parsed {
-  if (!isObject(value)) return { member: "/test" };
+  if (!isObject(value)) {
+    return { member: "/test" };
+  }
   const other = Object.keys(value).find(key => key !== "live" && key !== "answers");
-  if (other !== undefined) return { member: pointer("test", other) };
+  if (other !== undefined) {
+    return { member: pointer("test", other) };
+  }
   const { live = [], answers = {} } = value;
-  if (!Array.isArray(live) || live.length > testPlanLimits.maxLive) return { member: "/test/live" };
+  if (!Array.isArray(live) || live.length > testPlanLimits.maxLive) {
+    return { member: "/test/live" };
+  }
   const grant = live.findIndex(entry => !isGrant(entry));
-  if (grant !== -1) return { member: pointer("test", "live", grant) };
-  if (!isObject(answers)) return { member: "/test/answers" };
+  if (grant !== -1) {
+    return { member: pointer("test", "live", grant) };
+  }
+  if (!isObject(answers)) {
+    return { member: "/test/answers" };
+  }
   let count = 0;
   for (const [target, entries] of Object.entries(answers)) {
-    if (!isName(target)) return { member: pointer("test", "answers", target) };
+    if (!isName(target)) {
+      return { member: pointer("test", "answers", target) };
+    }
     const wrong = answersOf(target, entries);
-    if (wrong !== undefined) return { member: wrong };
+    if (wrong !== undefined) {
+      return { member: wrong };
+    }
     count += (entries as unknown[]).length;
-    if (count > testPlanLimits.maxAnswers) return { member: "/test/answers" };
+    if (count > testPlanLimits.maxAnswers) {
+      return { member: "/test/answers" };
+    }
   }
   return { plan: { live: live as string[], answers: answers as unknown as Record<string, Answer[]> } };
 }

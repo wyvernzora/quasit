@@ -45,7 +45,9 @@ const patterns = [...new Set(documented.map(({ path }) => path))]
 function answerAt(path: string, method: string, status: number) {
   const { operation } = documented.find(entry => entry.path === path && entry.method === method) ?? {};
   const answer = operation?.responses[String(status)] as { $ref?: string; content?: object } | undefined;
-  if (!operation || !answer) return undefined;
+  if (!operation || !answer) {
+    return undefined;
+  }
   const shared = answer.$ref?.slice("#/".length).split("/");
   const content = shared
     ? (apiDocument.components?.[shared[1] ?? ""] as Record<string, { content?: object }>)[shared[2] ?? ""]?.content
@@ -63,11 +65,17 @@ export function answerFault(method: string, url: string, status: number | undefi
   const path = new URL(url, "http://localhost").pathname;
   const asked = method === "HEAD" ? "GET" : method;
   const documentedPath = patterns.find(({ pattern }) => pattern.test(path))?.path;
-  if (!documentedPath || !documented.some(entry => entry.path === documentedPath && entry.method === asked)) return;
+  if (!documentedPath || !documented.some(entry => entry.path === documentedPath && entry.method === asked)) {
+    return;
+  }
   const answer = answerAt(documentedPath, asked, status ?? 0);
   const name = `${method} ${path} answered ${String(status)}`;
-  if (!answer) return `${name}, which its operation does not document`;
-  if (method === "HEAD" || !answer.content) return;
+  if (!answer) {
+    return `${name}, which its operation does not document`;
+  }
+  if (method === "HEAD" || !answer.content) {
+    return;
+  }
   const validate = ajv.getSchema("api" + pointer(...answer.at, "content", "application/json", "schema"));
   let json: unknown;
   try {
@@ -75,13 +83,16 @@ export function answerFault(method: string, url: string, status: number | undefi
   } catch {
     return `${name} with a body that is not JSON: ${text}`;
   }
-  if (validate?.(json) !== true)
+  if (validate?.(json) !== true) {
     return `${name} (${answer.operationId}), not as documented: ${ajv.errorsText(validate?.errors)}\n${text}`;
+  }
 }
 
 /** The response, after holding it to the document as `answerFault` does. */
 export async function heldResponse(method: string, url: string, response: Response) {
   const fault = answerFault(method, url, response.status, await response.clone().text());
-  if (fault !== undefined) throw new Error(fault);
+  if (fault !== undefined) {
+    throw new Error(fault);
+  }
   return response;
 }

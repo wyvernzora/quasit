@@ -34,22 +34,31 @@ export async function typeFindings(
   const checked = typed.length ? await run(typed.map(({ job }) => job)) : [];
   typed.forEach(({ directory, at, job }, index) => {
     const result = checked[index];
-    if (!result) return;
+    if (!result) {
+      return;
+    }
     const file = directory + "/task.yaml";
-    if (result.declarations === undefined)
+    if (result.declarations === undefined) {
       diagnostics.push({ file, code: "untyped", message: "The task's own schemas could not be converted to types" });
-    else if (directory.startsWith("tasks/")) types[directory + "/types.d.ts"] = result.declarations;
+    } else if (directory.startsWith("tasks/")) {
+      types[directory + "/types.d.ts"] = result.declarations;
+    }
     for (const alias of result.untyped) {
       const message = `The schemas the tool ${alias} binds could not be converted to types; it is typed as unknown`;
       const position = at(["tools", job.tools.findIndex(tool => tool.alias === alias)]);
       diagnostics.push({ file, ...position, code: "untyped", message });
     }
-    for (const { file: name, ...problem } of result.problems)
+    for (const { file: name, ...problem } of result.problems) {
       diagnostics.push({ file: directory + "/" + name, ...problem });
-    if (result.declarations === undefined) return;
+    }
+    if (result.declarations === undefined) {
+      return;
+    }
     const named = new Set(result.references.map(({ alias }) => alias));
     // One at a time: a spread of them all could pass more arguments than a call takes.
-    for (const reference of result.references) references.push({ file: directory + "/task.ts", ...reference });
+    for (const reference of result.references) {
+      references.push({ file: directory + "/task.ts", ...reference });
+    }
     unreferenced.push(...job.tools.filter(({ alias }) => !named.has(alias)).map(({ alias }) => ({ file, alias })));
   });
   references.sort((a, b) => byFile(a, b) || a.line - b.line || a.column - b.column);

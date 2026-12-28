@@ -57,9 +57,11 @@ export const settingsOf = (workflows: JsonObject[]) => JSON.stringify({ workflow
  */
 export function workflowSettings(workflows: Record<string, string>) {
   const settings: JsonObject[] = [];
-  for (const [name, triggers] of Object.entries(workflows))
-    for (const { id, ...trigger } of parseYaml(triggers) as JsonObject[])
+  for (const [name, triggers] of Object.entries(workflows)) {
+    for (const { id, ...trigger } of parseYaml(triggers) as JsonObject[]) {
       settings.push(workflow(name + "#" + ((id ?? trigger.source) as string), name, trigger));
+    }
+  }
   return settingsOf(settings);
 }
 
@@ -133,7 +135,9 @@ interface Options {
 export async function workspaceSettings(workspace: string, url?: string) {
   const path = join(workspace, settingsFile);
   const text = await readFile(path, "utf8").catch(() => undefined);
-  if (text === undefined || url === undefined) return text === undefined ? {} : { settings: path };
+  if (text === undefined || url === undefined) {
+    return text === undefined ? {} : { settings: path };
+  }
   const db = await openPostgres(url);
   try {
     const {
@@ -224,7 +228,9 @@ export async function triggerServer(files: Record<string, string>, options: Opti
       });
     });
     stuck.catch(() => undefined);
-    while (!condition()) await Promise.race([changed.promise, stuck]);
+    while (!condition()) {
+      await Promise.race([changed.promise, stuck]);
+    }
   }
   const count = (msg: string) => entries.filter(entry => entry.msg === msg).length;
   const calls = (model: string) => inputs[model]?.length ?? 0;

@@ -23,7 +23,9 @@ vi.mock("@quasit/core", async original => {
 /** Make the next write to the store of the last server opened under `key` fail. */
 function failNext(key: keyof typeof opened) {
   const store = opened[key];
-  if (!store) throw new Error("No store has been opened");
+  if (!store) {
+    throw new Error("No store has been opened");
+  }
   vi.spyOn(store, "set").mockRejectedValueOnce(new Error("connection terminated"));
 }
 

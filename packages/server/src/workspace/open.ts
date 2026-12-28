@@ -28,7 +28,9 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   const opened = await openSource(host, choice);
   const settings = settingsKeeper(opened.stores.lockedKeyValues);
   // Only in memory, where a write cannot fail.
-  if (first) await settings.replace(0, first);
+  if (first) {
+    await settings.replace(0, first);
+  }
   const read = async () => {
     const stored = await stage("The settings could not be read", () => settings.read());
     return { stored, secrets: await stage("The secrets could not be read", () => secretKeeper(opened.stores.secrets)) };
@@ -41,10 +43,12 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
 }
 
 async function openSource(host: ServerHost, choice: HistoryChoice) {
-  if (host.save === true && host.ref !== undefined)
+  if (host.save === true && host.ref !== undefined) {
     throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
-  if (host.publish === true && host.ref === undefined)
+  }
+  if (host.publish === true && host.ref === undefined) {
     throw new QuasitError(codes.invalid, "--publish keeps a draft of a deployed commit, and a working tree has none");
+  }
   if (host.ref === undefined) {
     const loaded = await treeWorkspace(host.workspace);
     const stores = await openStores(choice, host.triggers);
@@ -61,8 +65,9 @@ async function openSource(host: ServerHost, choice: HistoryChoice) {
   // Resolved once, before the stores open: a publish moves this branch, and a tag or an object name is no branch. A
   // symbolic ref such as HEAD can point elsewhere later, so start-up and every pull resolve the branch, not the ref.
   const branch = host.publish === true ? await repository.branch(host.ref) : undefined;
-  if (host.publish === true && branch === undefined)
+  if (host.publish === true && branch === undefined) {
     throw new QuasitError(codes.invalid, `--publish moves a branch, and --ref ${JSON.stringify(host.ref)} names none`);
+  }
   const stores = await openStores(choice, host.triggers);
   try {
     const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, branch ?? host.ref);

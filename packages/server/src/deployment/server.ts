@@ -83,8 +83,9 @@ export function serverDeployment(deploying: Deploying) {
   const states = workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler);
   const workflows = { ...gated, states, runOnce: workflowRun(gated, deployed, deploying.scheduler) };
   const again = settingsAgain(workflows, parts, deployed, deploying.closing);
-  if (repository === undefined || host.ref === undefined || now.commit === undefined)
+  if (repository === undefined || host.ref === undefined || now.commit === undefined) {
     return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, ...again };
+  }
   const commits = commitDeployment({
     ...deploying,
     repository,

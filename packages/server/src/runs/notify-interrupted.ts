@@ -6,6 +6,8 @@ import type { Notifier } from "./failure-notifier.js";
 export function notifyInterrupted(notifier: Notifier, interrupted: readonly RunSummary[]) {
   for (const { task, runId, test, workflow: by } of interrupted) {
     const named = by && { workflow: by.id, name: by.name };
-    if (!test) notifier.send({ event: "run interrupted", task, runId, ...named });
+    if (!test) {
+      notifier.send({ event: "run interrupted", task, runId, ...named });
+    }
   }
 }

@@ -109,8 +109,9 @@ test("the body is { version, overlay } and nothing else, with the rule named in 
     ['{"version":0}', "Overlay: Expected an object mapping each path to text or null"],
     ["not json", "Expected an object at /"],
   ];
-  for (const [body, message] of cases)
+  for (const [body, message] of cases) {
     expect(await draft("PUT", body as string)).toEqual({ status: 400, json: { code: "invalid", message } });
+  }
   expect((await draft("GET")).json).toMatchObject({ version: 0, overlay: {} });
 });
 
@@ -121,11 +122,13 @@ test("without --publish every draft route is 403 publish_off, and without --ref 
     ["PUT", JSON.stringify({ version: 0, overlay: {} })],
     ["PUT", "not json"],
     ["DELETE"],
-  ] as const)
+  ] as const) {
     expect(await call(off.port, method, "/draft", body)).toMatchObject({ status: 403, json: { code: "publish_off" } });
+  }
   const { port } = await serveAt(await serverWorkspace(echo));
-  for (const [method, body] of [["GET"], ["PUT", JSON.stringify({ version: 0, overlay: {} })], ["DELETE"]] as const)
+  for (const [method, body] of [["GET"], ["PUT", JSON.stringify({ version: 0, overlay: {} })], ["DELETE"]] as const) {
     expect(await call(port, method, "/draft", body)).toMatchObject({ status: 404, json: { code: "not_found" } });
+  }
 });
 
 test("other methods are 405 with Allow", async () => {

@@ -24,7 +24,9 @@ export function notifying(
 export async function recorded(server: Server, task: string) {
   const runs: { runId: string; status: string; input: unknown }[] = [];
   for await (const summary of server.engine.runs.list()) {
-    if (summary.task !== task) continue;
+    if (summary.task !== task) {
+      continue;
+    }
     const trace = await server.engine.runs.read(summary.runId);
     const first = trace?.events[0];
     const input = first?.type === "started" ? first.input?.value : undefined;

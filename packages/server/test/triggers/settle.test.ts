@@ -29,7 +29,9 @@ async function polls(port: number | undefined) {
 
 /** Let an execution that was just released finish winding down, without advancing the clocks. */
 async function windDown() {
-  for (let turn = 0; turn < 5; turn++) await setImmediate();
+  for (let turn = 0; turn < 5; turn++) {
+    await setImmediate();
+  }
 }
 
 test("a poll that times out holds its trigger until the source execution has stopped", async () => {
@@ -115,7 +117,9 @@ test("a run that times out holds its trigger until the workflow execution has st
   held.resolve({});
   // The run is recorded, so its execution ends with a history write that takes real I/O.
   const runId = String(t.entries[0]?.runId);
-  while ((await t.server.engine.runs.read(runId))?.status === "running") await setImmediate();
+  while ((await t.server.engine.runs.read(runId))?.status === "running") {
+    await setImmediate();
+  }
   await windDown();
   await vi.advanceTimersByTimeAsync(1000);
   await t.until(() => t.calls("flow") === 2);

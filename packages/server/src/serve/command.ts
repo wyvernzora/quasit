@@ -48,7 +48,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   }
   function onSignal(signal: Signal) {
     received.push(signal);
-    if (server) react(server);
+    if (server) {
+      react(server);
+    }
   }
   const onTerm = () => {
     onSignal("SIGTERM");

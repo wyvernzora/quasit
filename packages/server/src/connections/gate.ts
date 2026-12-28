@@ -23,7 +23,9 @@ export function connectionGate(holder: ConnectionHolder, log: (entry: LogEntry) 
       const found = holder.apply(connections, deployed);
       const before = new Set(broken.map(({ name }) => name));
       for (const { name, code } of found) {
-        if (before.has(name)) continue;
+        if (before.has(name)) {
+          continue;
+        }
         log({ level: "error", msg: "connection broken", name, code });
         notifier.send({ event: "connection broken", name, code });
       }
@@ -41,8 +43,9 @@ export function connectionGate(holder: ConnectionHolder, log: (entry: LogEntry) 
       setting: ReadonlyMap<string, string>,
     ): string | undefined {
       const removed = Object.keys(before).find(name => !Object.hasOwn(after, name) && bound(name, deployed.tasks));
-      if (removed !== undefined)
+      if (removed !== undefined) {
         return `A deployed task binds a tool of the connection at ${connectionsPath}/${removed}`;
+      }
       const changed = ({ name }: ConnectionProblem) => !isDeepStrictEqual(before[name], after[name]);
       return holder.problems(after, deployed, setting).find(changed)?.message;
     },

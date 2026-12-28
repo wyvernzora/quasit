@@ -46,8 +46,9 @@ test("an overlay changes what its test run's whole call tree runs, and no other 
   for (const body of [
     { task: "caller", input: { a: 1 } },
     { task: "caller", input: { a: 1 }, test: {} },
-  ])
+  ]) {
     expect((await ran(port, body)).output).toEqual({ a: 1, from: "base" });
+  }
   expect((await server.engine.invoke("caller", {})).output).toEqual({ from: "base" });
 });
 
@@ -109,8 +110,9 @@ test("without --overlays a body with an overlay is refused before anything in it
     { task: "echo", overlay: {} },
     { task: 1, test: 1, other: 1, overlay: { "../escape": "x" } },
     { task: 1, overlay: 1 },
-  ])
+  ]) {
     expect(await answer(post(port, body))).toEqual({ status: 403, json: { code: "overlays_off" } });
+  }
   expect(await runs(server)).toEqual([]);
 });
 
@@ -156,14 +158,17 @@ test("history records an overlay's digest for its run alone, the same for the sa
   };
   const reordered = Object.fromEntries(Object.entries(two).reverse());
   const digests = [];
-  for (const overlay of [two, reordered, replaced])
+  for (const overlay of [two, reordered, replaced]) {
     digests.push((await ran(port, { task: "echo", test: {}, overlay })).run.overlayDigest);
+  }
   expect(digests[0]).toMatch(/^[0-9a-f]{64}$/);
   expect(digests[1]).toBe(digests[0]);
   expect(digests[2]).toMatch(/^[0-9a-f]{64}$/);
   expect(digests[2]).not.toBe(digests[0]);
   const plain = [await ran(port, { task: "echo" }), await ran(port, { task: "echo", test: {} })];
-  for (const { run } of plain) expect(Object.keys(run)).not.toContain("overlayDigest");
+  for (const { run } of plain) {
+    expect(Object.keys(run)).not.toContain("overlayDigest");
+  }
   const { json } = await call(port, "GET", "/runs");
   const listed = (json as { runs: JsonObject[] }).runs;
   expect(listed.filter(run => "overlayDigest" in run)).toHaveLength(3);
@@ -246,5 +251,7 @@ test("overlaid runs count under one task label, never under a name only an overl
   }
   expect(metrics).toContain('quasit_runs_total{task="echo",outcome="succeeded"} 1');
   expect(metrics).toContain('quasit_runs_total{task="<overlay>",outcome="succeeded"} 3');
-  for (const name of names) expect(metrics).not.toContain(name);
+  for (const name of names) {
+    expect(metrics).not.toContain(name);
+  }
 });

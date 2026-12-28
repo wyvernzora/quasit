@@ -26,7 +26,9 @@ export async function pollSource(
       const handle = await engine.start(trigger.source, input, { record: false, signal });
       settled = handle.settled;
       const { output } = await handle.result;
-      if (!Array.isArray(output.items)) return { error: codes.invalid };
+      if (!Array.isArray(output.items)) {
+        return { error: codes.invalid };
+      }
       return { items: output.items, ...(output.cursor !== undefined && { cursor: output.cursor }) };
     } catch (error) {
       return { error: code(error) };

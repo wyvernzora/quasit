@@ -118,8 +118,9 @@ withPostgres("a second quasit serve on a database", (url, database) => {
     expect(second.output.stderr).toBe("");
     // The user name is left out: the test server's is "postgres", which the ready line names as the history store.
     const { password } = new URL(url());
-    for (const secret of [password, database])
+    for (const secret of [password, database]) {
       expect(second.output.stdout + first.output.stdout + first.output.stderr).not.toContain(secret);
+    }
     // The first still ticks and keeps its run.
     await first.next("tick skipped");
     expect(await stored(database, runId)).toEqual({ outcome: null, interrupted: false });

@@ -69,7 +69,9 @@ export async function caseServer(workspace: string, driver?: TaskDriver) {
     inference: options => (driver ? Promise.resolve(driver) : createScriptedDriver(classifierSteps, options)),
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.apiPort === undefined) throw new Error("No API port");
+  if (server.apiPort === undefined) {
+    throw new Error("No API port");
+  }
   return `http://127.0.0.1:${String(server.apiPort)}`;
 }
 

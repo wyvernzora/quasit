@@ -18,7 +18,9 @@ export async function listed(source: ToolSource, timeoutMs: number, signal?: Abo
     };
     timer = setTimeout(give, timeoutMs);
     signal?.addEventListener("abort", give, { once: true });
-    if (signal?.aborted) give();
+    if (signal?.aborted) {
+      give();
+    }
   });
   try {
     const tools = await Promise.race([source.list(controller.signal), late]);

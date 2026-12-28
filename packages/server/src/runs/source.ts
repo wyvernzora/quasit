@@ -22,11 +22,15 @@ export function sourceRoute(app: Hono, reader: RunReader, repository: GitReposit
   // ponytail: only the commit asked for last is kept, and requests for different commits at once each load.
   let kept: { commit: string; sources: ReturnType<typeof taskSources> } | undefined;
   const load = (commit: string) => {
-    if (kept?.commit === commit) return kept.sources;
+    if (kept?.commit === commit) {
+      return kept.sources;
+    }
     const sources = taskSources(taskFormats, repository, commit);
     kept = { commit, sources };
     sources.catch(() => {
-      if (kept?.sources === sources) kept = undefined;
+      if (kept?.sources === sources) {
+        kept = undefined;
+      }
     });
     return sources;
   };
@@ -34,7 +38,9 @@ export function sourceRoute(app: Hono, reader: RunReader, repository: GitReposit
     const run = await reader.read(c.req.param("runId"));
     // A run under an overlay executed files that no commit holds, and they are not stored.
     const commit = run?.overlayDigest === undefined ? run?.commit : undefined;
-    if (commit === undefined) return fail(c, "not_found");
+    if (commit === undefined) {
+      return fail(c, "not_found");
+    }
     const task = c.req.param("task");
     let files;
     try {

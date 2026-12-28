@@ -33,7 +33,9 @@ export function listQuery({ limit = 50, status, after, ...asked }: ListRunsParam
 
 /** Newest first by `startedAt`, then by `runId` in reverse code-unit order, so that the order is total. */
 function newerFirst(a: Position, b: Position) {
-  if (a[0] !== b[0]) return b[0] - a[0];
+  if (a[0] !== b[0]) {
+    return b[0] - a[0];
+  }
   return a[1] === b[1] ? 0 : a[1] < b[1] ? 1 : -1;
 }
 
@@ -67,7 +69,9 @@ function readCursor(cursor: string): Position | undefined {
   } catch {
     return undefined;
   }
-  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  if (!Array.isArray(value) || value.length !== 2) {
+    return undefined;
+  }
   const [startedAt, runId] = value as unknown[];
   return Number.isFinite(startedAt) && typeof runId === "string" ? [startedAt as number, runId] : undefined;
 }

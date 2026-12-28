@@ -33,9 +33,15 @@ const decimal = /^-?(0|[1-9]\d*)(\.\d+)?$/;
  * its precision are gone before the schema sees it.
  */
 function typed(text: string, type: unknown) {
-  if (type === "boolean" && (text === "true" || text === "false")) return text === "true";
-  if (type === "integer" && integer.test(text) && Number.isSafeInteger(Number(text))) return Number(text);
-  if (type === "number" && decimal.test(text)) return Number(text);
+  if (type === "boolean" && (text === "true" || text === "false")) {
+    return text === "true";
+  }
+  if (type === "integer" && integer.test(text) && Number.isSafeInteger(Number(text))) {
+    return Number(text);
+  }
+  if (type === "number" && decimal.test(text)) {
+    return Number(text);
+  }
   return text;
 }
 
@@ -49,7 +55,9 @@ export function parameterValues(c: Context, { parameters }: Found): CheckedParam
   for (const { name, in: place, schema } of parameters.map(({ parameter }) => parameter)) {
     const values = place === "query" ? c.req.queries(name) : place === "path" ? [c.req.param(name)] : undefined;
     const [first, ...rest] = values ?? [];
-    if (first === undefined) continue;
+    if (first === undefined) {
+      continue;
+    }
     (place === "query" ? query : path)[name] = rest.length === 0 ? typed(first, schema.type) : values;
   }
   return { path, query };

@@ -32,10 +32,13 @@ export function saveRoute(app: Hono, route: FilesRoute) {
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
   app.post("/files", globalRequest, limited, async c => {
     const body = await jsonBody(c);
-    if (!isObject(body) || !Object.hasOwn(body, "overlay") || Object.keys(body).length !== 1)
+    if (!isObject(body) || !Object.hasOwn(body, "overlay") || Object.keys(body).length !== 1) {
       return fail(c, codes.invalid);
+    }
     const requested = requestOverlay(c, body, true);
-    if (!("overlay" in requested)) return requested;
+    if (!("overlay" in requested)) {
+      return requested;
+    }
     const { overlay } = requested;
     const deadline = Date.now() + timeoutMs;
     const saving = tail.then(async () => {
@@ -47,8 +50,9 @@ export function saveRoute(app: Hono, route: FilesRoute) {
     try {
       await saving;
     } catch (error) {
-      if (error instanceof QuasitError && error.code === codes.invalid)
+      if (error instanceof QuasitError && error.code === codes.invalid) {
         return c.json({ code: error.code, message: error.message }, 400);
+      }
       return failure(c, error);
     }
     return filesAnswer(c, route, true);

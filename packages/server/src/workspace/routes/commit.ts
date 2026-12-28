@@ -24,7 +24,9 @@ export interface DeployedCommit {
 export function commitRoute(app: Hono, source: DeployedCommit | undefined, timeoutMs = checkLimits.timeoutMs) {
   app.get("/commit", checked("readCommit"), async c => {
     const commit = source?.commit();
-    if (!source || commit === undefined) return c.json({});
+    if (!source || commit === undefined) {
+      return c.json({});
+    }
     const read = () => source.repository.commits(commit, 1).catch((): CommitSummary[] => []);
     try {
       const [described] = await bounded(Date.now() + timeoutMs, c.req.raw.signal, read);

@@ -36,24 +36,35 @@ const deeper = (value: Json, levels: number): boolean =>
  */
 export async function settingsDocument(value: Json | undefined, base: string): Promise<Settings> {
   try {
-    if (!isObject(value)) throw new Error("Expected an object at " + (base || "/"));
+    if (!isObject(value)) {
+      throw new Error("Expected an object at " + (base || "/"));
+    }
     // Before anything walks the document without a bound, as a comparison with the stored one does.
-    if (deeper(value, maxDepth))
+    if (deeper(value, maxDepth)) {
       throw new Error(`Expected at most ${String(maxDepth)} levels of nesting in ${base || "/"}`);
+    }
     // A number out of JSON's range parses as Infinity, which would be stored as null.
-    if (!json(value)) throw new Error("Expected only finite numbers in " + (base || "/"));
+    if (!json(value)) {
+      throw new Error("Expected only finite numbers in " + (base || "/"));
+    }
     const unknown = Object.keys(value).find(key => !keys.includes(key));
     // Named by the object that holds it: a key the format does not define may be anything, a pasted secret included.
-    if (unknown !== undefined) throw new Error("Unknown field in " + (base || "/"));
+    if (unknown !== undefined) {
+      throw new Error("Unknown field in " + (base || "/"));
+    }
     const workflows = settingsWorkflows(value.workflows, base + "/workflows");
     // A key that is sent is checked as sent, so `null` is refused rather than read as absent.
     const given = (key: string) => (Object.hasOwn(value, key) ? value[key] : {}) as Json;
     const connections = await settingsConnections(given("connections"), base + "/connections");
     const server = given("server");
-    if (!isObject(server)) throw new Error("Expected an object at " + base + "/server");
+    if (!isObject(server)) {
+      throw new Error("Expected an object at " + base + "/server");
+    }
     serverSettings(server, base + "/server");
     // Shape alone, so whether the task exists is not asked, but its name must be one.
-    if (server.onFailure !== undefined) taskName(server.onFailure, base + "/server/onFailure");
+    if (server.onFailure !== undefined) {
+      taskName(server.onFailure, base + "/server/onFailure");
+    }
     return { workflows, connections, server };
   } catch (error) {
     throw new QuasitError(codes.invalid, (error as Error).message, { cause: error });

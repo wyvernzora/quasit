@@ -185,7 +185,9 @@ test("a failed poll whose workflow is removed while its state is written leaves 
     store,
     handlers: {
       claim: () => {
-        if (t.calls("claim") === 1) return { items: [], cursor: 1 };
+        if (t.calls("claim") === 1) {
+          return { items: [], cursor: 1 };
+        }
         throw new Error("Down");
       },
     },
@@ -292,7 +294,9 @@ test("turning on a disabled workflow that fails the check, with nothing else cha
 test("a document nested too deep to compare is refused before it is stored, alone or sent with another workflow", async () => {
   const t = await triggerServer(files, { api: true, handlers: { claim: counting } });
   let nested: JsonObject = {};
-  for (let i = 0; i < 2600; i++) nested = { x: nested };
+  for (let i = 0; i < 2600; i++) {
+    nested = { x: nested };
+  }
   const deep = workflow("deep", "flow", { ...claim(), with: nested });
   const before = await call(t.server.apiPort ?? 0, "GET", "/settings");
   const refusal = { code: "invalid", message: "Expected at most 32 levels of nesting in /settings" };

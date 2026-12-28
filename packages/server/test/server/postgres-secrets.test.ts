@@ -24,7 +24,9 @@ function serve(workspace: string, url: string, args: string[] = []) {
   });
   const events = () => lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const stop = () => {
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
     return code;
   };
   return { code, lines, errors, events, stop };

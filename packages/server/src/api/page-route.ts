@@ -38,6 +38,8 @@ export function pageRoute(app: Hono, directory: string | undefined) {
   };
   app.get("/", headers, c => c.redirect("/ui/"));
   app.get("/ui", headers, c => c.redirect("/ui/"));
-  if (directory === undefined) return;
+  if (directory === undefined) {
+    return;
+  }
   app.get("/ui/*", headers, serveStatic({ root: directory, rewriteRequestPath: path => path.slice("/ui".length) }));
 }

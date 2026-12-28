@@ -14,16 +14,19 @@ test("serves the built page at /ui/ with its headers, and redirects / to it", as
   expect(page.headers["content-type"]).toMatch(/^text\/html/);
   expect(page.text).toContain('<div id="root">');
   const script = /src="(\/ui\/assets\/[^"]+\.js)"/.exec(page.text)?.[1];
-  if (script === undefined) throw new Error("The page names no script");
+  if (script === undefined) {
+    throw new Error("The page names no script");
+  }
   const asset = await call(port, "GET", script);
   expect(asset.status).toBe(200);
   expect(asset.headers["content-type"]).toMatch(/^text\/javascript/);
-  for (const { headers } of [page, asset])
+  for (const { headers } of [page, asset]) {
     expect([headers["cache-control"], headers["content-security-policy"], headers["x-content-type-options"]]).toEqual([
       "no-store",
       policy,
       "nosniff",
     ]);
+  }
   for (const path of ["/", "/ui"]) {
     const moved = await call(port, "GET", path);
     const { location, "content-security-policy": csp, "x-content-type-options": sniff } = moved.headers;

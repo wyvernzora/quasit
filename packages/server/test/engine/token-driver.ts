@@ -13,8 +13,12 @@ export const tokenDriver: TaskDriver = {
       async run() {
         const totalTokens = Number(tokens);
         invocation.emit({ type: "usage", usage: { complete: false, totalTokens } });
-        if (invocation.tools.some(tool => tool.name === "child")) await invocation.call("child", {}).catch(() => ({}));
-        if (fails) throw new Error("planted");
+        if (invocation.tools.some(tool => tool.name === "child")) {
+          await invocation.call("child", {}).catch(() => ({}));
+        }
+        if (fails) {
+          throw new Error("planted");
+        }
         return {};
       },
       dispose: () => Promise.resolve(),

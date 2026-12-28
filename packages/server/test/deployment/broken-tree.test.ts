@@ -105,7 +105,9 @@ test("a missing mount starts with the problem, whose message holds no path of th
     code: "workspace_invalid",
     message: "mounts.yaml: No such directory: vendor/lib",
   });
-  for (const root of [workspace, await realpath(workspace)]) expect(problem?.message).not.toContain(root);
+  for (const root of [workspace, await realpath(workspace)]) {
+    expect(problem?.message).not.toContain(root);
+  }
 });
 
 test("a workspace directory that cannot be opened still fails start-up", async () => {

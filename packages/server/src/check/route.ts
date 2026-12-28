@@ -34,8 +34,9 @@ const stopped: readonly string[] = [codes.timeout, codes.limit, codes.cancelled]
 
 /** Answer a check that failed, logging one that stopped with its reason, which is all the entry holds. */
 export function checkFailure(c: Context, error: unknown, log: (entry: LogEntry) => void) {
-  if (error instanceof QuasitError && stopped.includes(error.code))
+  if (error instanceof QuasitError && stopped.includes(error.code)) {
     log({ level: "error", msg: "check stopped", reason: error.code });
+  }
   return failure(c, error);
 }
 
@@ -52,9 +53,13 @@ export function checkRoute(
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
   app.post("/check", globalRequest, limited, async c => {
     const body = await jsonBody(c);
-    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) return fail(c, codes.invalid);
+    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) {
+      return fail(c, codes.invalid);
+    }
     const requested = requestOverlay(c, body, overlays);
-    if (!("overlay" in requested)) return requested;
+    if (!("overlay" in requested)) {
+      return requested;
+    }
     const work = check(requested.overlay, c.req.raw.signal);
     // Shutdown waits for it, so the connections it lists stay open until it ends.
     track(

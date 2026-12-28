@@ -68,7 +68,9 @@ function signals() {
       );
     },
     send(signal: string) {
-      for (const listener of listeners.get(signal) ?? []) listener();
+      for (const listener of listeners.get(signal) ?? []) {
+        listener();
+      }
     },
     count: () => Array.from(listeners.values()).flat().length,
   };
@@ -181,7 +183,9 @@ test("a signal during start-up stops the server before any workflow polls", asyn
   const driver: TaskDriver = {
     ...fake.driver,
     open(artifact, contract, invocation) {
-      if (artifact.payload.model !== "fake/claim") return fake.driver.open(artifact, contract, invocation);
+      if (artifact.payload.model !== "fake/claim") {
+        return fake.driver.open(artifact, contract, invocation);
+      }
       return Promise.resolve({
         run() {
           claims.push("a");
@@ -296,7 +300,9 @@ test("the ready line counts the workflows and their events are JSON lines", asyn
   const failed = Promise.withResolvers<undefined>();
   const log = (line: string) => {
     lines.push(line);
-    if (line.includes("poll failed")) failed.resolve(undefined);
+    if (line.includes("poll failed")) {
+      failed.resolve(undefined);
+    }
   };
   const serving = start(
     ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
@@ -326,7 +332,9 @@ test("notifications are JSON lines without a payload", async () => {
   const sent = Promise.withResolvers<undefined>();
   const log = (line: string) => {
     lines.push(line);
-    if (line.includes("notification sent")) sent.resolve(undefined);
+    if (line.includes("notification sent")) {
+      sent.resolve(undefined);
+    }
   };
   const serving = start(
     ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
@@ -339,7 +347,11 @@ test("notifications are JSON lines without a payload", async () => {
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const notified: string[] = [];
   const { engine } = await opened.server.promise;
-  for await (const run of engine.runs.list()) if (run.task === "notify") notified.push(run.runId);
+  for await (const run of engine.runs.list()) {
+    if (run.task === "notify") {
+      notified.push(run.runId);
+    }
+  }
   expect(notified).toHaveLength(1);
   expect(events).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 3, workflows: 1, history: "memory" },
@@ -371,8 +383,12 @@ test("the ready line counts scheduled workflows, whose events are JSON lines wit
   const finished = Promise.withResolvers<undefined>();
   const log = (line: string) => {
     lines.push(line);
-    if (line.includes("ready")) ready.resolve(undefined);
-    if (line.includes("run finished")) finished.resolve(undefined);
+    if (line.includes("ready")) {
+      ready.resolve(undefined);
+    }
+    if (line.includes("run finished")) {
+      finished.resolve(undefined);
+    }
   };
   const serving = start(
     ["serve", "--workspace", workspace, "--memory", "--settings", join(workspace, settingsFile)],
@@ -393,7 +409,9 @@ test("the ready line counts scheduled workflows, whose events are JSON lines wit
     { level: "info", msg: "stopping", signal: "SIGTERM", graceSeconds: 25 },
     { level: "info", msg: "stopped" },
   ]);
-  for (const setting of ["0-59/1", "Asia", "Kolkata", "hourly"]) expect(lines.join("\n")).not.toContain(setting);
+  for (const setting of ["0-59/1", "Asia", "Kolkata", "hourly"]) {
+    expect(lines.join("\n")).not.toContain(setting);
+  }
 });
 
 test("a relative workspace is resolved against the working directory", async () => {

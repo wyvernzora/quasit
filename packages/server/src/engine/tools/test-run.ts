@@ -18,7 +18,9 @@ const testRunTools = (): HostTool[] => [...leaseTools(inMemoryLeaseStore()), ...
 /** Give a test run its own tools before any other tools its options name. Any other run's options pass unchanged. */
 function own(options: InvokeOptions | undefined): InvokeOptions | undefined {
   const test = options?.test;
-  if (!options || test === undefined) return options;
+  if (!options || test === undefined) {
+    return options;
+  }
   const tools = [...testRunTools(), ...(options.tools ?? [])];
   // The engine reads the other options through this one, wherever the caller defined them.
   return Object.create(options, { test: { value: test }, tools: { value: tools } }) as InvokeOptions;

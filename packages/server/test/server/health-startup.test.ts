@@ -57,7 +57,9 @@ test("/healthz and /metrics answer 503 until start-up has completed, then 200", 
     inference: () => Promise.resolve(fake.driver),
   });
   const listening = () => (listen.mock.contexts as NetServer[]).find(server => server.listening);
-  while (!listening()) await sleep(5);
+  while (!listening()) {
+    await sleep(5);
+  }
   const { port } = listening()?.address() as { port: number };
   expect(await probe(port)).toEqual({ status: 503, cache: "no-store", body: "" });
   expect(await probe(port, "HEAD")).toEqual({ status: 503, cache: "no-store", body: "" });

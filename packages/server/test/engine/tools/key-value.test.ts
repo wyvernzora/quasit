@@ -90,8 +90,9 @@ function keyValueCases(open: () => Promise<Server>) {
   it("pages through 1,001 entries at the largest limit, with next after the first page only", async () => {
     const server = await open();
     const keys = Array.from({ length: 1001 }, (_, i) => "max/" + String(i).padStart(4, "0"));
-    for (let start = 0; start < keys.length; start += 100)
+    for (let start = 0; start < keys.length; start += 100) {
       await server.engine.invoke("seed", { keys: keys.slice(start, start + 100) });
+    }
     const { pages } = (await server.engine.invoke("pages", { prefix: "max/", limit: 1000 })).output as {
       pages: { entries: { key: string }[]; next?: string }[];
     };

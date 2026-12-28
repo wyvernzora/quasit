@@ -50,7 +50,9 @@ async function tickAndPoll(t: Opened) {
     const skipped = t.count("tick skipped");
     await vi.advanceTimersByTimeAsync(60_000);
     await t.until(() => t.sets.length > stored || t.count("tick skipped") > skipped);
-    if (t.sets.length > stored) return;
+    if (t.sets.length > stored) {
+      return;
+    }
   }
 }
 
@@ -64,7 +66,9 @@ function pollCases(open: (options: Options) => Promise<Opened>) {
     const t = await open({
       handlers: pollHandlers(polls, () => started),
       log: entry => {
-        if (entry.msg === "run started") started++;
+        if (entry.msg === "run started") {
+          started++;
+        }
       },
     });
     await t.until(() => started === 1);

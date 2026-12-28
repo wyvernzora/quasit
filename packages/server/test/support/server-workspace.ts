@@ -76,10 +76,14 @@ export function fakeInference() {
     captured: [] as boolean[],
     /** Resolves once `count` runs are holding. */
     async holding(count: number) {
-      while (held.length < count) await entered.promise;
+      while (held.length < count) {
+        await entered.promise;
+      }
     },
     release() {
-      for (const gate of held.splice(0)) gate.resolve(undefined);
+      for (const gate of held.splice(0)) {
+        gate.resolve(undefined);
+      }
     },
     driver: {
       versions: [1],
@@ -88,12 +92,16 @@ export function fakeInference() {
         return Promise.resolve();
       },
       open({ payload }, _contract, invocation): Promise<Execution> {
-        if (payload.model === "refused/model") return Promise.reject(new QuasitError(codes.unavailable, "Refused"));
+        if (payload.model === "refused/model") {
+          return Promise.reject(new QuasitError(codes.unavailable, "Refused"));
+        }
         return Promise.resolve({
           async run() {
             fake.captured.push(invocation.recordMessage !== undefined);
             invocation.recordMessage?.({ role: "user", text: "hello" });
-            if (payload.model !== "fake/hold") return {};
+            if (payload.model !== "fake/hold") {
+              return {};
+            }
             const gate = Promise.withResolvers<undefined>();
             held.push(gate);
             entered.resolve(undefined);

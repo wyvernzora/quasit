@@ -16,7 +16,9 @@ export type Written =
 
 /** Set each of `secrets` through `store`, one after another. */
 async function setEach(store: WorkflowHost["secrets"], secrets: ReadonlyMap<string, string>) {
-  for (const [name, value] of secrets) await store?.set(name, value);
+  for (const [name, value] of secrets) {
+    await store?.set(name, value);
+  }
 }
 
 /**
@@ -34,11 +36,17 @@ export async function settingsWrite(
   secrets: ReadonlyMap<string, string>,
   ran: (deployed: Deployed, stored?: StoredSettings) => void,
 ): Promise<Written> {
-  if (secrets.size > 0 && !host.secrets) return "secrets_off";
+  if (secrets.size > 0 && !host.secrets) {
+    return "secrets_off";
+  }
   const read = await Promise.all([host.keeper.read(), host.deployed()]).catch(() => undefined);
-  if (read === undefined) return codes.unavailable;
+  if (read === undefined) {
+    return codes.unavailable;
+  }
   const [current, deployed] = read;
-  if (current.version !== version) return "conflict";
+  if (current.version !== version) {
+    return "conflict";
+  }
   const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
   const changed = ({ id, index }: BrokenWorkflow) => !sameAction(before.get(id), settings.workflows[index]);
   const refused =
@@ -55,10 +63,14 @@ export async function settingsWrite(
     .catch(() => false);
   const written = set ? await host.keeper.replace(version, settings).catch(() => null) : null;
   if (written === null) {
-    if (secrets.size > 0) ran(deployed);
+    if (secrets.size > 0) {
+      ran(deployed);
+    }
     return codes.unavailable;
   }
-  if (!written) return "conflict";
+  if (!written) {
+    return "conflict";
+  }
   ran(deployed, written);
   return { stored: written };
 }

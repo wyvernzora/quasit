@@ -24,14 +24,17 @@ export async function overlaidTasks(
   timeoutMs = checkLimits.timeoutMs,
 ): Promise<{ snapshot: TaskSnapshot } | { answer: Response }> {
   const requested = requestOverlay(c, body, true);
-  if (!("overlay" in requested)) return { answer: requested };
+  if (!("overlay" in requested)) {
+    return { answer: requested };
+  }
   const { overlay } = requested;
   try {
     const loaded = await bounded(Date.now() + timeoutMs, c.req.raw.signal, () => readable(() => overlaid(overlay)));
     return { snapshot: { ...loaded, overlayDigest: overlayDigest(overlay) } };
   } catch (error) {
-    if (error instanceof QuasitError && error.code === codes.invalid)
+    if (error instanceof QuasitError && error.code === codes.invalid) {
       return { answer: c.json({ code: error.code, message: error.message }, 400) };
+    }
     return { answer: failure(c, error) };
   }
 }

@@ -23,17 +23,25 @@ export function workflowRun(
 ) {
   return (id: string) =>
     gate.queue.run(async (): Promise<RunOnce> => {
-      if (!gate.workflows().some(workflow => workflow.id === id)) return "not_found";
+      if (!gate.workflows().some(workflow => workflow.id === id)) {
+        return "not_found";
+      }
       const found = await deployed().catch(() => undefined);
-      if (!found) return codes.unavailable;
+      if (!found) {
+        return codes.unavailable;
+      }
       const index = gate.workflows().findIndex(workflow => workflow.id === id);
       const workflow = gate.workflows()[index];
-      if (!workflow) return "not_found";
+      if (!workflow) {
+        return "not_found";
+      }
       let trigger;
       try {
         trigger = workflowTrigger(found.tasks, workflow, "/settings/workflows/" + String(index));
       } catch (problem) {
-        if (!(problem instanceof WorkflowProblem)) throw problem;
+        if (!(problem instanceof WorkflowProblem)) {
+          throw problem;
+        }
         return { invalid: problem.message };
       }
       const ticking = scheduler().request(trigger);

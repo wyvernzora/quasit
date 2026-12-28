@@ -16,7 +16,9 @@ export function triggerStates() {
   const states = new Map<string, TriggerState>();
   return (id: string) => {
     let state = states.get(id);
-    if (!state) states.set(id, (state = { polling: false, running: 0, refusing: false }));
+    if (!state) {
+      states.set(id, (state = { polling: false, running: 0, refusing: false }));
+    }
     return state;
   };
 }

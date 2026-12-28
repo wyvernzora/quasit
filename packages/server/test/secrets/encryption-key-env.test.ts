@@ -28,7 +28,9 @@ test("the executable takes the key out of its environment before it starts servi
   const args = ["--import", pathToFileURL(preload).href, main, "serve", "--workspace", workspace, "--memory"];
   const child = spawn(process.execPath, args, { env, stdio: ["ignore", "pipe", "pipe"] });
   onTestFinished(() => {
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+    }
   });
   let stdout = "";
   let stderr = "";
@@ -36,11 +38,15 @@ test("the executable takes the key out of its environment before it starts servi
   const probed = Promise.withResolvers<undefined>();
   child.stdout.on("data", (chunk: Buffer) => {
     stdout += chunk.toString();
-    if (stdout.includes('"ready"')) ready.resolve(undefined);
+    if (stdout.includes('"ready"')) {
+      ready.resolve(undefined);
+    }
   });
   child.stderr.on("data", (chunk: Buffer) => {
     stderr += chunk.toString();
-    if (stderr.includes("\n")) probed.resolve(undefined);
+    if (stderr.includes("\n")) {
+      probed.resolve(undefined);
+    }
   });
   await ready.promise;
   child.kill("SIGUSR2");

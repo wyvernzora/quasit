@@ -16,14 +16,20 @@ export const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
  */
 export function draftRequest(body: unknown): DraftWrite {
   const refuse = (message: string) => new QuasitError(codes.invalid, message);
-  if (!isObject(body)) throw refuse("Expected an object at /");
+  if (!isObject(body)) {
+    throw refuse("Expected an object at /");
+  }
   const unknown = Object.keys(body).find(key => key !== "version" && key !== "overlay" && key !== "base");
-  if (unknown !== undefined) throw refuse("Unknown field in /");
+  if (unknown !== undefined) {
+    throw refuse("Unknown field in /");
+  }
   const { version, overlay, base } = body;
-  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
     throw refuse("Expected a nonnegative safe integer at /version");
-  if (base !== undefined && (typeof base !== "string" || !objectName.test(base)))
+  }
+  if (base !== undefined && (typeof base !== "string" || !objectName.test(base))) {
     throw refuse("Expected a full object name at /base");
+  }
   parseOverlay(overlay, taskFormats);
   return { version, overlay: overlay as JsonObject, ...(base !== undefined && { base }) };
 }

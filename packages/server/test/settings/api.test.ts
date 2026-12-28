@@ -123,7 +123,9 @@ test("a document nested 32 levels deep is stored and one nested 33 levels deep i
   /** The document, its workflow list, the workflow and its input are four levels, and each `x` one more. */
   const nested = (levels: number) => {
     let input: Record<string, unknown> = {};
-    for (let i = 4; i < levels; i++) input = { x: input };
+    for (let i = 4; i < levels; i++) {
+      input = { x: input };
+    }
     return { workflows: [workflow("tickets-quick", { id: sentId, input })] };
   };
   expect((await put(port, 0, nested(32))).status).toBe(200);

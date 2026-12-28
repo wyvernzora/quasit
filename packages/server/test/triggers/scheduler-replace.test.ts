@@ -83,7 +83,9 @@ function fakeTimers() {
 
 /** Let every settled promise run its callbacks, without advancing the clock. */
 async function flush() {
-  for (let turn = 0; turn < 10; turn++) await setImmediate();
+  for (let turn = 0; turn < 10; turn++) {
+    await setImmediate();
+  }
 }
 
 /** Run the timers due within `ms` and everything they set off. */
@@ -105,7 +107,9 @@ function scheduled(first: readonly PolledTrigger[], store: TriggerStore = inMemo
     (_, outcome) => outcomes.push(outcome),
   );
   onTestFinished(async () => {
-    for (const call of fake.calls) fake.end(call, { items: [] });
+    for (const call of fake.calls) {
+      fake.end(call, { items: [] });
+    }
     await scheduler.stop();
   });
   const seen = (msg: string) => entries.filter(entry => entry.msg === msg);
@@ -145,9 +149,13 @@ test("a replaced trigger polls no more and a new one polls at once and then at i
   s.scheduler.replace([polled("other")]);
   await advance(0);
   expect(s.polledFor()).toEqual(["flow", "other"]);
-  for (const call of s.polls()) s.end(call, { items: [] });
+  for (const call of s.polls()) {
+    s.end(call, { items: [] });
+  }
   await advance(minute);
-  for (const call of s.polls()) s.end(call, { items: [] });
+  for (const call of s.polls()) {
+    s.end(call, { items: [] });
+  }
   await advance(minute);
   expect(s.polledFor()).toEqual(["flow", "other", "other", "other"]);
 });

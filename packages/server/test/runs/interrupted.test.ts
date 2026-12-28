@@ -151,7 +151,9 @@ test("without onFailure an unfinished run is still marked and nothing starts", a
   await t.server.close({ graceMs: minute });
   expect(await marked()).toBe(true);
   const runs: string[] = [];
-  for await (const summary of t.server.engine.runs.list()) runs.push(summary.runId);
+  for await (const summary of t.server.engine.runs.list()) {
+    runs.push(summary.runId);
+  }
   expect(runs).toEqual(["left-1"]);
   expect(t.entries).toEqual([]);
   expect(t.calls("notify")).toBe(0);
@@ -255,7 +257,9 @@ test("start-up does not wait for the notifications it started", async () => {
   const opening = triggerServer({}, { workspace, handlers: { notify: (_, signal) => notification.hold(signal) } });
   const late = new Promise<string>(resolve => setTimeout(resolve, 1000, "still opening after a second"));
   const t = await Promise.race([opening, late]);
-  if (typeof t === "string") throw new Error(t);
+  if (typeof t === "string") {
+    throw new Error(t);
+  }
   await t.until(() => t.calls("notify") === 1);
   expect(t.count("notification sent")).toBe(0);
   notification.release();

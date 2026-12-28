@@ -44,7 +44,9 @@ export function fail(c: Context, code: string, run: { runId?: string; member?: s
  * engine records for every refusal except a closed engine's, because that one admits and records nothing.
  */
 export function failure(c: Context, error: unknown) {
-  if (!(error instanceof QuasitError)) return fail(c, codes.internal);
+  if (!(error instanceof QuasitError)) {
+    return fail(c, codes.internal);
+  }
   const recorded = error instanceof RunError && error.code !== codes.closed;
   return fail(c, error.code, recorded ? { runId: error.runId } : {});
 }

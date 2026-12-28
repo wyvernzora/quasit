@@ -40,8 +40,9 @@ test.each([
       expect(tree?.usage).toBeUndefined();
     } else {
       expect(attempts).toHaveLength(3);
-      for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const)
+      for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const) {
         expect(tree?.usage?.[key]).toBe(attempts.reduce((sum, event) => sum + (event.usage[key] ?? 0), 0));
+      }
     }
   },
   30000,
@@ -59,13 +60,17 @@ test("a classifier requesting the write directly is denied before dispatch", asy
 test("two runs reading the same version can commit only once", async () => {
   const fixture = ticketFixture("open");
   const read = fixture.tools.find(tool => tool.contract.name === "fixture/get-ticket");
-  if (!read) throw new Error("Missing ticket reader");
+  if (!read) {
+    throw new Error("Missing ticket reader");
+  }
   const snapshot = read.execute.bind(read);
   const both = Promise.withResolvers<undefined>();
   let count = 0;
   vi.spyOn(read, "execute").mockImplementation(async (input, signal) => {
     const ticket = await snapshot(input, signal);
-    if (++count === 2) both.resolve(undefined);
+    if (++count === 2) {
+      both.resolve(undefined);
+    }
     await both.promise;
     return ticket;
   });
@@ -74,13 +79,17 @@ test("two runs reading the same version can commit only once", async () => {
   expect(runs.map(run => run.output.status).sort()).toEqual(["routed", "stale"]);
   expect(fixture.current()).toMatchObject({ version: 2, queue: "orders" });
   expect(new Set(runs.map(run => run.runId)).size).toBe(2);
-  for (const { runId } of runs) expect((await inspector.tree(runId))?.status).toBe("succeeded");
+  for (const { runId } of runs) {
+    expect((await inspector.tree(runId))?.status).toBe("succeeded");
+  }
 }, 30000);
 
 test("a saturated classifier waits for the session and cancellation drains its nested policy call", async () => {
   const fixture = ticketFixture("open");
   const policy = fixture.tools.find(tool => tool.contract.name === "fixture/read-policy");
-  if (!policy) throw new Error("Missing policy reader");
+  if (!policy) {
+    throw new Error("Missing policy reader");
+  }
   const entered = Promise.withResolvers<AbortSignal>();
   vi.spyOn(policy, "execute").mockImplementationOnce((_, signal) => {
     entered.resolve(signal);
@@ -115,6 +124,8 @@ test("a saturated classifier waits for the session and cancellation drains its n
   expect(active.aborted).toBe(true);
   expect(fixture.current()).toMatchObject({ version: 1, queue: undefined });
   const statuses = [];
-  for await (const run of store.list()) statuses.push(run.status);
+  for await (const run of store.list()) {
+    statuses.push(run.status);
+  }
   expect(statuses).toEqual(["cancelled", "cancelled"]);
 }, 20000);

@@ -17,7 +17,9 @@ export function serveProcess(workspace: string, env: Record<string, string>) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   onTestFinished(() => {
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+    }
   });
   const lines: Record<string, unknown>[] = [];
   const output = { stdout: "", stderr: "" };

@@ -12,7 +12,9 @@ async function entry(path: string) {
   try {
     return await lstat(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
     throw error;
   }
 }
@@ -30,16 +32,30 @@ export async function guardTarget(root: string, device: number, path: string) {
   for (const [index, part] of parts.entries()) {
     const at = join(parent, part);
     const found = await entry(at);
-    if (!found) break;
-    if (found.isSymbolicLink()) refuse(path, "The path passes through a symbolic link at " + part);
-    if (found.dev !== device) refuse(path, "The path passes through a mount at " + part);
+    if (!found) {
+      break;
+    }
+    if (found.isSymbolicLink()) {
+      refuse(path, "The path passes through a symbolic link at " + part);
+    }
+    if (found.dev !== device) {
+      refuse(path, "The path passes through a mount at " + part);
+    }
     exists = index === parts.length - 1;
-    if (exists && !found.isFile()) refuse(path, "Expected a regular file");
-    if (exists) break;
-    if (!found.isDirectory()) refuse(path, "Expected a directory at " + part);
+    if (exists && !found.isFile()) {
+      refuse(path, "Expected a regular file");
+    }
+    if (exists) {
+      break;
+    }
+    if (!found.isDirectory()) {
+      refuse(path, "Expected a directory at " + part);
+    }
     parent = at;
   }
   const real = await realpath(parent);
-  if (real !== root && !real.startsWith(root + sep)) refuse(path, "The path leaves the workspace");
+  if (real !== root && !real.startsWith(root + sep)) {
+    refuse(path, "The path leaves the workspace");
+  }
   return exists;
 }

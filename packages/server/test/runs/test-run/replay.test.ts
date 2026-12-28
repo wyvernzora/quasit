@@ -55,12 +55,14 @@ test("a run recorded from its trace replays with every service stopped and gives
 
   // Every call of a tool, with the input it received and the output it gave, becomes a recorded answer.
   const answers: Record<string, Answer[]> = {};
-  for (const { start, end } of callsOf(recorded.events))
-    if (start.revision === undefined)
+  for (const { start, end } of callsOf(recorded.events)) {
+    if (start.revision === undefined) {
       (answers[start.name] ??= []).push({
         input: start.input?.value as JsonObject,
         output: end?.output?.value as JsonObject,
       });
+    }
+  }
   expect(Object.keys(answers).sort()).toEqual(["crm/request", "policy/lookup"]);
 
   await policy.stop();

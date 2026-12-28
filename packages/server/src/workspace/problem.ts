@@ -28,7 +28,9 @@ export async function deployedTasks(read: () => Promise<WorkspaceSnapshot>, work
     checkNames(snapshot, []);
     return snapshot;
   } catch (error) {
-    if (!(error instanceof QuasitError) || error.code !== codes.invalid) throw error;
+    if (!(error instanceof QuasitError) || error.code !== codes.invalid) {
+      throw error;
+    }
     const message = gitFailed(error)
       ? unreadableMessage
       : relativeMessage(error.message, await workspaceRoots(workspace));

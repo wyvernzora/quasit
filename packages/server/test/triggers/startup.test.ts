@@ -149,7 +149,9 @@ test("a store that fails ends the tick as a failed poll that starts no run, and 
   const store: TriggerStore = {
     get: id => states.get(id),
     set(id, state) {
-      if (failures-- > 0) return Promise.reject(new Error("Disk full"));
+      if (failures-- > 0) {
+        return Promise.reject(new Error("Disk full"));
+      }
       return states.set(id, state);
     },
   };

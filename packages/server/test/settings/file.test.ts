@@ -37,8 +37,11 @@ connections:
 async function withSettings(text: string | undefined) {
   const workspace = await serverWorkspace(echo);
   const file = join(workspace, "settings.yaml");
-  if (text === undefined) await mkdir(file);
-  else await writeFile(file, text);
+  if (text === undefined) {
+    await mkdir(file);
+  } else {
+    await writeFile(file, text);
+  }
   return { workspace, file };
 }
 
@@ -59,7 +62,9 @@ async function serve(args: string[]) {
     output: {
       log: (line: string) => {
         lines.push(line);
-        if ((JSON.parse(line) as { msg?: string }).msg === "ready") ready.resolve(undefined);
+        if ((JSON.parse(line) as { msg?: string }).msg === "ready") {
+          ready.resolve(undefined);
+        }
       },
       error: (line: string) => errors.push(line),
     },
@@ -67,7 +72,9 @@ async function serve(args: string[]) {
   await Promise.race([ready.promise, code]);
   const events = lines.map(line => JSON.parse(line) as Record<string, unknown>);
   const stop = async () => {
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
     return code;
   };
   return { code, events, errors, stop };

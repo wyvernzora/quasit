@@ -23,15 +23,21 @@ export interface Built {
 
 /** Close `built` once the document no longer holds it and no lease does. A failure to close has no one to tell. */
 export function settle(built: Built) {
-  if (!built.kept && built.users === 0) built.closed ??= built.connections.close().catch(() => undefined);
+  if (!built.kept && built.users === 0) {
+    built.closed ??= built.connections.close().catch(() => undefined);
+  }
 }
 
 /** A lease on `using`, which holds each of them until it is released. */
 export function lease(using: readonly Built[], sources: readonly ToolSource[], broken: ReadonlySet<string>): Lease {
-  for (const built of using) built.users++;
+  for (const built of using) {
+    built.users++;
+  }
   let held = true;
   const release = () => {
-    if (!held) return;
+    if (!held) {
+      return;
+    }
     held = false;
     for (const built of using) {
       built.users--;

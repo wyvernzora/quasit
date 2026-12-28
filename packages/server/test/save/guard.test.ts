@@ -79,7 +79,9 @@ test("refuses a path through a mount, and writes nothing", async () => {
   vi.mocked(lstat).mockImplementation(async path => {
     const found = await actual.lstat(path);
     // A directory on another file system has another device.
-    if (path === join(inside, "tasks/mounted")) Object.assign(found, { dev: found.dev + 1 });
+    if (path === join(inside, "tasks/mounted")) {
+      Object.assign(found, { dev: found.dev + 1 });
+    }
     return found;
   });
   await expect(writeOverlay(inside, added("tasks/mounted/x"))).rejects.toThrow(
@@ -120,7 +122,9 @@ test.each([
   ["over a task spelled with the long s", ["tasks/\u017Fupport"], "tasks/support", "tasks/\u017Fupport"],
 ])("refuses a path %s, and writes nothing", async (_, existing, path, twin) => {
   const { inside } = await workspace();
-  for (const directory of existing) await mkdir(join(inside, directory), { recursive: true });
+  for (const directory of existing) {
+    await mkdir(join(inside, directory), { recursive: true });
+  }
   const before = await readdir(inside, { recursive: true });
   await expect(writeOverlay(inside, added(path))).rejects.toThrow(
     `Overlay "${path}/task.yaml": ${path} differs from ${twin} only in case`,

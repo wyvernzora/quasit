@@ -33,7 +33,9 @@ export async function apiServer(
     ...settings,
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.apiPort === undefined) throw new Error("No API port");
+  if (server.apiPort === undefined) {
+    throw new Error("No API port");
+  }
   await putSecrets(server.apiPort, secrets);
   return { server, fake, entries, workspace, port: server.apiPort };
 }
@@ -42,7 +44,9 @@ export async function apiServer(
 export async function putSecrets(port: number, secrets: Record<string, string>) {
   for (const [name, value] of Object.entries(secrets)) {
     const answer = await call(port, "PUT", "/secrets/" + name, JSON.stringify({ value }));
-    if (answer.status !== 204) throw new Error(`PUT /secrets/${name} answered ${String(answer.status)}`);
+    if (answer.status !== 204) {
+      throw new Error(`PUT /secrets/${name} answered ${String(answer.status)}`);
+    }
   }
 }
 
@@ -98,7 +102,9 @@ export function call(
 /** Every run in the server's history. */
 export async function runs(server: Server) {
   const all: RunSummary[] = [];
-  for await (const summary of server.engine.runs.list()) all.push(summary);
+  for await (const summary of server.engine.runs.list()) {
+    all.push(summary);
+  }
   return all;
 }
 
@@ -107,8 +113,12 @@ export async function settledRun(port: number, runId: string, appearing = false)
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
     const got = await call(port, "GET", "/runs/" + runId);
     const { run } = got.json as { run?: { status: string } };
-    if (!run && !appearing) throw new Error(`The run is not in history: ${got.text}`);
-    if (run && run.status !== "running") return got;
+    if (!run && !appearing) {
+      throw new Error(`The run is not in history: ${got.text}`);
+    }
+    if (run && run.status !== "running") {
+      return got;
+    }
     await sleep(20);
   }
   throw new Error("The run was still running after 20 seconds");

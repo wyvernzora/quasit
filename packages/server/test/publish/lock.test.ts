@@ -46,8 +46,11 @@ function holdNext(what: { check: "wait" } | { namespace: string; fails?: boolean
   onTestFinished(() => {
     release.resolve(undefined);
   });
-  if ("check" in what) hold.check = "wait";
-  else Object.assign(hold, { held: what.namespace, fails: what.fails ?? false });
+  if ("check" in what) {
+    hold.check = "wait";
+  } else {
+    Object.assign(hold, { held: what.namespace, fails: what.fails ?? false });
+  }
 }
 
 vi.mock("../../dist/check/workspace.js", async original => {
@@ -59,7 +62,9 @@ vi.mock("../../dist/check/workspace.js", async original => {
       return async (...request: Parameters<typeof check>) => {
         const mode = hold.check;
         hold.check = undefined;
-        if (mode === "throw") throw new Error("The check broke");
+        if (mode === "throw") {
+          throw new Error("The check broke");
+        }
         if (mode === "wait") {
           hold.reached.resolve(undefined);
           await hold.release.promise;
@@ -83,7 +88,9 @@ vi.mock("@quasit/core", async original => {
             hold.held = undefined;
             hold.reached.resolve(undefined);
             await hold.release.promise;
-            if (hold.fails) throw new Error("The store broke");
+            if (hold.fails) {
+              throw new Error("The store broke");
+            }
           }
           return store.set(...args);
         },

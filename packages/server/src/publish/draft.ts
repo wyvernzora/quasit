@@ -35,10 +35,12 @@ async function matchedDraft(host: Pick<PublishHost, "drafts">, ask: PublishAsk) 
   const draft = await host.drafts.read().catch(() => {
     throw new Refusal(codes.unavailable, "The draft could not be read");
   });
-  if (ask.overlay === undefined && draft.version !== ask.version)
+  if (ask.overlay === undefined && draft.version !== ask.version) {
     throw new Refusal("conflict", "The version is not the one stored");
-  if (ask.overlay !== undefined && Object.keys(draft.overlay).length)
+  }
+  if (ask.overlay !== undefined && Object.keys(draft.overlay).length) {
     throw new Refusal(dirtyCode, "The draft holds files that are not published");
+  }
   return draft;
 }
 
@@ -57,22 +59,30 @@ export async function publishable(
 ) {
   const draft = await matchedDraft(host, ask);
   const { message, base } = ask;
-  if (base !== undefined && base !== from)
+  if (base !== undefined && base !== from) {
     throw new Refusal("stale", `The publish named ${base.slice(0, 12)}, not the deployed commit`);
+  }
   if (draft.base !== from) {
     const paths = Object.keys(draft.overlay);
     const differing = await host.repository.differing(draft.base, from, paths).catch((error: unknown) => {
       throw failedStep(error, "The draft's commit could not be compared with the deployed commit");
     });
-    if (differing.length) throw new StaleRefusal(draft.base, differing);
+    if (differing.length) {
+      throw new StaleRefusal(draft.base, differing);
+    }
   }
   // Not shallow, as a pull checks, so the branch's commit is the one a later pull would weigh. The refusal names no path.
   const at = await candidateCommit(host.repository, "The workspace", host.branch);
-  if (at !== from)
+  if (at !== from) {
     throw new Refusal("behind", `${host.branch} is at ${at.slice(0, 12)}, which no pull has deployed: pull first`);
+  }
   const rule = messageRule(message);
-  if (rule !== undefined) throw new Refusal(codes.invalid, rule + " at /message");
+  if (rule !== undefined) {
+    throw new Refusal(codes.invalid, rule + " at /message");
+  }
   const overlay = ask.overlay ?? draft.overlay;
-  if (!Object.keys(overlay).length) throw new Refusal(codes.invalid, "The draft changes nothing: it holds no file");
+  if (!Object.keys(overlay).length) {
+    throw new Refusal(codes.invalid, "The draft changes nothing: it holds no file");
+  }
   return { overlay: parseOverlay(overlay, taskFormats), version: draft.version };
 }

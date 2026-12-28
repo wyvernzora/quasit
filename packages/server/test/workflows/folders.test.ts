@@ -76,7 +76,9 @@ test("filing a running workflow, filing it elsewhere and taking it out of folder
     api: true,
     handlers: {
       claim: (input, signal) => {
-        if (t.calls("claim") === 2) return held.hold(signal);
+        if (t.calls("claim") === 2) {
+          return held.hold(signal);
+        }
         const at = typeof input.cursor === "number" ? input.cursor : 0;
         return { items: [at], cursor: at + 1 };
       },
@@ -89,8 +91,9 @@ test("filing a running workflow, filing it elsewhere and taking it out of folder
   await t.until(() => t.calls("claim") === 2);
   // Ten seconds into the interval, so a timer armed again by an edit would tick ten seconds late.
   await vi.advanceTimersByTimeAsync(10_000);
-  for (const sent of [{ ...polled, folder: "support" }, { ...polled, folder: "support/tickets" }, polled])
+  for (const sent of [{ ...polled, folder: "support" }, { ...polled, folder: "support/tickets" }, polled]) {
     expect((await t.put([sent])).status).toBe(200);
+  }
   held.release({ items: ["held"], cursor: 5 });
   await t.until(() => t.count("run finished") === 2);
   // The next tick comes a full interval after the one in flight, and not before.

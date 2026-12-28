@@ -15,7 +15,9 @@ export function spied(actual: typeof Package): typeof Package {
     ...actual,
     connectionsOf(value, secrets, drivers, base) {
       const built = actual.connectionsOf(value, secrets, drivers, base);
-      if (typeof secrets("quasit-spy-unset") !== "string") return built;
+      if (typeof secrets("quasit-spy-unset") !== "string") {
+        return built;
+      }
       connections.built++;
       return {
         ...built,

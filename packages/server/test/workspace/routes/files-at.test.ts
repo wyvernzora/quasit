@@ -63,8 +63,9 @@ test("answers not_found for any other name, without saying which kind it was", a
   const blob = git(root, "rev-parse", "main:tasks/echo/task.ts");
   const unknown = "0123456789abcdef0123456789abcdef01234567";
   const dashed = "-" + next.slice(1);
-  for (const name of [side, head.slice(0, 12), unknown, dashed, "--all", "main", next.toUpperCase(), tree, blob])
+  for (const name of [side, head.slice(0, 12), unknown, dashed, "--all", "main", next.toUpperCase(), tree, blob]) {
     expect([name, ...(await files(port, name))]).toEqual([name, 404, { code: "not_found" }]);
+  }
 });
 
 test("refuses repeated or empty names, and answers an ancestor whose files do not load as GET /files does", async () => {

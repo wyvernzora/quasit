@@ -37,10 +37,14 @@ export function ticketFixture(id: Scenario) {
         }),
       },
       execute(input) {
-        if (input.id !== id) return Promise.reject(new Error("No such ticket"));
+        if (input.id !== id) {
+          return Promise.reject(new Error("No such ticket"));
+        }
         const snapshot = { ...ticket };
         // Simulate an edit by another operator immediately after the read.
-        if (id === "stale") ticket.version++;
+        if (id === "stale") {
+          ticket.version++;
+        }
         return Promise.resolve(snapshot);
       },
     },
@@ -65,8 +69,9 @@ export function ticketFixture(id: Scenario) {
       execute(input, signal) {
         signal.throwIfAborted();
         // Check and commit without yielding. A second write at this version must fail.
-        if (input.id !== id || !ticket.open || ticket.version !== input.version || typeof input.queue !== "string")
+        if (input.id !== id || !ticket.open || ticket.version !== input.version || typeof input.queue !== "string") {
           return Promise.resolve({ applied: false });
+        }
         queue = input.queue;
         ticket.version++;
         return Promise.resolve({ applied: true });

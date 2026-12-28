@@ -29,9 +29,13 @@ export function tasksRoute(app: Hono, route: FilesRoute) {
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
   app.post("/tasks", globalRequest, limited, async c => {
     const body = await jsonBody(c);
-    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) return fail(c, codes.invalid);
+    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) {
+      return fail(c, codes.invalid);
+    }
     const requested = requestOverlay(c, body, route.overlays);
-    if (!("overlay" in requested)) return requested;
+    if (!("overlay" in requested)) {
+      return requested;
+    }
     return workspaceAnswer(c, route, () => workspaceTasks(overlaid, requested.overlay));
   });
 }

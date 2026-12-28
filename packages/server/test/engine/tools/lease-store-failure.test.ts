@@ -60,7 +60,9 @@ it("fails a lease call whose store is unavailable with tool and no text, for bot
     tools: leaseTools(store),
   });
   try {
-    for (const [target] of calls) await engine.invoke(target.replace("/", "-"), {});
+    for (const [target] of calls) {
+      await engine.invoke(target.replace("/", "-"), {});
+    }
   } finally {
     await engine.close();
   }

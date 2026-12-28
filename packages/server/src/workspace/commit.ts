@@ -8,11 +8,12 @@ import type { WorkspaceFiles } from "./files.js";
 
 /** Refuse a shallow repository, which answers ancestry wrongly near its boundary. */
 export async function refuseShallow(repository: GitRepository, workspace: string) {
-  if (await stage("The workspace repository could not be read", () => repository.shallow()))
+  if (await stage("The workspace repository could not be read", () => repository.shallow())) {
     throw new QuasitError(
       codes.invalid,
       `${workspace} is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
     );
+  }
 }
 
 /** The git repository at `workspace`, which must not be shallow. */

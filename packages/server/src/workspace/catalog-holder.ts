@@ -18,8 +18,9 @@ export function catalogHolder(initial: OverlayCatalog, workspace: string) {
         return await current.overlaid(overlay, options);
       } catch (error) {
         // The refusal keeps its class and what it carries, such as the commit it read; only its message changes.
-        if (error instanceof QuasitError && error.code === codes.invalid)
+        if (error instanceof QuasitError && error.code === codes.invalid) {
           error.message = relativeMessage(error.message, await workspaceRoots(workspace));
+        }
         throw error;
       }
     },

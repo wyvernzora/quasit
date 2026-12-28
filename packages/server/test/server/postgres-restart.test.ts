@@ -16,7 +16,9 @@ import { countingFiles, databaseServer, tree } from "./postgres-workspace.js";
 async function flowItems(server: Server) {
   const found: { startedAt: number; items: unknown }[] = [];
   for await (const summary of server.engine.runs.list()) {
-    if (summary.task !== "flow") continue;
+    if (summary.task !== "flow") {
+      continue;
+    }
     const trace = await server.engine.runs.read(summary.runId);
     const first = trace?.events[0];
     const input = first?.type === "started" ? (first.input?.value as { items?: unknown }) : undefined;

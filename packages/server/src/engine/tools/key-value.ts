@@ -13,8 +13,9 @@ async function stored<T>(work: Promise<T>) {
   try {
     return await work;
   } catch (error) {
-    if (error instanceof QuasitError && error.code === codes.invalid)
+    if (error instanceof QuasitError && error.code === codes.invalid) {
       throw new ToolError("A key, prefix or after is not valid text: it holds a NUL or an unpaired surrogate.");
+    }
     throw error;
   }
 }
@@ -36,8 +37,9 @@ export function keyValueTools(store: KeyValueStore): HostTool[] {
       driver: "host",
       async execute(input) {
         const value = input.value as Json;
-        if (Buffer.byteLength(JSON.stringify(value)) > maxValueBytes)
+        if (Buffer.byteLength(JSON.stringify(value)) > maxValueBytes) {
           throw new ToolError("The value is too large: its JSON text may hold at most 262,144 bytes in UTF-8.");
+        }
         const ttlSeconds = input.ttlSeconds as number | undefined;
         await stored(store.set(input.namespace as string, input.key as string, value, ttlSeconds));
         return {};

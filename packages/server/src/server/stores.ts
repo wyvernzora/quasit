@@ -59,13 +59,15 @@ export interface ServerStores {
  */
 export function historyOf(host: ServerHost): HistoryChoice {
   const url = host.env.DATABASE_URL;
-  if (url && host.memory)
+  if (url && host.memory) {
     throw new QuasitError(codes.invalid, "DATABASE_URL and --memory both choose where run history is kept: give one");
-  if (!url && !host.memory)
+  }
+  if (!url && !host.memory) {
     throw new QuasitError(
       codes.invalid,
       "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
     );
+  }
   return url ? { history: "postgres", url, key: encryptionKey(host.encryptionKey) } : { history: "memory" };
 }
 

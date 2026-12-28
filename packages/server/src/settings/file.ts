@@ -15,9 +15,12 @@ import { settingsDocument } from "./document.js";
  */
 export async function settingsFile(host: ServerHost) {
   const file = host.settings;
-  if (file === undefined) return undefined;
-  if (host.memory !== true)
+  if (file === undefined) {
+    return undefined;
+  }
+  if (host.memory !== true) {
     throw new QuasitError(codes.invalid, "--settings needs --memory: a server with a database keeps its own settings");
+  }
   const text = await stage(`The settings file ${file} could not be read`, () => readFile(file, "utf8"));
   try {
     return await settingsDocument(parseYaml(text), "");

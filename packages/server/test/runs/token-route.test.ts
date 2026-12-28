@@ -23,7 +23,9 @@ afterEach(() => {
 function stubApp(keyValues = inMemoryKeyValueStore()) {
   const reader: RunReader = {
     async *list() {
-      for (const summary of [] as RunSummary[]) yield Promise.resolve(summary);
+      for (const summary of [] as RunSummary[]) {
+        yield Promise.resolve(summary);
+      }
     },
     read: runId => Promise.resolve({ runId, task: "echo", startedAt: 1, status: "succeeded", events: [] }),
   };
@@ -70,7 +72,9 @@ test("answers the 192 whole hours ending with the current one, oldest first, lea
     // The hour after the window's end.
     "2026-12-27T10:00:00.000Z": { later: 5 },
   };
-  for (const [key, value] of Object.entries(counts)) await keyValues.set("quasit/tokens", key, value);
+  for (const [key, value] of Object.entries(counts)) {
+    await keyValues.set("quasit/tokens", key, value);
+  }
   const got = await stubApp(keyValues)();
   expect(got).toMatchObject({ status: 200 });
   expect(got.json).toEqual({
@@ -88,8 +92,12 @@ test("holds every hour of a window full of counts and every task name of an hour
   const keyValues = inMemoryKeyValueStore();
   const keeper = tokensKeeper(keyValues);
   const from = Date.parse("2026-12-19T10:00:00.000Z");
-  for (let index = 0; index < 193; index++) await keeper.add(from + index * hour, "every", 1);
-  for (const task of ["b", "__proto__", "a", "constructor"]) await keeper.add(now, task, 1);
+  for (let index = 0; index < 193; index++) {
+    await keeper.add(from + index * hour, "every", 1);
+  }
+  for (const task of ["b", "__proto__", "a", "constructor"]) {
+    await keeper.add(now, task, 1);
+  }
   const { json } = await stubApp(keyValues)();
   const { hours } = json as { hours: { from: string; tokens: Record<string, number> }[] };
   expect(hours).toHaveLength(192);

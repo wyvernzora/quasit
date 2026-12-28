@@ -136,7 +136,9 @@ test("a source that fails five polls in a row notifies once, and again after a s
   const claim = sequence(down, down, down, down, down, { items: [] }, down);
   const t = await triggerServer(every(), { handlers: { claim } });
   for (let tick = 1; tick <= 7; tick++) {
-    if (tick > 1) await vi.advanceTimersByTimeAsync(minute);
+    if (tick > 1) {
+      await vi.advanceTimersByTimeAsync(minute);
+    }
     await t.until(() => t.sets.length === tick);
   }
   await t.until(() => t.count("notification sent") === 2);
@@ -236,7 +238,9 @@ test("a schedule whose run is refused at five times in a row notifies once, and 
   await rm(join(t.workspace, "tasks/flow"), { recursive: true });
   await vi.advanceTimersByTimeAsync(30000);
   for (let time = 1; time <= 5; time++) {
-    if (time > 1) await vi.advanceTimersByTimeAsync(minute);
+    if (time > 1) {
+      await vi.advanceTimersByTimeAsync(minute);
+    }
     await t.until(() => t.count("run refused") === time);
   }
   await t.until(() => t.count("notification sent") === 1);
@@ -328,7 +332,9 @@ test("without onFailure a failed run, a failed poll and a refused run start noth
     },
   ]);
   const runs: string[] = [];
-  for await (const summary of t.server.engine.runs.list()) runs.push(summary.task);
+  for await (const summary of t.server.engine.runs.list()) {
+    runs.push(summary.task);
+  }
   // The refused run is recorded as unresolved, and no run of the failure task exists.
   expect(runs.sort()).toEqual(["<unresolved>", "flow"]);
   expect(t.calls("notify")).toBe(0);
@@ -393,7 +399,9 @@ test("a run that fails after close was called logs notification failed and start
   vi.spyOn(engine, "start").mockImplementation((task, input, options) => {
     const started = start(task, input, options);
     started.catch((error: unknown) => {
-      if (task === "ops/notify" && error instanceof RunError) refused.push(error.runId);
+      if (task === "ops/notify" && error instanceof RunError) {
+        refused.push(error.runId);
+      }
     });
     return started;
   });
@@ -445,7 +453,9 @@ test("stopping the scheduler and draining the notifier waits for a notification 
     .then(() => notifier.drain())
     .then(() => (stopped = true));
   const turns = async () => {
-    for (let turn = 0; turn < 5; turn++) await setImmediate();
+    for (let turn = 0; turn < 5; turn++) {
+      await setImmediate();
+    }
   };
   await turns();
   expect(stopped).toBe(false);
@@ -565,7 +575,9 @@ test("the work that watch hands to track stays pending until a failed run's noti
   const result = Promise.withResolvers<RunResult>();
   notifier.watch("flow", { runId: "r1", result: result.promise, settled: Promise.resolve() });
   const turns = async () => {
-    for (let turn = 0; turn < 5; turn++) await setImmediate();
+    for (let turn = 0; turn < 5; turn++) {
+      await setImmediate();
+    }
   };
   // As the scheduler's stop sees it: nothing handed over is still pending.
   const idle = () => tracked.every(entry => entry.done);

@@ -32,7 +32,9 @@ export const text = (snapshot: OverlaidSnapshot, name: string, file: string) =>
 
 /** What a caller sees of a binding: the target's contract once it binds, and nothing known otherwise. */
 function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck | undefined): ToolTypes {
-  if (check?.status !== "bound") return { alias, description: "" };
+  if (check?.status !== "bound") {
+    return { alias, description: "" };
+  }
   const { description, input, output } = check.contract;
   return { alias, description, input, output, pinned: Object.keys(pins) };
 }
@@ -66,8 +68,12 @@ export function checkWorkspaceTasks(
         diagnostics.push({ file, ...at(["tools", index]), code: codes.unavailable, message });
         return;
       }
-      if (result?.status === "unverified") unverified.push({ file, alias, target });
-      if (result?.status !== "failed") return;
+      if (result?.status === "unverified") {
+        unverified.push({ file, alias, target });
+      }
+      if (result?.status !== "failed") {
+        return;
+      }
       const { code, message, pin } = result;
       diagnostics.push({ file, ...at(["tools", index, ...(pin ? ["with"] : [])]), code, message });
     });

@@ -20,7 +20,9 @@ export function settingsAgain(
       workflows.queue
         .run(async () => {
           const found = await deployed();
-          if (!closing()) workflows.apply(found);
+          if (!closing()) {
+            workflows.apply(found);
+          }
         })
         .catch(() => undefined),
     /** As a settings write does, shutdown or not, since shutdown waits for every write before the connections close. */

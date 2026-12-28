@@ -35,7 +35,9 @@ export function buildConnection(name: string, entry: JsonObject, secrets: Secret
   try {
     return connectionsOf({ [name]: entry }, secrets, connectionDrivers, connectionsPath);
   } catch (error) {
-    if (!(error instanceof SecretError)) throw error;
+    if (!(error instanceof SecretError)) {
+      throw error;
+    }
     return new ConnectionProblem(name, error.code, error.path, error.message);
   }
 }
@@ -46,23 +48,30 @@ export function buildConnection(name: string, entry: JsonObject, secrets: Secret
  */
 export function takenName(name: string, { mounts, tasks }: Deployed) {
   const at = connectionsPath + "/" + name;
-  if (mounts.includes(name))
+  if (mounts.includes(name)) {
     return new ConnectionProblem(name, "taken_by_mount", at, "A deployed mount takes the name of the connection");
-  for (const task of tasks.keys())
-    if (namespace(task) === name)
+  }
+  for (const task of tasks.keys()) {
+    if (namespace(task) === name) {
       return new ConnectionProblem(
         name,
         "taken_by_task",
         at,
         "A deployed task is named inside the namespace of the connection",
       );
+    }
+  }
   return undefined;
 }
 
 /** Whether a deployed task binds a tool of the connection `name`: a target in its namespace that is no task. */
 export function bound(name: string, tasks: Deployed["tasks"]) {
-  for (const task of tasks.values())
-    for (const { target } of task.manifest.tools ?? [])
-      if (namespace(target) === name && !tasks.has(target)) return true;
+  for (const task of tasks.values()) {
+    for (const { target } of task.manifest.tools ?? []) {
+      if (namespace(target) === name && !tasks.has(target)) {
+        return true;
+      }
+    }
+  }
   return false;
 }

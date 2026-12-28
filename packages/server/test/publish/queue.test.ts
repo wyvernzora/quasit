@@ -33,7 +33,9 @@ vi.mock("@quasit/core", async original => {
       return {
         ...store,
         async set(...args: Parameters<typeof store.set>) {
-          if (args[0] === hold.failing) throw new Error("The database is down");
+          if (args[0] === hold.failing) {
+            throw new Error("The database is down");
+          }
           if (args[0] === hold.held) {
             hold.held = undefined;
             hold.reached.resolve(undefined);

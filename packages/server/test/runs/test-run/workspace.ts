@@ -75,7 +75,9 @@ export async function finished(port: number, body: object) {
 /** The start and the finish of each call of a run, by target, in the order they started. */
 export function callsOf(events: readonly RunEvent[]): { start: Started; end: Finished | undefined }[] {
   return events.flatMap(event => {
-    if (event.type !== "started") return [];
+    if (event.type !== "started") {
+      return [];
+    }
     const end = events.find(other => other.type === "finished" && other.invocationId === event.invocationId);
     return [{ start: event, end: end?.type === "finished" ? end : undefined }];
   });

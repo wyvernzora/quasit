@@ -27,8 +27,11 @@ async function totals(port: number) {
   const got = await call(port, "GET", "/runs/tokens");
   expect(got.status).toBe(200);
   const summed = new Map<string, number>();
-  for (const { tokens } of (got.json as Tokens).hours)
-    for (const [task, count] of Object.entries(tokens)) summed.set(task, (summed.get(task) ?? 0) + count);
+  for (const { tokens } of (got.json as Tokens).hours) {
+    for (const [task, count] of Object.entries(tokens)) {
+      summed.set(task, (summed.get(task) ?? 0) + count);
+    }
+  }
   return Object.fromEntries(summed);
 }
 

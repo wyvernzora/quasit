@@ -77,7 +77,9 @@ it("keeps two namespaces apart in one task, and refuses a call that names a name
     ["delete", { namespace: "other", key: "only-other" }],
     ["list", { namespace: "other" }],
   ];
-  for (const [tool, input] of named) expect((await callTool(server, tool, input)).code).toBe(codes.invalid);
+  for (const [tool, input] of named) {
+    expect((await callTool(server, tool, input)).code).toBe(codes.invalid);
+  }
   expect((await callTool(server, "other_get", { key: "only-other" })).output).toEqual({ found: true, value: 1 });
 });
 

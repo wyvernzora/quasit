@@ -18,5 +18,7 @@ it.each([
   const tool = own.find(({ contract }) => contract.name === name);
   expect(tool).toBeDefined();
   expect(tool && Object.hasOwn(tool, "readOnly")).toBe(readOnly);
-  if (readOnly) expect(tool?.readOnly).toBe(true);
+  if (readOnly) {
+    expect(tool?.readOnly).toBe(true);
+  }
 });

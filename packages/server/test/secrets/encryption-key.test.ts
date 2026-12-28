@@ -58,7 +58,9 @@ test.each([
   const error = await startWith(key);
   expect(error).toMatchObject({ code: codes.invalid, message: refusal });
   // The empty text is in every text, and the others are long enough not to appear by chance.
-  if (key) expect(String((error as Error).stack)).not.toContain(key.trim());
+  if (key) {
+    expect(String((error as Error).stack)).not.toContain(key.trim());
+  }
 });
 
 test("a server in memory neither needs nor reads the key", async () => {

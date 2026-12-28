@@ -63,7 +63,9 @@ export function triggerRuns(trigger: ServerTrigger, { engine, log, track, notifi
       own.running--;
       const runId = error instanceof RunError ? { runId: error.runId } : {};
       log({ level: "error", msg: "run refused", ...named(trigger), ...runId, error: code(error) });
-      if (!own.refusing) notifier.send({ event: "run refused", task, ...named(trigger), ...runId, code: code(error) });
+      if (!own.refusing) {
+        notifier.send({ event: "run refused", task, ...named(trigger), ...runId, code: code(error) });
+      }
       own.refusing = true;
       return { refused: error };
     }

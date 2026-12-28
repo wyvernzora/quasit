@@ -46,7 +46,9 @@ export function serverClose(opened: Opened) {
       await gate.drain();
       await Promise.all([api.drain(), notifier.drain(), tokens.drain()]);
       drained = true;
-      for (const timer of timers) clearTimeout(timer);
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
       try {
         await stage("The connections did not close", () => connections.close());
       } finally {
@@ -57,9 +59,14 @@ export function serverClose(opened: Opened) {
   }
   return ({ graceMs }: { graceMs: number }) => {
     closing ??= shutdown();
-    if (drained) return closing;
-    if (graceMs > 0) timers.add(setTimeout(cancel, Math.min(graceMs, unbounded)));
-    else cancel();
+    if (drained) {
+      return closing;
+    }
+    if (graceMs > 0) {
+      timers.add(setTimeout(cancel, Math.min(graceMs, unbounded)));
+    } else {
+      cancel();
+    }
     return closing;
   };
 }

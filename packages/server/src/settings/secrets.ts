@@ -24,9 +24,12 @@ async function named(connections: JsonObject) {
  */
 export async function settingsSecrets(given: Readonly<Record<string, string>> | undefined, connections: JsonObject) {
   const values = new Map(Object.entries(given ?? {}));
-  if (values.size === 0) return values;
+  if (values.size === 0) {
+    return values;
+  }
   const names = await named(connections);
-  if ([...values.keys()].some(name => !names.has(name)))
+  if ([...values.keys()].some(name => !names.has(name))) {
     throw new Error("Expected only secrets that a connection names at /secrets");
+  }
   return values;
 }

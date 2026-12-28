@@ -45,7 +45,9 @@ export const base = {
 /** Wait for a condition that the server's own work changes, failing after 20 seconds. */
 export async function until(condition: () => boolean) {
   for (const deadline = Date.now() + 20_000; !condition();) {
-    if (Date.now() > deadline) expect.fail("Still waiting for " + condition.toString());
+    if (Date.now() > deadline) {
+      expect.fail("Still waiting for " + condition.toString());
+    }
     await sleep(20);
   }
 }
@@ -78,7 +80,9 @@ export async function pullServer(
   const port = server.apiPort ?? 0;
   /** Commit `changed` on `main`, after removing the paths in `removed`, and return the new commit. */
   async function advance(changed: Record<string, string>, removed: readonly string[] = []) {
-    for (const path of removed) await rm(join(root, path), { recursive: true, force: true });
+    for (const path of removed) {
+      await rm(join(root, path), { recursive: true, force: true });
+    }
     await put(root, changed);
     return commit(root);
   }
