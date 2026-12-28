@@ -39,8 +39,12 @@ export type PageOutcome = { readonly page: HistoryAnswer } | { readonly error: s
  * answer for another task, or for a page other than the one being read, is dropped.
  */
 export function answered(state: HistoryState, task: string, cursor: string, outcome: PageOutcome): HistoryState {
-  if (task !== state.task || cursor !== state.asking) return state;
-  if ("error" in outcome) return { ...kept(state), failed: { cursor, error: outcome.error } };
+  if (task !== state.task || cursor !== state.asking) {
+    return state;
+  }
+  if ("error" in outcome) {
+    return { ...kept(state), failed: { cursor, error: outcome.error } };
+  }
   return { task, commits: [...state.commits, ...outcome.page.commits], read: true, cursor: outcome.page.cursor };
 }
 
@@ -57,10 +61,14 @@ const named = (wanted: string | undefined) =>
  * the commits read once `searched` of them are, selects the newest.
  */
 export function selection(state: HistoryState, wanted: string | undefined): number | undefined {
-  if (state.commits.length === 0) return undefined;
+  if (state.commits.length === 0) {
+    return undefined;
+  }
   const name = named(wanted);
   const index = name === undefined ? 0 : state.commits.findIndex(({ commit }) => commit === name);
-  if (index >= 0) return index;
+  if (index >= 0) {
+    return index;
+  }
   return state.cursor === undefined || state.commits.length >= searched ? 0 : undefined;
 }
 
@@ -71,7 +79,9 @@ export function selection(state: HistoryState, wanted: string | undefined): numb
  */
 export function comparedWith(state: HistoryState, index: number): string | null | undefined {
   const older = state.commits[index + 1];
-  if (older) return older.commit;
+  if (older) {
+    return older.commit;
+  }
   return state.cursor === undefined ? null : undefined;
 }
 
@@ -80,24 +90,12 @@ export function comparedWith(state: HistoryState, index: number): string | null 
  * commit it is compared with is on it.
  */
 export function nextRead(state: HistoryState, wanted: string | undefined): string | undefined {
-  if (!state.read) return "";
+  if (!state.read) {
+    return "";
+  }
   const index = selection(state, wanted);
-  if (index === undefined || comparedWith(state, index) === undefined) return state.cursor;
+  if (index === undefined || comparedWith(state, index) === undefined) {
+    return state.cursor;
+  }
   return undefined;
-}
-
-const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-/**
- * When a commit was made, in the browser's time zone: "Today 09:15", "12 Dec", "12 Dec 2025" in another year, or a
- * dash when git read no date.
- */
-export function committedText(at: number, now: number) {
-  if (at === 0) return "—";
-  const then = new Date(at);
-  const today = new Date(now);
-  if (then.toDateString() === today.toDateString()) return "Today " + time.format(at);
-  return (then.getFullYear() === today.getFullYear() ? day : dayOfYear).format(at);
 }

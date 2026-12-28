@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { fileDiff, largest, mostEdits, rangeText } from "../../../src/task/history/file-diff.js";
+import { fileDiff, largest } from "../../../src/task/history/file-diff.js";
+import { mostEdits, rangeText } from "../../../src/task/history/hunks.js";
 
 const text = (...lines: string[]) => lines.map(line => line + "\n").join("");
 const change = (before: string | undefined, after: string | undefined) => ({
