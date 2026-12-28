@@ -59,7 +59,7 @@ test("lists the commits that changed a task newest first, fifty a page, and page
   ]);
 });
 
-test("refuses a missing or repeated task as invalid, and an unknown or a mounted task as not_found", async () => {
+test("refuses a missing, empty or repeated task or cursor as invalid, and an unknown or a mounted task as not_found", async () => {
   const service = join(await scratch(), "service");
   init(service);
   await put(service, { "echo/task.yaml": manifest(), "echo/task.ts": "export default () => ({});\n" });
@@ -72,9 +72,12 @@ test("refuses a missing or repeated task as invalid, and an unknown or a mounted
     const { status, json } = await history(port, query);
     return [status, json];
   };
-  expect(await answer("")).toEqual([400, { code: "invalid" }]);
-  expect(await answer("task=echo&task=echo")).toEqual([400, { code: "invalid" }]);
-  expect(await answer("task=")).toEqual([400, { code: "invalid" }]);
+  const invalid = (message: string) => [400, { code: "invalid", message }];
+  expect(await answer("")).toEqual(invalid("query must have required property 'task'"));
+  expect(await answer("task=echo&task=echo")).toEqual(invalid("query/task must be string"));
+  expect(await answer("task=")).toEqual(invalid("query/task must NOT have fewer than 1 characters"));
+  expect(await answer("task=echo&cursor=")).toEqual(invalid("query/cursor must NOT have fewer than 1 characters"));
+  expect(await answer("task=echo&cursor=a&cursor=b")).toEqual(invalid("query/cursor must be string"));
   expect(await answer("task=nothing")).toEqual([404, { code: "not_found" }]);
   expect(await answer("task=bundle/echo")).toEqual([404, { code: "not_found" }]);
   expect((await answer("task=echo"))[0]).toBe(200);

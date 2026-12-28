@@ -4,11 +4,10 @@ import { type GitRepository, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import type { DeployedCommit } from "./api-commit.js";
-import { fail } from "./api-failure.js";
 import { type FilesRoute, workspaceAnswer } from "./api-files.js";
 import { inHistory } from "./commit-history.js";
+import { checked } from "./request-check.js";
 import { taskFormats } from "./drivers.js";
-import { parameters } from "./run-filter.js";
 import { workspaceTasks } from "./workspace-tasks.js";
 
 /** The most commits one page lists. */
@@ -36,10 +35,9 @@ async function page(repository: GitRepository, from: string, path: string, curso
  * a commit of a merged side branch, continues from that commit along its own first parents. Nothing is kept.
  */
 export function historyRoute(app: Hono, route: FilesRoute, source: DeployedCommit) {
-  app.get("/history", c => {
-    const given = parameters(name => c.req.queries(name), ["task", "cursor"]);
-    const [task, cursor] = given ?? [];
-    if (task === undefined) return fail(c, codes.invalid);
+  app.get("/history", checked("readTaskHistory"), c => {
+    // `checked` has held `task`, which the document requires, and `cursor` to one value each, never empty.
+    const { task, cursor } = c.req.query();
     const read = async () => {
       const { tasks, commit } = await workspaceTasks(route.overlaid, parseOverlay({}, taskFormats));
       const path = tasks.find(({ name }) => name === task)?.path;
