@@ -1,15 +1,9 @@
 import type { RunSummary } from "../api/client.js";
 import { TableHeader } from "../components/ui/table.js";
-import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
-import { taskHash, workflowHash } from "../routes/hashes.js";
-import { type Problem, rowStatus, type Workflow } from "../settings/document.js";
-import { SwitchButton } from "../controls/switch-button.js";
-import { shortName } from "../tasks/sets.js";
-import { TextLink } from "../controls/text-link.js";
+import { DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
+import type { Problem, Workflow } from "../settings/document.js";
 
-import { nextRunText } from "./next-run.js";
-import { LastRun, RunOnceButton, TriggerText } from "./cells.js";
-import { triggerWords } from "./words.js";
+import { workflowRow } from "./workflow-row.js";
 
 /** A row of the table: a workflow of the document, at its index there, with the server's problem with it. */
 export interface WorkflowRow {
@@ -17,7 +11,7 @@ export interface WorkflowRow {
   readonly problem: Problem | undefined;
 }
 
-interface Props {
+export interface TableProps {
   readonly rows: readonly WorkflowRow[];
   readonly last: (id: string) => RunSummary | null | undefined;
   readonly nextAt: (id: string) => number | undefined;
@@ -42,7 +36,7 @@ const columns = [
  * its task, its trigger in words, its newest run, when it next runs, and a button that runs it once now, which a
  * broken workflow cannot.
  */
-export function WorkflowsTable({ rows, last, nextAt, busy, onSwitch, onRunOnce }: Props) {
+export function WorkflowsTable({ rows, ...cells }: TableProps) {
   const now = Date.now();
   return (
     <DataTable>
@@ -55,49 +49,7 @@ export function WorkflowsTable({ rows, last, nextAt, busy, onSwitch, onRunOnce }
           ))}
         </DataRow>
       </TableHeader>
-      <DataBody>
-        {rows.map(({ workflow, problem }) => {
-          const status = rowStatus(workflow, problem);
-          return (
-            <DataRow key={workflow.id}>
-              <Cell>
-                <SwitchButton
-                  on={workflow.enabled}
-                  label={"Switch " + workflow.name + (workflow.enabled ? " off" : " on")}
-                  disabled={busy}
-                  onToggle={() => {
-                    onSwitch(workflow);
-                  }}
-                />
-              </Cell>
-              <Cell>
-                <TextLink href={workflowHash(workflow.id)}>{workflow.name}</TextLink>
-                {problem && <span className="block text-[12.5px] text-warn">{problem.message}</span>}
-              </Cell>
-              <Cell>
-                <TextLink href={taskHash(workflow.task)} title={workflow.task}>
-                  {shortName(workflow.task)}
-                </TextLink>
-              </Cell>
-              <Cell>
-                <TriggerText words={triggerWords(workflow.trigger)} />
-              </Cell>
-              <Cell>
-                <LastRun run={last(workflow.id)} now={now} />
-              </Cell>
-              <Cell>{nextRunText(status, nextAt(workflow.id), now)}</Cell>
-              <Cell>
-                <RunOnceButton
-                  workflow={workflow}
-                  problem={status === "broken" ? problem : undefined}
-                  small
-                  onRun={onRunOnce}
-                />
-              </Cell>
-            </DataRow>
-          );
-        })}
-      </DataBody>
+      <DataBody>{rows.map(row => workflowRow(row, { ...cells, now }))}</DataBody>
     </DataTable>
   );
 }

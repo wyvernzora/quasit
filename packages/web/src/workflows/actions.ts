@@ -4,7 +4,8 @@ import { useSay } from "../controls/toast.js";
 import type { SettingsStore } from "../settings/use-document.js";
 import type { ReadOutcome } from "../settings/workflows-state.js";
 
-import { runningOnce, runOnce, runOnceText } from "./run-once.js";
+import { runningOnce, runOnce } from "./run-once.js";
+import { runOnceText } from "./run-outcome.js";
 
 /** What a refusal of a settings write says, as the design phrases the server's refusals. */
 export const refusedText = (message: string) => "The server refused this: " + message;
