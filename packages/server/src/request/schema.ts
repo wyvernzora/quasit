@@ -14,10 +14,14 @@ interface Located {
 
 /** The parameter an entry declares, followed through a reference such as `#/components/parameters/RunId`. */
 function resolve(document: ApiDocument, entry: ApiParameter | ApiReference, at: string[]): Located {
-  if (!("$ref" in entry)) return { parameter: entry, at };
+  if (!("$ref" in entry)) {
+    return { parameter: entry, at };
+  }
   const target = entry.$ref.replace(/^#\//, "").split("/").map(unescape);
   const value = target.reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], document);
-  if (value === undefined) throw new Error(`No ${entry.$ref} in the API document`);
+  if (value === undefined) {
+    throw new Error(`No ${entry.$ref} in the API document`);
+  }
   return resolve(document, value as ApiParameter | ApiReference, target);
 }
 
@@ -47,10 +51,13 @@ function parametersOf(document: ApiDocument, path: string, method: string) {
 
 /** The operation with this ID. */
 export function find(document: ApiDocument, operationId: string): Found {
-  for (const [path, item] of Object.entries(document.paths))
-    for (const [method, operation] of Object.entries(item))
-      if (operation.operationId === operationId)
+  for (const [path, item] of Object.entries(document.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (operation.operationId === operationId) {
         return { operation, at: ["paths", path, method], parameters: parametersOf(document, path, method) };
+      }
+    }
+  }
   throw new Error(`No operation ${operationId} in the API document`);
 }
 
@@ -59,9 +66,13 @@ function parametersIn({ parameters }: Found, place: string) {
   const properties: Record<string, object> = {};
   const required: string[] = [];
   for (const { parameter, at } of parameters) {
-    if (parameter.in !== place) continue;
+    if (parameter.in !== place) {
+      continue;
+    }
     properties[parameter.name] = reference([...at, "schema"]);
-    if (parameter.required === true) required.push(parameter.name);
+    if (parameter.required === true) {
+      required.push(parameter.name);
+    }
   }
   return { type: "object", properties, required };
 }
@@ -74,22 +85,9 @@ export function parametersSchema(found: Found) {
 
 /** The schema of a request's JSON body under `body`, which may be left out unless it is required, if it has one. */
 export function bodySchema({ operation, at }: Found) {
-  if (!operation.requestBody?.content["application/json"]) return undefined;
+  if (!operation.requestBody?.content["application/json"]) {
+    return undefined;
+  }
   const body = reference([...at, "requestBody", "content", "application/json", "schema"]);
   return { type: "object", properties: { body }, required: operation.requestBody.required === true ? ["body"] : [] };
-}
-
-/** Every name the document declares: each parameter's name and each key of a schema's `properties`. */
-export function declaredNames(document: ApiDocument) {
-  const names = new Set<string>();
-  const visit = (node: unknown): void => {
-    if (typeof node !== "object" || node === null) return;
-    const { properties, name, in: place } = node as Record<string, unknown>;
-    if (typeof properties === "object" && properties !== null)
-      for (const key of Object.keys(properties)) names.add(key);
-    if (typeof name === "string" && typeof place === "string") names.add(name);
-    Object.values(node).forEach(visit);
-  };
-  visit(document);
-  return names;
 }

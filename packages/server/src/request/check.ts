@@ -5,7 +5,9 @@ import { type ApiDocument, apiDocument } from "@quasit/api";
 
 import { jsonBody } from "../runs/request.js";
 
-import { bodySchema, declaredNames, find, parametersSchema } from "./schema.js";
+import { declaredNames } from "./declared-names.js";
+import { refusal } from "./refusal.js";
+import { bodySchema, find, parametersSchema } from "./schema.js";
 import { parameterValues } from "./values.js";
 
 /**
@@ -15,38 +17,11 @@ import { parameterValues } from "./values.js";
 const documentKeys = ["openapi", "info", "security", "tags", "paths", "components", "webhooks"];
 const annotations = ["example", "xml", "externalDocs"];
 
-/**
- * Where a value failed, up to the first segment that is neither a name the document declares nor an array's index:
- * that one is a key the request chose, such as a secret's name, and is not repeated.
- */
-function named(instancePath: string, value: unknown, names: ReadonlySet<string>) {
-  const kept: string[] = [];
-  let node = value;
-  for (const segment of instancePath.split("/").slice(1)) {
-    const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
-    if (Array.isArray(node) ? !/^\d+$/.test(key) : kept.length > 0 && !names.has(key)) break;
-    kept.push(segment);
-    node = (node as Record<string, unknown>)[key];
-  }
-  return kept.join("/");
-}
-
-/**
- * The refusal of a value the validator does not accept, or undefined when it accepts it: where the value failed and
- * the rule it broke, as Ajv words the rule. Ajv's own message quotes the schema's limits and names, never the value;
- * `params`, which holds an unknown key, is never read.
- */
-function refusal(validate: ValidateFunction, value: unknown, names: ReadonlySet<string>) {
-  if (validate(value)) return undefined;
-  const [error] = validate.errors ?? [];
-  return error
-    ? [named(error.instancePath, value, names), error.message ?? error.keyword].filter(Boolean).join(" ")
-    : "";
-}
-
 /** The request's JSON body, absent when it has none and `null` when it is not JSON, which a schema may allow. */
 async function bodyOf(c: Context) {
-  if ((await c.req.arrayBuffer()).byteLength === 0) return {};
+  if ((await c.req.arrayBuffer()).byteLength === 0) {
+    return {};
+  }
   return { body: (await jsonBody(c)) ?? null };
 }
 
