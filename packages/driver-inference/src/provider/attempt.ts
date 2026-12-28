@@ -24,7 +24,9 @@ export function providerAttempt(
       }
     },
     report(raw?: Usage) {
-      if (!sent) return;
+      if (!sent) {
+        return;
+      }
       sent = false;
       invocation.emit({ type: "usage", usage: attemptUsage(raw) });
     },

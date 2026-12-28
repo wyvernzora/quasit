@@ -5,15 +5,24 @@ import { hasAuthCode } from "./auth.js";
 export type ProviderFailure = "auth" | "model" | "other";
 
 function classify(value: unknown): ProviderFailure | undefined {
-  if (hasAuthCode(value)) return "auth";
-  if (value === "model_not_found") return "model";
-  if (!value || typeof value !== "object") return;
-  if (("code" in value && value.code === "model_not_found") || ("type" in value && value.type === "model_not_found"))
+  if (hasAuthCode(value)) {
+    return "auth";
+  }
+  if (value === "model_not_found") {
     return "model";
+  }
+  if (!value || typeof value !== "object") {
+    return;
+  }
+  if (("code" in value && value.code === "model_not_found") || ("type" in value && value.type === "model_not_found")) {
+    return "model";
+  }
 }
 
-function envelope(value: unknown): ProviderFailure {
-  if (!value || typeof value !== "object") return "other";
+function classifyEnvelope(value: unknown): ProviderFailure {
+  if (!value || typeof value !== "object") {
+    return "other";
+  }
   return classify(value) ?? ("error" in value ? classify(value.error) : undefined) ?? "other";
 }
 
@@ -29,21 +38,26 @@ export function codexErrors(
     async fetch(input, init) {
       record(undefined);
       const response = await (options?.fetch ?? globalThis.fetch)(input, init);
-      if (response.status === 401) record("auth");
-      else if (response.status >= 400 && response.status < 500) {
+      if (response.status === 401) {
+        record("auth");
+      } else if (response.status >= 400 && response.status < 500) {
         // The response hook only receives status and headers. Never read a successful stream here.
         const body: unknown = await response
           .clone()
           .json()
           .catch(() => undefined);
-        record(envelope(body));
+        record(classifyEnvelope(body));
       }
       return response;
     },
     onProviderStreamEvent(event, model) {
       if (event && typeof event === "object" && "type" in event) {
-        if (event.type === "error") record(envelope(event));
-        if (event.type === "response.failed" && "response" in event) record(envelope(event.response));
+        if (event.type === "error") {
+          record(classifyEnvelope(event));
+        }
+        if (event.type === "response.failed" && "response" in event) {
+          record(classifyEnvelope(event.response));
+        }
       }
       return options?.onProviderStreamEvent?.(event, model);
     },

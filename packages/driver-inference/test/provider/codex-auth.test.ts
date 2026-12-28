@@ -105,7 +105,9 @@ test("Codex rejects invalid session choices before inference and recovers after 
   });
   expect(requests[0]).toEqual({ grant: "refresh_token", refresh: "private-revoked" });
   expect(requests.length).toBeGreaterThanOrEqual(2);
-  for (const request of requests.slice(1)) expect(request).toEqual(inference("rejected", "private-task"));
+  for (const request of requests.slice(1)) {
+    expect(request).toEqual(inference("rejected", "private-task"));
+  }
   store.save("replacement");
   const recovered = await withRuntime(store, async runtime => {
     await expect(runtime.run({ ...config, prompt: "private-recovery" })).resolves.toMatchObject(ok);

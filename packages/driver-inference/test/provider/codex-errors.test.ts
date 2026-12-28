@@ -51,7 +51,9 @@ test.each([
     store.save("initial");
 
     const provider = vi.fn(() => Promise.resolve(response()));
-    if (initial) provider.mockResolvedValueOnce(initial());
+    if (initial) {
+      provider.mockResolvedValueOnce(initial());
+    }
     vi.stubGlobal("WebSocket", undefined);
     vi.stubGlobal("fetch", provider);
     onTestFinished(() => {
