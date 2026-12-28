@@ -153,6 +153,27 @@ test("a signal during start-up stops the server once it is ready", async () => {
   expect(serving.events().map(event => event.msg)).toEqual(["ready", "stopping", "stopped"]);
 });
 
+test("a signal received while the ready line is written is acted on before its emit returns", async () => {
+  const workspace = await serverWorkspace(echo);
+  const order: string[] = [];
+  const serving = start(
+    ["serve", "--workspace", workspace, "--memory"],
+    {},
+    {
+      log(line: string) {
+        const { msg } = JSON.parse(line) as { msg: string };
+        order.push(msg);
+        if (msg === "ready") {
+          serving.source.send("SIGTERM");
+          order.push("emit returned");
+        }
+      },
+    },
+  );
+  await expect(serving.code).resolves.toBe(0);
+  expect(order).toEqual(["ready", "stopping", "emit returned", "stopped"]);
+});
+
 test("a signal during start-up stops the server before any workflow polls", async () => {
   const workspace = await serverWorkspace(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
   const fake = fakeInference();
