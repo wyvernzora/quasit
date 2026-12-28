@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { codes } from "@quasit/core";
 import { typescriptTask } from "@quasit/driver-typescript";
 
-import { code, metadata, workspace } from "./workspace.js";
+import { code, metadata, workspace } from "../support/workspace.js";
 
 describe("filesystemCatalog", () => {
   it("prepares one self-contained ESM module without evaluating it or deriving schemas from interfaces", async () => {

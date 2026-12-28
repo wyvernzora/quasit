@@ -390,7 +390,7 @@ failures both surface as `execution`.
 
 Five sequential runs per case on arm64 macOS, Node 24.15.0, quickjs-wasi 3.6.2. Durations are
 wall time from invocation through worker exit, including startup. These observations are local
-samples. The [limit tests](test/limits.test.ts) check outcomes and recovery without depending on
+samples. The [limit tests](test/sandbox/limits.test.ts) check outcomes and recovery without depending on
 these timings.
 
 | Case                                              | Observed                                            |
@@ -402,10 +402,10 @@ these timings.
 | Pending tool with 250 ms deadline                 | Timeout in 252–261 ms                               |
 | Host cancels on first tool call while guest loops | Cancelled in 27–28 ms                               |
 
-[Isolation tests](test/isolation.test.ts) overlap invocations at a shared barrier and verify distinct
-globals, prototypes and callbacks, then start another clean invocation. [Bridge tests](test/bridge.test.ts)
+[Isolation tests](test/sandbox/isolation.test.ts) overlap invocations at a shared barrier and verify distinct
+globals, prototypes and callbacks, then start another clean invocation. [Bridge tests](test/sandbox/bridge.test.ts)
 exercise independent JSON copies, identical calls completing out of order and malformed values.
 
-The [disposal test](test/disposal.test.ts) uses a separate Node process to track creation and
+The [disposal test](test/sandbox/disposal.test.ts) uses a separate Node process to track creation and
 destruction of worker resources with `async_hooks`. It checks for zero remaining workers after
 success, an exception, an allocation failure, cancellation and each time limit.

@@ -3,7 +3,7 @@ import { Worker } from "node:worker_threads";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import type { CheckedTask, CheckTask } from "./check-job.js";
+import type { CheckedTask, CheckTask } from "./job.js";
 
 /** How long a check may take and how much memory its worker may hold before it is stopped. */
 export interface CheckLimits {
@@ -27,7 +27,7 @@ export async function checkTasks(
   signal.throwIfAborted();
   const { promise, resolve, reject } = Promise.withResolvers<CheckedTask[]>();
   // A converter can print a schema's text, so the worker's output goes nowhere.
-  const worker = new Worker(new URL("./check-worker.js", import.meta.url), {
+  const worker = new Worker(new URL("./worker.js", import.meta.url), {
     workerData: tasks,
     env: {},
     execArgv: [],

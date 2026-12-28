@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { codes, type HostTool, type JsonObject } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { task, contract, engineFor, lookup } from "./tasks.js";
+import { task, contract, engineFor, lookup } from "../support/tasks.js";
 
 const read = "export default (input, {tools}) => tools.read(input)";
 const input = { id: 1 };

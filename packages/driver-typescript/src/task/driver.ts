@@ -1,7 +1,8 @@
 import { codes, QuasitError, type TaskDriver, type Execution, type JsonObject } from "@quasit/core";
 
-import type { SandboxOptions } from "./contract.js";
-import { runTask } from "./run-task.js";
+import type { SandboxOptions } from "../sandbox/options.js";
+
+import { runTask } from "./run.js";
 
 /** Version 1 carries ESM that `typescriptTask` compiled at load. Only the task format needs a compiler. */
 export function createTypeScriptDriver(limits: SandboxOptions["limits"] = {}): TaskDriver {

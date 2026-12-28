@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { runSandbox } from "@quasit/driver-typescript";
 
-import { executionBudget } from "../src/budget.js";
+import { executionBudget } from "../../src/sandbox/budget.js";
 
 test("worker initialization consumes wall time and guest accounting begins at acknowledgement", () => {
   let active = 120;

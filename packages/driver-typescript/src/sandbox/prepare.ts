@@ -1,4 +1,4 @@
-import type { SandboxOptions } from "./contract.js";
+import type { SandboxOptions } from "./options.js";
 import { createEncoder } from "./encode.js";
 import { SandboxError } from "./error.js";
 import { maxBytes, type Job } from "./messages.js";

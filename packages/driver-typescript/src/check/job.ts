@@ -1,6 +1,6 @@
-import type { TaskTypes } from "./declarations.js";
-import type { ToolReference } from "./task-facts.js";
-import type { TypeProblem } from "./type-check.js";
+import type { TaskTypes } from "./declarations/generate.js";
+import type { ToolReference } from "./references/facts.js";
+import type { TypeProblem } from "./program.js";
 
 /** One TypeScript task to check: the text of its `task.ts` and the contracts its types come from. */
 export interface CheckTask extends TaskTypes {

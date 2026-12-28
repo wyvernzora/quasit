@@ -1,12 +1,13 @@
 import ts from "typescript";
 
-import { exportProblem } from "./context-parameter.js";
-import { defaultExport } from "./default-export.js";
+import { defaultExport } from "../default-export.js";
+import { sourcePosition } from "../position.js";
+import type { TypeProblem } from "../program.js";
+
+import { exportProblem } from "./export-function.js";
 import { ownType } from "./own-type.js";
-import { scopeProblem } from "./scope-uses.js";
-import { sourcePosition } from "./source-position.js";
-import { toolUses, type ToolsTypes } from "./tool-uses.js";
-import type { TypeProblem } from "./type-check.js";
+import { scopeProblem } from "./scope.js";
+import { toolUses, type ToolsTypes } from "./uses.js";
 
 /** A place in a task's `task.ts` that names one of its tools, with its position from 1. */
 export interface ToolReference {

@@ -1,8 +1,8 @@
 import { parentPort, workerData } from "node:worker_threads";
 
-import type { CheckedTask, CheckTask } from "./check-job.js";
-import { declarations } from "./declarations.js";
-import { typeCheck } from "./type-check.js";
+import type { CheckedTask, CheckTask } from "./job.js";
+import { declarations } from "./declarations/generate.js";
+import { typeCheck } from "./program.js";
 
 /** Generate every task's declarations, then type-check all of them in one program. Runs only in a worker. */
 export async function checkJob(tasks: readonly CheckTask[]): Promise<CheckedTask[]> {

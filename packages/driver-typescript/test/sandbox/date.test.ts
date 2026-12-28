@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { HostTool } from "@quasit/core";
 
-import { contract, engineFor, lookup, task } from "./tasks.js";
+import { contract, engineFor, lookup, task } from "../support/tasks.js";
 
 const minute = 60_000;
 const start = Date.parse("2026-03-04T05:06:07.891Z");

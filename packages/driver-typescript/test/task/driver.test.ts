@@ -8,7 +8,7 @@ import { filesystemCatalog } from "@quasit/catalog";
 import { codes, createEngine, type HostTool, type JsonObject } from "@quasit/core";
 import { createTypeScriptDriver, typescriptTask } from "@quasit/driver-typescript";
 
-import { task, contract, engineFor, lookup, schema } from "./tasks.js";
+import { task, contract, engineFor, lookup, schema } from "../support/tasks.js";
 
 test("filesystem tasks receive only bound aliases and explicit schemas override TypeScript annotations", async () => {
   const root = await mkdtemp(join(tmpdir(), "quasit-tasks-"));

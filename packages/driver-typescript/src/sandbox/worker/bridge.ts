@@ -2,8 +2,9 @@ import type { MessagePort } from "node:worker_threads";
 
 import type { Deferred, QuickJS } from "quickjs-wasi";
 
+import { readMessage, type Job, type Reply, type Report } from "../messages.js";
+
 import type { callFailures } from "./call-failures.js";
-import { readMessage, type Job, type Reply, type Report } from "./messages.js";
 
 type Caps = Pick<Job, "maxCalls" | "maxToolBytes">;
 

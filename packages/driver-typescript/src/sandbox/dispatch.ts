@@ -1,6 +1,6 @@
 import { codes, QuasitError, type Json } from "@quasit/core";
 
-import type { SandboxTool } from "./contract.js";
+import type { SandboxTool } from "./options.js";
 import { SandboxError } from "./error.js";
 import type { Reply, Request } from "./messages.js";
 import { serialize } from "./prepare.js";
