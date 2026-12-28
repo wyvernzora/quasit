@@ -1,6 +1,7 @@
 /**
  * The fields of a form made from a JSON schema, for the fixed input and the poll settings of a workflow.
  */
+import { helpOf, kindOf } from "./field-kind.js";
 
 type Schema = Readonly<Record<string, unknown>>;
 
@@ -33,9 +34,6 @@ const refusing = [
   "maxProperties",
 ];
 
-/** The keywords that make a property's values more than its control can hold. */
-const combining = ["$ref", "allOf", "anyOf", "oneOf", "not", "if"];
-
 /**
  * A field of a form made from a schema, drawn as a control only when the control can hold every value the property
  * allows and give it back with its type: a select of an `enum` of scalars, which gives back the enum's own members, a
@@ -49,33 +47,6 @@ export interface Field {
   readonly optional: boolean;
   /** The property's description, its choices, or its type. */
   readonly help: string;
-}
-
-const scalar = (value: unknown) => value === null || ["string", "number", "boolean"].includes(typeof value);
-
-/** How a select names an enum's member: a string as itself, anything else as its JSON. */
-export const optionLabel = (member: unknown) => (typeof member === "string" ? member : JSON.stringify(member));
-
-function kindOf(schema: Schema): Field["kind"] {
-  if (combining.some(keyword => keyword in schema)) return "raw";
-  if (Array.isArray(schema.enum)) return schema.enum.length && schema.enum.every(scalar) ? "enum" : "raw";
-  if ("const" in schema) return "raw";
-  if (schema.type === "string") return "text";
-  if (schema.type === "boolean") return "boolean";
-  return schema.type === "number" || schema.type === "integer" ? "number" : "raw";
-}
-
-function helpOf(schema: Schema, kind: Field["kind"], options: readonly unknown[]) {
-  if (typeof schema.description === "string" && schema.description !== "") return schema.description;
-  if (kind === "enum") return "One of " + options.map(optionLabel).join(", ");
-  const type = Array.isArray(schema.type)
-    ? schema.type.join(" or ")
-    : typeof schema.type === "string"
-      ? schema.type
-      : "";
-  if (kind !== "raw") return type;
-  if ("const" in schema) return "Always " + JSON.stringify(schema.const) + ", as JSON";
-  return type === "" ? "Any value, as JSON" : type + ", as JSON";
 }
 
 function fieldOf(name: string, property: unknown, required: readonly unknown[]): Field {
@@ -96,11 +67,19 @@ export function fieldsOf(
   stored: Readonly<Record<string, unknown>> | undefined,
   leave: readonly string[] = [],
 ): Field[] | undefined {
-  if (!isSchema(schema) || refusing.some(keyword => keyword in schema)) return undefined;
-  if (schema.type !== undefined && schema.type !== "object") return undefined;
-  if (schema.additionalProperties !== false) return undefined;
+  if (!isSchema(schema) || refusing.some(keyword => keyword in schema)) {
+    return undefined;
+  }
+  if (schema.type !== undefined && schema.type !== "object") {
+    return undefined;
+  }
+  if (schema.additionalProperties !== false) {
+    return undefined;
+  }
   const properties = Object.entries(propertiesOf(schema)).filter(([name]) => !leave.includes(name));
-  if (Object.keys(stored ?? {}).some(key => !properties.some(([name]) => name === key))) return undefined;
+  if (Object.keys(stored ?? {}).some(key => !properties.some(([name]) => name === key))) {
+    return undefined;
+  }
   const required = Array.isArray(schema.required) ? schema.required : [];
   return properties.map(([name, property]) => fieldOf(name, property, required));
 }

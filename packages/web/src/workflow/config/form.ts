@@ -1,4 +1,5 @@
-import { type Edits, edited, type Stored } from "../../schema-form/values.js";
+import { edited } from "../../schema-form/edited.js";
+import type { Edits, Stored } from "../../schema-form/values.js";
 import type { Field } from "../../schema-form/fields.js";
 import type { SettingsAnswer, Workflow } from "../../settings/document.js";
 import { interval, type Unit } from "../../workflows/words.js";
@@ -76,11 +77,16 @@ export function storedSettings(form: WorkflowForm): Stored {
 export function workflowOf(form: WorkflowForm, fields: FormFields) {
   const shown = formOf(form.base);
   const fresh = form.base.id === undefined;
-  const input = edited(storedInput(form), form.input, fields.input, "input", fresh || form.task !== form.base.task);
+  const input = edited(storedInput(form), {
+    edits: form.input,
+    fields: fields.input,
+    key: "input",
+    fresh: fresh || form.task !== form.base.task,
+  });
   const polled = fresh || form.source !== form.base.trigger.source;
   const settings =
     form.kind === "poll"
-      ? edited(storedSettings(form), form.settings, fields.settings, "with", polled)
+      ? edited(storedSettings(form), { edits: form.settings, fields: fields.settings, key: "with", fresh: polled })
       : { value: undefined, errors: {} };
   const workflow = editedWorkflow({ form, shown, trigger: triggerOf(form, shown, settings.value), input: input.value });
   return {
