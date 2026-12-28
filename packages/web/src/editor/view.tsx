@@ -37,7 +37,9 @@ export function EditorView({ plan, setPlan, onAnswer }: Props) {
   const shown = base ?? {};
   const open = (to: string, line?: number) => {
     setPath(to);
-    if (line !== undefined) setGoTo({ line, count: (goTo?.count ?? 0) + 1 });
+    if (line !== undefined) {
+      setGoTo({ line, count: (goTo?.count ?? 0) + 1 });
+    }
   };
   const saved = (answer: FilesAnswer, written: Sent) => {
     setOverlay(kept => afterSave(answer.files, kept, written));

@@ -21,7 +21,9 @@ export function Sub({ warn = false, children }: { readonly warn?: boolean | unde
 /** A connection's state as an icon and a word, with why it is broken beneath, so it is never told by colour alone. */
 export function StateMark({ state }: { readonly state: ConnectionState }) {
   const look = looks[state.state];
-  if (state.state === "unknown") return <>—</>;
+  if (state.state === "unknown") {
+    return <>—</>;
+  }
   return (
     <>
       <span className={cn("inline-flex items-center gap-1.5 font-semibold", look.tone)}>
@@ -35,7 +37,9 @@ export function StateMark({ state }: { readonly state: ConnectionState }) {
 
 /** A connection's state as the chip beside its page's title. */
 export function StateChip({ state }: { readonly state: ConnectionState }) {
-  if (state.state === "unknown") return null;
+  if (state.state === "unknown") {
+    return null;
+  }
   const tone = state.state === "working" ? "ok" : state.state === "broken" ? "warn" : "mute";
   return (
     <Chip tone={tone} icon={looks[state.state].icon}>
@@ -61,7 +65,9 @@ export function SecretStatus({ secret, secrets, place }: Omit<SecretProps, "none
 
 /** The secret a connection names, in the monospace face, and whether the server holds it. */
 export function SecretName({ secret, secrets, place, none }: SecretProps) {
-  if (secret === undefined) return <>{none}</>;
+  if (secret === undefined) {
+    return <>{none}</>;
+  }
   return (
     <>
       <span className={cn("font-mono text-[12.5px]", place === "details" && "font-semibold")}>{secret}</span>

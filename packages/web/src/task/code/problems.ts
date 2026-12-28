@@ -35,7 +35,9 @@ const counted = (count: number, noun: string) => String(count) + " " + noun + (c
 /** The heading of the Problems strip, in the design's words: the errors that keep the tests from running, then notes. */
 export function problemsHeading(errors: number, notes: number) {
   const also = notes ? ", " + counted(notes, "note") : "";
-  if (errors === 0) return "No errors" + also + ".";
+  if (errors === 0) {
+    return "No errors" + also + ".";
+  }
   return counted(errors, "error") + also + ". Tests can’t run until they are fixed.";
 }
 

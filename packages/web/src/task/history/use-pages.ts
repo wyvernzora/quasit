@@ -28,7 +28,9 @@ export function useHistory(task: string, shown: boolean, wanted: string | undefi
   const idle = shown && state.asking === undefined && state.failed === undefined;
   const next = idle ? nextRead(state, wanted) : undefined;
   useEffect(() => {
-    if (next !== undefined) ask(next);
+    if (next !== undefined) {
+      ask(next);
+    }
   }, [next, ask]);
   return { state, ask };
 }

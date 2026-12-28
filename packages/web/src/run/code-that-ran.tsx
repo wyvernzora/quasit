@@ -25,14 +25,17 @@ const notKept = <p className="text-muted-foreground">The code of this run was no
 export function CodeThatRan({ run, call, sources, load }: Props) {
   const kept = run.commit !== undefined && run.overlayDigest === undefined;
   useEffect(() => {
-    if (call.task && kept) load(call.name);
+    if (call.task && kept) {
+      load(call.name);
+    }
   }, [call.task, call.name, kept]);
-  if (!call.task)
+  if (!call.task) {
     return (
       <Part title={<Title text={call.name + ": " + toolLabel(call)} />}>
         <CodeBlock lines={toolSignature(call)} path="signature.ts" />
       </Part>
     );
+  }
   const loaded = kept ? sourceFor(sources, call.name) : undefined;
   const file = loaded && "files" in loaded ? loaded.files.find(each => each.name !== "task.yaml") : undefined;
   const at = run.commit === undefined ? "" : " at " + shortCommit(run.commit);

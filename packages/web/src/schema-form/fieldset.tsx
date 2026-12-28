@@ -27,7 +27,9 @@ interface Props {
  * text of the whole object, each showing what is stored until it is edited.
  */
 export function SchemaFieldset({ legend, lead, none, whole, name, fields, stored, edits, errors, onChange }: Props) {
-  if (fields?.length === 0 && none === undefined) return null;
+  if (fields?.length === 0 && none === undefined) {
+    return null;
+  }
   const values = typeof edits === "string" ? {} : edits;
   return (
     <Fieldset legend={legend} id={fieldId(name)} tabIndex={-1}>

@@ -32,7 +32,9 @@ const numbered = new Map<string, number>();
 const inFlight = new Map<string, Promise<unknown>>();
 const listeners = new Set<() => void>();
 const changed = () => {
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 };
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -69,11 +71,15 @@ export function startTest(
   body: object,
   pinned = nothingPinned,
 ): Promise<{ runId: string } | { error: unknown } | undefined> {
-  if (inFlight.has(task)) return Promise.resolve(undefined);
+  if (inFlight.has(task)) {
+    return Promise.resolve(undefined);
+  }
   const overlay = overlayBody(draftState().files);
   const request = post<{ runId?: string }>("/runs", { ...body, ...overlay })
     .then(({ runId }) => {
-      if (runId === undefined) throw new TypeError("The answer names no run.");
+      if (runId === undefined) {
+        throw new TypeError("The answer names no run.");
+      }
       addTest(task, runId, pinned, overlay.overlay !== undefined);
       return { runId };
     })

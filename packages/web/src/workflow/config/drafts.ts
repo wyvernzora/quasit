@@ -59,14 +59,18 @@ export const createdText = (name: string) => "Created " + name + ". It is on. No
 
 /** What the browser refuses of a name: none, or one with white space at either end. */
 export function nameError(name: string) {
-  if (name === "") return "Give the workflow a name.";
+  if (name === "") {
+    return "Give the workflow a name.";
+  }
   return name.trim() === name ? undefined : "A name can't start or end with a space.";
 }
 
 /** The sentence under the Trigger fieldset. */
 export function triggerHelp(form: WorkflowForm) {
   const task = shortName(form.task);
-  if (form.kind === "schedule") return "Starts " + task + " at the times the expression names.";
+  if (form.kind === "schedule") {
+    return "Starts " + task + " at the times the expression names.";
+  }
   const every = form.every === "" ? "" : " every " + everyText(Number(form.every) * unitSeconds(form.unit));
   return "Polls " + shortName(form.source) + every + " and starts " + task + " each time it returns items.";
 }

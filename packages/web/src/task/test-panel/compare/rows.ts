@@ -58,9 +58,13 @@ function callsOf({ answer, pinned }: Compared) {
   };
   const { run, events } = answer;
   const roots = callTree(events, run.status);
-  for (const root of roots) walk(root, root.name, callName(root), 0);
+  for (const root of roots) {
+    walk(root, root.name, callName(root), 0);
+  }
   const end = [run.status, runError(events, roots)];
-  if (!roots.length) calls.set(run.task + "\n0", { label: shortName(run.task), text: stoppedLine(answer) ?? "", end });
+  if (!roots.length) {
+    calls.set(run.task + "\n0", { label: shortName(run.task), text: stoppedLine(answer) ?? "", end });
+  }
   return calls;
 }
 

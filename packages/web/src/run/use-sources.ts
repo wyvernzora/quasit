@@ -14,7 +14,9 @@ export function useSources(runId: string) {
   const asked = useRef(new Set<string>());
   const load = useCallback(
     (task: string) => {
-      if (asked.current.has(task)) return;
+      if (asked.current.has(task)) {
+        return;
+      }
       asked.current.add(task);
       const keep = (loaded: SourceLoad) => {
         setSources(now => withSource(now, task, loaded));

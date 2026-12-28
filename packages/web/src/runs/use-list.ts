@@ -23,12 +23,16 @@ interface RunPage {
 export function useRunList(filters: RunFilters, active: boolean, ms = listRefreshMs) {
   const base = listPath(filters);
   const [rows, setRows] = useState({ base, limit: pageSize });
-  if (rows.base !== base) setRows({ base, limit: pageSize });
+  if (rows.base !== base) {
+    setRows({ base, limit: pageSize });
+  }
   const limit = rows.base === base ? rows.limit : pageSize;
   const path = listPath(filters, limit);
   const newest = usePoll(() => get<RunPage>(path), ms, active, path);
   const [last, setLast] = useState<{ readonly base: string; readonly page: RunPage }>();
-  if (newest.data && last?.page !== newest.data) setLast({ base, page: newest.data });
+  if (newest.data && last?.page !== newest.data) {
+    setLast({ base, page: newest.data });
+  }
   const page = newest.data ?? (last?.base === base ? last.page : undefined);
   const more = () => {
     setRows({ base, limit: moreRows(limit) });

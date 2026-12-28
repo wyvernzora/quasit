@@ -71,17 +71,27 @@ export function formErrors(
 ): FormErrors {
   const errors: Partial<Record<FormField, string>> = {};
   const stored = connectionsOf(settings).find(([name]) => name === (editing ?? form.name))?.[1];
-  if (form.name === "") errors.name = "Enter a name.";
-  else if (!/^[A-Za-z0-9_-]+$/.test(form.name)) errors.name = "Use letters, digits, hyphens and underscores.";
-  if (form.url === "") errors.url = "Enter a URL.";
-  if (form.secret === "") return errors;
-  if (form.header === "") errors.header = "Enter the header’s name.";
+  if (form.name === "") {
+    errors.name = "Enter a name.";
+  } else if (!/^[A-Za-z0-9_-]+$/.test(form.name)) {
+    errors.name = "Use letters, digits, hyphens and underscores.";
+  }
+  if (form.url === "") {
+    errors.url = "Enter a URL.";
+  }
+  if (form.secret === "") {
+    return errors;
+  }
+  if (form.header === "") {
+    errors.header = "Enter the header’s name.";
+  }
   if ((editing === undefined || stored?.auth === undefined) && errors.name === undefined) {
     const [other] = otherUsers(settings, form.name, form.name);
-    if (form.name.length > secretLength)
+    if (form.name.length > secretLength) {
       errors.name = "A connection with a secret needs a name of at most 64 characters.";
-    else if (other !== undefined)
+    } else if (other !== undefined) {
       errors.name = "Connection " + other + " already uses a secret named " + form.name + ".";
+    }
   }
   return errors;
 }

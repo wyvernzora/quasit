@@ -23,7 +23,7 @@ export function RevertAll({ count, tasks, close }: Props) {
   const cancelled = useRef(false);
   const say = useSay();
   const words = revertAllWords(count, tasks);
-  if (asking)
+  if (asking) {
     return (
       <RevertConfirm
         words={words}
@@ -41,11 +41,14 @@ export function RevertAll({ count, tasks, close }: Props) {
         }}
       />
     );
+  }
   return (
     <div className="mt-1 border-t border-hairline px-1 pt-2 pb-0.5">
       <ConsoleButton
         ref={button => {
-          if (cancelled.current) button?.focus();
+          if (cancelled.current) {
+            button?.focus();
+          }
           cancelled.current = false;
         }}
         role="menuitem"

@@ -60,7 +60,9 @@ test("a tool's signature gives an array's member types and names a member hidden
 
 test("a tool's signature stops at the fixed depth of a value nested thousands deep", () => {
   let value: unknown = { leaf: true };
-  for (let depth = 0; depth < 20_000; depth++) value = { next: value };
+  for (let depth = 0; depth < 20_000; depth++) {
+    value = { next: value };
+  }
   const call: Call = {
     ...{ id: "c", name: "zendesk/request", driver: "http", task: false, status: "succeeded", startedAt: 0 },
     ...{ messages: [], retries: [], children: [], input: { value: {} }, output: { value } },

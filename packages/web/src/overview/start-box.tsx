@@ -6,7 +6,7 @@ import { Box } from "./box.js";
 
 /** One box of what starts a task: a workflow that starts or polls it, the failure settings, or a task that calls it. */
 export function StartBox({ start }: { readonly start: Start }) {
-  if ("caller" in start)
+  if ("caller" in start) {
     return (
       <Box
         icon="task"
@@ -16,7 +16,10 @@ export function StartBox({ start }: { readonly start: Start }) {
         href={taskHash(start.caller)}
       />
     );
-  if ("told" in start) return <Box icon="bell" title="Server settings" sub="Told about failures" />;
+  }
+  if ("told" in start) {
+    return <Box icon="bell" title="Server settings" sub="Told about failures" />;
+  }
   const starter = "workflow" in start ? start.workflow : start.poller;
   return (
     <Box

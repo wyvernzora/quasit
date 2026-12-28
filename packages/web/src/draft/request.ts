@@ -10,13 +10,17 @@ export type Stored = { readonly draft: DraftBase } | "off";
 export async function storeOnce(next: (files: DraftFiles) => DraftFiles, known?: DraftBase): Promise<Stored> {
   for (let again = false; ; again = true) {
     const read = !again && known ? known : await readDraft();
-    if (read === "off") return "off";
+    if (read === "off") {
+      return "off";
+    }
     const files = next(read.overlay);
     try {
       const version = await writeDraft(read.version, files);
       return { draft: { version, overlay: files } };
     } catch (error) {
-      if (again || !isConflict(error)) throw error;
+      if (again || !isConflict(error)) {
+        throw error;
+      }
     }
   }
 }

@@ -33,7 +33,9 @@ export function TaskWorkflows({ row, settings, active }: Props) {
   const actions = useWorkflowActions(settings);
   const { error, busy } = settings.state;
   const failure = error !== undefined && <SettingsFailure error={error} />;
-  if (rows === undefined) return failure || <p className="text-muted-foreground">Reading the workflows…</p>;
+  if (rows === undefined) {
+    return failure || <p className="text-muted-foreground">Reading the workflows…</p>;
+  }
   if (rows.length === 0) {
     const note = noWorkflowNote(task.name, row);
     const open = () => {

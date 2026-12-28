@@ -24,7 +24,9 @@ function whole(payload: Payload | undefined) {
  * none.
  */
 export function answerOf(call: Call): Answer | undefined {
-  if (call.status !== "succeeded" || (call.task && call.driver !== "inference")) return undefined;
+  if (call.status !== "succeeded" || (call.task && call.driver !== "inference")) {
+    return undefined;
+  }
   const [input, output] = [whole(call.input), whole(call.output)];
   return input && output ? { input, output } : undefined;
 }
@@ -35,7 +37,9 @@ export function answerOf(call: Call): Answer | undefined {
  */
 export function addAnswer(text: string, target: string, answer: Answer): string {
   const parsed: unknown = text.trim() ? JSON.parse(text) : {};
-  if (!isObject(parsed)) throw new Error("The answers are not a JSON object");
+  if (!isObject(parsed)) {
+    throw new Error("The answers are not a JSON object");
+  }
   const entries = Array.isArray(parsed[target]) ? (parsed[target] as unknown[]) : [];
   const same = (entry: unknown) => isObject(entry) && JSON.stringify(entry.input) === JSON.stringify(answer.input);
   const answers = { ...parsed, [target]: entries.some(same) ? entries : [...entries, answer] };

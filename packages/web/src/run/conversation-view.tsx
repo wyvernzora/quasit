@@ -11,7 +11,9 @@ const verdicts = {
 
 /** One part of a model's reply: its text, or a tool call paired with the reply it got. */
 function PartView({ part }: { part: Part }) {
-  if (part.kind === "text") return <pre className="said">{part.text}</pre>;
+  if (part.kind === "text") {
+    return <pre className="said">{part.text}</pre>;
+  }
   const label = part.verdict ? verdicts[part.verdict] : "tool call";
   return (
     <div className={"tool-call " + (part.verdict ?? "")}>
@@ -35,7 +37,7 @@ function PartView({ part }: { part: Part }) {
 }
 
 function EntryView({ entry }: { entry: Entry }) {
-  if (entry.kind === "prompt")
+  if (entry.kind === "prompt") {
     return (
       <div className={"message " + entry.role}>
         <strong>{entry.role}</strong>{" "}
@@ -43,13 +45,15 @@ function EntryView({ entry }: { entry: Entry }) {
         <pre>{entry.text}</pre>
       </div>
     );
-  if (entry.kind === "other")
+  }
+  if (entry.kind === "other") {
     return (
       <div className="message">
         <strong>{entry.message.role}</strong>
         <pre>{jsonText(entry.message)}</pre>
       </div>
     );
+  }
   return (
     <div className="message assistant">
       <strong>assistant</strong> <span className="driver">{entry.stopReason}</span>

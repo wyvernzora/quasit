@@ -37,9 +37,13 @@ export function DraftEditor({ path, text, marks, label, onChange }: Props) {
   const changed = useRef(onChange);
   changed.current = onChange;
   useEffect(() => {
-    if (!host.current) return;
+    if (!host.current) {
+      return;
+    }
     const listener = EditorView.updateListener.of(update => {
-      if (update.docChanged) changed.current(update.state.doc.toString());
+      if (update.docChanged) {
+        changed.current(update.state.doc.toString());
+      }
     });
     const named = EditorView.contentAttributes.of({ "aria-label": label });
     made.current = [basicSetup, language(path), lintGutter(), fill, named, listener];
@@ -56,9 +60,13 @@ export function DraftEditor({ path, text, marks, label, onChange }: Props) {
   const shown = JSON.stringify(marks);
   useEffect(() => {
     const current = view.current;
-    if (!current || !made.current) return;
+    if (!current || !made.current) {
+      return;
+    }
     const next = outsideState(current.state, text, made.current);
-    if (next !== current.state) current.setState(next);
+    if (next !== current.state) {
+      current.setState(next);
+    }
     current.dispatch(
       setDiagnostics(
         current.state,

@@ -27,7 +27,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  */
 export function connectionsOf(settings: Settings | undefined): readonly (readonly [string, ConnectionEntry])[] {
   const connections = settings?.connections;
-  if (!isObject(connections)) return [];
+  if (!isObject(connections)) {
+    return [];
+  }
   return Object.entries(connections).flatMap(([name, entry]) =>
     isObject(entry) ? [[name, entry as unknown as ConnectionEntry] as const] : [],
   );

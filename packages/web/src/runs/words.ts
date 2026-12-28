@@ -23,30 +23,44 @@ export interface Words {
  * workflow when one was named), or the server reporting a failure, with the run it reports when it names one.
  */
 export function startedBy(run: RunSummary): Words {
-  if (run.origin === "trigger") return { text: run.workflow?.name ?? "A workflow", href: "#workflows" };
-  if (run.origin === "failure")
+  if (run.origin === "trigger") {
+    return { text: run.workflow?.name ?? "A workflow", href: "#workflows" };
+  }
+  if (run.origin === "failure") {
     return run.failedRun === undefined
       ? { text: "Told about a failure" }
       : { text: "Failure of " + shortRun(run.failedRun), href: runHash(run.failedRun) };
-  if (run.test) return { text: "Test" };
+  }
+  if (run.test) {
+    return { text: "Test" };
+  }
   return { text: "By hand" + (run.workflow ? ", " + run.workflow.name : "") };
 }
 
 /** The same, as the run page's sub-line words it, before the run it reports when it names one. */
 export function startedByLine(run: RunSummary): { readonly text: string; readonly run?: string } {
-  if (run.origin === "trigger") return { text: "started by " + (run.workflow?.name ?? "a workflow") };
-  if (run.origin === "failure")
+  if (run.origin === "trigger") {
+    return { text: "started by " + (run.workflow?.name ?? "a workflow") };
+  }
+  if (run.origin === "failure") {
     return run.failedRun === undefined
       ? { text: "told about a failure" }
       : { text: "told about the failure of ", run: run.failedRun };
-  if (run.test) return { text: "a test" };
+  }
+  if (run.test) {
+    return { text: "a test" };
+  }
   return { text: "started by hand" + (run.workflow ? ", " + run.workflow.name : "") };
 }
 
 /** How long a run took, "… so far" while it runs, or a dash for one that stopped without recording when. */
 export function tookText(run: RunSummary, now: number) {
-  if (run.endedAt !== undefined) return formatDuration(run.endedAt - run.startedAt);
-  if (run.status === "running") return formatDuration(Math.max(0, now - run.startedAt)) + " so far";
+  if (run.endedAt !== undefined) {
+    return formatDuration(run.endedAt - run.startedAt);
+  }
+  if (run.status === "running") {
+    return formatDuration(Math.max(0, now - run.startedAt)) + " so far";
+  }
   return "—";
 }
 
@@ -67,6 +81,8 @@ export function startedText(at: number, now: number) {
 export type Version = { readonly draft: true } | { readonly commit: string } | undefined;
 
 export function versionOf(run: RunSummary): Version {
-  if (run.overlayDigest !== undefined) return { draft: true };
+  if (run.overlayDigest !== undefined) {
+    return { draft: true };
+  }
   return run.commit === undefined ? undefined : { commit: shortCommit(run.commit) };
 }

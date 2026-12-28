@@ -46,7 +46,9 @@ export function TestResults({ tests, shown }: Props) {
   const failure = selected && failures.get(selected.runId);
   const answered = (test: TestResult) => (answer: RunAnswer) => {
     setAnswers(held => listed(held, tests).set(test.runId, answer));
-    if (answer.run.status === "running" || told.has(test.runId)) return;
+    if (answer.run.status === "running" || told.has(test.runId)) {
+      return;
+    }
     told.add(test.runId);
     say(endText(test.n, answer), "info");
   };

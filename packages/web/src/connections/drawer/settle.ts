@@ -20,9 +20,15 @@ export interface Settled {
  * it, and is cleared once the save is saved or not known. No error, refusal or toast holds it.
  */
 export function settle(form: ConnectionForm, result: SaveResult): Settled {
-  if ("errors" in result) return { form, errors: result.errors };
-  if ("refused" in result) return { form, errors: {}, refused: result.refused };
-  if ("unknown" in result) return { form: { ...form, secret: "" }, errors: {}, refused: result.unknown, unknown: true };
+  if ("errors" in result) {
+    return { form, errors: result.errors };
+  }
+  if ("refused" in result) {
+    return { form, errors: {}, refused: result.refused };
+  }
+  if ("unknown" in result) {
+    return { form: { ...form, secret: "" }, errors: {}, refused: result.unknown, unknown: true };
+  }
   const toast = result.added ? addedText(result.saved) : savedText(result.saved);
   return { form: { ...form, secret: "" }, errors: {}, toast };
 }
@@ -47,7 +53,9 @@ export const notSavedText = (name: string) => "Connection " + name + " was not s
  * what came of the save.
  */
 export function completion(next: Settled, open: boolean, name: string) {
-  if (open) return { settles: true, closes: next.toast !== undefined, toast: next.toast };
+  if (open) {
+    return { settles: true, closes: next.toast !== undefined, toast: next.toast };
+  }
   const toast = next.toast ?? (next.unknown ? notKnownText(name) : notSavedText(name));
   return { settles: false, closes: false, toast };
 }

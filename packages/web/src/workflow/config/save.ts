@@ -42,15 +42,20 @@ export async function saveForm(
   keys: readonly string[],
 ): Promise<SaveResult> {
   const { answer } = settings.state;
-  if (answer === undefined || settings.state.busy !== undefined)
+  if (answer === undefined || settings.state.busy !== undefined) {
     return { refused: "The settings are being read or written. Save again in a moment." };
+  }
   const conflict = conflictOf(answer, form.base);
-  if (conflict) return { conflict };
+  if (conflict) {
+    return { conflict };
+  }
   const { workflow: edited, errors } = workflowOf(form, fields);
   const stored = answer.settings.workflows.find(each => each.id === form.base.id);
   const workflow = stored ? overStored(stored, edited) : identified(edited);
   const name = nameError(form.name);
-  if (name !== undefined || Object.keys(errors).length) return { errors: { ...(name && { name }), ...errors } };
+  if (name !== undefined || Object.keys(errors).length) {
+    return { errors: { ...(name && { name }), ...errors } };
+  }
   const before = answer.settings.workflows.map(each => each.id);
   const index = base ? before.indexOf(base.id) : before.length;
   const outcome = await settings.write(saveBody(answer, workflow));
@@ -68,8 +73,12 @@ export async function saveForm(
     }
     return { refused: unansweredText(reread) };
   }
-  if (error.status === 409) return { reread: answer.version };
-  if (error.code !== "invalid") return { refused: describe(error) };
+  if (error.status === 409) {
+    return { reread: answer.version };
+  }
+  if (error.code !== "invalid") {
+    return { refused: describe(error) };
+  }
   const key = refusedField(error.message, index, keys);
   return key === undefined
     ? { refused: refusedText(error.message) }
@@ -78,5 +87,7 @@ export async function saveForm(
 
 /** Open `hash` once a write settles, unless the address has moved on from `sent`, the page that sent the write. */
 export function goFrom(sent: string, hash: string) {
-  if (location.hash === sent) location.hash = hash;
+  if (location.hash === sent) {
+    location.hash = hash;
+  }
 }

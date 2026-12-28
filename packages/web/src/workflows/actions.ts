@@ -30,20 +30,28 @@ export function useWorkflowActions(settings: SettingsStore) {
   /** Switch a workflow, the toast ending with `applies`, the screen's words for a change that applies at once. */
   const toggle = (workflow: Workflow, applies: string) => {
     const { answer } = settings.state;
-    if (answer === undefined || settings.state.busy !== undefined) return;
+    if (answer === undefined || settings.state.busy !== undefined) {
+      return;
+    }
     const enabled = !workflow.enabled;
     void settings.write(switchBody(answer, workflow.id, enabled)).then(outcome => {
-      if ("answer" in outcome) say(workflow.name + " is " + (enabled ? "on" : "off") + " now. " + applies);
-      else if (unanswered(outcome.error)) say(unansweredText(outcome.reread), "info");
-      else if (outcome.error instanceof ApiError && outcome.error.status === 409)
+      if ("answer" in outcome) {
+        say(workflow.name + " is " + (enabled ? "on" : "off") + " now. " + applies);
+      } else if (unanswered(outcome.error)) {
+        say(unansweredText(outcome.reread), "info");
+      } else if (outcome.error instanceof ApiError && outcome.error.status === 409) {
         say("The settings changed elsewhere, so the switch was not applied. Check it and try again.", "info");
-      else if (outcome.error instanceof ApiError && outcome.error.code === "invalid")
+      } else if (outcome.error instanceof ApiError && outcome.error.code === "invalid") {
         say(refusedText(outcome.error.message), "info");
-      else say(describe(outcome.error), "info");
+      } else {
+        say(describe(outcome.error), "info");
+      }
     });
   };
   const run = (workflow: Workflow) => {
-    if (runningOnce(workflow.id)) return;
+    if (runningOnce(workflow.id)) {
+      return;
+    }
     void runOnce(workflow).then(outcome => {
       say(runOnceText(outcome, workflow), "error" in outcome ? "info" : "now");
     });

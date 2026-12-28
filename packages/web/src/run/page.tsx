@@ -36,8 +36,10 @@ export function RunPage({ runId, invocationId }: Props) {
   const trace = usePoll(() => get<RunAnswer>(runPath(runId)), runRefreshMs, running, runId);
   const { sources, load } = useSources(runId);
   const status = trace.data?.run.status;
-  if (status !== undefined && (status === "running") !== running) setRunning(status === "running");
-  if (!trace.data)
+  if (status !== undefined && (status === "running") !== running) {
+    setRunning(status === "running");
+  }
+  if (!trace.data) {
     return (
       <Page label={"Run " + shortRun(runId)}>
         <PageHeader
@@ -47,6 +49,7 @@ export function RunPage({ runId, invocationId }: Props) {
         <p className={trace.error ? "text-bad" : "text-muted-foreground"}>{trace.error ?? "Reading the run…"}</p>
       </Page>
     );
+  }
   const { run, events, incompleteTail } = trace.data;
   const calls = callTree(events, run.status);
   const root = calls[0];

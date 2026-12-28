@@ -12,10 +12,14 @@ export function readFor<T>(load: () => Promise<T>, key: string, set: (state: Pol
   let wanted = true;
   load().then(
     data => {
-      if (wanted) set({ key, data });
+      if (wanted) {
+        set({ key, data });
+      }
     },
     (error: unknown) => {
-      if (wanted) set({ key, error: describe(error) });
+      if (wanted) {
+        set({ key, error: describe(error) });
+      }
     },
   );
   return () => {
@@ -44,7 +48,9 @@ export function useRead<T>(load: () => Promise<T>, key: string | undefined) {
   const loader = useRef(load);
   loader.current = load;
   useEffect(() => {
-    if (key === undefined) return;
+    if (key === undefined) {
+      return;
+    }
     return readFor(loader.current, key, setState);
   }, [key, round]);
   const reload = () => {

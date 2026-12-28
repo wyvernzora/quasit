@@ -10,7 +10,7 @@ import { everyText, triggerWords } from "../workflows/words.js";
 export function TriggerBox({ workflow }: { readonly workflow: Workflow }) {
   const words = triggerWords(workflow.trigger);
   const { source, every } = workflow.trigger;
-  if ("text" in words)
+  if ("text" in words) {
     return (
       <Box
         icon="clock"
@@ -20,6 +20,7 @@ export function TriggerBox({ workflow }: { readonly workflow: Workflow }) {
         href={taskHash(source)}
       />
     );
+  }
   return (
     <Box
       icon="clock"

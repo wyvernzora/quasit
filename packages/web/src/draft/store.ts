@@ -33,12 +33,16 @@ let [clock, applied] = [0, 0];
 
 function changed() {
   snapshot = undefined;
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 const writer = draftWriter(changed, news => {
   applied = ++clock;
-  if (news === "off") [status, error] = ["off", undefined];
+  if (news === "off") {
+    [status, error] = ["off", undefined];
+  }
 });
 
 /** The draft as it stands now. */
@@ -60,14 +64,20 @@ export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
  * A failed read keeps what was read before and says why.
  */
 export async function loadDraft() {
-  if (writer.state().saving) return;
+  if (writer.state().saving) {
+    return;
+  }
   const read = ++clock;
   const answer = await readDraft().catch((failed: unknown) => ({ error: describe(failed) }));
-  if (read < applied) return;
+  if (read < applied) {
+    return;
+  }
   applied = read;
-  if (answer === "off") writer.take(answer);
-  else if ("error" in answer) error = answer.error;
-  else {
+  if (answer === "off") {
+    writer.take(answer);
+  } else if ("error" in answer) {
+    error = answer.error;
+  } else {
     writer.take(answer);
     [status, error] = ["read", undefined];
   }

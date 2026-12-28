@@ -22,8 +22,12 @@ export interface Source {
  * writes it, so that two inputs the server takes as equal read as one.
  */
 function canonical(value: unknown): string {
-  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
-  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonical).join(",") + "]";
+  }
+  if (typeof value !== "object" || value === null) {
+    return JSON.stringify(value);
+  }
   const keys = Object.keys(value).sort();
   return (
     "{" +
@@ -48,14 +52,22 @@ export function runSource({ run, events }: RunAnswer): Source {
   // millisecond; where each call's first start stands in the trace puts them in order.
   const started = new Map<string, number>();
   events.forEach((event, at) => {
-    if (event.type === "started" && !started.has(event.invocationId)) started.set(event.invocationId, at);
+    if (event.type === "started" && !started.has(event.invocationId)) {
+      started.set(event.invocationId, at);
+    }
   });
   for (const call of below.sort((a, b) => (started.get(a.id) ?? 0) - (started.get(b.id) ?? 0))) {
-    if (call.status !== "succeeded" || !call.input || !("value" in call.input)) continue;
-    if (!call.output || !("value" in call.output)) continue;
+    if (call.status !== "succeeded" || !call.input || !("value" in call.input)) {
+      continue;
+    }
+    if (!call.output || !("value" in call.output)) {
+      continue;
+    }
     const seen = byInput.get(call.name) ?? new Map<string, { input: unknown; output: unknown }>();
     const key = canonical(call.input.value);
-    if (!seen.has(key)) seen.set(key, { input: call.input.value, output: call.output.value });
+    if (!seen.has(key)) {
+      seen.set(key, { input: call.input.value, output: call.output.value });
+    }
     byInput.set(call.name, seen);
   }
   const recorded = new Map<string, readonly Entry[]>();

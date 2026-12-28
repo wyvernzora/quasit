@@ -22,11 +22,15 @@ export function paint(line: string, path: string): Token[] {
   const tokens: Token[] = [];
   let at = 0;
   for (const match of line.matchAll(new RegExp(pattern))) {
-    if (match.index > at) tokens.push({ text: line.slice(at, match.index), kind: "text" });
+    if (match.index > at) {
+      tokens.push({ text: line.slice(at, match.index), kind: "text" });
+    }
     const group = match.slice(1).findIndex(Boolean);
     tokens.push({ text: match[0], kind: kinds[group] ?? "text" });
     at = match.index + match[0].length;
   }
-  if (at < line.length) tokens.push({ text: line.slice(at), kind: "text" });
+  if (at < line.length) {
+    tokens.push({ text: line.slice(at), kind: "text" });
+  }
   return tokens;
 }

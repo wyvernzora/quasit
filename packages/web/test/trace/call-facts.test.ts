@@ -71,7 +71,9 @@ test("a value in brief shows two fields, a nested object as braces", () => {
 
 test("the line under a call stops at a fixed depth, however deep its output nests", () => {
   let rows: unknown = [];
-  for (let depth = 0; depth < 20_000; depth++) rows = [rows];
+  for (let depth = 0; depth < 20_000; depth++) {
+    rows = [rows];
+  }
   expect(outcomeLine(call("t", { output: { value: { rows } } }))).toBe("rows: [[…]]");
   expect(brief({ list: [{ a: 1 }, [2], []] })).toBe("list: [{…}, […], …]");
 });

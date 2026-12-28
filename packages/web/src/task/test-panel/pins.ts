@@ -32,7 +32,9 @@ export const offerHelp = (runId: string) =>
  */
 export function pinText(entries: readonly Entry[], runId: string, task: boolean) {
   const run = shortRun(runId);
-  if (entries.length === 1) return "Answers " + brief(entries[0]?.output) + ", recorded in " + run + ".";
+  if (entries.length === 1) {
+    return "Answers " + brief(entries[0]?.output) + ", recorded in " + run + ".";
+  }
   const other = task ? "runs the task." : "is refused.";
   return "Answers " + String(entries.length) + " calls as recorded in " + run + ". A call with another input " + other;
 }
@@ -46,8 +48,11 @@ export function pinnedAnswers(targets: readonly string[], recorded: RecordedAnsw
   let missing = false;
   for (const target of targets) {
     const entries = recorded.get(target) ?? [];
-    if (entries.length) answers.set(target, entries);
-    else missing = true;
+    if (entries.length) {
+      answers.set(target, entries);
+    } else {
+      missing = true;
+    }
   }
   return { answers, missing };
 }

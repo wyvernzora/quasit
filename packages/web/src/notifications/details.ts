@@ -20,7 +20,9 @@ export function runDetail({ run, events }: RunAnswer) {
   const failed = firstFailed(calls);
   const error = runError(events, calls);
   const words = failed ? failedCallText(failed) : error === undefined ? statusLook(run.status).word : endedText(error);
-  if (writeBanner(calls, run.status) === undefined) return words;
+  if (writeBanner(calls, run.status) === undefined) {
+    return words;
+  }
   return (words.endsWith(".") ? words : words + ".") + " A write had already completed.";
 }
 
@@ -39,7 +41,9 @@ export function detailReader(load: (runId: string) => Promise<RunAnswer>) {
   const pump = () => {
     while (reading < detailReads) {
       const runId = queue[0];
-      if (runId === undefined) return;
+      if (runId === undefined) {
+        return;
+      }
       queue = queue.slice(1);
       started.add(runId);
       reading++;
@@ -50,7 +54,9 @@ export function detailReader(load: (runId: string) => Promise<RunAnswer>) {
           reading--;
           details.set(runId, text);
           version++;
-          for (const listener of listeners) listener();
+          for (const listener of listeners) {
+            listener();
+          }
           pump();
         });
     }

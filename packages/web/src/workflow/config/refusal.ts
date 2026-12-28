@@ -19,7 +19,9 @@ const named: Readonly<Record<string, string>> = {
  */
 export function refusedField(message: string, index: number, fields: readonly string[]) {
   const path = /\/settings\/workflows\/(\d+)((?:\/[^\s/]+)*)/.exec(message);
-  if (!path || Number(path[1]) !== index) return undefined;
+  if (!path || Number(path[1]) !== index) {
+    return undefined;
+  }
   const [first = "", second = "", third = ""] = (path[2] ?? "").split("/").slice(1).map(unescaped);
   const within = first === "input" ? "input" : first === "trigger" && second === "with" ? "with" : undefined;
   const key = named[[first, second, third].filter(Boolean).join("/")];

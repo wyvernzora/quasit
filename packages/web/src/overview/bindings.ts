@@ -37,7 +37,9 @@ export const boxLimit = 8;
 
 /** The boxes a group shows: all when asked for or when they fit, else the first eight and how many more there are. */
 export function cut<T>(items: readonly T[], all: boolean) {
-  if (all || items.length <= boxLimit) return { shown: items, hidden: 0 };
+  if (all || items.length <= boxLimit) {
+    return { shown: items, hidden: 0 };
+  }
   return { shown: items.slice(0, boxLimit), hidden: items.length - boxLimit };
 }
 
@@ -55,9 +57,13 @@ const isObject = (value: unknown): value is object =>
 
 /** A workflow's fixed input in brief: its first two fields, an object among them as `{…}`, and `…` for the rest. */
 export function inputText(input: Readonly<Record<string, unknown>> | undefined) {
-  if (input === undefined) return "";
+  if (input === undefined) {
+    return "";
+  }
   const fields = Object.entries(input);
-  if (fields.length === 0) return "{}";
+  if (fields.length === 0) {
+    return "{}";
+  }
   const shown = fields
     .slice(0, 2)
     .map(([key, value]) => key + ": " + (isObject(value) ? "{…}" : JSON.stringify(value)));

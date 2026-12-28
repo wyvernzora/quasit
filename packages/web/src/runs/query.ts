@@ -30,11 +30,21 @@ export const moreRows = (limit: number) => Math.min(limit + pageSize, rowCeiling
  */
 function narrowed(filters: RunFilters, withStatus: boolean) {
   const query = new URLSearchParams();
-  if (filters.task) query.set("task", filters.task);
-  if (withStatus && filters.status) query.set("status", filters.status);
-  if (filters.workflow) query.set("workflow", filters.workflow);
-  if (filters.startedBy !== "all") query.set("test", String(filters.startedBy === "test"));
-  if (filters.startedBy === "hand") query.set("origin", "request");
+  if (filters.task) {
+    query.set("task", filters.task);
+  }
+  if (withStatus && filters.status) {
+    query.set("status", filters.status);
+  }
+  if (filters.workflow) {
+    query.set("workflow", filters.workflow);
+  }
+  if (filters.startedBy !== "all") {
+    query.set("test", String(filters.startedBy === "test"));
+  }
+  if (filters.startedBy === "hand") {
+    query.set("origin", "request");
+  }
   return query;
 }
 

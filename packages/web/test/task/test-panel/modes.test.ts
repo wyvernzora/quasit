@@ -20,7 +20,9 @@ const rows = rowsOf("helpdesk/triage");
 const modesOf = (entries: Record<string, TestMode> = {}): Modes => new Map(Object.entries(entries));
 const row = (key: string, from: readonly CallPath[] = rows) => {
   const found = from.find(each => each.key === key);
-  if (!found) throw new Error("No row " + key);
+  if (!found) {
+    throw new Error("No row " + key);
+  }
   return found;
 };
 

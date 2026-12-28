@@ -42,7 +42,9 @@ export function fakeDrafts() {
     reads: [] as Read[],
   };
   const store = (body: Held) => {
-    if (body.version !== (server.held?.version ?? 0)) return false;
+    if (body.version !== (server.held?.version ?? 0)) {
+      return false;
+    }
     server.held = { version: ++server.last, overlay: body.overlay };
     return true;
   };
@@ -54,17 +56,20 @@ export function fakeDrafts() {
   };
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     const { promise, resolve, reject } = Promise.withResolvers<Response>();
-    if (server.off || path !== "/draft") resolve(json({ code: "not_found" }, 404));
-    else if (init?.method !== "PUT") {
+    if (server.off || path !== "/draft") {
+      resolve(json({ code: "not_found" }, 404));
+    } else if (init?.method !== "PUT") {
       const answer = read(resolve);
-      if (server.holdReads)
+      if (server.holdReads) {
         server.reads.push({
           answer,
           drop: () => {
             reject(new TypeError("Failed to fetch"));
           },
         });
-      else answer();
+      } else {
+        answer();
+      }
     } else {
       const body = JSON.parse(init.body as string) as Held;
       const put: Put = {
@@ -76,12 +81,16 @@ export function fakeDrafts() {
           resolve(json({ code }, status));
         },
         drop: applied => {
-          if (applied) store(body);
+          if (applied) {
+            store(body);
+          }
           reject(new TypeError("Failed to fetch"));
         },
       };
       server.puts.push(put);
-      if (server.auto) put.answer();
+      if (server.auto) {
+        put.answer();
+      }
     }
     return promise;
   });

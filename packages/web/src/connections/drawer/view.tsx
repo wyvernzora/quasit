@@ -33,7 +33,9 @@ export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }
   useLayoutEffect(() => {
     const shown = dialog.current;
     shown?.showModal();
-    if (toSecret) document.getElementById(fieldId("secret"))?.focus();
+    if (toSecret) {
+      document.getElementById(fieldId("secret"))?.focus();
+    }
     return () => {
       shown?.close();
     };
@@ -51,8 +53,11 @@ export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }
         close();
       }}
       onClose={() => {
-        if (saving.saving) dialog.current?.showModal();
-        else onClose();
+        if (saving.saving) {
+          dialog.current?.showModal();
+        } else {
+          onClose();
+        }
       }}
       className="fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-[420px] max-w-full flex-col border-0 border-l border-field bg-card p-0 text-foreground shadow-[-12px_0_32px_rgba(20,23,28,.16)] backdrop:bg-transparent open:flex"
     >

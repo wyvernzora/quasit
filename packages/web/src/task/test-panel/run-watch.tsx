@@ -28,10 +28,16 @@ export function RunWatch({ runId, shown, onAnswer, onFailure }: Props) {
   const [failed, setFailed] = useState(false);
   const trace = usePoll(() => get<RunAnswer>(runPath(runId)), runRefreshMs, running && shown && !failed, runId);
   const status = trace.data?.run.status;
-  if (status !== undefined && (status === "running") !== running) setRunning(status === "running");
-  if ((trace.error !== undefined) !== failed) setFailed(trace.error !== undefined);
+  if (status !== undefined && (status === "running") !== running) {
+    setRunning(status === "running");
+  }
+  if ((trace.error !== undefined) !== failed) {
+    setFailed(trace.error !== undefined);
+  }
   useEffect(() => {
-    if (trace.data) onAnswer(trace.data);
+    if (trace.data) {
+      onAnswer(trace.data);
+    }
   }, [trace.data]);
   useEffect(() => {
     onFailure(trace.error === undefined ? undefined : { error: trace.error, retry: trace.reload });

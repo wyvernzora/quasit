@@ -18,7 +18,9 @@ export function pathOrder(a: string, b: string) {
   const [left, right] = [a.split("/"), b.split("/")];
   for (let index = 0; index < Math.min(left.length, right.length); index++) {
     const order = (left[index] ?? "").localeCompare(right[index] ?? "", "en");
-    if (order !== 0) return order;
+    if (order !== 0) {
+      return order;
+    }
   }
   return left.length - right.length;
 }
@@ -49,7 +51,9 @@ const tileColours = ["#8A4500", "#2E6B4F", "#4A525D", "#1F4FD1"] as const;
 /** A stable hash of a name, FNV-1a over its UTF-16 code units, so a name gets the same colour on every load. */
 function hash(name: string) {
   let value = 0x811c9dc5;
-  for (let index = 0; index < name.length; index++) value = Math.imul(value ^ name.charCodeAt(index), 0x01000193);
+  for (let index = 0; index < name.length; index++) {
+    value = Math.imul(value ^ name.charCodeAt(index), 0x01000193);
+  }
   return value >>> 0;
 }
 
@@ -70,7 +74,9 @@ export function setTile(set: string) {
  * can be none, when every task is in use. Undefined when there is nothing more to say.
  */
 export function emptyText(set: string, usage: Usage) {
-  if (set !== "") return "Nothing in " + set + " matches this filter.";
+  if (set !== "") {
+    return "Nothing in " + set + " matches this filter.";
+  }
   return usage === "unused" ? "Every task is in use by a workflow or another task." : undefined;
 }
 

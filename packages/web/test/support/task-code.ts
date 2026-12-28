@@ -51,7 +51,9 @@ export const contracts: ContractsAnswer = {
 
 export function task(name: string) {
   const found = tasks.find(each => each.name === name);
-  if (!found) throw new Error("No task " + name);
+  if (!found) {
+    throw new Error("No task " + name);
+  }
   return found;
 }
 

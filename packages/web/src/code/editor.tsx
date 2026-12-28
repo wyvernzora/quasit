@@ -26,9 +26,15 @@ interface Props {
 
 /** The language of a task file, by its extension: TypeScript, YAML or Markdown. */
 export function language(path: string): Extension {
-  if (path.endsWith(".ts")) return [javascript({ typescript: true })];
-  if (path.endsWith(".yaml")) return [yaml()];
-  if (path.endsWith(".md")) return [markdown()];
+  if (path.endsWith(".ts")) {
+    return [javascript({ typescript: true })];
+  }
+  if (path.endsWith(".yaml")) {
+    return [yaml()];
+  }
+  if (path.endsWith(".md")) {
+    return [markdown()];
+  }
   return [];
 }
 
@@ -46,9 +52,13 @@ export function CodeEditor({ path, text, onChange, marks = [], goTo }: Props) {
   const changed = useRef(onChange);
   changed.current = onChange;
   useEffect(() => {
-    if (!host.current) return;
+    if (!host.current) {
+      return;
+    }
     const listener = EditorView.updateListener.of(update => {
-      if (update.docChanged) changed.current?.(update.state.doc.toString());
+      if (update.docChanged) {
+        changed.current?.(update.state.doc.toString());
+      }
     });
     const editable = editability(changed.current !== undefined);
     const extensions = [basicSetup, language(path), lintGutter(), editable, listener];
@@ -61,22 +71,27 @@ export function CodeEditor({ path, text, onChange, marks = [], goTo }: Props) {
   }, []);
   useEffect(() => {
     const current = view.current;
-    if (!current || current.state.doc.toString() === text) return;
+    if (!current || current.state.doc.toString() === text) {
+      return;
+    }
     current.dispatch({ changes: { from: 0, to: current.state.doc.length, insert: text } });
   }, [text]);
   useEffect(() => {
     const current = view.current;
-    if (current)
+    if (current) {
       current.dispatch(
         setDiagnostics(
           current.state,
           marks.map(mark => place(current, mark)),
         ),
       );
+    }
   }, [marks]);
   useEffect(() => {
     const current = view.current;
-    if (!current || !goTo) return;
+    if (!current || !goTo) {
+      return;
+    }
     const { from } = place(current, { line: goTo.line, message: "" });
     current.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
     current.focus();

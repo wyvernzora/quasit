@@ -8,7 +8,9 @@ afterEach(() => {
 });
 
 test("tests are numbered on from the page's first, newest first, and only the last five are kept", () => {
-  for (const runId of ["a", "b", "c", "d", "e", "f", "g"]) addTest("t/keep", runId);
+  for (const runId of ["a", "b", "c", "d", "e", "f", "g"]) {
+    addTest("t/keep", runId);
+  }
   expect(testsOf("t/keep").map(({ n, runId }) => ({ n, runId }))).toEqual([
     { n: 7, runId: "g" },
     { n: 6, runId: "f" },
@@ -35,7 +37,9 @@ test("a second start while the first waits for its answer sends nothing", async 
   await vi.waitFor(() => {
     expect(waiting.length).toBeGreaterThan(0);
   });
-  for (const release of waiting) release();
+  for (const release of waiting) {
+    release();
+  }
   expect(await first).toEqual({ runId: "r1" });
   expect(await second).toBeUndefined();
   expect(fetch).toHaveBeenCalledTimes(1);

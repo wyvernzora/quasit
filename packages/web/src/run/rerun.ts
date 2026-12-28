@@ -17,7 +17,9 @@ const inFlight = new Map<string, Promise<RerunOutcome>>();
 const failures = new Map<string, string>();
 const listeners = new Set<() => void>();
 const changed = () => {
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    listener();
+  }
 };
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -30,7 +32,9 @@ const subscribe = (listener: () => void) => {
  */
 export function rerun(run: RunSummary, input: unknown): Promise<RerunOutcome> {
   const held = inFlight.get(run.runId);
-  if (held) return held;
+  if (held) {
+    return held;
+  }
   const request = post<{ runId?: string }>("/runs", { task: run.task, input })
     .then(({ runId }): RerunOutcome => (runId === undefined ? { unanswered: true } : { runId }))
     // Also an answer that is not JSON; like one that names no run, it may still have started one.
@@ -40,7 +44,9 @@ export function rerun(run: RunSummary, input: unknown): Promise<RerunOutcome> {
     .then(outcome => {
       inFlight.delete(run.runId);
       const text = failureText(run, outcome);
-      if (text !== undefined) failures.set(run.runId, text);
+      if (text !== undefined) {
+        failures.set(run.runId, text);
+      }
       changed();
       return outcome;
     });

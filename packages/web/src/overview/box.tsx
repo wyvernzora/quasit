@@ -48,12 +48,13 @@ export function Box({ icon, title, hint, sub, href, onClick, current, muted, war
     </>
   );
   const tip = hint ?? (typeof sub === "string" ? title + ", " + sub : title);
-  if (href !== undefined)
+  if (href !== undefined) {
     return (
       <a href={href} className={className} title={tip}>
         {content}
       </a>
     );
+  }
   return onClick ? (
     <button type="button" className={className} title={tip} onClick={onClick}>
       {content}

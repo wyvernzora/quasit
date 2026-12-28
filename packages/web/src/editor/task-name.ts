@@ -7,7 +7,9 @@ import type { Files } from "./overlay.js";
  */
 export function taskOf(path: string, files: Files): string | undefined {
   const [, name] = /^tasks\/(.+)\/cases\/[^/]+\.json$/.exec(path) ?? /^tasks\/(.+)\/[^/]+$/.exec(path) ?? [];
-  if (name === undefined) return undefined;
+  if (name === undefined) {
+    return undefined;
+  }
   const directory = "tasks/" + name;
   const named = /^name:[ \t]*["']?([^"'\s#]+)["']?[ \t]*(#.*)?$/m.exec(files[directory + "/task.yaml"] ?? "");
   return named?.[1] ?? name;

@@ -40,7 +40,9 @@ export function useConnectionSave(
   const mounted = useMounted();
   const listed = (name: string) =>
     void reads.refresh().then(({ settings: read, contracts }) => {
-      if (!("data" in contracts)) return;
+      if (!("data" in contracts)) {
+        return;
+      }
       const problems = read && "answer" in read ? read.answer.problems : [];
       const state = connectionState(name, problems, contracts.data, false);
       say(listedText(name, state, connectionTools(contracts.data, name).length));
@@ -56,11 +58,19 @@ export function useConnectionSave(
         setForm(next.form);
         setLast(shownOf(next));
         const first = order.find(key => key in next.errors);
-        if (first) setFocus(previous => ({ key: first, times: previous.times + 1 }));
+        if (first) {
+          setFocus(previous => ({ key: first, times: previous.times + 1 }));
+        }
       }
-      if (done.closes) onClose();
-      if (done.toast !== undefined) say(done.toast);
-      if (!("added" in result && result.added)) return;
+      if (done.closes) {
+        onClose();
+      }
+      if (done.toast !== undefined) {
+        say(done.toast);
+      }
+      if (!("added" in result && result.added)) {
+        return;
+      }
       goFrom(at, connectionHash());
       listed(form.name);
     });

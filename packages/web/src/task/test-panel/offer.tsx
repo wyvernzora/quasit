@@ -21,8 +21,12 @@ interface Props {
  * run is read, that it is, and when it could not be, why, with a button that reads it again.
  */
 export function TestOffer({ runId, targets, reading, error, onRetry, onPin }: Props) {
-  if (reading || error !== undefined) return <Reading what="The run" error={error} onRetry={onRetry} />;
-  if (!targets.length) return null;
+  if (reading || error !== undefined) {
+    return <Reading what="The run" error={error} onRetry={onRetry} />;
+  }
+  if (!targets.length) {
+    return null;
+  }
   return (
     <div className="mb-1.5 flex flex-col gap-1.5 rounded-md bg-selected px-2.5 py-2">
       <ConsoleButton

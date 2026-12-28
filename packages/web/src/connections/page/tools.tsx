@@ -15,9 +15,15 @@ interface Props {
 
 /** The heading's words: how many tools were listed just now, that they are being listed, or that they cannot be. */
 function toolsNote(state: ConnectionState, count: number) {
-  if (state.state === "broken") return "Tools can’t be listed until it works.";
-  if (state.state === "checking") return "Checking it and listing its tools.";
-  if (state.state === "unknown") return "";
+  if (state.state === "broken") {
+    return "Tools can’t be listed until it works.";
+  }
+  if (state.state === "checking") {
+    return "Checking it and listing its tools.";
+  }
+  if (state.state === "unknown") {
+    return "";
+  }
   return String(count) + (count === 1 ? " tool." : " tools.") + " Listed from the server just now.";
 }
 

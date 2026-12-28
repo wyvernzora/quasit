@@ -24,7 +24,9 @@ export function TestResultView({
 }) {
   const [picked, setPicked] = useState<string>();
   const elements = useRef<(HTMLButtonElement | null)[]>([]);
-  if (!answer) return <p className="text-muted-foreground">Reading the run…</p>;
+  if (!answer) {
+    return <p className="text-muted-foreground">Reading the run…</p>;
+  }
   const rows = flatCalls(callTree(answer.events, answer.run.status));
   const at = Math.max(
     0,
@@ -48,7 +50,9 @@ export function TestResultView({
         onKeyDown={event => {
           const to = treeMove(rows.length, at, event.key);
           const row = to === undefined ? undefined : rows[to];
-          if (to === undefined || !row) return;
+          if (to === undefined || !row) {
+            return;
+          }
           event.preventDefault();
           elements.current[to]?.focus();
           setPicked(row.call.id);

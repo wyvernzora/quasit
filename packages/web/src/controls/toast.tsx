@@ -37,7 +37,9 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
     };
   }, []);
   const say = (text: string, kind: ToastKind = "now") => {
-    if (!mounted.current) return;
+    if (!mounted.current) {
+      return;
+    }
     setToast({ text, kind });
     setSaid(previous => ({ text, times: (previous?.times ?? 0) + 1 }));
     timer.shown();

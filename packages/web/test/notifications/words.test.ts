@@ -69,6 +69,7 @@ test("the filter is in the address, so a link can open one", () => {
   expect(route("#notifications")).toEqual({ view: "notifications" });
   expect(route(notificationsHash("problems"))).toEqual({ view: "notifications", show: "problems" });
   expect(route(notificationsHash("failed"))).toEqual({ view: "notifications", show: "failed" });
-  for (const show of ["all", "", "__proto__", "Problems"])
+  for (const show of ["all", "", "__proto__", "Problems"]) {
     expect(route("#notifications?show=" + show)).toEqual({ view: "notifications" });
+  }
 });

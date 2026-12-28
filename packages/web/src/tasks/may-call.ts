@@ -57,7 +57,7 @@ export function mayCall(
   const targets = [...new Set(task.tools.map(binding => binding.target))];
   return targets.map(target => {
     const called = tasks.find(entry => entry.name === target);
-    if (called)
+    if (called) {
       return {
         target,
         title: shortName(target),
@@ -65,20 +65,24 @@ export function mayCall(
         icon: "task",
         task: target,
       };
-    if (contracts === undefined) return { target, title: target, sub: "", icon: "conn" };
+    }
+    if (contracts === undefined) {
+      return { target, title: target, sub: "", icon: "conn" };
+    }
     const tool = contracts.tools.find(each => each.name === target);
     const namespace = namespaceOf(target);
     const unreachable = contracts.unreachable.includes(namespace);
     if (!tool && !unreachable) {
       const unusable = contracts.unusable.includes(target);
-      if (!unusable && !connectionProblem(problems, namespace))
+      if (!unusable && !connectionProblem(problems, namespace)) {
         return { target, title: target, sub: "Does not exist", icon: "broken" };
+      }
       const sub = (unusable ? "Cannot be used, " : "Broken, ") + namespace;
       return { target, title: target, sub, icon: "conn", broken: true };
     }
     const writes = tool?.readOnly !== true;
     const verb = writes ? "Writes, " : "Reads, ";
-    if (tool?.kind === "host")
+    if (tool?.kind === "host") {
       return {
         target,
         title: target,
@@ -87,6 +91,7 @@ export function mayCall(
         builtIn: true,
         ...(writes && { writes: true }),
       };
+    }
     const broken = unreachable || connectionProblem(problems, namespace);
     return {
       target,

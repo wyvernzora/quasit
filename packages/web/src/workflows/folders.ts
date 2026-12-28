@@ -12,7 +12,9 @@ export const folderLabel = (folder: string) => folder || "unsorted";
  * those filed in none are unsorted, "".
  */
 export function inFolder(workflow: Workflow, folder: string | undefined) {
-  if (folder === undefined) return true;
+  if (folder === undefined) {
+    return true;
+  }
   const own = folderOf(workflow);
   return own === folder || own.startsWith(folder + "/");
 }

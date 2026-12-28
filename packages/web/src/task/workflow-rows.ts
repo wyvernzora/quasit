@@ -9,7 +9,9 @@ import type { WorkflowRow } from "../workflows/table.js";
  * the task does not start it, so it is not one of them.
  */
 export function taskWorkflowRows(answer: SettingsAnswer | undefined, name: string): WorkflowRow[] | undefined {
-  if (answer === undefined) return undefined;
+  if (answer === undefined) {
+    return undefined;
+  }
   return answer.settings.workflows.flatMap((workflow, index) =>
     workflow.task === name ? [{ workflow, problem: workflowProblem(answer.problems, index) }] : [],
   );

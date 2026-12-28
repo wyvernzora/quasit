@@ -7,6 +7,9 @@ const ask = (event: Event) => {
  * lost; no listener otherwise, so that leaving is never asked about for nothing.
  */
 export function guardLeave(saving: boolean, target: EventTarget = globalThis) {
-  if (saving) target.addEventListener("beforeunload", ask);
-  else target.removeEventListener("beforeunload", ask);
+  if (saving) {
+    target.addEventListener("beforeunload", ask);
+  } else {
+    target.removeEventListener("beforeunload", ask);
+  }
 }

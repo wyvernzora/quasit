@@ -12,7 +12,9 @@ const filesOf = (read: (commit: string) => Promise<Files>, commit: string) =>
   read(commit).then(
     files => ({ files }),
     (error: unknown) => {
-      if (error instanceof ApiError && error.status === 400) return { message: error.message };
+      if (error instanceof ApiError && error.status === 400) {
+        return { message: error.message };
+      }
       throw error;
     },
   );
@@ -30,8 +32,12 @@ export async function pairFiles(
     base === null ? { files: undefined } : filesOf(read, base),
     filesOf(read, commit),
   ]);
-  if ("message" in now) return { unloadable: "commit", message: now.message };
-  if ("message" in old) return { unloadable: "base", message: old.message };
+  if ("message" in now) {
+    return { unloadable: "commit", message: now.message };
+  }
+  if ("message" in old) {
+    return { unloadable: "base", message: old.message };
+  }
   return { files: [old.files, now.files] };
 }
 

@@ -9,7 +9,9 @@ import { lastRunText, type TriggerWords } from "./words.js";
 
 /** A trigger in words, a schedule's expression in the code face. */
 export function TriggerText({ words }: { readonly words: TriggerWords }) {
-  if ("text" in words) return words.text;
+  if ("text" in words) {
+    return words.text;
+  }
   return (
     <>
       <code className="font-mono text-[12.5px]">{words.cron}</code>, {words.zone}
@@ -22,8 +24,12 @@ export function TriggerText({ words }: { readonly words: TriggerWords }) {
  * first, a dash until it is read.
  */
 export function LastRun({ run, now }: { readonly run: RunSummary | null | undefined; readonly now: number }) {
-  if (run === undefined) return "—";
-  if (run === null) return <RunStatus status="notrun" text="Not yet" />;
+  if (run === undefined) {
+    return "—";
+  }
+  if (run === null) {
+    return <RunStatus status="notrun" text="Not yet" />;
+  }
   return <RunStatus status={run.status} text={lastRunText(run.startedAt, now)} />;
 }
 

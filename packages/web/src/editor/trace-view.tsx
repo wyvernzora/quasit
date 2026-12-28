@@ -52,8 +52,12 @@ export function TraceView({ runId, onAnswer }: Props) {
   const trace = usePoll(() => get<RunAnswer>(named("/runs/", runId)), 2000, running, runId);
   const [selected, setSelected] = useState<string>();
   const status = trace.data?.run.status;
-  if (status !== undefined && (status === "running") !== running) setRunning(status === "running");
-  if (!trace.data) return <p className={trace.error ? "error" : ""}>{trace.error ?? "Loading the run"}</p>;
+  if (status !== undefined && (status === "running") !== running) {
+    setRunning(status === "running");
+  }
+  if (!trace.data) {
+    return <p className={trace.error ? "error" : ""}>{trace.error ?? "Loading the run"}</p>;
+  }
   const { run, events } = trace.data;
   const calls = callTree(events, run.status);
   const find = (list: readonly Call[]): Call | undefined =>

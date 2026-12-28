@@ -144,8 +144,9 @@ test("a write not answered is never followed by another: saved, or not known, in
     { answer: answer({ crm: added }, 2) },
     { answer: answer({}, 2) },
     { answer: answer({ crm: { ...added, url: "v" } }, 2) },
-  ])
+  ]) {
     expect(await run(answer({}), { secret: FAKE }, reread)).toEqual(unknown);
+  }
   expect(await run(answer({}), { secret: FAKE }, { error: "offline" })).toEqual({
     unknown: notKnown + " The settings could not be read again: offline",
   });
@@ -360,7 +361,9 @@ test("no save deletes a secret, whatever fails", async () => {
     [{ error: conflict, reread: { answer: answer({ crm: bare }) } }],
   ];
   const runs = outcomes.map(each => server(answer({}), each));
-  for (const { deps } of runs) await saveConnection(deps, form({ secret: FAKE }));
+  for (const { deps } of runs) {
+    await saveConnection(deps, form({ secret: FAKE }));
+  }
   expect(runs.flatMap(each => each.log).filter(line => line.startsWith("DELETE"))).toEqual([]);
   expect(Object.keys(server(answer({}), []).deps).filter(key => key !== "deleteSecret")).toEqual(["answer", "write"]);
 });
@@ -422,7 +425,9 @@ test("a save waits for no read, the secrets' included, and reads the screen agai
   const same = sources({ answer: answer({ crm: bare }) });
   expect(await startSave(same, form({}), { name: "crm", entry: bare })).toEqual({ saved: "crm", added: false });
   expect([same.log, same.refresh.mock.calls]).toEqual([[], []]);
-  for (const at of [edit, add, refused, lostAnswer, same]) expect(at.refreshRest).not.toHaveBeenCalled();
+  for (const at of [edit, add, refused, lostAnswer, same]) {
+    expect(at.refreshRest).not.toHaveBeenCalled();
+  }
 });
 
 test("a save refused after a 409 read the settings again reads the rest again, and not the settings", async () => {

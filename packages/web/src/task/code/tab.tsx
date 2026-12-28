@@ -32,7 +32,9 @@ interface Props {
  */
 export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const [opened, setOpened] = useState(false);
-  if (shown && !opened) setOpened(true);
+  if (shown && !opened) {
+    setOpened(true);
+  }
   const key = opened ? (commit ?? "") : undefined;
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
@@ -40,9 +42,13 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   const shownBefore = useRef(false);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      return;
+    }
     if (shownBefore.current && commit === undefined) {
-      for (const read of [files, contracts]) read.reload();
+      for (const read of [files, contracts]) {
+        read.reload();
+      }
       check.reread();
     }
     shownBefore.current = true;

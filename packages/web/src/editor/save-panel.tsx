@@ -21,7 +21,9 @@ export function SavePanel({ files, overlay, blocked, onSaved }: Props) {
     ? "The server was started without --save"
     : (blocked ?? (overlay ? undefined : "No changes to save"));
   const save = () => {
-    if (!overlay) return;
+    if (!overlay) {
+      return;
+    }
     setState({ saving: true });
     post<FilesAnswer>("/files", { overlay }).then(
       answer => {

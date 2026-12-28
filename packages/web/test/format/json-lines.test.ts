@@ -51,7 +51,9 @@ test("a payload shows its value, a value hidden whole as marked, or that nothing
 
 test("a value nested thousands deep prints down to the fixed depth and marks where it stops", () => {
   let value: unknown = { leaf: true };
-  for (let depth = 0; depth < 20_000; depth++) value = { next: value };
+  for (let depth = 0; depth < 20_000; depth++) {
+    value = { next: value };
+  }
   const lines = jsonLines(value);
   expect(maxDepth).toBe(100);
   expect(lines).toHaveLength(2 * maxDepth + 1);

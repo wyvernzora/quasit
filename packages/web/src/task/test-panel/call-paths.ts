@@ -48,7 +48,9 @@ export function callPaths(
       const called = tasks.find(each => each.name === node.task);
       const writes = !called && contracts?.tools.find(tool => tool.name === node.target)?.readOnly !== true;
       rows.push({ key, node, depth, parent, loop, prompt: called?.driver === "inference", writes });
-      if (called && !loop) walk(called, key, depth + 1, [...seen, node.target]);
+      if (called && !loop) {
+        walk(called, key, depth + 1, [...seen, node.target]);
+      }
     }
   };
   walk(task, undefined, 0, [task.name]);
