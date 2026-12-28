@@ -47,6 +47,10 @@ tool an agent can call, which skip or mangle what does not follow these rules:
   shared `Failure` schema, never as `default`.
 - Every schema that can be closed is, with `additionalProperties: false`, and every property has
   a `description` unless its name says it all.
-- A map whose keys are data, such as secret names, connection names or file paths, stays a plain
-  `type: object` in a request schema, and its entries are checked in code: a refusal names the
-  path of the value at fault, and a path into such a map would carry the key.
+- A map whose keys are data, such as secret names, connection names or file paths, may describe
+  its entries with `additionalProperties`: a refusal names where the value at fault is only as
+  far as the document's own names go, so it carries such a key only when the key is itself a name
+  the document declares.
+- A parameter that is an integer, a number or a boolean says so with `type` in its own schema, as
+  one name and not a list, and not behind a `$ref`: the server reads the parameter's text as that
+  type before it checks it.

@@ -194,6 +194,9 @@ importers:
       '@quasit/web':
         specifier: workspace:*
         version: link:../web
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       croner:
         specifier: 11.1.0
         version: 11.1.0

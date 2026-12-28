@@ -30,6 +30,7 @@
     "@quasit/driver-typescript": "workspace:*",
     "@quasit/store-postgres": "workspace:*",
     "@quasit/web": "workspace:*",
+    "ajv": "8.20.0",
     "croner": "11.1.0",
     "hono": "4.13.27",
     "yaml": "2.9.0"

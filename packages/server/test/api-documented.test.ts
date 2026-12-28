@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { apiApp, type ApiRoutes, type CommitSource } from "../src/api-app.js";
 import type { Pull } from "../src/pull-answer.js";
+import { checkedOperation } from "../src/request-check.js";
 
 import { documented, documentPath } from "./api-document.js";
 
@@ -62,4 +63,15 @@ test("the server's API routes are exactly the documented operations and the ones
   const described = documented.map(({ method, path }) => `${method} ${path}`);
   expect(described.filter(route => undocumented.includes(route))).toEqual([]);
   expect([...served].filter(route => !page.includes(route)).sort()).toEqual([...described, ...undocumented].sort());
+});
+
+test("every documented route checks its requests against its own operation before its handler answers", () => {
+  const { routes } = everyRoute();
+  const held = documented.map(({ method, path }) => {
+    const handlers = routes.filter(route => route.method === method && documentPath(route.path) === path);
+    return [`${method} ${path}`, handlers.map(({ handler }) => checkedOperation(handler) ?? "handler")];
+  });
+  expect(held).toEqual(
+    documented.map(({ method, path, operation }) => [`${method} ${path}`, [operation.operationId, "handler"]]),
+  );
 });
