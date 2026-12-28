@@ -40,7 +40,9 @@ test("invalid identifiers never reach callbacks or complete structured turns", a
   expect(result).toHaveProperty("output", valid);
   expect(runtime.stats().retries.validation).toBe(1);
   expect(feedback).toHaveLength(2);
-  for (const entry of feedback) expect(entry).toContain("/id");
+  for (const entry of feedback) {
+    expect(entry).toContain("/id");
+  }
 });
 
 test("bad patterns return the escaped schema pointer before inference for both schema inputs", async () => {

@@ -57,7 +57,7 @@ export function runtimeFor(
           sessionManager: SessionManager.inMemory(),
         });
         return {
-          prompt: turn => runTurn(session, requests, options, limits, tools, { ...turn, invocation }),
+          prompt: turn => runTurn({ session, requests, options, limits, validators: tools }, { ...turn, invocation }),
           dispose: () => {
             session.dispose();
           },

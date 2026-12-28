@@ -13,7 +13,9 @@ function isObject(value: unknown): value is JsonObject {
 export function assistantMessage(message: AssistantMessage): ConversationMessage {
   const content: AssistantPart[] = [];
   for (const block of message.content) {
-    if (block.type === "text") content.push({ type: "text", text: block.text });
+    if (block.type === "text") {
+      content.push({ type: "text", text: block.text });
+    }
     if (block.type === "toolCall") {
       const args: unknown = block.arguments;
       const valid = isObject(args) && !block.argumentsError;
