@@ -140,7 +140,8 @@ test("an entry sent again with its keys reordered keeps its connection and its s
   const { server, port } = await apiServer({ ...echo, ...tasks }, undefined, { token: secret });
   expect((await put(port, 0, { policy: policy(mcp.url) })).status).toBe(200);
   await server.engine.invoke("check", {});
-  const [built, closed] = [connections.built, connections.closed];
+  const built = connections.built;
+  const closed = connections.closed;
   const reordered = { auth: { secret: "token", header: "Authorization" }, url: mcp.url, driver: "mcp" };
   expect((await put(port, 1, { policy: reordered })).status).toBe(200);
   await server.engine.invoke("check", {});
@@ -220,7 +221,8 @@ test.each([
   if (failing && kv.store) {
     vi.spyOn(kv.store, "set").mockRejectedValueOnce(new Error("Store down"));
   }
-  const [built, closed] = [connections.built, connections.closed];
+  const built = connections.built;
+  const closed = connections.closed;
   expect((await put(port, 0, written)).status).toBe(status);
   await server.close({ graceMs: 1000 });
   expect([connections.built - built, connections.closed - closed]).toEqual([1, 1]);

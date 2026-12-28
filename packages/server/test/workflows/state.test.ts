@@ -46,7 +46,8 @@ test("each workflow's state follows its polls and the scheduler, in the settings
   const t = await triggerServer(files, { api: true, handlers: { claim } });
   const port = t.server.apiPort ?? 0;
   const timed = { id: workflowId("timed"), nextAt: Date.parse("2027-01-01T00:05:00.000Z") };
-  const [off, broken] = [{ id: workflowId("off") }, { id: workflowId("broken") }];
+  const off = { id: workflowId("off") };
+  const broken = { id: workflowId("broken") };
   // The first poll waits for a zero-delay timer, which the fake clock has not run.
   expect(await state(port)).toEqual([
     200,
