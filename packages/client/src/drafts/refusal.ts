@@ -32,22 +32,46 @@ export class RejectedCheck extends ClientError {
  * failure.
  */
 export function explained(error: unknown, method: string): unknown {
-  if (!(error instanceof ClientError) || !error.refusal) return error;
+  if (!(error instanceof ClientError) || !error.refusal) {
+    return error;
+  }
   const { status, answer } = error.refusal;
   const code = isObject(answer) && typeof answer.code === "string" ? answer.code : "";
-  const named = `${String(status)} ${code}`;
-  if (named === "422 rejected" && isObject(answer) && isCheck(answer.check)) return new RejectedCheck(answer.check);
-  if (named === "422 rejected" && isObject(answer) && typeof answer.message === "string")
-    return new ClientError("The server answered 422 rejected: " + JSON.stringify(answer.message));
-  const paths = isObject(answer) && Array.isArray(answer.paths) ? answer.paths : [];
-  if (named === "409 stale" && paths.length && paths.every(path => typeof path === "string")) {
-    // Quoted as JSON, as the server's other text is, so a control character in a path reaches no terminal.
-    const quoted = paths.map(path => JSON.stringify(path)).join(", ");
-    const files = "these files changed in the commit the server deployed meanwhile: " + quoted;
-    return new ClientError(
-      `The server answered ${named}: ${files}; fetch it, move the checkout onto it, then try again`,
-    );
+  const statusAndCode = `${String(status)} ${code}`;
+  return (
+    rejectedPublish(statusAndCode, answer) ??
+    staleFiles(statusAndCode, answer) ??
+    explainedMeaning(error, method, statusAndCode)
+  );
+}
+
+function rejectedPublish(statusAndCode: string, answer: unknown) {
+  if (statusAndCode !== "422 rejected" || !isObject(answer)) {
+    return undefined;
   }
-  const meaning = meanings[`${method} ${named}`] ?? meanings[named];
-  return meaning === undefined ? error : new ClientError(`The server answered ${named}: ${meaning}`);
+  if (isCheck(answer.check)) {
+    return new RejectedCheck(answer.check);
+  }
+  if (typeof answer.message === "string") {
+    return new ClientError("The server answered 422 rejected: " + JSON.stringify(answer.message));
+  }
+  return undefined;
+}
+
+function staleFiles(statusAndCode: string, answer: unknown) {
+  const paths = isObject(answer) && Array.isArray(answer.paths) ? answer.paths : [];
+  if (statusAndCode !== "409 stale" || !paths.length || !paths.every(path => typeof path === "string")) {
+    return undefined;
+  }
+  // Quoted as JSON, as the server's other text is, so a control character in a path reaches no terminal.
+  const quoted = paths.map(path => JSON.stringify(path)).join(", ");
+  const files = "these files changed in the commit the server deployed meanwhile: " + quoted;
+  return new ClientError(
+    `The server answered ${statusAndCode}: ${files}; fetch it, move the checkout onto it, then try again`,
+  );
+}
+
+function explainedMeaning(error: ClientError, method: string, statusAndCode: string) {
+  const meaning = meanings[`${method} ${statusAndCode}`] ?? meanings[statusAndCode];
+  return meaning === undefined ? error : new ClientError(`The server answered ${statusAndCode}: ${meaning}`);
 }
