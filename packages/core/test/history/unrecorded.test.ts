@@ -46,7 +46,9 @@ function setup(policy: ToolPolicy = () => true) {
           entered.resolve(undefined);
           await gate.promise;
         }
-        if (contract.name === "root" && input.fail === true) throw new QuasitError(codes.provider, "private");
+        if (contract.name === "root" && input.fail === true) {
+          throw new QuasitError(codes.provider, "private");
+        }
         return call("next", {});
       },
       dispose: () => Promise.resolve(),
@@ -74,7 +76,9 @@ async function rejection(promise: Promise<unknown>) {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof RunError) return error;
+    if (error instanceof RunError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("Expected a failed run");
@@ -175,7 +179,9 @@ it("admits an unrecorded start without writing anything", async () => {
   const { engine, create, append, entered, gate } = setup();
   const held = entered.promise.then(() => setTimeout(20, undefined));
   const handle = await Promise.race([engine.start("root", { hold: true }, off), held]);
-  if (!handle) throw new Error("start waited for the held task");
+  if (!handle) {
+    throw new Error("start waited for the held task");
+  }
   gate.resolve(undefined);
   expect(await handle.result).toEqual({ runId: handle.runId, output: { ok: true } });
   expect(create).not.toHaveBeenCalled();

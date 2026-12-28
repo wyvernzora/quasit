@@ -25,7 +25,7 @@ export function queuedCall(
     child(...[child, input, work]: Parameters<InvocationTrace["child"]>) {
       traced = true;
       recorded.resolve(undefined);
-      return trace.child(child, input, work, queuedAt, position);
+      return trace.child(child, input, work, { queuedAt, position });
     },
     fail(error: unknown) {
       if (traced) return;
@@ -33,7 +33,7 @@ export function queuedCall(
       const work = () => {
         throw error;
       };
-      recorded.resolve(trace.child(target, input, work, queuedAt, position));
+      recorded.resolve(trace.child(target, input, work, { queuedAt, position }));
     },
   };
 }

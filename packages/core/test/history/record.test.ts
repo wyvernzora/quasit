@@ -63,7 +63,9 @@ function setup(
 
 async function collect<T>(items: AsyncIterable<T>) {
   const values = [];
-  for await (const item of items) values.push(item);
+  for await (const item of items) {
+    values.push(item);
+  }
   return values;
 }
 
@@ -92,7 +94,9 @@ it("records identical calls in dispatch order while preserving reverse completio
     },
     input => {
       input.value = "changed";
-      if (++count === 2) both.resolve(undefined);
+      if (++count === 2) {
+        both.resolve(undefined);
+      }
       return count === 1 ? replies[0].promise : replies[1].promise;
     },
   );
@@ -101,7 +105,9 @@ it("records identical calls in dispatch order while preserving reverse completio
   data.value = "changed";
   await both.promise;
   const [summary] = await collect(engine.runs.list());
-  if (!summary) throw new Error("Missing live run");
+  if (!summary) {
+    throw new Error("Missing live run");
+  }
   const live = await engine.runs.read(summary.runId);
   expect(live?.status).toBe("running");
   const starts = live?.events.filter(event => event.type === "started") ?? [];
@@ -146,7 +152,9 @@ it("counts only local attempt deltas and records safe retry reasons before the v
   const store = inMemoryRunStore();
   const { engine } = setup({ store, capture: () => true }, (name, invocation) => {
     const { call } = invocation;
-    if (name === "root") return call("next", {});
+    if (name === "root") {
+      return call("next", {});
+    }
     const counts = {
       input: 2,
       output: 3,
@@ -170,7 +178,9 @@ it("counts only local attempt deltas and records safe retry reasons before the v
     {},
     {
       onEvent(event) {
-        if (event.type === "usage") event.usage.output = 999;
+        if (event.type === "usage") {
+          event.usage.output = 999;
+        }
       },
     },
   );
@@ -201,7 +211,9 @@ it("keeps completed writes, failed siblings and safe codes when the parent throw
   const store = inMemoryRunStore();
   const { engine, write } = setup({ store, canRead: () => true }, async (name, invocation) => {
     const { call } = invocation;
-    if (name === "child") return call("next", {});
+    if (name === "child") {
+      return call("next", {});
+    }
     await expect(call("next", {})).rejects.toMatchObject({ code: codes.tool });
     await call("next", {});
     invocation.emit({ type: "usage", usage: { complete: false, input: 0 } });
@@ -237,8 +249,12 @@ it("redacts before store calls and distinguishes absent, redacted and null field
   const payload = { value: { rows: [{ key: null, present: null }, {}] }, redactedPaths: [["rows", "0", "key"]] };
   const events = (await store.read(runId))?.events ?? [];
   for (const event of events) {
-    if (event.type === "started") expect(event.input).toEqual(payload);
-    if (event.type === "finished") expect(event.output).toEqual(payload);
+    if (event.type === "started") {
+      expect(event.input).toEqual(payload);
+    }
+    if (event.type === "finished") {
+      expect(event.output).toEqual(payload);
+    }
   }
   expect(await engine.runs.read(runId)).toBeUndefined();
   expect(await collect(engine.runs.list())).toEqual([]);
@@ -258,7 +274,9 @@ it("fails closed on policy exceptions and filters discovery and lookup without r
   expect(first.runId).not.toBe(second.runId);
   const read = vi.spyOn(store, "read");
   const reader = runReader(store, id => {
-    if (id === first.runId) return true;
+    if (id === first.runId) {
+      return true;
+    }
     throw new Error("private policy");
   });
   expect(await reader.read(second.runId)).toBeUndefined();
@@ -313,7 +331,9 @@ it.each(["finished", "ended"] as const)(
       ...storage,
       append(id, event) {
         events.push(event);
-        if (event.type === type) return Promise.reject(new Error("private storage"));
+        if (event.type === type) {
+          return Promise.reject(new Error("private storage"));
+        }
         return storage.append(id, event);
       },
     };
@@ -380,7 +400,9 @@ it("retains the execution failure and local usage when the terminal append fails
   const store = inMemoryRunStore();
   const append = store.append.bind(store);
   store.append = (id, event) => {
-    if (event.type === "ended") throw new Error("private storage");
+    if (event.type === "ended") {
+      throw new Error("private storage");
+    }
     return append(id, event);
   };
   const { engine, write } = setup({ store }, async (name, invocation) => {
@@ -388,7 +410,9 @@ it("retains the execution failure and local usage when the terminal append fails
     const usage = { complete: true, input, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: input } as const;
     invocation.emit({ type: "usage", usage });
     const result = await invocation.call("next", {});
-    if (name === "root") throw new QuasitError(codes.limit, "private driver");
+    if (name === "root") {
+      throw new QuasitError(codes.limit, "private driver");
+    }
     return result;
   });
   const error = await failure(engine.invoke("root", {}));
@@ -422,12 +446,16 @@ it.each(["succeeded", "failed"] as const)(
           return delivery;
         }
         const result = await invocation.call("next", {});
-        if (status === "failed") throw new QuasitError(codes.provider, "private failure");
+        if (status === "failed") {
+          throw new QuasitError(codes.provider, "private failure");
+        }
         return result;
       },
       () => Promise.resolve(receipt),
       async name => {
-        if (name !== "child") return;
+        if (name !== "child") {
+          return;
+        }
         disposing.resolve(undefined);
         await release.promise;
       },

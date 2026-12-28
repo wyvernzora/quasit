@@ -13,7 +13,9 @@ it.each(["root", "child", "write"])("charges shared JSON at %s before field capt
   const store = inMemoryRunStore();
   const capture = vi.fn(() => false);
   let shared: JsonObject = { value: 1 };
-  for (let depth = 0; depth < 35; depth++) shared = { left: shared, right: shared };
+  for (let depth = 0; depth < 35; depth++) {
+    shared = { left: shared, right: shared };
+  }
   const { engine, open, write } = fixture(
     handle => handle.call(target, shared),
     { maxBytes: 64 },
@@ -68,8 +70,11 @@ it.each(["started", "ended", "preflight"])(
     const closing = engine.close({ cancel: true });
     const outcome = type === "ended" ? await running : await failure(running);
     expect(outcome.historyIncomplete).toBe(true);
-    if (type === "ended") expect(outcome).toMatchObject({ output: { receipt: 17 } });
-    else expect(outcome).toMatchObject({ code: type === "started" ? codes.cancelled : codes.unavailable });
+    if (type === "ended") {
+      expect(outcome).toMatchObject({ output: { receipt: 17 } });
+    } else {
+      expect(outcome).toMatchObject({ code: type === "started" ? codes.cancelled : codes.unavailable });
+    }
     expect(close).not.toHaveBeenCalled();
     release.resolve(undefined);
     await closing;
@@ -86,7 +91,9 @@ it("keeps quota-triggering and disposal reports on the emitting invocation", asy
   let child: Invocation | undefined;
   const { engine, dispose } = fixture(
     (handle, name) => {
-      if (name === "root") return handle.call("child", {});
+      if (name === "root") {
+        return handle.call("child", {});
+      }
       child = handle;
       handle.emit({ type: "usage", usage: { complete: false, input: 3 } });
       return Promise.resolve({});
@@ -165,7 +172,9 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
   const received = Promise.withResolvers<JsonObject>();
   const { engine, dispose } = fixture(
     async (handle, name) => {
-      if (name === target) return { receipt: { id: 17 } };
+      if (name === target) {
+        return { receipt: { id: 17 } };
+      }
       received.resolve(await handle.call("child", {}));
       return { done: true };
     },
@@ -179,12 +188,17 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
   });
   const running = engine.invoke("root", {}, { signal: controller.signal });
   await disposing.promise;
-  if (target === "root") controller.abort();
-  else await vi.advanceTimersByTimeAsync(20);
+  if (target === "root") {
+    controller.abort();
+  } else {
+    await vi.advanceTimersByTimeAsync(20);
+  }
   const output = target === "root" ? (await running).output : await received.promise;
   expect(output).toEqual({ receipt: { id: 17 } });
   const receipt = output.receipt;
-  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) throw new Error("Missing receipt");
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+    throw new Error("Missing receipt");
+  }
   receipt.id = 99;
   receipt.extra = "x".repeat(128);
   release.resolve(undefined);
@@ -199,10 +213,14 @@ it("charges a call's input when it is made, so one that cannot fit fails the run
   const store = inMemoryRunStore();
   const capture = vi.fn(() => true);
   let payload: JsonObject = { value: 1 };
-  for (let round = 0; round < 10; round++) payload = { a: payload, b: payload };
+  for (let round = 0; round < 10; round++) {
+    payload = { a: payload, b: payload };
+  }
   const { engine } = fixture(
     async (handle, name) => {
-      if (name === "child") return new Promise(resolve => setTimeout(resolve, 20, {}));
+      if (name === "child") {
+        return new Promise(resolve => setTimeout(resolve, 20, {}));
+      }
       void handle.call("child", {}).catch(() => undefined);
       // The root returns while this call would wait, but its input is charged at once.
       void handle.call("child", payload).catch(() => undefined);
@@ -247,7 +265,8 @@ it("traces a child call refused for its input size alike, whether a slot is free
       key === "at" || key === "queuedAt" ? undefined : key.endsWith("Id") ? names.get(value as string) : value;
     return { text: JSON.stringify(events), plain: events.map(event => JSON.stringify(event, plain)).sort() };
   };
-  const [queued, free] = [await traced(1), await traced(2)];
+  const queued = await traced(1);
+  const free = await traced(2);
   expect(queued.plain.map(event => JSON.parse(event) as unknown)).toContainEqual(
     expect.objectContaining({ type: "finished", invocationId: "child", status: "failed", error: "limit" }),
   );

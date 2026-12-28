@@ -15,23 +15,31 @@ export function runReader(store?: RunReader, canRead?: HistoryOptions["canRead"]
   }
   return {
     async *list() {
-      if (!store || !canRead) return;
+      if (!store || !canRead) {
+        return;
+      }
       try {
         for await (const entry of store.list()) {
           const summary = runSummary(entry);
-          if (allowed(summary.runId)) yield summary;
+          if (allowed(summary.runId)) {
+            yield summary;
+          }
         }
       } catch {
         throw new QuasitError(codes.unavailable, "History unavailable");
       }
     },
     async read(runId) {
-      if (!store || !allowed(runId)) return undefined;
+      if (!store || !allowed(runId)) {
+        return undefined;
+      }
       try {
         const trace = await store.read(runId);
         return trace?.runId === runId && allowed(runId) ? trace : undefined;
       } catch {
-        if (!allowed(runId)) return undefined;
+        if (!allowed(runId)) {
+          return undefined;
+        }
         throw new QuasitError(codes.unavailable, "History unavailable");
       }
     },

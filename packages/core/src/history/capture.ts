@@ -9,7 +9,9 @@ export function capturePayload(
   direction: "input" | "output",
   data: JsonObject,
 ): Payload {
-  if (!capture || typeof data !== "object" || Array.isArray(data)) return { redacted: true };
+  if (!capture || typeof data !== "object" || Array.isArray(data)) {
+    return { redacted: true };
+  }
   const redactedPaths: string[][] = [];
 
   function visit(value: Json, path: string[]): Json {
@@ -17,8 +19,12 @@ export function capturePayload(
       redactedPaths.push(path);
       return null;
     }
-    if (Array.isArray(value)) return value.map((item, index) => visit(item, [...path, String(index)]));
-    if (value === null || typeof value !== "object") return value;
+    if (Array.isArray(value)) {
+      return value.map((item, index) => visit(item, [...path, String(index)]));
+    }
+    if (value === null || typeof value !== "object") {
+      return value;
+    }
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visit(item, [...path, key])]));
   }
 
