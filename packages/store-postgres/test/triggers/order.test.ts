@@ -9,7 +9,9 @@ it("still makes the next write for a trigger when the one before it fails", asyn
   const db: Queryable = {
     query(_text, values) {
       calls++;
-      if (calls === 1) return Promise.reject(new Error("connection reset"));
+      if (calls === 1) {
+        return Promise.reject(new Error("connection reset"));
+      }
       written.push(values?.[1]);
       return Promise.resolve({ rows: [], rowCount: 1 });
     },
