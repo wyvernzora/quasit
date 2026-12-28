@@ -345,6 +345,16 @@ nothing else; choosing the run again removes the listed tests and takes its inpu
 anew. The source run is held only while the page is loaded, so a reload returns to
 typed input. A test's call that was pinned reads **Pinned** in its results.
 
+Once two tests have started, **Compare** sets two of them side by side, the newest two at first and
+again after each new test. It says which input value changed and whether the result did, or how
+many calls answered differently with the same input, then lists each input value that differs, told
+apart by its path of keys and drawn with the keys joined by dots, and each call either test made,
+matched by its path of targets and its position. A test that failed before any call shows its error
+in the row its root call would have had, named by the task, as its result words it. A call one test
+did not make is "Not called", and a call's row is marked "differs" when the two calls ended
+differently, or for a test that failed before any call, when the status or the error differs. A
+test still running, or whose run could not be read, is not compared. At most 300 rows are listed.
+
 The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
 runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
 the tab is shown, and once when the page opens on Overview. The tab counts the runs when the list
