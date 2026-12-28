@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { ToolError } from "@quasit/core";
 
-import { requestTool, serve } from "./server.js";
+import { requestTool, serve } from "../support/server.js";
 
 const cap = 1048576;
 

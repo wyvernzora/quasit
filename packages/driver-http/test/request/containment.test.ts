@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { requestTool, serve } from "./server.js";
+import { requestTool, serve } from "../support/server.js";
 
 it.each([
   ["an absolute URL", "http://127.0.0.2/api/x"],

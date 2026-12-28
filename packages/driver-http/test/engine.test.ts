@@ -13,7 +13,7 @@ import {
 
 import { secretsOf } from "../../connections/test/secrets.js";
 
-import { secret, serve } from "./server.js";
+import { secret, serve } from "./support/server.js";
 
 const schema = { type: "object" };
 const call = { method: "POST", path: "/tickets", query: { notify: "yes" }, body: { title: "Late parcel" } };

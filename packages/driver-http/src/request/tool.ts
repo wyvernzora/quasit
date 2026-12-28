@@ -1,9 +1,9 @@
 import { compileSchema, ToolError, type HostTool, type JsonObject } from "@quasit/core";
 import type { Credential } from "@quasit/connections";
 
-import { readResponse } from "./read-response.js";
-import { requestContract } from "./request-contract.js";
-import { requestUrl } from "./request-url.js";
+import { readResponse } from "./response.js";
+import { requestContract } from "./contract.js";
+import { requestUrl } from "./url.js";
 
 /** Matches the engine's default byte budget for one run. */
 const maxResponseBytes = 1048576;
