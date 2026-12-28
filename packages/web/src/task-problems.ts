@@ -5,7 +5,7 @@ import { shortName } from "./task-sets.js";
 export const isNote = ({ code }: Diagnostic) => code === "untyped";
 
 /** The task a file belongs to: the one with the longest directory that holds it, since tasks may hold other tasks. */
-const ownerOf = (file: string, paths: readonly string[]) =>
+export const ownerOf = (file: string, paths: readonly string[]) =>
   paths
     .filter(path => file.startsWith(path + "/"))
     .reduce<string | undefined>(

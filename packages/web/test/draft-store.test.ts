@@ -237,3 +237,10 @@ test("a server that keeps no drafts is told from one that holds none yet", async
   const off = await page();
   expect(off.draftState().status).toBe("off");
 });
+
+test("a draft that exists with no files has no changes", async () => {
+  server.held = { version: 7, overlay: {} };
+  const one = await page();
+  expect(one.draftState()).toMatchObject({ status: "read", version: 7 });
+  expect(one.draftState().files.size).toBe(0);
+});
