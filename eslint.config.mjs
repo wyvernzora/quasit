@@ -8,7 +8,13 @@ import tseslint from 'typescript-eslint';
 import quasit from './build/eslint/index.mjs';
 
 // The packages held to the code standard that AGENTS.md states. Add a package here once it meets it.
-const standardPackages = ['driver-typescript', 'driver-inference', 'connections', 'driver-http'];
+const standardPackages = [
+  'driver-typescript',
+  'driver-inference',
+  'connections',
+  'driver-http',
+  'driver-mcp',
+];
 
 // `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
 // is written anywhere, so a swap is refused too.
