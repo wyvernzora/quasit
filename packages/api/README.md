@@ -5,7 +5,8 @@ written by hand and is the source: the server is checked against it, and code is
 it, never the reverse.
 
 The package exports the document as `apiDocument`, an object parsed from the YAML when it is
-generated, so nothing parses YAML at run time.
+generated, so nothing parses YAML at run time, the TypeScript types of the parts of it that code
+reads, and, of the types generated from it, only those the server uses so far.
 
 ## Lint and generate
 
@@ -18,11 +19,15 @@ corepack pnpm --filter @quasit/api run generate
 The lint runs with its update notice and telemetry off, so it writes nothing outside the
 repository and asks no registry.
 
-`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON. The
-generated files are committed. `corepack pnpm run check` lints the document, generates again and
-fails when the result differs from what is on disk, so a document changed without generating, or
-a generated file edited by hand, is caught. Run `generate` after every change to `openapi.yaml`
-and commit what it writes. ESLint and Prettier skip `src/generated/`.
+`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON, and
+`types/`, the types [orval](https://orval.dev) generates, types only, with each enum as a union of
+its literals so that no generated file holds a value. A type the package exports is named in
+`src/index.ts`. The generated files are committed. `corepack pnpm run check` lints the document,
+generates again into `.generate-check/`, which it removes afterwards, and fails when the result
+differs from `src/generated/` or holds no types, so a document changed without generating, a
+generated file edited by hand, or a generator that failed is caught. It leaves `src/generated/` as
+it is, so the check fails again until the files are generated and committed. Run `generate` after every
+change to `openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`.
 
 ## Adding an operation
 
