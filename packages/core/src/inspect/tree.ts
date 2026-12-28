@@ -5,7 +5,7 @@ import type { TokenUsage } from "../token-usage.js";
 
 import type { InvocationNode, RunTree } from "./nodes.js";
 import { invocationNode } from "./node.js";
-import { invocationRecords, summarizeInvocation } from "./records.js";
+import { type InvocationRecord, invocationRecords, summarizeInvocation } from "./records.js";
 
 /**
  * Parents start before their children. Attach in start order without recursively summing subtrees. The tree starts from
@@ -13,32 +13,11 @@ import { invocationRecords, summarizeInvocation } from "./records.js";
  */
 export function indexRunTree(trace: RunTrace) {
   const { startedAt, incompleteTail, events } = trace;
-  const calls: InvocationNode[] = [];
-  const nodes = new Map<string, ReturnType<typeof invocationNode>>();
-  const records = invocationRecords(events);
-  let usage: TokenUsage | undefined;
-  let unfinished = false;
-
-  for (const event of events) {
-    if (event.type === "message") {
-      nodes.get(event.invocationId)?.appendMessage({ ...event.message, at: event.at });
-      continue;
-    }
-    if (event.type !== "started") continue;
-    const record = records.get(event.invocationId);
-    if (record?.start !== event) continue;
-    const summary = summarizeInvocation(record);
-    const entry = invocationNode(summary);
-    const parent = summary.parentId === undefined ? undefined : nodes.get(summary.parentId);
-    if (parent) parent.children.push(entry.node);
-    else calls.push(entry.node);
-    nodes.set(summary.invocationId, entry);
-    if (!record.finish) unfinished = true;
-    if (summary.usage) usage = addUsage(usage, summary.usage);
-  }
-
+  const { calls, nodes, usage, unfinished } = indexCalls(events);
   const end = events.find(event => event.type === "ended");
-  if (usage && (!end || incompleteTail || unfinished)) usage.complete = false;
+  if (usage && (!end || incompleteTail || unfinished)) {
+    usage.complete = false;
+  }
   const tree: RunTree = {
     ...runSummary(trace),
     ...(incompleteTail !== undefined && { incompleteTail }),
@@ -48,4 +27,48 @@ export function indexRunTree(trace: RunTrace) {
     calls,
   };
   return { tree, nodes };
+}
+
+interface CallIndex {
+  readonly calls: InvocationNode[];
+  readonly nodes: Map<string, ReturnType<typeof invocationNode>>;
+  usage: TokenUsage | undefined;
+  unfinished: boolean;
+}
+
+function indexCalls(events: RunTrace["events"]) {
+  const index: CallIndex = { calls: [], nodes: new Map(), usage: undefined, unfinished: false };
+  const records = invocationRecords(events);
+  for (const event of events) {
+    if (event.type === "message") {
+      index.nodes.get(event.invocationId)?.appendMessage({ ...event.message, at: event.at });
+      continue;
+    }
+    if (event.type !== "started") {
+      continue;
+    }
+    const record = records.get(event.invocationId);
+    if (record?.start === event) {
+      addCall(index, record);
+    }
+  }
+  return index;
+}
+
+function addCall(index: CallIndex, record: InvocationRecord) {
+  const summary = summarizeInvocation(record);
+  const entry = invocationNode(summary);
+  const parent = summary.parentId === undefined ? undefined : index.nodes.get(summary.parentId);
+  if (parent) {
+    parent.children.push(entry.node);
+  } else {
+    index.calls.push(entry.node);
+  }
+  index.nodes.set(summary.invocationId, entry);
+  if (!record.finish) {
+    index.unfinished = true;
+  }
+  if (summary.usage) {
+    index.usage = addUsage(index.usage, summary.usage);
+  }
 }

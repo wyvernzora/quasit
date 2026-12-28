@@ -2,7 +2,7 @@ import type { RunEvent } from "../history/trace.js";
 
 import type { InvocationSummary } from "./nodes.js";
 
-interface InvocationRecord {
+export interface InvocationRecord {
   start: Extract<RunEvent, { type: "started" }>;
   retries: { at: number; reason: string }[];
   finish?: Extract<RunEvent, { type: "finished" }>;
@@ -12,16 +12,23 @@ interface InvocationRecord {
 export function invocationRecords(events: readonly RunEvent[]) {
   const records = new Map<string, InvocationRecord>();
   for (const event of events) {
-    if (event.type === "ended") continue;
+    if (event.type === "ended") {
+      continue;
+    }
     const { invocationId } = event;
     if (event.type === "started") {
       records.set(invocationId, { start: event, retries: [] });
       continue;
     }
     const record = records.get(invocationId);
-    if (!record) continue;
-    if (event.type === "retry") record.retries.push({ at: event.at, reason: event.reason });
-    else if (event.type === "finished") record.finish = event;
+    if (!record) {
+      continue;
+    }
+    if (event.type === "retry") {
+      record.retries.push({ at: event.at, reason: event.reason });
+    } else if (event.type === "finished") {
+      record.finish = event;
+    }
   }
   return records;
 }

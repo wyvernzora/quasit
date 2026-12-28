@@ -17,7 +17,9 @@ export function invocationNode(summary: InvocationSummary) {
       answered = false;
     }
     messages.push(message);
-    if (message.role === "assistant") answered = true;
+    if (message.role === "assistant") {
+      answered = true;
+    }
   }
 
   return { node, children, appendMessage };
