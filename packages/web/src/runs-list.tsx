@@ -16,6 +16,8 @@ interface Props {
   readonly active: boolean;
   /** The workflow the address narrows the list to, which replaces the filters when it changes. */
   readonly workflow: string | undefined;
+  /** The status the address narrows the list to, which replaces the filters when it changes. */
+  readonly status: string | undefined;
   /** The workflows of the settings document, for the Workflow filter. */
   readonly workflows: readonly { readonly id: string; readonly name: string }[];
 }
@@ -32,20 +34,22 @@ function useTaskNames(active: boolean) {
  * The runs screen: the figures for a period, the filters, and the runs they let through, newest first. The figures
  * and the newest page are read again every few seconds while the screen is shown. Opening a run runs nothing.
  */
-export function RunsList({ active, workflow, workflows }: Props) {
+export function RunsList({ active, workflow, status, workflows }: Props) {
   const [filters, setFilters] = useState<RunFilters>(anyRun);
   const [period, setPeriod] = useState<Period>("24h");
+  const named = workflow !== undefined || status !== undefined;
   useEffect(() => {
-    if (workflow !== undefined) setFilters({ ...anyRun, workflow });
-  }, [workflow]);
+    if (named)
+      setFilters({ ...anyRun, ...(workflow !== undefined && { workflow }), ...(status !== undefined && { status }) });
+  }, [workflow, status]);
   const statsAt = statsPath(filters, period);
   const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
   const tasks = useTaskNames(active);
   const list = useRunList(filters, active);
   const change = (next: Partial<RunFilters>) => {
     setFilters({ ...filters, ...next });
-    // Once changed, the filters are no longer the workflow's runs the address named, so naming it again applies.
-    if (workflow !== undefined) location.hash = "#runs";
+    // Once changed, the filters are no longer the runs the address named, so naming them again applies.
+    if (named) location.hash = "#runs";
   };
   const unfiltered = Object.entries(anyRun).every(([key, value]) => filters[key as keyof RunFilters] === value);
   return (

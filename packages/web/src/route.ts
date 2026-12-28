@@ -1,3 +1,5 @@
+import { runsRoute } from "./query-routes.js";
+
 /** The tabs of a task's page, the first being the one a page opens on. */
 export const taskTabs = ["overview", "code", "runs", "workflows", "history"] as const;
 
@@ -29,6 +31,7 @@ export interface Route {
   readonly invocationId?: string | undefined;
   /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
   readonly workflow?: string;
+  readonly status?: string;
   /** The workflow whose page is open, by its ID, or "new" for a workflow not saved yet. */
   readonly id?: string;
   readonly wfTab?: WorkflowTab;
@@ -40,7 +43,7 @@ export interface Route {
 
 /**
  * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, the workflows, a screen not built yet such as
- * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or with `?workflow=<id>`. Each segment is escaped on its own, so a name or an ID cannot reach
+ * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
 export function route(hash: string): Route {
@@ -62,10 +65,7 @@ export function route(hash: string): Route {
   if (view === "workflows") return workflowsRoute(first, second, new URLSearchParams(query));
   const screen = unbuilt.find(name => name === view);
   if (screen) return { view: screen };
-  if (view !== "runs") return { view: "runs" };
-  const workflow = new URLSearchParams(query).get("workflow");
-  if (!first) return workflow ? { view: "runs", workflow } : { view: "runs" };
-  return { view: "runs", runId: first, invocationId: second === "" ? undefined : second };
+  return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 
 /**

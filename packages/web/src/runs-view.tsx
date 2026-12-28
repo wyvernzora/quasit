@@ -20,7 +20,12 @@ export function RunsView({ active, at, workflows }: Props) {
   return (
     <>
       <div hidden={runId !== undefined}>
-        <RunsList active={active && runId === undefined} workflow={at.workflow} workflows={workflows} />
+        <RunsList
+          active={active && runId === undefined}
+          workflow={at.workflow}
+          status={at.status}
+          workflows={workflows}
+        />
       </div>
       {runId !== undefined && <RunPage key={runId} runId={runId} invocationId={invocationId} />}
     </>
