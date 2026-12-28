@@ -69,8 +69,9 @@ it("sends no query for a namespace, key, prefix, after, value, time-to-live or l
       () => store.delete("ns", bad),
       () => store.list("ns", { prefix: bad, limit: 1 }),
       () => store.list("ns", { after: bad, limit: 1 }),
-    ])
+    ]) {
       expect(await rejection(call)).toMatchObject({ code: codes.invalid });
+    }
   }
   const loose = store as unknown as Record<"get" | "set" | "list", (...args: unknown[]) => Promise<unknown>>;
   for (const call of [
@@ -80,8 +81,9 @@ it("sends no query for a namespace, key, prefix, after, value, time-to-live or l
     () => loose.list("ns", { limit: 1e20 }),
     () => loose.get(1, "key"),
     () => loose.list("ns", { after: null, limit: 1 }),
-  ])
+  ]) {
     expect(await rejection(call)).toMatchObject({ code: codes.invalid });
+  }
   expect(queries).toBe(0);
 });
 
@@ -181,7 +183,9 @@ it("runs the operation queued behind a failed one", async () => {
   let failures = 1;
   const flaky: Queryable = {
     query(text, values) {
-      if (failures-- > 0) return Promise.reject(new Error("down"));
+      if (failures-- > 0) {
+        return Promise.reject(new Error("down"));
+      }
       return client.query(text, values);
     },
   };
