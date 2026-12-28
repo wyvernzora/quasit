@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
-
 import type { BoundTask, BoundTool } from "../bind/tools.js";
 import { describeTool } from "../tools/describe.js";
 import { codes, QuasitError } from "../errors.js";

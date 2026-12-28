@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
-
 import type { BoundTask } from "../bind/tools.js";
 import type { Execution } from "../task/driver.js";
 import { dispatcher } from "../call/dispatch.js";

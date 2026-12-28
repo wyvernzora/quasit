@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
-
 import type { Contract, TaskRevision, ToolBinding } from "../task/manifest.js";
 import type { TaskDriver } from "../task/driver.js";
 import { codes, QuasitError } from "../errors.js";

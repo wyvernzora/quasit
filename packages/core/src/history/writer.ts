@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
-
 import { randomUUID } from "node:crypto";
 
 import { codes, QuasitError } from "../errors.js";
