@@ -17,6 +17,7 @@ const standardPackages = [
   'catalog',
   'store-postgres',
   'client',
+  'api',
 ];
 
 // `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
