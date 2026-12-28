@@ -750,6 +750,54 @@ paths:
           description: >
             `unavailable`: start-up has not completed, or the secret cannot be removed. A removal so
             answered may still be applied by the database later.
+  /pull:
+    post:
+      operationId: pullWorkspace
+      summary: Move the deployed commit forward to the one the server's ref names now
+      description: >
+        Resolves the ref the server was started with and deploys its commit when it descends from
+        the deployed one and passes every check start-up makes, with no restart. Pulls run one at a
+        time, in the queue that settings writes share, so a pull asked for while another runs waits
+        for it. A pull that is refused changes nothing and is logged as `pull refused`, and is
+        notified unless it is refused as `closed`. A request refused before a pull starts, as for its
+        body, is neither logged so nor notified. The operation takes no body: a body is read up to
+        1,024 bytes and may be nothing or a JSON object with no key, with JSON whitespace around
+        it; anything else, whitespace alone included, is refused `400` `invalid` with no message. A
+        server started without a ref serves no pull and answers `404`.
+      responses:
+        '200':
+          description: The commit deployed now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pulled' }
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: '`invalid`, with no message: the body is neither nothing nor a JSON object with no key.'
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: '`not_found`: the server was started without a ref, so it has nothing to pull.'
+        '409':
+          $ref: '#/components/responses/Conflict'
+          description: >
+            `not_fast_forward`: the ref's commit does not descend from the deployed one, as after a
+            rewrite.
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422':
+          description: >
+            `rejected`: the ref's commit fails a check start-up makes, or breaks the failure task or
+            an enabled workflow, or a step of the pull failed, as when the ref does not resolve or
+            the repository cannot be read.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Failure' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: >
+            `unavailable`: start-up has not completed, or the deployed commit could not be stored;
+            or `closed`: shutdown began before the pull could apply.
   /history:
     get:
       operationId: readTaskHistory
@@ -831,6 +879,19 @@ components:
       description: The secret's name, as a connection's `auth.secret` gives it.
       schema: { $ref: '#/components/schemas/SecretName' }
   schemas:
+    Pulled:
+      type: object
+      description: The commit a pull left deployed, the one before it, and whether the pull deployed one.
+      additionalProperties: false
+      required: [commit, previous, changed]
+      properties:
+        commit: { type: string, description: The full object name of the commit deployed now. }
+        previous: { type: string, description: The full object name of the commit deployed before. }
+        changed:
+          type: boolean
+          description: >
+            Whether the pull deployed a commit: another one, or the same one, with `previous` equal
+            to `commit`, when its files had not loaded and now do.
     Commit:
       type: object
       description: A commit of the repository.

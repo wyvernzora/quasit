@@ -19,7 +19,6 @@ const undocumented = [
   "POST /check",
   "POST /drafts/{name}/publish",
   "POST /files",
-  "POST /pull",
   "POST /runs",
   "POST /tasks",
   "POST /workflows/{id}/run",

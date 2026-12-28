@@ -169,7 +169,8 @@ so the entry never names a commit after another server has taken the lock.
 ### Pull a newer commit
 
 `POST /pull` on the [HTTP API](#http-api) deploys what the ref names now, or with `--publish` what
-the branch resolved at start-up names now. The route exists only with
+the branch resolved at start-up names now, as the [API document](#api-document) describes the
+answers and the refusals. The route exists only with
 `--ref`; without it the path answers `404` `not_found`. It takes no input: send no body or `{}`,
 which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
 a body of only whitespace included, is answered `400` `invalid`. The server never
@@ -574,7 +575,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>` and `DELETE /secrets/<name>`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>` and `POST /pull`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
