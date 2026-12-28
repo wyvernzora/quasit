@@ -13,7 +13,9 @@ withPostgres("concurrent opens on a fresh database", (url, database) => {
     const refused = opens.flatMap(result => (result.status === "rejected" ? [result.reason as Error] : []));
     expect(refused.map(error => error.message)).toEqual(Array(5).fill("Another server is using the database"));
     const [db] = opened;
-    if (!db) return;
+    if (!db) {
+      return;
+    }
     try {
       const tables = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename";
       expect((await asAdmin(tables, database)).rows).toEqual([

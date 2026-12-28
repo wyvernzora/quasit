@@ -20,10 +20,14 @@ export async function openRelay(url: string) {
     }
     const forward = (from: Socket, to: Socket) => {
       from.on("data", (chunk: Buffer) => {
-        if (!silent[index] && !to.destroyed) to.write(chunk);
+        if (!silent[index] && !to.destroyed) {
+          to.write(chunk);
+        }
       });
       from.on("end", () => {
-        if (!silent[index]) to.end();
+        if (!silent[index]) {
+          to.end();
+        }
       });
     };
     forward(client, upstream);
@@ -36,11 +40,17 @@ export async function openRelay(url: string) {
   return {
     url: relayed.toString(),
     silence(index?: number) {
-      for (let i = 0; i < silent.length; i++) if (index === undefined || index === i) silent[i] = true;
+      for (let i = 0; i < silent.length; i++) {
+        if (index === undefined || index === i) {
+          silent[i] = true;
+        }
+      }
     },
     async close() {
       const closed = new Promise(resolve => server.close(resolve));
-      for (const socket of sockets) socket.destroy();
+      for (const socket of sockets) {
+        socket.destroy();
+      }
       await closed;
     },
   };
