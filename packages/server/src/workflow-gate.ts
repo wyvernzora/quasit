@@ -1,6 +1,7 @@
 import type { Deployed } from "./connection-problems.js";
 import type { Notifier } from "./failure-notifier.js";
 import { oneAtATime } from "./one-at-a-time.js";
+import type { SecretKeeper } from "./secret-keeper.js";
 import type { Settings } from "./settings-document.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import type { SettingsParts } from "./settings-parts.js";
@@ -15,6 +16,8 @@ export interface WorkflowHost {
   readonly deployed: () => Promise<Deployed>;
   /** What keeps the runs on the stored connections, and the server on its stored server settings. */
   readonly parts: SettingsParts;
+  /** Where a settings write sets the secrets it carries, or undefined when the server keeps none. */
+  readonly secrets?: Pick<NonNullable<SecretKeeper["store"]>, "set"> | undefined;
   readonly log: (entry: LogEntry) => void;
   readonly notifier: Notifier;
   /** Make the scheduler run these triggers in place of the ones it runs, with `idle` those it can tick on request. */
@@ -51,10 +54,13 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   return {
     queue,
     apply,
-    /** Store `settings` over `version` and run on it, as `settingsWrite` decides, after the writes queued before it. */
-    write: (version: number, settings: Settings) =>
+    /**
+     * Store `settings` over `version`, setting `secrets`, and run on it, as `settingsWrite` decides, after the writes
+     * queued before it.
+     */
+    write: (version: number, settings: Settings, secrets: ReadonlyMap<string, string>) =>
       queue.run(() =>
-        settingsWrite(host, version, settings, (deployed, written) => {
+        settingsWrite(host, version, settings, secrets, (deployed, written) => {
           if (written) kept = written.settings;
           apply(deployed);
         }),

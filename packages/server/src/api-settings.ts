@@ -5,6 +5,7 @@ import { codes, type SecretStore } from "@quasit/core";
 
 import { fail } from "./api-failure.js";
 import { globalRequest } from "./api-runs.js";
+import { secretsOff } from "./api-secrets.js";
 import { workflowRunPath, workflowRunRoute } from "./api-workflow-run.js";
 import { jsonBody } from "./run-request.js";
 import type { SettingsKeeper } from "./settings-keeper.js";
@@ -47,10 +48,11 @@ export const settingsMaxBytes = 1048576;
  * `GET /settings` answers the stored document, its version and the `problems` of the workflows the server cannot run.
  * `PUT /settings` replaces the whole document, only when the version it names is the one stored, so a client never
  * overwrites a write it has not read, and only when no enabled workflow that it adds or changes breaks a rule over the
- * tasks the server runs. A refusal's message names a path and a rule, never a value, and so does its log entry. A store
- * that cannot be read or written is `unavailable`, and each write is tracked, so shutdown waits for it before the store
- * closes. `GET /workflows/state` answers the state of each workflow, or `unavailable` when its store cannot be read,
- * and `POST /workflows/<id>/run` ticks one.
+ * tasks the server runs. The `secrets` it may carry are set with it under the same checks, and refused as
+ * `secrets_off` on a server that keeps none. A refusal's message names a path and a rule, never a value, and so does
+ * its log entry. A store that cannot be read or written is `unavailable`, and each write is tracked, so shutdown waits
+ * for it before the store closes. `GET /workflows/state` answers the state of each workflow, or `unavailable` when its
+ * store cannot be read, and `POST /workflows/<id>/run` ticks one.
  */
 export function settingsRoute(
   app: Hono,
@@ -79,7 +81,7 @@ export function settingsRoute(
     } catch (error) {
       return refused(c, (error as Error).message);
     }
-    const writing = workflows.write(checked.version, checked.settings);
+    const writing = workflows.write(checked.version, checked.settings, checked.secrets);
     track(
       writing.then(
         () => undefined,
@@ -87,9 +89,11 @@ export function settingsRoute(
       ),
     );
     const written = await writing.catch(() => codes.unavailable);
+    if (written === "secrets_off") return c.json(secretsOff, 403);
     if (typeof written === "string") return fail(c, written);
     if ("refused" in written) return refused(c, written.refused);
-    log({ level: "info", msg: "settings stored", version: written.stored.version });
+    const { size } = checked.secrets;
+    log({ level: "info", msg: "settings stored", version: written.stored.version, ...(size > 0 && { secrets: size }) });
     return c.json({ ...written.stored, problems: workflows.problems() });
   });
 }

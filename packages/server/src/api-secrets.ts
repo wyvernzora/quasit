@@ -21,7 +21,11 @@ export const secretPaths: [string, string][] = [
 /** The largest body `PUT /secrets/<name>` reads, counted while reading. A value that fits a header fits. */
 export const secretMaxBytes = 65536;
 
-const off = { code: "secrets_off", message: `The secret store is off: set ${keyVariable} to keep secrets` };
+/** The answer to a write that would set a secret on a server that keeps none. */
+export const secretsOff = {
+  code: "secrets_off",
+  message: `The secret store is off: set ${keyVariable} to keep secrets`,
+};
 
 /** The value of a `PUT` body, or the rule it breaks, which never quotes it. */
 function valueOf(body: unknown) {
@@ -48,7 +52,7 @@ export function secretsRoute(
   if (!secrets) {
     app.get("/secrets", c => c.json({ enabled: false, secrets: [] }));
     // Decided before the body is read, as the other routes that may be off decide it.
-    app.on(["PUT", "DELETE"], "/secrets/:name", c => c.json(off, 403));
+    app.on(["PUT", "DELETE"], "/secrets/:name", c => c.json(secretsOff, 403));
     return;
   }
   app.get("/secrets", async c => {

@@ -49,6 +49,8 @@ export interface Deploying {
   /** The server settings of the stored settings, which every run reads as it starts. */
   readonly server: ServerGate;
   readonly keyValues: KeyValueStore;
+  /** Where a settings write sets the secrets it carries, or undefined when the server keeps none. */
+  readonly secrets?: WorkflowHost["secrets"];
   /** Where each workflow's trigger state is kept, which `GET /workflows/state` reads. */
   readonly stores: { readonly triggers: TriggerStore };
   readonly log: (entry: LogEntry) => void;
