@@ -8,6 +8,43 @@ import { TextLink } from "../controls/text-link.js";
 import { setOf, shortName } from "./sets.js";
 import { kindText, startedText, type TaskRow } from "./entries.js";
 
+function taskRow(row: TaskRow) {
+  const set = setOf(row.task.name);
+  return (
+    <DataRow key={row.task.name}>
+      <Cell>
+        <TextLink href={taskHash(row.task.name)} title={row.task.name}>
+          {shortName(row.task.name)}
+        </TextLink>
+        <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
+      </Cell>
+      <Cell className="break-words">
+        {set ? (
+          <TextLink href={setHash(set)} className="font-mono text-[12.5px]">
+            {set}
+          </TextLink>
+        ) : (
+          "—"
+        )}
+      </Cell>
+      <Cell>{kindText(row.task.driver)}</Cell>
+      <Cell className="break-words">{startedText(row)}</Cell>
+      <Cell className="break-words">{callersText(row.callers)}</Cell>
+    </DataRow>
+  );
+}
+
+function callersText(callers: readonly string[]) {
+  return callers.length === 0
+    ? "—"
+    : callers.map((name, index) => (
+        <Fragment key={name}>
+          {index > 0 && ", "}
+          <span title={name}>{shortName(name)}</span>
+        </Fragment>
+      ));
+}
+
 /**
  * One row per task: its short name as a link to its page with its description beneath, its set as a link to the list
  * narrowed to it, its kind, who starts it, and the tasks that call it, each by its short name.
@@ -24,42 +61,7 @@ export function TaskTable({ rows }: { readonly rows: readonly TaskRow[] }) {
           <HeadCell>Called by</HeadCell>
         </DataRow>
       </TableHeader>
-      <DataBody>
-        {rows.map(row => {
-          const set = setOf(row.task.name);
-          return (
-            <DataRow key={row.task.name}>
-              <Cell>
-                <TextLink href={taskHash(row.task.name)} title={row.task.name}>
-                  {shortName(row.task.name)}
-                </TextLink>
-                <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
-              </Cell>
-              <Cell className="break-words">
-                {set ? (
-                  <TextLink href={setHash(set)} className="font-mono text-[12.5px]">
-                    {set}
-                  </TextLink>
-                ) : (
-                  "—"
-                )}
-              </Cell>
-              <Cell>{kindText(row.task.driver)}</Cell>
-              <Cell className="break-words">{startedText(row)}</Cell>
-              <Cell className="break-words">
-                {row.callers.length === 0
-                  ? "—"
-                  : row.callers.map((name, index) => (
-                      <Fragment key={name}>
-                        {index > 0 && ", "}
-                        <span title={name}>{shortName(name)}</span>
-                      </Fragment>
-                    ))}
-              </Cell>
-            </DataRow>
-          );
-        })}
-      </DataBody>
+      <DataBody>{rows.map(row => taskRow(row))}</DataBody>
     </DataTable>
   );
 }

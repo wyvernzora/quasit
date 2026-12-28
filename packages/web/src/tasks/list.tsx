@@ -18,6 +18,59 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
 const field =
   "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
+interface Listed {
+  readonly rows: readonly TaskRow[];
+  readonly set: string;
+  readonly usage: Usage;
+  readonly setUsage: (usage: Usage) => void;
+  readonly shown: readonly TaskRow[];
+}
+
+function listed({ rows, set, usage, setUsage, shown }: Listed) {
+  if (rows.length === 0) {
+    return <Note title="The workspace has no tasks." />;
+  }
+  const title = set ? "Task set " + set : "Tasks";
+  return (
+    <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
+      <TaskSetsPanel names={rows.map(row => row.task.name)} current={set} />
+      <div className="flex min-w-0 flex-col gap-3.5">
+        {usageSelect(usage, setUsage)}
+        <section aria-label={title} className="flex flex-col gap-2">
+          {set && <PanelTitle>{title}</PanelTitle>}
+          {shown.length === 0 ? (
+            <Note title="No tasks match">{emptyText(set, usage)}</Note>
+          ) : (
+            <TaskTable rows={shown} />
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function usageSelect(usage: Usage, setUsage: (usage: Usage) => void) {
+  return (
+    <label className="flex items-center gap-[7px] font-semibold">
+      Show
+      <select
+        name="usage"
+        className={field}
+        value={usage}
+        onChange={event => {
+          setUsage(event.target.value as Usage);
+        }}
+      >
+        {usages.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 interface Props {
   /** The rows once the tasks are read. */
   readonly rows: readonly TaskRow[] | undefined;
@@ -33,7 +86,6 @@ interface Props {
 export function TaskList({ rows, set, error, settingsError }: Props) {
   const [usage, setUsage] = useState<Usage>("all");
   const shown = rows?.filter(row => inSet(row.task.name, set) && shows(row, usage)) ?? [];
-  const title = set ? "Task set " + set : "Tasks";
   return (
     <Page label="Tasks">
       <PageHeader title="Tasks" />
@@ -43,42 +95,9 @@ export function TaskList({ rows, set, error, settingsError }: Props) {
           The problems button in the header lists what the server reports.
         </Note>
       )}
-      {rows === undefined ? (
-        error === undefined && <p className="text-muted-foreground">Reading the tasks…</p>
-      ) : rows.length === 0 ? (
-        <Note title="The workspace has no tasks." />
-      ) : (
-        <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
-          <TaskSetsPanel names={rows.map(row => row.task.name)} current={set} />
-          <div className="flex min-w-0 flex-col gap-3.5">
-            <label className="flex items-center gap-[7px] font-semibold">
-              Show
-              <select
-                name="usage"
-                className={field}
-                value={usage}
-                onChange={event => {
-                  setUsage(event.target.value as Usage);
-                }}
-              >
-                {usages.map(({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <section aria-label={title} className="flex flex-col gap-2">
-              {set && <PanelTitle>{title}</PanelTitle>}
-              {shown.length === 0 ? (
-                <Note title="No tasks match">{emptyText(set, usage)}</Note>
-              ) : (
-                <TaskTable rows={shown} />
-              )}
-            </section>
-          </div>
-        </div>
-      )}
+      {rows === undefined
+        ? error === undefined && <p className="text-muted-foreground">Reading the tasks…</p>
+        : listed({ rows, set, usage, setUsage, shown })}
     </Page>
   );
 }

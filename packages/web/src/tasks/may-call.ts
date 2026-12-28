@@ -2,8 +2,8 @@ import type { Tool } from "../api/client.js";
 import type { IconName } from "../controls/icons.js";
 import type { Problem } from "../settings/document.js";
 
-import { shortName } from "./sets.js";
 import type { TaskEntry } from "./entries.js";
+import { callNode } from "./call-nodes.js";
 
 /**
  * What `GET /contracts` answers: every tool a run could call now, the connections that did not list theirs, and the
@@ -32,14 +32,6 @@ export interface CallNode {
   readonly broken?: true;
 }
 
-const namespaceOf = (target: string) => target.slice(0, Math.max(target.indexOf("/"), 0));
-
-/** Whether the server lists a problem with a connection, under its entry of the settings. */
-const connectionProblem = (problems: readonly Problem[], name: string) =>
-  problems.some(
-    ({ path }) => path === "/settings/connections/" + name || path.startsWith("/settings/connections/" + name + "/"),
-  );
-
 /**
  * What a task may call, one node per target in the manifest's order. A task reads as a prompt task or a task by its
  * driver. A tool reads or writes, a write unless `GET /contracts` shows it declared itself read-only, built in for the
@@ -55,51 +47,5 @@ export function mayCall(
   problems: readonly Problem[],
 ): CallNode[] {
   const targets = [...new Set(task.tools.map(binding => binding.target))];
-  return targets.map(target => {
-    const called = tasks.find(entry => entry.name === target);
-    if (called) {
-      return {
-        target,
-        title: shortName(target),
-        sub: called.driver === "inference" ? "Prompt task" : "Task",
-        icon: "task",
-        task: target,
-      };
-    }
-    if (contracts === undefined) {
-      return { target, title: target, sub: "", icon: "conn" };
-    }
-    const tool = contracts.tools.find(each => each.name === target);
-    const namespace = namespaceOf(target);
-    const unreachable = contracts.unreachable.includes(namespace);
-    if (!tool && !unreachable) {
-      const unusable = contracts.unusable.includes(target);
-      if (!unusable && !connectionProblem(problems, namespace)) {
-        return { target, title: target, sub: "Does not exist", icon: "broken" };
-      }
-      const sub = (unusable ? "Cannot be used, " : "Broken, ") + namespace;
-      return { target, title: target, sub, icon: "conn", broken: true };
-    }
-    const writes = tool?.readOnly !== true;
-    const verb = writes ? "Writes, " : "Reads, ";
-    if (tool?.kind === "host") {
-      return {
-        target,
-        title: target,
-        sub: verb + "built in",
-        icon: "cube",
-        builtIn: true,
-        ...(writes && { writes: true }),
-      };
-    }
-    const broken = unreachable || connectionProblem(problems, namespace);
-    return {
-      target,
-      title: target,
-      sub: verb + namespace + (broken ? ", broken" : ""),
-      icon: "conn",
-      ...(writes && { writes: true }),
-      ...(broken && { broken: true }),
-    };
-  });
+  return targets.map(target => callNode(target, { tasks, contracts, problems }));
 }
