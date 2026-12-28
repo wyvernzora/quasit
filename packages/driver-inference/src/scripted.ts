@@ -5,9 +5,9 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall, InMemoryCredentialSto
 
 import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
-import type { InferenceDriverOptions } from "./contract.js";
-import { runtimeFor } from "./pi.js";
-import type { InferenceDriver } from "./runtime.js";
+import type { InferenceDriverOptions } from "./driver/contract.js";
+import { runtimeFor } from "./pi/backend.js";
+import type { InferenceDriver } from "./driver/runtime.js";
 
 interface Step {
   name: string;

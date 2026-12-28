@@ -23,7 +23,7 @@ try {
   const { ModelRuntime } = await import('@earendil-works/pi-coding-agent');
   const { InMemoryCredentialStore, fauxProvider, fauxAssistantMessage, getCurrentTools } =
     await import('@earendil-works/pi-ai');
-  const { runtimeFor } = await import('../dist/pi.js');
+  const { runtimeFor } = await import('../dist/pi/backend.js');
   const pi = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
     modelsPath: null,

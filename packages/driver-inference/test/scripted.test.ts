@@ -5,7 +5,7 @@ import { codes, type DriverEvent } from "@quasit/core";
 import { SUBMIT } from "../src/index.js";
 import { createScriptedDriver } from "../src/scripted.js";
 
-import { answer, engineFor, lookup, reader, query, withLookup } from "./inference-fixture.js";
+import { answer, engineFor, lookup, reader, query, withLookup } from "./support/engine.js";
 
 test("each concurrent and subsequent task sees its own tool call, validation retry and usage", async () => {
   const steps = [
