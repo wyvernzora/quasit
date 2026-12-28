@@ -11,7 +11,6 @@ import { inHistory } from "./commit-history.js";
 import { taskFormats } from "./drivers.js";
 import { readable } from "./repository-read.js";
 import { parameters } from "./run-filter.js";
-import { workspaceTasks } from "./workspace-tasks.js";
 import { workspaceTree } from "./workspace-tree.js";
 
 export interface FilesRoute {
@@ -80,8 +79,7 @@ function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, co
 
 /**
  * `GET /files` answers every file an overlay may replace, as the server reads them now, or with `commit` as an earlier
- * commit held them, and `GET /tasks` the tasks that read holds, with what each binds. Only a server that runs a commit
- * reads another one.
+ * commit held them. Only a server that runs a commit reads another one.
  */
 export function filesRoute(app: Hono, route: FilesRoute) {
   app.get("/files", c => {
@@ -91,5 +89,4 @@ export function filesRoute(app: Hono, route: FilesRoute) {
     if (commit === undefined) return filesAnswer(c, route);
     return route.source ? filesAtAnswer(c, route, route.source, commit) : fail(c, codes.invalid);
   });
-  app.get("/tasks", c => workspaceAnswer(c, route, () => workspaceTasks(route.overlaid)));
 }

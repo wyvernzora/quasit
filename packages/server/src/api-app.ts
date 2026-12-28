@@ -15,6 +15,7 @@ import { secretPaths, secretsRoute } from "./api-secrets.js";
 import { serverRoute } from "./server-route.js";
 import { type SettingsRoute, settingsPaths, settingsRoute } from "./api-settings.js";
 import { sourcePath, sourceRoute } from "./api-source.js";
+import { tasksRoute } from "./api-tasks.js";
 import type { ContractList } from "./contract-list.js";
 import type { DraftsKeeper } from "./drafts-keeper.js";
 import { pageRoute } from "./page-route.js";
@@ -69,8 +70,9 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
     const saved = routes.settings?.reread && { saved: routes.settings.reread };
     const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved, source };
     filesRoute(app, files);
+    tasksRoute(app, files);
     saveRoute(app, files);
-    paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD"]);
+    paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD, POST"]);
     if (source) paths.push(historyRoute(app, files, source));
   }
   if (routes.settings) {

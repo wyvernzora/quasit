@@ -1,4 +1,4 @@
-import { type OverlayCatalog, overlayPath, parseOverlay } from "@quasit/catalog";
+import { type Overlay, type OverlayCatalog, overlayPath } from "@quasit/catalog";
 import type { ToolBinding } from "@quasit/core";
 
 import { taskFormats } from "./drivers.js";
@@ -50,11 +50,12 @@ function placed(name: string, directory: string, mounts: readonly string[]): { p
 }
 
 /**
- * Every task of the workspace, read afresh as `GET /files` reads its files, with what each binds and where its files
- * are listed. No connection is asked. A workspace that does not load rejects as an overlaid load does.
+ * Every task of the workspace as `overlay` changes it, read afresh as `GET /files` reads its files, with what each
+ * binds and where its files are listed. No connection is asked. A workspace that does not load rejects as an overlaid
+ * load does.
  */
-export async function workspaceTasks(overlaid: OverlayCatalog["overlaid"]): Promise<WorkspaceTasks> {
-  const { tasks, directories, mounts, commit } = await overlaid(parseOverlay({}, taskFormats));
+export async function workspaceTasks(overlaid: OverlayCatalog["overlaid"], overlay: Overlay): Promise<WorkspaceTasks> {
+  const { tasks, directories, mounts, commit } = await overlaid(overlay);
   const listed = Array.from(tasks, ([name, { manifest }]): ListedTask => {
     const directory = directories.get(name);
     if (directory === undefined) throw new Error("The catalog placed no directory for the task " + name);
