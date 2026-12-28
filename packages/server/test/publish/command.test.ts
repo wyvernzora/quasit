@@ -18,7 +18,7 @@ import { checked, described, publishServer } from "../support/publish-workspace.
 import { echoing, serveAt } from "../support/ref-workspace.js";
 import { fakeInference, put } from "../support/server-workspace.js";
 
-// Each publish replays cases and checks the draft's types in workers, which can take seconds on a loaded machine.
+// Each publish replays cases and checks the pushed files' types in workers, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
 // A spy on fetch that outlived its test would wrap the next test's.
@@ -51,7 +51,7 @@ async function publishing(extra: Record<string, string> = {}) {
   return { ...p, checkout, args };
 }
 
-/** The files of the server's draft, which a publish that went through or never wrote leaves empty. */
+/** The files of the server's draft, which a push never writes, so a push leaves them empty. */
 const changed = async (port: number) => ((await call(port, "GET", "/draft")).json as { overlay: object }).overlay;
 
 /** What the replay of a workspace without a case prints, as `test` prints it. */
@@ -91,9 +91,9 @@ test("a publish of a changed, an added and a deleted task file adds one commit w
   expect(await changed(p.port)).toEqual({});
 });
 
-/** The refusal of a publish whose changes under `tasks/` a draft cannot carry, naming `paths`. */
+/** The refusal of a publish whose changes under `tasks/` a push cannot carry, naming `paths`. */
 const unsent = (paths: string[], more = "") =>
-  `A draft cannot carry these changes under tasks/: ${paths.map(path => JSON.stringify(path)).join(", ")}${more}. Such changes reach the server only as a commit in its repository that a pull deploys`;
+  `A push cannot carry these changes under tasks/: ${paths.map(path => JSON.stringify(path)).join(", ")}${more}. Such changes reach the server only as a commit in its repository that a pull deploys`;
 
 /** A case of `spare`, which the server's commit holds, so that deleting the task deletes a case too. */
 const spareCase = { "tasks/spare/cases/one.json": "{}" };
@@ -163,7 +163,7 @@ test.each([
     },
     ["tasks/linked/task.ts"],
   ],
-] as const)("%s is refused, naming it, before any draft is sent", async (_, change, paths) => {
+] as const)("%s is refused, naming it, before anything is sent", async (_, change, paths) => {
   const p = await publishing({ ...echoCase("changed", "second"), ...spareCase });
   await change(p.checkout);
   expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({
@@ -266,7 +266,7 @@ test.each([
   expect(got).toMatchObject({ status: 0, log: ["ok echo old", expect.any(String) as string] });
 });
 
-test("a draft task.yaml that names another task fails the replay of its directory's cases", async () => {
+test("a pushed task.yaml that names another task fails the replay of its directory's cases", async () => {
   const p = await publishing(echoCase("old", "first"));
   await put(p.checkout, { "tasks/echo/task.yaml": echoing("first")["tasks/echo/task.yaml"] + "name: elsewhere\n" });
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
@@ -279,7 +279,7 @@ test("a draft task.yaml that names another task fails the replay of its director
   expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
-test("a saved case that fails stops the publish before any draft is sent", async () => {
+test("a saved case that fails stops the publish before anything is sent", async () => {
   const p = await publishing(echoCase("old", "first"));
   await put(p.checkout, echoing("second"));
   const got = await captured(publishCommand, [...p.args, "--message", "Say second"]);
@@ -358,14 +358,14 @@ test("a checkout that lacks the server's commit is told to fetch it and move ont
 });
 
 /**
- * Run `before` once, just before the command's request with `method` reaches the server: by default its write of the
- * draft, after it read the draft.
+ * Run `before` once, just before the command's first `POST` reaches the server: its push, in a workspace with no
+ * case, or else the run of its first case.
  */
-function beforeWrite(before: () => Promise<void>, method = "PUT") {
+function beforePost(before: () => Promise<void>) {
   const original = globalThis.fetch;
   let done = false;
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    if (init?.method === method && !done) {
+    if (init?.method === "POST" && !done) {
       done = true;
       await before();
     }
@@ -376,91 +376,57 @@ function beforeWrite(before: () => Promise<void>, method = "PUT") {
   });
 }
 
-test("the replay judges each case as the draft holds it, not as the checkout holds it by then", async () => {
+test("the replay judges each case as the push holds it, not as the checkout holds it by then", async () => {
   const ignored = { ".gitignore": "tasks/echo/cases/ignored.json\n" };
-  // `b` and `kept` fail on the server's commit and pass on the checkout's task file, which the draft changes.
+  // `b` and `kept` fail on the server's commit and pass on the checkout's task file, which the push changes.
   const p = await publishing({ ...ignored, ...echoCase("b", "second"), ...echoCase("kept", "second") });
   await put(p.checkout, { ...echoing("second"), ...echoCase("a", "second"), ...echoCase("b", "wrong") });
-  // Ignored, so the draft never holds it.
+  // Ignored, so the push never holds it.
   await put(p.checkout, echoCase("ignored", "wrong"));
   // Once the overlay is taken: `b` would now pass and `kept` fail, had the replay read them from the checkout.
-  beforeWrite(() => put(p.checkout, { ...echoCase("b", "second"), ...echoCase("kept", "wrong") }), "POST");
+  beforePost(() => put(p.checkout, { ...echoCase("b", "second"), ...echoCase("kept", "wrong") }));
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
   expect(got.log.filter(line => !line.startsWith(" "))).toEqual(["ok echo a", "FAIL echo b", "ok echo kept"]);
   expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
-test("a server that moves between the write and the publish of the draft publishes nothing", async () => {
+test("a server that moves before the push arrives publishes nothing and keeps the draft clean", async () => {
   const p = await publishing();
   await put(p.checkout, echoing("second"));
   let moved = "";
   // The newer commit changes another file than the checkout, so a publish without base would be forwarded onto it.
-  beforeWrite(async () => {
+  beforePost(async () => {
     moved = await p.advance({ "tasks/spare/task.ts": "export default () => ({ later: true });\n" });
     expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
-  }, "POST");
+  });
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   const line =
-    "The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again";
+    "The server answered 409 stale: the server deployed another commit after the changes were computed, so fetch it, move the checkout onto it, then try again";
   expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
   expect([p.branch(), p.server.commit, p.seen("published")]).toEqual([moved, moved, []]);
+  expect(await changed(p.port)).toEqual({});
 });
 
-test("a server that moves between the read and the write of the draft changes no draft and publishes nothing", async () => {
+test("a checkout publishes only over a clean draft: changes made on the server refuse it until they are reverted", async () => {
   const p = await publishing();
-  await p.draft(echoing("theirs"));
-  const theirs = (await call(p.port, "GET", "/draft")).json;
+  await p.draft(echoing("console"));
+  const theirs = await p.read();
   await put(p.checkout, echoing("second"));
-  let moved = "";
-  beforeWrite(async () => {
-    moved = await p.advance(echoing("later"));
-    expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
+  const line =
+    "The server answered 409 draft_dirty: the server's draft has changes that are not published, so nothing was published: publish or revert them on the server first, then try again";
+  expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({
+    status: 1,
+    log: [noCase],
+    error: [line],
   });
+  expect([await p.read(), p.branch(), p.seen("draft stored")]).toEqual([theirs, p.head, [expect.anything()]]);
+  expect((await call(p.port, "DELETE", "/draft")).status).toBe(200);
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
-  const line = `The server moved from ${p.head.slice(0, 12)} while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`;
-  expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
-  expect((await call(p.port, "GET", "/draft")).json).toEqual(theirs);
-  expect(theirs).toMatchObject({ base: p.head, overlay: echoing("theirs") });
-  expect([p.branch(), p.server.commit, p.seen("published")]).toEqual([moved, moved, []]);
-});
-
-test("another writer's write between the read and the write of the draft is a conflict that keeps theirs", async () => {
-  const p = await publishing();
-  await put(p.checkout, echoing("second"));
-  beforeWrite(async () => {
-    await p.draft(echoing("theirs"));
-  });
-  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
-  const line = "The server answered 409 conflict: another writer changed the draft meanwhile, so try again";
-  expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
-  expect((await call(p.port, "GET", "/draft")).json).toMatchObject({
-    base: p.head,
-    overlay: echoing("theirs"),
-  });
-  expect([p.branch(), p.seen("published")]).toEqual([p.head, []]);
-});
-
-test("a draft on an older commit is replaced in one write, and the publish goes through", async () => {
-  const p = await publishServer(files, { overlays: true });
-  await p.draft(echoing("old draft"));
-  const later = await p.advance({
-    "tasks/later/task.yaml": manifest(),
-    "tasks/later/task.ts": "export default () => ({});\n",
-  });
-  expect((await call(p.port, "POST", "/pull", "")).status).toBe(200);
-  const checkout = await clone(p.root);
-  await put(checkout, echoing("second"));
-  const args = ["--server", `http://127.0.0.1:${String(p.port)}`, "--workspace", checkout, "--message", "x"];
-  const got = await captured(publishCommand, args);
   expect(got).toMatchObject({ status: 0, error: [hint(p.branch())] });
-  expect(git(p.root, "log", "-1", "--format=%P", p.branch())).toBe(later);
   expect(git(p.root, "cat-file", "blob", p.branch() + ":tasks/echo/task.ts")).toBe(
     echoing("second")["tasks/echo/task.ts"].trim(),
   );
-  // The fixture's own write, then the command's one.
-  expect(p.seen("draft stored")).toHaveLength(2);
-  expect(await changed(p.port)).toEqual({});
 });
 
 test("a branch that moved without a pull is refused as behind", async () => {
@@ -509,7 +475,7 @@ test("a server without --overlays fails each case as test fails it, and publishe
   expect(await changed(p.port)).toEqual({});
 });
 
-test("a type error in the checkout prints the check's diagnostics as check prints them", async () => {
+test("a type error in the checkout prints the check's diagnostics, leaves the draft clean, and the fix then publishes", async () => {
   const p = await publishing();
   await put(p.checkout, {
     "tasks/echo/task.ts": 'const n: number = "x";\nexport default (input: object) => ({ ...input, n });\n',
@@ -521,7 +487,9 @@ test("a type error in the checkout prints the check's diagnostics as check print
   const line = "The server answered 422 rejected: the checkout's changes do not pass the server's check";
   expect(got).toEqual({ status: 1, log: [noCase, JSON.stringify(answer, null, 2)], error: [line] });
   expect(answer).toMatchObject({ ok: false, diagnostics: [{ file: "tasks/echo/task.ts" }] });
-  expect(p.branch()).toBe(p.head);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
+  await put(p.checkout, echoing("second"));
+  expect(await captured(publishCommand, [...p.args, "--message", "x"])).toMatchObject({ status: 0 });
 });
 
 test("a message the server refuses prints its code and message", async () => {

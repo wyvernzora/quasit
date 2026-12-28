@@ -10,16 +10,16 @@ const mostPathsNamed = 10;
 
 const isRegularFile = async (path: string) => (await lstat(path).catch(() => undefined))?.isFile() === true;
 
-/** Whether a tracked file's mode differs, since a draft holds only text. */
+/** Whether a tracked file's mode differs, since a push carries only text. */
 function modeChanged(modes: string) {
   const [before = "", after = ""] = modes.slice(1).split(" ");
   return before !== "000000" && !modes.endsWith(" D") && before !== after;
 }
 
 /**
- * The paths under `tasks/` of the checkout at `root` that differ from `commit` in a way a draft cannot carry, sorted: a
+ * The paths under `tasks/` of the checkout at `root` that differ from `commit` in a way a push cannot carry, sorted: a
  * path the overlay rule does not accept, such as a README, a path that is no regular file in the checkout, such as
- * a symbolic link, and a tracked file whose mode differs, since a draft holds only text. An untracked file that is
+ * a symbolic link, and a tracked file whose mode differs, since a push carries only text. An untracked file that is
  * executable is not found: its text is sent, and the commit writes it as an ordinary file.
  */
 async function unsentPaths(root: string, commit: string) {
@@ -41,7 +41,7 @@ async function unsentPaths(root: string, commit: string) {
 }
 
 /**
- * Refuse a publish of a checkout at `root` whose difference from `commit` holds a change the draft cannot carry, which
+ * Refuse a publish of a checkout at `root` whose difference from `commit` holds a change a push cannot carry, which
  * would otherwise be dropped or sent as something else, so that the commit published is not the checkout.
  */
 export async function refuseUnsent(root: string, commit: string) {
@@ -51,7 +51,7 @@ export async function refuseUnsent(root: string, commit: string) {
   }
   const more = paths.length > mostPathsNamed ? `, and ${String(paths.length - mostPathsNamed)} more` : "";
   throw new ClientError(
-    `A draft cannot carry these changes under tasks/: ${paths
+    `A push cannot carry these changes under tasks/: ${paths
       .slice(0, mostPathsNamed)
       .map(path => JSON.stringify(path))
       .join(", ")}${more}. Such changes reach the server only as a commit in its repository that a pull deploys`,
