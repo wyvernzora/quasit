@@ -1,0 +1,65 @@
+import { expect, test } from "vitest";
+
+import { apiApp, type ApiRoutes, type CommitSource } from "../src/api-app.js";
+import type { Pull } from "../src/pull-answer.js";
+
+import { documented, documentPath } from "./api-document.js";
+
+/** The routes of the web page, which answer HTML and redirects, not the API's JSON. */
+const page = ["GET /", "GET /ui", "GET /ui/*"];
+
+/** The API's routes the document does not describe yet. */
+const undocumented = [
+  "DELETE /drafts/{name}",
+  "DELETE /secrets/{name}",
+  "GET /commit",
+  "GET /contracts",
+  "GET /drafts",
+  "GET /drafts/{name}",
+  "GET /files",
+  "GET /history",
+  "GET /runs",
+  "GET /runs/stats",
+  "GET /runs/tokens",
+  "GET /runs/{runId}",
+  "GET /runs/{runId}/source/{task}",
+  "GET /secrets",
+  "GET /server",
+  "GET /settings",
+  "GET /tasks",
+  "GET /workflows/state",
+  "POST /check",
+  "POST /drafts/{name}/publish",
+  "POST /files",
+  "POST /pull",
+  "POST /runs",
+  "POST /tasks",
+  "POST /workflows/{id}/run",
+  "PUT /drafts/{name}",
+  "PUT /secrets/{name}",
+  "PUT /settings",
+];
+
+/** The app with every optional route on. Nothing is called: only the routes it registers are read. */
+function everyRoute() {
+  const routes = {
+    tasks: { overlaid: () => undefined },
+    check: { overlays: true, save: "/workspace" },
+    settings: { workflows: {}, secrets: {} },
+    page: "/page",
+    maxBytes: () => 1,
+  } as unknown as ApiRoutes;
+  const source = { repository: {}, commit: () => undefined, drafts: {}, publish: {} } as unknown as CommitSource;
+  return apiApp(routes, () => true, {} as Pull, source);
+}
+
+test("the server's API routes are exactly the documented operations and the ones not documented yet", () => {
+  const served = new Set(
+    everyRoute()
+      .routes.filter(({ method }) => method !== "ALL")
+      .map(({ method, path }) => `${method} ${documentPath(path)}`),
+  );
+  const described = documented.map(({ method, path }) => `${method} ${path}`);
+  expect(described.filter(route => undocumented.includes(route))).toEqual([]);
+  expect([...served].filter(route => !page.includes(route)).sort()).toEqual([...described, ...undocumented].sort());
+});
