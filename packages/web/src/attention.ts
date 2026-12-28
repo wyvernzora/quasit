@@ -40,6 +40,9 @@ export const cappedWords = {
   after: " of today.",
 } as const;
 
+/** The sidebar's badge: how many things need attention, or none when nothing does. */
+export const badgeText = (count: number) => (count === 0 ? undefined : String(count));
+
 /** The seen time that marking `unseen` as seen keeps: when the last of them failed. */
 export const seenTime = (unseen: readonly RunSummary[]) => Math.max(...unseen.map(failedAt));
 
