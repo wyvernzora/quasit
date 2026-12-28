@@ -114,6 +114,9 @@ const optional = [
   "readRun.200.incompleteTail",
   "readTaskHistory.200.cursor",
   "listRuns.200.next",
+  "readWorkspaceFiles.200.commit",
+  "readWorkspaceFiles.200.overlays",
+  "readWorkspaceFiles.200.save",
 ];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */

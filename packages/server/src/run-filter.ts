@@ -1,19 +1,5 @@
 import type { RunSummary } from "@quasit/core";
 
-/** Every value a query gives for a parameter, as Hono's `c.req.queries` answers. */
-export type QueryValues = (name: string) => string[] | undefined;
-
-/** Each parameter named at most once and never empty, its value or `undefined`; `undefined` when one is given wrongly. */
-export function parameters(values: QueryValues, names: readonly string[]): (string | undefined)[] | undefined {
-  const given: (string | undefined)[] = [];
-  for (const name of names) {
-    const all = values(name);
-    if (all !== undefined && (all.length !== 1 || all[0] === "")) return undefined;
-    given.push(all?.[0]);
-  }
-  return given;
-}
-
 /** What narrows a list or a count of runs, each as a query gives it, absent when not given. */
 export interface RunsAsked {
   readonly task?: string | undefined;

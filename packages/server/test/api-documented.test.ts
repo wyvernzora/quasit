@@ -18,7 +18,6 @@ const undocumented = [
   "DELETE /secrets/{name}",
   "GET /drafts",
   "GET /drafts/{name}",
-  "GET /files",
   "GET /secrets",
   "GET /settings",
   "GET /tasks",

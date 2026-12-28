@@ -10,7 +10,7 @@ import { bounded } from "./check-queue.js";
 import { inHistory } from "./commit-history.js";
 import { taskFormats } from "./drivers.js";
 import { readable } from "./repository-read.js";
-import { parameters } from "./run-filter.js";
+import { checked } from "./request-check.js";
 import { workspaceTree } from "./workspace-tree.js";
 
 export interface FilesRoute {
@@ -82,10 +82,8 @@ function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, co
  * commit held them. Only a server that runs a commit reads another one.
  */
 export function filesRoute(app: Hono, route: FilesRoute) {
-  app.get("/files", c => {
-    const given = parameters(name => c.req.queries(name), ["commit"]);
-    if (!given) return fail(c, codes.invalid);
-    const [commit] = given;
+  app.get("/files", checked("readWorkspaceFiles"), c => {
+    const commit = c.req.query("commit");
     if (commit === undefined) return filesAnswer(c, route);
     return route.source ? filesAtAnswer(c, route, route.source, commit) : fail(c, codes.invalid);
   });
