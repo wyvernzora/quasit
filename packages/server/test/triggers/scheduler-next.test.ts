@@ -47,7 +47,10 @@ function scheduler(...triggers: (PolledTrigger | ScheduleTrigger)[]) {
     polledAt.push(Date.now());
     return Promise.resolve({ runId: "r", result, settled: Promise.resolve() });
   });
-  const started = startScheduler({ start: launch } as unknown as Engine, triggers, inMemoryTriggerStore(), () => 0);
+  const started = startScheduler(
+    { engine: { start: launch } as unknown as Engine, store: inMemoryTriggerStore(), log: () => 0 },
+    triggers,
+  );
   onTestFinished(() => started.stop());
   return { scheduler: started, polls: () => launch.mock.calls.length, polledAt };
 }

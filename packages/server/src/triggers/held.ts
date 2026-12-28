@@ -14,6 +14,20 @@ export type Ticked = Launched | { failed: string } | "empty" | "unavailable" | "
 const counted = (ticked: Ticked): PollOutcome =>
   ticked === "unavailable" ? "failed" : typeof ticked === "string" ? ticked : "failed" in ticked ? "failed" : "items";
 
+function tickSettled(
+  ticked: Promise<Ticked>,
+  held: { settled: Promise<void> },
+  state: { polling: boolean },
+  count: (outcome: Ticked) => void,
+) {
+  return ticked
+    .then(count)
+    .then(() => held.settled)
+    .finally(() => {
+      state.polling = false;
+    });
+}
+
 /**
  * The two ways one polled trigger ticks, the timer's and a request's, behind the one guard that keeps the trigger from
  * overlapping itself: no tick starts while another is in flight, or, unless the trigger allows overlap, while a run it
@@ -41,14 +55,9 @@ export function heldTicks(
     });
     // The outcome is counted when it is known, and the poll holds the trigger until the source's execution has stopped.
     track(
-      ticked
-        .then(outcome => {
-          poll(id, counted(outcome));
-        })
-        .then(() => held.settled)
-        .finally(() => {
-          state.polling = false;
-        }),
+      tickSettled(ticked, held, state, outcome => {
+        poll(id, counted(outcome));
+      }),
     );
     return ticked;
   }

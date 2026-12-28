@@ -1,15 +1,12 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { Engine, TriggerStore } from "@quasit/core";
 
 import { failureNotifier, type Notifier } from "../runs/failure-notifier.js";
 import { pendingWork } from "../server/pending-work.js";
 import type { PollOutcome } from "../server/metrics.js";
 
-import { startPolling } from "./polling.js";
 import { type Requested, requestedTicks } from "./request.js";
-import { type LogEntry, replaced } from "./run.js";
-import { startSchedule } from "./schedule.js";
+import type { LogEntry } from "./run.js";
+import { beginTrigger, keptTriggers, type RunningTrigger } from "./running.js";
 import { triggerStates } from "./state.js";
 import type { ServerTrigger } from "./server-trigger.js";
 
@@ -38,63 +35,47 @@ export interface Scheduler {
   stop(): Promise<void>;
 }
 
+export interface SchedulerHost {
+  readonly engine: Engine;
+  readonly store: TriggerStore;
+  readonly log: (entry: LogEntry) => void;
+  readonly notifier?: Notifier;
+  readonly poll?: (workflow: string, outcome: PollOutcome) => void;
+}
+
 /**
  * Start every trigger: a polled one as `startPolling` does, a schedule at the times its expression names. Their failures
  * are reported through `notifier`, which the host shares with every other run it starts. Without one, nothing is
  * reported. Each tick of a polled trigger is counted through `poll`, by the workflow's ID.
  */
-export function startScheduler(
-  engine: Engine,
-  triggers: readonly ServerTrigger[],
-  store: TriggerStore,
-  log: (entry: LogEntry) => void,
-  notifier?: Notifier,
-  poll: (workflow: string, outcome: PollOutcome) => void = () => undefined,
-): Scheduler {
+export function startScheduler(host: SchedulerHost, triggers: readonly ServerTrigger[]): Scheduler {
+  const { engine, store, log, notifier, poll = () => undefined } = host;
   const pending = pendingWork();
   const { track } = pending;
   const reporter = notifier ?? failureNotifier(engine, () => undefined, log, track);
   const shared = { engine, store, log, track, notifier: reporter, poll, state: triggerStates() };
   const requested = requestedTicks(shared);
-  /**
-   * Start one trigger, and return what stops it. Every run is refused once the server closes, so a poll still in flight
-   * could only claim items that cannot run. A replaced trigger is not polled again, so its poll in flight is cancelled
-   * too, and the engine that is still open must not start a run of it, so the abort says which.
-   */
-  function begin(trigger: ServerTrigger) {
-    const cancel = new AbortController();
-    const context = { ...shared, signal: cancel.signal, origin: "trigger" as const };
-    const timers = "schedule" in trigger ? startSchedule(trigger, context) : startPolling(trigger, context);
-    return {
-      trigger,
-      next: timers.next,
-      stop: (reason?: typeof replaced) => {
-        cancel.abort(reason);
-        timers.stop();
-      },
-    };
-  }
-  let running: Map<string, ReturnType<typeof begin>> | undefined = new Map(triggers.map(t => [t.id, begin(t)]));
+  const begin = (trigger: ServerTrigger) => beginTrigger(shared, trigger);
+  let running: Map<string, RunningTrigger> | undefined = new Map(triggers.map(t => [t.id, begin(t)]));
   return {
     replace(next, idle = []) {
-      if (!running) return;
-      requested.replace([...next, ...idle]);
-      const kept = new Map<string, ReturnType<typeof begin>>();
-      for (const trigger of next) {
-        const current = running.get(trigger.id);
-        if (!current || !isDeepStrictEqual(current.trigger.config, trigger.config)) continue;
-        current.trigger.name = trigger.name;
-        kept.set(trigger.id, current);
-        running.delete(trigger.id);
+      if (!running) {
+        return;
       }
-      for (const { stop } of running.values()) stop(replaced);
-      running = kept;
-      for (const trigger of next) if (!kept.has(trigger.id)) running.set(trigger.id, begin(trigger));
+      requested.replace([...next, ...idle]);
+      running = keptTriggers(running, next);
+      for (const trigger of next) {
+        if (!running.has(trigger.id)) {
+          running.set(trigger.id, begin(trigger));
+        }
+      }
     },
     next: id => running?.get(id)?.next(),
     request: trigger => (running ? requested.request(trigger) : "closed"),
     async stop() {
-      for (const { stop } of running?.values() ?? []) stop();
+      for (const { stop } of running?.values() ?? []) {
+        stop();
+      }
       requested.stop();
       running = undefined;
       await pending.drain();
