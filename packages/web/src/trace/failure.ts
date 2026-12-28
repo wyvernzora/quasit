@@ -1,4 +1,5 @@
-import { callName, flatCalls } from "./call-facts.js";
+import { callName } from "./call-facts.js";
+import { flatCalls } from "./tree-rows.js";
 import type { Call, RunEvent } from "./call-tree.js";
 
 /** Every call below `call`, in dispatch order. */

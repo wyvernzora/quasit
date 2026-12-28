@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 
 import type { RunAnswer } from "../../api/client.js";
-import { callName, flatCalls, outcomeLine, treeMove } from "../../trace/call-facts.js";
+import { callName, outcomeLine } from "../../trace/call-facts.js";
+import { flatCalls, treeMove } from "../../trace/tree-rows.js";
 import { cn } from "../../components/ui/utils.js";
 import { Icon } from "../../controls/icon.js";
 import { statusLook } from "../../runs/status.js";

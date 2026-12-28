@@ -1,5 +1,5 @@
 import type { RunAnswer } from "../../api/client.js";
-import { flatCalls } from "../../trace/call-facts.js";
+import { flatCalls } from "../../trace/tree-rows.js";
 import { callTree } from "../../trace/call-tree.js";
 
 /** An entry of a test plan's `answers`: with `input`, it answers a call given that input; without, any call. */

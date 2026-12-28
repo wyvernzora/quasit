@@ -1,5 +1,5 @@
 import type { RunAnswer } from "../../api/client.js";
-import { flatCalls } from "../../trace/call-facts.js";
+import { flatCalls } from "../../trace/tree-rows.js";
 import { endedText, failedCallText, firstFailed, runError } from "../../trace/failure.js";
 import { statusLook } from "../../runs/status.js";
 import { shortCommit, shortRun } from "../../runs/words.js";

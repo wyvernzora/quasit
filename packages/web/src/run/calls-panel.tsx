@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { flatCalls, treeMove } from "../trace/call-facts.js";
+import { flatCalls, treeMove } from "../trace/tree-rows.js";
 import { runSpan } from "../trace/timing.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import type { Call } from "../trace/call-tree.js";
