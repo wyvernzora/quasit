@@ -89,7 +89,9 @@ async function put(port: number, version: number, connections: JsonObject) {
 
 const failure = async (running: Promise<unknown>) => {
   const error: unknown = await running.catch((caught: unknown) => caught);
-  if (!(error instanceof RunError)) throw new Error("Expected a failed run");
+  if (!(error instanceof RunError)) {
+    throw new Error("Expected a failed run");
+  }
   return error;
 };
 
@@ -117,7 +119,9 @@ test.each(["changed", "removed"])(
     await first.entered;
     const closed = connections.closed;
     // A deployed task that binds the connection would refuse its removal, and the run keeps the tasks it started with.
-    for (const task of ["relay", "check"]) await rm(join(workspace, "tasks", task), { recursive: true });
+    for (const task of ["relay", "check"]) {
+      await rm(join(workspace, "tasks", task), { recursive: true });
+    }
     const next = change === "changed" ? { policy: policy(second.url) } : {};
     expect((await put(port, 1, next)).status).toBe(200);
     expect(connections.closed).toBe(closed);
@@ -213,7 +217,9 @@ test.each([
 ])("a connection built only to check a write that %s is closed at shutdown", async (_, written, status, failing) => {
   const { server, port } = await apiServer({ ...echo, ...tasks });
   // Fails only the write, after its check has built the connection, so nothing applies the settings again.
-  if (failing && kv.store) vi.spyOn(kv.store, "set").mockRejectedValueOnce(new Error("Store down"));
+  if (failing && kv.store) {
+    vi.spyOn(kv.store, "set").mockRejectedValueOnce(new Error("Store down"));
+  }
   const [built, closed] = [connections.built, connections.closed];
   expect((await put(port, 0, written)).status).toBe(status);
   await server.close({ graceMs: 1000 });

@@ -21,11 +21,15 @@ test("stop waits for a run that a schedule asked for and the engine has not admi
   expect(start).toHaveBeenCalledTimes(1);
   let stopped = false;
   const stopping = scheduler.stop().then(() => (stopped = true));
-  for (let turn = 0; turn < 5; turn++) await setImmediate();
+  for (let turn = 0; turn < 5; turn++) {
+    await setImmediate();
+  }
   expect(stopped).toBe(false);
   const result = Promise.resolve({ runId: "r1", output: {} });
   admitted.resolve({ runId: "r1", result, settled: settled.promise });
-  for (let turn = 0; turn < 5; turn++) await setImmediate();
+  for (let turn = 0; turn < 5; turn++) {
+    await setImmediate();
+  }
   expect(stopped).toBe(false);
   settled.resolve(undefined);
   await expect(stopping).resolves.toBe(true);

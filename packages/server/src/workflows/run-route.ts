@@ -24,16 +24,32 @@ export const workflowRunPath: [string, string] = ["/workflows/:id/run", "POST"];
 export function workflowRunRoute(app: Hono, runOnce: (id: string) => Promise<RunOnce>) {
   const limited = bodyLimit({ maxSize: 1024, onError: c => fail(c, codes.limit) });
   app.post("/workflows/:id/run", globalRequest, limited, async c => {
-    if (!empty(await c.req.text())) return fail(c, codes.invalid);
+    if (!empty(await c.req.text())) {
+      return fail(c, codes.invalid);
+    }
     const asked = await runOnce(c.req.param("id")).catch(() => codes.internal);
-    if (typeof asked === "string") return fail(c, asked);
-    if ("invalid" in asked) return c.json({ code: codes.invalid, message: asked.invalid }, 409);
+    if (typeof asked === "string") {
+      return fail(c, asked);
+    }
+    if ("invalid" in asked) {
+      return c.json({ code: codes.invalid, message: asked.invalid }, 409);
+    }
     const ticked = await asked.ticking;
-    if (ticked === "empty") return c.json({}, 200);
-    if (ticked === "replaced") return fail(c, "conflict");
-    if (ticked === "closed") return fail(c, codes.closed);
-    if (ticked === "unavailable") return fail(c, codes.unavailable);
-    if ("runId" in ticked) return c.json({ runId: ticked.runId }, 202);
+    if (ticked === "empty") {
+      return c.json({}, 200);
+    }
+    if (ticked === "replaced") {
+      return fail(c, "conflict");
+    }
+    if (ticked === "closed") {
+      return fail(c, codes.closed);
+    }
+    if (ticked === "unavailable") {
+      return fail(c, codes.unavailable);
+    }
+    if ("runId" in ticked) {
+      return c.json({ runId: ticked.runId }, 202);
+    }
     return "refused" in ticked ? failure(c, ticked.refused) : fail(c, "poll_failed", { error: ticked.failed });
   });
 }

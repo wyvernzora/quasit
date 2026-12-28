@@ -115,7 +115,9 @@ test("a server started over a repository whose tasks cannot be read names no par
   const logged = JSON.stringify(entries);
   // git's line without its prefix, the object it names, and the command that printed it.
   const parts = [said.replace(/^\w+: /, ""), ...said.split(" ").filter(word => word.length > 6), "ls-tree"];
-  for (const part of parts) expect(logged).not.toContain(part);
+  for (const part of parts) {
+    expect(logged).not.toContain(part);
+  }
 });
 
 test("a publish whose check cannot read the repository is unavailable, and publishes nothing", async () => {

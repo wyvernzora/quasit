@@ -32,7 +32,11 @@ export async function writeOverlay(workspace: string, overlay: Overlay) {
   const root = await realpath(workspace);
   const { dev } = await stat(root);
   const existing = new Set<string>();
-  for (const [path, text] of overlay) if ((await guardTarget(root, dev, path)) && text === null) existing.add(path);
+  for (const [path, text] of overlay) {
+    if ((await guardTarget(root, dev, path)) && text === null) {
+      existing.add(path);
+    }
+  }
   await refuseFolded(root, overlay.keys());
   await refuseLeftovers(root, overlay, existing);
   for (const [path, text] of overlay) {
@@ -54,5 +58,7 @@ export async function writeOverlay(workspace: string, overlay: Overlay) {
   }
   const deleted = [...existing].map(path => posix.dirname(path));
   // The deepest first, so that a namespace a removal empties is removed too.
-  for (const directory of deleted.sort((a, b) => b.length - a.length)) await removeEmptied(root, directory);
+  for (const directory of deleted.sort((a, b) => b.length - a.length)) {
+    await removeEmptied(root, directory);
+  }
 }

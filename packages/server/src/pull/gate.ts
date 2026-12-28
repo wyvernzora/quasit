@@ -34,7 +34,9 @@ function refusedPull(host: GateHost, refusal: Refusal): Pulled {
   const named = { from: host.deployer.deployed(), ...(to !== undefined && { to }) };
   host.log({ level: "error", msg: "pull refused", code, ...named, reason });
   // A closing engine admits no notification, and a busy workspace refused a pull that can be asked for again.
-  if (code !== codes.closed && code !== busyCode) host.notifier.send({ event: "pull refused", code, ...named });
+  if (code !== codes.closed && code !== busyCode) {
+    host.notifier.send({ event: "pull refused", code, ...named });
+  }
   return { code };
 }
 
@@ -53,16 +55,22 @@ export function pullGate(host: GateHost) {
   async function attempt(): Promise<PullAnswer> {
     const from = deployer.deployed();
     const ended = ending();
-    if (ended !== undefined) throw new Refusal(codes.closed, ended);
+    if (ended !== undefined) {
+      throw new Refusal(codes.closed, ended);
+    }
     const to = await candidateCommit(repository, host.workspace, host.ref);
     // Checked again once the candidate is resolved, so a pull that resumes after shutdown began never answers success.
     const resumed = ending();
-    if (resumed !== undefined) throw new Refusal(codes.closed, resumed, to);
+    if (resumed !== undefined) {
+      throw new Refusal(codes.closed, resumed, to);
+    }
     if (to === from && !deployer.empty()) {
       log({ level: "info", msg: "pulled", from, to, ...host.counts() });
       return { commit: to, previous: from, changed: false };
     }
-    if (host.recorded || !deployer.empty()) await refuseRewrite(repository, from, to);
+    if (host.recorded || !deployer.empty()) {
+      await refuseRewrite(repository, from, to);
+    }
     await deployer.deploy(to);
     log({ level: "info", msg: "pulled", from, to, ...host.counts() });
     return { commit: to, previous: from, changed: true };
@@ -70,7 +78,9 @@ export function pullGate(host: GateHost) {
   /** Pull, or refuse at once while the workspace is held. Never rejects. */
   const pull: Pull = () => {
     const held = host.lock.hold(() => host.queue.run(attempt));
-    if (held === busyCode) return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    if (held === busyCode) {
+      return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    }
     return held.catch((error: unknown) => refused(closedIf(ending(), error)));
   };
   return {

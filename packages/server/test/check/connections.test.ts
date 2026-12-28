@@ -77,7 +77,9 @@ test("a binding into an unreachable connection is unverified and typed unknown, 
     },
   ]);
   expect(answer.types["tasks/search/types.d.ts"]).toContain('readonly "thing": (input: unknown) => Promise<unknown>;');
-  for (const leak of [secret, down.url, wiki.url]) expect(JSON.stringify([answer, entries])).not.toContain(leak);
+  for (const leak of [secret, down.url, wiki.url]) {
+    expect(JSON.stringify([answer, entries])).not.toContain(leak);
+  }
 });
 
 /** Every top-level statement of a declarations file, by kind. */

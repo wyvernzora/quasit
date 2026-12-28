@@ -24,11 +24,15 @@ export function requestedTicks(shared: Omit<TickContext, "signal" | "origin">) {
       const context = { ...shared, signal: cancel.signal, origin: "request" as const };
       const started =
         "schedule" in trigger ? scheduleTick(trigger, context)(new Date()) : triggerTick(trigger, context).request();
-      if (typeof started === "string") return "running";
+      if (typeof started === "string") {
+        return "running";
+      }
       const entry = { trigger, cancel };
       ticking.add(entry);
       const done = started.then((ticked): Requested => {
-        if (ticked !== "cancelled") return ticked;
+        if (ticked !== "cancelled") {
+          return ticked;
+        }
         return cancel.signal.reason === replaced ? "replaced" : "closed";
       });
       shared.track(
@@ -43,15 +47,18 @@ export function requestedTicks(shared: Omit<TickContext, "signal" | "origin">) {
       const current = new Map(next.map(trigger => [trigger.id, trigger]));
       for (const entry of ticking) {
         const now = current.get(entry.trigger.id);
-        if (now && isDeepStrictEqual(now.config, entry.trigger.config)) entry.trigger.name = now.name;
-        else {
+        if (now && isDeepStrictEqual(now.config, entry.trigger.config)) {
+          entry.trigger.name = now.name;
+        } else {
           ticking.delete(entry);
           entry.cancel.abort(replaced);
         }
       }
     },
     stop() {
-      for (const { cancel } of ticking) cancel.abort();
+      for (const { cancel } of ticking) {
+        cancel.abort();
+      }
       ticking.clear();
     },
   };

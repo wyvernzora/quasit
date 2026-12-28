@@ -47,7 +47,9 @@ function recorder(port: number) {
   const run = async () => {
     const started = await ask("POST", "/runs", JSON.stringify({ task: "post", input: {} }));
     const { runId } = started.json as { runId?: string };
-    if (runId === undefined) return started;
+    if (runId === undefined) {
+      return started;
+    }
     const read = await settledRun(port, runId);
     answers.push(read);
     return read;
@@ -74,8 +76,9 @@ test("a connection is broken until its secret is set, sends it once set, and is 
   expect(stub.received).toHaveLength(1);
 
   const { runId } = (read.json as { run: { runId: string } }).run;
-  for (const route of ["/secrets", "/settings", "/runs", `/runs/${runId}`, "/tasks", "/contracts", "/commit"])
+  for (const route of ["/secrets", "/settings", "/runs", `/runs/${runId}`, "/tasks", "/contracts", "/commit"]) {
     await ask("GET", route);
+  }
   expect(answers.length).toBeGreaterThan(15);
   // The value sits in the request the stub received, so a search that cannot find it is a search that looks nowhere.
   expect(JSON.stringify(stub.received)).toContain(planted);

@@ -23,8 +23,9 @@ export async function refuseRewrite(repository: GitRepository, from: string, to:
       throw new Refusal("rejected", describe(error, "The ancestry could not be read"), to);
     },
   );
-  if (!descends)
+  if (!descends) {
     throw new Refusal("not_fast_forward", `${to.slice(0, 12)} does not descend from ${from.slice(0, 12)}`, to);
+  }
 }
 
 /**

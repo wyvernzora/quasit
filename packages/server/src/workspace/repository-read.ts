@@ -18,7 +18,9 @@ export async function readable<T>(read: () => Promise<T>) {
   try {
     return await read();
   } catch (error) {
-    if (gitFailed(error)) throw new QuasitError(codes.unavailable, unreadableMessage);
+    if (gitFailed(error)) {
+      throw new QuasitError(codes.unavailable, unreadableMessage);
+    }
     throw error;
   }
 }

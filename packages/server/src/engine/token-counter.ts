@@ -30,17 +30,25 @@ export function countedRuns(store: RunStore, keeper: Pick<TokensKeeper, "add">, 
     if (event.type === "started") {
       const run = runs.get(runId) ?? { names: new Map<string, string>() };
       runs.set(runId, run);
-      if (event.parentId === undefined) run.root ??= event.invocationId;
+      if (event.parentId === undefined) {
+        run.root ??= event.invocationId;
+      }
       run.names.set(event.invocationId, event.name);
       return;
     }
-    if (event.type !== "finished") return;
+    if (event.type !== "finished") {
+      return;
+    }
     const run = runs.get(runId);
     const name = run?.names.get(event.invocationId);
     run?.names.delete(event.invocationId);
-    if (run?.root === event.invocationId) runs.delete(runId);
+    if (run?.root === event.invocationId) {
+      runs.delete(runId);
+    }
     const tokens = event.usage?.totalTokens;
-    if (name === undefined || typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens <= 0) return;
+    if (name === undefined || typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens <= 0) {
+      return;
+    }
     pending.track(keeper.add(event.at, name, tokens).catch(failed));
   }
   const counted: RunStore = {

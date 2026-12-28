@@ -38,7 +38,9 @@ test("each workflow's state follows its polls and the scheduler, in the settings
   clocks("2027-01-01T00:00:30.000Z");
   let failing = false;
   const claim = () => {
-    if (failing) throw new QuasitError(codes.unavailable, "Down");
+    if (failing) {
+      throw new QuasitError(codes.unavailable, "Down");
+    }
     return { items: [] };
   };
   const t = await triggerServer(files, { api: true, handlers: { claim } });

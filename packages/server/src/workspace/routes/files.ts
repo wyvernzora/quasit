@@ -47,9 +47,12 @@ export async function workspaceAnswer(
     return typeof answer === "string" ? fail(c, answer) : c.json(answer);
   } catch (error) {
     // After a save has written, a failure to read the files back must not read as a refusal that wrote nothing.
-    if (saved) return fail(c, codes.internal);
-    if (error instanceof QuasitError && error.code === codes.invalid)
+    if (saved) {
+      return fail(c, codes.internal);
+    }
+    if (error instanceof QuasitError && error.code === codes.invalid) {
       return c.json({ code: error.code, message: error.message }, 400);
+    }
     return failure(c, error);
   }
 }
@@ -69,8 +72,12 @@ export function filesAnswer(c: Context, route: FilesRoute, saved = false) {
 function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, commit: string) {
   const read = async () => {
     const deployed = source.commit();
-    if (deployed === undefined) throw new QuasitError(codes.unavailable, "No commit is deployed");
-    if (!(await inHistory(source.repository, commit, deployed))) return "not_found";
+    if (deployed === undefined) {
+      throw new QuasitError(codes.unavailable, "No commit is deployed");
+    }
+    if (!(await inHistory(source.repository, commit, deployed))) {
+      return "not_found";
+    }
     return workspaceTree((overlay, options) =>
       overlaidCommit(taskFormats, source.repository, commit, { overlay, options }),
     );
@@ -85,7 +92,9 @@ function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, co
 export function filesRoute(app: Hono, route: FilesRoute) {
   app.get("/files", checked("readWorkspaceFiles"), c => {
     const commit = c.req.query("commit");
-    if (commit === undefined) return filesAnswer(c, route);
+    if (commit === undefined) {
+      return filesAnswer(c, route);
+    }
     return route.source ? filesAtAnswer(c, route, route.source, commit) : fail(c, codes.invalid);
   });
 }

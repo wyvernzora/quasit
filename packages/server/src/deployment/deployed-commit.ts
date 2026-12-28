@@ -19,14 +19,17 @@ export async function deployedCommit(store: KeyValueStore, repository: GitReposi
   const entry = await stage("The deployed commit could not be read", () =>
     store.get(deployment.namespace, deployment.key),
   );
-  if (!entry)
+  if (!entry) {
     return { commit: await stage("The ref could not be resolved", () => repository.resolve(ref)), stored: false };
+  }
   const { value } = entry;
-  if (typeof value !== "string")
+  if (typeof value !== "string") {
     throw new QuasitError(codes.invalid, `The deployed commit in ${deployment.namespace} is not an object name`);
+  }
   const resolved = await repository.resolve(value).catch(() => undefined);
-  if (resolved !== value)
+  if (resolved !== value) {
     throw new QuasitError(codes.invalid, `The deployed commit ${value.slice(0, 12)} is not a commit in the repository`);
+  }
   return { commit: value, stored: true };
 }
 

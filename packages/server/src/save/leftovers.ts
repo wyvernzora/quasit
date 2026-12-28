@@ -29,15 +29,25 @@ async function emptiedBy(root: string, path: string, deleted: ReadonlySet<string
 async function leftBehind(root: string, directory: string, deleted: ReadonlySet<string>): Promise<string | undefined> {
   const found = await entries(root, directory);
   const kept = found.filter(entry => !deleted.has(directory + "/" + entry.name));
-  if (kept.some(entry => entry.name === "task.yaml" && !entry.isDirectory())) return undefined;
+  if (kept.some(entry => entry.name === "task.yaml" && !entry.isDirectory())) {
+    return undefined;
+  }
   // A directory that was empty already is refused by the load itself, as a task without a manifest.
-  if (!kept.length) return undefined;
+  if (!kept.length) {
+    return undefined;
+  }
   for (const entry of kept) {
     const path = directory + "/" + entry.name;
-    if (entry.isDirectory() && entry.name === "cases" && (await emptiedBy(root, path, deleted))) continue;
-    if (!entry.isDirectory() || entry.name === "cases") return path;
+    if (entry.isDirectory() && entry.name === "cases" && (await emptiedBy(root, path, deleted))) {
+      continue;
+    }
+    if (!entry.isDirectory() || entry.name === "cases") {
+      return path;
+    }
     const inner = await leftBehind(root, path, deleted);
-    if (inner !== undefined) return inner;
+    if (inner !== undefined) {
+      return inner;
+    }
   }
   return undefined;
 }
@@ -57,7 +67,8 @@ export async function refuseLeftovers(root: string, overlay: Overlay, existing: 
   );
   for (const directory of [...emptied].filter(path => !written.has(path)).sort()) {
     const stray = await leftBehind(root, directory, deleted);
-    if (stray !== undefined)
+    if (stray !== undefined) {
       throw new QuasitError(codes.invalid, `Overlay: ${stray} would be left behind, and an overlay cannot delete it`);
+    }
   }
 }

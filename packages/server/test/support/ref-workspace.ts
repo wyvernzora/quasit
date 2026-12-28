@@ -40,6 +40,8 @@ export async function serveAt(workspace: string, ref?: string, fake = fakeInfere
     inference: () => Promise.resolve(fake.driver),
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.apiPort === undefined) throw new Error("No API port");
+  if (server.apiPort === undefined) {
+    throw new Error("No API port");
+  }
   return { server, fake, port: server.apiPort };
 }

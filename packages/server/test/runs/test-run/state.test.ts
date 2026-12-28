@@ -24,7 +24,9 @@ async function stateServer() {
     arrived.resolve(undefined);
   });
   const open = () => {
-    for (const response of waiting) response.writeHead(200, { "content-type": "application/json" }).end("{}");
+    for (const response of waiting) {
+      response.writeHead(200, { "content-type": "application/json" }).end("{}");
+    }
   };
   const { port } = await apiServer(stateFiles(gate.origin));
   /** The outputs of the calls, made in one run of `call`, a test run when `test` is true. */

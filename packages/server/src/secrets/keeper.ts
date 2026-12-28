@@ -15,8 +15,12 @@ export async function secretKeeper(store: SecretStore | undefined) {
   const held = (await store?.values()) ?? new Map<string, string | undefined>();
   const queue = oneAtATime();
   const lookup: Secrets = name => {
-    if (!store) return "secrets_off";
-    if (!held.has(name)) return "secret_missing";
+    if (!store) {
+      return "secrets_off";
+    }
+    if (!held.has(name)) {
+      return "secret_missing";
+    }
     const value = held.get(name);
     return value === undefined ? "secret_unreadable" : { value };
   };

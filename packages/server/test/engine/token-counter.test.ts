@@ -73,8 +73,9 @@ test("passes every call through with its arguments, its result and its rejection
   store.interruptUnfinished.mockResolvedValue(marked);
   expect(await counted.interruptUnfinished()).toBe(marked);
   const refusal = new QuasitError("unavailable", "planted");
-  for (const method of ["create", "append", "read", "interruptUnfinished"] as const)
+  for (const method of ["create", "append", "read", "interruptUnfinished"] as const) {
     store[method].mockRejectedValueOnce(refusal);
+  }
   await expect(counted.create(header)).rejects.toBe(refusal);
   await expect(counted.append("r", event)).rejects.toBe(refusal);
   await expect(counted.read("r")).rejects.toBe(refusal);

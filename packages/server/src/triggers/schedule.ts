@@ -40,7 +40,9 @@ export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
   // A Node timer counts on a monotonic clock, which stands still while the machine is suspended and does not follow a
   // step of the wall clock. Each wait is therefore at most a minute, and every wake reads the wall clock again.
   function arm() {
-    if (next) timer = setTimeout(wake, Math.min(next.getTime() - Date.now(), 60_000));
+    if (next) {
+      timer = setTimeout(wake, Math.min(next.getTime() - Date.now(), 60_000));
+    }
   }
   function wake() {
     const now = Date.now();
@@ -51,7 +53,9 @@ export function startSchedule(trigger: ScheduleTrigger, context: TickContext) {
     // Each time is computed from the one before it, never from the moment the timer woke. The loop walks every missed
     // time, which for an every-minute expression costs about a second per month of stall.
     let due = next;
-    for (let later = schedule.nextRun(due); later && later.getTime() <= now; later = schedule.nextRun(due)) due = later;
+    for (let later = schedule.nextRun(due); later && later.getTime() <= now; later = schedule.nextRun(due)) {
+      due = later;
+    }
     next = schedule.nextRun(due);
     // Armed before the run is asked for, so a log sink that stops the trigger meanwhile clears this timer too.
     arm();

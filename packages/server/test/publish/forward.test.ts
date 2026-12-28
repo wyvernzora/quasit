@@ -25,7 +25,11 @@ const added = { "tasks/added/task.yaml": manifest(), "tasks/added/task.ts": retu
 
 /** Commit `changed` on `main`, removing each path given `null`, and deploy it with a pull. */
 async function pulled(p: Server, changed: Record<string, string | null>) {
-  for (const [path, text] of Object.entries(changed)) if (text === null) await rm(join(p.root, path));
+  for (const [path, text] of Object.entries(changed)) {
+    if (text === null) {
+      await rm(join(p.root, path));
+    }
+  }
   const kept = Object.entries(changed).filter((entry): entry is [string, string] => entry[1] !== null);
   const to = kept.length ? await p.advance(Object.fromEntries(kept)) : commit(p.root);
   expect((await call(p.port, "POST", "/pull", "")).json).toMatchObject({ commit: to, changed: true });

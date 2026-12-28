@@ -24,7 +24,9 @@ const check = async (port: number, overlay: object) => {
 
 async function ran(port: number, overlay: object) {
   const started = await call(port, "POST", "/runs", JSON.stringify({ task: "echo", input: {}, test: {}, overlay }));
-  if (started.status !== 202) return { status: started.status, json: started.json };
+  if (started.status !== 202) {
+    return { status: started.status, json: started.json };
+  }
   const { runId } = started.json as { runId: string };
   const { events } = (await settledRun(port, runId)).json as { events: RunEvent[] };
   const end = events.findLast(event => event.type === "finished");

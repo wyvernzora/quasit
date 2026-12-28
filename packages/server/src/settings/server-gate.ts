@@ -37,7 +37,9 @@ export function serverGate(
     apply(server: JsonObject, deployed: Deployed) {
       settings = serverSettings(server, "");
       const now = missing(settings.onFailure, deployed);
-      if (now && !failing) log({ level: "error", msg: "failure task broken", code: broken.code });
+      if (now && !failing) {
+        log({ level: "error", msg: "failure task broken", code: broken.code });
+      }
       failing = now;
       resize(settings.maxSessions);
     },

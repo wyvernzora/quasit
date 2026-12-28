@@ -30,11 +30,12 @@ test("POST /check refuses as the API refuses elsewhere", async () => {
     status: 415,
     json: { code: "unsupported_media_type" },
   });
-  for (const body of ["", "[]", "null", '"x"', "{", '{"other":1}', '{"overlay":{},"other":1}'])
+  for (const body of ["", "[]", "null", '"x"', "{", '{"other":1}', '{"overlay":{},"other":1}']) {
     expect([body, await status(port, "POST", "/check", body)]).toEqual([
       body,
       { status: 400, json: { code: "invalid" } },
     ]);
+  }
 });
 
 test("the body ceiling admits an overlay at the catalog's default limits, however its text is escaped", async () => {

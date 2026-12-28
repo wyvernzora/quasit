@@ -14,7 +14,9 @@ test("a trigger starts a normal run, never a test run", async () => {
   await t.until(() => t.count("run finished") === 1);
   const runId = String(t.entries.find(entry => entry.msg === "run started")?.runId);
   const summaries = [];
-  for await (const summary of t.server.engine.runs.list()) summaries.push(summary);
+  for await (const summary of t.server.engine.runs.list()) {
+    summaries.push(summary);
+  }
   expect(summaries.map(summary => summary.runId)).toEqual([runId]);
   expect(Object.keys(summaries[0] ?? {})).not.toContain("test");
   const trace = await t.server.engine.runs.read(runId);

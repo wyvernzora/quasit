@@ -28,7 +28,9 @@ async function runClient(command: (args: readonly string[]) => Promise<number>) 
   let failed = false;
   process.stdout.on("error", () => {
     process.exitCode = 1;
-    if (!failed) console.error("The answer could not be written to stdout");
+    if (!failed) {
+      console.error("The answer could not be written to stdout");
+    }
     failed = true;
   });
   const status = await command(args.slice(1));

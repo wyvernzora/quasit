@@ -16,7 +16,9 @@ async function names(root: string, directory: string) {
   try {
     return await readdir(join(root, directory));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
     throw error;
   }
 }
@@ -35,17 +37,22 @@ export async function refuseFolded(root: string, paths: Iterable<string>) {
     let parent = "";
     for (const part of path.split("/")) {
       const at = parent ? parent + "/" + part : part;
-      if (!listed.has(parent)) listed.set(parent, names(root, parent));
+      if (!listed.has(parent)) {
+        listed.set(parent, names(root, parent));
+      }
       const existing = await listed.get(parent);
       parent = at;
-      if (existing?.includes(part)) continue;
+      if (existing?.includes(part)) {
+        continue;
+      }
       const twin = existing?.find(name => folded(name) === folded(part));
       const clash = twin === undefined ? fresh.get(folded(at)) : at.slice(0, -part.length) + twin;
-      if (clash !== undefined && clash !== at)
+      if (clash !== undefined && clash !== at) {
         throw new QuasitError(
           codes.invalid,
           `Overlay ${JSON.stringify(path)}: ${at} differs from ${clash} only in case`,
         );
+      }
       fresh.set(folded(at), at);
     }
   }

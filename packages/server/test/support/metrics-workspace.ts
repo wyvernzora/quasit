@@ -15,7 +15,9 @@ export function samples(text: string) {
   const found = new Map<string, number>();
   for (const line of text.split("\n")) {
     const match = /^([a-z_]+)(?:\{(.*)\})? (\S+)$/.exec(line);
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
     const [, name = "", labels = "", value = ""] = match;
     const sorted = labels ? labels.split(",").sort().join(",") : "";
     found.set(sorted ? `${name}{${sorted}}` : name, Number(value));
@@ -36,9 +38,13 @@ export function sample(text: string, name: string, labels: Record<string, string
 export function labelValues(text: string, prefix: string, label: string) {
   const values = new Set<string>();
   for (const key of samples(text).keys()) {
-    if (!key.startsWith(prefix)) continue;
+    if (!key.startsWith(prefix)) {
+      continue;
+    }
     const value = new RegExp(`[{,]${label}="([^"]*)"`).exec(key)?.[1];
-    if (value !== undefined) values.add(value);
+    if (value !== undefined) {
+      values.add(value);
+    }
   }
   return values;
 }
@@ -48,7 +54,9 @@ export async function scrapeUntil(port: number, ready: (text: string) => boolean
   let text = "";
   for (const deadline = Date.now() + 3000; Date.now() < deadline;) {
     text = (await scrape(port)).text;
-    if (ready(text)) return text;
+    if (ready(text)) {
+      return text;
+    }
     await sleep(10);
   }
   throw new Error("The exposition never matched:\n" + text);

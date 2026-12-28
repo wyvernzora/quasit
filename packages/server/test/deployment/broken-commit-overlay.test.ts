@@ -35,7 +35,9 @@ async function brokenServer() {
   /** The output of the run `body` starts, once it has ended, or its refusal. */
   async function ran(body: object) {
     const started = await post("/runs", body);
-    if (started.status !== 202) return { status: started.status, json: started.json };
+    if (started.status !== 202) {
+      return { status: started.status, json: started.json };
+    }
     const { events } = (await settledRun(port, (started.json as { runId: string }).runId)).json as {
       events: RunEvent[];
     };

@@ -33,7 +33,9 @@ export function settingsKeeper(store: KeyValueStore) {
      */
     replace(version: number, settings: Settings): Promise<StoredSettings | undefined> {
       const writing = queue.then(async () => {
-        if ((await read()).version !== version) return undefined;
+        if ((await read()).version !== version) {
+          return undefined;
+        }
         const stored = { version: version + 1, settings };
         await store.set(namespace, key, stored);
         return stored;

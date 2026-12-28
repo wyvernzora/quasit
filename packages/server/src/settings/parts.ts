@@ -25,7 +25,9 @@ export function settingsParts(connections: ConnectionGate, server: ServerGate) {
      * otherwise is built again, and report what has just broken. Reads nothing, so it cannot fail.
      */
     reconnect() {
-      if (last) connections.apply(last.settings.connections, last.deployed);
+      if (last) {
+        connections.apply(last.settings.connections, last.deployed);
+      }
     },
     /**
      * The first rule a write from `before` to `after` breaks in these parts over `deployed`, if any, with the secrets

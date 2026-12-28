@@ -87,13 +87,16 @@ function leaseToolCases(open: () => Promise<Server>) {
       { entries: [{ key: "extra" }], ttlSeconds: 60, extra: true },
       { entries: [{ key: "inner", extra: true }], ttlSeconds: 60 },
     ];
-    for (const input of refused) expect(await callTool(server, "claim", input)).toMatchObject({ code: codes.invalid });
+    for (const input of refused) {
+      expect(await callTool(server, "claim", input)).toMatchObject({ code: codes.invalid });
+    }
     const keys = ["many-0", "short", "long", "half", "negative", "over", "extra", "inner"];
     // None of the refused claims took its key.
     const held = await callTool(server, "claim", { entries: keys.map(key => ({ key })), ttlSeconds: 60 });
     expect(held.output).toEqual({ claimed: keys });
-    for (const input of [{ keys: keys.concat(many.map(entry => entry.key)) }, { keys: [""] }, { keys, extra: 1 }])
+    for (const input of [{ keys: keys.concat(many.map(entry => entry.key)) }, { keys: [""] }, { keys, extra: 1 }]) {
       expect(await callTool(server, "release", input)).toMatchObject({ code: codes.invalid });
+    }
     // None of the refused releases freed a key, and the longest keys are within the bounds.
     const fresh = ["many-1", "a".repeat(512), "\u{1f600}".repeat(512)].map(key => ({ key }));
     const all = [...keys.map(key => ({ key })), ...fresh];

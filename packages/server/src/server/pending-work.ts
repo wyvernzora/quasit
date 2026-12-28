@@ -7,7 +7,9 @@ export function pendingWork() {
   };
   /** Resolves once every tracked promise has settled, including any tracked meanwhile. */
   const drain = async () => {
-    while (pending.size) await Promise.all(pending);
+    while (pending.size) {
+      await Promise.all(pending);
+    }
   };
   return { track, drain };
 }

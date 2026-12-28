@@ -95,7 +95,9 @@ test.each([
   "refuses to delete a task whose directory keeps %s, which a load would refuse, and writes nothing",
   async (_, kept, directories, named) => {
     const { port, workspace } = await apiServer({ ...own, ...kept }, undefined, {}, { save: true });
-    for (const directory of directories) await mkdir(join(workspace, directory), { recursive: true });
+    for (const directory of directories) {
+      await mkdir(join(workspace, directory), { recursive: true });
+    }
     const before = await tree(workspace);
     const got = await save(port, { "tasks/gone/task.yaml": null, "tasks/gone/task.ts": null, ...task("tasks/added") });
     expect(got.status).toBe(400);

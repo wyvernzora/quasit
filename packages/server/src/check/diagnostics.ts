@@ -18,7 +18,9 @@ export function yamlPositions(text: string) {
   const document = parseDocument(text, { lineCounter, stringKeys: true, schema: "core", resolveKnownTags: false });
   return (path: readonly (string | number)[]): { line?: number; column?: number } => {
     const node = document.errors.length ? undefined : document.getIn(path, true);
-    if (!isNode(node) || !node.range) return {};
+    if (!isNode(node) || !node.range) {
+      return {};
+    }
     const { line, col } = lineCounter.linePos(node.range[0]);
     return { line, column: col };
   };
@@ -67,13 +69,17 @@ export function loadDiagnostic(code: string, message: string, roots: readonly st
   const file = named?.[1] ?? "";
   const rest = named ? relative.slice(named[0].length) : relative;
   const ts = transpiled.exec(rest);
-  if (ts) return { file, line: Number(ts[1]), column: Number(ts[2]), code, message: rest.slice(ts[0].length) };
+  if (ts) {
+    return { file, line: Number(ts[1]), column: Number(ts[2]), code, message: rest.slice(ts[0].length) };
+  }
   const yaml = parsed.exec(rest);
   return { file, ...(yaml && { line: Number(yaml[1]), column: Number(yaml[2]) }), code, message: rest };
 }
 
 /** By file, then position, a diagnostic without one first. */
 export function byPosition(a: Diagnostic, b: Diagnostic) {
-  if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+  if (a.file !== b.file) {
+    return a.file < b.file ? -1 : 1;
+  }
   return (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0);
 }

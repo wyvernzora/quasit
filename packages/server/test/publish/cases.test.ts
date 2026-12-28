@@ -54,8 +54,9 @@ test("a publish adds, changes and deletes case files in its commit, which GET /f
     "A\ttasks/echo/cases/new.json",
     "M\ttasks/echo/cases/old.json",
   ]);
-  for (const path of ["tasks/echo/cases/new.json", "tasks/echo/cases/old.json"])
+  for (const path of ["tasks/echo/cases/new.json", "tasks/echo/cases/old.json"]) {
     expect(git(p.root, "cat-file", "blob", `${to}:${path}`)).toBe(two.trim());
+  }
   const listed = (await call(p.port, "GET", "/files")).json as { files: Record<string, string>; commit: string };
   expect(listed.commit).toBe(to);
   expect(Object.entries(listed.files).filter(([path]) => path.includes("/cases/"))).toEqual([

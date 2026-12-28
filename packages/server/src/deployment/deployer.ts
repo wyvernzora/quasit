@@ -51,9 +51,13 @@ export function deployer(host: DeployerHost) {
     async deploy(to: string, before: () => Promise<void> = () => Promise.resolve()) {
       const candidate = await loadCandidate(host.repository, to, host.working());
       const broken = host.breaks(candidate.snapshot);
-      if (broken !== undefined) throw new Refusal("rejected", broken, to);
+      if (broken !== undefined) {
+        throw new Refusal("rejected", broken, to);
+      }
       const late = ending();
-      if (late !== undefined) throw new Refusal(codes.closed, late, to);
+      if (late !== undefined) {
+        throw new Refusal(codes.closed, late, to);
+      }
       await before();
       await storeDeployed(host.keyValues, to).catch((error: unknown) => {
         throw new Refusal(codes.unavailable, describe(error, "The deployed commit could not be stored"), to);

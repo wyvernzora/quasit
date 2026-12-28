@@ -25,7 +25,9 @@ function workers() {
   const live = new Set<number>();
   const hook = createHook({
     init(id, type) {
-      if (type === "WORKER") live.add(id);
+      if (type === "WORKER") {
+        live.add(id);
+      }
     },
     destroy(id) {
       live.delete(id);
@@ -35,7 +37,9 @@ function workers() {
     hook.disable();
   });
   const until = async (done: () => boolean) => {
-    while (!done()) await new Promise(resolve => setTimeout(resolve, 5));
+    while (!done()) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
   };
   return { some: () => until(() => live.size > 0), none: () => until(() => live.size === 0) };
 }

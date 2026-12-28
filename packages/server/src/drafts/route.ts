@@ -65,7 +65,9 @@ async function writeDraft(c: Context, host: DraftRouteHost) {
   try {
     request = draftRequest(await jsonBody(c));
   } catch (error) {
-    if (!(error instanceof QuasitError) || error.code !== codes.invalid) throw error;
+    if (!(error instanceof QuasitError) || error.code !== codes.invalid) {
+      throw error;
+    }
     host.log({ level: "error", msg: "draft refused", code: codes.invalid, reason: error.message });
     return c.json({ code: codes.invalid, message: error.message }, 400);
   }
@@ -81,7 +83,9 @@ async function stored(c: Context, host: DraftRouteHost, storing: Promise<StoredD
     return c.json({ version: written.version, base: written.base });
   }
   const reason = reasons[written];
-  if (reason !== undefined) host.log({ level: "error", msg: "draft refused", code: written, reason });
+  if (reason !== undefined) {
+    host.log({ level: "error", msg: "draft refused", code: written, reason });
+  }
   return fail(c, written);
 }
 

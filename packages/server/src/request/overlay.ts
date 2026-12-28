@@ -13,11 +13,15 @@ import { taskFormats } from "../server/drivers.js";
  */
 export function requestOverlay(c: Context, body: Readonly<Record<string, unknown>>, allowed: boolean) {
   const given = Object.hasOwn(body, "overlay");
-  if (given && !allowed) return fail(c, "overlays_off");
+  if (given && !allowed) {
+    return fail(c, "overlays_off");
+  }
   try {
     return { overlay: parseOverlay(given ? body.overlay : {}, taskFormats) };
   } catch (error) {
-    if (!(error instanceof QuasitError)) throw error;
+    if (!(error instanceof QuasitError)) {
+      throw error;
+    }
     return error.code === codes.invalid
       ? c.json({ code: error.code, message: error.message }, 400)
       : fail(c, error.code);

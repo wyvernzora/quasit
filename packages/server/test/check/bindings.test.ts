@@ -65,7 +65,9 @@ test("every failing binding of every task is a diagnostic at its entry of tools,
   for (const [name, [, token, code, message]] of Object.entries(failures)) {
     const file = `tasks/bad/${name}/task.yaml`;
     expect(await runCode(server.engine, "bad/" + name)).toBe(code);
-    if (name !== "twice") expected.push({ file, ...at(yaml("bad/" + name), token), code, message });
+    if (name !== "twice") {
+      expected.push({ file, ...at(yaml("bad/" + name), token), code, message });
+    }
   }
   const twice = yaml("bad/twice");
   expected.push(

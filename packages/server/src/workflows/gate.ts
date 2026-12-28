@@ -39,13 +39,17 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   /** Work out again what is broken over `deployed`, report what has just broken, and run the rest. */
   function apply(deployed: Deployed) {
     const { code, message } = deployed.problem ?? {};
-    if (code && message && !workspace) host.log({ level: "error", msg: "workspace broken", code, message });
+    if (code && message && !workspace) {
+      host.log({ level: "error", msg: "workspace broken", code, message });
+    }
     workspace = deployed.problem;
     host.parts.apply(kept, deployed);
     const checked = workflowTriggers(kept.workflows, deployed.tasks);
     const before = new Set(broken.map(({ id }) => id));
     for (const { id, name, problem } of checked.broken) {
-      if (before.has(id)) continue;
+      if (before.has(id)) {
+        continue;
+      }
       host.log({ level: "error", msg: "workflow broken", workflow: id, name, code: problem.code });
       host.notifier.send({ event: "workflow broken", workflow: id, name, code: problem.code });
     }
@@ -62,7 +66,9 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
     write: (version: number, settings: Settings, secrets: ReadonlyMap<string, string>) =>
       queue.run(() =>
         settingsWrite(host, version, settings, secrets, (deployed, written) => {
-          if (written) kept = written.settings;
+          if (written) {
+            kept = written.settings;
+          }
           apply(deployed);
         }),
       ),

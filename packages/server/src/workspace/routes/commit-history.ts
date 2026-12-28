@@ -7,9 +7,13 @@ import { GitError, type GitRepository } from "@quasit/catalog";
  */
 export async function inHistory(repository: GitRepository, name: string, deployed: string) {
   try {
-    if (!(await repository.holds(name))) return false;
+    if (!(await repository.holds(name))) {
+      return false;
+    }
   } catch (error) {
-    if (error instanceof GitError) throw error;
+    if (error instanceof GitError) {
+      throw error;
+    }
     return false;
   }
   return repository.isAncestor(name, deployed);

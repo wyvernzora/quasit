@@ -56,10 +56,18 @@ export function statsTally({ windowMs, sliceMs, keep }: StatsQuery, to: number) 
   return {
     add(summary: RunSummary) {
       const { startedAt, endedAt, status } = summary;
-      if (!keep(summary)) return;
-      if (status === "running") running.count += 1;
-      if (status === "running") running.oldest = Math.min(running.oldest, startedAt);
-      if (startedAt >= to || startedAt < from - windowMs) return;
+      if (!keep(summary)) {
+        return;
+      }
+      if (status === "running") {
+        running.count += 1;
+      }
+      if (status === "running") {
+        running.oldest = Math.min(running.oldest, startedAt);
+      }
+      if (startedAt >= to || startedAt < from - windowMs) {
+        return;
+      }
       if (startedAt < from) {
         previousRuns += 1;
         return;
@@ -67,9 +75,15 @@ export function statsTally({ windowMs, sliceMs, keep }: StatsQuery, to: number) 
       runs += 1;
       byStatus[status] += 1;
       const slice = slices[Math.floor((startedAt - from) / sliceMs)];
-      if (slice) slice.runs += 1;
-      if (slice && status === "failed") slice.failed += 1;
-      if (endedAt !== undefined) durations.push(endedAt - startedAt);
+      if (slice) {
+        slice.runs += 1;
+      }
+      if (slice && status === "failed") {
+        slice.failed += 1;
+      }
+      if (endedAt !== undefined) {
+        durations.push(endedAt - startedAt);
+      }
     },
     answer() {
       durations.sort((a, b) => a - b);

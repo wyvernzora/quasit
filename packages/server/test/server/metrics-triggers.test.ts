@@ -131,6 +131,7 @@ test("the exposition holds no secret, connection setting, item, payload, cursor,
     server.healthPort ?? 0,
     got => sample(got, "quasit_runs_total", { task: "flow", outcome: "failed" }) === 1,
   );
-  for (const value of [...Object.values(planted), ...runIds, "planted-token", "https://", "tickets"])
+  for (const value of [...Object.values(planted), ...runIds, "planted-token", "https://", "tickets"]) {
     expect(text).not.toContain(value);
+  }
 });

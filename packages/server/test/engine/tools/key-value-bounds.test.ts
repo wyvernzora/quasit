@@ -45,7 +45,9 @@ it("takes every bound at its edge and fails a call just past it as invalid", asy
     ["list", { limit: 1 }],
     ["list", { limit: 1000 }],
   ];
-  for (const [tool, input] of accepted) expect(await callTool(server, tool, input)).toHaveProperty("output");
+  for (const [tool, input] of accepted) {
+    expect(await callTool(server, tool, input)).toHaveProperty("output");
+  }
   const refused: [string, JsonObject][] = [
     ["set", { key: "", value: 1 }],
     ["set", { key: long(513), value: 1 }],
@@ -65,8 +67,9 @@ it("takes every bound at its edge and fails a call just past it as invalid", asy
     ["list", { limit: 1001 }],
     ["list", { limit: 1.5 }],
   ];
-  for (const [tool, input] of refused)
+  for (const [tool, input] of refused) {
     expect([tool, input, await callTool(server, tool, input)]).toMatchObject([tool, input, { code: codes.invalid }]);
+  }
   // None of the refused calls stored its key.
   const { output } = await callTool(server, "list", { prefix: "ttl-" });
   expect(output).toEqual({ entries: ["ttl-high", "ttl-low"].map(key => ({ key, value: 1 })) });
@@ -77,7 +80,9 @@ it("fails a value larger than its byte bound with a sentence that does not quote
   const { server } = await triggerServer(keyValueFiles);
   // Two bytes of quotes, and each "é" takes two bytes in UTF-8.
   const fits = ["a".repeat(262142), "é".repeat(131071)];
-  for (const value of fits) expect((await callTool(server, "set", { key: "fits", value })).output).toEqual({});
+  for (const value of fits) {
+    expect((await callTool(server, "set", { key: "fits", value })).output).toEqual({});
+  }
   for (const value of ["a".repeat(262143), "é".repeat(131072)]) {
     const { runId, code } = await callTool(server, "set", { key: "large", value });
     expect(code).toBe(codes.tool);
@@ -152,7 +157,9 @@ test("fails a call whose store is unavailable with tool and no text, for every t
     tools: keyValueTools(store),
   });
   try {
-    for (const [target] of calls) await engine.invoke(target.replace("/", "-"), {});
+    for (const [target] of calls) {
+      await engine.invoke(target.replace("/", "-"), {});
+    }
   } finally {
     await engine.close();
   }

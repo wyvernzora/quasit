@@ -39,7 +39,9 @@ test("a secret set through PUT is listed by name and time, never by value, and D
 
 test("the list is sorted by name", async () => {
   const { port } = await apiServer();
-  for (const name of ["b", "a_1", "B", "a-1", "0"]) expect((await put(port, name, { value })).status).toBe(204);
+  for (const name of ["b", "a_1", "B", "a-1", "0"]) {
+    expect((await put(port, name, { value })).status).toBe(204);
+  }
   const { secrets } = (await listed(port)) as { secrets: { name: string }[] };
   expect(secrets.map(secret => secret.name)).toEqual(["0", "B", "a-1", "a_1", "b"]);
 });

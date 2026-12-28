@@ -43,7 +43,9 @@ export async function checked(port: number, body: object = {}) {
 /** Where `token` first occurs in `text`, after the first `after` if given, as a line and a column counted from 1. */
 export function at(text: string, token: string, after = "") {
   const offset = text.indexOf(token, text.indexOf(after) + after.length);
-  if (offset < 0 || !text.includes(after)) throw new Error(`No ${token} in the fixture`);
+  if (offset < 0 || !text.includes(after)) {
+    throw new Error(`No ${token} in the fixture`);
+  }
   const before = text.slice(0, offset).split("\n");
   return { line: before.length, column: (before.at(-1) ?? "").length + 1 };
 }
@@ -66,7 +68,9 @@ export const imports = 'import type { Input, Output, Context } from "./types.js"
 export async function contents(root: string) {
   const found: Record<string, string> = {};
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
+    if (!entry.isFile()) {
+      continue;
+    }
     const path = join(entry.parentPath, entry.name);
     found[path] = createHash("sha256")
       .update(await readFile(path))

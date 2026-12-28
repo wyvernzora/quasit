@@ -192,8 +192,9 @@ test("the refusal names ten paths, sorted, and counts the rest", async () => {
   const p = await publishing();
   await put(p.checkout, echoing("second"));
   await mkdir(join(p.checkout, "tasks/echo/notes"));
-  for (let index = 11; index >= 0; index--)
+  for (let index = 11; index >= 0; index--) {
     await writeFile(join(p.checkout, `tasks/echo/notes/c${String(index).padStart(2, "0")}.md`), "Notes.\n");
+  }
   const paths = Array.from({ length: 10 }, (_, index) => `tasks/echo/notes/c${String(index).padStart(2, "0")}.md`);
   expect((await captured(publishCommand, [...p.args, "--message", "x"])).error).toEqual([
     unsent(paths, ", and 2 more"),

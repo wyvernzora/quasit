@@ -56,8 +56,11 @@ test("a schedule follows its time zone, and without one it is UTC whatever the p
   const zone = process.env.TZ;
   process.env.TZ = "America/Los_Angeles";
   onTestFinished(() => {
-    if (zone === undefined) delete process.env.TZ;
-    else process.env.TZ = zone;
+    if (zone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = zone;
+    }
   });
   // The process zone took effect, so a schedule that used it would run at 17:00 UTC.
   expect(new Date("2027-01-01T12:00:00.000Z").getHours()).toBe(4);

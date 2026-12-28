@@ -52,7 +52,9 @@ export function workspaceChecker({ catalog, connections, roots, limits = checkLi
   };
   async function check(overlay: Overlay, deadline: number, signal: AbortSignal, held: Lease): Promise<CheckAnswer> {
     const loading = readable(() => catalog.overlaid(overlay)).catch((error: unknown) => {
-      if (error instanceof QuasitError && error.code === codes.invalid) return error;
+      if (error instanceof QuasitError && error.code === codes.invalid) {
+        return error;
+      }
       throw error;
     });
     const [loaded, listing] = await Promise.all([loading, sourceListing(held.sources, undefined, signal)]);

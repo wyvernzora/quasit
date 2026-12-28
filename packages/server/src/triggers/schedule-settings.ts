@@ -28,16 +28,24 @@ export type TriggerFail = (code: string, field: string, rule: string) => Error;
  * empty zone is the machine's own. Six or seven fields would add seconds or years, which five-part mode refuses too.
  */
 export function scheduleOf(every: number | undefined, settings: JsonObject, fail: TriggerFail): Cron {
-  if (every !== undefined) throw fail("every_unexpected", "/every", "A schedule takes no every");
+  if (every !== undefined) {
+    throw fail("every_unexpected", "/every", "A schedule takes no every");
+  }
   const { cron, timezone = defaultZone, ...rest } = settings;
   const invalid = (field: string, rule: string) => fail("schedule_invalid", field, rule);
-  if (Object.keys(rest).length) throw invalid("/with", "Unknown schedule setting");
-  if (typeof cron !== "string") throw invalid("/with/cron", "Expected a cron expression as text");
-  if (typeof timezone !== "string" || !knownZone(timezone))
+  if (Object.keys(rest).length) {
+    throw invalid("/with", "Unknown schedule setting");
+  }
+  if (typeof cron !== "string") {
+    throw invalid("/with/cron", "Expected a cron expression as text");
+  }
+  if (typeof timezone !== "string" || !knownZone(timezone)) {
     throw invalid("/with/timezone", "Expected a known time zone name");
+  }
   const pattern = cron.trim();
-  if (pattern.includes(":") || !(nicknames.includes(pattern.toLowerCase()) || pattern.split(/\s+/).length === 5))
+  if (pattern.includes(":") || !(nicknames.includes(pattern.toLowerCase()) || pattern.split(/\s+/).length === 5)) {
     throw invalid("/with/cron", "Expected five cron fields or a nickname");
+  }
   let schedule: Cron;
   try {
     schedule = new Cron(pattern, { mode: "5-part", fixedTimeRule: "no-wildcard", timezone });
@@ -45,6 +53,8 @@ export function scheduleOf(every: number | undefined, settings: JsonObject, fail
     // Croner's message can quote the expression, and log lines quote no setting.
     throw invalid("/with/cron", "The cron expression is not valid");
   }
-  if (!schedule.nextRun(new Date())) throw invalid("/with/cron", "The cron expression never matches");
+  if (!schedule.nextRun(new Date())) {
+    throw invalid("/with/cron", "The cron expression never matches");
+  }
   return schedule;
 }

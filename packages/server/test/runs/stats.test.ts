@@ -23,7 +23,9 @@ afterEach(() => {
 function stubApp(summaries: RunSummary[]) {
   const reader: RunReader = {
     async *list() {
-      for (const summary of summaries) yield Promise.resolve(summary);
+      for (const summary of summaries) {
+        yield Promise.resolve(summary);
+      }
     },
     read: runId => Promise.resolve({ runId, task: "echo", startedAt: 1, status: "succeeded", events: [] }),
   };

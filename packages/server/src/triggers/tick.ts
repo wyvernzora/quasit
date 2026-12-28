@@ -29,14 +29,18 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
   async function tick(held: { settled: Promise<void> }): Promise<Ticked> {
     const before = await store.get(stateKey);
     // The trigger stopped during the read, at shutdown or by a replacement. Its poll is not wanted, and is no failure.
-    if (closing()) return cancelled();
+    if (closing()) {
+      return cancelled();
+    }
     const previous = before?.cursor;
     const { polled, settled } = await pollSource(engine, trigger, previous, signal);
     held.settled = settled;
     const polledAt = Date.now();
     // Stopping the trigger cancelled the poll. That is no failure of the source, so its state is left as it was. A
     // replacement leaves the engine open, so whatever the source returned, the replaced trigger starts nothing.
-    if (replacing() || ("error" in polled && polled.error === codes.cancelled && closing())) return cancelled();
+    if (replacing() || ("error" in polled && polled.error === codes.cancelled && closing())) {
+      return cancelled();
+    }
     // A replacement during a write gets the state from before the tick back, as if the poll had not returned.
     const restored = async () => {
       await store.set(stateKey, before ?? {});
@@ -44,10 +48,12 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
     };
     if ("error" in polled) {
       await store.set(stateKey, { ...(previous !== undefined && { cursor: previous }), polledAt, error: polled.error });
-      if (replacing()) return restored();
+      if (replacing()) {
+        return restored();
+      }
       log({ level: "error", msg: "poll failed", ...named(trigger), error: polled.error });
       // Only the change to failing is notified, so a source that stays down notifies once.
-      if (before?.error === undefined)
+      if (before?.error === undefined) {
         notifier.send({
           event: "source failing",
           task: trigger.task,
@@ -55,17 +61,23 @@ export function triggerTick(trigger: PolledTrigger, context: TickContext) {
           source: trigger.source,
           code: polled.error,
         });
+      }
       return { failed: polled.error };
     }
     // Store the cursor before the run starts, so the next poll continues after these items whatever an admitted run
     // does. A refused run never started, so the previous cursor goes back and the next poll can return them again.
     const cursor = polled.cursor !== undefined ? polled.cursor : previous;
     await store.set(stateKey, { ...(cursor !== undefined && { cursor }), polledAt });
-    if (replacing()) return restored();
-    if (!polled.items.length) return "empty";
+    if (replacing()) {
+      return restored();
+    }
+    if (!polled.items.length) {
+      return "empty";
+    }
     const launched = await runs.launch(polled.items);
-    if ("refused" in launched)
+    if ("refused" in launched) {
       await store.set(stateKey, { ...(previous !== undefined && { cursor: previous }), polledAt });
+    }
     return launched;
   }
   return heldTicks(trigger, context, runs.active, tick);

@@ -33,11 +33,16 @@ function essence(type: string | undefined) {
 export function apiGuard(ready: () => boolean): MiddlewareHandler {
   return async (c, next) => {
     c.header("Cache-Control", "no-store");
-    if (!loopbackNames.has(hostname(c.req.header("host")) ?? "")) return fail(c, "forbidden");
-    if (!ready()) return fail(c, codes.unavailable);
+    if (!loopbackNames.has(hostname(c.req.header("host")) ?? "")) {
+      return fail(c, "forbidden");
+    }
+    if (!ready()) {
+      return fail(c, codes.unavailable);
+    }
     const writes = c.req.method === "POST" || c.req.method === "PUT";
-    if (writes && essence(c.req.header("content-type")) !== "application/json")
+    if (writes && essence(c.req.header("content-type")) !== "application/json") {
       return fail(c, "unsupported_media_type");
+    }
     await next();
   };
 }

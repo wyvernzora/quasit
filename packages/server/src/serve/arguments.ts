@@ -12,30 +12,43 @@ const bare = ["--memory", "--overlays", "--save", "--publish"];
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
   const [command, ...rest] = args;
-  if (command !== "serve") return undefined;
+  if (command !== "serve") {
+    return undefined;
+  }
   const flags = new Map<string, string>();
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i] ?? "";
-    if (flags.has(flag)) return undefined;
+    if (flags.has(flag)) {
+      return undefined;
+    }
     if (bare.includes(flag)) {
       flags.set(flag, "");
       continue;
     }
     const value = rest[++i] ?? "";
     // A value that looks like a flag is a forgotten value, not a directory named "--grace-seconds".
-    if (!valued.includes(flag) || !value || value.startsWith("--")) return undefined;
+    if (!valued.includes(flag) || !value || value.startsWith("--")) {
+      return undefined;
+    }
     flags.set(flag, value);
   }
   const [workspace, ref, settings] = [flags.get("--workspace"), flags.get("--ref"), flags.get("--settings")];
   // A server with a database keeps the settings it was given, so a file is only for one that keeps them in memory.
-  if (settings !== undefined && !flags.has("--memory")) return undefined;
-  // Drafts are made on the deployed commit, which only a server that runs a commit has.
-  if (flags.has("--publish") && ref === undefined) return undefined;
-  const grace = flags.get("--grace-seconds") ?? "25";
-  if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) return undefined;
-  const [port, apiPort] = [flags.get("--health-port"), flags.get("--api-port")];
-  if ([port, apiPort].some(value => value !== undefined && (!/^\d+$/.test(value) || Number(value) > 65535)))
+  if (settings !== undefined && !flags.has("--memory")) {
     return undefined;
+  }
+  // Drafts are made on the deployed commit, which only a server that runs a commit has.
+  if (flags.has("--publish") && ref === undefined) {
+    return undefined;
+  }
+  const grace = flags.get("--grace-seconds") ?? "25";
+  if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) {
+    return undefined;
+  }
+  const [port, apiPort] = [flags.get("--health-port"), flags.get("--api-port")];
+  if ([port, apiPort].some(value => value !== undefined && (!/^\d+$/.test(value) || Number(value) > 65535))) {
+    return undefined;
+  }
   return {
     workspace: resolve(workspace),
     graceSeconds: Number(grace),

@@ -53,7 +53,9 @@ export function apiListener(
   });
   return {
     async listen() {
-      if (port === undefined) return;
+      if (port === undefined) {
+        return;
+      }
       server.listen(port, loopback);
       await once(server, "listening");
     },

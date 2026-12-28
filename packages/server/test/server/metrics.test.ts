@@ -36,7 +36,9 @@ async function metricsServer(files: Record<string, string> = echo, driver: Drive
     inference: () => Promise.resolve(driver),
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.healthPort === undefined || server.apiPort === undefined) throw new Error("No port");
+  if (server.healthPort === undefined || server.apiPort === undefined) {
+    throw new Error("No port");
+  }
   return { server, health: server.healthPort, api: server.apiPort };
 }
 
@@ -159,8 +161,9 @@ test("/metrics answers GET and HEAD with the exposition, 405 for other methods a
       "no-store",
     ]);
   }
-  for (const path of ["/metrics/", "/metrics?name=quasit_runs_total", "/Metrics"])
+  for (const path of ["/metrics/", "/metrics?name=quasit_runs_total", "/Metrics"]) {
     expect((await scrape(health, "GET", path)).status).toBe(404);
+  }
 });
 
 /** An inference driver whose stats are set by the test, which counts every session it opens and every read. */
@@ -215,7 +218,9 @@ test("stats that throw are answered 500 with no body to GET and HEAD, and the ne
   const driver: Driver = {
     ...fake.driver,
     stats() {
-      if (throwing) throw new Error("planted-stats-failure");
+      if (throwing) {
+        throw new Error("planted-stats-failure");
+      }
       return { ...fake.stats } as unknown as ReturnType<InferenceDriver["stats"]>;
     },
   };

@@ -75,7 +75,9 @@ test("a poll of three items starts one recorded run with all three, and the poll
   const t = await triggerServer(every(), {
     handlers: { claim: sequence({ items, cursor: "c1" }) },
     log(entry) {
-      if (entry.msg === "run started") stored = t.sets.length;
+      if (entry.msg === "run started") {
+        stored = t.sets.length;
+      }
     },
   });
   await t.until(() => t.count("run finished") === 1);
@@ -175,7 +177,9 @@ test("each poll gets the cursor stored last, and a poll without a cursor keeps t
   const claim = sequence({ items: [], cursor: "c1" }, { items: [] }, { items: [], cursor: { page: 3 } });
   const t = await triggerServer(every(", with: { leaseSeconds: 600 }"), { handlers: { claim } });
   for (let tick = 1; tick <= 4; tick++) {
-    if (tick > 1) await vi.advanceTimersByTimeAsync(minute);
+    if (tick > 1) {
+      await vi.advanceTimersByTimeAsync(minute);
+    }
     await t.until(() => t.sets.length === tick);
   }
   const settings = { leaseSeconds: 600 };
@@ -194,7 +198,9 @@ test("a null cursor replaces the stored one and reaches the next poll as null", 
   const claim = sequence({ items: [], cursor: "c1" }, { items: [], cursor: null }, { items: [] });
   const t = await triggerServer(every(), { handlers: { claim } });
   for (let tick = 1; tick <= 3; tick++) {
-    if (tick > 1) await vi.advanceTimersByTimeAsync(minute);
+    if (tick > 1) {
+      await vi.advanceTimersByTimeAsync(minute);
+    }
     await t.until(() => t.sets.length === tick);
   }
   expect(t.inputs.claim).toEqual([{ settings: {} }, { settings: {}, cursor: "c1" }, { settings: {}, cursor: null }]);
@@ -302,7 +308,9 @@ test("a cursor that cannot be given back ends the tick as a failed poll, and the
   const store: TriggerStore = {
     get: id => states.get(id),
     set(id, state) {
-      if (++writes === 2) return Promise.reject(new Error("Disk full"));
+      if (++writes === 2) {
+        return Promise.reject(new Error("Disk full"));
+      }
       return states.set(id, state);
     },
   };

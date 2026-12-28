@@ -46,14 +46,18 @@ export function secretsRoute(
   const off = (c: Context) => c.json(secretsOff, 403);
   // Decided before the request is checked or its body read, as the other routes that may be off decide it.
   const on: MiddlewareHandler = async (c, next) => {
-    if (!secrets) return off(c);
+    if (!secrets) {
+      return off(c);
+    }
     await next();
   };
   async function write(c: Context, stored: Promise<void>, msg: string) {
     // Answered once the connections that name it have been built again, so the next run sends the new value.
     const work = stored.then(reconnect);
     track(work.catch(() => undefined));
-    if (!(await work.then(() => true).catch(() => false))) return fail(c, codes.unavailable);
+    if (!(await work.then(() => true).catch(() => false))) {
+      return fail(c, codes.unavailable);
+    }
     log({ level: "info", msg, name: c.req.param("name") ?? "" });
     return c.body(null, 204);
   }
@@ -72,7 +76,9 @@ export function secretsRoute(
   }
   app.get("/secrets", checked("listSecrets"), async c => {
     const listed = await secrets.list().catch(() => undefined);
-    if (!listed) return fail(c, codes.unavailable);
+    if (!listed) {
+      return fail(c, codes.unavailable);
+    }
     return c.json({ enabled: true, secrets: listed });
   });
 }

@@ -59,8 +59,11 @@ function chunks(text: string) {
     {
       pull(controller) {
         const start = read.count++ * 65536;
-        if (start >= bytes.length) controller.close();
-        else controller.enqueue(bytes.subarray(start, start + 65536));
+        if (start >= bytes.length) {
+          controller.close();
+        } else {
+          controller.enqueue(bytes.subarray(start, start + 65536));
+        }
       },
     },
     { highWaterMark: 0 },
@@ -157,7 +160,9 @@ test.each(["PUT", "DELETE"] as const)(
     const answer = ask(method, "/draft", method === "PUT" ? write : undefined);
     await expect.poll(() => held.mock.calls.length).toBe(1);
     const work = tracked.at(-1);
-    if (!work) throw new Error("Nothing was tracked");
+    if (!work) {
+      throw new Error("Nothing was tracked");
+    }
     expect(await settled(work)).toBe(false);
     gate.resolve(undefined);
     expect((await answer)[0]).toBe(200);

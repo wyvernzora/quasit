@@ -22,7 +22,9 @@ test("quasit serve stays up until SIGTERM and then exits 0", async () => {
   const ready = Promise.withResolvers<undefined>();
   child.stdout.on("data", (chunk: Buffer) => {
     stdout += chunk.toString();
-    if (stdout.includes('"ready"')) ready.resolve(undefined);
+    if (stdout.includes('"ready"')) {
+      ready.resolve(undefined);
+    }
   });
   const exited = once(child, "exit") as Promise<[number | null]>;
   await ready.promise;
@@ -52,7 +54,9 @@ test("quasit serve drains and exits 0 when its stdout reader goes away", async (
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
   const ready = Promise.withResolvers<undefined>();
   child.stdout.on("data", (chunk: Buffer) => {
-    if (chunk.toString().includes('"ready"')) ready.resolve(undefined);
+    if (chunk.toString().includes('"ready"')) {
+      ready.resolve(undefined);
+    }
   });
   const exited = once(child, "exit") as Promise<[number | null]>;
   await ready.promise;

@@ -16,8 +16,11 @@ async function exited(args: string[], onStdout?: (stdout: NodeJS.ReadableStream 
   const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
   let stderr = "";
-  if (onStdout) onStdout(child.stdout);
-  else child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  if (onStdout) {
+    onStdout(child.stdout);
+  } else {
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  }
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
   const [status] = (await once(child, "close")) as [number | null];
   return { status, stdout, stderr };
@@ -75,8 +78,9 @@ test("a reader that closes while a command still prints lines fails it with one 
   await mkdir(join(workspace, "tasks/a/cases"), { recursive: true });
   await writeFile(join(workspace, "tasks/a/task.yaml"), "description: x\n");
   // Each case prints a line of its own, so writes go on failing after the first one did.
-  for (let index = 0; index < 20; index++)
+  for (let index = 0; index < 20; index++) {
     await writeFile(join(workspace, `tasks/a/cases/c${String(index)}.json`), "{}");
+  }
   const ran = { runId: "r1", task: "a", startedAt: 1, status: "succeeded" };
   const server = createServer((request, response) => {
     request.resume();

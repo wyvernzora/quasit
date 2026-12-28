@@ -21,7 +21,9 @@ vi.mock("../../dist/workspace/commit.js", async original => {
   return {
     ...actual,
     filesAt(...args: Parameters<typeof actual.filesAt>) {
-      if (reading.fails !== undefined) return Promise.reject(new GitError(codes.invalid, reading.fails));
+      if (reading.fails !== undefined) {
+        return Promise.reject(new GitError(codes.invalid, reading.fails));
+      }
       return actual.filesAt(...args);
     },
   };

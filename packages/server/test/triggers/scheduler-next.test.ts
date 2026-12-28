@@ -54,7 +54,9 @@ function scheduler(...triggers: (PolledTrigger | ScheduleTrigger)[]) {
 
 async function advance(ms: number) {
   await vi.advanceTimersByTimeAsync(ms);
-  for (let turn = 0; turn < 10; turn++) await setImmediate();
+  for (let turn = 0; turn < 10; turn++) {
+    await setImmediate();
+  }
 }
 
 test("a polled trigger is next due at its start, and then an interval after each tick", async () => {

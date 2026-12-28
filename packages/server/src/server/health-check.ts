@@ -29,15 +29,23 @@ export function healthCheck(port: number | undefined, registry: Registry): Healt
   let ready = false;
   async function answer(request: IncomingMessage, response: ServerResponse) {
     const { url, method } = request;
-    if (url !== "/healthz" && url !== "/metrics") reply(response, 404);
-    else if (method !== "GET" && method !== "HEAD") reply(response, 405, { Allow: "GET, HEAD" });
-    else if (!ready) reply(response, 503);
-    else if (url === "/healthz") reply(response, 200, { "Content-Type": "text/plain; charset=utf-8" }, "ok\n");
-    else reply(response, 200, { "Content-Type": registry.contentType }, await registry.metrics());
+    if (url !== "/healthz" && url !== "/metrics") {
+      reply(response, 404);
+    } else if (method !== "GET" && method !== "HEAD") {
+      reply(response, 405, { Allow: "GET, HEAD" });
+    } else if (!ready) {
+      reply(response, 503);
+    } else if (url === "/healthz") {
+      reply(response, 200, { "Content-Type": "text/plain; charset=utf-8" }, "ok\n");
+    } else {
+      reply(response, 200, { "Content-Type": registry.contentType }, await registry.metrics());
+    }
   }
   const server = createServer((request, response) => {
     // The body is never read. A request that declares one ends its connection instead of being drained.
-    if (request.headers["content-length"] || request.headers["transfer-encoding"]) response.shouldKeepAlive = false;
+    if (request.headers["content-length"] || request.headers["transfer-encoding"]) {
+      response.shouldKeepAlive = false;
+    }
     // Only collecting the metrics can fail, and that is before anything is written.
     answer(request, response).catch(() => {
       reply(response, 500);
@@ -47,7 +55,9 @@ export function healthCheck(port: number | undefined, registry: Registry): Healt
   server.on("checkContinue", (request, response) => server.emit("request", request, response));
   return {
     async listen() {
-      if (port === undefined) return;
+      if (port === undefined) {
+        return;
+      }
       server.listen(port);
       await once(server, "listening");
     },

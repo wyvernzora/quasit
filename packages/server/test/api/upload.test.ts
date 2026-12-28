@@ -15,7 +15,9 @@ const limited = withServer(echo, { limits: { maxBytes: 64 } });
 function quietConsole() {
   const spies = (["log", "info", "warn", "error"] as const).map(method => vi.spyOn(console, method));
   onTestFinished(() => {
-    for (const spy of spies) spy.mockRestore();
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
   });
   return () => spies.flatMap(spy => spy.mock.calls);
 }
@@ -130,7 +132,9 @@ test.each([
 ])("a body over 1 MiB is %s", async (_, files, outcomes) => {
   const { server, port } = await apiServer(files);
   expect(outcomes).toContain(await postLarge(port, padded(1048577)));
-  if (outcomes[0] === "413") expect(await runs(server)).toEqual([]);
+  if (outcomes[0] === "413") {
+    expect(await runs(server)).toEqual([]);
+  }
 });
 
 test("the body limit follows the maxBytes the settings set, from the next request on", async () => {

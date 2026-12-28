@@ -28,13 +28,17 @@ async function setup(captureConversation = false) {
 
 async function treeOf(inspector: RunInspector, runId: string) {
   const tree = await inspector.tree(runId);
-  if (!tree) throw new Error("Missing run " + runId);
+  if (!tree) {
+    throw new Error("Missing run " + runId);
+  }
   return tree;
 }
 
 function child(calls: readonly RunNode[], name: string) {
   const node = calls.find((call): call is InvocationNode => call.kind === "invocation" && call.name === name);
-  if (!node) throw new Error("Missing " + name);
+  if (!node) {
+    throw new Error("Missing " + name);
+  }
   return node;
 }
 
@@ -47,7 +51,9 @@ test("the open ticket routes to orders, and its trace shows the call tree, the r
   expect(JSON.stringify(before)).not.toMatch(/Where is my parcel|ORD-123/);
 
   const listed = [];
-  for await (const summary of inspector.list()) listed.push(summary);
+  for await (const summary of inspector.list()) {
+    listed.push(summary);
+  }
   expect(listed).toMatchObject([{ runId, status: "succeeded" }]);
   const tree = await treeOf(inspector, runId);
   const top = child(tree.calls, root);
@@ -57,8 +63,9 @@ test("the open ticket routes to orders, and its trace shows the call tree, the r
   expect(classify.retries.map(retry => retry.reason)).toEqual(["validation"]);
   expect(tree.usage).toEqual(classify.usage);
   expect(tree.usage?.complete).toBe(true);
-  for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const)
+  for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const) {
     expect(tree.usage?.[key]).toBeTypeOf("number");
+  }
   const inspect = (node: InvocationNode) => inspector.invocation(runId, node.invocationId);
   expect(await inspect(top)).toMatchObject({ input: { value: { id: "open" } }, output: { value: result.output } });
   expect(await inspect(classify)).toMatchObject({
@@ -119,7 +126,9 @@ test("a captured conversation pairs a rejected submission with its correction", 
   const top = child(tree.calls, root);
   const classify = child(top.children, "support/classify-message");
   const chat = await inspector.conversation(runId, classify.invocationId);
-  if (!chat) throw new Error("Missing conversation");
+  if (!chat) {
+    throw new Error("Missing conversation");
+  }
   expect(chat.messages.map(m => m.role)).toEqual([
     "system",
     "user",

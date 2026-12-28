@@ -76,8 +76,9 @@ export function failureNotifier(
   }
   function send(notice: Notice) {
     const failureTask = task();
-    if (failureTask !== undefined && !("task" in notice && notice.task === failureTask))
+    if (failureTask !== undefined && !("task" in notice && notice.task === failureTask)) {
       track(deliver(failureTask, notice));
+    }
   }
   return {
     send,

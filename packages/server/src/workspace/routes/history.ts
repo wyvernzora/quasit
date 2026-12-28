@@ -42,9 +42,15 @@ export function historyRoute(app: Hono, route: FilesRoute, source: DeployedCommi
     const read = async () => {
       const { tasks, commit } = await workspaceTasks(route.overlaid, parseOverlay({}, taskFormats));
       const path = tasks.find(({ name }) => name === task)?.path;
-      if (commit === undefined) return codes.unavailable;
-      if (path === undefined) return "not_found";
-      if (cursor !== undefined && !(await inHistory(source.repository, cursor, commit))) return codes.invalid;
+      if (commit === undefined) {
+        return codes.unavailable;
+      }
+      if (path === undefined) {
+        return "not_found";
+      }
+      if (cursor !== undefined && !(await inHistory(source.repository, cursor, commit))) {
+        return codes.invalid;
+      }
       return page(source.repository, commit, path, cursor);
     };
     return workspaceAnswer(c, route, read);

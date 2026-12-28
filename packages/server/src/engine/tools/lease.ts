@@ -40,8 +40,9 @@ async function stored<T>(work: Promise<T>) {
   try {
     return await work;
   } catch (error) {
-    if (error instanceof QuasitError && error.code === codes.invalid)
+    if (error instanceof QuasitError && error.code === codes.invalid) {
       throw new ToolError("A lease key is not valid text: it holds a NUL or an unpaired surrogate.");
+    }
     throw error;
   }
 }

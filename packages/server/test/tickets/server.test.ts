@@ -44,7 +44,9 @@ async function ticketServer(id: Scenario) {
     inference: options => createScriptedDriver(classifierSteps, options),
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.apiPort === undefined) throw new Error("No API port");
+  if (server.apiPort === undefined) {
+    throw new Error("No API port");
+  }
   return { fixture, server, port: server.apiPort };
 }
 

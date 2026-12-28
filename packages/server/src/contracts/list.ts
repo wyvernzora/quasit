@@ -77,10 +77,15 @@ export function contractLister(
       const { driver, description, input, output } = manifest;
       return { name, kind: "task", driver, description, input, output };
     });
-    for (const tool of tools) entries.push(hostEntry(tool, "host"));
+    for (const tool of tools) {
+      entries.push(hostEntry(tool, "host"));
+    }
     const unusable = new Set(listing.unusable);
-    for (const tool of [...listing.tools.values()].flatMap(list => list ?? []))
-      if (!unusable.has(tool.contract.name)) entries.push(hostEntry(tool, "connection"));
+    for (const tool of [...listing.tools.values()].flatMap(list => list ?? [])) {
+      if (!unusable.has(tool.contract.name)) {
+        entries.push(hostEntry(tool, "connection"));
+      }
+    }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const { unreachable } = listing;
     return { tools: entries, unreachable, unusable: listing.unusable, ...(commit !== undefined && { commit }) };

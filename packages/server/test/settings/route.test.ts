@@ -80,8 +80,11 @@ function chunks(text: string) {
     {
       pull(controller) {
         const start = read.count++ * 65536;
-        if (start >= bytes.length) controller.close();
-        else controller.enqueue(bytes.subarray(start, start + 65536));
+        if (start >= bytes.length) {
+          controller.close();
+        } else {
+          controller.enqueue(bytes.subarray(start, start + 65536));
+        }
       },
       // Nothing is read ahead of the reader, so the count is what was asked for.
     },

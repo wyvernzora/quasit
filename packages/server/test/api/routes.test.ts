@@ -74,8 +74,11 @@ function stubApp(stubs: Stubs = {}) {
   ) => {
     const sent = new Headers({ host: "localhost:8080", "content-type": "application/json" });
     for (const [name, value] of Object.entries(headers)) {
-      if (value === undefined) sent.delete(name);
-      else sent.set(name, value);
+      if (value === undefined) {
+        sent.delete(name);
+      } else {
+        sent.set(name, value);
+      }
     }
     // A stream is sent without a length, as a chunked upload is.
     const stream = body instanceof ReadableStream && { duplex: "half" as const };
@@ -147,10 +150,11 @@ test("every request is answered 503 unavailable until start-up has completed, a 
     ["GET", "/runs"],
     ["GET", "/runs/r1"],
     ["POST", "/runs"],
-  ] as const)
+  ] as const) {
     expect((await ask(method, path, method === "POST" ? '{"task":"echo"}' : undefined)).json).toEqual({
       code: "unavailable",
     });
+  }
   expect((await ask("GET", "/runs")).status).toBe(503);
   expect((await ask("GET", "/runs", undefined, { host: "evil.example" })).status).toBe(403);
   expect(start).not.toHaveBeenCalled();
@@ -274,8 +278,9 @@ test.each([
 test("GET /runs lists summaries newest first, 50 by default and at most the limit", async () => {
   const store = inMemoryRunStore();
   // Created out of order, so the order of the answer comes from the start times.
-  for (const index of Array.from({ length: 600 }, (_, i) => (i * 7) % 600))
+  for (const index of Array.from({ length: 600 }, (_, i) => (i * 7) % 600)) {
     await store.create({ runId: `run-${String(index)}`, task: "echo", startedAt: 1000 + index });
+  }
   const { ask } = stubApp({ reader: runReader(store, () => true) });
   const ids = async (query: string) =>
     ((await ask("GET", "/runs" + query)).json as { runs: { runId: string }[] }).runs.map(run => run.runId);
@@ -293,7 +298,9 @@ test("GET /runs lists summaries newest first, 50 by default and at most the limi
 function listing(summaries: RunSummary[]): RunReader {
   return {
     async *list() {
-      for (const summary of [...summaries]) yield Promise.resolve(summary);
+      for (const summary of [...summaries]) {
+        yield Promise.resolve(summary);
+      }
     },
     read: () => Promise.resolve(undefined),
   };

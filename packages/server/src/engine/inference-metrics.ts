@@ -31,7 +31,9 @@ const counters: readonly (readonly [string, string, (stats: Stats) => number])[]
  */
 export function inferenceMetrics(registry: Registry, driver: { stats?: InferenceDriver["stats"] }) {
   const { stats } = driver;
-  if (!stats) return;
+  if (!stats) {
+    return;
+  }
   const read = () => stats.call(driver);
   const registers = [registry];
   new Gauge({
@@ -50,7 +52,7 @@ export function inferenceMetrics(registry: Registry, driver: { stats?: Inference
       this.set(read().waiting);
     },
   });
-  for (const [name, help, value] of counters)
+  for (const [name, help, value] of counters) {
     new Counter({
       name,
       help,
@@ -61,4 +63,5 @@ export function inferenceMetrics(registry: Registry, driver: { stats?: Inference
         this.inc(value(read()));
       },
     });
+  }
 }
