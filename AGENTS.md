@@ -8,3 +8,15 @@ Read [README.md](README.md) for setup and [docs/DESIGN.md](docs/DESIGN.md) for t
 - Keep provider credentials separate from disposable session state. Never use progress messages as structured results.
 - Put Vitest specs under `test/` at the root or in the relevant package. Run `corepack pnpm run check` before handing back changes.
 - Use Conventional Commits with an optional scope, such as `feat(driver-inference): expose session usage`.
+
+## Code standard
+
+New code in every package follows this standard. `eslint.config.mjs` lists the packages already held to it.
+
+- Group `src/` into directories by area. A file does not repeat its directory's name. `test/` mirrors `src/`, and helpers shared by several tests go in `test/support/`.
+- A function does one thing at one level of abstraction: it names steps or does one of them, not both.
+- Keep functions to 40 lines, nesting depth 3, four parameters and complexity 10. More parameters mean an options object or a missing type.
+- Give a file one subject. 250 non-blank lines is only a backstop.
+- Let names document the code. Rename terse or coy names. Comment only a reason, an outside constraint or a trap, and keep it short.
+- Write one assignment per line, never `const [a, b] = [x, y]`.
+- Put braces on every `if`, `else`, `for` and `while` body.
