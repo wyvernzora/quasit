@@ -97,7 +97,9 @@ it.each(endings)("fails a call whose response is %s at once and connects again",
       response.writeHead(200, sse).write(`id: abd\ndata: ${event}\n\n`);
       return true;
     }
-    if (message.method !== "tools/call") return false;
+    if (message.method !== "tools/call") {
+      return false;
+    }
     if (message.params?.name === "cut") {
       cutId = message.id;
       end(response);
@@ -162,7 +164,9 @@ const usable: [string, (response: ServerResponse, id: number | undefined) => voi
 
 it.each(usable)("keeps the session after %s", async (_, reply, succeeds) => {
   const server = await serveRaw([{ name: "ping", inputSchema: object }], (message, response) => {
-    if (message.method !== "tools/call") return false;
+    if (message.method !== "tools/call") {
+      return false;
+    }
     reply(response, message.id);
     return true;
   });
@@ -170,8 +174,11 @@ it.each(usable)("keeps the session after %s", async (_, reply, succeeds) => {
   const [ping] = await source.list(signal());
   for (const attempt of [1, 2]) {
     const call = ping?.execute({}, signal());
-    if (succeeds) await expect(call, String(attempt)).resolves.toEqual(pong);
-    else await expect(call, String(attempt)).rejects.toThrow("Call failed for policy/ping");
+    if (succeeds) {
+      await expect(call, String(attempt)).resolves.toEqual(pong);
+    } else {
+      await expect(call, String(attempt)).rejects.toThrow("Call failed for policy/ping");
+    }
   }
   await expect(source.list(signal())).resolves.toHaveLength(1);
   expect(server.methods.filter(method => method === "initialize")).toHaveLength(1);

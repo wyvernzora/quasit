@@ -1,12 +1,15 @@
 import { ProtocolError } from "@modelcontextprotocol/client";
 import { expect, it } from "vitest";
 
-import { endedWithoutResult, mcpLink } from "../../src/client/link.js";
+import { mcpLink } from "../../src/client/link.js";
+import { endedWithoutResult } from "../../src/client/stream-end.js";
 import { serveRaw } from "../support/raw-mcp.js";
 
 it("reports no error for a stream that delivers its result and then ends", async () => {
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response) => {
-    if (message.method !== "tools/call") return false;
+    if (message.method !== "tools/call") {
+      return false;
+    }
     const event = JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [] } });
     response.writeHead(200, { "content-type": "text/event-stream" }).end(`event: message\ndata: ${event}\n\n`);
     return true;
@@ -35,7 +38,9 @@ const bodies = [
 // The link sends this error only after taking the request out of the set it is waiting on.
 it.each(bodies)("fails a request whose JSON answer holds %s with its own error", async (_, body) => {
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response) => {
-    if (message.method !== "tools/call") return false;
+    if (message.method !== "tools/call") {
+      return false;
+    }
     response.writeHead(200, { "content-type": "application/json", "mcp-session-id": "raw" }).end(body);
     return true;
   });
@@ -55,9 +60,14 @@ it.each(bodies)("fails a request whose JSON answer holds %s with its own error",
 // A redirect's body would otherwise be read, capped and cancelled as one response and its target as another.
 it("fails a redirected request without asking where the redirect points", async () => {
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response, request) => {
-    if (message.method !== "tools/call") return false;
-    if (request.url === "/mcp") response.writeHead(307, { location: "/other", "content-type": "application/json" });
-    else response.writeHead(200, { "content-type": "application/json" });
+    if (message.method !== "tools/call") {
+      return false;
+    }
+    if (request.url === "/mcp") {
+      response.writeHead(307, { location: "/other", "content-type": "application/json" });
+    } else {
+      response.writeHead(200, { "content-type": "application/json" });
+    }
     response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [] } }));
     return true;
   });
@@ -74,7 +84,9 @@ it("fails a redirected request without asking where the redirect points", async 
 
 it("fails a redirected notification without asking where the redirect points", async () => {
   const server = await serveRaw([], (message, response) => {
-    if (message.method !== "notifications/initialized") return false;
+    if (message.method !== "notifications/initialized") {
+      return false;
+    }
     response.writeHead(307, { location: "/other" }).end();
     return true;
   });

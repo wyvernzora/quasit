@@ -29,7 +29,9 @@ function gated() {
 
 async function first(url: string) {
   const [tool] = await connectMcp(url).list(signal());
-  if (!tool) throw new Error("Expected a tool");
+  if (!tool) {
+    throw new Error("Expected a tool");
+  }
   return tool;
 }
 
