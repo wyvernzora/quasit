@@ -18,42 +18,76 @@ import { ClientError } from "../server/request.js";
  */
 export async function publishedCases(root: string, commit: string, overlay: Overlay): Promise<FoundCase[]> {
   const tree = await checkoutGit(root, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", "tasks"]);
-  // The text of each file below tasks/, or undefined for one the commit holds and the overlay leaves.
-  const files = new Map<string, string | undefined>();
-  for (const entry of fields(tree ?? Buffer.of())) {
-    const tab = entry.indexOf("\t");
-    if (/^100(644|755) blob /.test(entry)) files.set(entry.slice(tab + 1), undefined);
-  }
-  for (const [path, text] of Object.entries(overlay))
-    if (text === null) files.delete(path);
-    else files.set(path, text);
-  const text = async (path: string) => {
-    const changed = files.get(path);
-    if (changed !== undefined) return changed;
-    const bytes = (await checkoutGit(root, ["cat-file", "blob", `${commit}:${path}`])) ?? Buffer.of();
-    try {
-      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-      const named = `${JSON.stringify(path)} of the commit ${commit.slice(0, 12)}`;
-      throw new ClientError(`The file ${named} could not be read as UTF-8 text`);
-    }
-  };
-  const holdsTask = (directory: string) => markers.some(file => files.has(directory + "/" + file));
-  // Whether a directory lies inside a task's cases/, where the catalog's walk never looks for a task.
-  const skipped = (parts: readonly string[]) =>
-    parts.some((part, at) => part === "cases" && holdsTask(parts.slice(0, at).join("/")));
+  const files = publishedFiles(tree, overlay);
+  const text = publishedText(root, commit, files);
   const found: FoundCase[] = [];
   for (const path of files.keys()) {
-    const parts = path.split("/");
-    const directory = parts.slice(0, -2).join("/");
-    if (parts.length < 4 || parts.at(-2) !== "cases" || !path.endsWith(".json")) continue;
-    if (!files.has(directory + "/task.yaml") || skipped(parts.slice(0, -2))) continue;
-    const task = parts.slice(1, -2).join("/");
+    const saved = savedCaseOf(path, files);
+    if (saved === undefined) {
+      continue;
+    }
+    const { directory, task, name } = saved;
     const read = async () => {
       checkManifestName(await text(directory + "/task.yaml"), join(root, directory), task);
       return caseOf(await text(path), join(root, path));
     };
-    found.push({ task, name: (parts.at(-1) ?? "").slice(0, -".json".length), read });
+    found.push({ task, name, read });
   }
   return found.sort(caseOrder);
 }
+
+/** The text of each file below tasks/, or undefined for one the commit holds and the overlay leaves. */
+type PublishedFiles = ReadonlyMap<string, string | undefined>;
+
+function publishedFiles(tree: Buffer | undefined, overlay: Overlay): PublishedFiles {
+  const files = new Map<string, string | undefined>();
+  for (const entry of fields(tree)) {
+    const tab = entry.indexOf("\t");
+    if (/^100(644|755) blob /.test(entry)) {
+      files.set(entry.slice(tab + 1), undefined);
+    }
+  }
+  for (const [path, text] of Object.entries(overlay)) {
+    if (text === null) {
+      files.delete(path);
+    } else {
+      files.set(path, text);
+    }
+  }
+  return files;
+}
+
+function publishedText(root: string, commit: string, files: PublishedFiles) {
+  return async (path: string) => {
+    const changed = files.get(path);
+    if (changed !== undefined) {
+      return changed;
+    }
+    const bytes = (await checkoutGit(root, ["cat-file", "blob", `${commit}:${path}`])) ?? Buffer.of();
+    try {
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      const file = `${JSON.stringify(path)} of the commit ${commit.slice(0, 12)}`;
+      throw new ClientError(`The file ${file} could not be read as UTF-8 text`);
+    }
+  };
+}
+
+/** The task directory, task and name of the saved case at `path`, when the catalog's walk finds it there. */
+function savedCaseOf(path: string, files: PublishedFiles) {
+  const parts = path.split("/");
+  const directory = parts.slice(0, -2).join("/");
+  if (parts.length < 4 || parts.at(-2) !== "cases" || !path.endsWith(".json")) {
+    return undefined;
+  }
+  if (!files.has(directory + "/task.yaml") || insideTaskCases(parts.slice(0, -2), files)) {
+    return undefined;
+  }
+  return { directory, task: parts.slice(1, -2).join("/"), name: (parts.at(-1) ?? "").slice(0, -".json".length) };
+}
+
+const holdsTask = (directory: string, files: PublishedFiles) => markers.some(file => files.has(directory + "/" + file));
+
+// Whether a directory lies inside a task's cases/, where the catalog's walk never looks for a task.
+const insideTaskCases = (parts: readonly string[], files: PublishedFiles) =>
+  parts.some((part, index) => part === "cases" && holdsTask(parts.slice(0, index).join("/"), files));
