@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
-
 import { codes, QuasitError } from "../../errors.js";
 import type { Json } from "../../json.js";
 import type { KeyValueStore } from "../key-value.js";
