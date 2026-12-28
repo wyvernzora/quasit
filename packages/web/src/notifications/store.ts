@@ -1,7 +1,8 @@
-import { describe, type RunSummary } from "../api/client.js";
+import type { RunSummary } from "../api/client.js";
 import { isTime, storedValue } from "../reads/stored.js";
 
-import { dayStart, seenTime, unseenRuns } from "./attention.js";
+import { seenTime, unseenRuns } from "./attention.js";
+import { type AttentionState, read, set, subscribe } from "./store-state.js";
 
 /** How often the failed runs are read while the page is visible. */
 export const attentionMs = 60_000;
@@ -17,7 +18,7 @@ export interface Attention {
   readonly seen?: number;
 }
 
-interface Needs {
+export interface Needs {
   readonly load: () => Promise<{ readonly runs: readonly RunSummary[] }>;
   readonly now: () => number;
   readonly visible: () => boolean;
@@ -28,6 +29,37 @@ interface Needs {
 export const unseen = ({ runs, since, seen }: Attention) =>
   runs === undefined || since === undefined ? [] : unseenRuns(runs, since, seen);
 
+// ponytail: seen is per browser, kept in its `localStorage`; the server keeps none.
+const keptSeen = (storage: Needs["storage"]) =>
+  storedValue<number | undefined>(storage.getItem(seenKey), undefined, isTime);
+
+/** Read now and every `attentionMs` while the page is visible, returning what stops it. */
+function startReading(store: AttentionState, options: Needs) {
+  const { visible } = options;
+  read(store, options);
+  const timer = setInterval(() => {
+    if (visible()) {
+      read(store, options);
+    }
+  }, attentionMs);
+  return () => {
+    clearInterval(timer);
+  };
+}
+
+/** Mark the failed runs listed now as seen, never lowering a newer time, and say how many they were. */
+function markSeen(store: AttentionState, storage: Needs["storage"]) {
+  const listed = unseen(store.state);
+  if (listed.length === 0) {
+    return 0;
+  }
+  // Another page of this browser may have marked newer runs since this one read: its time is never lowered.
+  const seen = Math.max(seenTime(listed), keptSeen(storage) ?? -Infinity);
+  storage.setItem(seenKey, JSON.stringify(seen));
+  set(store, { ...store.state, seen });
+  return listed.length;
+}
+
 /**
  * The failed runs that need attention, for the badge and the Notifications screen. `start` reads them at once and then
  * every minute while the page is visible; `read` reads at once. A read does not start while one is in flight. The
@@ -35,67 +67,26 @@ export const unseen = ({ runs, since, seen }: Attention) =>
  * answered, and the next turn reads again.
  */
 export function attentionStore({ load, now, visible, storage }: Needs) {
-  // ponytail: seen is per browser, kept in its `localStorage`; the server keeps none.
-  const keptSeen = () => storedValue<number | undefined>(storage.getItem(seenKey), undefined, isTime);
-  const kept = keptSeen();
-  let state: Attention = kept === undefined ? {} : { seen: kept };
-  let reading = false;
-  const listeners = new Set<() => void>();
-  const set = (next: Attention) => {
-    state = next;
-    for (const listener of listeners) {
-      listener();
-    }
+  const kept = keptSeen(storage);
+  const store: AttentionState = {
+    state: kept === undefined ? {} : { seen: kept },
+    reading: false,
+    listeners: new Set(),
   };
-  const read = () => {
-    if (reading) {
-      return;
-    }
-    reading = true;
-    const since = dayStart(now());
-    load().then(
-      ({ runs }) => {
-        reading = false;
-        set({ runs, since, ...(state.seen !== undefined && { seen: state.seen }) });
-      },
-      (error: unknown) => {
-        reading = false;
-        set({ ...state, error: describe(error) });
-      },
-    );
-  };
+  const options = { load, now, visible, storage };
   return {
-    snapshot: () => state,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+    snapshot: () => store.state,
+    subscribe: (listener: () => void) => subscribe(store.listeners, listener),
+    read: () => {
+      read(store, options);
     },
-    read,
     /** Read now and every minute while the page is visible, until the returned stop is called. */
     start() {
-      read();
-      const timer = setInterval(() => {
-        if (visible()) {
-          read();
-        }
-      }, attentionMs);
-      return () => {
-        clearInterval(timer);
-      };
+      return startReading(store, options);
     },
     /** Mark the failed runs listed now as seen and say how many they were. */
     markSeen() {
-      const listed = unseen(state);
-      if (listed.length === 0) {
-        return 0;
-      }
-      // Another page of this browser may have marked newer runs since this one read: its time is never lowered.
-      const seen = Math.max(seenTime(listed), keptSeen() ?? -Infinity);
-      storage.setItem(seenKey, JSON.stringify(seen));
-      set({ ...state, seen });
-      return listed.length;
+      return markSeen(store, storage);
     },
   };
 }
