@@ -1,7 +1,16 @@
 import { expect, test } from "vitest";
 
 import type { ConnectionState } from "../src/connection-state.js";
-import { addedText, brokenLines, checkedText, listedText, savedText, secretText } from "../src/connection-words.js";
+import {
+  addedText,
+  boundText,
+  brokenLines,
+  checkedText,
+  deletedText,
+  listedText,
+  savedText,
+  secretText,
+} from "../src/connection-words.js";
 
 const broken = (code: string, message = "The name is taken by the task tickets."): ConnectionState => ({
   state: "broken",
@@ -25,6 +34,16 @@ test("the toasts say what was added, listed, saved and deleted", () => {
     "tickets was added but did not answer: Reason of secret_missing.",
   );
   expect(savedText("tickets")).toBe("Saved tickets. Applied at once.");
+  expect(deletedText("tickets")).toBe("Deleted connection tickets. Applied at once.");
+});
+
+test("a refused delete names the published tasks in alphabetical order, joined by commas", () => {
+  expect(boundText("zendesk", ["triage"])).toBe(
+    "zendesk can’t be deleted: published task triage calls its tools. Remove the grants in a draft and publish it first.",
+  );
+  expect(boundText("zendesk", ["nudge", "claim", "post"])).toBe(
+    "zendesk can’t be deleted: published tasks claim, nudge, post call its tools. Remove the grants in a draft and publish it first.",
+  );
 });
 
 test("a secret reads Set in the list, set when in the details and the drawer, and in amber why it is not", () => {
