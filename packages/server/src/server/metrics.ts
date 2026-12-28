@@ -1,4 +1,4 @@
-import { Counter, Histogram, Registry } from "@prometheus-io/client";
+import { Registry } from "@prometheus-io/client";
 
 import { codes, type Engine } from "@quasit/core";
 import type { InferenceDriver } from "@quasit/driver-inference";
@@ -6,11 +6,11 @@ import type { InferenceDriver } from "@quasit/driver-inference";
 import { inferenceMetrics } from "../engine/inference-metrics.js";
 import { code } from "../triggers/poll.js";
 
+import { type ServerInstruments, serverInstruments } from "./instruments.js";
+import { stage } from "./stages.js";
+
 /** What one tick of a polled trigger did, as its log line says. */
 export type PollOutcome = "items" | "empty" | "failed" | "cancelled" | "skipped_polling" | "skipped_running";
-
-/** Upper bounds in seconds, for runs that take from under a second to tens of minutes. */
-const runBuckets = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600];
 
 export interface ServerMetrics {
   /** The server's own registry. Nothing is registered on the library's global one. */
@@ -33,62 +33,43 @@ export interface ServerMetrics {
 export function serverMetrics(): ServerMetrics {
   const registry = new Registry();
   const registers = [registry];
-  const runs = new Counter({
-    name: "quasit_runs_total",
-    help: "Runs that the server started and that have finished, by task and outcome.",
-    labelNames: ["task", "outcome"] as const,
-    registers,
-  });
-  const durations = new Histogram({
-    name: "quasit_run_duration_seconds",
-    help: "Time from asking for a run to its result, for the runs in quasit_runs_total.",
-    labelNames: ["task"] as const,
-    buckets: runBuckets,
-    registers,
-  });
-  const refusals = new Counter({
-    name: "quasit_run_refusals_total",
-    help: "Runs that the engine refused to start, by error code.",
-    labelNames: ["code"] as const,
-    registers,
-  });
-  const polls = new Counter({
-    name: "quasit_trigger_polls_total",
-    help: "Ticks of polled triggers, by workflow ID and outcome.",
-    labelNames: ["workflow", "outcome"] as const,
-    registers,
-  });
-  function counted(engine: Engine): Engine {
-    const start: Engine["start"] = async (task, input, options) => {
-      if (options?.record === false) return engine.start(task, input, options);
-      const begun = performance.now();
-      let handle;
-      try {
-        handle = await engine.start(task, input, options);
-      } catch (error) {
-        refusals.inc({ code: code(error) });
-        throw error;
-      }
-      const failed = (error: unknown) => (code(error) === codes.cancelled ? "cancelled" : "failed");
-      // A run that reads its own tasks, as one under an overlay does, has a task name a client chose.
-      const label = options?.tasks === undefined ? task : "<overlay>";
-      void handle.result
-        .then(() => "succeeded", failed)
-        .then(outcome => {
-          runs.inc({ task: label, outcome });
-          durations.observe({ task: label }, (performance.now() - begun) / 1000);
-        });
-      return handle;
-    };
-    return { ...engine, start };
-  }
+  const instruments = serverInstruments(registers);
+  const { polls } = instruments;
   return {
     registry,
-    counted,
+    counted: engine => countedEngine(engine, instruments),
     poll: (workflow, outcome) => {
       polls.inc({ workflow, outcome });
     },
   };
+}
+
+function countedEngine(engine: Engine, instruments: ServerInstruments): Engine {
+  const { runs, durations, refusals } = instruments;
+  const start: Engine["start"] = async (task, input, options) => {
+    if (options?.record === false) {
+      return engine.start(task, input, options);
+    }
+    const begun = performance.now();
+    let handle;
+    try {
+      handle = await engine.start(task, input, options);
+    } catch (error) {
+      refusals.inc({ code: code(error) });
+      throw error;
+    }
+    const failed = (error: unknown) => (code(error) === codes.cancelled ? "cancelled" : "failed");
+    // A run that reads its own tasks, as one under an overlay does, has a task name a client chose.
+    const label = options?.tasks === undefined ? task : "<overlay>";
+    void handle.result
+      .then(() => "succeeded", failed)
+      .then(outcome => {
+        runs.inc({ task: label, outcome });
+        durations.observe({ task: label }, (performance.now() - begun) / 1000);
+      });
+    return handle;
+  };
+  return { ...engine, start };
 }
 
 /**
@@ -104,4 +85,16 @@ export function measured(engine: Engine, inference: { stats?: InferenceDriver["s
   } catch (cause) {
     throw new Error("The metrics could not be set up", { cause });
   }
+}
+
+/** Set up the metrics, or close what start-up has opened and reject. */
+export function metricsOrRelease(
+  engine: Engine,
+  inference: { stats?: InferenceDriver["stats"] },
+  release: () => Promise<void>,
+) {
+  return stage("The metrics could not be set up", () => measured(engine, inference)).catch(async (error: unknown) => {
+    await release();
+    throw error;
+  });
 }
