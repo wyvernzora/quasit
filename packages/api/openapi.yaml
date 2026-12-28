@@ -675,6 +675,52 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
           description: '`unavailable`: start-up has not completed, or the secrets cannot be read.'
+  /secrets/{name}:
+    put:
+      operationId: writeSecret
+      summary: Set the value of a secret the server keeps for its connections, by its name
+      description: >
+        Creates or replaces the value of the secret `name`, which no answer, refusal or log line
+        ever quotes, and builds again each connection that names it before it answers, so the next
+        run sends the new value with no restart and no write of the settings. The value it replaces
+        is kept nowhere and cannot be read back. On a server whose
+        secret store is off it is refused as `secrets_off` once the `Host` header, start-up and the
+        content type have passed, before the name or the body is checked or the body read. The body
+        is read up to 65,536 bytes, counted while it is read. A write is logged as `secret set`
+        with the `name`, and each `400` as `secret refused` with its message as `reason`.
+      parameters:
+        - $ref: '#/components/parameters/SecretName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '204':
+          description: The value is set, and the connections that name it send it.
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: >
+            `invalid`, with a `message` that begins with `path` when `name` breaks its rule and with
+            `body` when the body breaks its own. Neither the name nor the value is quoted.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: >
+            `forbidden`, for the `Host` header; or `secrets_off`, with a message, on a server whose
+            secret store is off.
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: >
+            `unavailable`: start-up has not completed, or the secret cannot be written. A write so
+            answered may still be applied by the database later.
   /history:
     get:
       operationId: readTaskHistory
@@ -749,6 +795,12 @@ components:
       required: true
       description: The run's ID, as `POST /runs` answered it or a run list names it.
       schema: { type: string, minLength: 1 }
+    SecretName:
+      name: name
+      in: path
+      required: true
+      description: The secret's name, as a connection's `auth.secret` gives it.
+      schema: { $ref: '#/components/schemas/SecretName' }
   schemas:
     Commit:
       type: object

@@ -1,7 +1,7 @@
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { isHeaderValue, isSecretName } from "@quasit/connections";
+import { isSecretName } from "@quasit/connections";
 import { codes } from "@quasit/core";
 
 import { fail } from "../api/failure.js";
@@ -9,7 +9,6 @@ import type { SettingsRoute } from "../settings/route.js";
 import { globalRequest } from "../runs/route.js";
 import { checked } from "../request/check.js";
 import { jsonBody } from "../runs/request.js";
-import { isObject } from "../request/test-plan.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { keyVariable } from "./encryption-key.js";
@@ -29,15 +28,6 @@ export const secretsOff = {
   message: `The secret store is off: set ${keyVariable} to keep secrets`,
 };
 
-/** The value of a `PUT` body, or the rule it breaks, which never quotes it. */
-function valueOf(body: unknown) {
-  if (!isObject(body)) return { refused: "Expected an object at /" };
-  if (Object.keys(body).some(key => key !== "value")) return { refused: "Unknown field in /" };
-  const { value } = body;
-  if (typeof value !== "string" || !isHeaderValue(value)) return { refused: "Expected a valid header value at /value" };
-  return { value };
-}
-
 /**
  * `GET /secrets` lists each secret's name and when it was set, and whether it is unreadable, but never a value.
  * `PUT /secrets/<name>` sets one and `DELETE /secrets/<name>` removes one. Without a store every write is refused as
@@ -51,23 +41,13 @@ export function secretsRoute(
   log: (entry: LogEntry) => void,
   track: (work: Promise<void>) => void,
 ) {
-  if (!secrets) {
-    app.get("/secrets", checked("listSecrets"), c => c.json({ enabled: false, secrets: [] }));
-    // Decided before the body is read, as the other routes that may be off decide it.
-    app.on(["PUT", "DELETE"], "/secrets/:name", c => c.json(secretsOff, 403));
-    return;
-  }
-  app.get("/secrets", checked("listSecrets"), async c => {
-    const listed = await secrets.list().catch(() => undefined);
-    if (!listed) return fail(c, codes.unavailable);
-    return c.json({ enabled: true, secrets: listed });
-  });
-  const refused = (c: Context, message: string) => {
-    log({ level: "error", msg: "secret refused", code: codes.invalid, reason: message });
-    return c.json({ code: codes.invalid, message }, 400);
+  const logged = (reason: string) => {
+    log({ level: "error", msg: "secret refused", code: codes.invalid, reason });
   };
-  const named: MiddlewareHandler = async (c, next) => {
-    if (!isSecretName(c.req.param("name") ?? "")) return refused(c, "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name");
+  const off = (c: Context) => c.json(secretsOff, 403);
+  // Decided before the request is checked or its body read, as the other routes that may be off decide it.
+  const on: MiddlewareHandler = async (c, next) => {
+    if (!secrets) return off(c);
     await next();
   };
   async function write(c: Context, stored: Promise<void>, msg: string) {
@@ -78,11 +58,29 @@ export function secretsRoute(
     log({ level: "info", msg, name: c.req.param("name") ?? "" });
     return c.body(null, 204);
   }
+  // Before the check, so a body over the limit is refused as it is read and the check never parses it.
   const limited = bodyLimit({ maxSize: secretMaxBytes, onError: c => fail(c, codes.limit) });
-  app.put("/secrets/:name", globalRequest, named, limited, async c => {
-    const found = valueOf(await jsonBody(c));
-    if ("refused" in found) return refused(c, found.refused);
-    return write(c, secrets.set(c.req.param("name"), found.value), "secret set");
+  app.put("/secrets/:name", on, globalRequest, limited, checked("writeSecret", logged), async c => {
+    const { value } = (await jsonBody(c)) as { value: string };
+    return secrets ? write(c, secrets.set(c.req.param("name"), value), "secret set") : off(c);
   });
+  if (!secrets) {
+    app.get("/secrets", checked("listSecrets"), c => c.json({ enabled: false, secrets: [] }));
+    app.delete("/secrets/:name", off);
+    return;
+  }
+  app.get("/secrets", checked("listSecrets"), async c => {
+    const listed = await secrets.list().catch(() => undefined);
+    if (!listed) return fail(c, codes.unavailable);
+    return c.json({ enabled: true, secrets: listed });
+  });
+  const named: MiddlewareHandler = async (c, next) => {
+    if (!isSecretName(c.req.param("name") ?? "")) {
+      const message = "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name";
+      logged(message);
+      return c.json({ code: codes.invalid, message }, 400);
+    }
+    await next();
+  };
   app.delete("/secrets/:name", named, c => write(c, secrets.delete(c.req.param("name")), "secret deleted"));
 }
