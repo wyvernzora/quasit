@@ -158,7 +158,9 @@ it("propagates child timeout while the engine keeps draining the provider", asyn
   const entered = Promise.withResolvers<undefined>();
   const { engine, close } = fixture(
     (handle, name) => {
-      if (name === "root") return handle.call("child", {});
+      if (name === "root") {
+        return handle.call("child", {});
+      }
       entered.resolve(undefined);
       return provider.promise;
     },
@@ -224,7 +226,9 @@ it.each(["run", "dispose"])(
             resolve(undefined);
           });
         });
-        if (phase === "run") report(handle);
+        if (phase === "run") {
+          report(handle);
+        }
         return {};
       },
       { maxTokens: 10 },
@@ -232,11 +236,12 @@ it.each(["run", "dispose"])(
     );
     const running = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
     const child = await entered.promise;
-    if (phase === "dispose")
+    if (phase === "dispose") {
       dispose.mockImplementationOnce(async () => {
         await Promise.resolve();
         report(child);
       });
+    }
     await vi.advanceTimersByTimeAsync(20);
     await running;
     await engine.close();
@@ -252,7 +257,9 @@ it.each([true, false])("reports a write crossing the deadline before timers run 
   const { engine, write } = fixture(({ call }) => call("write", {}), { timeoutMs: 50 });
   write.mockImplementationOnce(() => {
     vi.spyOn(performance, "now").mockReturnValue(100);
-    if (fail) throw new Error("unknown write result");
+    if (fail) {
+      throw new Error("unknown write result");
+    }
     return Promise.resolve({ receipt: 17 });
   });
   try {
@@ -295,7 +302,9 @@ it("inherits the exact parent deadline across a fractional millisecond", async (
   const onUncertainEffect = vi.fn();
   const { engine, write } = fixture(
     (handle, name) => {
-      if (name === "root") clock.mockReturnValue(0.4);
+      if (name === "root") {
+        clock.mockReturnValue(0.4);
+      }
       return handle.call(name === "root" ? "child" : "write", {});
     },
     { timeoutMs: 100 },

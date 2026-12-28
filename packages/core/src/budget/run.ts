@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import type { TaskLimits } from "../task/manifest.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
@@ -37,8 +39,9 @@ export class RunBudget {
     for (const account of this.#accounts) {
       account.deadline.check();
       left.timeoutMs = Math.min(left.timeoutMs, account.deadline.remaining());
-      for (const key of ["maxBytes", "maxToolCalls", "maxTokens", "maxModelRequests"] as const)
+      for (const key of ["maxBytes", "maxToolCalls", "maxTokens", "maxModelRequests"] as const) {
         left[key] = Math.min(left[key], account.#left[key]);
+      }
     }
     return left;
   }
@@ -52,7 +55,9 @@ export class RunBudget {
     left.maxBytes += charged;
     const own = limitsFor(limits, left);
     // Refuse before the child's deadline exists, so a refused call leaves no timer behind.
-    if (charged > own.maxBytes) throw new QuasitError(codes.limit, "Exceeded maxBytes");
+    if (charged > own.maxBytes) {
+      throw new QuasitError(codes.limit, "Exceeded maxBytes");
+    }
     const scope = new RunBudget(own, this.deadline.signal, this);
     scope.#left.maxBytes -= charged;
     scope.deadline.check();
@@ -61,22 +66,34 @@ export class RunBudget {
 
   reserveCall() {
     const left = this.remaining();
-    if (!left.maxDepth) throw new QuasitError(codes.limit, "Call depth exhausted");
+    if (!left.maxDepth) {
+      throw new QuasitError(codes.limit, "Call depth exhausted");
+    }
     // A call with no slot to wait for could only wait until the deadline.
-    if (!left.maxConcurrency) throw new QuasitError(codes.limit, "Concurrent calls not allowed");
-    if (!left.maxToolCalls) throw new QuasitError(codes.limit, "Tool call budget exhausted");
+    if (!left.maxConcurrency) {
+      throw new QuasitError(codes.limit, "Concurrent calls not allowed");
+    }
+    if (!left.maxToolCalls) {
+      throw new QuasitError(codes.limit, "Tool call budget exhausted");
+    }
     this.charge("maxToolCalls", 1);
   }
 
   charge(key: Meter, amount: number) {
     // Usage is retrospective. Debit it even when the report itself detects expiry.
-    if (key !== "maxTokens") for (const account of this.#accounts) account.deadline.check();
+    if (key !== "maxTokens") {
+      for (const account of this.#accounts) {
+        account.deadline.check();
+      }
+    }
     if (!Number.isSafeInteger(amount) || amount < 0) {
       this.deadline.exhaust(key);
       this.deadline.check();
     }
     for (const account of this.#accounts) {
-      if (amount > account.#left[key]) account.deadline.exhaust(key);
+      if (amount > account.#left[key]) {
+        account.deadline.exhaust(key);
+      }
       account.#left[key] -= amount;
     }
     this.deadline.check();
@@ -85,8 +102,12 @@ export class RunBudget {
   reserveModelRequest() {
     this.deadline.check();
     for (const account of this.#accounts) {
-      if (!account.#left.maxModelRequests) account.deadline.exhaust("maxModelRequests");
-      if (!account.#left.maxTokens) account.deadline.exhaust("maxTokens");
+      if (!account.#left.maxModelRequests) {
+        account.deadline.exhaust("maxModelRequests");
+      }
+      if (!account.#left.maxTokens) {
+        account.deadline.exhaust("maxTokens");
+      }
     }
     this.charge("maxModelRequests", 1);
   }

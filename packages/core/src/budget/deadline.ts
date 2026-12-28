@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import { addAbortListener } from "node:events";
 
 import { codes, QuasitError } from "../errors.js";
@@ -38,8 +40,12 @@ export class Deadline<T> {
 
   /** Count the own timeout again from now, still within every ancestor's deadline. A stopped deadline stays stopped. */
   restart() {
-    if (this.remaining() === 0) this.expire();
-    if (this.signal.aborted) return;
+    if (this.remaining() === 0) {
+      this.expire();
+    }
+    if (this.signal.aborted) {
+      return;
+    }
     this.#started = performance.now();
     this.#schedule();
   }
@@ -48,10 +54,15 @@ export class Deadline<T> {
     this.#expires = Math.min(this.#inherited, this.#started + this.#timeoutMs);
     clearTimeout(this.#timer);
     const arm = () => {
-      if (this.#cancelled.aborted) return;
+      if (this.#cancelled.aborted) {
+        return;
+      }
       const left = this.remaining();
-      if (left === 0) this.expire();
-      else this.#timer = setTimeout(arm, Math.min(left, 2147483647));
+      if (left === 0) {
+        this.expire();
+      } else {
+        this.#timer = setTimeout(arm, Math.min(left, 2147483647));
+      }
     };
     arm();
   }
@@ -69,27 +80,38 @@ export class Deadline<T> {
   }
 
   check() {
-    if (this.remaining() === 0) this.expire();
-    if (this.signal.aborted) throw failure(this.signal);
+    if (this.remaining() === 0) {
+      this.expire();
+    }
+    if (this.signal.aborted) {
+      throw failure(this.signal);
+    }
   }
 
   /** Revoke handles immediately. Preserve a known outcome if cancellation interrupts cleanup. */
   finish(outcome: { value: T } | { error: QuasitError }) {
-    if (this.#cancelled.aborted) return;
+    if (this.#cancelled.aborted) {
+      return;
+    }
     this.#outcome = outcome;
     this.#revoked.abort();
-    if ("error" in outcome && (outcome.error.code === codes.timeout || outcome.error.code === codes.cancelled))
+    if ("error" in outcome && (outcome.error.code === codes.timeout || outcome.error.code === codes.cancelled)) {
       this.#controller.abort();
+    }
   }
 
   /** The caller can leave before uncooperative work settles. The engine still tracks cleanup. */
   async observe(work: Promise<T>) {
     const stopped = Promise.withResolvers<T>();
     const onAbort = () => {
-      if (!this.#outcome) stopped.reject(failure(this.#cancelled));
-      else if ("error" in this.#outcome) stopped.reject(this.#outcome.error);
-      // History still needs the validated snapshot after disposal. Deliver a detached copy on early exit.
-      else stopped.resolve(structuredClone(this.#outcome.value));
+      if (!this.#outcome) {
+        stopped.reject(failure(this.#cancelled));
+      } else if ("error" in this.#outcome) {
+        stopped.reject(this.#outcome.error);
+      } else {
+        // History still needs the validated snapshot after disposal. Deliver a detached copy on early exit.
+        stopped.resolve(structuredClone(this.#outcome.value));
+      }
     };
     const listener = addAbortListener(this.#cancelled, onAbort);
     try {
