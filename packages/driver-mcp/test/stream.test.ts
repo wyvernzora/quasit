@@ -16,7 +16,9 @@ it.each(["tools/list", "tools/call"])(
     const closed = Promise.withResolvers<string>();
     const ping = { name: "ping", inputSchema: object };
     const server = await serveRaw([ping], (message, response) => {
-      if (message.method !== method) return false;
+      if (message.method !== method) {
+        return false;
+      }
       response.on("close", () => {
         closed.resolve("closed");
       });
@@ -24,7 +26,9 @@ it.each(["tools/list", "tools/call"])(
       return true;
     });
     const [tool] = await connectMcp(server.url).list(signal());
-    if (method === "tools/call") await expect(tool?.execute({}, signal())).resolves.toEqual(pong);
+    if (method === "tools/call") {
+      await expect(tool?.execute({}, signal())).resolves.toEqual(pong);
+    }
     expect(await Promise.race([closed.promise, delay(2000).then(() => "open")])).toBe("closed");
   },
 );
@@ -62,9 +66,12 @@ it.each(failures)("%s on one call lets another call on the same session finish",
     { name: "fail", inputSchema: object },
   ];
   const server = await serveRaw(tools, (message, response) => {
-    if (message.method !== "tools/call") return false;
-    if (message.params?.name === "fail") fail(response, message.id);
-    else {
+    if (message.method !== "tools/call") {
+      return false;
+    }
+    if (message.params?.name === "fail") {
+      fail(response, message.id);
+    } else {
       started.resolve(true);
       void release.promise.then(() => {
         answer(response, message.id, text("done"));

@@ -42,10 +42,16 @@ export async function serveRaw(
     const body = server.received.at(-1)?.body;
     const message = (body ? JSON.parse(body) : {}) as RawMessage;
     methods.push(request.method === "POST" ? message.method : (request.method ?? ""));
-    if (respond(message, response, request)) return;
-    if (message.method === "initialize") answer(response, message.id, initialized);
-    else if (message.method === "tools/list") answer(response, message.id, { tools });
-    else response.writeHead(202).end();
+    if (respond(message, response, request)) {
+      return;
+    }
+    if (message.method === "initialize") {
+      answer(response, message.id, initialized);
+    } else if (message.method === "tools/list") {
+      answer(response, message.id, { tools });
+    } else {
+      response.writeHead(202).end();
+    }
   });
   return { ...server, methods, url: server.origin + "/mcp" };
 }
