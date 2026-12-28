@@ -23,7 +23,6 @@ export const columns =
 
 export function summary(row: RunRow): RunSummary {
   const { run_id, task, started_at, outcome, ended_at, interrupted, commit, test } = row;
-  const { overlay_digest, workflow_id, workflow_name, origin, failed_run } = row;
   const status = outcome ?? (interrupted ? "interrupted" : "running");
   return {
     runId: run_id,
@@ -33,6 +32,14 @@ export function summary(row: RunRow): RunSummary {
     ...(ended_at !== null && { endedAt: ended_at }),
     ...(commit !== null && { commit }),
     ...(test && { test }),
+    ...provenance(row),
+  };
+}
+
+/** What the run's tasks were read under, what started it and the failure it reports, each when the row has one. */
+function provenance(row: RunRow) {
+  const { overlay_digest, workflow_id, workflow_name, origin, failed_run } = row;
+  return {
     ...(overlay_digest !== null && { overlayDigest: overlay_digest }),
     ...(workflow_id !== null && workflow_name !== null && { workflow: { id: workflow_id, name: workflow_name } }),
     ...(origin !== null && { origin }),

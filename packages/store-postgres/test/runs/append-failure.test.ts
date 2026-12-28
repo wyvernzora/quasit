@@ -10,7 +10,9 @@ it("fails the appends queued behind a failed one without sending them, and makes
   const db: Queryable = {
     query(_text, values) {
       sent.push(values?.[1]);
-      if (sent.length === 1) return Promise.reject(new Error("connection reset"));
+      if (sent.length === 1) {
+        return Promise.reject(new Error("connection reset"));
+      }
       return Promise.resolve({ rows: [], rowCount: 1 });
     },
   };
