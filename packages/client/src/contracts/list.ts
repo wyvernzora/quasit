@@ -22,7 +22,9 @@ export interface ContractList {
 }
 
 function isTool(value: unknown) {
-  if (!isObject(value)) return false;
+  if (!isObject(value)) {
+    return false;
+  }
   const { name, kind, driver, description, input, output, schemaTier, readOnly } = value;
   return (
     [name, driver, description].every(field => typeof field === "string") &&
@@ -37,7 +39,9 @@ function isTool(value: unknown) {
 export const isNames = (value: unknown) => Array.isArray(value) && value.every(name => typeof name === "string");
 
 function isList(value: unknown): value is ContractList {
-  if (!isObject(value)) return false;
+  if (!isObject(value)) {
+    return false;
+  }
   const { tools, unreachable, unusable, commit } = value;
   return (
     Array.isArray(tools) &&
@@ -51,6 +55,8 @@ function isList(value: unknown): value is ContractList {
 /** Ask the server at `server` for everything its workspace can call, waiting `timeoutMs` at most for the whole answer. */
 export async function listContracts(server: string, timeoutMs = 30_000): Promise<ContractList> {
   const body = await requestServer(server, "/contracts", { timeoutMs });
-  if (!isList(body)) throw new ClientError("The server's answer is not a list of contracts");
+  if (!isList(body)) {
+    throw new ClientError("The server's answer is not a list of contracts");
+  }
   return body;
 }
