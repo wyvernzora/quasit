@@ -55,3 +55,11 @@ export const aboutManifest = ({ file }: Diagnostic, path: string) => file === pa
 /** The lines of the file `path` that a diagnostic names, which the code marks. */
 export const markedLines = (diagnostics: readonly Diagnostic[], path: string) =>
   new Set(diagnostics.flatMap(({ file, line }) => (file === path && line !== undefined ? [line] : [])));
+
+/** What the editor marks in the file `path`: the errors of the task's own there, from a `current` check only. */
+export const editorMarks = (current: boolean, found: TaskProblems, path: string) =>
+  current
+    ? found.own
+        .filter(each => each.file === path && !isNote(each))
+        .map(({ line, column, message }) => ({ line, column, message }))
+    : [];

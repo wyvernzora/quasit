@@ -1,5 +1,7 @@
 import type { CheckAnswer, FilesAnswer } from "./api.js";
 import { CodeLines } from "./code-blocks.js";
+import { DraftCode } from "./draft-code.js";
+import { useDraftState } from "./draft-store.js";
 import { ProblemsStrip } from "./problems-strip.js";
 import { ReadFailure } from "./read-failure.js";
 import { isNote, markedLines, type TaskProblems } from "./task-problems.js";
@@ -28,11 +30,21 @@ const muted = "px-3 py-2.5 text-muted-foreground";
 /**
  * The left column of a task's Code tab: the bar with the file's path and the version it was read at, the code with
  * the lines a problem names marked, and the Problems strip. A task without a path, a file the server does not list and
- * a failed read say so as the workflow's Code tab does.
+ * a failed read say so as the workflow's Code tab does. On a server that keeps drafts, once the draft is read or its
+ * read failed, the code is in an editor.
  */
 export function CodeView({ task, commit, files, check, found }: Props) {
+  const draft = useDraftState();
   if (task.path === undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   const { path } = task;
+  const strip = <ProblemsStrip task={{ ...task, path }} check={check} found={found} />;
+  if (draft.status === "read" || (draft.status === "unread" && draft.error !== undefined))
+    return (
+      <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
+        <DraftCode task={{ name: task.name, path }} files={files} found={found} current={draft.files.size === 0} />
+        {strip}
+      </section>
+    );
   const file = files.data && codeFile(task, files.data.files);
   const body =
     files.error !== undefined ? (
@@ -62,7 +74,7 @@ export function CodeView({ task, commit, files, check, found }: Props) {
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">{body}</div>
-      <ProblemsStrip task={{ ...task, path }} check={check} found={found} />
+      {strip}
     </section>
   );
 }

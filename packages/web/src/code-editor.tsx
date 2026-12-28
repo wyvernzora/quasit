@@ -2,6 +2,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { markdown } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
 import { type Diagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
+import type { Extension } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef } from "react";
 
@@ -24,7 +25,7 @@ interface Props {
 }
 
 /** The language of a task file, by its extension: TypeScript, YAML or Markdown. */
-function language(path: string) {
+export function language(path: string): Extension {
   if (path.endsWith(".ts")) return [javascript({ typescript: true })];
   if (path.endsWith(".yaml")) return [yaml()];
   if (path.endsWith(".md")) return [markdown()];
@@ -32,7 +33,7 @@ function language(path: string) {
 }
 
 /** Where a mark lies in the document: its column on its line, or the whole line without one. */
-function place(view: EditorView, { line = 1, column, message }: Mark): Diagnostic {
+export function place(view: EditorView, { line = 1, column, message }: Mark): Diagnostic {
   const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
   const from = column === undefined ? at.from : Math.min(at.from + column - 1, at.to);
   return { from, to: column === undefined ? at.to : Math.min(from + 1, at.to), severity: "error", message };
