@@ -19,7 +19,6 @@ const undocumented = [
   "GET /drafts",
   "GET /drafts/{name}",
   "GET /secrets",
-  "GET /settings",
   "POST /check",
   "POST /drafts/{name}/publish",
   "POST /files",

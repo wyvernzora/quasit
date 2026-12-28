@@ -574,7 +574,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files` and `GET /tasks`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks` and `GET /settings`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -2043,8 +2043,8 @@ server's key-value store, in memory or in the [database](#database), under a nam
 it. A document of a few hundred kilobytes is fine: the store sets no size limit on a value, and a
 write's body is read up to 1,048,576 bytes.
 
-`GET /settings` answers `200` with `{ "version": <n>, "settings": { ... }, "problems": [...] }`, where
-`problems` lists a [workspace that does not load](#a-workspace-that-does-not-load) first, then the
+`GET /settings` answers the stored document with its `version` and `problems`, as the
+[API document](#api-document) describes the answer and the refusals. `problems` lists a [workspace that does not load](#a-workspace-that-does-not-load) first, then the
 [broken workflows](#broken-workflows), [connections](#connections) and
 [failure task](#failure-notification), and is empty when none is. `PUT /settings`
 takes `{ "version", "settings" }`, with the version the client read, and replaces the whole

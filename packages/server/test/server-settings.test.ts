@@ -70,6 +70,8 @@ test("a limit changed through PUT /settings binds the next run and not a run in 
   const first = await server.engine.start("hold", { text });
   await fake.holding(1);
   await store(port, { limits: { maxBytes: 1000 } });
+  const limits = { maxBytes: 1000 };
+  expect((await call(port, "GET", "/settings")).json).toMatchObject({ settings: { server: { limits } } });
   await expect(server.engine.invoke("big", { text })).rejects.toMatchObject({ code: codes.limit });
   await expect(server.engine.invoke("big", {})).resolves.toMatchObject({ output: {} });
   fake.release();
@@ -124,4 +126,5 @@ test("a publisher whose name and email the catalog accepts is stored as given", 
   const { port } = await apiServer(files);
   const publisher = { name: "Ops Team", email: "ops@example.invalid" };
   expect(await store(port, { publisher })).toMatchObject({ settings: { server: { publisher } }, problems: [] });
+  expect((await call(port, "GET", "/settings")).json).toMatchObject({ settings: { server: { publisher } } });
 });

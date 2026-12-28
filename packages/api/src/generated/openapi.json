@@ -789,6 +789,58 @@
         }
       }
     },
+    "/settings": {
+      "get": {
+        "operationId": "readSettings",
+        "summary": "Read the stored settings document, with its version and what of it cannot run now",
+        "description": "Answers the settings document the server keeps, the workflows it runs, the connections it reaches and its server settings, with the document's version and the problems that keep a part of it from running now: a workspace that does not load first, then the broken workflows, connections and failure task. While no document is stored the version is 0 and the document is empty. The document is kept as it was written, with each workflow's ID, and holds no secret's value: a connection names its secret. Each request reads the settings store; no connection is asked and no run starts. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "version",
+                    "settings",
+                    "problems"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "0 until a document is stored, then one more with every write."
+                    },
+                    "settings": {
+                      "$ref": "#/components/schemas/Settings"
+                    },
+                    "problems": {
+                      "type": "array",
+                      "description": "What cannot run now, empty when everything can.",
+                      "items": {
+                        "$ref": "#/components/schemas/SettingsProblem"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the settings cannot be read."
+          }
+        }
+      }
+    },
     "/history": {
       "get": {
         "operationId": "readTaskHistory",
@@ -1234,6 +1286,278 @@
                 "description": "The earliest start among them, absent when there is none."
               }
             }
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "description": "The settings document: what a deployment runs and reaches, which the server keeps in place of workspace files. Each key is always present.\n",
+        "additionalProperties": false,
+        "required": [
+          "workflows",
+          "connections",
+          "server"
+        ],
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "description": "The workflows, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            }
+          },
+          "connections": {
+            "type": "object",
+            "description": "Each connection's entry by its name, which publishes its tools inside that name.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Connection"
+            }
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSettings"
+          }
+        }
+      },
+      "Workflow": {
+        "type": "object",
+        "description": "One workflow, kept as it was written, with its ID.",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "task",
+          "trigger",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The workflow's ID, a lower-case UUID."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters, unique among the workflows."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Where people file the workflow, one to eight names joined by `/`."
+          },
+          "task": {
+            "type": "string",
+            "description": "The task each run starts."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/Trigger"
+          },
+          "input": {
+            "type": "object",
+            "description": "The input each run starts with."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the scheduler runs the workflow."
+          }
+        }
+      },
+      "Trigger": {
+        "type": "object",
+        "description": "When a workflow runs, as the catalog checks a trigger's shape; kept as written.",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The source task, or `schedule`."
+          },
+          "every": {
+            "type": "integer",
+            "description": "The seconds between the starts of a source task's ticks, a whole number from 1 to 2147483.\n"
+          },
+          "with": {
+            "type": "object",
+            "description": "The source's settings, such as a schedule's `cron`."
+          },
+          "overlap": {
+            "type": "boolean",
+            "description": "Whether a tick may start while a run the workflow started is still active; `false` when absent.\n"
+          }
+        }
+      },
+      "Connection": {
+        "description": "A connection's entry, by its `driver`.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HttpConnection"
+          },
+          {
+            "$ref": "#/components/schemas/McpConnection"
+          }
+        ]
+      },
+      "HttpConnection": {
+        "type": "object",
+        "description": "An HTTP connection, which publishes one `<name>/request` tool bound to its base URL.",
+        "additionalProperties": false,
+        "required": [
+          "driver",
+          "baseUrl"
+        ],
+        "properties": {
+          "driver": {
+            "type": "string",
+            "const": "http"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "The http or https URL every request is made under."
+          },
+          "auth": {
+            "$ref": "#/components/schemas/Credential"
+          }
+        }
+      },
+      "McpConnection": {
+        "type": "object",
+        "description": "An MCP connection, which publishes each tool its server lists.",
+        "additionalProperties": false,
+        "required": [
+          "driver",
+          "url"
+        ],
+        "properties": {
+          "driver": {
+            "type": "string",
+            "const": "mcp"
+          },
+          "url": {
+            "type": "string",
+            "description": "The MCP server's http or https URL."
+          },
+          "auth": {
+            "$ref": "#/components/schemas/Credential"
+          }
+        }
+      },
+      "Credential": {
+        "type": "object",
+        "description": "The header a connection sends, with the value of a secret the server keeps.",
+        "additionalProperties": false,
+        "required": [
+          "header",
+          "secret"
+        ],
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "The header's name."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret's name, never its value."
+          }
+        }
+      },
+      "ServerSettings": {
+        "type": "object",
+        "description": "The server settings, kept as written; each one left out is at its default.",
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "type": "object",
+            "description": "Ceilings for every run. A manifest can lower one for its subtree, except `maxConcurrency`, which it sets for its own invocation only.\n",
+            "additionalProperties": false,
+            "properties": {
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Milliseconds to open a task, then again to run it."
+              },
+              "maxDepth": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Tool edges from the run's root, host operations included."
+              },
+              "maxConcurrency": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "One invocation's task and host calls in flight at once."
+              },
+              "maxToolCalls": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Task and host calls admitted for dispatch."
+              },
+              "maxModelRequests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Attempts at a model provider, retries and summaries included."
+              },
+              "maxTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Tokens, as the provider reports usage for each attempt."
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes of compact UTF-8 JSON for each input and output, plus progress text."
+              }
+            }
+          },
+          "captureConversation": {
+            "type": "boolean",
+            "description": "Whether an inference task's conversation is recorded in its trace."
+          },
+          "maxSessions": {
+            "type": "integer",
+            "description": "The inference driver's cap on concurrent sessions, the driver's own when absent."
+          },
+          "onFailure": {
+            "type": "string",
+            "description": "The task that is run to report a failure; nothing is reported when absent."
+          },
+          "publisher": {
+            "type": "object",
+            "description": "Who each commit a publish writes names as its author and committer.",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "email"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "SettingsProblem": {
+        "type": "object",
+        "description": "Why a part of the settings cannot run now, or why no task can: where, as a JSON Pointer, the code and the rule. A message can name what breaks the rule, such as a connection or a secret, and never holds a secret's value.\n",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "`/workspace`, or the JSON Pointer of what breaks the rule from the root of the answer that holds the problem, such as `/settings/connections/example/auth/secret`.\n"
+          },
+          "code": {
+            "type": "string",
+            "description": "Such as `workspace_invalid`, `unknown_task`, `secret_missing`, `secret_unreadable`, `secrets_off`, `taken_by_mount` or `taken_by_task`.\n"
+          },
+          "message": {
+            "type": "string",
+            "description": "The rule at that path."
           }
         }
       },

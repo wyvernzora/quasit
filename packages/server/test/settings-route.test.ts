@@ -19,6 +19,8 @@ import { settingsKeeper } from "../src/settings-keeper.js";
 import { settingsParts } from "../src/settings-parts.js";
 import { workflowGate } from "../src/workflow-gate.js";
 
+import { heldResponse } from "./api-document.js";
+
 /** The API's app over stubs, with the settings kept in `store`. */
 function settingsApp(store = inMemoryKeyValueStore()) {
   const keeper = settingsKeeper(store);
@@ -62,12 +64,11 @@ function settingsApp(store = inMemoryKeyValueStore()) {
     const declared = length === undefined ? {} : { "content-length": String(length) };
     const headers = { host: "localhost:8080", "content-type": "application/json", ...declared };
     const stream = body instanceof ReadableStream && { duplex: "half" as const };
-    const response = await app.request("/settings", {
+    const response = await heldResponse(
       method,
-      headers,
-      ...(body !== undefined && { body }),
-      ...stream,
-    });
+      "/settings",
+      await app.request("/settings", { method, headers, ...(body !== undefined && { body }), ...stream }),
+    );
     return [response.status, await response.json()] as const;
   };
 }
