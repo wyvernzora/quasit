@@ -3,6 +3,7 @@ import { useState } from "react";
 import { addAnswer, type Answer } from "./answers.js";
 import { ConnectionsScreen } from "./connections-view.js";
 import { ConsoleHeader } from "./console-header.js";
+import { ConsoleMain } from "./console-main.js";
 import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
@@ -54,7 +55,7 @@ export function App() {
         <ConsoleSidebar view={at.view} problems={problems?.length ?? 0} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
           <ConsoleHeader notice={notice} problems={problems} />
-          <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-page dark:border">
+          <ConsoleMain>
             <div hidden={at.view !== "runs"}>
               <ViewBoundary at={location.hash}>
                 <RunsView
@@ -93,7 +94,7 @@ export function App() {
                   </ViewBoundary>
                 ),
             )}
-          </main>
+          </ConsoleMain>
         </div>
       </div>
     </ToastProvider>
