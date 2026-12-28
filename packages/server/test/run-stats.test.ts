@@ -242,25 +242,28 @@ test("keeps only the runs of the origin asked for, alone and together with the t
   expect(await counted("origin=failure&task=a")).toEqual([0, 0]);
 });
 
+const allowed = "must be equal to one of the allowed values";
+const once = "must be string";
+
 test.each([
-  "?window=90d",
-  "?window=30D",
-  "?window=24H",
-  "?window=",
-  "?window=1h&window=1h",
-  "?task=",
-  "?task=a&task=a",
-  "?test=yes",
-  "?test=true&test=true",
-  "?workflow=",
-  "?origin=",
-  "?origin=bogus",
-  "?origin=Failure",
-  "?origin=trigger&origin=trigger",
-  "?origin=request&origin=failure",
-])("answers %s with 400 invalid", async query => {
+  ["?window=90d", "query/window " + allowed],
+  ["?window=30D", "query/window " + allowed],
+  ["?window=24H", "query/window " + allowed],
+  ["?window=", "query/window " + allowed],
+  ["?window=1h&window=1h", "query/window " + once],
+  ["?task=", "query/task must NOT have fewer than 1 characters"],
+  ["?task=a&task=a", "query/task " + once],
+  ["?test=yes", "query/test " + allowed],
+  ["?test=true&test=true", "query/test " + once],
+  ["?workflow=", "query/workflow must NOT have fewer than 1 characters"],
+  ["?origin=", "query/origin " + allowed],
+  ["?origin=bogus", "query/origin " + allowed],
+  ["?origin=Failure", "query/origin " + allowed],
+  ["?origin=trigger&origin=trigger", "query/origin " + once],
+  ["?origin=request&origin=failure", "query/origin " + once],
+])("answers %s with 400 invalid and the rule it breaks", async (query, message) => {
   const got = await stubApp([run(now - 1)])(query);
-  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
 });
 
 test("ignores a parameter it does not know, as GET /runs does", async () => {

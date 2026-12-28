@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { expect, test } from "vitest";
 
-import type { ApiDocument } from "@quasit/api";
+import { type ApiDocument, apiDocument } from "@quasit/api";
 
 import { requestChecks } from "../src/request-check.js";
 
@@ -163,6 +163,15 @@ test("the path item's parameters are checked, and an operation's own of the same
   expect(await call(document, "get", "/items/123?tag=x")).toEqual([200, {}]);
   expect(await call(document, "get", "/items/123")).toEqual(invalid("query must have required property 'tag'"));
   expect(await call(document, "get", "/items/abc?tag=x")).toEqual(invalid('path/id must match pattern "^[0-9]+$"'));
+});
+
+test("readRun's runId, declared by reference, is held to the schema the reference leads to", async () => {
+  type Copy = ApiDocument & { components: { parameters: { RunId: { schema: object } } } };
+  const copy = structuredClone(apiDocument) as Copy;
+  copy.components.parameters.RunId.schema = { type: "string", pattern: "^[0-9a-f-]+$" };
+  const app = new Hono().get("/runs/:runId", requestChecks(copy)("readRun"), c => c.json({}));
+  const response = await app.request("/runs/NOT-A-RUN");
+  expect([response.status, await response.json()]).toEqual(invalid('path/runId must match pattern "^[0-9a-f-]+$"'));
 });
 
 test("a parameter's value is read as the type its schema declares when it is written plainly", async () => {

@@ -14,6 +14,14 @@ export function parameters(values: QueryValues, names: readonly string[]): (stri
   return given;
 }
 
+/** What narrows a list or a count of runs, each as a query gives it, absent when not given. */
+export interface RunsAsked {
+  readonly task?: string | undefined;
+  readonly test?: string | undefined;
+  readonly workflow?: string | undefined;
+  readonly origin?: string | undefined;
+}
+
 /**
  * The runs `task`, `test`, `workflow` and `origin` keep, read the same way for every route that lists or counts runs;
  * `undefined` when one is given wrongly.
@@ -24,6 +32,11 @@ export function runFilter(values: QueryValues): ((summary: RunSummary) => boolea
   const [task, test, workflow, origin] = given;
   if (test !== undefined && test !== "true" && test !== "false") return undefined;
   if (origin !== undefined && !(runOrigins as readonly string[]).includes(origin)) return undefined;
+  return runsKept({ task, test, workflow, origin });
+}
+
+/** The runs that what is asked keeps, all of it together. */
+export function runsKept({ task, test, workflow, origin }: RunsAsked): (summary: RunSummary) => boolean {
   return summary =>
     (task === undefined || summary.task === task) &&
     (test === undefined || (summary.test === true) === (test === "true")) &&
