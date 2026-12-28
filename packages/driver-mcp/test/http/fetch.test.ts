@@ -25,7 +25,9 @@ async function holding() {
 
 it("forgets a request whose response its reader cancels", async () => {
   const { fetch, pending, url } = await holding();
-  for (const id of [1, 2, 3]) await (await fetch(url, post(call(id)))).body?.cancel();
+  for (const id of [1, 2, 3]) {
+    await (await fetch(url, post(call(id)))).body?.cancel();
+  }
   expect(pending()).toBe(0);
 });
 
@@ -57,7 +59,9 @@ it("attaches the credential only to requests for the endpoint's origin", async (
   const other = await serve();
   const auth = { header: "X-Api-Key", secret };
   const { fetch } = mcpFetch(new URL(endpoint.origin + "/mcp"), auth);
-  for (const origin of [endpoint.origin, other.origin]) await (await fetch(origin + "/mcp", post(call(1)))).text();
+  for (const origin of [endpoint.origin, other.origin]) {
+    await (await fetch(origin + "/mcp", post(call(1)))).text();
+  }
   expect(endpoint.received.map(request => request.headers["x-api-key"])).toEqual([secret]);
   expect(other.received.map(request => request.headers["x-api-key"])).toEqual([undefined]);
 });

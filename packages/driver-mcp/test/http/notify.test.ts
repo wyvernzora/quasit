@@ -25,7 +25,9 @@ async function cancelling(cancelled: (response: ServerResponse) => void) {
       });
       cancelled(response);
       received.resolve(true);
-    } else return false;
+    } else {
+      return false;
+    }
     return true;
   });
   const [tool] = await connectMcp(server.url).list(AbortSignal.timeout(5000));

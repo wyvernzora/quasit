@@ -1,43 +1,13 @@
-import { DEFAULT_REQUEST_TIMEOUT_MSEC, isJsonContentType, type FetchLike } from "@modelcontextprotocol/client";
+import { DEFAULT_REQUEST_TIMEOUT_MSEC, type FetchLike } from "@modelcontextprotocol/client";
 
 import type { Credential } from "@quasit/connections";
 
-import { responseBody } from "./response.js";
+import { trackedResponse, trackRequest } from "./tracking.js";
 
 interface Message {
   id?: unknown;
   method?: unknown;
   params?: { requestId?: unknown };
-}
-
-function parse(body: RequestInit["body"]): Message | undefined {
-  if (typeof body !== "string") return undefined;
-  const message: unknown = JSON.parse(body);
-  return typeof message === "object" && message !== null && !Array.isArray(message) ? message : undefined;
-}
-
-/** A redirect fails its exchange, so no request spans more than one response. */
-function unredirected(response: Response) {
-  if (response.status < 300 || response.status > 399) return response;
-  response.body?.cancel().catch(() => undefined);
-  throw new Error("Redirect not followed");
-}
-
-/** An exchange that carries no request needs only its status and headers, so its body is never read. */
-async function headersOnly(url: URL, init: RequestInit) {
-  const bound = new AbortController();
-  const timer = setTimeout(() => {
-    bound.abort(new Error("No response headers"));
-  }, DEFAULT_REQUEST_TIMEOUT_MSEC);
-  const signal = init.signal ? AbortSignal.any([init.signal, bound.signal]) : bound.signal;
-  try {
-    const response = unredirected(await fetch(url, { ...init, signal }));
-    response.body?.cancel().catch(() => undefined);
-    const { status, statusText, headers } = response;
-    return new Response(null, { status, statusText, headers });
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /**
@@ -53,54 +23,77 @@ async function headersOnly(url: URL, init: RequestInit) {
  * JSON response, which the SDK has read in full by the time its `send` resolves.
  */
 export function mcpFetch(endpoint: URL, auth: Credential | undefined) {
-  const open = new Map<unknown, () => void>();
-  const json = new Set<unknown>();
+  const tracked = new Map<unknown, () => void>();
+  const answeredAsJson = new Set<unknown>();
   const settle = (id: unknown) => {
-    open.get(id)?.();
+    tracked.get(id)?.();
   };
   const fetcher: FetchLike = async (input, init = {}) => {
-    if (init.method === "GET") return new Response(null, { status: 405 });
+    if (init.method === "GET") {
+      return new Response(null, { status: 405 });
+    }
     const url = new URL(input);
-    const headers = new Headers(init.headers);
-    if (auth && url.origin === endpoint.origin) headers.set(auth.header, auth.secret);
-    const message = parse(init.body);
-    if (message?.method === "notifications/cancelled") settle(message.params?.requestId);
+    const headers = credentialed(init.headers, url, endpoint, auth);
+    const message = jsonRpcMessage(init.body);
+    if (message?.method === "notifications/cancelled") {
+      settle(message.params?.requestId);
+    }
     const id = typeof message?.method === "string" ? message.id : undefined;
-    if (id === undefined) return headersOnly(url, { ...init, headers, redirect: "manual" });
-    const local = new AbortController();
-    let end = () => {
-      local.abort();
-    };
-    const release = () => {
-      if (open.get(id) === end) open.delete(id);
-    };
-    open.set(id, end);
-    const signal = init.signal ? AbortSignal.any([init.signal, local.signal]) : local.signal;
+    if (id === undefined) {
+      return headersOnly(url, { ...init, headers, redirect: "manual" });
+    }
+    const request = trackRequest(tracked, id, init.signal);
     let response: Response;
     try {
-      response = unredirected(await fetch(url, { ...init, headers, signal, redirect: "manual" }));
+      response = unredirected(await fetch(url, { ...init, headers, signal: request.signal, redirect: "manual" }));
     } catch (error) {
-      release();
+      request.release();
       throw error;
     }
-    if (response.status === 202) {
-      release();
-      response.body?.cancel().catch(() => undefined);
-      throw new Error("Request answered with 202, which carries no result");
-    }
-    if (!response.body) {
-      release();
-      return response;
-    }
-    if (isJsonContentType(response.headers.get("content-type") ?? "")) json.add(id);
-    const body = responseBody(response.body, release);
-    if (open.get(id) === end) {
-      end = body.finish;
-      open.set(id, end);
-    }
-    const { status, statusText } = response;
-    return new Response(body.stream, { status, statusText, headers: response.headers });
+    return trackedResponse(response, request, answeredAsJson);
   };
-  const answeredJson = (id: unknown) => json.delete(id);
-  return { fetch: fetcher, settle, pending: () => open.size, answeredJson };
+  const answeredJson = (id: unknown) => answeredAsJson.delete(id);
+  return { fetch: fetcher, settle, pending: () => tracked.size, answeredJson };
+}
+
+function jsonRpcMessage(body: RequestInit["body"]): Message | undefined {
+  if (typeof body !== "string") {
+    return undefined;
+  }
+  const message: unknown = JSON.parse(body);
+  return typeof message === "object" && message !== null && !Array.isArray(message) ? message : undefined;
+}
+
+function credentialed(given: RequestInit["headers"], url: URL, endpoint: URL, auth: Credential | undefined) {
+  const headers = new Headers(given);
+  if (auth && url.origin === endpoint.origin) {
+    headers.set(auth.header, auth.secret);
+  }
+  return headers;
+}
+
+/** A redirect fails its exchange, so no request spans more than one response. */
+function unredirected(response: Response) {
+  if (response.status < 300 || response.status > 399) {
+    return response;
+  }
+  response.body?.cancel().catch(() => undefined);
+  throw new Error("Redirect not followed");
+}
+
+/** An exchange that carries no request needs only its status and headers, so its body is never read. */
+async function headersOnly(url: URL, init: RequestInit) {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => {
+    deadline.abort(new Error("No response headers"));
+  }, DEFAULT_REQUEST_TIMEOUT_MSEC);
+  const signal = init.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal;
+  try {
+    const response = unredirected(await fetch(url, { ...init, signal }));
+    response.body?.cancel().catch(() => undefined);
+    const { status, statusText, headers } = response;
+    return new Response(null, { status, statusText, headers });
+  } finally {
+    clearTimeout(timer);
+  }
 }
