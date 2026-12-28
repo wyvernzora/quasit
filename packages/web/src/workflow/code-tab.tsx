@@ -44,19 +44,7 @@ export function WorkflowCode({ workflow, workflows, task, files, error, onRetry 
   const others = othersText(workflows, workflow);
   return (
     <Panel aria-label="Code" className="gap-0 overflow-hidden p-0">
-      <div className="flex flex-wrap items-center gap-2.5 border-b border-hairline px-3.5 py-2.5">
-        <span className="font-mono text-[12.5px] font-semibold">{file?.label ?? task.path}</span>
-        <Chip>{codeChip(files.commit)}</Chip>
-        <span className="flex-1" />
-        <ConsoleButton
-          onClick={() => {
-            location.hash = taskHash(task.name);
-          }}
-        >
-          <Icon name="task" />
-          Open task to edit
-        </ConsoleButton>
-      </div>
+      {codeBar(file?.label ?? task.path, task.name, files.commit)}
       <div className={cn("flex items-center gap-2 px-3.5 py-2", others.shared ? "bg-warn-fill" : "bg-secondary")}>
         <Icon name="info" />
         {others.text}
@@ -69,3 +57,20 @@ export function WorkflowCode({ workflow, workflows, task, files, error, onRetry 
     </Panel>
   );
 }
+
+/** The bar over the code: the file, the commit it was read at, and a button that opens the task to edit it. */
+const codeBar = (label: string | undefined, task: string, commit: string | undefined) => (
+  <div className="flex flex-wrap items-center gap-2.5 border-b border-hairline px-3.5 py-2.5">
+    <span className="font-mono text-[12.5px] font-semibold">{label}</span>
+    <Chip>{codeChip(commit)}</Chip>
+    <span className="flex-1" />
+    <ConsoleButton
+      onClick={() => {
+        location.hash = taskHash(task);
+      }}
+    >
+      <Icon name="task" />
+      Open task to edit
+    </ConsoleButton>
+  </div>
+);

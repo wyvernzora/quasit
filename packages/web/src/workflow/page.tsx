@@ -38,16 +38,14 @@ interface Props {
 export function WorkflowPage({
   workflow,
   problem,
-  problems,
-  tasks,
-  contracts,
-  failure,
   tab,
   busy,
   onSwitch,
   onRun,
   active,
-  ...tabs
+  config,
+  code,
+  ...overview
 }: Props) {
   const stats = useDayStats(workflow.id, active);
   return (
@@ -60,33 +58,45 @@ export function WorkflowPage({
         }}
         className="gap-3.5"
       >
-        <PageTabs>
-          <PageTab value="runs" className="gap-1.5">
-            Runs
-            {stats.data && (
-              <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{stats.data.runs}</span>
-            )}
-          </PageTab>
-          <PageTab value="config">Configuration</PageTab>
-          <PageTab value="code">Code</PageTab>
-        </PageTabs>
-        <WorkflowOverview
-          workflow={workflow}
-          tasks={tasks}
-          contracts={contracts}
-          problems={problems}
-          failure={failure}
-        />
-        <TabsContent value="runs" className="flex flex-col gap-3.5">
-          <WorkflowRuns workflow={workflow.id} stats={stats} active={active && tab === "runs"} />
-        </TabsContent>
-        <TabsContent value="config" className="flex flex-col gap-3.5">
-          {tabs.config}
-        </TabsContent>
-        <TabsContent value="code" className="flex flex-col gap-3.5">
-          {tabs.code}
-        </TabsContent>
+        {workflowTabs(stats.data?.runs)}
+        <WorkflowOverview workflow={workflow} {...overview} />
+        {tabContents({ workflow: workflow.id, stats, active: active && tab === "runs", config, code })}
       </Tabs>
     </Page>
   );
 }
+
+/** The row of a workflow's tabs, Runs with how many ran in the last day once that is read. */
+const workflowTabs = (runs: number | undefined) => (
+  <PageTabs>
+    <PageTab value="runs" className="gap-1.5">
+      Runs
+      {runs !== undefined && <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{runs}</span>}
+    </PageTab>
+    <PageTab value="config">Configuration</PageTab>
+    <PageTab value="code">Code</PageTab>
+  </PageTabs>
+);
+
+interface Contents {
+  readonly workflow: string;
+  readonly stats: ReturnType<typeof useDayStats>;
+  /** Whether the Runs tab is shown, which is when its list refreshes. */
+  readonly active: boolean;
+  readonly config: ReactNode;
+  readonly code: ReactNode;
+}
+
+const tabContents = ({ workflow, stats, active, config, code }: Contents) => (
+  <>
+    <TabsContent value="runs" className="flex flex-col gap-3.5">
+      <WorkflowRuns workflow={workflow} stats={stats} active={active} />
+    </TabsContent>
+    <TabsContent value="config" className="flex flex-col gap-3.5">
+      {config}
+    </TabsContent>
+    <TabsContent value="code" className="flex flex-col gap-3.5">
+      {code}
+    </TabsContent>
+  </>
+);

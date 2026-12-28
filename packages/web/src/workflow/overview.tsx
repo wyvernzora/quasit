@@ -1,4 +1,4 @@
-import { type ContractsAnswer, mayCall } from "../tasks/may-call.js";
+import { type CallNode, type ContractsAnswer, mayCall } from "../tasks/may-call.js";
 import { inputText } from "../overview/bindings.js";
 import { Arrow } from "../overview/arrow.js";
 import { Box, BoxColumn } from "../overview/box.js";
@@ -47,26 +47,42 @@ export function WorkflowOverview({ workflow, tasks, contracts, problems, failure
           <TriggerBox workflow={workflow} />
         </div>
         <Arrow {...(input && { above: input, below: "fixed input" })} />
-        <div className="min-w-0 self-center">
-          <Box
-            icon="task"
-            title={shortName(workflow.task)}
-            hint={workflow.task}
-            sub={task ? kindText(task.driver) + " task" : tasks && "Does not exist"}
-            href={taskHash(workflow.task)}
-            current
-          />
-        </div>
+        {taskBox(workflow, task, tasks)}
         <Arrow />
-        <div className="flex min-w-0 flex-col gap-1.5 self-center">
-          {tasks === undefined ? null : nodes.length === 0 ? (
-            <Help>Nothing: it is granted no tools.</Help>
-          ) : (
-            <BoxColumn items={nodes} render={node => <CallBox node={node} />} />
-          )}
-          {failure && <ReadFailure {...failure} />}
-        </div>
+        {callsColumn({ tasks, nodes, failure })}
       </div>
     </Panel>
   );
 }
+
+/** The task the workflow starts, its kind, or that it does not exist once the tasks are read. */
+const taskBox = (workflow: Workflow, task: TaskEntry | undefined, tasks: readonly TaskEntry[] | undefined) => (
+  <div className="min-w-0 self-center">
+    <Box
+      icon="task"
+      title={shortName(workflow.task)}
+      hint={workflow.task}
+      sub={task ? kindText(task.driver) + " task" : tasks && "Does not exist"}
+      href={taskHash(workflow.task)}
+      current
+    />
+  </div>
+);
+
+interface Calls {
+  readonly tasks: readonly TaskEntry[] | undefined;
+  readonly nodes: readonly CallNode[];
+  readonly failure: Props["failure"];
+}
+
+/** What the task may call, once the tasks are read, and why what it may call could not be read. */
+const callsColumn = ({ tasks, nodes, failure }: Calls) => (
+  <div className="flex min-w-0 flex-col gap-1.5 self-center">
+    {tasks === undefined ? null : nodes.length === 0 ? (
+      <Help>Nothing: it is granted no tools.</Help>
+    ) : (
+      <BoxColumn items={nodes} render={node => <CallBox node={node} />} />
+    )}
+    {failure && <ReadFailure {...failure} />}
+  </div>
+);
