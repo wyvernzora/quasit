@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { ApiError } from "../../src/api/client.js";
-import { runningOnce, runOnce, runOnceText } from "../../src/workflows/run-once.js";
+import { runningOnce, runOnce } from "../../src/workflows/run-once.js";
+import { runOnceText } from "../../src/workflows/run-outcome.js";
 import type { Workflow } from "../../src/settings/document.js";
 
 const poll: Workflow = {

@@ -11,7 +11,7 @@ import { folderLabel, inFolder } from "./folders.js";
 import { FolderPanel } from "./folder-panel.js";
 import { useWorkflowLive } from "./use-live.js";
 import { useWorkflowActions } from "./actions.js";
-import { WorkflowsTable } from "./table.js";
+import { type WorkflowRow, WorkflowsTable } from "./table.js";
 
 interface Props {
   readonly settings: SettingsStore;
@@ -63,29 +63,40 @@ export function WorkflowList({ settings, folder, active }: Props) {
           <FolderPanel workflows={workflows} current={folder} />
           <section aria-label={title} className="flex min-w-0 flex-col gap-2">
             {folder !== undefined && <PanelTitle>{title}</PanelTitle>}
-            {rows.length === 0 ? (
-              <Note
-                title={folder === undefined ? "No workflows yet" : "No workflows in " + folderLabel(folder)}
-                action={<NewButton folder={folder} empty />}
-              >
-                A workflow starts a task on a schedule, or each time a polling task returns items. Saving one applies at
-                once.
-              </Note>
-            ) : (
-              <WorkflowsTable
-                rows={rows}
-                last={live.last}
-                nextAt={live.nextAt}
-                busy={busy !== undefined}
-                onSwitch={workflow => {
-                  actions.toggle(workflow, "Settings apply at once; nothing to publish.");
-                }}
-                onRunOnce={actions.run}
-              />
-            )}
+            {rows.length === 0 ? emptyNote(folder) : listTable({ rows, live, busy: busy !== undefined, actions })}
           </section>
         </div>
       )}
     </Page>
   );
 }
+
+/** What the list's panel says with no workflow in view, with a button that opens one. */
+const emptyNote = (folder: string | undefined) => (
+  <Note
+    title={folder === undefined ? "No workflows yet" : "No workflows in " + folderLabel(folder)}
+    action={<NewButton folder={folder} empty />}
+  >
+    A workflow starts a task on a schedule, or each time a polling task returns items. Saving one applies at once.
+  </Note>
+);
+
+interface ListTable {
+  readonly rows: readonly WorkflowRow[];
+  readonly live: ReturnType<typeof useWorkflowLive>;
+  readonly busy: boolean;
+  readonly actions: ReturnType<typeof useWorkflowActions>;
+}
+
+const listTable = ({ rows, live, busy, actions }: ListTable) => (
+  <WorkflowsTable
+    rows={rows}
+    last={live.last}
+    nextAt={live.nextAt}
+    busy={busy}
+    onSwitch={workflow => {
+      actions.toggle(workflow, "Settings apply at once; nothing to publish.");
+    }}
+    onRunOnce={actions.run}
+  />
+);
