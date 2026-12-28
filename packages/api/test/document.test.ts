@@ -212,12 +212,15 @@ const open = [
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/paths",
 ];
 
+/** An object with no members of its own, made of the schemas it composes, which say what it may hold. */
+const composite = (schema: Schema) => !("properties" in schema) && ["allOf", "oneOf"].some(key => key in schema);
+
 /** Where the document declares an object without saying what else it may hold, as JSON Pointers. */
 function leftOpen(value: unknown, at: string): string[] {
   if (!isSchema(value)) {
     return [];
   }
-  const here = value.type === "object" && !("additionalProperties" in value) ? [at] : [];
+  const here = value.type === "object" && !("additionalProperties" in value) && !composite(value) ? [at] : [];
   const inner = Object.entries(value).flatMap(([key, held]) =>
     leftOpen(held, `${at}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`),
   );
