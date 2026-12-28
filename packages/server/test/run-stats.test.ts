@@ -35,6 +35,7 @@ function stubApp(summaries: RunSummary[]) {
       log: vi.fn(),
       track: () => undefined,
       maxBytes: () => 64,
+      tokens: () => Promise.resolve([]),
       contracts: () => Promise.resolve({ tools: [], unreachable: [], unusable: [] }),
     },
     () => true,

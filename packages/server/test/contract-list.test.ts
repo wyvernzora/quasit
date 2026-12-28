@@ -52,6 +52,7 @@ function app(sources: readonly ToolSource[], ready = true, catalog: TaskCatalog 
     log,
     track: () => undefined,
     maxBytes: () => 64,
+    tokens: () => Promise.resolve([]),
     contracts: contractLister(catalog, [], held(sources)),
   };
   const served = apiApp(routes, () => ready);

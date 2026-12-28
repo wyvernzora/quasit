@@ -5,9 +5,16 @@ import { codes, type RunReader, type RunSummary } from "@quasit/core";
 import { fail } from "./api-failure.js";
 import { listQuery, runPage } from "./run-list.js";
 import { statsQuery, statsTally } from "./run-stats.js";
+import { hourMs, type TokensKeeper } from "./token-counts.js";
 
-/** `GET /runs`, `GET /runs/stats` and `GET /runs/<runId>` only read history: they never call a task, a tool or a model. */
-export function runReads(app: Hono, reader: RunReader) {
+/** The whole UTC hours `GET /runs/tokens` answers, eight days, which hold today and the six days before in any zone. */
+const tokenHours = 192;
+
+/**
+ * `GET /runs`, `GET /runs/stats` and `GET /runs/<runId>` only read history, and `GET /runs/tokens` the counts `tokens`
+ * reads: they never call a task, a tool or a model.
+ */
+export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hours"]) {
   app.get("/runs", async c => {
     const query = listQuery(name => c.req.queries(name));
     if (!query) return fail(c, codes.invalid);
@@ -27,6 +34,15 @@ export function runReads(app: Hono, reader: RunReader) {
     // ceiling it shares with `GET /runs`. The same page in the run reader contract would bound it by the window.
     for await (const summary of reader.list()) tally.add(summary);
     return c.json(tally.answer());
+  });
+  // Before `/runs/:runId` too, and no run ID is `tokens` either.
+  app.get("/runs/tokens", async c => {
+    if (new URL(c.req.url).search !== "") return fail(c, codes.invalid);
+    const to = (Math.floor(Date.now() / hourMs) + 1) * hourMs;
+    const from = to - tokenHours * hourMs;
+    const hours = await tokens(from, to).catch(() => undefined);
+    if (!hours) return fail(c, codes.unavailable);
+    return c.json({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), hours });
   });
   app.get("/runs/:runId", async c => {
     const trace = await reader.read(c.req.param("runId"));
