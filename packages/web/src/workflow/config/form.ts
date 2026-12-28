@@ -4,6 +4,7 @@ import type { SettingsAnswer, Workflow } from "../../settings/document.js";
 import { interval, type Unit } from "../../workflows/words.js";
 
 import { triggerOf } from "./form-trigger.js";
+import { editedWorkflow } from "./written.js";
 
 /** A workflow without the ID the server gives it when it is first saved. */
 export type WorkflowDraft = Omit<Workflow, "id"> & { readonly id?: string };
@@ -81,16 +82,9 @@ export function workflowOf(form: WorkflowForm, fields: FormFields) {
     form.kind === "poll"
       ? edited(storedSettings(form), form.settings, fields.settings, "with", polled)
       : { value: undefined, errors: {} };
-  const workflow = new Map<string, unknown>(Object.entries(form.base));
-  if (form.name !== shown.name) workflow.set("name", form.name);
-  workflow.set("task", form.task);
-  if (form.folder === "") workflow.delete("folder");
-  else if (form.folder !== shown.folder) workflow.set("folder", form.folder);
-  workflow.set("trigger", triggerOf(form, shown, settings.value));
-  if (input.value === undefined) workflow.delete("input");
-  else workflow.set("input", input.value);
+  const workflow = editedWorkflow({ form, shown, trigger: triggerOf(form, shown, settings.value), input: input.value });
   return {
-    workflow: Object.fromEntries(workflow) as unknown as WorkflowDraft,
+    workflow,
     errors: { ...input.errors, ...settings.errors },
   };
 }

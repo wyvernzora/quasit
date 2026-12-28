@@ -32,46 +32,58 @@ export function ConfigBasics({ form, errors, folders, tasks, onChange }: Props) 
           }}
         />
       </FormField>
-      <FormField
-        name="folder"
-        label="Folder"
-        error={errors.folder}
-        help="Folders only organise the list. Moving a workflow applies when you save."
-      >
-        <select
-          {...invalid("folder", errors.folder)}
-          className={control + " max-w-[420px] font-mono text-[12.5px]"}
-          value={form.folder}
-          onChange={event => {
-            onChange({ folder: event.target.value });
-          }}
-        >
-          {folders.map(folder => (
-            <option key={folder} value={folder}>
-              {folderLabel(folder)}
-            </option>
-          ))}
-        </select>
-      </FormField>
-      <FormField
-        name="task"
-        label="Task it starts"
-        error={errors.task}
-        help="Workflows always start the Published version of the task."
-      >
-        <select
-          {...invalid("task", errors.task)}
-          className={control + " max-w-[420px]"}
-          value={form.task}
-          onChange={event => {
-            onChange(withTask(form, event.target.value));
-          }}
-        >
-          {tasks.map(task => (
-            <option key={task}>{task}</option>
-          ))}
-        </select>
-      </FormField>
+      {folderField({ form, errors, folders, onChange })}
+      {taskField({ form, errors, tasks, onChange })}
     </>
+  );
+}
+
+function folderField({ form, errors, folders, onChange }: Omit<Props, "tasks">) {
+  return (
+    <FormField
+      name="folder"
+      label="Folder"
+      error={errors.folder}
+      help="Folders only organise the list. Moving a workflow applies when you save."
+    >
+      <select
+        {...invalid("folder", errors.folder)}
+        className={control + " max-w-[420px] font-mono text-[12.5px]"}
+        value={form.folder}
+        onChange={event => {
+          onChange({ folder: event.target.value });
+        }}
+      >
+        {folders.map(folder => (
+          <option key={folder} value={folder}>
+            {folderLabel(folder)}
+          </option>
+        ))}
+      </select>
+    </FormField>
+  );
+}
+
+function taskField({ form, errors, tasks, onChange }: Omit<Props, "folders">) {
+  return (
+    <FormField
+      name="task"
+      label="Task it starts"
+      error={errors.task}
+      help="Workflows always start the Published version of the task."
+    >
+      <select
+        {...invalid("task", errors.task)}
+        className={control + " max-w-[420px]"}
+        value={form.task}
+        onChange={event => {
+          onChange(withTask(form, event.target.value));
+        }}
+      >
+        {tasks.map(task => (
+          <option key={task}>{task}</option>
+        ))}
+      </select>
+    </FormField>
   );
 }

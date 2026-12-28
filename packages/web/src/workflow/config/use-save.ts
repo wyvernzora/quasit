@@ -1,20 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { fieldId } from "../../controls/field-id.js";
-import { workflowHash } from "../../routes/hashes.js";
-import type { Workflow } from "../../settings/document.js";
 import { useSay } from "../../controls/toast.js";
 import type { SettingsStore } from "../../settings/use-document.js";
-import { rereadText } from "../../workflows/actions.js";
 
-import { createdText, savedText } from "./drafts.js";
-import type { FormFields, WorkflowForm } from "./form.js";
-import { goFrom, saveForm } from "./save.js";
-
-const clock = { hour: "2-digit", minute: "2-digit" } as const;
-
-/** What a refused write said the second time the settings changed under it. */
-const againText = "The settings changed again while this was saved. Save again.";
+import type { WorkflowForm } from "./form.js";
+import { type SaveRequest, saveForm } from "./save.js";
+import { settleSave } from "./settle-save.js";
 
 /**
  * Saving a workflow's form, and what came of it: errors under fields, which take the focus; a refusal; when it was
@@ -29,58 +21,30 @@ const againText = "The settings changed again while this was saved. Save again."
  */
 export type FormSave = ReturnType<typeof useFormSave>;
 
-export function useFormSave(
-  settings: SettingsStore,
-  form: WorkflowForm,
-  { fields, keys, base }: { fields: FormFields; keys: readonly string[]; base: Workflow | undefined },
-  onForm: (form: WorkflowForm | undefined) => void,
-  onSaved: (form: WorkflowForm) => void,
-) {
+export function useFormSave(settings: SettingsStore, { form, fields, keys, base, onForm, onSaved }: FormSaveOptions) {
   const say = useSay();
-  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  const [refused, setRefused] = useState<string>();
-  const [saved, setSaved] = useState<string>();
-  const [conflict, setConflict] = useState<"changed" | "gone">();
+  const results = useSaveResults();
+  const { errors, refused, saved, conflict, setRefused, setConflict } = results;
   /** The version a write was refused over, while the store reads the settings again. */
   const [waiting, setWaiting] = useState<number>();
-  const [focus, setFocus] = useState({ key: "", times: 0 });
-  useEffect(() => document.getElementById(fieldId(focus.key))?.focus(), [focus]);
+  const setFocus = useFieldFocus();
   const save = (retried = false) => {
     const sent = location.hash;
-    void saveForm(settings, form, fields, base, keys).then(result => {
-      setRefused("refused" in result ? result.refused : undefined);
-      setErrors("errors" in result ? result.errors : {});
-      setConflict("conflict" in result ? result.conflict : undefined);
-      if ("reread" in result) {
-        if (retried) setRefused(againText);
-        else setWaiting(result.reread);
-      }
-      if ("unanswered" in result) {
-        say(rereadText, "info");
-        if (result.unanswered) onSaved(form);
-        if (result.unanswered && !base) goFrom(sent, workflowHash(result.unanswered.id, "config"));
-      }
-      const first = keys.find(key => "errors" in result && key in result.errors);
-      if (first) setFocus(previous => ({ key: first, times: previous.times + 1 }));
-      if (!("saved" in result)) {
-        setSaved(undefined);
-        return;
-      }
-      setSaved("Saved at " + new Date().toLocaleTimeString("en-GB", clock) + ". Applied at once.");
-      onSaved(form);
-      if (base) say(savedText(result.saved));
-      else {
-        goFrom(sent, workflowHash(result.id, "config"));
-        say(createdText(result.saved.name));
-      }
+    void saveForm(settings, { form, fields, base, keys }).then(result => {
+      settleSave(result, { ...results, setWaiting, setFocus, retried, sent, say, onSaved, form, base, keys });
     });
   };
   const { answer, busy, error } = settings.state;
   useEffect(() => {
-    if (waiting === undefined || busy !== undefined) return;
+    if (waiting === undefined || busy !== undefined) {
+      return;
+    }
     setWaiting(undefined);
-    if (answer !== undefined && answer.version !== waiting) save(true);
-    else setRefused("The settings could not be read again" + (error === undefined ? "." : ": " + error));
+    if (answer !== undefined && answer.version !== waiting) {
+      save(true);
+    } else {
+      setRefused("The settings could not be read again" + (error === undefined ? "." : ": " + error));
+    }
   }, [waiting, answer, busy]);
   /** Drop the edits for the workflow as the server now stores it. */
   const load = () => {
@@ -98,4 +62,26 @@ export function useFormSave(
     },
     load,
   };
+}
+
+/** What the form saves, and what it is told when the edits are dropped or stored. */
+export interface FormSaveOptions extends SaveRequest {
+  readonly onForm: (form: WorkflowForm | undefined) => void;
+  readonly onSaved: (form: WorkflowForm) => void;
+}
+
+/** What came of the last save: errors under fields, a refusal, when it was saved, or a conflict. */
+function useSaveResults() {
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [refused, setRefused] = useState<string>();
+  const [saved, setSaved] = useState<string>();
+  const [conflict, setConflict] = useState<"changed" | "gone">();
+  return { errors, setErrors, refused, setRefused, saved, setSaved, conflict, setConflict };
+}
+
+/** Focuses the field a save first refused, again each time a save refuses one. */
+function useFieldFocus() {
+  const [focus, setFocus] = useState({ key: "", times: 0 });
+  useEffect(() => document.getElementById(fieldId(focus.key))?.focus(), [focus]);
+  return setFocus;
 }

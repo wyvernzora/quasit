@@ -39,33 +39,16 @@ export function ConfigFooter({ base, name, settings, saving }: Props) {
           <Icon name="now" />
           {base ? "Save" : "Create workflow"}, applies now
         </ConsoleButton>
-        {saved !== undefined && (
-          <span className="flex items-center gap-1.5 font-semibold text-ok">
-            <Icon name="ok" />
-            {saved}
-          </span>
-        )}
+        {saved !== undefined && savedLine(saved)}
         <span className="flex-1" />
-        {base && (
-          <>
-            <ConsoleButton
-              onClick={() => {
-                location.hash = copyHash(base.id);
-                say("Copy of " + base.name + " ready. It is not saved yet.", "info");
-              }}
-            >
-              Duplicate
-            </ConsoleButton>
-            <ConsoleButton
-              look="danger"
-              onClick={() => {
-                setConfirm(true);
-              }}
-            >
-              Delete
-            </ConsoleButton>
-          </>
-        )}
+        {base &&
+          savedActions({
+            base,
+            say,
+            onDelete: () => {
+              setConfirm(true);
+            },
+          })}
       </div>
       {line !== undefined && <FieldError>{line}</FieldError>}
       {conflict && <ConflictNote name={name} conflict={conflict} onLoad={saving.load} />}
@@ -82,3 +65,33 @@ export function ConfigFooter({ base, name, settings, saving }: Props) {
     </>
   );
 }
+
+interface SavedActions {
+  readonly base: Workflow;
+  readonly say: ReturnType<typeof useSay>;
+  readonly onDelete: () => void;
+}
+
+/** A saved workflow's Duplicate, which opens a copy not saved yet, and Delete. */
+const savedActions = ({ base, say, onDelete }: SavedActions) => (
+  <>
+    <ConsoleButton
+      onClick={() => {
+        location.hash = copyHash(base.id);
+        say("Copy of " + base.name + " ready. It is not saved yet.", "info");
+      }}
+    >
+      Duplicate
+    </ConsoleButton>
+    <ConsoleButton look="danger" onClick={onDelete}>
+      Delete
+    </ConsoleButton>
+  </>
+);
+
+const savedLine = (saved: string) => (
+  <span className="flex items-center gap-1.5 font-semibold text-ok">
+    <Icon name="ok" />
+    {saved}
+  </span>
+);
