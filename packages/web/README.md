@@ -121,7 +121,8 @@ the task, who started it ("started by <workflow>", "started by hand", "a test", 
 failure of <run>"), when, how long it took, and the commit or "a draft". A run that ended with an
 error before its first call says so under the header with the error's code, the only part of it
 the trace keeps. **Open task** opens the
-task's page. **Run again** posts the root's input to `POST /runs` for the same task and opens the
+task's page. **Start a test from this run** opens the task's Code tab with the run in its test
+panel, as [the panel](#tasks) takes one, and a toast says that nothing has run. **Run again** posts the root's input to `POST /runs` for the same task and opens the
 new run if the run's page is still in view when the answer comes; it is enabled only for a run a
 person started by hand, not a test, whose input the trace recorded whole, and disabled while its
 request is in flight, also after leaving the run's page and opening it again, so one press starts one run. With no answer from the
@@ -295,15 +296,17 @@ the tab is shown again. A task without a `path` shows why its files are not show
 as the workflow page does, and is not checked.
 
 The test panel runs the task once as a test run of `POST /runs`, which history records like any
-run. **Input** is a JSON object, `{}` at first. **Calls this run can make** has a row per path
+run. **Input** is a JSON object, `{}` at first, under a select of where it comes from: **Typed**,
+or **From run** when the panel was opened from a run. **Calls this run can make** has a row per path
 through what the task may call, a called task's own targets nested under it, a task already above
 itself on its path drawn once more with "Calls back into a task already above it." and not
 followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
 says that a tool not listed is refused and a task not listed runs. The server sets a mode per target, so every row of one target shares its select: a task
-is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default. A row says
+is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
+target the source run recorded an answer for may also be **Pinned**. A row says
 what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
 say it only reads; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
-a task that does not run is "Not reached". The input and mocked answers are kept in the browser per
+a task that never runs, being answered whatever its input, is "Not reached". The input and mocked answers are kept in the browser per
 task; which tools are live is not, so a reload never leaves a write armed. The footer counts the
 rows the run reaches in each mode. **Run test**, or Ctrl or ⌘ Enter in the panel, sends the task,
 the input, the live tools and an answer for each mocked target; it reads **Run test with 2 live
@@ -317,6 +320,30 @@ reads, and the selected test shows the failure with **Try again**, which reads a
 version it ran, why it stopped (the first call to fail and its error, or the run's error), and its
 calls as a tree with each call's mode and output; selecting a call shows its input and output.
 When a test ends a toast names the run it was recorded as and the tools it called live.
+
+Opened from a run, the panel removes the tests listed under **Results**, whose runs stay in the
+Runs screens, focuses the input, and once the run is read takes its input, pretty printed, and sets
+every mode to its default. It records, by target, the input and output of each call below the root that
+succeeded with both recorded, in the order the calls' starts stand in the trace, and a mocked
+target the run recorded starts with the first answer it recorded; the answer typed for any other
+target stays for when it is mocked again, though with no target mocked a reload keeps none. A pinned target is sent what its run recorded: its
+first answer for any input when every call was given the same input, else each input's first
+answer for a call given that input, two inputs being the same whatever the order of their keys. A
+pinned row says what it answers, and the footer counts pinned rows. The rows under a pinned task
+are "Not reached" only when it is sent one answer for any input; under a task pinned by input,
+which runs for a call with another input, they are set, counted and sent as under a task that
+runs. A box over the rows offers to pin at once
+the prompt tasks and the tools that only read that recorded an answer and were not pinned since the
+run was chosen, whatever their mode, so a write stays refused until it is chosen; each row the run
+reaches with a recorded answer, unless pinned, offers its own pin. Until the chosen run is taken
+into the panel, while it is read or when it could not be, **Run test** is off and says so, whether
+or not anything is pinned, and the box shows a read that failed with **Try again**; a run that
+recorded no input, as one that failed before its first call, counts as one. Choosing
+**Typed** before then drops the run: nothing is taken from it, **From run** goes, and a target
+pinned from an earlier run goes back to its default. Choosing **Typed** after it was taken changes
+nothing else; choosing the run again removes the listed tests and takes its input and answers
+anew. The source run is held only while the page is loaded, so a reload returns to
+typed input. A test's call that was pinned reads **Pinned** in its results.
 
 The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
 runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
