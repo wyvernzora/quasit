@@ -5,6 +5,7 @@ import { codes, type RunReader, type RunSummary } from "@quasit/core";
 import { fail } from "./api-failure.js";
 import { listQuery, runPage } from "./run-list.js";
 import { checked } from "./request-check.js";
+import { checkedParameters } from "./request-values.js";
 import { statsQuery, statsTally } from "./run-stats.js";
 import { hourMs, type TokensKeeper } from "./token-counts.js";
 
@@ -16,8 +17,8 @@ const tokenHours = 192;
  * reads: they never call a task, a tool or a model.
  */
 export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hours"]) {
-  app.get("/runs", async c => {
-    const query = listQuery(name => c.req.queries(name));
+  app.get("/runs", checked("listRuns"), async c => {
+    const query = listQuery(checkedParameters(c).query);
     if (!query) return fail(c, codes.invalid);
     // ponytail: reads every summary in history on each request, filtering and paging here, so its cost grows with
     // history. When history outgrows this, a page in the run reader contract, taking the filters, the position the

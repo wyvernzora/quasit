@@ -572,7 +572,7 @@ passes two checks before anything else:
 checks as every route. For the operations it describes it is the reference: their parameters,
 bodies, answers and refusals, status by status. The prose below says what those operations do and
 keeps the reference only for the routes the document does not describe yet. It describes
-`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`,
+`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>` and
 `GET /history`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
@@ -607,15 +607,11 @@ own default and smaller than the engine's default budget. With `--overlays` it i
 chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
 reset instead of the `413`.
 
-`GET /runs?limit=<n>&task=<name>&status=<status>&test=<true|false>&workflow=<id>&origin=<origin>&after=<cursor>` answers
-`{ "runs": [...], "next"?: "<cursor>" }`, the run summaries `{ runId, task, startedAt, status, endedAt?, commit?, test?,
-overlayDigest?, workflow?, origin, failedRun? }` newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so
-the order is total and the same on every request. It holds at most `limit` of them. `limit` is an integer from 1 to 500
-and defaults to 50. Every other parameter is optional and narrows the list, all of them together: `task` keeps the runs
-of exactly that task, `status` the runs with that status, one of `succeeded`, `failed`, `cancelled`, `running` and
-`interrupted`, `test=true` only [test runs](#test-runs), `test=false` only the others, `workflow` the runs
-that the [workflow](#settings) with that ID started, whatever it was named when they started, and `origin` the runs
-whose `origin` is exactly that one, `request`, `trigger` or `failure`.
+`GET /runs` lists the run summaries in history newest first by `startedAt`, and among equal start times by `runId`
+in reverse code-unit order, so the order is total and the same on every request, at most `limit` of them, 50 unless
+given. `task`, `status`, `test`, `workflow` and `origin` narrow the list, all of them together; `workflow` keeps the
+runs that the [workflow](#settings) with that ID started, whatever it was named when they started. The
+[API document](#api-document) gives the parameters, the answer and the refusals.
 
 `next` is present exactly when at least one more matching run follows the last one in `runs`. Sending it back as
 `after`, with the same filters, answers the page after that run. A cursor is opaque: build none and read none, only
@@ -624,10 +620,10 @@ taken from is gone. Following `next` never answers a run twice and never skips a
 page was read and still matches the filters. A run that starts while a client is paging normally sorts before the cursor and is not seen. One with
 the same start time as the cursor's run, or an older one, can appear on a later page.
 
-A known parameter given twice or empty, a `limit` out of range, a `status` that is not one of those, a `test` that is
-neither `true` nor `false`, an `origin` that is not one of those three and an `after` the server cannot read or longer than 512 characters answer `400`
-`invalid`. Parameters the route does not know are ignored. Each request reads every run summary in history and
-filters and pages them in the server, so its cost grows with history whatever the filters and the page.
+A parameter given twice or out of its rule is refused by the document's check, and an `after` within its rule that
+the server cannot read is `400` `invalid` without a message. Parameters the route does not know are
+ignored. Each request reads every run summary in history and filters and pages them in the server, so its cost grows
+with history whatever the filters and the page.
 
 `GET /runs/stats` answers figures for the runs that started in the window ending at the request,
 read from the same summaries as `GET /runs`. `to` is the server's clock at the request and `from` is

@@ -12,6 +12,7 @@ import type { Server } from "../src/server-host.js";
 import { parse } from "../src/serve-arguments.js";
 import { serveCommand } from "../src/serve-command.js";
 
+import { heldResponse } from "./api-document.js";
 import { echoing, repository } from "./ref-workspace.js";
 import { connectionSettings, echo, fakeInference, inference, serverWorkspace, withServer } from "./server-workspace.js";
 import { connections, idle } from "./connection-spy.js";
@@ -419,7 +420,11 @@ test("with --api-port the ready line carries the port, which answers until shutd
   expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
     { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", apiPort },
   ]);
-  const answer = await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } });
+  const answer = await heldResponse(
+    "GET",
+    "/runs",
+    await fetch(`http://127.0.0.1:${String(apiPort)}/runs`, { headers: { connection: "close" } }),
+  );
   expect(await answer.json()).toEqual({ runs: [] });
   serving.source.send("SIGTERM");
   await expect(serving.code).resolves.toBe(0);

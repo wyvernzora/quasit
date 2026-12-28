@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
 
+import { apiDocument } from "@quasit/api";
+import { runOrigins, runStatuses } from "@quasit/core";
+
 import { apiApp, type ApiRoutes, type CommitSource } from "../src/api-app.js";
 import type { Pull } from "../src/pull-answer.js";
 import { checkedOperation } from "../src/request-check.js";
@@ -16,7 +19,6 @@ const undocumented = [
   "GET /drafts",
   "GET /drafts/{name}",
   "GET /files",
-  "GET /runs",
   "GET /secrets",
   "GET /settings",
   "GET /tasks",
@@ -65,4 +67,10 @@ test("every documented route checks its requests against its own operation befor
   expect(held).toEqual(
     documented.map(({ method, path, operation }) => [`${method} ${path}`, [operation.operationId, "handler"]]),
   );
+});
+
+test("the document names exactly the run statuses and origins the engine knows", () => {
+  const schemas = apiDocument.components?.schemas as { RunStatus: { enum: string[] }; RunOrigin: { enum: string[] } };
+  expect([...schemas.RunStatus.enum].sort()).toEqual([...runStatuses].sort());
+  expect([...schemas.RunOrigin.enum].sort()).toEqual([...runOrigins].sort());
 });

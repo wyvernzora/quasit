@@ -255,13 +255,22 @@ test("a body over the byte ceiling is answered 413 limit, with or without a Cont
   expect((await ask(...post('{"task":"echo"}' + " ".repeat(49)))).status).toBe(202);
 });
 
-test.each(["0", "501", "-1", "1.5", "abc", "", "01", "1e2", " 5"])(
-  "GET /runs?limit=%j is refused with 400",
-  async limit => {
-    const got = await stubApp().ask("GET", "/runs?limit=" + encodeURIComponent(limit));
-    expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
-  },
-);
+const notInteger = "query/limit must be integer";
+
+test.each([
+  ["0", "query/limit must be >= 1"],
+  ["501", "query/limit must be <= 500"],
+  ["-1", "query/limit must be >= 1"],
+  ["1.5", notInteger],
+  ["abc", notInteger],
+  ["", notInteger],
+  ["01", notInteger],
+  ["1e2", notInteger],
+  [" 5", notInteger],
+])("GET /runs?limit=%j is refused with 400 and the rule it breaks", async (limit, message) => {
+  const got = await stubApp().ask("GET", "/runs?limit=" + encodeURIComponent(limit));
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
+});
 
 test("GET /runs lists summaries newest first, 50 by default and at most the limit", async () => {
   const store = inMemoryRunStore();
@@ -452,37 +461,48 @@ test("GET /runs pages after the cursor's run although runs started since and the
 
 const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+const allowed = "must be equal to one of the allowed values";
+const once = "must be string";
+const empty = "must NOT have fewer than 1 characters";
+const alphabet = 'query/after must match pattern "^[A-Za-z0-9_-]+$"';
+
 test.each([
-  "limit=1&limit=2",
-  "task=",
-  "task",
-  "task=a&task=b",
-  "status=",
-  "status=bogus",
-  "status=Running",
-  "status=failed&status=failed",
-  "test=",
-  "test=yes",
-  "test=1",
-  "test=true&test=false",
-  "workflow=",
-  "workflow=a&workflow=b",
-  "origin=",
-  "origin=bogus",
-  "origin=Request",
-  "origin=failure&origin=failure",
-  "origin=request&origin=trigger",
-  "after=",
-  "after=%21" + cursor([1, "r1"]),
+  ["limit=1&limit=2", notInteger],
+  ["task=", "query/task " + empty],
+  ["task", "query/task " + empty],
+  ["task=a&task=b", "query/task " + once],
+  ["status=", "query/status " + allowed],
+  ["status=bogus", "query/status " + allowed],
+  ["status=Running", "query/status " + allowed],
+  ["status=failed&status=failed", "query/status " + once],
+  ["test=", "query/test " + allowed],
+  ["test=yes", "query/test " + allowed],
+  ["test=1", "query/test " + allowed],
+  ["test=true&test=false", "query/test " + once],
+  ["workflow=", "query/workflow " + empty],
+  ["workflow=a&workflow=b", "query/workflow " + once],
+  ["origin=", "query/origin " + allowed],
+  ["origin=bogus", "query/origin " + allowed],
+  ["origin=Request", "query/origin " + allowed],
+  ["origin=failure&origin=failure", "query/origin " + once],
+  ["origin=request&origin=trigger", "query/origin " + once],
+  ["after=", alphabet],
+  ["after=%21" + cursor([1, "r1"]), alphabet],
+  ["after=" + cursor([1, "r".repeat(400)]), "query/after must NOT have more than 512 characters"],
+  ["after=" + cursor([1, "r1"]) + "&after=" + cursor([1, "r1"]), "query/after " + once],
+])("GET /runs?%s is refused with 400 and the rule it breaks", async (query, message) => {
+  const got = await stubApp().ask("GET", "/runs?" + query);
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
+});
+
+test.each([
   "after=" + Buffer.from("not json").toString("base64url"),
   "after=" + cursor({ startedAt: 1, runId: "r1" }),
   "after=" + cursor([1]),
   "after=" + cursor([1, "r1", 2]),
   "after=" + cursor(["1", "r1"]),
   "after=" + cursor([1, 1]),
-  "after=" + cursor([1, "r".repeat(400)]),
-  "after=" + cursor([1, "r1"]) + "&after=" + cursor([1, "r1"]),
-])("GET /runs?%s is refused with 400", async query => {
+])("GET /runs?%s, no cursor the route can read, is refused with 400 and no message", async query => {
   const got = await stubApp().ask("GET", "/runs?" + query);
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
 });

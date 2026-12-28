@@ -1,6 +1,7 @@
-import { type RunSummary, runStatuses } from "@quasit/core";
+import type { ListRunsParams } from "@quasit/api";
+import type { RunSummary } from "@quasit/core";
 
-import { parameters, type QueryValues, runFilter } from "./run-filter.js";
+import { runsKept } from "./run-filter.js";
 
 /** One page of `GET /runs`, and the cursor of the page after it when a matching run follows. */
 export interface RunPage {
@@ -16,22 +17,18 @@ interface Query {
 
 type Position = readonly [startedAt: number, runId: string];
 
-/** Long enough for any cursor this route writes for an engine's run IDs, short enough to refuse junk early. */
-const maxCursor = 512;
-
-/** The page `GET /runs` asks for; `undefined` when a parameter is given wrongly. */
-export function listQuery(values: QueryValues): Query | undefined {
-  const filter = runFilter(values);
-  const given = parameters(values, ["limit", "status", "after"]);
-  if (!filter || !given) return undefined;
-  const [limit, status, after] = given;
-  const count = limit ?? "50";
-  if (!/^[1-9]\d{0,2}$/.test(count) || Number(count) > 500) return undefined;
-  if (status !== undefined && !(runStatuses as readonly string[]).includes(status)) return undefined;
+/**
+ * The page `GET /runs` asks for, in parameters the API document has checked; `undefined` when `after` is no cursor
+ * it can read.
+ */
+export function listQuery({ limit = 50, status, after, ...asked }: ListRunsParams): Query | undefined {
   const position = after === undefined ? undefined : readCursor(after);
-  if (after !== undefined && !position) return undefined;
-  const keep = (summary: RunSummary) => filter(summary) && (status === undefined || summary.status === status);
-  return { limit: Number(count), keep, ...(position && { after: position }) };
+  if (after !== undefined && !position) {
+    return undefined;
+  }
+  const kept = runsKept(asked);
+  const keep = (summary: RunSummary) => kept(summary) && (status === undefined || summary.status === status);
+  return { limit, keep, ...(position && { after: position }) };
 }
 
 /** Newest first by `startedAt`, then by `runId` in reverse code-unit order, so that the order is total. */
@@ -62,8 +59,8 @@ function writeCursor(at: Position) {
   return Buffer.from(JSON.stringify(at)).toString("base64url");
 }
 
+/** The position a cursor names, whose length and alphabet the API document has checked. */
 function readCursor(cursor: string): Position | undefined {
-  if (cursor.length > maxCursor || !/^[\w-]+$/.test(cursor)) return undefined;
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));

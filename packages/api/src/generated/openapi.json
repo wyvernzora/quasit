@@ -265,6 +265,124 @@
         }
       }
     },
+    "/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "List the recorded runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin",
+        "description": "Lists the run summaries in history newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so the order is total and the same on every request. `next` is present exactly when another matching run follows the page; sent back as `after` with the same filters, it answers the page after. A cursor names a place in the order, not a run, so it still works after its run is gone, and following `next` never answers a run twice and never skips one that was there when the first page was read and still matches. A run that starts while a client pages normally sorts before the cursor and is not seen. Every filter given narrows the list, all of them together. A parameter given more than once is refused, and parameters the route does not know are ignored. A list only reads history: it never calls a task, a tool or a model. Each request reads every run summary in history, so its cost grows with history whatever the filters and the page.\n",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most runs the page holds, 50 when not given.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of exactly this task.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only the runs with this status.",
+            "schema": {
+              "$ref": "#/components/schemas/RunStatus"
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs the workflow with this ID started, whatever it was named then.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the page before, which answers the page after it. A cursor is opaque: build none and read none, only send back one the server gave. One that the server cannot read is refused with `invalid` without a message.\n",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "runs"
+                  ],
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "description": "The page's runs, newest first.",
+                      "items": {
+                        "$ref": "#/components/schemas/RunSummary"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "description": "Present when another matching run follows; the cursor of the page after."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`. With a `message`, a parameter breaks its rule; without one, `after` is no cursor the server can read.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
     "/runs/stats": {
       "get": {
         "operationId": "readRunStats",
