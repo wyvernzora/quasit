@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { join, sep } from "node:path";
 
@@ -19,6 +20,16 @@ async function entry(path: string) {
   }
 }
 
+/** Refuse a step that is a symbolic link or on another file system than the root's. */
+function refuseCrossing(path: string, part: string, found: Stats, device: number) {
+  if (found.isSymbolicLink()) {
+    refuse(path, "The path passes through a symbolic link at " + part);
+  }
+  if (found.dev !== device) {
+    refuse(path, "The path passes through a mount at " + part);
+  }
+}
+
 /**
  * Refuse a save to `path`, a path from the workspace's real root `root`, unless every existing step to it is a
  * directory of the root's own file system, the target is a regular file or absent, and the nearest existing parent
@@ -35,12 +46,7 @@ export async function guardTarget(root: string, device: number, path: string) {
     if (!found) {
       break;
     }
-    if (found.isSymbolicLink()) {
-      refuse(path, "The path passes through a symbolic link at " + part);
-    }
-    if (found.dev !== device) {
-      refuse(path, "The path passes through a mount at " + part);
-    }
+    refuseCrossing(path, part, found, device);
     exists = index === parts.length - 1;
     if (exists && !found.isFile()) {
       refuse(path, "Expected a regular file");

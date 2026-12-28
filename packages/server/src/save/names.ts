@@ -23,6 +23,12 @@ async function names(root: string, directory: string) {
   }
 }
 
+/** The path that `at`, new at `part`, differs from only in case: an existing name or a new step of the same save. */
+function clashOf(existing: string[] | undefined, part: string, at: string, fresh: ReadonlyMap<string, string>) {
+  const twin = existing?.find(name => folded(name) === folded(part));
+  return twin === undefined ? fresh.get(folded(at)) : at.slice(0, -part.length) + twin;
+}
+
 /**
  * Refuse a save with a path that a disk which ignores case would take for another. The load
  * under the overlay compares paths exactly, so on such a disk `tasks/Foo/task.md` would overwrite `tasks/foo`, unseen.
@@ -45,8 +51,7 @@ export async function refuseFolded(root: string, paths: Iterable<string>) {
       if (existing?.includes(part)) {
         continue;
       }
-      const twin = existing?.find(name => folded(name) === folded(part));
-      const clash = twin === undefined ? fresh.get(folded(at)) : at.slice(0, -part.length) + twin;
+      const clash = clashOf(existing, part, at, fresh);
       if (clash !== undefined && clash !== at) {
         throw new QuasitError(
           codes.invalid,
