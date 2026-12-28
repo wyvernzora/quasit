@@ -1,4 +1,4 @@
-import { invalid, pointer } from "../compile.js";
+import { invalid, pointer } from "../invalid.js";
 import type { Json } from "../../json.js";
 
 /**
@@ -13,13 +13,27 @@ const sameDocument = /^#(?:\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)
 
 // Decode each segment as Ajv does, then re-escape it as an inspected location would be.
 function target(ref: Json) {
-  if (typeof ref !== "string" || !sameDocument.test(ref)) return undefined;
+  if (typeof ref !== "string" || !sameDocument.test(ref)) {
+    return undefined;
+  }
   try {
     const segments = ref.slice(1).split("/").slice(1).map(decodeURIComponent);
     return segments.map(segment => "/" + pointer(segment.replaceAll("~1", "/").replaceAll("~0", "~"))).join("");
   } catch {
     return undefined;
   }
+}
+
+function resolveTargets(refs: ReadonlyMap<string, Json>, children: ReadonlyMap<string, unknown>, path: string) {
+  const targets = new Map<string, string>();
+  for (const [at, ref] of refs) {
+    const found = target(ref);
+    if (found === undefined || !children.has(found)) {
+      throw invalid("Unresolvable reference at " + path + at + "/$ref");
+    }
+    targets.set(at, found);
+  }
+  return targets;
 }
 
 /**
@@ -37,28 +51,35 @@ export function checkReferences(
   refs: ReadonlyMap<string, Json>,
   path: string,
 ) {
-  const targets = new Map<string, string>();
-  for (const [at, ref] of refs) {
-    const found = target(ref);
-    if (found === undefined || !children.has(found)) throw invalid("Unresolvable reference at " + path + at + "/$ref");
-    targets.set(at, found);
-  }
+  const targets = resolveTargets(refs, children, path);
   const sizes = new Map<string, number>();
   const open = new Set<string>();
   // `via` is the last reference followed to reach `at`. Every cycle passes through one.
   function size(at: string, via: string): number {
     const known = sizes.get(at);
-    if (known !== undefined) return known;
-    if (open.has(at)) throw invalid(("Recursive reference at " + path + via).slice(0, 512));
+    if (known !== undefined) {
+      return known;
+    }
+    if (open.has(at)) {
+      throw invalid(("Recursive reference at " + path + via).slice(0, 512));
+    }
     open.add(at);
     let total = 1;
-    for (const child of children.get(at) ?? []) total += size(child, via);
+    for (const child of children.get(at) ?? []) {
+      total += size(child, via);
+    }
     // Each definition is checked and bounded by itself. It counts where a reference uses it.
-    for (const child of definitions.get(at) ?? []) size(child, via);
+    for (const child of definitions.get(at) ?? []) {
+      size(child, via);
+    }
     const next = targets.get(at);
-    if (next !== undefined) total += size(next, at + "/$ref");
+    if (next !== undefined) {
+      total += size(next, at + "/$ref");
+    }
     open.delete(at);
-    if (total > maxExpansion) throw invalid(`Exceeded ${String(maxExpansion)} subschemas expanded through references.`);
+    if (total > maxExpansion) {
+      throw invalid(`Exceeded ${String(maxExpansion)} subschemas expanded through references.`);
+    }
     sizes.set(at, total);
     return total;
   }

@@ -39,8 +39,9 @@ it("compiles references and combinators that the strict subset rejects", () => {
   const validate = compileForeignSchema(target);
   expect(validate({ target: 7 })).toBe(true);
   expect(validate({ target: "ord-7" })).toBe(true);
-  for (const value of [{ target: 0 }, { target: "7" }, { target: 7, extra: true }, {}])
+  for (const value of [{ target: 0 }, { target: "7" }, { target: 7, extra: true }, {}]) {
     expect(validate(value)).toBe(false);
+  }
 });
 
 it("validates the original value without coercion, defaults or property removal", () => {
@@ -76,8 +77,13 @@ it("selects draft-07 or 2020-12 from $schema and rejects other dialects", () => 
     false,
   );
   rejects(() => compileForeignSchema({ ...legacy, $schema: "https://json-schema.org/draft/2020-12/schema" }));
-  for (const $schema of ["http://json-schema.org/draft-04/schema#", "https://json-schema.org/draft/2019-09/schema", 7])
+  for (const $schema of [
+    "http://json-schema.org/draft-04/schema#",
+    "https://json-schema.org/draft/2019-09/schema",
+    7,
+  ]) {
     rejects(() => compileForeignSchema({ type: "object", $schema }), "Unsupported $schema at /$schema");
+  }
 });
 
 it("rejects unknown and ignored keywords instead of dropping them", () => {
@@ -86,7 +92,9 @@ it("rejects unknown and ignored keywords instead of dropping them", () => {
     { type: "object", then: { required: ["id"] } },
     { type: "object", properties: { id: { type: "string", nullable: "yes" } } },
   ];
-  for (const schema of cases) rejects(() => compileForeignSchema(schema));
+  for (const schema of cases) {
+    rejects(() => compileForeignSchema(schema));
+  }
 });
 
 it("rejects asynchronous schemas and prototype property names", () => {
@@ -96,8 +104,9 @@ it("rejects asynchronous schemas and prototype property names", () => {
 });
 
 it("requires an object root", () => {
-  for (const schema of [{ type: "string" }, { anyOf: [{ type: "object" }] }])
+  for (const schema of [{ type: "string" }, { anyOf: [{ type: "object" }] }]) {
     rejects(() => compileForeignSchema(schema, "/input"), "Set /input/type to object.");
+  }
 });
 
 it("applies the size limit", () => {
@@ -121,7 +130,9 @@ it.each([
   ["if", (child: JsonObject) => ({ if: child, then: true })],
 ])("allows 12 nested levels through %s and rejects 13", (_keyword, wrap) => {
   let nested: JsonObject = { type: "string" };
-  for (let depth = 0; depth < 11; depth++) nested = wrap(nested);
+  for (let depth = 0; depth < 11; depth++) {
+    nested = wrap(nested);
+  }
   const at12 = { type: "object", properties: { child: nested } };
   expect(() => compileForeignSchema(at12)).not.toThrow();
   rejects(
@@ -148,12 +159,15 @@ it("fails unresolvable and remote references without any I/O", () => {
     "id.json",
     "file:///etc/passwd",
     "http://json-schema.org/draft-07/schema#",
-  ])
+  ]) {
     rejects(
       () => compileForeignSchema({ type: "object", properties: { id: { $ref } } }),
       "Unresolvable reference at /properties/id/$ref",
     );
-  for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  }
+  for (const spy of spies) {
+    expect(spy).not.toHaveBeenCalled();
+  }
 });
 
 it("rejects $id in both dialects, including a draft-07 anchor", () => {
@@ -169,7 +183,9 @@ it("rejects $id in both dialects, including a draft-07 anchor", () => {
     [{ type: "object", properties: { id: { $id: "id.json", type: "integer" } } }, "/properties/id/$id"],
     [{ $schema: modern, type: "object", $defs: { id: { $id: "id.json" } } }, "/$defs/id/$id"],
   ];
-  for (const [schema, at] of cases) rejects(() => compileForeignSchema(schema), "Unsupported keyword at " + at);
+  for (const [schema, at] of cases) {
+    rejects(() => compileForeignSchema(schema), "Unsupported keyword at " + at);
+  }
 });
 
 it("bounds error messages", () => {
@@ -188,28 +204,32 @@ it("rejects dynamic and recursive references and anchors", () => {
     ["$dynamicAnchor", "node"],
     ["$recursiveRef", "#"],
     ["$recursiveAnchor", true],
-  ] as const)
+  ] as const) {
     rejects(
       () =>
         compileForeignSchema({ $schema: modern, type: "object", $defs: defs, properties: { x: { [keyword]: value } } }),
       "Unsupported keyword at /properties/x/" + keyword,
     );
+  }
 });
 
 it("resolves references only to inspected subschemas of the document", () => {
   let nested: JsonObject = { type: "string" };
-  for (let depth = 0; depth < 14; depth++) nested = { not: nested };
+  for (let depth = 0; depth < 14; depth++) {
+    nested = { not: nested };
+  }
   for (const [keyword, value, $ref] of [
     ["default", nested, "#/default"],
     ["const", nested, "#/const"],
     ["examples", [nested], "#/examples/0"],
     ["enum", [nested], "#/enum/0"],
     ["properties", { y: { type: "string" } }, "#/properties"],
-  ] as [string, Json, string][])
+  ] as [string, Json, string][]) {
     rejects(
       () => compileForeignSchema({ type: "object", [keyword]: value, properties: { x: { $ref } } }),
       "Unresolvable reference at /properties/x/$ref",
     );
+  }
   const unused = { type: "object", $defs: { a: { $ref: "https://example.invalid/x.json" } } };
   rejects(() => compileForeignSchema(unused), "Unresolvable reference at /$defs/a/$ref");
   const local = compileForeignSchema({
@@ -280,8 +300,9 @@ it("accepts only a JSON Pointer that every resolver reads the same way", () => {
     "",
     "?#/definitions/leaf",
     "schema#/definitions/leaf",
-  ])
+  ]) {
     rejects(() => check($ref), "Unresolvable reference at /properties/x/$ref");
+  }
 });
 
 it("enforces each dialect's vocabulary instead of Ajv's extensions", () => {
@@ -293,7 +314,9 @@ it("enforces each dialect's vocabulary instead of Ajv's extensions", () => {
     [{ type: "object", contentSchema: { type: "string" } }, "/contentSchema"],
     [{ $schema: modern, type: "object", $vocabulary: {} }, "/$vocabulary"],
   ];
-  for (const [schema, at] of cases) rejects(() => compileForeignSchema(schema), "Unsupported keyword at " + at);
+  for (const [schema, at] of cases) {
+    rejects(() => compileForeignSchema(schema), "Unsupported keyword at " + at);
+  }
   const annotations = {
     title: "t",
     description: "d",
@@ -319,13 +342,15 @@ it("rejects uniqueItems unless every item has one scalar type", () => {
     type: "object",
     properties: { list: { type: "array", uniqueItems: true, ...extra } },
   });
-  for (const extra of [{}, { items: { type: "object" } }])
+  for (const extra of [{}, { items: { type: "object" } }]) {
     rejects(
       () => compileForeignSchema(array(extra))({ list }),
       "Unsupported uniqueItems at /properties/list/uniqueItems",
     );
-  for (const extra of [{ items: { type: ["string", "number"] } }, { items: [{ type: "string" }] }, { items: {} }])
+  }
+  for (const extra of [{ items: { type: ["string", "number"] } }, { items: [{ type: "string" }] }, { items: {} }]) {
     rejects(() => compileForeignSchema(array(extra)), "Unsupported uniqueItems at /properties/list/uniqueItems");
+  }
   const prefixed = { $schema: modern, ...array({ prefixItems: [{ type: "object" }], items: { type: "string" } }) };
   rejects(() => compileForeignSchema(prefixed), "Unsupported uniqueItems");
   for (const [type, item] of [
@@ -369,7 +394,9 @@ it("bounds how far references expand", () => {
 it("counts a definition where it is used, not where it is declared", () => {
   // Each definition refers once to the next, so nothing multiplies however long the chain is.
   const $defs: Record<string, JsonObject> = { d500: { type: "string" } };
-  for (let index = 0; index < 500; index++) $defs[`d${String(index)}`] = { $ref: `#/$defs/d${String(index + 1)}` };
+  for (let index = 0; index < 500; index++) {
+    $defs[`d${String(index)}`] = { $ref: `#/$defs/d${String(index + 1)}` };
+  }
   const chain = compileForeignSchema({ type: "object", $defs, properties: { x: { $ref: "#/$defs/d0" } } });
   expect([chain({ x: "a" }), chain({ x: 1 })]).toEqual([true, false]);
 });
@@ -499,8 +526,9 @@ it("compiles a Pydantic-style schema", () => {
     { name: "a", home, status: "pending" },
     { name: "a", home, work: { zip: null } },
     { name: "a", home, previous: [{}] },
-  ])
+  ]) {
     expect(validate(value)).toBe(false);
+  }
 });
 
 it("compiles a zod-to-json-schema-style schema", () => {
@@ -549,8 +577,9 @@ it("compiles a zod-to-json-schema-style schema", () => {
     { billing, shipping: { city: "A" }, items: [] },
     { billing, items: [], gift: { ...item, kind: "other" } },
     { billing: { ...billing, extra: 1 }, items: [] },
-  ])
+  ]) {
     expect(validate(value)).toBe(false);
+  }
 });
 
 it("rejects a prototype name as a key of any keyword that maps names", () => {
@@ -570,7 +599,9 @@ it("finds every duplicate scalar, including a prototype name", () => {
   });
   const strings = compileForeignSchema(list("string"));
   expect(strings({ list: ["__proto__", "constructor", "a"] })).toBe(true);
-  for (const name of ["__proto__", "constructor", "a"]) expect(strings({ list: [name, "b", name] })).toBe(false);
+  for (const name of ["__proto__", "constructor", "a"]) {
+    expect(strings({ list: [name, "b", name] })).toBe(false);
+  }
   expect(compileForeignSchema(list("number"))({ list: [1, 2, 1.0] })).toBe(false);
   expect(compileForeignSchema(list("integer"))({ list: [0, -0] })).toBe(false);
   expect(compileForeignSchema(list("boolean"))({ list: [true, false] })).toBe(true);
@@ -600,10 +631,18 @@ it("rejects unevaluatedProperties, which the validator tracks through inherited 
 
 it("accepts decimal multiples that binary division misses by a rounding error", () => {
   const multiple = (multipleOf: number) => compileForeignSchema({ type: "object", properties: { x: { multipleOf } } });
-  const [cents, tenths, whole] = [multiple(0.01), multiple(0.1), multiple(1)];
-  for (const x of [0.29, 0.57, 1.1, 19.99, 0]) expect([x, cents({ x })]).toEqual([x, true]);
-  for (const x of [0.3, 0.7, 1234567.8]) expect([x, tenths({ x })]).toEqual([x, true]);
-  for (const x of [0.295, 0.2901, 19.999]) expect([x, cents({ x })]).toEqual([x, false]);
+  const cents = multiple(0.01);
+  const tenths = multiple(0.1);
+  const whole = multiple(1);
+  for (const x of [0.29, 0.57, 1.1, 19.99, 0]) {
+    expect([x, cents({ x })]).toEqual([x, true]);
+  }
+  for (const x of [0.3, 0.7, 1234567.8]) {
+    expect([x, tenths({ x })]).toEqual([x, true]);
+  }
+  for (const x of [0.295, 0.2901, 19.999]) {
+    expect([x, cents({ x })]).toEqual([x, false]);
+  }
   expect([tenths({ x: 0.35 }), whole({ x: 1.5 }), whole({ x: 3 })]).toEqual([false, false, true]);
 });
 
@@ -613,9 +652,13 @@ it("compares const and enum values as JSON, whatever their keys are named", () =
   expect(constant({ toString: "b", valueOf: 1 })).toBe(false);
   const allowed: Json[] = [{}, [1, { a: null }], { a: [] }, 0, "a", null];
   const listed = compileForeignSchema({ type: "object", properties: { x: { enum: allowed } } });
-  for (const x of allowed) expect([x, listed({ x })]).toEqual([x, true]);
+  for (const x of allowed) {
+    expect([x, listed({ x })]).toEqual([x, true]);
+  }
   const others: Json[] = [{ toString: "a" }, { valueOf: 1 }, [1, { a: 1 }], [1], { a: {} }, [], "0", 1, false];
-  for (const x of others) expect([x, listed({ x })]).toEqual([x, false]);
+  for (const x of others) {
+    expect([x, listed({ x })]).toEqual([x, false]);
+  }
   expect(listed(JSON.parse('{"x":{"__proto__":1}}') as JsonObject)).toBe(false);
 });
 
@@ -632,8 +675,12 @@ it("checks multipleOf in decimal, whatever the size of the value", () => {
   ];
   for (const [step, multiples, others] of cases) {
     const valid = multiple(step);
-    for (const x of multiples) expect([step, x, valid({ x })]).toEqual([step, x, true]);
-    for (const x of others) expect([step, x, valid({ x })]).toEqual([step, x, false]);
+    for (const x of multiples) {
+      expect([step, x, valid({ x })]).toEqual([step, x, true]);
+    }
+    for (const x of others) {
+      expect([step, x, valid({ x })]).toEqual([step, x, false]);
+    }
   }
   const infinite = JSON.parse("1e400") as number;
   expect([multiple(1)({ x: infinite }), multiple(infinite)({ x: 4 })]).toEqual([false, false]);

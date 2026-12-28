@@ -1,7 +1,7 @@
 import { Ajv, type Options, type SchemaObject, type ValidateFunction } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
-import { invalid } from "../compile.js";
+import { invalid } from "../invalid.js";
 import type { Json, JsonObject } from "../../json.js";
 
 import { jsonKeywords } from "./keywords.js";
@@ -38,7 +38,8 @@ function draft07Meta(ajv: Ajv) {
 // Shared instances only check schemas against their meta-schema and never retain them. A schema is JSON
 // like any other value, so they compare its values with the same keywords as the validators they check.
 // `problem` says what is wrong with a schema according to its meta-schema, if anything.
-const [meta07, meta2020] = [new Ajv(options), new Ajv2020(options)];
+const meta07 = new Ajv(options);
+const meta2020 = new Ajv2020(options);
 [meta07, meta2020].forEach(jsonKeywords);
 const check07 = draft07Meta(meta07);
 const draft07 = {
@@ -57,7 +58,9 @@ const dialects = new Map<string, typeof draft07 | typeof draft2020>([
 function dialect(schema: JsonObject, basePath: string) {
   const { $schema = "http://json-schema.org/draft-07/schema" } = schema;
   const found = typeof $schema === "string" && dialects.get($schema.replace(/#$/, ""));
-  if (!found) throw invalid("Unsupported $schema at " + basePath + "/$schema");
+  if (!found) {
+    throw invalid("Unsupported $schema at " + basePath + "/$schema");
+  }
   return found;
 }
 
@@ -73,15 +76,20 @@ function dialect(schema: JsonObject, basePath: string) {
  * @throws A QuasitError with codes.invalid for unsupported, oversized or unresolvable schemas.
  */
 export function compileForeignSchema(schema: Json, basePath = ""): ValidateFunction<JsonObject> {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema) || schema.type !== "object")
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema) || schema.type !== "object") {
     throw invalid("Set " + basePath + "/type to object.");
-  if (Buffer.byteLength(JSON.stringify(schema)) > 32768) throw invalid("Exceeded the 32 KiB schema limit.");
+  }
+  if (Buffer.byteLength(JSON.stringify(schema)) > 32768) {
+    throw invalid("Exceeded the 32 KiB schema limit.");
+  }
   const found = dialect(schema, basePath);
   const { problem, create } = found;
   inspectForeignSchema(schema, basePath, found === draft2020);
   try {
     const wrong = problem(schema);
-    if (wrong) throw new Error(wrong);
+    if (wrong) {
+      throw new Error(wrong);
+    }
     // Without meta-schemas, a reference to a well-known URI cannot resolve outside the document.
     return create({ meta: false, validateSchema: false }).compile<JsonObject>(schema);
   } catch (error) {
