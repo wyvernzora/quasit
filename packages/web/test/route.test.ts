@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   commitHash,
+  connectionHash,
   copyHash,
   folderHash,
   newWorkflowHash,
@@ -65,9 +66,17 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
 test("a hash names each screen not built yet, which ignores anything after its name", () => {
   expect(route("#dashboard")).toEqual({ view: "dashboard" });
   expect(route("#notifications")).toEqual({ view: "notifications" });
-  expect(route("#connections")).toEqual({ view: "connections" });
   expect(route("#settings")).toEqual({ view: "settings" });
   expect(route("#settings/server?x=1")).toEqual({ view: "settings" });
+});
+
+test("a hash names the connections or one connection's page, its name escaped", () => {
+  expect(route("#connections")).toEqual({ view: "connections" });
+  expect(route("#connections/tickets")).toEqual({ view: "connections", connection: "tickets" });
+  expect(connectionHash()).toBe("#connections");
+  expect(connectionHash("a b/c")).toBe("#connections/a%20b%2Fc");
+  expect(route(connectionHash("a b/c"))).toEqual({ view: "connections", connection: "a b/c" });
+  expect(route(connectionHash("__proto__"))).toEqual({ view: "connections", connection: "__proto__" });
 });
 
 test("a hash names the task list narrowed to a set, which a task's page cannot be mistaken for", () => {

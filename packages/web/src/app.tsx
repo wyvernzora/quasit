@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { addAnswer, type Answer } from "./answers.js";
+import { ConnectionsScreen } from "./connections-view.js";
 import { ConsoleHeader } from "./console-header.js";
 import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
@@ -14,7 +15,7 @@ import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
 import { useRoute } from "./use-route.js";
-import { settingsScreen, useSettings } from "./use-settings.js";
+import { settingsKey, useSettings } from "./use-settings.js";
 import { ViewBoundary } from "./view-boundary.js";
 import { WorkflowScreens } from "./workflow-screens.js";
 import { isKeptPlan } from "./stored.js";
@@ -36,7 +37,7 @@ export function App() {
     setLive(typed);
   };
   const [notice, setNotice] = useState("");
-  const settings = useSettings(settingsScreen(at.view));
+  const settings = useSettings(settingsKey(at));
   const problems = settings.state.answer?.problems;
   const useAnswer = (target: string, answer: Answer) => {
     try {
@@ -83,6 +84,7 @@ export function App() {
                 <NotificationsView show={at.show ?? "all"} settings={settings.state} />
               </ViewBoundary>
             )}
+            <ConnectionsScreen active={at.view === "connections"} at={at} settings={settings} />
             {unbuilt.map(
               screen =>
                 at.view === screen && (

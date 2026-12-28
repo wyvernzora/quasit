@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from "react";
+
+import { describe, get } from "./api.js";
+import type { SecretsAnswer } from "./connection-state.js";
+import type { ContractsAnswer } from "./may-call.js";
+import type { Outcome } from "./poll-state.js";
+import type { TasksAnswer } from "./tasks.js";
+import type { SettingsStore } from "./use-settings.js";
+
+/** One read: its latest answer, why the latest failed, and whether one is in flight. */
+export interface Loaded<T> {
+  readonly data?: T;
+  readonly error?: string;
+  readonly busy: boolean;
+}
+
+/**
+ * A read of `path` that starts on `load` and answers what it came to. Only the latest read settles the state, so an
+ * answer that a later read overtook is dropped; a failure keeps the answer before it.
+ */
+function useLoad<T>(path: string) {
+  const [state, setState] = useState<Loaded<T>>({ busy: false });
+  const latest = useRef(0);
+  const load = (): Promise<Outcome<T>> => {
+    const request = ++latest.current;
+    setState(previous => ({ ...previous, busy: true }));
+    return get<T>(path).then(
+      data => {
+        if (request === latest.current) setState({ data, busy: false });
+        return { data };
+      },
+      (error: unknown) => {
+        const outcome = { error: describe(error) };
+        if (request === latest.current) setState(previous => ({ ...previous, ...outcome, busy: false }));
+        return outcome;
+      },
+    );
+  };
+  return { ...state, load };
+}
+
+/**
+ * What the connections screens read beside the settings: the secrets the server keeps, the tools a run could call now
+ * with the connections that did not answer, and the tasks that bind them. They are read each time `opened` changes to
+ * a value other than `undefined`, and with the settings again on `refresh`, after each write; never on a timer.
+ */
+export function useConnectionReads(settings: SettingsStore, opened: string | undefined) {
+  const secrets = useLoad<SecretsAnswer>("/secrets");
+  const contracts = useLoad<ContractsAnswer>("/contracts");
+  const tasks = useLoad<TasksAnswer>("/tasks");
+  const refresh = () => {
+    void secrets.load();
+    void tasks.load();
+    return Promise.all([settings.reload(), contracts.load()]);
+  };
+  const refreshRest = () => {
+    void secrets.load();
+    void tasks.load();
+    void contracts.load();
+  };
+  useEffect(() => {
+    if (opened !== undefined) refreshRest();
+  }, [opened]);
+  return { secrets, contracts, tasks, refresh, refreshRest };
+}
+
+export type ConnectionReads = ReturnType<typeof useConnectionReads>;

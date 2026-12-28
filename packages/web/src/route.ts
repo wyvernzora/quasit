@@ -1,23 +1,21 @@
 import { notificationsRoute, runsRoute } from "./query-routes.js";
+import { type WorkflowTab, workflowsRoute } from "./workflow-route.js";
+
+export { workflowTabs, type WorkflowTab } from "./workflow-route.js";
 
 /** The tabs of a task's page, the first being the one a page opens on. */
 export const taskTabs = ["overview", "code", "runs", "workflows", "history"] as const;
 
 export type TaskTab = (typeof taskTabs)[number];
 
-/** The tabs of a workflow's page, the first being the one a page opens on. */
-export const workflowTabs = ["runs", "config", "code"] as const;
-
-export type WorkflowTab = (typeof workflowTabs)[number];
-
 /** The console's screens that have an address and a sidebar entry but are not built yet. */
-export const unbuilt = ["dashboard", "connections", "settings"] as const;
+export const unbuilt = ["dashboard", "settings"] as const;
 
 export type Unbuilt = (typeof unbuilt)[number];
 
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "files" | "workflows" | "notifications" | Unbuilt;
+  readonly view: "runs" | "tasks" | "files" | "workflows" | "notifications" | "connections" | Unbuilt;
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
@@ -37,10 +35,12 @@ export interface Route {
   readonly folder?: string;
   /** The workflow a new one is a copy of. */
   readonly copy?: string;
+  /** The connection whose page is open, by its name. */
+  readonly connection?: string;
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, the workflows, a screen not built yet such as
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
  * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
@@ -61,25 +61,11 @@ export function route(hash: string): Route {
   }
   if (view === "files") return { view: "files" };
   if (view === "workflows") return workflowsRoute(first, second, new URLSearchParams(query));
+  if (view === "connections") return first ? { view, connection: first } : { view };
   const screen = unbuilt.find(name => name === view);
   if (screen) return { view: screen };
   if (view === "notifications") return notificationsRoute(query);
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
-}
-
-/**
- * The workflows: the list, with `?folder=` narrowing it, a workflow's page by its ID on one of its tabs, or `new`, with
- * `?folder=` and `?task=` for what the new workflow starts filed under and with, or `?copy=` for the workflow it copies.
- */
-function workflowsRoute(first: string | undefined, second: string | undefined, query: URLSearchParams): Route {
-  const folder = query.get("folder");
-  const filed = folder === null ? {} : { folder };
-  if (!first) return { view: "workflows", ...filed };
-  if (first !== "new")
-    return { view: "workflows", id: first, wfTab: workflowTabs.find(tab => tab === second) ?? "runs" };
-  const task = query.get("task");
-  const copy = query.get("copy");
-  return { view: "workflows", id: "new", ...filed, ...(task && { task }), ...(copy && { copy }) };
 }
 
 /** The hash of the workflows list, narrowed to a folder unless it is `undefined`; "" is unsorted. */
@@ -98,6 +84,10 @@ export function newWorkflowHash(folder?: string, task?: string) {
 
 /** The hash of a new workflow that copies the one with `id`. */
 export const copyHash = (id: string) => "#workflows/new?" + new URLSearchParams({ copy: id }).toString();
+
+/** The hash of a connection's page, or of the connections without a name. */
+export const connectionHash = (name?: string) =>
+  "#connections" + (name === undefined ? "" : "/" + encodeURIComponent(name));
 
 /** The hash of a run, or of one call of it. */
 export function runHash(runId: string, invocationId?: string) {
