@@ -7,9 +7,8 @@ import { fail } from "./api-failure.js";
 import { globalRequest } from "./api-runs.js";
 import { workflowRunPath, workflowRunRoute } from "./api-workflow-run.js";
 import { jsonBody } from "./run-request.js";
-import { settingsDocument } from "./settings-document.js";
 import type { SettingsKeeper } from "./settings-keeper.js";
-import { isObject } from "./test-plan-request.js";
+import { settingsRequest } from "./settings-request.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { WorkflowGate } from "./workflow-gate.js";
 import type { RunOnce } from "./workflow-run.js";
@@ -44,17 +43,6 @@ export const settingsPaths: [string, string][] = [
 /** The largest body `PUT /settings` reads, counted while reading. A document of a few hundred kilobytes fits. */
 export const settingsMaxBytes = 1048576;
 
-/** What `PUT /settings` checks before it writes: the body's shape and then the document's. */
-async function request(body: unknown) {
-  if (!isObject(body)) throw new Error("Expected an object at /");
-  const unknown = Object.keys(body).find(key => key !== "version" && key !== "settings");
-  if (unknown !== undefined) throw new Error("Unknown field in /");
-  const { version } = body;
-  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
-    throw new Error("Expected a nonnegative safe integer at /version");
-  return { version, settings: await settingsDocument(body.settings, "/settings") };
-}
-
 /**
  * `GET /settings` answers the stored document, its version and the `problems` of the workflows the server cannot run.
  * `PUT /settings` replaces the whole document, only when the version it names is the one stored, so a client never
@@ -85,9 +73,9 @@ export function settingsRoute(
   };
   const limited = bodyLimit({ maxSize: settingsMaxBytes, onError: c => fail(c, codes.limit) });
   app.put("/settings", globalRequest, limited, async c => {
-    let checked: Awaited<ReturnType<typeof request>>;
+    let checked: Awaited<ReturnType<typeof settingsRequest>>;
     try {
-      checked = await request(await jsonBody(c));
+      checked = await settingsRequest(await jsonBody(c));
     } catch (error) {
       return refused(c, (error as Error).message);
     }
