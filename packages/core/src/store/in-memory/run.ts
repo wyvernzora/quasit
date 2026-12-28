@@ -1,7 +1,7 @@
 import { codes, QuasitError } from "../../errors.js";
 import type { RunStore } from "../run.js";
 import { runSummary } from "../../history/summary.js";
-import type { RunEvent, RunSummary } from "../../history/trace.js";
+import type { RunEvent, RunHeader, RunSummary } from "../../history/trace.js";
 
 interface StoredRun {
   summary: RunSummary;
@@ -19,37 +19,23 @@ export function inMemoryRunStore(): RunStore {
   const runs = new Map<string, StoredRun>();
   return {
     create(header) {
-      const { runId, task, startedAt, commit, test, overlayDigest, workflow, origin, failedRun } = header;
-      if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit)))
-        return Promise.reject(new QuasitError(codes.invalid, "Commit is not a hexadecimal object name"));
-      if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest)))
-        return Promise.reject(new QuasitError(codes.invalid, "Overlay digest is not a hexadecimal SHA-256 digest"));
-      if (runs.has(runId)) return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
-      const summary = runSummary({
-        runId,
-        task,
-        startedAt,
-        status: "running",
-        ...(commit !== undefined && { commit }),
-        ...(test === true && { test }),
-        ...(overlayDigest !== undefined && { overlayDigest }),
-        ...(workflow !== undefined && { workflow }),
-        ...(origin !== undefined && { origin }),
-        ...(failedRun !== undefined && { failedRun }),
-      });
-      runs.set(runId, { summary, events: [] });
-      return Promise.resolve();
+      return createRun(runs, header);
     },
     append(runId, event) {
       const run = runs.get(runId);
-      if (run?.summary.status !== "running")
+      if (run?.summary.status !== "running") {
         return Promise.reject(new QuasitError(codes.invalid, "Run is missing or ended"));
+      }
       run.events.push(structuredClone(event));
-      if (event.type === "ended") run.summary = { ...run.summary, status: event.status, endedAt: event.at };
+      if (event.type === "ended") {
+        run.summary = { ...run.summary, status: event.status, endedAt: event.at };
+      }
       return Promise.resolve();
     },
     async *list() {
-      for (const run of runs.values()) yield Promise.resolve(structuredClone(run.summary));
+      for (const run of runs.values()) {
+        yield Promise.resolve(structuredClone(run.summary));
+      }
     },
     read(runId) {
       const run = runs.get(runId);
@@ -58,11 +44,48 @@ export function inMemoryRunStore(): RunStore {
     interruptUnfinished() {
       const marked: RunSummary[] = [];
       for (const run of runs.values()) {
-        if (run.summary.status !== "running") continue;
+        if (run.summary.status !== "running") {
+          continue;
+        }
         run.summary = { ...run.summary, status: "interrupted" };
         marked.push(structuredClone(run.summary));
       }
       return Promise.resolve(marked);
     },
   };
+}
+
+function createRun(runs: Map<string, StoredRun>, header: RunHeader) {
+  const { runId, task, startedAt, commit, test, overlayDigest, workflow, origin, failedRun } = header;
+  const refusal = headerRefusal(commit, overlayDigest);
+  if (refusal) {
+    return Promise.reject(refusal);
+  }
+  if (runs.has(runId)) {
+    return Promise.reject(new QuasitError(codes.invalid, "Duplicate run"));
+  }
+  const summary = runSummary({
+    runId,
+    task,
+    startedAt,
+    status: "running",
+    ...(commit !== undefined && { commit }),
+    ...(test === true && { test }),
+    ...(overlayDigest !== undefined && { overlayDigest }),
+    ...(workflow !== undefined && { workflow }),
+    ...(origin !== undefined && { origin }),
+    ...(failedRun !== undefined && { failedRun }),
+  });
+  runs.set(runId, { summary, events: [] });
+  return Promise.resolve();
+}
+
+function headerRefusal(commit: unknown, overlayDigest: unknown) {
+  if (commit !== undefined && (typeof commit !== "string" || !objectName.test(commit))) {
+    return new QuasitError(codes.invalid, "Commit is not a hexadecimal object name");
+  }
+  if (overlayDigest !== undefined && (typeof overlayDigest !== "string" || !digest.test(overlayDigest))) {
+    return new QuasitError(codes.invalid, "Overlay digest is not a hexadecimal SHA-256 digest");
+  }
+  return undefined;
 }
