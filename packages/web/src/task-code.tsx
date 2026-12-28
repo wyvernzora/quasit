@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-import { type CheckAnswer, type FilesAnswer, get, post } from "./api.js";
+import { type FilesAnswer, get } from "./api.js";
 import { CodeView } from "./code-view.js";
+import { testReadiness, useCheck } from "./draft-check.js";
+import { loadDraft, useDraftState } from "./draft-store.js";
 import type { ContractsAnswer } from "./may-call.js";
 import type { Problem } from "./settings.js";
 import { noProblems, taskDiagnostics } from "./task-problems.js";
 import { TaskTestPanel } from "./task-test-panel.js";
-import { readStatus } from "./test-run.js";
 import type { TaskEntry } from "./tasks.js";
 import { useRead } from "./use-read.js";
 
@@ -22,10 +23,11 @@ interface Props {
 }
 
 /**
- * A task's Code tab: its implementation, read-only, over the Problems strip, beside the test panel. The files, the
- * tools and the check are read when the tab is first shown and again when the commit the server runs changes, or when
- * a read that failed is tried again; never on a timer. A working tree, which has no commit, changes on disk unseen,
- * so on one they are also read again each time the tab is shown again.
+ * A task's Code tab: its implementation over the Problems strip, beside the test panel. The files, the tools and the
+ * check are read when the tab is first shown and again when the commit the server runs changes, or when a read that
+ * failed is tried again; never on a timer. A working tree, which has no commit, changes on disk unseen, so on one they
+ * are also read again each time the tab is shown again. The check is of the working state, made again as it changes;
+ * while the draft could not be read, the strip and the test panel say so.
  */
 export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const [opened, setOpened] = useState(false);
@@ -33,25 +35,33 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const key = opened ? (commit ?? "") : undefined;
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
-  const check = useRead(() => post<CheckAnswer>("/check", {}), task.path === undefined ? undefined : key);
+  const draft = useDraftState();
+  const check = useCheck(task.path === undefined ? undefined : key, draft);
   const shownBefore = useRef(false);
   useEffect(() => {
     if (!shown) return;
-    if (shownBefore.current && commit === undefined) for (const read of [files, contracts, check]) read.reload();
+    if (shownBefore.current && commit === undefined) {
+      for (const read of [files, contracts]) read.reload();
+      check.reread();
+    }
     shownBefore.current = true;
   }, [shown]);
   const paths = tasks.flatMap(each => (each.path === undefined ? [] : [each.path]));
+  const unread =
+    draft.status === "unread" && draft.error !== undefined
+      ? { what: "The draft", error: draft.error, current: false, reload: () => void loadDraft() }
+      : undefined;
   const found =
     check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, paths) : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView task={task} commit={commit} files={files} check={check} found={found} />
+      <CodeView task={task} commit={commit} files={files} check={unread ?? check} found={found} />
       <TaskTestPanel
         task={task}
         tasks={tasks}
         commit={commit}
         contracts={contracts}
-        check={task.path === undefined ? undefined : readStatus(check)}
+        check={testReadiness(draft, task.path === undefined ? undefined : check)}
         problems={problems}
         errors={found.errors}
         shown={shown}

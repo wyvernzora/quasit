@@ -15,7 +15,7 @@ import { callTree } from "./trace.js";
  * how it failed, and the selected call's input and output. The tree is one tab stop: Up, Down, Home and End move.
  */
 export function TestResultView({
-  test: { n, pinned },
+  test: { n, pinned, draft },
   answer,
 }: {
   readonly test: TestResult;
@@ -33,7 +33,7 @@ export function TestResultView({
   const stopped = stoppedLine(answer);
   return (
     <>
-      <span className="font-semibold">{resultCaption(n, answer)}</span>
+      <span className="font-semibold">{resultCaption(n, answer, draft)}</span>
       {stopped !== undefined && (
         <span className="flex items-start gap-1.5 font-semibold text-bad">
           <Icon name="stopped" className="mt-0.5" />

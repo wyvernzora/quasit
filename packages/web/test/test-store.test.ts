@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
+import { typed } from "../src/draft-store.js";
 import { addTest, refusalText, startTest, testsOf } from "../src/test-store.js";
 
 afterEach(() => {
@@ -78,4 +79,20 @@ test("an answer that names no run keeps no test and says one may have started", 
     "The server did not answer, so a run of unnamed may have started: look for it in Runs.",
   );
   expect(testsOf("t/unnamed")).toEqual([]);
+});
+
+test("a test sends the draft's files as the page has them, unsent ones too; one with no changes sends none", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(() =>
+    Promise.resolve(new Response(JSON.stringify({ runId: "r" }), { status: 202 })),
+  );
+  vi.stubGlobal("fetch", fetch);
+  typed("t/task.ts", "x", "x0");
+  await startTest("t/draft", { task: "t/draft" });
+  typed("t/task.ts", "x0", "x0");
+  await startTest("t/draft", { task: "t/draft" });
+  vi.useRealTimers();
+  const bodies = fetch.mock.calls.map(([, init]) => JSON.parse(init?.body as string) as unknown);
+  expect(bodies).toEqual([{ task: "t/draft", overlay: { "t/task.ts": "x" } }, { task: "t/draft" }]);
+  expect(testsOf("t/draft").map(({ draft }) => draft)).toEqual([undefined, true]);
 });

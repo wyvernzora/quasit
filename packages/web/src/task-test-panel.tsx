@@ -2,19 +2,19 @@ import { useMemo, useState } from "react";
 
 import { callPaths } from "./call-paths.js";
 import type { ReadState } from "./code-view.js";
-import { Chip } from "./chip.js";
 import type { ContractsAnswer } from "./may-call.js";
 import type { Problem } from "./settings.js";
 import type { TaskEntry } from "./tasks.js";
+import { TestAgainst } from "./test-against.js";
 import { TestCallRows } from "./test-call-rows.js";
 import { TestFooter } from "./test-footer.js";
 import { TestInput } from "./test-input.js";
 import { modeCounts } from "./test-modes.js";
 import { TestOffer } from "./test-offer.js";
-import { againstText } from "./test-outcome.js";
 import { offerable } from "./test-pins.js";
 import { TestResults } from "./test-results.js";
-import { readStatus, type ReadStatus, testPlan } from "./test-run.js";
+import type { Readiness } from "./draft-check.js";
+import { readStatus, testPlan } from "./test-run.js";
 import { refusalText, startTest, useTests } from "./test-store.js";
 import { useTestPlan } from "./use-test-plan.js";
 import { useTestSource } from "./use-test-source.js";
@@ -24,8 +24,8 @@ interface Props {
   readonly tasks: readonly TaskEntry[];
   readonly commit: string | undefined;
   readonly contracts: ReadState<ContractsAnswer>;
-  /** Where the check stands, none for a task without a path, which is not checked. */
-  readonly check: ReadStatus | undefined;
+  /** Whether the draft and, for a task with a path, the check let a test start. */
+  readonly check: Readiness;
   readonly problems: readonly Problem[];
   /** How many errors the Problems strip shows, which keep the tests from running. */
   readonly errors: number;
@@ -74,7 +74,7 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-[16px] font-bold">Test</h2>
-          <Chip>against {againstText(commit)}</Chip>
+          <TestAgainst commit={commit} />
         </div>
         <TestInput task={task.name} {...{ source, input, setInput, unpin, shown }} error={plan.inputError} />
         <TestCallRows

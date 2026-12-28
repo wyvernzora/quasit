@@ -20,7 +20,12 @@ interface Props {
   readonly task: TaskEntry;
   readonly commit: string | undefined;
   readonly files: ReadState<FilesAnswer>;
-  readonly check: ReadState<CheckAnswer>;
+  /** The check, whether its answer is of exactly the text shown, and whether it failed as the server takes no files. */
+  readonly check: ReadState<CheckAnswer> & {
+    readonly current: boolean;
+    readonly off?: boolean;
+    readonly what?: string;
+  };
   /** What the check found that is the task's own, and how many errors lie elsewhere. */
   readonly found: TaskProblems;
 }
@@ -41,7 +46,7 @@ export function CodeView({ task, commit, files, check, found }: Props) {
   if (draft.status === "read" || (draft.status === "unread" && draft.error !== undefined))
     return (
       <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
-        <DraftCode task={{ name: task.name, path }} files={files} found={found} current={draft.files.size === 0} />
+        <DraftCode task={{ name: task.name, path }} files={files} found={found} current={check.current} />
         {strip}
       </section>
     );

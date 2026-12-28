@@ -12,9 +12,14 @@ export const againstText = (commit: string | undefined) =>
 /** A test's button: its number and its status in the run screens' word. */
 export const resultLabel = (n: number, status: string) => "Test " + String(n) + ", " + statusLook(status).word;
 
-/** The line over a test's calls: its number, its status and the version it ran. */
-export const resultCaption = (n: number, { run }: RunAnswer) =>
-  "Test " + String(n) + ", " + statusLook(run.status).word.toLowerCase() + ", against " + againstText(run.commit);
+/** The line over a test's calls: its number, its status and the version it ran, the draft when it sent its files. */
+export const resultCaption = (n: number, { run }: RunAnswer, draft = false) =>
+  "Test " +
+  String(n) +
+  ", " +
+  statusLook(run.status).word.toLowerCase() +
+  ", against " +
+  (draft ? "the draft" : againstText(run.commit));
 
 /**
  * Why a test did not succeed: the first call of its trace to fail, by its name and the server's text, such as a

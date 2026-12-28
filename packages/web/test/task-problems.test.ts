@@ -8,6 +8,7 @@ import {
   isNote,
   markedLines,
   problemsHeading,
+  stripHeading,
   taskDiagnostics,
 } from "../src/task-problems.js";
 
@@ -79,4 +80,11 @@ test("only a diagnostic of the manifest opens the Overview tab", () => {
 test("the code marks the lines its own file's diagnostics name", () => {
   const found = [at(path + "/task.ts", 4), at(path + "/task.ts", 5), at(path + "/task.ts"), at(path + "/task.yaml", 2)];
   expect([...markedLines(found, path + "/task.ts")]).toEqual([4, 5]);
+});
+
+test("the strip's heading counts only an answer for exactly the text shown, else the check is being read", () => {
+  const found = { own: [], errors: 2, notes: 0, elsewhere: 0 };
+  expect(stripHeading(true, found)).toBe("2 errors. Tests can’t run until they are fixed.");
+  expect(stripHeading(false, found)).toBeUndefined();
+  expect(stripHeading(false, { ...found, errors: 0 })).toBeUndefined();
 });

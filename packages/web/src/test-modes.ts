@@ -71,7 +71,7 @@ export function rowText(row: CallPath, index: RowIndex, modes: Modes, pinned = "
   if (mode === "mocked") return { text: "Answers what you write:" };
   if (mode === "refused") return { text: "Refused. The run stops if it makes this call." };
   if (row.node.task !== undefined)
-    return { text: row.prompt ? "Runs the prompt with the model." : "Runs the code in the version in view." };
+    return { text: row.prompt ? "Runs the prompt with the model." : "Runs the task’s code." };
   if (row.writes) return { text: "Live: this changes " + whose(row) + " for real.", warn: true };
   return { text: "Live: reads " + whose(row) + "." };
 }
