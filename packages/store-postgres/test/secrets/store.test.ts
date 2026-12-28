@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { applySchema, postgresSecretStore } from "@quasit/store-postgres";
 
-import { keysOf, secretStoreContract } from "../../../test/contracts/secret-store.js";
+import { keysOf, secretStoreContract } from "../../../../test/contracts/secret-store.js";
 
 let pglite: PGlite;
 let client: Client;

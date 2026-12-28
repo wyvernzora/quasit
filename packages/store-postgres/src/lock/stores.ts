@@ -1,8 +1,8 @@
 import { codes, type KeyValueStore, QuasitError } from "@quasit/core";
 
-import { postgresKeyValueStore } from "./postgres-key-value-store.js";
-import { postgresRunStore } from "./postgres-run-store.js";
-import type { Queryable } from "./queryable.js";
+import { postgresKeyValueStore } from "../key-values/store.js";
+import { postgresRunStore } from "../runs/store.js";
+import type { Queryable } from "../queryable.js";
 
 /**
  * What runs on the lock session rather than through the pool, so that once the session is gone, and another server may

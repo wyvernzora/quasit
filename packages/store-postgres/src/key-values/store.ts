@@ -1,8 +1,9 @@
 import type { Json, KeyValueStore } from "@quasit/core";
 
-import { failure, guarded } from "./failure.js";
-import { serialised, validLimit, validText } from "./key-value-arguments.js";
-import type { Queryable } from "./queryable.js";
+import { failure, guarded } from "../failure.js";
+import type { Queryable } from "../queryable.js";
+
+import { serialised, validLimit, validText } from "./arguments.js";
 
 const live = "(expires_at IS NULL OR expires_at > $3::double precision)";
 const read = `SELECT value FROM quasit_kv WHERE namespace = $1 AND key = $2 AND ${live}`;

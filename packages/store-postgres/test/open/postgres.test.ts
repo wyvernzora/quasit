@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, limits, withPostgres } from "./database.js";
+import { asAdmin, limits, withPostgres } from "../database.js";
 
 withPostgres("concurrent opens on a fresh database", (url, database) => {
   it("admits exactly one and leaves the schema intact", async () => {

@@ -2,14 +2,15 @@ import { Client, Pool } from "pg";
 
 import type { KeyValueStore, LeaseStore, RunStore, SecretStore, TriggerStore } from "@quasit/core";
 
-import { failure } from "./failure.js";
-import { startLockSession } from "./lock-session.js";
-import { lockStores } from "./lock-stores.js";
-import { postgresKeyValueStore } from "./postgres-key-value-store.js";
-import { postgresLeaseStore } from "./postgres-lease-store.js";
-import { postgresRunStore } from "./postgres-run-store.js";
-import { postgresSecretStore } from "./postgres-secret-store.js";
-import { postgresTriggerStore } from "./postgres-trigger-store.js";
+import { failure } from "../failure.js";
+import { startLockSession } from "../lock/session.js";
+import { lockStores } from "../lock/stores.js";
+import { postgresKeyValueStore } from "../key-values/store.js";
+import { postgresLeaseStore } from "../leases/store.js";
+import { postgresRunStore } from "../runs/store.js";
+import { postgresSecretStore } from "../secrets/store.js";
+import { postgresTriggerStore } from "../triggers/store.js";
+
 import { trackedSockets } from "./sockets.js";
 
 export interface PostgresOptions {

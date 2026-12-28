@@ -1,7 +1,7 @@
 import type { LeaseStore } from "@quasit/core";
 
-import { guarded, validText } from "./failure.js";
-import type { Queryable } from "./queryable.js";
+import { guarded, validText } from "../failure.js";
+import type { Queryable } from "../queryable.js";
 
 /**
  * One statement, so the claim is atomic on any connection a pool hands out. The first data-modifying part removes

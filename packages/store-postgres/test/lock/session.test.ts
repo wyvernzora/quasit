@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, limits, withPostgres } from "./database.js";
+import { asAdmin, limits, withPostgres } from "../database.js";
 
 /** Resolve to whether `promise` settles within `ms`. */
 function settlesWithin(promise: Promise<unknown>, ms: number) {

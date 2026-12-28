@@ -2,7 +2,7 @@ import type { Client } from "pg";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import { applySchema } from "./schema.js";
+import { applySchema } from "../schema.js";
 
 /** Take the session-level advisory lock that makes this the only Quasit server on the database. */
 const takeLock = "SELECT pg_try_advisory_lock(124748960065908) AS held";
