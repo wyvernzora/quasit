@@ -46,6 +46,10 @@ export function scheduleOf(every: number | undefined, settings: JsonObject, fail
   if (pattern.includes(":") || !(nicknames.includes(pattern.toLowerCase()) || pattern.split(/\s+/).length === 5)) {
     throw invalid("/with/cron", "Expected five cron fields or a nickname");
   }
+  return cronSchedule(pattern, timezone, invalid);
+}
+
+function cronSchedule(pattern: string, timezone: string, invalid: (field: string, rule: string) => Error) {
   let schedule: Cron;
   try {
     schedule = new Cron(pattern, { mode: "5-part", fixedTimeRule: "no-wildcard", timezone });

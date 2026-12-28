@@ -99,12 +99,13 @@ function scheduled(first: readonly PolledTrigger[], store: TriggerStore = inMemo
   const entries: LogEntry[] = [];
   const outcomes: PollOutcome[] = [];
   const scheduler = startScheduler(
-    fake.engine,
+    {
+      engine: fake.engine,
+      store,
+      log: entry => entries.push(entry),
+      poll: (_, outcome) => outcomes.push(outcome),
+    },
     first,
-    store,
-    entry => entries.push(entry),
-    undefined,
-    (_, outcome) => outcomes.push(outcome),
   );
   onTestFinished(async () => {
     for (const call of fake.calls) {

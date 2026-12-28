@@ -444,7 +444,7 @@ test("stopping the scheduler and draining the notifier waits for a notification 
     entries.push(entry);
   };
   const notifier = serverNotifier(engine, () => "ops/notify", log);
-  const scheduler = startScheduler(engine, [trigger], inMemoryTriggerStore(), log, notifier);
+  const scheduler = startScheduler({ engine, store: inMemoryTriggerStore(), log, notifier }, [trigger]);
   await vi.advanceTimersByTimeAsync(30000);
   expect(start.mock.calls.map(([task]) => task)).toEqual(["flow", "ops/notify"]);
   let stopped = false;

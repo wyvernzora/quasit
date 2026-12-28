@@ -57,7 +57,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
     await release(health, api);
     throw error;
   }
-  const scheduler = startScheduler(counted, [], stores.triggers, log, notifier, metrics.poll);
+  const scheduler = startScheduler({ engine: counted, store: stores.triggers, log, notifier, poll: metrics.poll }, []);
   workflows.apply(loaded.snapshot);
   startServing({ notifier, interrupted }, [health, api]);
   const close = closeOver({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores, tokens });
