@@ -50,41 +50,44 @@ test.each(["A", "z", "0", "_", "-", "Tickets_Token-2", "x".repeat(64)])("the nam
   expect(await listed(port)).toMatchObject({ secrets: [{ name }] });
 });
 
-const nameRule = "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name";
+const nameRule = 'path/name must match pattern "^[A-Za-z0-9_-]{1,64}$"';
+const deleteNameRule = "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name";
 
 test.each(["x".repeat(65), "a.b", "a%20b", "%C3%A4", "a~b", "a%2Fb", "a:b"])(
   "the name %j is refused by PUT and DELETE, quoting neither it nor the value",
   async name => {
     const { port, entries } = await apiServer();
-    for (const answer of [await put(port, name, { value }), await call(port, "DELETE", "/secrets/" + name)]) {
-      expect([answer.status, answer.json]).toEqual([400, { code: codes.invalid, message: nameRule }]);
-      expect(answer.text).not.toContain("made-up");
-    }
+    const answers = [await put(port, name, { value }), await call(port, "DELETE", "/secrets/" + name)];
+    expect(answers.map(answer => [answer.status, answer.json])).toEqual([
+      [400, { code: codes.invalid, message: nameRule }],
+      [400, { code: codes.invalid, message: deleteNameRule }],
+    ]);
+    expect(answers.map(answer => answer.text).join()).not.toContain("made-up");
     expect(await listed(port)).toEqual({ enabled: true, secrets: [] });
     expect(JSON.stringify(entries)).not.toContain("made-up");
   },
 );
 
-const valueRule = "Expected a valid header value at /value";
+const valueRule = 'body/value must match pattern "^[\\x21-\\x7e](?:[\\x20-\\x7e]*[\\x21-\\x7e])?$"';
 
 test.each([
-  ["a body that is not JSON", "{", "Expected an object at /"],
-  ["an array", JSON.stringify([value]), "Expected an object at /"],
-  ["no value", "{}", valueRule],
-  ["a number", JSON.stringify({ value: 7 }), valueRule],
-  ["null", JSON.stringify({ value: null }), valueRule],
+  ["a body that is not JSON", "{", "body must be object"],
+  ["an array", JSON.stringify([value]), "body must be object"],
+  ["no value", "{}", "body must have required property 'value'"],
+  ["a number", JSON.stringify({ value: 7 }), "body/value must be string"],
+  ["null", JSON.stringify({ value: null }), "body/value must be string"],
   ["an empty value", JSON.stringify({ value: "" }), valueRule],
   ["a line break", JSON.stringify({ value: value + "\r\nX-Injected: made-up" }), valueRule],
   ["a tab", JSON.stringify({ value: value + "\tmade-up" }), valueRule],
   ["a leading space", JSON.stringify({ value: " " + value }), valueRule],
   ["a trailing space", JSON.stringify({ value: value + " " }), valueRule],
   ["a character beyond ASCII", JSON.stringify({ value: value + "é" }), valueRule],
-  ["another key", JSON.stringify({ value, note: "made-up-note" }), "Unknown field in /"],
+  ["another key", JSON.stringify({ value, note: "made-up-note" }), "body must NOT have additional properties"],
 ])("a PUT with %s is refused, quoting no value", async (_, body, message) => {
   const { port, entries } = await apiServer();
   const refused = await call(port, "PUT", "/secrets/tickets-token", body);
-  expect([refused.status, refused.json]).toEqual([400, { code: codes.invalid, message }]);
   expect(refused.text + JSON.stringify(entries)).not.toContain("made-up");
+  expect([refused.status, refused.json]).toEqual([400, { code: codes.invalid, message }]);
   expect(entries.filter(entry => entry.msg === "secret refused")).toEqual([
     { level: "error", msg: "secret refused", code: codes.invalid, reason: message },
   ]);

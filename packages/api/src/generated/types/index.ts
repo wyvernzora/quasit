@@ -82,6 +82,7 @@ export * from './unsupportedMediaTypeResponse.js';
 export * from './workflow.js';
 export * from './workflowId.js';
 export * from './workflowState.js';
+export * from './writeSecretBody.js';
 export * from './writeSettingsBody.js';
 export * from './writeSettingsBodySecrets.js';
 export * from './writtenSettings.js';

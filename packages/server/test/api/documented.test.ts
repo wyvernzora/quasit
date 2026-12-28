@@ -25,7 +25,6 @@ const undocumented = [
   "POST /tasks",
   "POST /workflows/{id}/run",
   "PUT /drafts/{name}",
-  "PUT /secrets/{name}",
 ];
 
 /**
@@ -77,9 +76,16 @@ test("every documented route checks its requests against its own operation once,
   );
 });
 
-test("GET /secrets is checked against its operation with the secret store off too", () => {
-  const handlers = everyRoute(false).routes.filter(({ method, path }) => method === "GET" && path === "/secrets");
-  expect(handlers.map(({ handler }) => checkedOperation(handler) ?? "handler")).toEqual(["listSecrets", "handler"]);
+test("every documented secret route is checked against its operation with the secret store off too", () => {
+  const app = everyRoute(false);
+  const secrets = documented.filter(({ path }) => path.startsWith("/secrets"));
+  const held = secrets.map(({ method, path }) => [
+    `${method} ${path}`,
+    handlersOf(app, method, path).filter(name => name !== "before"),
+  ]);
+  expect(held).toEqual(
+    secrets.map(({ method, path, operation }) => [`${method} ${path}`, [operation.operationId, "handler"]]),
+  );
 });
 
 test("the document names exactly the run statuses and origins the engine knows", () => {
