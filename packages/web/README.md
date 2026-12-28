@@ -18,7 +18,8 @@ Without `--overlays` the editor can check and run the files only as they are sav
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/history`, `/settings`, `/tasks`, `/workflows`, `/server` and `/secrets` to `127.0.0.1:8081`:
+`/drafts`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server` and `/secrets` to
+`127.0.0.1:8081`:
 
 ```sh
 corepack pnpm --filter @quasit/web dev
@@ -49,12 +50,25 @@ A screen that throws while it renders shows the error and **Reload the page** in
 there: the sidebar, the header and the other screens stay as they are, and opening another address
 shows its screen again.
 
-The header starts with the version in view, read from `GET /commit` once when the page loads:
-**Published** and the first seven characters of the commit the server runs, or **Working tree** when
-the server reads a working tree and so runs no commit. It opens a menu, **Version in view**, which
-explains that the version shown is the one viewed, edited and tested, and that workflows run it,
-Published or the working tree, and lists that one version as current; arrow keys move in it, and Escape or a click
-outside closes it. Beside it is a box to ask for a change to the code, disabled and marked
+The header starts with the version the page shows, read from `GET /commit` once when the page
+loads: **Published** and the first seven characters of the commit the server runs, or **Working
+tree** when the server reads a working tree and so runs no commit. While [the draft](#the-draft)
+changes any file it shows instead the draft's violet dot, **Draft** and how many files it changes,
+"3 changed files", in a dashed violet border, and a dashed violet rule runs along the top of the
+screen's container. While a write or a revert of the draft could not be stored, the button shows the
+failure mark and, in red, "Change not saved" or "Revert not stored". It opens a menu, **Version**:
+Published, with the commit's first seven characters and the day and time it was made, "c41a9e2, 12
+Dec, 17:05"; then, on a server that keeps drafts, why a write or a revert could not be stored, with
+**Try again**; then, under **Changed in the draft**, a row per task of the working state that owns
+changed files, by the rule that decides which task a file belongs to, with "1 file" or "3 files" at
+the right, a task `GET /tasks` lists linking to its Code tab and one the draft adds named by its
+directory under `tasks/`; the files no task owns as one **Other files** row; and **Revert all
+changes…**. Without changes it says "No changes. Editing a task's code starts a draft." A server
+that keeps no drafts shows Published alone. The draft is read again each time the menu opens, and a
+read that failed shows there with **Try again**. The menu stays within the window: its rows scroll
+and **Revert all changes…** stays under them. Arrow keys, Home and End move between the menu's
+links and buttons, a confirm's buttons included, and Escape or a click outside closes it. Beside it
+is a box to ask for a change to the code, disabled and marked
 **Planned**, since asking is not available yet. Then comes the page's last notice, such as an answer
 added to the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists
 problems, a warning button counts them ("1 problem", "2 problems") and opens the
@@ -78,6 +92,68 @@ from the 100-line cap and the project's own lint rules. The screens share the co
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
 tables. The tasks and runs screens use these and the theme's colours only. The editor keeps its own
 style sheet, `src/page.css`, and stays light in either scheme.
+
+## The draft
+
+On a server that keeps [drafts](../server/README.md#drafts), one started with `--ref` and
+`--publish`, the console keeps one draft: the changes not yet published, as a git working tree holds
+uncommitted changes. The server keeps drafts by name and the console uses one under a fixed name,
+leaving any other tool's drafts alone. There is no switch between Published and the draft: the page
+always shows the working state, Published with the draft's changes over it. A draft that exists with
+no files is the same as none. A server without drafts answers their routes `404`, or `403`
+`publish_off`, and the console's code is then read-only.
+
+The draft is read when the page loads, again when a task's page opens and each time the header's
+menu opens, except while something typed or reverted is not stored. Answers apply in the order their
+reads began, so an older answer never replaces a newer one or what a write answered since; a read
+that fails keeps what was read before.
+
+Typing into a task's Code tab changes the draft. A file the page typed in is the page's own until a
+write that carried its current text is answered, whatever that text is, one put back to the draft's
+or Published's included: the page never judges a text stored from what it last read. The page writes
+a second after typing pauses, one write at a time: the draft as last answered with the page's texts
+laid over it, over the version last answered. Text typed while a write is in flight is written as
+soon as that write is answered. Version 0 creates the draft. When another window wrote it first, the
+server refuses the write with `409`: the page reads the draft again, lays the same texts over it,
+less any reverted meanwhile, and writes once more; a second refusal in a row is a failure. A draft
+published or removed elsewhere, found gone by that read or by a revert's, is made again with the
+page's texts alone, and the toast says so when there are any. A text equal to Published's takes its
+file out of the draft. Typing a character and taking it back costs one write, which stores what the
+draft already held; with no draft yet it makes a draft without files, which reads everywhere as no
+draft. Two windows that type in the same file each hold it as their own, and the one whose write is
+answered last wins it, a put-back included; a file only the other window typed in is left as it is.
+A write refused or not answered keeps every text and revert, says why with **Try again** in the Code
+tab's bar and the header's menu, marks the header's button, and sends nothing more until the next
+change or **Try again**, so a server that keeps refusing gets one request for each. After a write
+whose answer was lost, **Try again** writes over the version last answered; when the lost write was
+applied that is refused with `409`, and the page's texts are written over the draft it then reads. A
+read that finds the server keeps no drafts any more leaves no draft: no files, nothing to send and
+no draft words. While anything typed or reverted is not stored, a pause pending, a write in flight
+or a failure standing, closing or reloading the page asks first.
+
+A file belongs to the nearest task of the working state that holds it: Published's tasks, each one
+whose `task.yaml` the draft adds, and each one it deletes, which still owns its files so that it can
+be reverted. A task the draft adds inside another is its own, and stays when the other is reverted.
+
+**Revert task**, in a task's Code tab bar while the draft holds a file of the task's own, and on the
+page of a task the draft deletes, asks "Revert <task> to Published? Its 1 changed file returns to
+the published version. This cannot be undone." with **Revert task** and **Cancel**. **Revert all
+changes…**, in the header's menu, asks "Revert every change? 3 changed files in 2 tasks return to
+the published version. This cannot be undone." with **Revert all** and **Cancel**. Confirmed, a
+revert drops the page's texts it covers, waits for a write in flight to be answered, reads the
+draft, takes out of what it read every file of the task, or every file, lays the page's other texts
+over it and writes that over the version read, never a deletion of the draft; a file another window
+added to the task meanwhile goes too, and after a `409` it reads and writes once more, a second
+refusal being a failure. Only once it is stored does the toast say "Reverted <task> to Published."
+or "Reverted all changes." A revert that could not be stored stays pending, is shown as reverted,
+and says so in the header, the menu and the Code tab's bar with **Try again**, which reads and
+writes it again with the texts typed meanwhile. A write in flight when a revert is confirmed may
+already have stored a file the revert covers, which the revert then takes out; refused with a `409`,
+it is written again without the text typed into that file. Nothing typed into the files the revert
+covers before it is confirmed is sent after it, and text typed while it runs, the same text
+included, is written as soon as it is answered. The editor then shows Published's text, its history
+dropped, so Undo does not bring the change back. After **Cancel**, focus goes back to the button
+that asked; once a confirmed **Revert task** button is gone, to the editor, else to the tab in view.
 
 ## Notifications
 
@@ -308,7 +384,9 @@ A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 segment names a tab, **Overview**, **Code**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
-server runs (**Published** and its first seven characters) and, for a task without a `path` in
+server runs (**Published** and its first seven characters) or, while [the draft](#the-draft) changes
+any file, the draft's dashed violet chip, "Draft, 2 changed here" or "Draft, unchanged here",
+counting the task's own files, and, for a task without a `path` in
 `GET /tasks`, for the `unlisted` reason it gives instead: **Files from a mount** for a mounted task,
 **In a cases directory** for a task in a directory named `cases`, and **Path too long** for one
 whose path an overlay cannot name; and the description, or **No description yet.** The overview is
@@ -327,14 +405,29 @@ workflow links to the workflows and a task to its page. Past eight boxes a colum
 The **Code** tab fills the page below the tabs with the task's code beside a test panel; each scrolls
 on its own. Over the code a bar names the file, the task's last segment then `task.ts` or `task.md`,
 and the version it is, in the words of the workflow page's Code tab, which it reads the file as; the
-code has line numbers and highlighting, read-only. Under it, **Problems** lists what
+code has line numbers and highlighting, read-only. On a server that keeps drafts, once the draft is
+read, the code is the working state's, as the draft has the file or else as Published has it, in an
+editor whose changes go into [the draft](#the-draft); its bar says "Published. Editing starts a
+draft." without changes, else "Draft, holds this file" or "Draft, does not hold this file", on the
+draft's violet, or "Saving to the draft…", or why a write or a revert could not be stored, with
+**Try again**, or, before the draft is first read, why it could not be, with **Try again**; and
+**Revert task** while the draft holds a file of the task's. A task whose `task.yaml` the draft
+deletes is not in the working state, and its page says the draft deletes it, with **Revert task**.
+Under it, **Problems** lists what
 [`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
 the task with the longest directory that holds its file, since a task's directory may hold other
 tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
 need; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
 how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
 "Note", the file as the bar names it and its line, and the checker's message. A line the task's file
-names in an error is marked red, and a diagnostic of `task.yaml` links to Overview. A last muted row
+names in an error is marked red, and a diagnostic of `task.yaml` links to Overview. The check is of
+the working state: the draft's files as the page has them, changes not yet stored included, sent as
+the overlay, and nothing while there are no changes. It is made again a second after typing pauses,
+one at a time, the newest wanted going once the one in flight answers. Lines are marked only from
+an answer for exactly the text shown; meanwhile the strip's heading says the check is being read,
+never "No errors." or a count, over the last answer's rows, and a failed check shows its failure
+alone, with **Try again**, or, on a server started without `--overlays`, that Check and
+Run work only without changes. While the draft could not be read, the strip says so. A last muted row
 counts the errors elsewhere in the workspace, in another task, in no task or in no file, and says
 that a test that meets one may be refused. The files, the tools' contracts and the check are read when
 the tab is first shown, again when the published commit changes, and when a failed read is tried
@@ -343,12 +436,16 @@ the tab is shown again. A task without a `path` shows why its files are not show
 as the workflow page does, and is not checked.
 
 The test panel runs the task once as a test run of `POST /runs`, which history records like any
-run. **Input** is a JSON object, `{}` at first, under a select of where it comes from: **Typed**,
+run. A chip beside its title names what a test runs against: the published commit or the working
+tree, or, on violet, "against the draft" while the draft has changes. **Input** is a JSON object,
+`{}` at first, under a select of where it comes from: **Typed**,
 or **From run** when the panel was opened from a run. **Calls this run can make** has a row per path
 through what the task may call, a called task's own targets nested under it, a task already above
 itself on its path drawn once more with "Calls back into a task already above it." and not
 followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
-says that a tool not listed is refused and a task not listed runs. The server sets a mode per target, so every row of one target shares its select: a task
+says that a tool not listed is refused and a task not listed runs. The rows are Published's
+manifests', so while the draft changes a `task.yaml` a note under them says so. The server sets a
+mode per target, so every row of one target shares its select: a task
 is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
 target the source run recorded an answer for may also be **Pinned**. A row says
 what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
@@ -356,15 +453,21 @@ say it only reads; a mocked row takes the answer to give, a JSON object, `{}` at
 a task that never runs, being answered whatever its input, is "Not reached". The input and mocked answers are kept in the browser per
 task; which tools are live is not, so a reload never leaves a write armed. The footer counts the
 rows the run reaches in each mode. **Run test**, or Ctrl or ⌘ Enter in the panel, sends the task,
-the input, the live tools and an answer for each mocked target; it reads **Run test with 2 live
+the input, the live tools, an answer for each mocked target and, while the draft has changes, its
+files as the page has them; it reads **Run test with 2 live
 writes** in red and names the tools that will change real data when any live tool writes. It is
-off, its note saying which is being read or could not be, until the contracts are read and, for a
-task with a `path`, the check is; and off while Problems lists errors of the task's own, the input or
-an answer is not a JSON object, or a test is being started. A refusal shows under it, and so does a start the server did not answer, which says that a run may have started. Each test is a button under **Results**, "Test 1, Succeeded",
+off, its note saying which is being read or could not be, until the contracts are read, the draft
+is read with nothing of it pending, and, for a task with a `path`, a check of exactly the text shown
+answered. Its note says "Reading the draft.", "Saving the draft.", or, with **Try again**, "The
+draft could not be read." or "The draft could not be saved."; a task without a `path`, which is not
+checked, waits for the draft alike. It is also off while Problems lists errors of the task's own,
+the input or an answer is not a JSON object, or a test is being started.
+A refusal shows under it, and so does a start the server did not answer, which says that a run may have started. Each test is a button under **Results**, "Test 1, Succeeded",
 the newest selected, the last five kept while the page is loaded; its run is read as the run page
 reads it, again every 2 seconds while it runs and the tab is shown. A read that fails stops the
 reads, and the selected test shows the failure with **Try again**, which reads again and resumes. A test shows its outcome and the
-version it ran, why it stopped (the first call to fail and its error, or the run's error), and its
+version it ran, "against the draft" for one that sent the draft's files, why it stopped (the first
+call to fail and its error, or the run's error), and its
 calls as a tree with each call's mode and output; selecting a call shows its input and output.
 When a test ends a toast names the run it was recorded as and the tools it called live.
 
