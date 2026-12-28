@@ -7,7 +7,7 @@ import {
 
 import type { Credential } from "@quasit/connections";
 
-import { mcpFetch } from "./mcp-fetch.js";
+import { mcpFetch } from "../http/fetch.js";
 
 /** The engine validates against the listed contract, so the SDK's own output check accepts everything. */
 const engineValidates: jsonSchemaValidator = {

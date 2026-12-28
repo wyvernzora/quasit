@@ -2,9 +2,8 @@ import type { ServerResponse } from "node:http";
 
 import { expect, it } from "vitest";
 
-import { mcpFetch } from "../src/mcp-fetch.js";
-
-import { secret, serve } from "./server.js";
+import { mcpFetch } from "../../src/http/fetch.js";
+import { secret, serve } from "../server.js";
 
 function post(message: object, signal?: AbortSignal): RequestInit {
   const body = JSON.stringify({ jsonrpc: "2.0", ...message });

@@ -3,8 +3,8 @@ import type { ServerResponse } from "node:http";
 
 import { expect, it } from "vitest";
 
-import { connectMcp } from "./mcp-server.js";
-import { answer, serveRaw } from "./raw-mcp.js";
+import { connectMcp } from "../mcp-server.js";
+import { answer, serveRaw } from "../support/raw-mcp.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const object = { type: "object" };

@@ -3,8 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { connectMcp } from "./mcp-server.js";
-import { serveRaw } from "./raw-mcp.js";
+import { connectMcp } from "../mcp-server.js";
+import { serveRaw } from "../support/raw-mcp.js";
 
 afterEach(() => {
   vi.useRealTimers();

@@ -3,8 +3,9 @@ import type { Tool } from "@modelcontextprotocol/client";
 import type { HostTool, JsonObject } from "@quasit/core";
 import type { Credential } from "@quasit/connections";
 
-import type { mcpSession } from "./mcp-session.js";
-import { toolResult, wrappedOutput } from "./mcp-result.js";
+import type { mcpSession } from "../client/session.js";
+
+import { toolResult, wrappedOutput } from "./result.js";
 
 /** The longest timer Node accepts. The engine's signal ends a call well before it. */
 const unbounded = 2147483647;

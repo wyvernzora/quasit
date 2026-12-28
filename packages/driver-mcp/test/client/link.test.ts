@@ -1,9 +1,8 @@
 import { ProtocolError } from "@modelcontextprotocol/client";
 import { expect, it } from "vitest";
 
-import { endedWithoutResult, mcpLink } from "../src/mcp-link.js";
-
-import { serveRaw } from "./raw-mcp.js";
+import { endedWithoutResult, mcpLink } from "../../src/client/link.js";
+import { serveRaw } from "../support/raw-mcp.js";
 
 it("reports no error for a stream that delivers its result and then ends", async () => {
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response) => {

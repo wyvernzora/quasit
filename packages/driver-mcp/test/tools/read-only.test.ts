@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { connectMcp } from "./mcp-server.js";
-import { serveRaw } from "./raw-mcp.js";
+import { connectMcp } from "../mcp-server.js";
+import { serveRaw } from "../support/raw-mcp.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const inputSchema = { type: "object" };

@@ -6,9 +6,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { connectionsOf } from "@quasit/connections";
 import { mcpConnection } from "@quasit/driver-mcp";
 
-import { secretsOf } from "../../connections/test/secrets.js";
-
-import { serveRaw } from "./raw-mcp.js";
+import { secretsOf } from "../../../connections/test/secrets.js";
+import { serveRaw } from "../support/raw-mcp.js";
 
 afterEach(() => {
   vi.useRealTimers();

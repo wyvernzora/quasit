@@ -2,10 +2,9 @@ import { expect, it } from "vitest";
 
 import { ToolError, type HostTool } from "@quasit/core";
 
-import { toolResult } from "../src/mcp-result.js";
-
-import { connectMcp, serveMcp, text, type McpTool } from "./mcp-server.js";
-import { secret } from "./server.js";
+import { toolResult } from "../../src/tools/result.js";
+import { connectMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
+import { secret } from "../server.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const object = { type: "object" } as const;

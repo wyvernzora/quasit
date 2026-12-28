@@ -2,7 +2,7 @@ import { DEFAULT_REQUEST_TIMEOUT_MSEC, isJsonContentType, type FetchLike } from 
 
 import type { Credential } from "@quasit/connections";
 
-import { responseBody } from "./mcp-response.js";
+import { responseBody } from "./response.js";
 
 interface Message {
   id?: unknown;

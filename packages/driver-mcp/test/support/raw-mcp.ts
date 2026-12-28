@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { serve } from "./server.js";
+import { serve } from "../server.js";
 
 export interface RawMessage {
   id?: number;

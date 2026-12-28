@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { connectMcp, serveMcp, text, type McpTool } from "./mcp-server.js";
-import { secret, serve } from "./server.js";
+import { connectMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
+import { secret, serve } from "../server.js";
 
 const draft2020 = "https://json-schema.org/draft/2020-12/schema";
 const signal = () => AbortSignal.timeout(5000);
