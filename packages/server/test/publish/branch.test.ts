@@ -50,7 +50,7 @@ test.each<[string, Pointing]>([
     expect(git(p.root, "rev-parse", ref)).toBe(descendant);
     const pulled = await call(p.port, "POST", "/pull", "");
     expect([pulled.status, pulled.json]).toEqual([200, { commit: p.head, previous: p.head, changed: false }]);
-    const answer = await p.publish("fix", await p.draft("fix", echoing("second")));
+    const answer = await p.publish(await p.draft(echoing("second")));
     expect(answer.status).toBe(200);
     const { commit } = answer.json as { commit: string };
     expect([p.branch(), git(p.root, "rev-parse", "refs/heads/other"), p.server.commit]).toEqual([

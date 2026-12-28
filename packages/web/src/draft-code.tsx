@@ -23,7 +23,7 @@ interface Props {
 const muted = "px-3 py-2.5 text-muted-foreground";
 
 /**
- * The bar and the code of a task's Code tab on a server that keeps drafts: the file as the draft has it, else as
+ * The bar and the code of a task's Code tab on a server that keeps a draft: the file as the draft has it, else as
  * Published has it, in an editor, typing into which changes the draft. The bar says which the file is, on the draft's
  * violet while there are changes, or that a change is being saved, or why it could not be, or why the draft could not
  * be read, with a button that tries again; and Revert task while the draft holds a file of the task's.

@@ -1,93 +1,91 @@
 import type { JsonObject, KeyValueStore } from "@quasit/core";
 
-/**
- * Where the server keeps its drafts, one entry per draft under its name, in its key-value store, which it reads and
- * writes only through the stores' `lockedKeyValues`. The key-value tools refuse every namespace with a `/`, so no task
- * can reach these entries.
- */
-export const draftsNamespace = "quasit/drafts";
+import { oneAtATime } from "../server/one-at-a-time.js";
 
 /**
- * The last version given to any draft, kept apart from the drafts so that a listing does not read it. Every write takes
- * the next one, so no version is given twice, to any draft, even after a draft is deleted and created again.
+ * Where the server keeps its one draft, in its key-value store, which it reads and writes only through the stores'
+ * `lockedKeyValues`. The key-value tools refuse every namespace with a `/`, so no task can reach this entry.
+ */
+export const draftEntry = { namespace: "quasit/draft", key: "draft" } as const;
+
+/**
+ * The last version given to the draft, kept apart from it. Every write, revert and publish takes the next one, so no
+ * version is given twice.
  */
 export const lastVersion = { namespace: "quasit/draft-versions", key: "last" } as const;
 
-/** The most drafts the server keeps, so that a listing reads them all at once. */
-export const maxDrafts = 64;
+/** The commit a publish made and the version of the draft it published. */
+export interface PublishedDraft extends JsonObject {
+  commit: string;
+  version: number;
+}
 
 /**
- * A draft: its version, a number no other write has been given, which grows with every write but not by one, the full
- * object name of the commit the server ran when it was created, its overlay as it was received, each path to a file's
- * text or to `null`, and when it was created and last written, in milliseconds since the Unix epoch.
+ * The draft: its version, a number no other write has been given, which grows with every write but not by one, the full
+ * object name of the commit it was made on, its overlay as it was received, each path to a file's text or to `null`,
+ * and what the last publish published. A draft with no file is clean, and is on the deployed commit.
  */
 export interface StoredDraft extends JsonObject {
   version: number;
   base: string;
   overlay: JsonObject;
-  createdAt: number;
-  updatedAt: number;
+  published?: PublishedDraft;
 }
 
-export type DraftsKeeper = ReturnType<typeof draftsKeeper>;
+/** What a write asks for: the version it read, the overlay, and the commit it was made on, if it names one. */
+export interface DraftWrite {
+  readonly version: number;
+  readonly overlay: JsonObject;
+  readonly base?: string;
+}
 
-/** Read, write and delete the drafts in `store`. Writes and deletions run one at a time, in one line for all drafts. */
-export function draftsKeeper(store: KeyValueStore) {
-  let queue: Promise<unknown> = Promise.resolve();
-  function queued<T>(work: () => Promise<T>) {
-    const done = queue.then(work);
-    queue = done.catch(() => undefined);
-    return done;
+export type DraftKeeper = ReturnType<typeof draftKeeper>;
+
+const isClean = (draft: StoredDraft) => Object.keys(draft.overlay).length === 0;
+
+/**
+ * Read and write the draft in `store`, over the commit `deployed` names now. Reads and writes run one at a time, so a
+ * read sees every write asked for before it, and of two writes made on one version exactly one applies.
+ */
+export function draftKeeper(store: KeyValueStore, deployed: () => string) {
+  const queue = oneAtATime();
+  /** The draft as a caller sees it: a clean draft is on the deployed commit, whatever base it was stored with. */
+  const shown = (draft: StoredDraft) => (isClean(draft) ? { ...draft, base: deployed() } : draft);
+  /** The draft as stored, clean at version 0 in a store that holds none. */
+  async function current(): Promise<StoredDraft> {
+    const entry = await store.get(draftEntry.namespace, draftEntry.key);
+    return shown((entry?.value as StoredDraft | undefined) ?? { version: 0, base: "", overlay: {} });
   }
-  async function read(name: string) {
-    const entry = await store.get(draftsNamespace, name);
-    return entry && (entry.value as StoredDraft);
+  /** Store `draft` under the next version, stored first, so a write that fails in between only skips a number. */
+  async function save(draft: StoredDraft) {
+    const last = await store.get(lastVersion.namespace, lastVersion.key);
+    const version = ((last?.value as number | undefined) ?? 0) + 1;
+    await store.set(lastVersion.namespace, lastVersion.key, version);
+    const saved: StoredDraft = { ...draft, version };
+    await store.set(draftEntry.namespace, draftEntry.key, saved);
+    return shown(saved);
   }
-  /** Every draft by name, in name order. */
-  async function list() {
-    const entries = await store.list(draftsNamespace, { limit: maxDrafts });
-    return entries.map(({ key, value }) => ({ name: key, ...(value as StoredDraft) }));
+  /**
+   * Replace the draft's files with `overlay`, keeping its base, or moving it to `base` when given. A `base` that is not
+   * the deployed commit is `stale`, and a `version` that is not the stored one `conflict`, which change nothing.
+   */
+  async function write({ version, overlay, base }: DraftWrite) {
+    if (base !== undefined && base !== deployed()) {
+      return "stale" as const;
+    }
+    const draft = await current();
+    if (draft.version !== version) {
+      return "conflict" as const;
+    }
+    return save({ ...draft, overlay, base: base ?? draft.base });
   }
   return {
-    read,
-    list,
-    /**
-     * Store `overlay` under a new version if `version` is the one stored now, 0 for a draft that does not exist, which
-     * is then created on `base`; an existing draft keeps its creation time, and its own base unless `rebase` moves it
-     * to `base`. Every write sets the time it was last written. Otherwise change nothing and resolve `conflict`, or
-     * `limit` when it would create one draft more than `maxDrafts`. Each write reads the draft after the one before it has ended, so of two writes made
-     * on one version, exactly one applies. The new last version is stored before the draft, so a write that fails in
-     * between only skips a number.
-     */
-    write(name: string, version: number, overlay: JsonObject, base: string, rebase = false) {
-      return queued(async () => {
-        const stored = await read(name);
-        if ((stored?.version ?? 0) !== version) return "conflict" as const;
-        if (!stored && (await list()).length >= maxDrafts) return "limit" as const;
-        const last = await store.get(lastVersion.namespace, lastVersion.key);
-        const next = ((last?.value as number | undefined) ?? 0) + 1;
-        await store.set(lastVersion.namespace, lastVersion.key, next);
-        const now = Date.now();
-        const createdAt = stored?.createdAt ?? now;
-        const draft: StoredDraft = {
-          version: next,
-          base: rebase ? base : (stored?.base ?? base),
-          overlay,
-          createdAt,
-          updatedAt: now,
-        };
-        await store.set(draftsNamespace, name, draft);
-        return draft;
-      });
-    },
-    /** Delete the draft, only at `version` when one is given, resolving whether it was deleted. */
-    delete(name: string, version?: number) {
-      return queued(async () => {
-        const stored = await read(name);
-        if (!stored || (version !== undefined && stored.version !== version)) return false;
-        await store.delete(draftsNamespace, name);
-        return true;
-      });
-    },
+    read: () => queue.run(current),
+    write: (request: DraftWrite) => queue.run(() => write(request)),
+    /** Revert every file, leaving the draft clean on the deployed commit. */
+    revert: () => queue.run(async () => save({ ...(await current()), overlay: {}, base: deployed() })),
+    /** Record that `version` was published as `commit`, which the draft is then clean on. */
+    published: (commit: string, version: number) =>
+      queue.run(async () => save({ ...(await current()), overlay: {}, published: { commit, version } })),
   };
 }

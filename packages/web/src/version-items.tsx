@@ -15,7 +15,7 @@ export interface Props {
 }
 
 /**
- * The menu's entries: the version the server runs, with when its commit was made; on a server that keeps drafts, why a
+ * The menu's entries: the version the server runs, with when its commit was made; on a server that keeps a draft, why a
  * write or a revert could not be stored and why the draft could not be read, each with Try again, then the draft's
  * changes by task, or that there are none.
  */

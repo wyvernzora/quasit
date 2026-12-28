@@ -1,12 +1,11 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
-import { cn } from "./components/ui/utils.js";
 import { ConsoleButton } from "./console-button.js";
 import { Icon } from "./icon.js";
 import { toastTimer } from "./toast-timer.js";
 
-/** What a toast reports: something that applied at once, with the bolt, a plain note, or news of a draft, in violet. */
-export type ToastKind = "now" | "info" | "draft";
+/** What a toast reports: something that applied at once, with the bolt, or a plain note. */
+export type ToastKind = "now" | "info";
 
 const Say = createContext<(text: string, kind?: ToastKind) => void>(() => undefined);
 
@@ -15,7 +14,7 @@ export const useSay = () => useContext(Say);
 
 /**
  * The page's toast, as the design draws it: one line at the bottom centre of the window over everything, in the colour
- * of what applies at once, or a draft's violet, that closes by itself as `toastTimer` says, or when it is dismissed or
+ * of what applies at once, that closes by itself as `toastTimer` says, or when it is dismissed or
  * replaced. A hidden live region says each to a screen reader: each toast puts a new node there holding its text, so
  * the same text said again is read again, and the node stays after the toast closes, since emptying the region could
  * cut the reading short.
@@ -60,10 +59,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
           onBlur={() => {
             timer.hold("focus", false);
           }}
-          className={cn(
-            "fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]",
-            toast.kind === "draft" && "bg-draft-ink",
-          )}
+          className="fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]"
         >
           <Icon name={toast.kind} />
           <span>{toast.text}</span>

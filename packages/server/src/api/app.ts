@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { checkMaxBytes, checkRoute, type CheckRoute } from "../check/route.js";
 import { commitRoute, type DeployedCommit } from "../workspace/routes/commit.js";
 import { contractsRoute } from "../contracts/route.js";
-import { draftPaths, draftsRoute } from "../drafts/route.js";
+import { draftPaths, draftRoute } from "../drafts/route.js";
 import { filesRoute } from "../workspace/routes/files.js";
 import { historyRoute } from "../workspace/routes/history.js";
 import { publishRoute } from "../publish/route.js";
@@ -15,7 +15,7 @@ import { type SettingsRoute, settingsPaths, settingsRoute } from "../settings/ro
 import { sourcePath, sourceRoute } from "../runs/source.js";
 import { tasksRoute } from "../workspace/routes/tasks.js";
 import type { ContractList } from "../contracts/list.js";
-import type { DraftsKeeper } from "../drafts/keeper.js";
+import type { DraftKeeper } from "../drafts/keeper.js";
 import type { Pull } from "../pull/answer.js";
 import type { Publish } from "../publish/gate.js";
 
@@ -38,10 +38,10 @@ export interface ApiRoutes extends RunRoutes {
 
 /**
  * What a server that runs a commit reads: its repository, the commit it runs now, which a pull moves, and with
- * `--publish` where it keeps its drafts and what publishes one.
+ * `--publish` where it keeps its draft and what publishes it.
  */
 export interface CommitSource extends DeployedCommit {
-  readonly drafts?: DraftsKeeper | undefined;
+  readonly drafts?: DraftKeeper | undefined;
   readonly publish?: Publish | undefined;
 }
 
@@ -89,7 +89,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   if (source) {
     sourceRoute(app, routes.reader, source.repository);
     paths.push([sourcePath, "GET, HEAD"]);
-    draftsRoute(app, source.drafts, source.commit, routes.log, routes.track);
+    draftRoute(app, source.drafts, routes.log, routes.track);
     publishRoute(app, source.publish, routes.log, routes.track);
     paths.push(...draftPaths);
   }

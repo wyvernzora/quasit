@@ -7,11 +7,10 @@ import { publishCheckout, shortCommit } from "../publish/checkout.js";
 import { defaultServer } from "./default-server.js";
 import { failureLine } from "./failure.js";
 
-export const publishUsage =
-  "Usage: quasit publish --message <text> [--server <url>] [--workspace <dir>] [--draft <name>]";
+export const publishUsage = "Usage: quasit publish --message <text> [--server <url>] [--workspace <dir>]";
 
 /**
- * Handle the `publish` arguments that follow the executable's command: publish the checkout's changes through a draft,
+ * Handle the `publish` arguments that follow the executable's command: publish the checkout's changes through the draft,
  * print the server's answer as indented JSON and say on `error` that the checkout must fetch the new commit. Resolves
  * with 0, or prints why it stopped to `error`, and a check that refused it to `log`, and resolves with 1.
  */
@@ -26,7 +25,7 @@ export async function publishCommand(
   }
   try {
     const workspace = values.workspace ?? process.cwd();
-    const request = { server: values.server, workspace, draft: values.draft, message: values.message };
+    const request = { server: values.server, workspace, message: values.message };
     const answer = await publishCheckout(request, output);
     output.log(printable(JSON.stringify(answer, null, 2)));
     output.error(
@@ -48,7 +47,6 @@ function parsePublishFlags(args: readonly string[]) {
       server: { type: "string", default: defaultServer },
       workspace: { type: "string" },
       message: { type: "string" },
-      draft: { type: "string", default: "checkout" },
     } as const;
     return parseArgs({ args: [...args], options, strict: true, allowPositionals: false }).values;
   } catch {

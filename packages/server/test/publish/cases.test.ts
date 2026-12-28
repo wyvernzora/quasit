@@ -16,21 +16,10 @@ const cases = {
   "tasks/echo/cases/old.json": two,
   "tasks/echo/cases/gone.json": null,
 };
-const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
-
-test("a draft holds case files: written, listed by path and read back as written", async () => {
+test("a draft holds case files: written and read back as written", async () => {
   const p = await publishServer(files);
-  const version = await p.draft("cases", cases);
-  expect((await call(p.port, "GET", "/drafts")).json).toEqual({
-    drafts: [{ name: "cases", version, base: p.head, ...times, paths: Object.keys(cases).sort() }],
-  });
-  expect((await call(p.port, "GET", "/drafts/cases")).json).toEqual({
-    name: "cases",
-    version,
-    base: p.head,
-    ...times,
-    overlay: cases,
-  });
+  const version = await p.draft(cases);
+  expect(await p.read()).toEqual({ version, base: p.head, overlay: cases });
 });
 
 test.each([
@@ -51,15 +40,15 @@ test.each([
   ],
 ])("a draft write with %s is refused with the catalog's message", async (_, overlay, message) => {
   const p = await publishServer(files);
-  const got = await call(p.port, "PUT", "/drafts/bad", JSON.stringify({ version: 0, overlay }));
+  const got = await call(p.port, "PUT", "/draft", JSON.stringify({ version: 0, overlay }));
   expect([got.status, got.json]).toEqual([400, { code: "invalid", message }]);
 });
 
 test("a publish adds, changes and deletes case files in its commit, which GET /files then lists", async () => {
   const p = await publishServer(files);
-  const answer = await p.publish("cases", await p.draft("cases", cases));
+  const answer = await p.publish(await p.draft(cases));
   const to = p.branch();
-  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, draft: "cases" }]);
+  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head }]);
   expect(git(p.root, "diff", "--name-status", p.head, to).split("\n")).toEqual([
     "D\ttasks/echo/cases/gone.json",
     "A\ttasks/echo/cases/new.json",
@@ -77,9 +66,9 @@ test("a publish adds, changes and deletes case files in its commit, which GET /f
 
 test("a publish of a case beside no task is refused by its check, and changes nothing", async () => {
   const p = await publishServer(files);
-  const version = await p.draft("stray", { "tasks/nope/cases/one.json": one });
+  const version = await p.draft({ "tasks/nope/cases/one.json": one });
   const before = await p.snapshot();
-  const answer = await p.publish("stray", version);
+  const answer = await p.publish(version);
   expect(answer.status).toBe(422);
   expect(JSON.stringify(answer.json)).toContain("A case must lie beside a task's files, and tasks/nope/ holds no task");
   expect(await p.snapshot()).toEqual(before);
@@ -89,9 +78,9 @@ test("a publish that deletes a file of a task in a directory named cases, which 
   const task = { "tasks/ns/cases/task.yaml": manifest(), "tasks/ns/cases/task.ts": "export default () => ({});\n" };
   const p = await publishServer({ ...files, ...task, "tasks/ns/cases/data.json": one });
   // A draft is not loaded until it is published.
-  const version = await p.draft("data", { "tasks/ns/cases/data.json": null });
+  const version = await p.draft({ "tasks/ns/cases/data.json": null });
   const before = await p.snapshot();
-  const answer = await p.publish("data", version);
+  const answer = await p.publish(version);
   expect(answer.status).toBe(422);
   expect(JSON.stringify(answer.json)).toContain("A case must lie beside a task's files, and tasks/ns/ holds no task");
   expect(await p.snapshot()).toEqual(before);
@@ -100,13 +89,12 @@ test("a publish that deletes a file of a task in a directory named cases, which 
 
 test("a draft over a case a pull changed is stale with its path, and one over another case is not", async () => {
   const p = await publishServer(files);
-  const stale = await p.draft("stale", { "tasks/echo/cases/old.json": two });
-  const fresh = await p.draft("fresh", { "tasks/echo/cases/gone.json": two });
+  const stale = await p.draft({ "tasks/echo/cases/old.json": two });
   const pulled = await p.advance({ "tasks/echo/cases/old.json": '{ "input": {} }\n' });
   expect((await call(p.port, "POST", "/pull", "")).json).toMatchObject({ commit: pulled, changed: true });
-  const refused = await p.publish("stale", stale);
+  const refused = await p.publish(stale);
   expect([refused.status, refused.json]).toEqual([409, { code: "stale", paths: ["tasks/echo/cases/old.json"] }]);
-  const answer = await p.publish("fresh", fresh);
+  const answer = await p.publish(await p.draft({ "tasks/echo/cases/gone.json": two }));
   expect(answer.status).toBe(200);
   expect(git(p.root, "log", "-1", "--format=%P", p.branch())).toBe(pulled);
   expect(git(p.root, "cat-file", "blob", `${p.branch()}:tasks/echo/cases/gone.json`)).toBe(two.trim());

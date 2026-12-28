@@ -72,9 +72,9 @@ const second = echoing("second");
 
 test("a store that fails once the branch has moved refuses the publish as unavailable, and a pull deploys the commit", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", second);
+  const version = await p.draft(second);
   hold.failing = "quasit/deployment";
-  const answer = await p.publish("fix", version);
+  const answer = await p.publish(version);
   expect([answer.status, answer.json]).toEqual([503, { code: "unavailable" }]);
   const to = p.branch();
   expect(git(p.root, "log", "-1", "--format=%P", to)).toBe(p.head);
@@ -83,7 +83,6 @@ test("a store that fails once the branch has moved refuses the publish as unavai
       level: "error",
       msg: "publish refused",
       code: "unavailable",
-      draft: "fix",
       from: p.head,
       to,
       reason:
@@ -96,7 +95,7 @@ test("a store that fails once the branch has moved refuses the publish as unavai
     p.head,
     expect.objectContaining({ commit: p.head }),
   ]);
-  expect((await call(p.port, "GET", "/drafts/fix")).json).toMatchObject({ version });
+  expect(await p.read()).toMatchObject({ version });
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "first" } });
   hold.failing = undefined;
   const pulled = await call(p.port, "POST", "/pull", "");
@@ -106,25 +105,25 @@ test("a store that fails once the branch has moved refuses the publish as unavai
 
 test("a pull made while a publish is storing its commit finds that commit deployed", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", second);
+  const version = await p.draft(second);
   const [published, pulled] = await interleave(
     "quasit/deployment",
-    () => p.publish("fix", version),
+    () => p.publish(version),
     () => call(p.port, "POST", "/pull", ""),
   );
   const to = p.branch();
-  expect(published.json).toEqual({ commit: to, previous: p.head, draft: "fix" });
+  expect(published.json).toEqual({ commit: to, previous: p.head });
   expect(pulled.json).toEqual({ commit: to, previous: to, changed: false });
 });
 
 test("a publish made while a pull is storing a newer commit is refused as stale", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", second);
+  const version = await p.draft(second);
   const to = await p.advance(echoing("other"));
   const [pulled, published] = await interleave(
     "quasit/deployment",
     () => call(p.port, "POST", "/pull", ""),
-    () => p.publish("fix", version),
+    () => p.publish(version),
   );
   expect(pulled.json).toEqual({ commit: to, previous: p.head, changed: true });
   expect([published.status, published.json]).toEqual([409, { code: "stale", paths: ["tasks/echo/task.ts"] }]);
@@ -142,10 +141,10 @@ const addDaily = (port: number) =>
 
 test("a settings write made while a publish is storing its commit is checked against the tasks it publishes", async () => {
   const p = await publishServer(files);
-  const version = await p.draft("fix", noDaily);
+  const version = await p.draft(noDaily);
   const [published, written] = await interleave(
     "quasit/deployment",
-    () => p.publish("fix", version),
+    () => p.publish(version),
     () => addDaily(p.port),
   );
   expect(published.status).toBe(200);
@@ -158,11 +157,11 @@ test("a settings write made while a publish is storing its commit is checked aga
 
 test("a publish made while a settings write is storing its document is checked against the workflows it stores", async () => {
   const p = await publishServer(files);
-  const version = await p.draft("fix", noDaily);
+  const version = await p.draft(noDaily);
   const [written, published] = await interleave(
     "quasit/settings",
     () => addDaily(p.port),
-    () => p.publish("fix", version),
+    () => p.publish(version),
   );
   expect(written.status).toBe(200);
   expect([published.status, published.json]).toEqual([

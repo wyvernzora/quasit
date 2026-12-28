@@ -13,9 +13,6 @@ export const revertFailure = (error: unknown) =>
   "The revert could not be stored. " +
   (unanswered(error) ? "The server did not answer." : refusedText(describe(error)));
 
-/** What the toast says when a write made the draft again, after it was published or removed elsewhere. */
-export const recreatedText = "The draft was published or removed elsewhere. Started it again with your unsent changes.";
-
 /**
  * The Code tab's bar for a file that can be edited: that a change is being saved, or the version the file is,
  * Published while there are no changes, else the draft, which holds the file or does not.

@@ -2316,7 +2316,7 @@ whoever reaches the port can set a connection's URL and have the server send it 
 `openServer({ workspace, ref, memory, settings, overlays, save, publish, healthPort, apiPort, env, encryptionKey, inference, triggers, log })` opens
 the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
 `workspace`, as `--ref` does, and `overlays`, `save` and `publish` are `--overlays`, `--save` and `--publish`; Start-up refuses `publish` without `ref` with
-`--publish keeps drafts of a deployed commit, and a working tree has none`, and with a `ref` that
+`--publish keeps a draft of a deployed commit, and a working tree has none`, and with a `ref` that
 names no local branch as `--publish` does. `memory: true` keeps history and workflow state in memory, and exactly
 one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
 The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and

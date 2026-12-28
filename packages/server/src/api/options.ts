@@ -11,7 +11,7 @@ export interface ApiOptions {
    */
   readonly save?: boolean;
   /**
-   * Keep named drafts of changed task files on the deployed commit, which the HTTP API reads and writes under `/drafts`.
+   * Keep one draft of changed task files on the deployed commit, which the HTTP API reads and writes at `/draft`.
    * Only with `ref`: a server that reads a working tree has no deployed commit, so start-up refuses it without one.
    */
   readonly publish?: boolean;

@@ -19,8 +19,8 @@ export const checked = {
 
 /**
  * A server with `--publish` at `main` of a new repository holding `files`, `checked` unless given, with the API on a
- * free port and the fake inference driver, closed when the test finishes. `draft` stores a draft and answers its
- * version, `publish` asks for one to be published, `advance` commits on `main` behind the server's back and `snapshot`
+ * free port and the fake inference driver, closed when the test finishes. `draft` writes the draft and answers its
+ * version, `publish` asks for it to be published, `advance` commits on `main` behind the server's back and `snapshot`
  * reads what a refused publish must leave as it was. `prepare` changes the repository before the server starts.
  */
 export async function publishServer(
@@ -46,14 +46,17 @@ export async function publishServer(
   });
   onTestFinished(() => server.close({ graceMs: 0 }));
   const port = server.apiPort ?? 0;
-  /** Store `overlay` as the draft `name` over `version`, 0 to create it, and answer its new version. */
-  async function draft(name: string, overlay: JsonObject, version = 0) {
-    const stored = await call(port, "PUT", "/drafts/" + name, JSON.stringify({ version, overlay }));
+  /** The draft as the server answers it. */
+  const read = async () => (await call(port, "GET", "/draft")).json as { version: number };
+  /** Write `overlay` as the draft over `version`, the one stored unless given, and answer its new version. */
+  async function draft(overlay: JsonObject, version?: number) {
+    const body = JSON.stringify({ version: version ?? (await read()).version, overlay });
+    const stored = await call(port, "PUT", "/draft", body);
     expect(stored.status).toBe(200);
     return (stored.json as { version: number }).version;
   }
-  const publish = (name: string, version: number, message = "Change the tasks\n") =>
-    call(port, "POST", `/drafts/${name}/publish`, JSON.stringify({ version, message }));
+  const publish = (version: number, message = "Change the tasks\n") =>
+    call(port, "POST", "/draft/publish", JSON.stringify({ version, message }));
   const branch = () => git(root, "rev-parse", "refs/heads/main");
   /** Commit `changed` on `main`, and answer the new commit. */
   async function advance(changed: Record<string, string>) {
@@ -61,24 +64,19 @@ export async function publishServer(
     return commit(root);
   }
   const seen = (msg: string) => entries.filter(entry => entry.msg === msg);
-  /** What `unchanged` compares: the deployed commit, the branch, the drafts, the settings and the workflows. */
+  /** What `unchanged` compares: the deployed commit, the branch, the draft, the settings and the workflows. */
   async function snapshot() {
-    const drafts = await Promise.all(
-      ((await call(port, "GET", "/drafts")).json as { drafts: { name: string }[] }).drafts.map(
-        async ({ name }) => (await call(port, "GET", "/drafts/" + name)).json,
-      ),
-    );
     return {
       commit: server.commit,
       tasks: server.tasks,
       workflows: server.workflows,
       shown: (await call(port, "GET", "/commit")).json,
       branch: branch(),
-      drafts,
+      draft: await read(),
       settings: (await call(port, "GET", "/settings")).json,
     };
   }
-  return { root, head, server, entries, port, fake, draft, publish, branch, advance, seen, snapshot };
+  return { root, head, server, entries, port, fake, read, draft, publish, branch, advance, seen, snapshot };
 }
 
 /** The author, the committer, the parents and the message of `commit`, and whether it carries a signature. */

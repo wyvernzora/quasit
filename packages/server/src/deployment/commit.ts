@@ -1,6 +1,6 @@
 import type { GitRepository, OverlayCatalog } from "@quasit/catalog";
 
-import { draftsKeeper } from "../drafts/keeper.js";
+import { draftKeeper } from "../drafts/keeper.js";
 import { checkedCatalog } from "../check/mount-names.js";
 import { publishGate } from "../publish/gate.js";
 import { pullGate } from "../pull/gate.js";
@@ -23,7 +23,7 @@ export interface CommitDeploying extends Deploying {
 
 /**
  * The pull gate of a server that runs a commit, over the deployer that owns its deployed commit, and with `--publish`
- * its drafts and what publishes them, over the same deployer, so a publish deploys as a pull does. A candidate that passes swaps the catalog in one assignment and then moves the scheduler and the
+ * its draft and what publishes it, over the same deployer, so a publish deploys as a pull does. A candidate that passes swaps the catalog in one assignment and then moves the scheduler and the
  * connections to the same settings over its tasks.
  */
 export function commitDeployment(deploying: CommitDeploying) {
@@ -48,7 +48,7 @@ export function commitDeployment(deploying: CommitDeploying) {
     queue: workflows.queue,
     deployer: commits,
   });
-  const drafts = host.publish === true ? draftsKeeper(deploying.keyValues) : undefined;
+  const drafts = host.publish === true ? draftKeeper(deploying.keyValues, commits.deployed) : undefined;
   const { branch, check } = deploying;
   const publishing = drafts && branch !== undefined && check !== undefined;
   const publish = publishing

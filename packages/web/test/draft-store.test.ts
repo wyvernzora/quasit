@@ -8,11 +8,9 @@ let server: ReturnType<typeof fakeDrafts>;
 async function page() {
   vi.resetModules();
   const store = await import("../src/draft-store.js");
-  const said: string[] = [];
-  store.onNotice(text => said.push(text));
   await store.loadDraft();
   const files = () => Object.fromEntries(store.draftState().files);
-  return { ...store, said, files, asks: () => store.asksBeforeLeaving(store.draftState()) };
+  return { ...store, files, asks: () => store.asksBeforeLeaving(store.draftState()) };
 }
 
 const pause = () => vi.advanceTimersByTimeAsync(1000);
@@ -40,7 +38,6 @@ test("two pages typing into different tasks with no draft make one draft that ho
   ]);
   expect(server.held).toEqual({ version: 2, overlay: { "a/task.ts": "a1", "b/task.ts": "b1" } });
   expect([one.asks(), other.asks()]).toEqual([false, false]);
-  expect([one.said, other.said]).toEqual([[], []]);
 });
 
 test("two pages typing into the same file store one text, and neither counts it unsaved", async () => {
@@ -69,43 +66,6 @@ test("a creation applied without an answer, then more typing, leaves one draft w
   ]);
   expect(server.held).toEqual({ version: 2, overlay: { "a/task.ts": "a12" } });
   expect(one.asks()).toBe(false);
-});
-
-test("a draft removed elsewhere is made again with the unsent change alone, which the toast says once", async () => {
-  server.held = { version: 4, overlay: { "a/task.ts": "a1", "b/task.ts": "b1" } };
-  server.last = 4;
-  const one = await page();
-  server.held = undefined;
-  server.auto = true;
-  one.typed("a/task.ts", "a12", "a0");
-  await pause();
-  expect(sent()).toEqual([
-    { version: 4, overlay: { "a/task.ts": "a12", "b/task.ts": "b1" } },
-    { version: 0, overlay: { "a/task.ts": "a12" } },
-  ]);
-  expect(one.files()).toEqual({ "a/task.ts": "a12" });
-  expect(one.said).toEqual([
-    "The draft was published or removed elsewhere. Started it again with your unsent changes.",
-  ]);
-});
-
-test("a draft removed elsewhere and made again by a revert's write says so, unless it is made without files", async () => {
-  server.held = { version: 4, overlay: { "a/task.ts": "a1" } };
-  server.last = 4;
-  const one = await page();
-  server.held = undefined;
-  server.auto = true;
-  one.typed("b/task.ts", "b1", "b0");
-  one.revertTask("a", ["a", "b"], () => undefined);
-  await settle();
-  expect(sent()).toEqual([{ version: 0, overlay: { "b/task.ts": "b1" } }]);
-  expect(one.said).toEqual([
-    "The draft was published or removed elsewhere. Started it again with your unsent changes.",
-  ]);
-  server.held = undefined;
-  one.revertAll(() => undefined);
-  await settle();
-  expect([sent()[1], one.said.length]).toEqual([{ version: 0, overlay: {} }, 1]);
 });
 
 test("a failure shows, and nothing is sent until a change or Try again, also for text typed during it", async () => {
@@ -260,7 +220,7 @@ test("a read is not made, nor applied, while something typed is not stored", asy
   expect(sent()).toEqual([{ version: 1, overlay: { "a/task.ts": "mine" } }]);
 });
 
-test("a server that keeps no drafts is told from one that holds none yet", async () => {
+test("a server that keeps no draft is told from one whose draft is clean", async () => {
   const none = await page();
   expect(none.draftState()).toMatchObject({ status: "read" });
   server.off = true;
@@ -326,7 +286,7 @@ test("a file put back during a write that changes it is sent back after the answ
   expect(one.asks()).toBe(false);
 });
 
-test("a read that finds the server keeps no drafts any more leaves no draft, no files and nothing to send", async () => {
+test("a read that finds the server keeps no draft any more leaves no draft, no files and nothing to send", async () => {
   server.held = { version: 3, overlay: { "a/task.ts": "a1" } };
   const one = await page();
   expect(one.files()).toEqual({ "a/task.ts": "a1" });
@@ -336,7 +296,7 @@ test("a read that finds the server keeps no drafts any more leaves no draft, no 
   expect(one.files()).toEqual({});
 });
 
-test("a conflict whose reread finds the server keeps no drafts leaves no draft and nothing to send", async () => {
+test("a conflict whose reread finds the server keeps no draft leaves no draft and nothing to send", async () => {
   server.held = { version: 3, overlay: {} };
   const one = await page();
   server.held = { version: 4, overlay: {} };

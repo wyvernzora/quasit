@@ -18,7 +18,7 @@ Without `--overlays` the editor can check and run the files only as they are sav
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/drafts`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server` and `/secrets` to
+`/draft`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server` and `/secrets` to
 `127.0.0.1:8081`:
 
 ```sh
@@ -58,13 +58,13 @@ changes any file it shows instead the draft's violet dot, **Draft** and how many
 screen's container. While a write or a revert of the draft could not be stored, the button shows the
 failure mark and, in red, "Change not saved" or "Revert not stored". It opens a menu, **Version**:
 Published, with the commit's first seven characters and the day and time it was made, "c41a9e2, 12
-Dec, 17:05"; then, on a server that keeps drafts, why a write or a revert could not be stored, with
+Dec, 17:05"; then, on a server that keeps a draft, why a write or a revert could not be stored, with
 **Try again**; then, under **Changed in the draft**, a row per task of the working state that owns
 changed files, by the rule that decides which task a file belongs to, with "1 file" or "3 files" at
 the right, a task `GET /tasks` lists linking to its Code tab and one the draft adds named by its
 directory under `tasks/`; the files no task owns as one **Other files** row; and **Revert all
 changes…**. Without changes it says "No changes. Editing a task's code starts a draft." A server
-that keeps no drafts shows Published alone. The draft is read again each time the menu opens, and a
+that keeps no draft shows Published alone. The draft is read again each time the menu opens, and a
 read that failed shows there with **Try again**. The menu stays within the window: its rows scroll
 and **Revert all changes…** stays under them. Arrow keys, Home and End move between the menu's
 links and buttons, a confirm's buttons included, and Escape or a click outside closes it. Beside it
@@ -95,12 +95,11 @@ style sheet, `src/page.css`, and stays light in either scheme.
 
 ## The draft
 
-On a server that keeps [drafts](../server/README.md#drafts), one started with `--ref` and
-`--publish`, the console keeps one draft: the changes not yet published, as a git working tree holds
-uncommitted changes. The server keeps drafts by name and the console uses one under a fixed name,
-leaving any other tool's drafts alone. There is no switch between Published and the draft: the page
-always shows the working state, Published with the draft's changes over it. A draft that exists with
-no files is the same as none. A server without drafts answers their routes `404`, or `403`
+On a server that keeps [a draft](../server/README.md#drafts), one started with `--ref` and
+`--publish`, the console edits the server's one draft: the changes not yet published, as a git
+working tree holds uncommitted changes. There is no switch between Published and the draft: the page
+always shows the working state, Published with the draft's changes over it. A draft with no files is
+clean, the same as none. A server without a draft answers its routes `404`, or `403`
 `publish_off`, and the console's code is then read-only.
 
 The draft is read when the page loads, again when a task's page opens and each time the header's
@@ -113,21 +112,19 @@ write that carried its current text is answered, whatever that text is, one put 
 or Published's included: the page never judges a text stored from what it last read. The page writes
 a second after typing pauses, one write at a time: the draft as last answered with the page's texts
 laid over it, over the version last answered. Text typed while a write is in flight is written as
-soon as that write is answered. Version 0 creates the draft. When another window wrote it first, the
+soon as that write is answered. When another window wrote it first, the
 server refuses the write with `409`: the page reads the draft again, lays the same texts over it,
-less any reverted meanwhile, and writes once more; a second refusal in a row is a failure. A draft
-published or removed elsewhere, found gone by that read or by a revert's, is made again with the
-page's texts alone, and the toast says so when there are any. A text equal to Published's takes its
+less any reverted meanwhile, and writes once more; a second refusal in a row is a failure. A text
+equal to Published's takes its
 file out of the draft. Typing a character and taking it back costs one write, which stores what the
-draft already held; with no draft yet it makes a draft without files, which reads everywhere as no
-draft. Two windows that type in the same file each hold it as their own, and the one whose write is
+draft already held; over a clean draft it stores one without files, which is still clean. Two windows that type in the same file each hold it as their own, and the one whose write is
 answered last wins it, a put-back included; a file only the other window typed in is left as it is.
 A write refused or not answered keeps every text and revert, says why with **Try again** in the Code
 tab's bar and the header's menu, marks the header's button, and sends nothing more until the next
 change or **Try again**, so a server that keeps refusing gets one request for each. After a write
 whose answer was lost, **Try again** writes over the version last answered; when the lost write was
 applied that is refused with `409`, and the page's texts are written over the draft it then reads. A
-read that finds the server keeps no drafts any more leaves no draft: no files, nothing to send and
+read that finds the server keeps no draft any more leaves no draft: no files, nothing to send and
 no draft words. While anything typed or reverted is not stored, a pause pending, a write in flight
 or a failure standing, closing or reloading the page asks first.
 
@@ -405,7 +402,7 @@ workflow links to the workflows and a task to its page. Past eight boxes a colum
 The **Code** tab fills the page below the tabs with the task's code beside a test panel; each scrolls
 on its own. Over the code a bar names the file, the task's last segment then `task.ts` or `task.md`,
 and the version it is, in the words of the workflow page's Code tab, which it reads the file as; the
-code has line numbers and highlighting, read-only. On a server that keeps drafts, once the draft is
+code has line numbers and highlighting, read-only. On a server that keeps a draft, once the draft is
 read, the code is the working state's, as the draft has the file or else as Published has it, in an
 editor whose changes go into [the draft](#the-draft); its bar says "Published. Editing starts a
 draft." without changes, else "Draft, holds this file" or "Draft, does not hold this file", on the

@@ -13,16 +13,15 @@ const page = ["GET /", "GET /ui", "GET /ui/*"];
 
 /** The API's routes the document does not describe yet. */
 const undocumented = [
-  "DELETE /drafts/{name}",
-  "GET /drafts",
-  "GET /drafts/{name}",
+  "DELETE /draft",
+  "GET /draft",
   "POST /check",
-  "POST /drafts/{name}/publish",
+  "POST /draft/publish",
   "POST /files",
   "POST /runs",
   "POST /tasks",
   "POST /workflows/{id}/run",
-  "PUT /drafts/{name}",
+  "PUT /draft",
 ];
 
 /**

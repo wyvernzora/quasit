@@ -12,7 +12,7 @@ const proxied = [
   '/check',
   '/contracts',
   '/commit',
-  '/drafts',
+  '/draft',
   '/history',
   '/settings',
   '/tasks',

@@ -37,7 +37,7 @@ const muted = "px-3 py-2.5 text-muted-foreground";
 /**
  * The left column of a task's Code tab: the bar with the file's path and the version it was read at, the code with
  * the lines a problem names marked, and the Problems strip. A task without a path, a file the server does not list and
- * a failed read say so as the workflow's Code tab does. On a server that keeps drafts, once the draft is read or its
+ * a failed read say so as the workflow's Code tab does. On a server that keeps a draft, once the draft is read or its
  * read failed, the code is in an editor.
  */
 export function CodeView({ task, commit, files, check, found, taskPaths }: Props) {
