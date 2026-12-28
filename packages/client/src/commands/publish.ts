@@ -48,8 +48,13 @@ async function publish(
   const cases = await publishedCases(root, commit, overlay);
   if ((await replayCases(server, cases, [], output, () => Promise.resolve(taskFiles(overlay)))) !== 0)
     throw new ClientError("A saved case failed, so nothing was published");
-  const version = await writeDraft(server, draft, await draftVersion(server, draft), overlay, commit);
-  return publishDraft(server, draft, version, message, commit);
+  const version = await writeDraft(server, {
+    name: draft,
+    version: await draftVersion(server, draft),
+    overlay,
+    base: commit,
+  });
+  return publishDraft(server, { name: draft, version, message, base: commit });
 }
 
 /**
