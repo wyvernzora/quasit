@@ -4,7 +4,7 @@ import { checkCaseName, taskDirectory } from "../cases/files.js";
 import { checkoutOverlay } from "../checkout/overlay.js";
 import { printable } from "../json/printable.js";
 import { startRun, waitForRun } from "../runs/answer.js";
-import { testRun, type Values } from "../runs/request.js";
+import { testRun, type RunFlags } from "../runs/request.js";
 import { saveCase } from "../cases/saved.js";
 import { ClientError } from "../server/request.js";
 
@@ -33,7 +33,7 @@ export async function runCommand(
   args: readonly string[],
   output: Pick<Console, "log" | "error"> = console,
 ): Promise<number> {
-  let values: Values;
+  let values: RunFlags;
   let task: string;
   try {
     const parsed = parseArgs({ args: [...args], options, strict: true, allowPositionals: true });
