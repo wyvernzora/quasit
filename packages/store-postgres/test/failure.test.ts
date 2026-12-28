@@ -60,7 +60,9 @@ withPostgres("errors the stores throw", () => {
     const planted = [role.user, role.password, database, task, hostname, `:${port}`, "quasit_", "SELECT", "INSERT"];
     for (const error of errors) {
       const text = `${error.message}\n${String(error.stack)}`;
-      for (const secret of planted) expect(text).not.toContain(secret);
+      for (const secret of planted) {
+        expect(text).not.toContain(secret);
+      }
     }
     expect(errors).toHaveLength(12);
   });
