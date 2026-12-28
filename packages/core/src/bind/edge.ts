@@ -7,10 +7,22 @@ import type { HostTool } from "../invocation/interface.js";
 import type { ToolPolicy, ToolTarget } from "./tools.js";
 
 function compatible(binding: ToolBinding, target: ToolTarget) {
-  if (binding.revision !== undefined && (target.kind !== "task" || target.revision !== binding.revision)) return false;
+  if (binding.revision !== undefined && (target.kind !== "task" || target.revision !== binding.revision)) {
+    return false;
+  }
   const { expected } = binding;
   const { input, output } = target.contract;
   return !expected || (isDeepStrictEqual(expected.input, input) && isDeepStrictEqual(expected.output, output));
+}
+
+function describeTarget(target: string, child: TaskRevision | undefined, host: HostTool | undefined): ToolTarget {
+  if (child && !host) {
+    return { kind: "task", revision: child.revision, contract: child.manifest };
+  }
+  if (host && !child) {
+    return { kind: "host", contract: host.contract };
+  }
+  throw new QuasitError(codes.unavailable, "Missing or ambiguous tool: " + target);
 }
 
 /** What a run knows when it binds one edge: the tasks of its snapshot, its host tools and the host's policy. */
@@ -32,18 +44,19 @@ export function bindEdge(
   run: EdgeRun,
 ) {
   const { alias, target } = binding;
-  if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias) || taken.has(alias))
+  if (alias === "submit_response" || !/^[a-zA-Z0-9_-]{1,64}$/.test(alias) || taken.has(alias)) {
     throw new QuasitError(codes.invalid, "Invalid or duplicate alias: " + alias);
+  }
   const child = run.tasks.get(target);
   const host = run.hosts.get(target);
-  let descriptor: ToolTarget;
-  if (child && !host) descriptor = { kind: "task", revision: child.revision, contract: child.manifest };
-  else if (host && !child) descriptor = { kind: "host", contract: host.contract };
-  else throw new QuasitError(codes.unavailable, "Missing or ambiguous tool: " + target);
-  if (!compatible(binding, descriptor)) throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
+  const descriptor = describeTarget(target, child, host);
+  if (!compatible(binding, descriptor)) {
+    throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
+  }
   // The policy can reach the binding through the caller's manifest too, so the pins come from a copy taken first.
   const granted = structuredClone(binding);
-  if (run.policy?.(task, structuredClone(granted), structuredClone(descriptor)) !== true)
+  if (run.policy?.(task, structuredClone(granted), structuredClone(descriptor)) !== true) {
     throw new QuasitError(codes.tool, "Tool not granted: " + alias);
+  }
   return { descriptor, granted, host };
 }

@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import { Ajv } from "ajv";
 
 import { compileForeignSchema } from "../schema/foreign/compile.js";
@@ -53,10 +55,13 @@ export function pinSchema(schema: JsonObject, pins: Json, tier?: SchemaTier): Pi
   const failure = new Error("The pinned values do not fit the schema");
   const compile = tier === "foreign" ? compileForeignSchema : compileSchema;
   const { properties, required, ...rest } = schema;
-  if (schema.type !== "object" || !isObject(properties) || !isObject(pins)) throw failure;
-  const keys = Object.keys(pins);
-  if (entangled.some(key => Object.hasOwn(schema, key)) || !keys.every(key => Object.hasOwn(properties, key)))
+  if (schema.type !== "object" || !isObject(properties) || !isObject(pins)) {
     throw failure;
+  }
+  const keys = Object.keys(pins);
+  if (entangled.some(key => Object.hasOwn(schema, key)) || !keys.every(key => Object.hasOwn(properties, key))) {
+    throw failure;
+  }
   const kept = Object.entries(properties).filter(([key]) => !keys.includes(key));
   const narrowed = {
     ...schema,
@@ -68,7 +73,9 @@ export function pinSchema(schema: JsonObject, pins: Json, tier?: SchemaTier): Pi
   try {
     const values = snapshotJson(pins).data;
     // The values hold every pinned key, and `required` can name keys that only the caller sends.
-    if (!compile({ ...rest, properties })(values)) throw failure;
+    if (!compile({ ...rest, properties })(values)) {
+      throw failure;
+    }
     compile(narrowed);
     return { values, input: narrowed };
   } catch {
@@ -83,11 +90,15 @@ export function pinSchema(schema: JsonObject, pins: Json, tier?: SchemaTier): Pi
  */
 export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonObject, tier?: SchemaTier): BoundTool {
   const pins = binding.with;
-  if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) return bound;
+  if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) {
+    return bound;
+  }
   const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
   if ("tool" in bound && "untyped" in bound.tool) {
     // A tool bound without its source and without an expected contract: the values are fixed, unchecked.
-    if (!isObject(pins)) throw failure;
+    if (!isObject(pins)) {
+      throw failure;
+    }
     return { ...bound, pin: { values: snapshotJson(pins).data, input: schema } };
   }
   try {
@@ -101,9 +112,12 @@ export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonO
 export function pinCall(bound: BoundTool, args: JsonObject) {
   const sent = snapshotJson(args);
   const { pin } = bound;
-  if (!pin) return { target: bound, input: sent };
+  if (!pin) {
+    return { target: bound, input: sent };
+  }
   const { data } = sent;
-  if (!isObject(data) || Object.keys(pin.values).some(key => Object.hasOwn(data, key)))
+  if (!isObject(data) || Object.keys(pin.values).some(key => Object.hasOwn(data, key))) {
     return { target: { ...bound, input: refuse }, input: sent };
+  }
   return { target: bound, input: snapshotJson({ ...data, ...pin.values }) };
 }

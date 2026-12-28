@@ -18,8 +18,9 @@ export function hostRegistry(tools: readonly HostTool[]) {
   const hosts = new Map<string, HostTool>();
   for (const tool of tools) {
     const contract = structuredClone(tool.contract);
-    if (!contract.name || hosts.has(contract.name) || typeof tool.execute !== "function")
+    if (!contract.name || hosts.has(contract.name) || typeof tool.execute !== "function") {
       throw new QuasitError(codes.invalid, "Invalid or duplicate host tool: " + contract.name);
+    }
     const foreign = tool.schemaTier === "foreign" && { schemaTier: tool.schemaTier };
     const driver = typeof tool.driver === "string" && { driver: tool.driver };
     const readOnly = tool.readOnly === true && { readOnly: true as const };
@@ -39,7 +40,9 @@ export function bindHost(tool: HostTool, source: string | undefined) {
   try {
     return { tool, ...compileContract(tool) };
   } catch (error) {
-    if (source === undefined) throw error;
+    if (source === undefined) {
+      throw error;
+    }
     throw new QuasitError(codes.unavailable, "Tool source unavailable: " + source);
   }
 }
@@ -69,7 +72,9 @@ export function bindTools(root: ReturnType<typeof resolveTask>, run: RunBindings
   function visit(resolved: ReturnType<typeof resolveTask>): BoundTask {
     const { task } = resolved;
     const { name, tools } = task.manifest;
-    if (path.has(name)) throw new QuasitError(codes.invalid, "Cyclic tool binding: " + name);
+    if (path.has(name)) {
+      throw new QuasitError(codes.invalid, "Cyclic tool binding: " + name);
+    }
     path.add(name);
     const bindings = new Map<string, BoundTool>();
     for (const binding of tools ?? []) {

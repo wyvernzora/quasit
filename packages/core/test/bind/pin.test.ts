@@ -121,8 +121,9 @@ it("refuses a call that sends a pinned key like an input the target's schema rej
       [task("root", [note])],
       async ({ call }) => {
         errors.length = 0;
-        for (const args of [{ key: "a", namespace: "own" }, { key: 1 }])
+        for (const args of [{ key: "a", namespace: "own" }, { key: 1 }]) {
           errors.push(await call("get_note", args).catch((error: unknown) => error));
+        }
         return {};
       },
       { tools: [storageTool], limits: { maxBytes }, history: { store, canRead: () => true, capture: () => true } },
@@ -264,14 +265,17 @@ it("gives each alias of one child task its own pins", async () => {
   const child = task("storage/get", [], storage);
   const received: JsonObject[] = [];
   await invoke([task("root", [note, cooldown, plain]), child], async ({ call }, name, input) => {
-    if (name !== "root") received.push(input);
-    else {
+    if (name !== "root") {
+      received.push(input);
+    } else {
       const calls: [string, JsonObject][] = [
         ["get_note", { key: "a" }],
         ["get_cooldown", { key: "b" }],
         ["get", { namespace: "own", key: "c" }],
       ];
-      for (const [alias, args] of calls) await call(alias, args).catch(() => undefined);
+      for (const [alias, args] of calls) {
+        await call(alias, args).catch(() => undefined);
+      }
     }
     return {};
   });
@@ -288,8 +292,9 @@ it("refuses a call to a child task that sends a pinned key, and the child never 
   const errors: unknown[] = [];
   await invoke([task("root", [note]), child], async ({ call }, name) => {
     ran.push(name);
-    if (name === "root")
+    if (name === "root") {
       errors.push(await call("get_note", { key: "a", namespace: "other" }).catch((error: unknown) => error));
+    }
     return {};
   });
   expect(errors).toEqual([expect.objectContaining({ code: codes.invalid })]);
@@ -352,8 +357,9 @@ it.each(unpinning)("keeps the pins when the policy deletes one through %s", asyn
   await invoke(
     [],
     async ({ call }) => {
-      for (const args of [{ key: "a", namespace: "own" }, { key: "b" }])
+      for (const args of [{ key: "a", namespace: "own" }, { key: "b" }]) {
         results.push(await call("get_note", args).catch((error: unknown) => error));
+      }
       return {};
     },
     { tasks, tools: [storageTool], policy },
@@ -371,7 +377,9 @@ it("keeps pins and the described schema out of reach of a driver, a tool and lat
   const tool = host(scoped, args => {
     received.push(structuredClone(args));
     const { namespace } = args;
-    if (namespace && typeof namespace === "object" && !Array.isArray(namespace)) namespace.name = "changed";
+    if (namespace && typeof namespace === "object" && !Array.isArray(namespace)) {
+      namespace.name = "changed";
+    }
     return Promise.resolve({});
   });
   const binding = { ...note, with: { namespace: { name: "notes" } } };
@@ -381,7 +389,9 @@ it("keeps pins and the described schema out of reach of a driver, a tool and lat
     described.push(structuredClone(input));
     // Reach into a nested schema, which the described schema could otherwise share with the target's.
     const properties = input.properties as Record<string, JsonObject> | undefined;
-    if (properties?.key) properties.key.type = "number";
+    if (properties?.key) {
+      properties.key.type = "number";
+    }
     const args = { key: "a" };
     await call("get_note", args);
     Object.assign(args, { namespace: "own" });

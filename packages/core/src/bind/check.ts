@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import type { Contract, TaskRevision, ToolBinding } from "../task/manifest.js";
 import type { TaskDriver } from "../task/driver.js";
 import { codes, QuasitError } from "../errors.js";
@@ -38,55 +40,105 @@ export interface BindingChecks {
 export function checkBindings({ tasks, drivers, tools = [], listed = new Map(), policy }: BindingChecks) {
   const registry = new Map(Object.entries(drivers));
   const hosts = hostRegistry(tools);
+  const { unreachable, origin } = addListedTools(hosts, listed);
+  const workspace: Workspace = { tasks, registry, hosts, policy, unreachable, origin };
+  return new Map(
+    Array.from(tasks.values(), task => [
+      task.manifest.name,
+      (task.manifest.tools ?? []).map((binding, i) => checkBinding(workspace, task, binding, i)),
+    ]),
+  );
+}
+
+interface Workspace {
+  readonly tasks: ReadonlyMap<string, TaskRevision>;
+  readonly registry: ReadonlyMap<string, TaskDriver>;
+  readonly hosts: ReadonlyMap<string, HostTool>;
+  readonly policy: ToolPolicy | undefined;
+  readonly unreachable: ReadonlySet<string>;
+  readonly origin: ReadonlyMap<string, string>;
+}
+
+/** Add the tools each source listed to `hosts`. Returns the sources that could not be asked and each tool's source. */
+function addListedTools(hosts: Map<string, HostTool>, listed: NonNullable<BindingChecks["listed"]>) {
   const unreachable = new Set<string>();
   // A listed tool whose contract does not compile fails as its source, as in a run.
   const origin = new Map<string, string>();
-  for (const [source, list] of listed)
-    if (!list) unreachable.add(source);
-    else
+  for (const [source, list] of listed) {
+    if (!list) {
+      unreachable.add(source);
+    } else {
       for (const tool of list) {
         hosts.set(tool.contract.name, tool);
         origin.set(tool.contract.name, source);
       }
-  const edges = (name: string) =>
-    (tasks.get(name)?.manifest.tools ?? []).map(({ target }) => target).filter(t => tasks.has(t) && !hosts.has(t));
-  // Whether `to` is reachable from `from`, which a run that binds the edge to `from` would walk into again.
-  function reaches(from: string, to: string) {
-    const seen = new Set([from]);
-    for (const name of seen)
-      for (const next of edges(name))
-        if (next === to) return true;
-        else seen.add(next);
-    return false;
-  }
-  function check(task: TaskRevision, binding: ToolBinding, index: number): BindingCheck {
-    const { target } = binding;
-    const owner = namespace(target);
-    if (!tasks.has(target) && !hosts.has(target) && owner !== undefined && unreachable.has(owner))
-      return { status: "unverified" };
-    const aliases = new Set(task.manifest.tools?.slice(0, index).map(({ alias }) => alias));
-    let pin = false;
-    try {
-      const { descriptor, granted, host } = bindEdge(task, binding, aliases, { tasks, hosts, policy });
-      const bound = host
-        ? bindHost(host, origin.get(target))
-        : { ...resolveTask(tasks, registry, target), bindings: new Map() };
-      if (!host && reaches(target, task.manifest.name))
-        throw new QuasitError(codes.invalid, "Cyclic tool binding: " + task.manifest.name);
-      pin = true;
-      const pinned = pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier);
-      const { description, input, output } = descriptor.contract;
-      const contract = { name: target, description, input: pinned.pin?.input ?? input, output };
-      return { status: "bound", contract, ...(host?.schemaTier && { schemaTier: host.schemaTier }) };
-    } catch (error) {
-      const failed = error instanceof QuasitError ? error : new QuasitError(codes.internal, "Binding failed");
-      return { status: "failed", code: failed.code, message: failed.message, pin };
     }
   }
-  return new Map(
-    Array.from(tasks.values(), task => [
-      task.manifest.name,
-      (task.manifest.tools ?? []).map((binding, i) => check(task, binding, i)),
-    ]),
-  );
+  return { unreachable, origin };
+}
+
+function edges({ tasks, hosts }: Workspace, name: string) {
+  return (tasks.get(name)?.manifest.tools ?? [])
+    .map(({ target }) => target)
+    .filter(child => tasks.has(child) && !hosts.has(child));
+}
+
+// Whether `to` is reachable from `from`, which a run that binds the edge to `from` would walk into again.
+function reaches(workspace: Workspace, from: string, to: string) {
+  const reached = new Set([from]);
+  for (const name of reached) {
+    for (const next of edges(workspace, name)) {
+      if (next === to) {
+        return true;
+      } else {
+        reached.add(next);
+      }
+    }
+  }
+  return false;
+}
+
+function checkBinding(workspace: Workspace, task: TaskRevision, binding: ToolBinding, index: number): BindingCheck {
+  const { target } = binding;
+  if (unverified(workspace, target)) {
+    return { status: "unverified" };
+  }
+  const aliases = new Set(task.manifest.tools?.slice(0, index).map(({ alias }) => alias));
+  const progress = { pin: false };
+  try {
+    return bindChecked(workspace, { task, binding, target, aliases }, progress);
+  } catch (error) {
+    const failed = error instanceof QuasitError ? error : new QuasitError(codes.internal, "Binding failed");
+    return { status: "failed", code: failed.code, message: failed.message, pin: progress.pin };
+  }
+}
+
+function unverified({ tasks, hosts, unreachable }: Workspace, target: string) {
+  const owner = namespace(target);
+  return !tasks.has(target) && !hosts.has(target) && owner !== undefined && unreachable.has(owner);
+}
+
+interface CheckedEdge {
+  readonly task: TaskRevision;
+  readonly binding: ToolBinding;
+  readonly target: string;
+  readonly aliases: ReadonlySet<string>;
+}
+
+/** Bind one edge as a run does. `progress.pin` turns true once only the pins remain to check. */
+function bindChecked(workspace: Workspace, edge: CheckedEdge, progress: { pin: boolean }): BindingCheck {
+  const { tasks, hosts, policy, registry, origin } = workspace;
+  const { task, binding, target, aliases } = edge;
+  const { descriptor, granted, host } = bindEdge(task, binding, aliases, { tasks, hosts, policy });
+  const bound = host
+    ? bindHost(host, origin.get(target))
+    : { ...resolveTask(tasks, registry, target), bindings: new Map() };
+  if (!host && reaches(workspace, target, task.manifest.name)) {
+    throw new QuasitError(codes.invalid, "Cyclic tool binding: " + task.manifest.name);
+  }
+  progress.pin = true;
+  const pinned = pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier);
+  const { description, input, output } = descriptor.contract;
+  const contract = { name: target, description, input: pinned.pin?.input ?? input, output };
+  return { status: "bound", contract, ...(host?.schemaTier && { schemaTier: host.schemaTier }) };
 }
