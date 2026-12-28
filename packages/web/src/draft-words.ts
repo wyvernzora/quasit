@@ -27,6 +27,10 @@ export function barStatus(changed: boolean, holds: boolean, saving: boolean) {
   return holds ? "Draft, holds this file" : "Draft, does not hold this file";
 }
 
+/** The task header's chip while the draft has changes: how many of its files are the task's. */
+export const draftChip = (changed: number) =>
+  changed > 0 ? "Draft, " + String(changed) + " changed here" : "Draft, unchanged here";
+
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });

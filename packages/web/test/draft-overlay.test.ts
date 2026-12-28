@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { changedTasks } from "../src/draft-overlay.js";
+import { changedTasks, deletesTask, taskChanges } from "../src/draft-overlay.js";
 
 const tasks = [
   { name: "helpdesk/triage", path: "tasks/helpdesk/triage" },
@@ -31,4 +31,29 @@ test("the menu lists each task that owns changed files, nested ones apart, and t
 
 test("a draft every file of which a task owns has no other files", () => {
   expect(changedTasks(["tasks/quiet/task.ts"], tasks)).toEqual({ rows: [{ name: "quiet", count: 1 }], other: 0 });
+});
+
+const taskPaths = ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/billing"];
+
+test("a task's page counts the draft's files that are its own, and marks nothing while the draft has none", () => {
+  const files = new Map([
+    ["tasks/helpdesk/triage/task.ts", "t"],
+    ["tasks/helpdesk/triage/notes/task.ts", "n"],
+    ["tasks/helpdesk/triage/notes/task.md", null],
+  ]);
+  expect(taskChanges(files, "tasks/helpdesk/triage", taskPaths)).toBe(1);
+  expect(taskChanges(files, "tasks/helpdesk/triage/notes", taskPaths)).toBe(2);
+  expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(0);
+  expect(taskChanges(files, undefined, taskPaths)).toBe(0);
+  expect(taskChanges(new Map(), "tasks/billing", taskPaths)).toBeUndefined();
+});
+
+test("a task is not in a draft that deletes its manifest", () => {
+  const files = new Map([
+    ["tasks/billing/task.yaml", null],
+    ["tasks/helpdesk/triage/task.yaml", "changed"],
+  ]);
+  expect(deletesTask(files, "tasks/billing")).toBe(true);
+  expect(deletesTask(files, "tasks/helpdesk/triage")).toBe(false);
+  expect(deletesTask(files, undefined)).toBe(false);
 });
