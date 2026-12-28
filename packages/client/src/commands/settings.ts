@@ -3,9 +3,9 @@ import { parseArgs } from "node:util";
 import { printable } from "../json/printable.js";
 import { applySettings, readSettings } from "../settings/answer.js";
 import { settingsFile } from "../settings/file.js";
-import { ClientError } from "../server/request.js";
 
-import { defaultServer } from "./list.js";
+import { defaultServer } from "./default-server.js";
+import { failureLine } from "./failure.js";
 
 export const settingsUsage =
   "Usage: quasit settings export [--server <url>] | quasit settings apply <file> [--server <url>]";
@@ -20,19 +20,12 @@ export async function settingsCommand(
   args: readonly string[],
   output: Pick<Console, "log" | "error"> = console,
 ): Promise<number> {
-  let server: string;
-  let file: string | undefined;
-  try {
-    const options = { server: { type: "string", default: defaultServer } } as const;
-    const parsed = parseArgs({ args: [...args], options, strict: true, allowPositionals: true });
-    const [action, ...rest] = parsed.positionals;
-    if (action === "apply" && rest.length === 1) file = rest[0];
-    else if (action !== "export" || rest.length > 0) throw new Error("Usage");
-    server = parsed.values.server;
-  } catch {
+  const flags = parseSettingsFlags(args);
+  if (flags === undefined) {
     output.error(settingsUsage);
     return 1;
   }
+  const { server, file } = flags;
   try {
     // The file is read before any request, so one that cannot be used sends nothing.
     const answer =
@@ -43,7 +36,24 @@ export async function settingsCommand(
     return 0;
   } catch (error) {
     const failed = file === undefined ? "The settings could not be exported" : "The settings could not be applied";
-    output.error(error instanceof ClientError ? printable(error.message) : failed);
+    output.error(failureLine(error, failed));
     return 1;
+  }
+}
+
+function parseSettingsFlags(args: readonly string[]): { server: string; file: string | undefined } | undefined {
+  try {
+    const options = { server: { type: "string", default: defaultServer } } as const;
+    const parsed = parseArgs({ args: [...args], options, strict: true, allowPositionals: true });
+    const [action, ...rest] = parsed.positionals;
+    let file: string | undefined;
+    if (action === "apply" && rest.length === 1) {
+      file = rest[0];
+    } else if (action !== "export" || rest.length > 0) {
+      return undefined;
+    }
+    return { server: parsed.values.server, file };
+  } catch {
+    return undefined;
   }
 }

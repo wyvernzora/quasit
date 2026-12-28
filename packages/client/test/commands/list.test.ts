@@ -23,7 +23,9 @@ async function stub(handler: (request: IncomingMessage, response: ServerResponse
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   const { port } = server.address() as AddressInfo;
   return { port, url: `http://127.0.0.1:${String(port)}`, connections: () => connections };

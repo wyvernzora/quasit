@@ -3,10 +3,10 @@ import { parseArgs } from "node:util";
 import { checkWorkspace } from "../check/answer.js";
 import { checkoutOverlay } from "../checkout/overlay.js";
 import { printable } from "../json/printable.js";
-import { ClientError } from "../server/request.js";
 import { writeTypes } from "../check/types.js";
 
-import { defaultServer } from "./list.js";
+import { defaultServer } from "./default-server.js";
+import { failureLine } from "./failure.js";
 
 export const checkUsage = "Usage: quasit check [--server <url>] [--workspace <dir>] [--types <dir>]";
 
@@ -39,11 +39,13 @@ export async function checkCommand(
     });
     const { types, ...answer } = await checkWorkspace(values.server, undefined, overlay);
     // A workspace that does not load reports no types, and its generated files are kept until it loads again.
-    if (values.types !== undefined) await writeTypes(values.types, types, answer.ok || Object.keys(types).length > 0);
+    if (values.types !== undefined) {
+      await writeTypes(values.types, types, answer.ok || Object.keys(types).length > 0);
+    }
     output.log(printable(JSON.stringify({ ...answer, references: undefined }, null, 2)));
     return answer.ok ? 0 : 1;
   } catch (error) {
-    output.error(error instanceof ClientError ? printable(error.message) : "The workspace could not be checked");
+    output.error(failureLine(error, "The workspace could not be checked"));
     return 1;
   }
 }

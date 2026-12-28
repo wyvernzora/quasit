@@ -33,8 +33,11 @@ async function stub(handler: (request: IncomingMessage, response: ServerResponse
     request.on("end", () => {
       asked.push(`${request.method ?? ""} ${request.url ?? ""} ${request.headers["content-type"] ?? ""} ${body}`);
       // The command first asks which commit the server runs; this one reads a working tree.
-      if (request.url === "/commit") response.writeHead(200, { "content-type": "application/json" }).end("{}");
-      else handler(request, response);
+      if (request.url === "/commit") {
+        response.writeHead(200, { "content-type": "application/json" }).end("{}");
+      } else {
+        handler(request, response);
+      }
     });
   });
   server.listen(0, "127.0.0.1");
@@ -42,7 +45,9 @@ async function stub(handler: (request: IncomingMessage, response: ServerResponse
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   const { port } = server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${String(port)}`, asked };
@@ -163,12 +168,14 @@ async function checkout(files: Record<string, string>) {
 /** Every file under `root`, with its text. */
 async function listing(root: string) {
   const found: Record<string, string> = {};
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true }))
-    if (entry.isFile())
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) {
       found[join(entry.parentPath, entry.name).slice(root.length + 1)] = await readFile(
         join(entry.parentPath, entry.name),
         "utf8",
       );
+    }
+  }
   return found;
 }
 
@@ -252,10 +259,11 @@ test("--types removes nothing outside the checkout, whatever links lie inside it
   await symlink(join(outside, "x"), join(root, "tasks/x"));
   await symlink(join(outside, "types.d.ts"), join(root, "tasks/w/types.d.ts"));
   const before = await listing(outside);
-  for (const at of [linked, root])
+  for (const at of [linked, root]) {
     for (const types of [{}, { "tasks/w/types.d.ts": typesMarker + "\nW\n" }]) {
       const { url } = await answering(200, { ...clean, types });
       await run(["--server", url, "--types", at]);
       expect(await listing(outside)).toEqual(before);
     }
+  }
 });

@@ -23,7 +23,9 @@ export async function runServer(reads: readonly Reply[], started: Reply = [202, 
     request.on("data", (chunk: Buffer) => (body += chunk.toString()));
     request.on("end", () => {
       asked.push(`${request.method ?? ""} ${request.url ?? ""}`);
-      if (request.method === "POST") bodies.push(JSON.parse(body));
+      if (request.method === "POST") {
+        bodies.push(JSON.parse(body));
+      }
       const [status, answer] =
         request.url === "/commit"
           ? [200, {}]
@@ -38,7 +40,9 @@ export async function runServer(reads: readonly Reply[], started: Reply = [202, 
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   const { port } = server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${String(port)}`, asked, bodies };

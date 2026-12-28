@@ -44,7 +44,9 @@ async function stub(handler: (request: IncomingMessage, response: ServerResponse
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   const { port } = server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${String(port)}`, asked };
@@ -129,8 +131,11 @@ async function file(text: string | undefined, name = "settings.yaml") {
   const directory = await mkdtemp(join(tmpdir(), "quasit-settings-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, name);
-  if (text === undefined) await mkdir(path);
-  else await writeFile(path, text);
+  if (text === undefined) {
+    await mkdir(path);
+  } else {
+    await writeFile(path, text);
+  }
   return path;
 }
 
@@ -237,7 +242,9 @@ test.each([
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
   const directory = await file(undefined, "names");
   const path = join(directory, "bad\nfile\u001b[2J.yaml");
-  if (text !== undefined) await writeFile(path, text);
+  if (text !== undefined) {
+    await writeFile(path, text);
+  }
   const printed = await failing(["apply", path]);
   expect(printed).not.toMatch(/\p{Cc}/u);
   expect(printed).toBe(line(JSON.stringify(path)));

@@ -25,14 +25,18 @@ async function casesServer(outcome: Outcome) {
     request.on("end", () => {
       const send = (status: number, body: unknown) =>
         response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-      if (request.url === "/commit") return void send(200, {});
+      if (request.url === "/commit") {
+        return void send(200, {});
+      }
       if (request.method === "POST") {
         bodies.push(JSON.parse(text) as (typeof bodies)[number]);
         return void send(202, { runId: "r" + String(bodies.length) });
       }
       const index = Number(request.url?.slice("/runs/r".length)) - 1;
       const body = bodies[index];
-      if (!body) return void send(404, { code: "not_found" });
+      if (!body) {
+        return void send(404, { code: "not_found" });
+      }
       const { status, events } = outcome(body);
       send(200, { run: { runId: "r" + String(index + 1), task: body.task, startedAt: 1, status }, events });
     });
@@ -42,7 +46,9 @@ async function casesServer(outcome: Outcome) {
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, bodies };
 }
