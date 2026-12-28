@@ -11,7 +11,7 @@ import { describe } from "../server/stages.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { publishable, type StalePaths, StaleRefusal } from "./draft.js";
-import { CheckRefusal, type CheckSummary, publishRequest } from "./request.js";
+import { CheckRefusal, type CheckSummary, type PublishAsk, publishRequest } from "./request.js";
 
 export interface PublishHost {
   readonly repository: GitRepository;
@@ -37,19 +37,19 @@ export type Published =
   | ({ readonly code: Refusal["code"]; readonly message?: string; readonly check?: CheckSummary } & StalePaths);
 
 /**
- * Publish the draft: check it as `POST /check` does, write it as one commit on the deployed commit, move the branch and
- * deploy the commit with the pull's own steps. A publish holds the workspace lock until it has deployed or been refused,
+ * Publish the draft, or push files over a clean draft: check them as `POST /check` does, write them as one commit on
+ * the deployed commit, move the branch and deploy the commit with the pull's own steps. A publish holds the workspace lock until it has deployed or been refused,
  * and runs in the queue pulls and settings writes share. A refusal at any step leaves the deployed commit, the branch,
  * the draft and what runs as they were. A check that stops rejects with its error, which nothing else does.
  */
 export function publishGate(host: PublishHost) {
   const { repository, deployer, branch, log } = host;
-  async function attempt(request: ReturnType<typeof publishRequest>, signal: AbortSignal) {
-    const { version, message } = request;
+  async function attempt(request: PublishAsk, signal: AbortSignal) {
+    const { message } = request;
     const from = deployer.deployed();
     const ended = deployer.ending();
     if (ended !== undefined) throw new Refusal(codes.closed, ended);
-    const overlay = await publishable(host, request, from);
+    const { overlay, version } = await publishable(host, request, from);
     const checked = await host.check(overlay, signal);
     if (!checked.ok) throw new CheckRefusal(checked);
     const author = host.publisher();
@@ -88,7 +88,7 @@ export function publishGate(host: PublishHost) {
   }
   /** Publish the draft as `body` asks, or refuse at once while the workspace is held. */
   return (body: unknown, signal: AbortSignal): Promise<Published> => {
-    let request: ReturnType<typeof publishRequest>;
+    let request: PublishAsk;
     try {
       request = publishRequest(body);
     } catch (error) {

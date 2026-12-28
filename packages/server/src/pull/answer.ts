@@ -4,7 +4,7 @@ import { codes } from "@quasit/core";
 import { describe } from "../server/stages.js";
 
 /** The codes only a publish refuses with. */
-type PublishCode = "conflict" | "stale" | "behind" | "invalid";
+type PublishCode = "conflict" | "stale" | "behind" | "invalid" | "draft_dirty";
 
 /**
  * A pull's or a publish's refusal: its code and the sentence that says why, which names no secret and no value of a

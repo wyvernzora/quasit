@@ -20,7 +20,7 @@ export const checked = {
 /**
  * A server with `--publish` at `main` of a new repository holding `files`, `checked` unless given, with the API on a
  * free port and the fake inference driver, closed when the test finishes. `draft` writes the draft and answers its
- * version, `publish` asks for it to be published, `advance` commits on `main` behind the server's back and `snapshot`
+ * version, `publish` asks for it to be published, `push` pushes files in the publish itself, `advance` commits on `main` behind the server's back and `snapshot`
  * reads what a refused publish must leave as it was. `prepare` changes the repository before the server starts.
  */
 export async function publishServer(
@@ -57,6 +57,9 @@ export async function publishServer(
   }
   const publish = (version: number, message = "Change the tasks\n") =>
     call(port, "POST", "/draft/publish", JSON.stringify({ version, message }));
+  /** Push `overlay` with `message` on `base`, the deployed commit unless given, as the command line does. */
+  const push = (overlay: JsonObject, message = "Change the tasks\n", base = server.commit) =>
+    call(port, "POST", "/draft/publish", JSON.stringify({ overlay, message, base }));
   const branch = () => git(root, "rev-parse", "refs/heads/main");
   /** Commit `changed` on `main`, and answer the new commit. */
   async function advance(changed: Record<string, string>) {
@@ -76,7 +79,7 @@ export async function publishServer(
       settings: (await call(port, "GET", "/settings")).json,
     };
   }
-  return { root, head, server, entries, port, fake, read, draft, publish, branch, advance, seen, snapshot };
+  return { root, head, server, entries, port, fake, read, draft, publish, push, branch, advance, seen, snapshot };
 }
 
 /** The author, the committer, the parents and the message of `commit`, and whether it carries a signature. */

@@ -103,7 +103,7 @@ async function atOnce<T>(answer: Promise<T>) {
 }
 
 /**
- * While the workspace is held: a write, a revert, a publish and a pull are each refused at once as `workspace_busy`
+ * While the workspace is held: a write, a revert, a publish, a push and a pull are each refused at once as `workspace_busy`
  * and change nothing, and `GET /draft` still answers.
  */
 async function refusedWhileHeld(p: Server, version: number) {
@@ -115,6 +115,7 @@ async function refusedWhileHeld(p: Server, version: number) {
   expect(await atOnce(call(p.port, "PUT", "/draft", write))).toMatchObject(busy);
   expect(await atOnce(call(p.port, "DELETE", "/draft"))).toMatchObject(busy);
   expect(await atOnce(p.publish(version))).toMatchObject(busy);
+  expect(await atOnce(p.push(echoing("pushed")))).toMatchObject(busy);
   expect(await atOnce(call(p.port, "POST", "/pull", ""))).toMatchObject(busy);
   expect(await atOnce(p.read())).toEqual(before.draft);
   expect([p.branch(), p.server.commit]).toEqual([before.branch, before.commit]);
