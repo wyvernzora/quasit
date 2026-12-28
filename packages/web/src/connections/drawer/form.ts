@@ -1,7 +1,9 @@
-import { type ConnectionEntry, connectionsOf, connectionUrl, otherUsers } from "../entries.js";
+import { type ConnectionEntry, connectionUrl } from "../entries.js";
 import type { SecretsAnswer } from "../state.js";
 import { sharedText } from "../words.js";
 import type { Settings } from "../../settings/document.js";
+
+import { keptUnderOwnName, nameError, ownSecretError } from "./name-rules.js";
 
 /** The drawer's form: the kind, the name, the URL, the secret typed, never kept past an attempt, and its header. */
 export interface ConnectionForm {
@@ -55,9 +57,6 @@ export function secretInput(secrets: SecretsAnswer | undefined, others: readonly
   return { disabled: secrets?.enabled === false, off: secrets?.enabled === false ? storeOffText : undefined, shared };
 }
 
-/** The longest name a secret can have, so the longest a connection that keeps its secret under its own name can have. */
-const secretLength = 64;
-
 /**
  * What the browser refuses before the form is written over the document `settings`: an empty name or one that breaks
  * the server's rule, an empty URL, a secret typed without a header, and a secret that would be kept under the
@@ -70,11 +69,9 @@ export function formErrors(
   editing: string | undefined,
 ): FormErrors {
   const errors: Partial<Record<FormField, string>> = {};
-  const stored = connectionsOf(settings).find(([name]) => name === (editing ?? form.name))?.[1];
-  if (form.name === "") {
-    errors.name = "Enter a name.";
-  } else if (!/^[A-Za-z0-9_-]+$/.test(form.name)) {
-    errors.name = "Use letters, digits, hyphens and underscores.";
+  const name = nameError(form.name);
+  if (name !== undefined) {
+    errors.name = name;
   }
   if (form.url === "") {
     errors.url = "Enter a URL.";
@@ -85,12 +82,10 @@ export function formErrors(
   if (form.header === "") {
     errors.header = "Enter the header’s name.";
   }
-  if ((editing === undefined || stored?.auth === undefined) && errors.name === undefined) {
-    const [other] = otherUsers(settings, form.name, form.name);
-    if (form.name.length > secretLength) {
-      errors.name = "A connection with a secret needs a name of at most 64 characters.";
-    } else if (other !== undefined) {
-      errors.name = "Connection " + other + " already uses a secret named " + form.name + ".";
+  if (keptUnderOwnName(settings, form.name, editing) && errors.name === undefined) {
+    const owned = ownSecretError(settings, form.name);
+    if (owned !== undefined) {
+      errors.name = owned;
     }
   }
   return errors;

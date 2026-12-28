@@ -4,6 +4,7 @@ import { control, invalid } from "../../controls/form.js";
 
 import type { ConnectionForm, FormErrors } from "./form.js";
 import { DrawerField } from "./field.js";
+import { kindChoice } from "./kind-choice.js";
 import { SecretField } from "./secret-field.js";
 
 interface Props {
@@ -28,22 +29,7 @@ export function ConnectionFields({ form, onForm, errors, editing, secrets }: Pro
   };
   return (
     <>
-      <fieldset className="m-0 flex gap-4 border-0 p-0">
-        <legend className="mb-1.5 px-0.5 font-semibold">Kind</legend>
-        {(["mcp", "http"] as const).map(kind => (
-          <label key={kind} className="flex items-center gap-1.5">
-            <input
-              type="radio"
-              name="kind"
-              checked={form.kind === kind}
-              onChange={() => {
-                onForm({ ...form, kind });
-              }}
-            />
-            {kind === "mcp" ? "MCP" : "HTTP"}
-          </label>
-        ))}
-      </fieldset>
+      {kindChoice(form, onForm)}
       <DrawerField name="name" label="Name" help="Tools appear as name/tool." errors={errors}>
         <input
           {...invalid("name", errors.name)}
@@ -54,20 +40,7 @@ export function ConnectionFields({ form, onForm, errors, editing, secrets }: Pro
           onChange={change("name")}
         />
       </DrawerField>
-      <DrawerField
-        name="url"
-        label="URL"
-        help={form.kind === "mcp" ? "The MCP server’s address." : "The base URL of the API."}
-        errors={errors}
-      >
-        <input
-          {...invalid("url", errors.url)}
-          className={cn(control, "font-mono text-[12.5px]")}
-          autoComplete="off"
-          value={form.url}
-          onChange={change("url")}
-        />
-      </DrawerField>
+      {urlField(form, errors, change)}
       <SecretField
         value={form.secret}
         onValue={secret => {
@@ -88,5 +61,29 @@ export function ConnectionFields({ form, onForm, errors, editing, secrets }: Pro
         />
       </DrawerField>
     </>
+  );
+}
+
+/** The URL field, whose help names what the kind reads it as. */
+function urlField(
+  form: ConnectionForm,
+  errors: FormErrors,
+  change: (key: keyof ConnectionForm) => (event: { target: { value: string } }) => void,
+) {
+  return (
+    <DrawerField
+      name="url"
+      label="URL"
+      help={form.kind === "mcp" ? "The MCP server’s address." : "The base URL of the API."}
+      errors={errors}
+    >
+      <input
+        {...invalid("url", errors.url)}
+        className={cn(control, "font-mono text-[12.5px]")}
+        autoComplete="off"
+        value={form.url}
+        onChange={change("url")}
+      />
+    </DrawerField>
   );
 }

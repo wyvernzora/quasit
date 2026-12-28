@@ -1,12 +1,10 @@
 import { ApiError } from "../../api/client.js";
-import { type ConnectionEntry, connectionNamed } from "../entries.js";
+import type { ConnectionEntry } from "../entries.js";
 import type { SettingsAnswer } from "../../settings/document.js";
-import { refusedText } from "../../workflows/actions.js";
-import { sameJson } from "../../workflow/config/conflict.js";
-import type { ReadOutcome, WriteOutcome } from "../../settings/workflows-state.js";
+import type { WriteOutcome } from "../../settings/workflows-state.js";
 
-import { answeredText, secretRefusal } from "./secret-why.js";
-import type { FormErrors, FormField } from "./form.js";
+import { holds, unansweredEnd, unread } from "./not-known.js";
+import { type EntryRefusal, refusal } from "./refusal.js";
 
 /** The secrets a settings write sets beside its document, each value by its name. */
 type Secrets = Readonly<Record<string, string>>;
@@ -37,49 +35,18 @@ export const removalBody = (answer: SettingsAnswer, name: string) => ({
   },
 });
 
-const fields: Readonly<Record<string, FormField>> = { url: "url", baseUrl: "url", "auth/header": "header" };
-
-/** The field a refusal's message names by its JSON path under the connection `name`: the URL, the header, the secret. */
-export function refusedField(message: string, name: string): FormField | undefined {
-  const path = /\/settings\/connections\/([^\s/]+)((?:\/[^\s/]+)*)/.exec(message);
-  if (path?.[1] !== name) return undefined;
-  const rest = (path[2] ?? "").replace(/^\//, "").replace(/\.$/, "");
-  if (rest === "auth/secret") return "secret";
-  return Object.hasOwn(fields, rest) ? fields[rest] : undefined;
-}
-
-/** Why an entry was not written: under a field, or by the buttons. */
-export type EntryRefusal = { readonly errors: FormErrors } | { readonly refused: string };
-
-/**
- * What a refused write says: a refusal of the secrets it carried under Secret in the page's own words, a `400 invalid`,
- * the server's own refusal that names a path and a rule and quotes no value, under the field its path names, else by
- * the buttons; any other answer by its status and code alone.
- */
-export function refusal(error: ApiError, name: string): EntryRefusal {
-  const why = secretRefusal(error);
-  if (why !== undefined) return { errors: { secret: why } };
-  if (error.status !== 400 || error.code !== "invalid") return { refused: answeredText(error) };
-  const field = refusedField(error.message, name);
-  return field === undefined
-    ? { refused: refusedText(error.message) }
-    : { errors: { [field]: refusedText(error.message) } };
-}
-
 /** How a write of an entry ended: stored (none), refused, or not known, with what the drawer says by its buttons. */
 export type EntryEnd = EntryRefusal | { readonly unknown: string } | undefined;
 
-/** Whether the document `answer` holds the entry of the connection `name` as `entry`. */
-const holds = (answer: SettingsAnswer, name: string, entry: ConnectionEntry) =>
-  sameJson(connectionNamed(answer.settings, name), entry);
-
-const unread = (reread: ReadOutcome | undefined) =>
-  "The settings could not be read again: " + (reread && "error" in reread ? reread.error : "");
-
-/** What a save whose end is not known says. */
-export const notKnownText = (name: string) =>
-  `The server did not confirm the save, so whether ${name} was saved is not known.`;
-const lookAgain = " Close this form and look at the connection; set its secret again if it does not work.";
+/** What a save writes: the entry of the connection `name` over the document read, with the secrets typed. */
+export interface EntryWrite {
+  readonly answer: SettingsAnswer;
+  readonly name: string;
+  readonly entry: ConnectionEntry;
+  readonly secrets: Secrets | undefined;
+  /** Why the entry may not be written over a document, if it may not. */
+  readonly check: (base: SettingsAnswer) => EntryRefusal | undefined;
+}
 
 /**
  * Write the entry of the connection `name`, with the secrets typed, over the document read, after `check` passes it and
@@ -88,28 +55,44 @@ const lookAgain = " Close this form and look at the connection; set its secret a
  * known, since only an answer says a secret was set and the page cannot tell who wrote what it reads. A `5xx` answer,
  * which the database may still apply, ends it not known.
  */
-export async function writeEntry(
-  write: WriteSettings,
-  answer: SettingsAnswer,
-  name: string,
-  entry: ConnectionEntry,
-  secrets: Secrets | undefined,
-  check: (over: SettingsAnswer) => EntryRefusal | undefined,
-): Promise<EntryEnd> {
-  for (let over = answer; ;) {
-    const blocked = check(over);
-    if (blocked || (secrets === undefined && holds(over, name, entry))) return blocked;
-    const outcome = await write(entryBody(over, name, entry, secrets));
-    if (!("error" in outcome)) return undefined;
-    const { error, reread } = outcome;
-    if (!(error instanceof ApiError) || error.status >= 500) {
-      const read = reread !== undefined && "answer" in reread;
-      if (read && secrets === undefined && holds(reread.answer, name, entry)) return undefined;
-      return { unknown: notKnownText(name) + lookAgain + (reread === undefined || read ? "" : " " + unread(reread)) };
+export async function writeEntry(write: WriteSettings, written: EntryWrite): Promise<EntryEnd> {
+  const { answer, name, entry, secrets, check } = written;
+  for (let base = answer; ;) {
+    const blocked = check(base);
+    if (blocked || (secrets === undefined && holds(base, name, entry))) {
+      return blocked;
     }
-    if (error.status !== 409) return refusal(error, name);
-    if (over !== answer) return { refused: "The settings changed again while this was saved. Save again." };
-    if (reread === undefined || "error" in reread) return { refused: unread(reread) };
-    over = reread.answer;
+    const outcome = await write(entryBody(base, name, entry, secrets));
+    if (!("error" in outcome)) {
+      return undefined;
+    }
+    const next = afterFailure(outcome, written, base);
+    if ("end" in next) {
+      return next.end;
+    }
+    base = next.retry;
   }
+}
+
+type Failure = Extract<WriteOutcome, { readonly error: unknown }>;
+
+/** How a failed write ends the save, or the document a `409` read again, to write over once more. */
+function afterFailure(
+  { error, reread }: Failure,
+  { answer, name, entry, secrets }: EntryWrite,
+  base: SettingsAnswer,
+): { readonly end: EntryEnd } | { readonly retry: SettingsAnswer } {
+  if (!(error instanceof ApiError) || error.status >= 500) {
+    return { end: unansweredEnd(reread, { name, entry, secrets }) };
+  }
+  if (error.status !== 409) {
+    return { end: refusal(error, name) };
+  }
+  if (base !== answer) {
+    return { end: { refused: "The settings changed again while this was saved. Save again." } };
+  }
+  if (reread === undefined || "error" in reread) {
+    return { end: { refused: unread(reread) } };
+  }
+  return { retry: reread.answer };
 }

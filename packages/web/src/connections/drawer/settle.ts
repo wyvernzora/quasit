@@ -2,7 +2,7 @@ import { addedText, savedText } from "../words.js";
 
 import type { ConnectionForm, FormErrors } from "./form.js";
 import type { SaveResult } from "./save.js";
-import { notKnownText } from "./write.js";
+import { notKnownText } from "./not-known.js";
 
 /** What the drawer holds after an attempt: the form, the errors under its fields, a refusal by its buttons, a toast. */
 export interface Settled {

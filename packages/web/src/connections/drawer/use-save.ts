@@ -1,22 +1,16 @@
 import { useEffect, useState } from "react";
 
-import { connectionState } from "../state.js";
-import { connectionTools } from "../entries.js";
-import { listedText } from "../words.js";
 import { fieldId } from "../../controls/field-id.js";
-import { connectionHash } from "../../routes/hashes.js";
-import { goFrom } from "../../workflow/config/save.js";
 import { useSay } from "../../controls/toast.js";
 import type { ConnectionReads } from "../use-reads.js";
 import { useMounted } from "../../reads/use-mounted.js";
 import type { SettingsStore } from "../../settings/use-document.js";
 
 import { openedOn } from "./place.js";
-import { completion, saveOff, settle, shownOf } from "./settle.js";
+import { saveOff, type shownOf } from "./settle.js";
+import { finishSave } from "./save-end.js";
 import { startSave } from "./save.js";
 import { emptyForm, type ConnectionForm, formOf } from "./form.js";
-
-const order = ["name", "url", "secret", "header"] as const;
 
 /**
  * The drawer's form and saving it: a new connection, or the connection `editing` from the entry the form was opened
@@ -38,41 +32,12 @@ export function useConnectionSave(
   const [focus, setFocus] = useState({ key: "", times: 0 });
   useEffect(() => document.getElementById(fieldId(focus.key))?.focus(), [focus]);
   const mounted = useMounted();
-  const listed = (name: string) =>
-    void reads.refresh().then(({ settings: read, contracts }) => {
-      if (!("data" in contracts)) {
-        return;
-      }
-      const problems = read && "answer" in read ? read.answer.problems : [];
-      const state = connectionState(name, problems, contracts.data, false);
-      say(listedText(name, state, connectionTools(contracts.data, name).length));
-    });
+  const view = { setBusy, setForm, setLast, setFocus };
   const save = () => {
-    const at = location.hash;
+    const from = location.hash;
     setBusy(true);
     void startSave({ settings, reads }, form, opened).then(result => {
-      const next = settle(form, result);
-      const done = completion(next, mounted.current, form.name);
-      if (done.settles) {
-        setBusy(false);
-        setForm(next.form);
-        setLast(shownOf(next));
-        const first = order.find(key => key in next.errors);
-        if (first) {
-          setFocus(previous => ({ key: first, times: previous.times + 1 }));
-        }
-      }
-      if (done.closes) {
-        onClose();
-      }
-      if (done.toast !== undefined) {
-        say(done.toast);
-      }
-      if (!("added" in result && result.added)) {
-        return;
-      }
-      goFrom(at, connectionHash());
-      listed(form.name);
+      finishSave(result, { form, from, mounted, onClose, say, reads, view });
     });
   };
   return {

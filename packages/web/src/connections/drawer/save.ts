@@ -4,7 +4,8 @@ import type { SettingsAnswer } from "../../settings/document.js";
 import type { ConnectionReads } from "../use-reads.js";
 import type { SettingsStore } from "../../settings/use-document.js";
 
-import { type EntryEnd, type EntryRefusal, type WriteSettings, writeEntry } from "./write.js";
+import type { EntryRefusal } from "./refusal.js";
+import { type EntryEnd, type WriteSettings, writeEntry } from "./write.js";
 import { type ConnectionForm, entryOf, formErrors, secretNameOf } from "./form.js";
 
 /** What saving a connection reads and writes: the document read, and the server's settings writes. */
@@ -58,12 +59,12 @@ export async function saveConnection(deps: SaveDeps, form: ConnectionForm, opene
   const stored = opened?.entry;
   const secret = form.secret === "" ? undefined : secretNameOf(name, stored);
   const entry = entryOf(form, secret ?? stored?.auth?.secret);
-  const check = (over: SettingsAnswer) => {
-    const errors = formErrors(form, over.settings, opened?.name);
-    return conflict(over, name, stored) ?? (Object.keys(errors).length ? { errors } : undefined);
+  const check = (base: SettingsAnswer) => {
+    const errors = formErrors(form, base.settings, opened?.name);
+    return conflict(base, name, stored) ?? (Object.keys(errors).length ? { errors } : undefined);
   };
   const secrets = secret === undefined ? undefined : { [secret]: form.secret };
-  const end = await writeEntry(deps.write, deps.answer, name, entry, secrets, check);
+  const end = await writeEntry(deps.write, { answer: deps.answer, name, entry, secrets, check });
   return end ?? { saved: name, added: stored === undefined };
 }
 
@@ -89,18 +90,18 @@ export async function startSave(
   if (answer === undefined || busy !== undefined) {
     return { refused: "The settings are being read or written. Save again in a moment." };
   }
-  const seen = { sent: 0, reread: false };
+  const writes = { sent: 0, reread: false };
   const write: WriteSettings = async body => {
-    seen.sent += 1;
+    writes.sent += 1;
     const outcome = await settings.write(body);
-    seen.reread ||= "error" in outcome && outcome.reread !== undefined && "answer" in outcome.reread;
+    writes.reread ||= "error" in outcome && outcome.reread !== undefined && "answer" in outcome.reread;
     return outcome;
   };
   const result = await saveConnection({ answer, write }, form, opened);
   const stored = "saved" in result;
-  if ("unknown" in result || (stored && seen.sent > 0 && !result.added)) {
+  if ("unknown" in result || (stored && writes.sent > 0 && !result.added)) {
     void reads.refresh();
-  } else if (!stored && seen.reread) {
+  } else if (!stored && writes.reread) {
     reads.refreshRest();
   }
   return result;
