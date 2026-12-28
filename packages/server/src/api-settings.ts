@@ -7,6 +7,7 @@ import { fail } from "./api-failure.js";
 import { globalRequest } from "./api-runs.js";
 import { secretsOff } from "./api-secrets.js";
 import { workflowRunPath, workflowRunRoute } from "./api-workflow-run.js";
+import { checked } from "./request-check.js";
 import { jsonBody } from "./run-request.js";
 import type { SettingsKeeper } from "./settings-keeper.js";
 import { settingsRequest } from "./settings-request.js";
@@ -61,7 +62,7 @@ export function settingsRoute(
   track: (work: Promise<void>) => void,
 ) {
   workflowRunRoute(app, workflows.runOnce);
-  app.get("/workflows/state", async c => {
+  app.get("/workflows/state", checked("readWorkflowStates"), async c => {
     const states = await workflows.states().catch(() => undefined);
     return states ? c.json({ workflows: states }) : fail(c, codes.unavailable);
   });

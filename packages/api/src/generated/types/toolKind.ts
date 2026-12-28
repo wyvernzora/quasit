@@ -6,9 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { Failure } from './failure.js';
 
 /**
- * `unavailable`: start-up has not completed.
+ * `task`, `host` for the server's own tools, or `connection`.
  */
-export type StartingResponse = Failure;
+export type ToolKind = 'task' | 'host' | 'connection';
