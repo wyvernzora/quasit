@@ -17,12 +17,15 @@ export interface Slot {
 /** Build the entry `name` with the secrets `secrets` answers now, recording each answer. Contacts nothing. */
 export function buildSlot(name: string, entry: JsonObject, secrets: Secrets): Slot {
   const read = new Map<string, ReturnType<Secrets>>();
-  const made = buildConnection(name, entry, secret => {
+  const connectionsOrProblem = buildConnection(name, entry, secret => {
     const found = secrets(secret);
     read.set(secret, found);
     return found;
   });
-  const built = made instanceof ConnectionProblem ? made : { connections: made, users: 0, kept: true };
+  const built =
+    connectionsOrProblem instanceof ConnectionProblem
+      ? connectionsOrProblem
+      : { connections: connectionsOrProblem, users: 0, kept: true };
   return { entry, built, read };
 }
 
@@ -30,3 +33,14 @@ export function buildSlot(name: string, entry: JsonObject, secrets: Secrets): Sl
 export const builtFrom = (slot: Slot, entry: JsonObject, secrets: Secrets) =>
   isDeepStrictEqual(slot.entry, entry) &&
   [...slot.read].every(([name, found]) => isDeepStrictEqual(secrets(name), found));
+
+/** The slot of each entry: the first of `held` built from it with the secrets `secrets` answers now, else a new one. */
+export function nextSlots(connections: JsonObject, held: readonly ReadonlyMap<string, Slot>[], secrets: Secrets) {
+  const next = new Map<string, Slot>();
+  for (const [name, value] of Object.entries(connections)) {
+    const entry = value as JsonObject;
+    const kept = held.map(slots => slots.get(name)).find(slot => slot && builtFrom(slot, entry, secrets));
+    next.set(name, kept ?? buildSlot(name, entry, secrets));
+  }
+  return next;
+}
