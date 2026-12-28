@@ -736,6 +736,59 @@
         }
       }
     },
+    "/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "summary": "List every task a run started now could start or call, with its driver, description and bindings",
+        "description": "Lists the tasks of the working tree, or of the deployed commit, which `commit` then names, sorted by name, each with its driver, its description, where `GET /files` lists its files or why it lists no manifest of it, and the tools its manifest binds, in the manifest's order. A binding's pinned values are never answered, only the names of the input properties it pins, and no schema is answered; `GET /contracts` has them. The tasks are read afresh for each request, as `GET /files` reads its files: the answer waits for the read at most a check's deadline and no longer once the client goes away. No connection is asked, nothing is called or written and no run starts. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tasks"
+                  ],
+                  "properties": {
+                    "tasks": {
+                      "type": "array",
+                      "description": "Every task, sorted by name.",
+                      "items": {
+                        "$ref": "#/components/schemas/ListedTask"
+                      }
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the tasks were read at, when the server runs one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with the catalog's `message`: the tasks do not load, as while a task file is broken.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/history": {
       "get": {
         "operationId": "readTaskHistory",
@@ -852,6 +905,91 @@
             "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads none."
           }
         }
+      },
+      "ListedTask": {
+        "type": "object",
+        "description": "A task as `GET /tasks` lists it, with exactly one of `path` and `unlisted`.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "driver",
+          "description",
+          "tools"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What a manifest gives as `target` and a workflow as `task`."
+          },
+          "driver": {
+            "type": "string",
+            "description": "The task's driver, as `GET /contracts` gives it."
+          },
+          "description": {
+            "type": "string",
+            "description": "The manifest's `description`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The task's directory from the workspace root, the prefix of its files' paths in `GET /files`; present exactly when `GET /files` lists the task's manifest.\n"
+          },
+          "unlisted": {
+            "type": "string",
+            "description": "Why `GET /files` lists no manifest of the task: `mounted` for a mounted task, `cases` for one in a directory named `cases`, `long` for one whose manifest path an overlay cannot address.\n",
+            "enum": [
+              "mounted",
+              "cases",
+              "long"
+            ]
+          },
+          "tools": {
+            "type": "array",
+            "description": "The manifest's bindings, in its order.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alias",
+                "target"
+              ],
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "description": "The name the task calls the tool by."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The task or tool the binding calls."
+                },
+                "pinned": {
+                  "type": "array",
+                  "description": "The names of the input properties the binding's `with` fixes, sorted; absent when it fixes none.\n",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "path": true
+            },
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "properties": {
+              "unlisted": true
+            },
+            "required": [
+              "unlisted"
+            ]
+          }
+        ]
       },
       "RunOrigin": {
         "type": "string",

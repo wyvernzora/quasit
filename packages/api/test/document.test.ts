@@ -117,6 +117,10 @@ const optional = [
   "readWorkspaceFiles.200.commit",
   "readWorkspaceFiles.200.overlays",
   "readWorkspaceFiles.200.save",
+  "listTasks.200.commit",
+  "ListedTask.path",
+  "ListedTask.unlisted",
+  "ListedTask.tools[].pinned",
 ];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */

@@ -10,6 +10,7 @@ import { commit, feed, git } from "../../../test/git-fixture.js";
 import { checkMaxBytes } from "../src/api-check.js";
 import { tasksRoute } from "../src/api-tasks.js";
 
+import { heldResponse } from "./api-document.js";
 import { apiServer, call } from "./api-workspace.js";
 import { repository, serveAt } from "./ref-workspace.js";
 import { connectionSettings, fakeInference, inference, put, settingsFile } from "./server-workspace.js";
@@ -204,7 +205,7 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
     .mockResolvedValue(loaded as unknown as OverlaidSnapshot);
   const app = new Hono();
   tasksRoute(app, { overlaid, overlays: false, timeoutMs: 5000 });
-  const answered = Promise.resolve(app.request("/tasks"));
+  const answered = Promise.resolve(app.request("/tasks")).then(response => heldResponse("GET", "/tasks", response));
   await reading.promise;
   await vi.advanceTimersByTimeAsync(4999);
   let settled = false;
@@ -215,7 +216,7 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
   expect(settled).toBe(true);
   const late = await answered;
   expect([late.status, await late.json()]).toEqual([504, { code: "timeout" }]);
-  const later = await app.request("/tasks");
+  const later = await heldResponse("GET", "/tasks", await app.request("/tasks"));
   const tasks = [{ name: "echo", driver: "typescript", description: "Echo", path: "tasks/echo", tools: [] }];
   expect([later.status, await later.json()]).toEqual([200, { tasks }]);
 });
