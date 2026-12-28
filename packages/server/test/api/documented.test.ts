@@ -14,7 +14,6 @@ const page = ["GET /", "GET /ui", "GET /ui/*"];
 /** The API's routes the document does not describe yet. */
 const undocumented = [
   "DELETE /drafts/{name}",
-  "DELETE /secrets/{name}",
   "GET /drafts",
   "GET /drafts/{name}",
   "POST /check",

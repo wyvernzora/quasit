@@ -1,7 +1,6 @@
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { isSecretName } from "@quasit/connections";
 import { codes } from "@quasit/core";
 
 import { fail } from "../api/failure.js";
@@ -64,9 +63,11 @@ export function secretsRoute(
     const { value } = (await jsonBody(c)) as { value: string };
     return secrets ? write(c, secrets.set(c.req.param("name"), value), "secret set") : off(c);
   });
+  app.delete("/secrets/:name", on, checked("deleteSecret", logged), c =>
+    secrets ? write(c, secrets.delete(c.req.param("name")), "secret deleted") : off(c),
+  );
   if (!secrets) {
     app.get("/secrets", checked("listSecrets"), c => c.json({ enabled: false, secrets: [] }));
-    app.delete("/secrets/:name", off);
     return;
   }
   app.get("/secrets", checked("listSecrets"), async c => {
@@ -74,13 +75,4 @@ export function secretsRoute(
     if (!listed) return fail(c, codes.unavailable);
     return c.json({ enabled: true, secrets: listed });
   });
-  const named: MiddlewareHandler = async (c, next) => {
-    if (!isSecretName(c.req.param("name") ?? "")) {
-      const message = "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name";
-      logged(message);
-      return c.json({ code: codes.invalid, message }, 400);
-    }
-    await next();
-  };
-  app.delete("/secrets/:name", named, c => write(c, secrets.delete(c.req.param("name")), "secret deleted"));
 }

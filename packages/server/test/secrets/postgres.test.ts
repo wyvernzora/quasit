@@ -88,9 +88,11 @@ withPostgres("secrets on a Postgres database", (url, database) => {
       const refused = await call(keyless.port, method, "/secrets/token", body);
       expect([refused.status, refused.json]).toEqual([403, off]);
     }
-    // Even a body that breaks every rule is refused as off, before it is read.
+    // Even a request that breaks every rule is refused as off, before it is checked or its body read.
     const oversized = await call(keyless.port, "PUT", "/secrets/x.y", "x".repeat(70_000));
     expect([oversized.status, oversized.json]).toEqual([403, off]);
+    const misnamed = await call(keyless.port, "DELETE", "/secrets/x.y");
+    expect([misnamed.status, misnamed.json]).toEqual([403, off]);
     await keyless.close();
     expect(JSON.stringify([listed, unreadable, first.entries, again.entries, other.entries])).not.toContain("made-up");
   });

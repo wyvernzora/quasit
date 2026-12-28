@@ -574,7 +574,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets` and `PUT /secrets/<name>`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>` and `DELETE /secrets/<name>`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -2165,13 +2165,13 @@ curl -sS -X DELETE http://127.0.0.1:8081/secrets/tickets-token
   the answers and the refusals. A body is read up to 65,536 bytes, and a larger one gets `413`
   `limit` before it is checked.
 - `DELETE /secrets/<name>` removes it and answers `204`, also when there is none, logged as
-  `secret deleted` with the `name`.
-- A `PUT` whose name breaks the rule, or whose body is not an object, has no value, a value that
-  is not text or not a header value, or any other key, gets `400`
+  `secret deleted` with the `name`, as the [API document](#api-document) describes the answers and
+  the refusals. A body sent with it is not read.
+- A name that breaks the rule, and a `PUT` whose body is not an object, has no value, a value
+  that is not text or not a header value, or any other key, get `400`
   `{ "code": "invalid", "message": "<rule>" }` from the API document's check, such as
-  `body/value must be string`. A `DELETE` whose name breaks the rule gets `400` with
-  `Expected 1 to 64 of A-Z a-z 0-9 _ - as the name`. Each is logged as `secret refused` with the
-  message as `reason`. The message quotes neither the value nor the name.
+  `body/value must be string`, logged as `secret refused` with the message as `reason`. The
+  message quotes neither the value nor the name.
 - `503` `unavailable` when the store cannot be read or written. The server stays up. A write
   answered so may still be applied by the database later, as the [database](#database) describes.
 

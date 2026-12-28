@@ -721,6 +721,35 @@ paths:
           description: >
             `unavailable`: start-up has not completed, or the secret cannot be written. A write so
             answered may still be applied by the database later.
+    delete:
+      operationId: deleteSecret
+      summary: Remove a secret the server keeps for its connections, by its name
+      description: >
+        Removes the secret `name`, also when there is none, and builds again each connection that
+        names it before it answers, so the next run sends no value for it. The removed value is
+        kept nowhere, so a removal is undone only by setting the secret again. On a server whose
+        secret store is off it is refused as `secrets_off` before the request is checked. A body
+        sent with it is not read. A removal is logged as `secret deleted` with the `name`, and each
+        `400` as `secret refused` with its message as `reason`.
+      parameters:
+        - $ref: '#/components/parameters/SecretName'
+      responses:
+        '204':
+          description: The secret is gone, and the connections that name it send no value for it.
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: '`invalid`, with a `message` that begins with `path`. The name is not quoted.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: >
+            `forbidden`, for the `Host` header; or `secrets_off`, with a message, on a server whose
+            secret store is off.
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: >
+            `unavailable`: start-up has not completed, or the secret cannot be removed. A removal so
+            answered may still be applied by the database later.
   /history:
     get:
       operationId: readTaskHistory

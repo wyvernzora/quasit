@@ -51,7 +51,6 @@ test.each(["A", "z", "0", "_", "-", "Tickets_Token-2", "x".repeat(64)])("the nam
 });
 
 const nameRule = 'path/name must match pattern "^[A-Za-z0-9_-]{1,64}$"';
-const deleteNameRule = "Expected 1 to 64 of A-Z a-z 0-9 _ - as the name";
 
 test.each(["x".repeat(65), "a.b", "a%20b", "%C3%A4", "a~b", "a%2Fb", "a:b"])(
   "the name %j is refused by PUT and DELETE, quoting neither it nor the value",
@@ -60,11 +59,13 @@ test.each(["x".repeat(65), "a.b", "a%20b", "%C3%A4", "a~b", "a%2Fb", "a:b"])(
     const answers = [await put(port, name, { value }), await call(port, "DELETE", "/secrets/" + name)];
     expect(answers.map(answer => [answer.status, answer.json])).toEqual([
       [400, { code: codes.invalid, message: nameRule }],
-      [400, { code: codes.invalid, message: deleteNameRule }],
+      [400, { code: codes.invalid, message: nameRule }],
     ]);
     expect(answers.map(answer => answer.text).join()).not.toContain("made-up");
     expect(await listed(port)).toEqual({ enabled: true, secrets: [] });
     expect(JSON.stringify(entries)).not.toContain("made-up");
+    const refusal = { level: "error", msg: "secret refused", code: codes.invalid, reason: nameRule };
+    expect(entries.filter(entry => entry.msg === "secret refused")).toEqual([refusal, refusal]);
   },
 );
 
