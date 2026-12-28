@@ -33,15 +33,7 @@ export const isHidden = (paths: readonly JsonPath[], path: JsonPath) =>
 export function jsonLines(value: unknown, redacted: readonly JsonPath[] = []): JsonLine[] {
   const lines: JsonLine[] = [];
   const add = (key: string | undefined, item: unknown, path: JsonPath, last: boolean) => {
-    const depth = path.length;
-    const line = {
-      depth,
-      key: key === undefined ? "" : JSON.stringify(key) + ": ",
-      comma: last ? "" : ",",
-      empty: false,
-      redacted: false,
-      deep: false,
-    };
+    const line = lineStart(key, path.length, last);
     if (isHidden(redacted, path)) {
       lines.push({ ...line, value: "", redacted: true });
       return;
@@ -52,12 +44,9 @@ export function jsonLines(value: unknown, redacted: readonly JsonPath[] = []): J
     }
     const list = Array.isArray(item);
     const entries = Object.entries(item as Record<string, unknown>);
-    if (!entries.length) {
-      lines.push({ ...line, value: list ? "[]" : "{}" });
-      return;
-    }
-    if (depth >= maxDepth) {
-      lines.push({ ...line, value: list ? "[…]" : "{…}", deep: true });
+    const closed = closedLine(line, list, entries.length);
+    if (closed !== undefined) {
+      lines.push(closed);
       return;
     }
     lines.push({ ...line, value: list ? "[" : "{", comma: "" });
@@ -68,6 +57,27 @@ export function jsonLines(value: unknown, redacted: readonly JsonPath[] = []): J
   };
   add(undefined, value, [], true);
   return lines;
+}
+
+/** A line's depth, key and comma, nothing marked. */
+const lineStart = (key: string | undefined, depth: number, last: boolean) => ({
+  depth,
+  key: key === undefined ? "" : JSON.stringify(key) + ": ",
+  comma: last ? "" : ",",
+  empty: false,
+  redacted: false,
+  deep: false,
+});
+
+/** An object or array printed on one line: an empty one, or one nested as deep as the print goes. */
+function closedLine(line: Omit<JsonLine, "value">, list: boolean, count: number): JsonLine | undefined {
+  if (!count) {
+    return { ...line, value: list ? "[]" : "{}" };
+  }
+  if (line.depth >= maxDepth) {
+    return { ...line, value: list ? "[…]" : "{…}", deep: true };
+  }
+  return undefined;
 }
 
 /**
