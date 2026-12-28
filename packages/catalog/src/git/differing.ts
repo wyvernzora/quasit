@@ -15,7 +15,7 @@ export async function differing(directory: string, from: string, to: string, pat
     stdout
       .toString("utf8")
       .split("\0")
-      .filter((_, at) => at % 2 === 1),
+      .filter((_, index) => index % 2 === 1),
   );
   return paths.filter(path => changed.has(path)).sort();
 }

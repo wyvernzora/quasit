@@ -90,8 +90,9 @@ it("refuses a commit that is not a full object name before git reads it", async 
   await write("tasks/echo/task.yaml", "one");
   const head = commit(root);
   const repository = await open();
-  for (const name of ["--all", "main", head.slice(0, 12)])
+  for (const name of ["--all", "main", head.slice(0, 12)]) {
     await expect(repository.commits(name, 1)).rejects.toMatchObject({ code: codes.invalid });
+  }
 });
 
 it("answers a commit with no readable committer date as dated 0, and the commits before it", async () => {

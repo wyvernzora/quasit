@@ -17,7 +17,7 @@ export interface CommitSummary {
  * hold a carriage return or a line separator, which `.` matches only with `s`. `%ct` is empty for a commit whose
  * committer date git cannot read, such as one before 1970 or none at all.
  */
-const line = /^([0-9a-f]+) (\d*) (.*)$/s;
+const summaryLine = /^([0-9a-f]+) (\d*) (.*)$/s;
 
 /**
  * The commits from `from` along first parents, newest first, at most `count`; with `path`, only those that changed a
@@ -31,12 +31,14 @@ export async function commits(directory: string, from: string, count: number, pa
   const listing = ["rev-list", "--first-parent", ...format, "--max-count=" + String(count), "--end-of-options", from];
   const paths = ["--", ...(path === undefined ? [] : [path])];
   const literal = { GIT_LITERAL_PATHSPECS: "1" };
-  const { stdout } = await git(directory, [...listing, ...paths], "", [0], literal);
+  const { stdout } = await git(directory, [...listing, ...paths], { environment: literal });
   const found: CommitSummary[] = [];
   const text = stdout.toString("utf8");
   for (const listed of text === "" ? [] : text.replace(/\n$/, "").split("\n")) {
-    const parsed = line.exec(listed);
-    if (!parsed) throw new GitError(codes.invalid, "git rev-list: Unexpected output");
+    const parsed = summaryLine.exec(listed);
+    if (!parsed) {
+      throw new GitError(codes.invalid, "git rev-list: Unexpected output");
+    }
     found.push({ commit: String(parsed[1]), message: String(parsed[3]), committedAt: Number(parsed[2]) * 1000 });
   }
   return found;

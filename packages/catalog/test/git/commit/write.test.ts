@@ -182,7 +182,9 @@ describe("commit", () => {
   ] as const)("refuses a repository whose config defines a %s hook, bare: %s", async (event, bare) => {
     const fixed = await fixture();
     const root = bare ? join(await scratch(), "bare.git") : fixed.root;
-    if (bare) git(fixed.root, "clone", "-q", "--bare", fixed.root, root);
+    if (bare) {
+      git(fixed.root, "clone", "-q", "--bare", fixed.root, root);
+    }
     const directory = bare ? root : join(root, ".git");
     const markers = join(await scratch(), "markers");
     await mkdir(markers);
@@ -191,8 +193,11 @@ describe("commit", () => {
     await writeFile(included, `[hook "evil"]\n\tcommand = touch '${markers}/ran'\n\tevent = ${event}\n`);
     git(root, "config", "include.path", included);
     // Arm the fixture: plain git runs the hook, past a core.hooksPath that names no hooks.
-    if (event === "post-index-change") git(root, "-c", "core.hooksPath=/dev/null", "read-tree", fixed.head);
-    else git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.head);
+    if (event === "post-index-change") {
+      git(root, "-c", "core.hooksPath=/dev/null", "read-tree", fixed.head);
+    } else {
+      git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.head);
+    }
     expect(await readdir(markers)).toEqual(["hooks.config", "ran"]);
     await rm(join(markers, "ran"));
     const state = () => [git(root, "count-objects", "-v"), git(root, "for-each-ref")];
@@ -237,8 +242,11 @@ describe("commit", () => {
   describe("writes nothing but objects", () => {
     const saved = process.env.TMPDIR;
     afterEach(() => {
-      if (saved === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = saved;
+      if (saved === undefined) {
+        delete process.env.TMPDIR;
+      } else {
+        process.env.TMPDIR = saved;
+      }
     });
 
     it("moves no ref, leaves the index and the working tree alone and leaves no temporary directory", async () => {
@@ -457,11 +465,12 @@ describe("commit", () => {
       ["author name", { author: { ...author, name: text }, message: "Change" }],
       ["author email", { author: { ...author, email: text }, message: "Change" }],
       ["message", { author, message: text }],
-    ] as const)
+    ] as const) {
       await expect(repository.commit({ parent: head, overlay: change, ...request })).rejects.toMatchObject({
         code: codes.invalid,
         message: "Commit " + field + ": " + reason,
       });
+    }
     expect(git(root, "count-objects", "-v")).toBe(before);
   });
 
@@ -501,15 +510,17 @@ describe("commit", () => {
     const { root, head, repository } = await fixture();
     git(root, "tag", "-a", "-m", "Annotated", "v1");
     const change = overlay({ "tasks/route/task.txt": "changed" });
-    for (const parent of [git(root, "rev-parse", "v1"), git(root, "rev-parse", head + "^{tree}"), "0".repeat(40)])
+    for (const parent of [git(root, "rev-parse", "v1"), git(root, "rev-parse", head + "^{tree}"), "0".repeat(40)]) {
       await expect(repository.commit({ parent, overlay: change, author, message: "Change" })).rejects.toMatchObject({
         code: codes.invalid,
         message: expect.stringContaining("Not a commit: " + JSON.stringify(parent)) as unknown,
       });
-    for (const parent of ["main", head.slice(0, 12)])
+    }
+    for (const parent of ["main", head.slice(0, 12)]) {
       await expect(repository.commit({ parent, overlay: change, author, message: "Change" })).rejects.toThrow(
         "Expected a full object name: " + parent,
       );
+    }
   });
 
   it("refuses a path that is no regular file in the parent, and a text under a file", async () => {
@@ -523,13 +534,14 @@ describe("commit", () => {
       [{ "tasks/linked/task.txt": "text" }, 'Overlay "tasks/linked/task.txt": Expected a regular file'],
       [{ "tasks/linked/task.txt": null }, 'Overlay "tasks/linked/task.txt": Expected a regular file'],
       [{ "tasks/file/task.txt": "text" }, 'Overlay "tasks/file/task.txt": Expected a directory at tasks/file'],
-    ] as const)
+    ] as const) {
       await expect(
         repository.commit({ parent: head, overlay: overlay(entries), author, message: "Change" }),
       ).rejects.toMatchObject({
         code: codes.invalid,
         message: reason,
       });
+    }
     // Deleting a path under a file changes nothing, as it would anywhere else the parent holds no such path.
     await expect(
       repository.commit({ parent: head, overlay: overlay({ "tasks/file/task.txt": null }), author, message: "Change" }),

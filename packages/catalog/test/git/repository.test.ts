@@ -406,8 +406,11 @@ describe("the environment git runs in", () => {
   const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
   afterEach(() => {
     process.env.PATH = saved.PATH;
-    if (saved.HOME === undefined) delete process.env.HOME;
-    else process.env.HOME = saved.HOME;
+    if (saved.HOME === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = saved.HOME;
+    }
     delete process.env.QUASIT_LEAK;
   });
 

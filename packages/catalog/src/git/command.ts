@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 
 import { codes, QuasitError } from "@quasit/core";
 
@@ -10,22 +10,22 @@ export class GitError extends QuasitError {
   override name = "GitError";
 }
 
-/**
- * Run one `git` command against a git directory, the only way this package calls git. Most commands only read; the
- * rest write objects, a temporary index that `extra` names, or a ref. The repository is untrusted: its own config must
- * not run a program or change an answer, and nothing from the server's environment but `PATH` and `extra` reaches the
- * child. The README says why each setting is here. Exit statuses outside `statuses` reject with git's first line of
- * stderr, as a `GitError`.
- */
-export function git(
-  directory: string,
-  args: readonly string[],
-  input = "",
-  statuses = [0],
-  extra: Readonly<Record<string, string>> = {},
-): Promise<{ status: number; stdout: Buffer; stderr: Buffer }> {
-  const env = {
-    ...extra,
+export interface GitOptions {
+  readonly input?: string;
+  /** The exit statuses that resolve; any other rejects. */
+  readonly statuses?: readonly number[];
+  readonly environment?: Readonly<Record<string, string>>;
+}
+
+export interface GitOutput {
+  status: number;
+  stdout: Buffer;
+  stderr: Buffer;
+}
+
+function childEnvironment(environment: Readonly<Record<string, string>>) {
+  return {
+    ...environment,
     PATH: process.env.PATH ?? "",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -38,6 +38,9 @@ export function git(
     GIT_CONFIG_KEY_0: "advice.graftFileDeprecated",
     GIT_CONFIG_VALUE_0: "false",
   };
+}
+
+function gitFlags(directory: string) {
   const flags = ["--no-pager", "--git-dir=" + directory, "--work-tree=/"];
   const settings = [
     "safe.directory=" + directory,
@@ -49,18 +52,34 @@ export function git(
     "reftable.lockTimeout=1000",
   ];
   const config = settings.flatMap(setting => ["-c", setting]);
-  const options = { env, cwd: "/", encoding: "buffer", maxBuffer } as const;
+  return [...flags, ...config];
+}
+
+function failureReason(status: string | number | null | undefined, error: ExecFileException | null, stderr: Buffer) {
+  const line = stderr.toString("utf8").split("\n")[0]?.trim() ?? "";
+  const fallback = typeof status === "number" ? "exited with " + String(status) : String(error?.message);
+  return line === "" ? fallback : line;
+}
+
+/**
+ * Run one `git` command against a git directory, the only way this package calls git. Most commands only read; the
+ * rest write objects, a temporary index that `environment` names, or a ref. The repository is untrusted: its own config
+ * must not run a program or change an answer, and nothing from the server's environment but `PATH` and `environment`
+ * reaches the child. The README says why each setting is here. Exit statuses outside `statuses` reject with git's first
+ * line of stderr, as a `GitError`.
+ */
+export function git(directory: string, args: readonly string[], options: GitOptions = {}): Promise<GitOutput> {
+  const { input = "", statuses = [0], environment = {} } = options;
+  const execution = { env: childEnvironment(environment), cwd: "/", encoding: "buffer", maxBuffer } as const;
+  const command = [...gitFlags(directory), ...args];
   return new Promise((resolve, reject) => {
-    const child = execFile("git", [...flags, ...config, ...args], options, (error, stdout, stderr) => {
+    const child = execFile("git", command, execution, (error, stdout, stderr) => {
       const status = error ? error.code : 0;
       if (typeof status === "number" && statuses.includes(status)) {
         resolve({ status, stdout, stderr });
         return;
       }
-      const line = stderr.toString("utf8").split("\n")[0]?.trim() ?? "";
-      const fallback = typeof status === "number" ? "exited with " + String(status) : String(error?.message);
-      const reason = line === "" ? fallback : line;
-      reject(new GitError(codes.invalid, "git " + String(args[0]) + ": " + reason));
+      reject(new GitError(codes.invalid, "git " + String(args[0]) + ": " + failureReason(status, error, stderr)));
     });
     // A command that exits before reading its input closes the pipe; its exit status reports why.
     child.stdin?.on("error", () => undefined);
