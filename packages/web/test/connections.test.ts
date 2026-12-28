@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
-import type { Tool } from "../src/api.js";
-import { connectionProblem, connectionState, secretState, toolsText } from "../src/connection-state.js";
-import { connectionRows } from "../src/connection-rows.js";
+import type { Tool } from "../src/api/client.js";
+import { connectionProblem, connectionState, secretState, toolsText } from "../src/connections/state.js";
+import { connectionRows } from "../src/connections/rows.js";
 import {
   boundBy,
   connectionKind,
@@ -11,10 +11,10 @@ import {
   connectionTools,
   otherUsers,
   toolUsers,
-} from "../src/connections.js";
-import type { ContractsAnswer } from "../src/may-call.js";
-import type { Settings, SettingsAnswer } from "../src/settings.js";
-import type { TaskEntry } from "../src/tasks.js";
+} from "../src/connections/entries.js";
+import type { ContractsAnswer } from "../src/tasks/may-call.js";
+import type { Settings, SettingsAnswer } from "../src/settings/document.js";
+import type { TaskEntry } from "../src/tasks/entries.js";
 
 const tool = (name: string, kind = "connection"): Tool => ({ name, kind, description: "", input: {}, output: {} });
 const contracts = (tools: Tool[], unreachable: string[] = []): ContractsAnswer => ({

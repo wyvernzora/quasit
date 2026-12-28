@@ -1,0 +1,65 @@
+import { ConsoleButton } from "../../controls/button.js";
+import type { ConnectionState } from "../state.js";
+import { brokenLines } from "../words.js";
+import { Icon } from "../../controls/icon.js";
+
+interface Props {
+  readonly name: string;
+  readonly state: ConnectionState;
+  /** The secret the connection's entry names, if any. */
+  readonly secret: string | undefined;
+  /** The workflows it affects, in words, if any. */
+  readonly affects: string | undefined;
+  /** A read is in flight, so Check again waits for it. */
+  readonly busy: boolean;
+  /** Open the drawer with the focus in the Secret field. */
+  readonly onSetSecret: () => void;
+  readonly onCheck: () => void;
+}
+
+/** A line with the secret's name in it set in the monospace face, as the design sets a name in a sentence. */
+function WithName({ text, secret }: { readonly text: string; readonly secret: string | undefined }) {
+  const at = secret === undefined || secret === "" ? -1 : text.indexOf(secret);
+  if (at < 0 || secret === undefined) return <span>{text}</span>;
+  return (
+    <span>
+      {text.slice(0, at)}
+      <span className="font-mono text-[12.5px] font-semibold">{secret}</span>
+      {text.slice(at + secret.length)}
+    </span>
+  );
+}
+
+/**
+ * Why a connection is broken, on its page in amber as the design draws it: what is wrong, what it means, a button that
+ * opens the drawer at the Secret field when setting the secret fixes it, the workflows it affects, and Check again.
+ */
+export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecret, onCheck }: Props) {
+  const [title, line] = brokenLines(name, state, secret);
+  const code = state.state === "broken" ? state.problem?.code : undefined;
+  return (
+    <section
+      aria-labelledby="connection-broken"
+      className="flex flex-col gap-2.5 rounded-lg border-[1.5px] border-warn-border bg-warn-fill px-4 py-3.5"
+    >
+      <h2 id="connection-broken" className="flex items-center gap-1.5 text-[16px] font-bold text-warn">
+        <Icon name="broken" />
+        {title}
+      </h2>
+      {line !== "" && <WithName text={line} secret={secret} />}
+      {(code === "secret_missing" || code === "secret_unreadable") && (
+        <ConsoleButton className="self-start" onClick={onSetSecret}>
+          Set the secret
+        </ConsoleButton>
+      )}
+      {affects !== undefined && (
+        <span>
+          <strong>Affects:</strong> {affects}. Broken workflows stay switched on and run again once this is fixed.
+        </span>
+      )}
+      <ConsoleButton className="self-start" disabled={busy} onClick={onCheck}>
+        Check again
+      </ConsoleButton>
+    </section>
+  );
+}

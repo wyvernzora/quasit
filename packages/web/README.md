@@ -86,7 +86,7 @@ light scheme and the dark scheme's panel colour, outlined, in the dark one. The
 text is set in Hanken Grotesk and code in JetBrains Mono, both variable fonts from Fontsource
 bundled with the page, Latin only, so the page loads no font from another origin; the build copies
 each font's SIL Open Font License beside it in `dist/page/assets/`. The icons are one SVG sprite in
-`src/icons.ts`, drawn by `src/icon.tsx`. The components are copied into `src/components/ui/` as
+`src/controls/icons.ts`, drawn by `src/controls/icon.tsx`. The components are copied into `src/components/ui/` as
 shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
 from the 100-line cap and the project's own lint rules. The screens share the console's page pieces
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
