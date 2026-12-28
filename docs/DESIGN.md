@@ -15,7 +15,7 @@ Postgres and in-memory
 [run, trigger, lease and key-value stores](#6-operational-state) exist
 today, and so do running and deploying a
 [git commit](#4-workspace-and-versioning),
-[publishing](#publishing) drafts and the
+[publishing](#publishing) the draft and the
 [deployment settings](#deployment-settings) the server keeps. OpenAPI
 connections and the [web IDE](#7-web-ide) are proposals.
 The [roadmap](ROADMAP.md) orders them. Verify implementation status in
@@ -55,7 +55,7 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Built |
 | Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
-| Draft and published versions | Drafts the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish |
+| Draft and published versions | The one draft the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish |
 
 ## Concepts
 
@@ -722,20 +722,27 @@ and ordered in the [roadmap](ROADMAP.md#9-publish-from-the-server).
 A change to the tasks goes live through an action of the server. Git
 stays the store of history, and every run still pins a commit.
 
-- **Draft.** A draft is a name, the deployed commit it was made on and a
-  set of changed task files, in the shape an overlay has. The server
-  keeps it in its database. Drafts are implemented, as the
+- **Draft.** The server keeps one draft, which always exists: the
+  deployed commit it was made on and a set of changed task files, in the
+  shape an overlay has. A draft with no file is clean. The server keeps
+  it in its database. The draft is implemented, as the
   [server](../packages/server/README.md#drafts) describes.
+- **One at a time.** A publish and a pull hold a lock in the server's
+  process while they run, and a draft write, a revert, a publish or a
+  pull asked for meanwhile is refused at once as busy, never queued. A
+  lock in the process suffices because the server runs as one process on
+  one host; more than one would need a lease in the database.
 - **Publish.** Implemented. The server checks the draft as a workspace check does,
   types included, and refuses it on any error. It then writes the draft
   as one commit on top of the deployed commit and deploys that commit as
-  a pull does, so runs in flight finish on their own commit. The commit
+  a pull does, so runs in flight finish on their own commit. The draft
+  is then clean on the new commit and records the commit and the version
+  it published. The commit
   carries the author the server is configured with and the message the
   publisher gives, and it is not signed.
 - **A draft made on an older commit.** Implemented, as the server's
   [Publish a draft](../packages/server/README.md#publish-a-draft) describes.
-  Publishing one draft leaves the
-  others behind. Such a draft moves forward by itself when no file it
+  A pull leaves the draft behind. Such a draft moves forward by itself when no file it
   changes has changed since its commit. Otherwise the publish is refused
   and names those files, and each is resolved by taking one side whole.
   The server merges nothing.
@@ -1063,9 +1070,9 @@ The editor in the browser is to be the main way to change workflows, and
 a model is to do most of the authoring. Every authoring operation is an
 operation of the server over a set of files, so the editor and a
 command-line client call the same endpoints and hold no logic of their
-own. A draft is a named set of changed files that the server keeps over
+own. The draft is the one set of changed files that the server keeps over
 the deployed commit, and publishing writes it as one commit on top of
-that commit. The IDE edits tasks in a draft. Nothing authored in a
+that commit. The IDE edits tasks in the draft. Nothing authored in a
 browser runs with host privileges. The page also lists the
 [workflows](#workflows) and switches each on and off.
 

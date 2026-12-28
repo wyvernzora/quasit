@@ -342,13 +342,14 @@ A change to the tasks goes live through an action on the server, not through a m
 elsewhere followed by a pull. Git stays the store of history, and every run still pins a
 commit. [Publishing](DESIGN.md#publishing) carries the design.
 
-- Keep drafts on the server. A draft is a name, the deployed commit it was made on and a
-  set of changed task files.
+- Keep one draft on the server: the deployed commit it was made on and a set of changed
+  task files.
 - Publish as a server action. Run the full check on the draft, types included, write it as
   one commit on top of the deployed commit and deploy that commit as a pull does.
 - Move a draft made on an older commit forward when none of its files has changed since.
   Refuse it otherwise, naming the files.
-- Add `publish` to the client. It sends a checkout's changes as a draft and publishes it.
+- Add `publish` to the client. It pushes a checkout's changes in the publish itself, over a
+  clean draft.
 - Keep the pull for commits made elsewhere, such as the bump of a mounted bundle.
 
 **Exit test** — A publish adds exactly one commit and deploys it. A draft that fails the

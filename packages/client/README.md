@@ -3,7 +3,7 @@
 The command-line client of the server's [HTTP API](../server/README.md#http-api). Every authoring
 operation is an operation of the server, so the client holds no logic of its own: a command sends
 requests and prints the answers, `check` also writes the answer's generated types, `run` waits
-for the run it starts and `publish` replays the saved cases before it sends the checkout's changes as a draft. The `quasit` executable of [`@quasit/server`](../server/README.md)
+for the run it starts and `publish` replays the saved cases before it pushes the checkout's changes. The `quasit` executable of [`@quasit/server`](../server/README.md)
 runs the client's commands, and the package depends on Node, on `yaml`, which reads the `name` of
 a task's manifest and a settings file, and on [`@quasit/catalog`](../catalog/README.md), whose
 rule for a case file it reads and writes cases by, so the client and the server judge a case alike.
@@ -292,16 +292,14 @@ the difference to the newer commit.
 ## Publish a checkout's changes
 
 ```sh
-quasit publish --message <text> [--server <url>] [--workspace <dir>] [--draft <name>]
+quasit publish --message <text> [--server <url>] [--workspace <dir>]
 ```
 
 The command turns the checkout's changes into a commit on the branch of a server started with
-`--ref` and `--publish`, through a [draft](../server/README.md#drafts) that it
-[publishes](../server/README.md#publish-a-draft). `--message` is the commit message and is required,
-`--draft` names the draft and defaults to `checkout`, and `--server` and `--workspace` are those of
-`check`. A draft name that breaks the server's rule, 1 to 63 characters of `a-z`, `0-9` and `-` not
-starting with `-`, fails with that rule before anything is sent. So does a `--workspace` that is not the top of a git
-checkout, where `check` warns and sends no overlay, with
+`--ref` and `--publish`, in one [push](../server/README.md#publish-a-draft) that never stores its
+files as the server's [draft](../server/README.md#drafts). `--message` is the commit message and is required,
+and `--server` and `--workspace` are those of `check`. A `--workspace` that is not the top of a git
+checkout fails before anything is sent, where `check` warns and sends no overlay, with
 `The workspace "<dir>" is not the top of a git checkout, so nothing can be published from it`. The steps run in order, and a
 failure at any of them prints one line on stderr, exits with status 1 and sends nothing after it:
 
@@ -313,71 +311,58 @@ failure at any of them prints one line on stderr, exits with status 1 and sends 
    everything the commit changed, and publishing that difference would undo it. Otherwise it fails
    with
    `The checkout's HEAD does not descend from the server's commit <first 12 characters>: fetch it, rebase or merge the checkout onto it, then try again`.
-   A draft carries only the text of task files and saved cases, so the command then fails when
-   anything under `tasks/` differs from the commit in a way a draft cannot carry, where `check`
+   A push carries only the text of task files and saved cases, so the command then fails when
+   anything under `tasks/` differs from the commit in a way a push cannot carry, where `check`
    leaves it out: a path the overlay rule does not accept, such as a README or a file in `cases/`
    that is no case file, also of a deleted task, a path that is no regular file in the checkout,
    such as a symbolic link, or a tracked file whose mode differs. The line names the paths, sorted, ten at most and how many more:
-   `A draft cannot carry these changes under tasks/: "<path>", ... Such changes reach the server only as a commit in its repository that a pull deploys`.
+   `A push cannot carry these changes under tasks/: "<path>", ... Such changes reach the server only as a commit in its repository that a pull deploys`.
    An untracked new file that is executable is sent as text and published as an ordinary file.
    It then computes the checkout's difference from that commit as [`check` does](#send-a-checkouts-changes),
    with the same warnings, its saved cases included: an edited, an added and a deleted case are
    published with the task files, and so are the cases of a task the checkout deletes. A checkout that does not differ fails with
    `The checkout does not differ from the server's commit <first 12 characters>, so there is nothing to publish`.
-3. It replays every saved case the draft would publish under the difference's task files, as
+3. It replays every saved case the push would publish under the difference's task files, as
    [`test`](#replay-the-cases) with no task named does, and prints the same lines on stdout. These
    are the cases of the commit with the difference over them, each beside a `task.yaml` and none
    inside the `cases/` of a task, where the server finds no task, read as
-   the draft holds them, the difference's text or the commit's, with the manifest the draft holds
+   the push holds them, the difference's text or the commit's, with the manifest the push holds
    too: a case file the checkout changes after the difference was computed is not read again, and
-   an ignored one, which the draft does not carry, is not replayed. A committed file that is not
+   an ignored one, which the push does not carry, is not replayed. A committed file that is not
    UTF-8 fails its case with
    `The file "<path>" of the commit <first 12 characters> could not be read as UTF-8 text`. A case
    that fails stops the command with `A saved case failed, so nothing was published`, before the
-   draft is read or written. A workspace with no case prints `No case was found under tasks/`, as `test` does,
+   push is sent. A workspace with no case prints `No case was found under tasks/`, as `test` does,
    and goes on.
-4. It reads the draft's version with [`GET /drafts/<name>`](../server/README.md#drafts), or takes
-   `0` when there is none.
-5. It replaces the draft in one conditional write, `PUT /drafts/<name>` with that version, the
-   difference and the commit of step 1 as `base`, so an older draft of the name, on whatever
-   commit, gives way to one on the commit the difference was computed against. When the server
-   deployed another commit since step 1, the difference would undo what the newer commit changed,
-   and the server refuses the write, `409` `stale`, with nothing written; the command fails with
-   `The server moved from <first 12 characters> while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`.
-   The checkout must also move onto the fetched commit before the next try, which step 2 checks.
-   Another writer's write between steps 4 and 5 is `409` `conflict` and keeps their draft, for as
-   long as the server keeps its store: a server run with `--memory` that restarts in between
-   forgets its drafts and gives versions anew, so the version of step 4 can then name another
-   writer's draft.
-6. It publishes the draft with the version of step 5, the message and the commit of step 1 as
-   `base`, and waits up to 300 seconds, since a publish waits its turn behind pulls and other
-   publishes and then checks the whole workspace. The server refuses a publish whose `base` is not
-   the commit it runs as `409` `stale`, so a publish always lands directly on the commit of step 1,
-   never forwarded onto a newer one: the new commit is that commit with the checkout's changes,
-   which is what fetching it and moving the checkout onto it relies on.
+4. It pushes the difference, the message and the commit of step 1 as `base` in one request,
+   `POST /draft/publish`, and waits up to 300 seconds, since the server checks the whole
+   workspace. The server publishes it only over a clean draft, so it never replaces changes made
+   on the server, and only directly onto the commit of step 1: when it deployed another commit
+   since, the difference would undo what the newer commit changed, so it refuses the push as
+   `409` `stale`. The new commit is therefore that commit with the checkout's changes, which is
+   what fetching it and moving the checkout onto it relies on. The checkout must also move onto
+   the fetched commit before the next try, which step 2 checks.
 
-A publish that goes through prints the answer, `{ "commit", "previous", "draft" }`, as indented
+A publish that goes through prints the answer, `{ "commit", "previous" }`, as indented
 JSON with the escaping `list` uses, and on stderr
 `The server's repository now holds <first 12 characters>: fetch it and move the checkout onto it before its next check, run, test or publish`,
-and exits with status 0. A refused publish leaves the draft on the server, on the commit of step 1,
-and the next `publish` replaces it; a refused write changes no draft. Each prints one line on
-stderr and exits with status 1:
+and exits with status 0. A refused push leaves the server's draft as it was, so the next `publish`
+is not blocked by it, and leaves the branch as it was too, but for a `503 unavailable` once the
+branch has moved: the new commit then stays on the branch, and a pull on the server deploys it. Each refusal prints one line on stderr and exits with status 1:
 
-| Line                                                                                                                                                                      | When                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `The server answered 422 rejected: the checkout's changes do not pass the server's check`                                                                                 | The check refused the draft; its answer is printed on stdout as `check` prints one, without `commit` |
-| `The server answered 422 rejected: "<message>"`, or `400 invalid`                                                                                                         | The commit or the gate refused the draft, or the message, with the server's message quoted as JSON   |
-| `The server answered 409 behind: commits reached the branch that no pull has deployed, so pull on the server first`                                                       | The branch is ahead of the deployed commit                                                           |
-| `The server answered 409 stale: the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again`                   | A pull or a publish landed between steps 5 and 6, so the server no longer runs the commit of step 1  |
-| `The server answered 409 stale: these files changed in the commit the server deployed meanwhile: "<path>", "<path>"; fetch it, move the checkout onto it, then try again` | The same, from a server that compared the draft's files with a newer one; each path quoted as JSON   |
-| `The server answered 409 conflict: another writer changed the draft meanwhile, so try again`                                                                              | Another writer wrote the draft between steps 4 and 5, or between steps 5 and 6                       |
-| `The server answered 404 not_found: another writer removed the draft meanwhile, so try again`                                                                             | Another writer deleted the draft before step 6                                                       |
-| `The server answered 403 publish_off: start it with --publish to publish a checkout's changes`                                                                            | The server was started without `--publish`                                                           |
-| `The server answered 413 limit: the changes are more than the server reads, or it already keeps 64 drafts, so delete a draft it no longer needs or send less`             | The draft is over the server's ceiling, or the server keeps 64 drafts                                |
-| `The server answered 413 limit: the message is more than the server reads, or the server's check of the changes ran out of memory, which its log shows as check stopped`  | The publish's message is over the server's ceiling, or its check ran out of memory                   |
-| `The server answered 503 closed: the server is shutting down, so try again once it runs`                                                                                  | Shutdown has begun                                                                                   |
-| `The server answered 503 unavailable: the server could not read or write its store or its branch, so read its log, then try again`                                        | The server's store or repository failed                                                              |
-| `No complete answer came from <origin>: the publish may still go through, so ask GET /commit before trying again`                                                         | No whole answer to step 6 arrived within 300 seconds                                                 |
+| Line                                                                                                                                                                                     | When                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `The server answered 422 rejected: the checkout's changes do not pass the server's check`                                                                                                | The check refused the changes; its answer is printed on stdout as `check` prints one, without `commit` |
+| `The server answered 422 rejected: "<message>"`, or `400 invalid`                                                                                                                        | The commit or the gate refused the changes, or the message, with the server's message quoted as JSON   |
+| `The server answered 409 behind: commits reached the branch that no pull has deployed, so pull on the server first`                                                                      | The branch is ahead of the deployed commit                                                             |
+| `The server answered 409 stale: the server deployed another commit after the changes were computed, so fetch it, move the checkout onto it, then try again`                              | A pull or a publish landed after step 1, so the server no longer runs the commit of step 1             |
+| `The server answered 409 draft_dirty: the server's draft has changes that are not published, so nothing was published: publish or revert them on the server first, then try again`       | The server's draft holds files, which a push never replaces                                            |
+| `The server answered 409 workspace_busy: a publish or a pull is under way on the server, so try again once it ends`                                                                      | A pull or a publish held the server's workspace at step 4                                              |
+| `The server answered 403 publish_off: start it with --publish to publish a checkout's changes`                                                                                           | The server was started without `--publish`                                                             |
+| `The server answered 413 limit: the changes or the message are more than the server reads, or the server's check of the changes ran out of memory, which its log shows as check stopped` | The push is over the server's ceiling, or its check ran out of memory                                  |
+| `The server answered 503 closed: the server is shutting down, so try again once it runs`                                                                                                 | Shutdown has begun                                                                                     |
+| `The server answered 503 unavailable: the server could not read or write its store or its branch, so read its log, then try again`                                                       | The server's store or repository failed                                                                |
+| `No complete answer came from <origin>: the publish may still go through, so ask GET /commit before trying again`                                                                        | No whole answer to step 4 arrived within 300 seconds                                                   |
 
 The cases replay under an overlay, so a workspace with a case needs a server started with
 `--overlays` too; without it each case fails step 3 with the `403 overlays_off` line, as `test`

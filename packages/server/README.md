@@ -15,7 +15,7 @@ quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input
 quasit test [<task>...] [--server <url>] [--workspace <dir>]
 quasit settings export [--server <url>]
 quasit settings apply <file> [--server <url>]
-quasit publish --message <text> [--server <url>] [--workspace <dir>] [--draft <name>]
+quasit publish --message <text> [--server <url>] [--workspace <dir>]
 ```
 
 The package's `quasit` executable has these commands. `serve`, described here, runs the
@@ -34,8 +34,8 @@ carries one is refused before anything is loaded. `--save` lets [`POST /files`](
 checked overlay into the working tree; a server that runs a commit has no working tree to write, so
 `--save` with `--ref` fails start-up with
 `--save writes the working tree, and a server that runs a commit has none`. `--publish` lets the
-server keep [drafts](#drafts) of changed task files on its deployed commit and
-[publish](#publish-a-draft) them as commits on its branch, so it needs `--ref`, and
+server keep a [draft](#drafts) of changed task files on its deployed commit and
+[publish](#publish-a-draft) it as commits on its branch, so it needs `--ref`, and
 `--ref` must then name a local branch, such as `main`, `refs/heads/main` or a `HEAD` that is on a
 branch. The branch is resolved once, at start-up, which runs its commit when no deployed commit is
 stored, and every later [pull](#pull-a-newer-commit) follows it: a `HEAD` or another symbolic ref
@@ -175,9 +175,11 @@ answers and the refusals. The route exists only with
 which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
 a body of only whitespace included, is answered `400` `invalid`. The server never
 contacts a remote, so something else, such as the [sidecar](#run-a-commit-from-a-sidecar), keeps the
-repository fetched. Pulls run one at a time, in one queue with [settings writes](#settings), and a
-pull or a write asked for while another runs waits for it, so neither is checked against a state
-the other is about to change.
+repository fetched. A pull holds the [workspace lock](#publish-a-draft) for as long as it runs, so
+a pull asked for while a pull or a publish runs is refused at once as `409` `workspace_busy`, and
+a write or a revert of the [draft](#drafts) is refused the same way. Pulls also run in one queue
+with [settings writes](#settings), and a settings write asked for while a pull runs waits for it,
+so neither is checked against a state the other is about to change.
 From inside the container:
 
 ```sh
@@ -214,12 +216,12 @@ exactly as it was:
 
 A pull answers `200` with `{ "commit", "previous", "changed" }`: the deployed commit
 now, the one before and whether the pull deployed a commit. A pull of a deployed commit whose files
-did not load and now do answers `changed: true` with `previous` equal to `commit`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `422` `rejected` or `503`
+did not load and now do answers `changed: true` with `previous` equal to `commit`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `409` `workspace_busy`, `422` `rejected` or `503`
 `unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
 no message. Each pull logs one line: `pulled` with `from`, `to` and the `tasks` and `workflows` it runs
 now, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
 and `reason`, a sentence that may name a file but never a secret or a value from
-the connections. A refusal other than `closed` is also [reported](#failure-notification) as
+the connections. A refusal other than `closed` or `workspace_busy` is also [reported](#failure-notification) as
 `pull refused`. A pull that was still reading the repository when shutdown began is refused as
 `closed` once it resumes, whether its candidate passed the checks or not.
 
@@ -982,32 +984,34 @@ embedding host can set both bounds as `checkLimits`.
 The [API document](#api-document) lists the statuses of the operations it describes. This table
 covers the other routes, and the checks every request passes, which the document lists too.
 
-| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `200`  |                          | A list of runs, the workspace's files or tasks, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, a file of the [web page](#web-page), or a workflow's tick asked for whose poll returned no items                                                                                                                                                                                                                                                                                                                                                                                            |
-| `202`  |                          | A run was started, or a workflow's tick asked for started one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `204`  |                          | A secret was set or deleted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` and `/workflows/<id>/run` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document or the `secrets` of its write that break a rule, a secret's name or body that breaks a rule, a draft whose name, body or overlay is refused, a `GET /runs` parameter is ill-formed, a `/files` `commit` given twice or empty or without `--ref`, the engine refuses the run with `invalid`, or the tasks cannot be read for `/files` or `/tasks` |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `403`  | `publish_off`            | `/drafts` or `/drafts/<name>` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `403`  | `secrets_off`            | `PUT` or `DELETE /secrets/<name>`, or a `PUT /settings` that carries any `secrets`, on a database without `QUASIT_ENCRYPTION_KEY`, with a `message` naming the variable                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `404`  | `not_found`              | No such path, `/pull` and `/drafts` without `--ref` included, for `/files?commit=` a name that is not the full name of the deployed commit or an ancestor of it, no draft of that name, no workflow of that ID, or no task of that name in the workspace                                                                                                                                                                                                                                                                                                                                                                       |
-| `405`  | `method_not_allowed`     | Another method on `/openapi.json`, `/runs`, `/runs/stats`, `/runs/tokens`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/server`, `/history`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/workflows/<id>/run`, `/secrets`, `/secrets/<name>`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                                              |
-| `409`  | `conflict`               | A `PUT /settings` or a draft's write names a version other than the one stored, or a settings write changed or removed a workflow while its tick asked for was in flight                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `409`  | `invalid`                | A workflow asked to tick breaks a rule, with the `message` a settings write gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `409`  | `running`                | A workflow asked to tick has a tick in flight, or a run it started is active and it allows no overlap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory, or a draft would be the 65th                                                                                                                                                                                                                                                                                                                                                                        |
-| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `502`  | `poll_failed`            | The poll of a workflow's tick asked for failed, with the source's code as `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/files`, `/tasks`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or for a workflow's tick asked for read or written                                                                                                                                                                                                                                                      |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `200`  |                          | A list of runs, the workspace's files or tasks, a pull, a check, the settings, the draft or its write or revert, a file of the [web page](#web-page), or a workflow's tick asked for whose poll returned no items                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `202`  |                          | A run was started, or a workflow's tick asked for started one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `204`  |                          | A secret was set or deleted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` and `/workflows/<id>/run` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document or the `secrets` of its write that break a rule, a secret's name or body that breaks a rule, a draft whose body or overlay is refused, a `GET /runs` parameter is ill-formed, a `/files` `commit` given twice or empty or without `--ref`, the engine refuses the run with `invalid`, or the tasks cannot be read for `/files` or `/tasks` |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `403`  | `publish_off`            | `/draft` or `/draft/publish` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `403`  | `secrets_off`            | `PUT` or `DELETE /secrets/<name>`, or a `PUT /settings` that carries any `secrets`, on a database without `QUASIT_ENCRYPTION_KEY`, with a `message` naming the variable                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `404`  | `not_found`              | No such path, `/pull` and `/draft` without `--ref` included, for `/files?commit=` a name that is not the full name of the deployed commit or an ancestor of it, no workflow of that ID, or no task of that name in the workspace                                                                                                                                                                                                                                                                                                                                                                                         |
+| `405`  | `method_not_allowed`     | Another method on `/openapi.json`, `/runs`, `/runs/stats`, `/runs/tokens`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/server`, `/history`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/workflows/<id>/run`, `/secrets`, `/secrets/<name>`, `/draft` or `/draft/publish`; `Allow` lists the methods                                                                                                                                                                                                                                                         |
+| `409`  | `conflict`               | A `PUT /settings` or a write of the draft or its publish names a version other than the one stored, or a settings write changed or removed a workflow while its tick asked for was in flight                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `409`  | `invalid`                | A workflow asked to tick breaks a rule, with the `message` a settings write gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `409`  | `running`                | A workflow asked to tick has a tick in flight, or a run it started is active and it allows no overlap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `409`  | `workspace_busy`         | A pull, a publish, or a write or revert of the [draft](#drafts), asked for while a pull or a publish holds the [workspace lock](#publish-a-draft)                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `409`  | `draft_dirty`            | A push to [`POST /draft/publish`](#publish-a-draft) while the draft holds files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory                                                                                                                                                                                                                                                                                                                                                                                                |
+| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `502`  | `poll_failed`            | The poll of a workflow's tick asked for failed, with the source's code as `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/files`, `/tasks`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the draft cannot be read or stored, or for a workflow's tick asked for read or written                                                                                                                                                                                                                                                 |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -1187,95 +1191,117 @@ until the save is repeated or the files are put right by hand.
 
 ### Drafts
 
-A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps drafts. A draft
-is a name, the [deployed commit](#deploying) it was made on, as `base`, and a set of changed task
-files and saved cases in the shape of the [catalog's overlay](../catalog/README.md#overlays): each path from the
-workspace root to the file's text, or to `null` for a deletion. A write
+A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps one draft, which
+always exists. The draft is a `version`, the [deployed commit](#deploying) it was made on, as
+`base`, and a set of changed task files and saved cases in the shape of the
+[catalog's overlay](../catalog/README.md#overlays): each path from the workspace root to the file's
+text, or to `null` for a deletion. A draft with no file is clean, and its `base` is always the
+deployed commit, so a pull moves a clean draft's `base` without giving it a new `version`. A write
 does not check the draft against the workspace or run it, so a draft may hold files that do not
 load, since it is work in progress; only a [publish](#publish-a-draft) checks it and writes it to
-the repository. With `--ref` and without `--publish`
-every route below is refused with `403` `publish_off` before a body is read; without `--ref` none
-exists, and each is `404` `not_found`.
+the repository. With `--ref` and without `--publish` every route below is refused with `403`
+`publish_off` before a body is read; without `--ref` none exists, and each is `404` `not_found`.
 
-- `GET /drafts` answers `200` with
-  `{ "drafts": [{ "name", "version", "base", "createdAt", "updatedAt", "paths": [...] }] }`, ordered
-  by name, each draft's `paths` sorted, and no file's text.
-- `GET /drafts/<name>` answers `200` with
-  `{ "name", "version", "base", "createdAt", "updatedAt", "overlay" }`. A name that holds no draft,
-  or that breaks the name rule, is `404` `not_found`.
-- `PUT /drafts/<name>` takes `{ "version", "overlay" }` and an optional `base`, and nothing else,
-  and answers `200` with `{ "name", "version", "base", "createdAt", "updatedAt" }`. `version` 0
-  creates the draft, on the commit `GET /commit` names at that moment, including a commit whose
-  files do not load. Any other version replaces the draft's whole file set and keeps its `base`. A `base` that is the
-  full object name of the deployed commit also sets the draft's `base` to it, in the same write;
-  one that names another commit is refused with `409` `stale` and no `paths`, and nothing
-  changes, since the writer worked against a commit that is no longer deployed. Any other `base`
-  is `400` `invalid` with `Expected a full object name at /base`. Each write gives the draft a new `version`,
-  taken from one sequence for all drafts, so a draft's versions grow but not by one, and a version
-  is never given twice, also after a draft is deleted and created again under the same name, for
-  as long as the server keeps its store: with `--memory` a restart forgets the drafts and starts
-  the versions again. A write that names any version but the stored one, 0 for a draft that does
-  not exist, is refused with `409` `conflict` and no message, so a client never overwrites a write
-  it has not read, within the same store; of two writes made on one version exactly one applies.
-- `DELETE /drafts/<name>` answers `200` with `{}` once the draft is gone, and `404` `not_found` when
-  there was none. It names no version.
+- `GET /draft` answers `200` with `{ "version", "base", "overlay" }`, and `published` once a
+  publish has recorded it. A store that has never held the draft answers it clean at version 0.
+- `PUT /draft` takes `{ "version", "overlay" }` and an optional `base`, and nothing else, and
+  answers `200` with `{ "version", "base" }`. It replaces the draft's whole file set and keeps its
+  `base`. A `base` that is the full object name of the deployed commit also sets the draft's `base`
+  to it, in the same write; one that names another commit is refused with `409` `stale` and no
+  `paths`, and nothing changes, since the writer worked against a commit that is no longer
+  deployed. Any other `base` is `400` `invalid` with `Expected a full object name at /base`. A write
+  that names any version but the stored one is refused with `409` `conflict` and no message, so a
+  client never overwrites a write it has not read, within the same store; of two writes made on one
+  version exactly one applies.
+- `DELETE /draft` reverts every file: it leaves the draft clean on the deployed commit and answers
+  `200` with `{ "version", "base" }`. It names no version.
 
-`createdAt` and `updatedAt` are milliseconds since the Unix epoch, by the server's clock, as a
-run's `startedAt` is. The write at version 0 that creates a draft sets both; every later write keeps
-`createdAt` and sets `updatedAt` to its own time. A draft deleted and created again under the same
-name starts anew, with both set by the write that creates it.
+Each write, revert and publish gives the draft a new `version`, so its versions grow but not by
+one, and a version is never given twice for as long as the server keeps its store: with `--memory`
+a restart forgets the draft and starts the versions again at 0. While a
+[pull](#pull-a-newer-commit) or a publish holds the workspace lock, a write and a revert are
+refused at once with `409` `workspace_busy` and change nothing, so the draft a publish read cannot
+change under it.
+
+`published` is `{ "commit", "version" }`: it records that the draft at `version` was published as
+`commit`, by the last publish. For a [push](#publish-a-draft) `version` is that of the clean draft
+the push was published over, so no two publishes record one version. The publish records it as it
+leaves the draft clean on that commit, and the next publish replaces it; writes and reverts keep
+it. It does not say whose request made the commit: two clients that publish the same version, the
+same files, cannot tell which of them did, and the commit may carry the other's message. A pusher
+never read the version a push records, so one that lost its answer confirms with
+[`GET /commit`](#http-api), as `quasit publish` says to.
+
+Known limits:
+
+- `published` proves only the last publish: a client that lost its answer and finds another
+  publish recorded since cannot tell from the draft whether its own went through.
+- A store that fails after a publish has deployed leaves the draft's files and `base` as they were
+  and records no `published`; only the log line `draft not stored` says so.
+- A server with `--memory` forgets the versions and `published` when it restarts, so a version
+  read before the restart can name another draft after it.
+- A store that fails after a publish has moved the branch, at step 11, answers `503` `unavailable`
+  and leaves the new commit on the branch, undeployed; a later pull deploys it, and no `published`
+  records it.
 
 A writer resolves a draft that a [publish](#publish-a-draft) refused as `stale` by rewriting it
 against the deployed commit: for each path the refusal names, it either drops the path from the
 overlay or keeps its own text, and writes the result with `base` set to the deployed commit. The
 publish then compares nothing and the draft's text wins for every path it keeps. The server merges
 nothing and never looks into the files to resolve; a write is one store write under the version
-check, never a deletion and a new draft.
+check.
 
-A name is 1 to 63 characters of `a-z`, `0-9` and `-`, and does not start with `-`. A `PUT` to any
-other name is refused `400` with `{ "code": "invalid", "message": "A draft name is 1 to 63
-characters of a-z, 0-9 and -, and does not start with -" }`. The overlay is validated as the
-catalog validates one, with the server's task formats and the default limits, and by nothing else;
-an empty overlay is accepted. One the catalog refuses is answered `400` with the catalog's message,
-and a body of another shape with a message that names a path and the rule, such as
-`Unknown field in /`; no message quotes a file's text. The body
-is read up to the ceiling `POST /check` reads, and a larger one is `413` `limit`. The server keeps at
-most 64 drafts: creating one more is refused with `413` `limit`.
+The overlay is validated as the catalog validates one, with the server's task formats and the
+default limits, and by nothing else; an empty overlay is accepted. One the catalog refuses is
+answered `400` with the catalog's message, and a body of another shape with a message that names a
+path and the rule, such as `Unknown field in /`; no message quotes a file's text. The body is read
+up to the ceiling `POST /check` reads, and a larger one is `413` `limit`.
 
-Drafts live in the server's [key-value store](#key-value-store), one entry per draft under its name
-in the namespace `quasit/drafts`, and the last version given under the key `last` of
-`quasit/draft-versions`. No task can bind either namespace. With `--memory` they are lost when the
-server stops and in the [database](#database) they survive a restart. Writes and deletions run one
-at a time, and shutdown waits for one under way. A store that cannot be read or written is answered
-`503` `unavailable`. Each write is logged as `draft stored` with the `name` and the `version`, each
-deletion as `draft deleted` with the `name`, and each write the route itself refuses, as `invalid`
-for its name or its body, as `conflict`, as `stale` or as the 65th draft, as `draft refused` at
+The draft lives in the server's [key-value store](#key-value-store), under the key `draft` of the
+namespace `quasit/draft`, and the last version given under the key `last` of
+`quasit/draft-versions`. No task can bind either namespace. With `--memory` it is lost when the
+server stops and in the [database](#database) it survives a restart. Reads, writes and reverts run
+one at a time, and shutdown waits for one under way. A store that cannot be read or written is
+answered `503` `unavailable`. Each write is logged as `draft stored` with the `version`, each revert
+as `draft reverted` with the `version`, and each write or revert the route itself refuses, as
+`invalid` for its body, as `conflict`, as `stale` or as `workspace_busy`, as `draft refused` at
 `level: "error"` with its `code` and a `reason`, the message for `invalid`. A body over the ceiling,
 which is answered `413` `limit` before the route reads it, as for `PUT /settings`, and a request
-refused as `publish_off` are not logged. No entry quotes a file's
-text.
+refused as `publish_off` are not logged. No entry quotes a file's text.
 
 ### Publish a draft
 
-`POST /drafts/<name>/publish` turns a [draft](#drafts) into a commit on the branch `--ref` names and
-deploys that commit, with no restart. The route exists where the other drafts' routes do and is
+`POST /draft/publish` turns the [draft](#drafts) into a commit on the branch `--ref` names and
+deploys that commit, with no restart. The route exists where the draft's other routes do and is
 refused as they are: `403` `publish_off` without `--publish`, before a body is read, and `404`
-`not_found` without `--ref` and for a name that breaks the name rule. The body is exactly
-`{ "version", "message" }` and an optional `base`, read up to 64 KiB, and a larger one is `413`
-`limit`: `version` is the draft's version that the publisher read, `message` the commit message,
-stored as given, and `base` the full object name of the commit the publish must land on directly,
-for a publisher that wants no forwarding. A body of another shape is `400` with
+`not_found` without `--ref`. The body is exactly `{ "version", "message" }` and an optional
+`base`, or, for a push, `{ "overlay", "message", "base" }`, read up to the ceiling a
+[draft write](#drafts) reads, and a larger one is `413` `limit`: `version` is the draft's version
+that the publisher read, `message` the commit message, stored as given, and `base` the full object
+name of the commit the publish must land on directly, for a publisher that wants no forwarding. A
+push publishes the files of its `overlay`, which is validated as a draft write validates one, in
+place of the draft's, as [`quasit publish`](../client/README.md#publish-a-checkouts-changes) does
+with a checkout's changes, and never stores them as the draft: refused or not, it leaves the
+draft's files as they were. A body of another shape is `400` with
 `{ "code": "invalid", "message" }` and a message that names a path and the rule, such as
-`Unknown field in /`, `Expected text at /message` or `Expected a full object name at /base`.
+`Unknown field in /`, `Expected text at /message`, `Expected /version or /overlay, not both` or
+`Expected a full object name at /base`, which a push without `base` is refused with too.
 
-A publish runs in the queue that [pulls](#pull-a-newer-commit) and [settings writes](#settings)
-share, one at a time, so neither is checked against a state the other is about to change. It takes
-these steps in order, and a refusal at any of them leaves the deployed commit, the branch, the draft
-and what runs exactly as they were:
+A publish whose body is accepted takes the workspace lock, which a [pull](#pull-a-newer-commit)
+also takes, and holds it until it has deployed or been refused. While another publish or a pull
+holds it, the publish is refused at once with `409` `workspace_busy`, and so are a pull and a
+write or revert of the draft; nothing waits for the lock. The lock lives in the server's process,
+since the server runs as one process on one host. A publish then also runs in the queue that pulls
+and [settings writes](#settings) share, so a settings write asked for while it runs waits for it,
+and neither is checked against a state the other is about to change. It takes these steps in
+order, and a refusal at any of them leaves the deployed commit, the branch, the draft and what
+runs exactly as they were, but for one at step 11, which leaves the branch at the new commit:
 
 1. Once shutdown has begun it is `503` `closed`.
-2. A name that holds no draft is `404` `not_found`, and a `version` that is not the stored one
-   `409` `conflict`, so a publisher publishes exactly what it read.
+2. A `version` that is not the stored one is `409` `conflict`, so a publisher publishes exactly
+   what it read. A push over a draft that holds files is `409` `draft_dirty`, so it never replaces
+   changes made on the server; a clean draft is on the deployed commit, so a push compares nothing
+   in step 3 but its `base`.
 3. A publish whose `base` names another commit than the deployed one is `409` `stale`, with no
    `paths`, before anything is compared, and its log line's `reason` says so, as in
    `The publish named 0123456789ab, not the deployed commit`; one that names the deployed commit
@@ -1335,11 +1361,12 @@ and what runs exactly as they were:
 12. The server switches as a pull switches: runs that start from then on read the new commit and
     record it, a run in flight finishes on its own commit, and the failure task and the workflows
     are worked out again over the new tasks.
-13. The draft is deleted, unless a write has replaced it while the publish ran, which then stays. A
-    deletion that fails is logged as `draft not deleted` and changes nothing else.
+13. The draft is left clean on the new commit, with `published` recording the commit and the
+    version published, for a push the version of the clean draft it was published over. A store that fails is logged as `draft not stored` and changes nothing
+    else: the draft keeps its files and its old `base`, and no `published` is recorded.
 
-A publish answers `200` with `{ "commit", "previous", "draft" }`: the new deployed commit, the one
-before and the draft's name. No answer of a publish quotes what git printed or names a path on disk.
+A publish answers `200` with `{ "commit", "previous" }`: the new deployed commit and the one
+before. No answer of a publish quotes what git printed or names a path on disk.
 Where a git command fails, in step 3, 4, 7 or 8, the `message` is a fixed sentence for the step,
 such as `The ref could not be resolved` for a branch deleted behind the server, `The commit could
 not be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's
@@ -1348,10 +1375,10 @@ and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `
 check, and `paths` for `stale` from the draft's files; a `stale` for a `base` the publish named
 carries none.
 Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
-client as no answer at all, as a pull does; its log line says `closed`. A publish answered `413`, or `404` for a name no draft can have, logs nothing. Each other publish but one whose
+client as no answer at all, as a pull does; its log line says `closed`. A publish answered `413` logs nothing. Each other publish but one whose
 check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no
-`publish refused`. The line is `published` with `draft`, `from`, `to` and the `tasks` and
-`workflows` the server runs now, or `publish refused` at `level: "error"` with `code`, `draft`,
+`publish refused`. The line is `published` with `version`, `from`, `to` and the `tasks` and
+`workflows` the server runs now, or `publish refused` at `level: "error"` with `code`,
 `from`, `to` when a commit was written, and `reason`, a sentence that may name a file but never quotes a file's text, a secret or a
 value of the settings. A refused publish sends no [failure notification](#failure-notification):
 its caller has the answer.
@@ -1819,7 +1846,7 @@ entry, so they do not accumulate.
 
 The server keeps its own entries in namespaces with a `/`, out of every task's reach: the
 [deployed commit](#deploying) in `quasit/deployment`, the [settings document](#settings) in
-`quasit/settings`, the [drafts](#drafts) in `quasit/drafts`, the last version given to a draft in
+`quasit/settings`, the [draft](#drafts) in `quasit/draft`, the last version given to it in
 `quasit/draft-versions` and the [token counts](#http-api) in `quasit/tokens`.
 
 The namespace `kv` belongs to these tools, so a [connection](#connections) named `kv` is refused
