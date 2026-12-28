@@ -37,11 +37,20 @@ function addressable(path: string) {
  */
 export async function overlaidCases(workspace: Workspace, directories: readonly string[], overlay?: Overlay) {
   const cases = await workspace.cases(directories);
-  for (const path of cases.keys()) if (!addressable(path)) cases.delete(path);
+  for (const path of cases.keys()) {
+    if (!addressable(path)) {
+      cases.delete(path);
+    }
+  }
   for (const [path, text] of overlay ?? []) {
-    if (caseDirectory(path) === undefined) continue;
-    if (text === null) cases.delete(path);
-    else cases.set(path, text);
+    if (caseDirectory(path) === undefined) {
+      continue;
+    }
+    if (text === null) {
+      cases.delete(path);
+    } else {
+      cases.set(path, text);
+    }
   }
   return new Map([...cases].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

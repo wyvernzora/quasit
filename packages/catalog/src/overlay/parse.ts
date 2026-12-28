@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import { parseCase } from "../case/file.js";
+import { parseCase } from "../case/parse.js";
 import { checkText } from "../task/source.js";
 import { errorMessage, markerFiles, type Formats } from "../task/load.js";
 

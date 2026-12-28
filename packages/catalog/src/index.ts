@@ -1,5 +1,6 @@
 export { taskName } from "./manifest/fields.js";
-export { type Case, type CaseAnswer, caseName, caseText, finite, parseCase } from "./case/file.js";
+export { type Case, type CaseAnswer, caseName, caseText } from "./case/file.js";
+export { finite, parseCase } from "./case/parse.js";
 export { filesystemCatalog } from "./catalog/filesystem.js";
 export type { CommitSummary } from "./git/history.js";
 export { identityRule, messageRule, type CommitIdentity, type CommitRequest } from "./git/commit/fields.js";
