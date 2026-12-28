@@ -6,7 +6,7 @@ import type { Queryable } from "../queryable.js";
 // ponytail: a write whose client-side timeout fired may still be applied after a newer one and bring back an older
 // cursor, so a source must tolerate seeing items again. Add a version column and upsert only over an older version if
 // stale state must never win.
-const upsert = `INSERT INTO quasit_trigger_states (trigger_id, state) VALUES ($1, $2)
+const upsertState = `INSERT INTO quasit_trigger_states (trigger_id, state) VALUES ($1, $2)
 ON CONFLICT (trigger_id) DO UPDATE SET state = excluded.state`;
 
 /** Stores each state as the JSON text of the whole value, so `set` replaces it and reads are fresh copies. */
@@ -29,10 +29,12 @@ export function postgresTriggerStore(db: Queryable): TriggerStore {
       const text = JSON.stringify(state);
       // Each write replaces the whole state, so one that failed does not hold back the next.
       const previous = tails.get(id) ?? Promise.resolve();
-      const write = previous.catch(() => undefined).then(() => guarded(db.query(upsert, [id, text])));
+      const write = previous.catch(() => undefined).then(() => guarded(db.query(upsertState, [id, text])));
       tails.set(id, write);
       const clear = () => {
-        if (tails.get(id) === write) tails.delete(id);
+        if (tails.get(id) === write) {
+          tails.delete(id);
+        }
       };
       void write.then(clear, clear);
       await write;
