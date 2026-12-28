@@ -90,7 +90,7 @@ async function answer<T>(response: Response): Promise<T> {
 }
 
 /** A request to the API on the page's origin, failed when no whole answer comes by its deadline, as a write too. */
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return answer<T>(await fetch(path, { ...init, signal: AbortSignal.timeout(deadlineMs) }));
 }
 
