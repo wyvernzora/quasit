@@ -38,21 +38,10 @@ function MessageText({ message }: { message: Message }) {
 
 /** A call's input, its output or failure, its conversation, and what can be done with it. Everything is shown as text. */
 export function CallDetail({ run, call, onAnswer }: Props) {
-  const [source, setSource] = useState<{ id: string; text?: Source; error?: string }>();
+  const { opened, loadSource } = useCallSource(run, call);
   const answer = answerOf(call);
   // A run's source is the source of its commit, which a run under an overlay did not execute.
   const sourced = call.task && run.commit !== undefined && run.overlayDigest === undefined;
-  const loadSource = () => {
-    get<Source>(named("/runs/" + encodeURIComponent(run.runId) + "/source/", call.name)).then(
-      text => {
-        setSource({ id: call.id, text });
-      },
-      (error: unknown) => {
-        setSource({ id: call.id, error: describe(error) });
-      },
-    );
-  };
-  const opened = source?.id === call.id ? source : undefined;
   return (
     <div className="call-detail">
       <h3>{call.name}</h3>
@@ -75,6 +64,32 @@ export function CallDetail({ run, call, onAnswer }: Props) {
           <pre className="source">{file.text}</pre>
         </div>
       ))}
+      {callFacts(call)}
+    </div>
+  );
+}
+
+/** The source of the call's task at its run's commit, once asked for, and how to ask for it. */
+function useCallSource(run: RunSummary, call: Call) {
+  const [source, setSource] = useState<{ id: string; text?: Source; error?: string }>();
+  const loadSource = () => {
+    get<Source>(named("/runs/" + encodeURIComponent(run.runId) + "/source/", call.name)).then(
+      text => {
+        setSource({ id: call.id, text });
+      },
+      (error: unknown) => {
+        setSource({ id: call.id, error: describe(error) });
+      },
+    );
+  };
+  const opened = source?.id === call.id ? source : undefined;
+  return { opened, loadSource };
+}
+
+/** The call's input, its output or failure, its retries and its conversation. */
+function callFacts(call: Call) {
+  return (
+    <>
       <h4>Input</h4>
       <pre>{shown(call.input)}</pre>
       {call.output && <h4>Output</h4>}
@@ -89,6 +104,6 @@ export function CallDetail({ run, call, onAnswer }: Props) {
       {call.messages.map((message, index) => (
         <MessageText key={index} message={message} />
       ))}
-    </div>
+    </>
   );
 }

@@ -1,8 +1,10 @@
 import { useState } from "react";
 
+import type { CheckAnswer } from "../api/client.js";
 import { CodeEditor, type Mark } from "../code/editor.js";
 
-import { conflicting, edit, type Files, keepMine, type Overlay, remove, revert } from "./overlay.js";
+import { fileActions } from "./file-actions.js";
+import { conflicting, edit, type Files, type Overlay } from "./overlay.js";
 
 interface Props {
   readonly path: string;
@@ -25,41 +27,7 @@ export function CodePane({ path, base, overlay, view, setOverlay, marks, goTo, d
   const conflict = entry !== undefined && conflicting(base, path, entry);
   return (
     <>
-      <p className="actions">
-        <strong>{path}</strong>{" "}
-        <button
-          onClick={() => {
-            setOverlay(current => revert(current, path));
-          }}
-        >
-          Revert file
-        </button>
-        <button
-          onClick={() => {
-            setOverlay(current => remove(base, current, path));
-          }}
-        >
-          Delete file
-        </button>
-        {conflict && (
-          <button
-            onClick={() => {
-              setOverlay(current => keepMine(base, current, path));
-            }}
-          >
-            Keep mine
-          </button>
-        )}
-        {declarations !== undefined && (
-          <button
-            onClick={() => {
-              setTypes(!types);
-            }}
-          >
-            {types ? "Hide" : "Show"} types.d.ts
-          </button>
-        )}
-      </p>
+      {fileActions({ path, base, setOverlay, conflict, declarations, types, setTypes })}
       {conflict && (
         <p className="note conflict">
           The server&apos;s file changed since this change was made, or belongs to another workspace. Check, Run and
@@ -86,3 +54,16 @@ export function CodePane({ path, base, overlay, view, setOverlay, marks, goTo, d
     </>
   );
 }
+
+const directory = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
+type Checked = Omit<Props, "marks" | "declarations"> & { readonly checked: CheckAnswer | undefined };
+
+/** The open file, with what the last check found in it and the types of its task's directory. */
+export const checkedCodePane = ({ checked, ...pane }: Checked) => (
+  <CodePane
+    {...pane}
+    marks={checked?.diagnostics.filter(diagnostic => diagnostic.file === pane.path) ?? []}
+    declarations={checked?.types[directory(pane.path) + "/types.d.ts"]}
+  />
+);
