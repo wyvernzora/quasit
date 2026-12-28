@@ -96,7 +96,8 @@ const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sho
  */
 export function committedText(at: number, now: number) {
   if (at === 0) return "—";
-  const [then, today] = [new Date(at), new Date(now)];
+  const then = new Date(at);
+  const today = new Date(now);
   if (then.toDateString() === today.toDateString()) return "Today " + time.format(at);
   return (then.getFullYear() === today.getFullYear() ? day : dayOfYear).format(at);
 }

@@ -158,7 +158,8 @@ test("a change typed while a revert runs is written after it", async () => {
 
 test("a change in flight while another page reverts everything is stored over the emptied draft", async () => {
   hold(1, held);
-  const [one, other] = [await page(), await page()];
+  const one = await page();
+  const other = await page();
   one.typed("t/a/task.ts", "a2", "a0");
   await pause();
   other.all();

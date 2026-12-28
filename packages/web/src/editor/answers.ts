@@ -27,7 +27,8 @@ export function answerOf(call: Call): Answer | undefined {
   if (call.status !== "succeeded" || (call.task && call.driver !== "inference")) {
     return undefined;
   }
-  const [input, output] = [whole(call.input), whole(call.output)];
+  const input = whole(call.input);
+  const output = whole(call.output);
   return input && output ? { input, output } : undefined;
 }
 

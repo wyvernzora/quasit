@@ -27,7 +27,8 @@ afterEach(() => {
 
 test("two pages typing into different tasks with no draft make one draft that holds both changes", async () => {
   server.auto = true;
-  const [one, other] = [await page(), await page()];
+  const one = await page();
+  const other = await page();
   one.typed("a/task.ts", "a1", "a0");
   other.typed("b/task.ts", "b1", "b0");
   await pause();
@@ -42,7 +43,8 @@ test("two pages typing into different tasks with no draft make one draft that ho
 
 test("two pages typing into the same file store one text, and neither counts it unsaved", async () => {
   server.auto = true;
-  const [one, other] = [await page(), await page()];
+  const one = await page();
+  const other = await page();
   one.typed("a/task.ts", "mine", "a0");
   other.typed("a/task.ts", "theirs", "a0");
   await pause();
@@ -141,7 +143,8 @@ test("a write refused while a publish or a pull holds the workspace is a failure
 
 test("a conflict over the text this page typed writes it once more over the draft as read", async () => {
   server.auto = true;
-  const [one, other] = [await page(), await page()];
+  const one = await page();
+  const other = await page();
   one.typed("a/task.ts", "same", "a0");
   other.typed("a/task.ts", "same", "a0");
   await pause();
@@ -246,7 +249,8 @@ test("a draft that exists with no files has no changes", async () => {
 });
 
 test("a file typed and put back is this page's, its put-back stored over another window's change to it", async () => {
-  const [one, other] = [await page(), await page()];
+  const one = await page();
+  const other = await page();
   other.typed("b/task.ts", "theirs", "b0");
   one.typed("a/task.ts", "a1", "a0");
   one.typed("b/task.ts", "b1", "b0");

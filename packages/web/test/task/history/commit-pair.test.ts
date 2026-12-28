@@ -3,7 +3,8 @@ import { expect, test } from "vitest";
 import { ApiError } from "../../../src/api/client.js";
 import { pairFiles, unloadableText } from "../../../src/task/history/commit-pair.js";
 
-const [commit, base] = ["c".repeat(40), "b".repeat(40)];
+const commit = "c".repeat(40);
+const base = "b".repeat(40);
 const refused = (bad: string) => (name: string) =>
   name === bad
     ? Promise.reject(new ApiError(400, "invalid", "tasks/x/task.yaml: bad"))

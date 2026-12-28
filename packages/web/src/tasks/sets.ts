@@ -15,7 +15,8 @@ export const inSet = (name: string, set: string) =>
  * whose name only starts with it, `a`, `a/b`, `a-b`.
  */
 export function pathOrder(a: string, b: string) {
-  const [left, right] = [a.split("/"), b.split("/")];
+  const left = a.split("/");
+  const right = b.split("/");
   for (let index = 0; index < Math.min(left.length, right.length); index++) {
     const order = (left[index] ?? "").localeCompare(right[index] ?? "", "en");
     if (order !== 0) {
