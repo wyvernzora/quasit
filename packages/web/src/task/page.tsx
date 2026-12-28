@@ -2,18 +2,18 @@ import { useState } from "react";
 
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
-import { PageTab, PageTabs } from "../controls/page-tabs.js";
 import { type TaskTab, taskHash } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { readFailure } from "../tasks/sets.js";
 import type { TaskEntry, TaskRow } from "../tasks/entries.js";
-import { listRefreshMs, taskRunCount, useRunList } from "../runs/use-list.js";
+import { listRefreshMs, type RunList, taskRunCount, useRunList } from "../runs/use-list.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
 import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { TaskHistory } from "./history/tab.js";
 import { TaskOverview } from "./overview.js";
+import { taskTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
 import { TaskWorkflows } from "./workflows.js";
 import { taskWorkflowRows } from "./workflow-rows.js";
@@ -35,18 +35,10 @@ interface Props {
   readonly changed: number | undefined;
 }
 
-/** A tab's count in its grey pill, when there is one. */
-function TabCount({ count }: { readonly count: number | undefined }) {
-  return (
-    count !== undefined && <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
-  );
-}
-
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
 
 export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error, changed }: Props) {
   const { task } = row;
-  const workflows = settings.state.answer?.settings.workflows ?? [];
   const problems = settings.state.answer?.problems ?? [];
   const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
   // One list serves the tab and its count: read on its interval while the tab is shown, and once on Overview.
@@ -63,35 +55,14 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
         }}
         className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
       >
-        <PageTabs>
-          <PageTab value="overview">Overview</PageTab>
-          <PageTab value="code">Code</PageTab>
-          <PageTab value="runs" className="gap-1.5">
-            Runs
-            <TabCount count={runs} />
-          </PageTab>
-          <PageTab value="workflows" className="gap-1.5">
-            Workflows
-            <TabCount count={taskWorkflowRows(settings.state.answer, task.name)?.length} />
-          </PageTab>
-          <PageTab value="history">History</PageTab>
-        </PageTabs>
+        {taskTabs(runs, taskWorkflowRows(settings.state.answer, task.name)?.length)}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
         <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
           <TaskCode task={task} tasks={tasks} commit={commit} shown={active && tab === "code"} problems={problems} />
         </TabsContent>
-        <TabsContent value="runs" className="flex flex-col gap-3.5">
-          <TaskRuns
-            filters={filters}
-            onChange={change => {
-              setFilters({ ...filters, ...change });
-            }}
-            list={list}
-            workflows={workflows}
-          />
-        </TabsContent>
+        {runsTab({ filters, setFilters, list, settings })}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
         </TabsContent>
@@ -100,5 +71,28 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
         </TabsContent>
       </Tabs>
     </Page>
+  );
+}
+
+interface RunsTab {
+  readonly filters: RunFilters;
+  readonly setFilters: (filters: RunFilters) => void;
+  readonly list: RunList;
+  readonly settings: SettingsStore;
+}
+
+function runsTab({ filters, setFilters, list, settings }: RunsTab) {
+  const workflows = settings.state.answer?.settings.workflows ?? [];
+  return (
+    <TabsContent value="runs" className="flex flex-col gap-3.5">
+      <TaskRuns
+        filters={filters}
+        onChange={change => {
+          setFilters({ ...filters, ...change });
+        }}
+        list={list}
+        workflows={workflows}
+      />
+    </TabsContent>
   );
 }

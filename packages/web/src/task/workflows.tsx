@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
 import { Note } from "../controls/panel.js";
@@ -37,26 +39,7 @@ export function TaskWorkflows({ row, settings, active }: Props) {
     return failure || <p className="text-muted-foreground">Reading the workflows…</p>;
   }
   if (rows.length === 0) {
-    const note = noWorkflowNote(task.name, row);
-    const open = () => {
-      location.hash = newWorkflowHash(undefined, task.name);
-    };
-    return (
-      <>
-        {failure}
-        <Note
-          title={note.title}
-          action={
-            <ConsoleButton look="now" onClick={open}>
-              <Icon name="plus" />
-              New workflow
-            </ConsoleButton>
-          }
-        >
-          {note.text}
-        </Note>
-      </>
-    );
+    return newWorkflowNote(row, failure);
   }
   return (
     <>
@@ -71,6 +54,31 @@ export function TaskWorkflows({ row, settings, active }: Props) {
         }}
         onRunOnce={actions.run}
       />
+    </>
+  );
+}
+
+/** With no workflow starting the task, what else uses it and a button that opens a new workflow starting it. */
+function newWorkflowNote(row: TaskRow, failure: ReactNode) {
+  const { task } = row;
+  const note = noWorkflowNote(task.name, row);
+  const open = () => {
+    location.hash = newWorkflowHash(undefined, task.name);
+  };
+  return (
+    <>
+      {failure}
+      <Note
+        title={note.title}
+        action={
+          <ConsoleButton look="now" onClick={open}>
+            <Icon name="plus" />
+            New workflow
+          </ConsoleButton>
+        }
+      >
+        {note.text}
+      </Note>
     </>
   );
 }
