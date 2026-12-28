@@ -1,8 +1,9 @@
 import { codes, QuasitError, type RunStore } from "@quasit/core";
 
-import { failure, guarded, validText } from "./failure.js";
-import type { Queryable } from "./queryable.js";
-import { columns, type RunRow, summary } from "./run-row.js";
+import { failure, guarded, validText } from "../failure.js";
+import type { Queryable } from "../queryable.js";
+
+import { columns, type RunRow, summary } from "./row.js";
 
 /** The object name of a commit in a SHA-1 or a SHA-256 repository, as every adapter checks it. */
 const objectName = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;

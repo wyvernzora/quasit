@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { applySchema, postgresLeaseStore } from "@quasit/store-postgres";
 
-import { openPool, withPostgres } from "./database.js";
+import { openPool, withPostgres } from "../database.js";
 
 withPostgres("lease stores that share a database", url => {
   // Each store queues its own claims, so only stores on other connections can race one another.

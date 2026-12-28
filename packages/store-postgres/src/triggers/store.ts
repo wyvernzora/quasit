@@ -1,7 +1,7 @@
 import type { TriggerState, TriggerStore } from "@quasit/core";
 
-import { guarded, validText } from "./failure.js";
-import type { Queryable } from "./queryable.js";
+import { guarded, validText } from "../failure.js";
+import type { Queryable } from "../queryable.js";
 
 // ponytail: a write whose client-side timeout fired may still be applied after a newer one and bring back an older
 // cursor, so a source must tolerate seeing items again. Add a version column and upsert only over an older version if

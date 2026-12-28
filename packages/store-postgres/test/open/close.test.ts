@@ -5,7 +5,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { codes, QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { limits, withPostgres } from "./database.js";
+import { limits, withPostgres } from "../database.js";
+
 import { openRelay } from "./relay.js";
 
 /** Resolve to whether `promise` settles within `ms`. */

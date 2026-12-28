@@ -1,8 +1,9 @@
 import type { ListedSecret, SecretStore } from "@quasit/core";
 
-import { guarded } from "./failure.js";
-import type { Queryable } from "./queryable.js";
-import { seal, unseal } from "./secret-seal.js";
+import { guarded } from "../failure.js";
+import type { Queryable } from "../queryable.js";
+
+import { seal, unseal } from "./seal.js";
 
 const upsert = `INSERT INTO quasit_secrets (name, sealed, updated_at) VALUES ($1, $2, $3)
 ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at`;
