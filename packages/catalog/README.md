@@ -304,11 +304,11 @@ loaded from by its name, as [`taskSources`](#reading-a-commit) gives them for a 
 manifest gives it. The working-tree catalog reads the tree as it is at that moment; the commit
 catalog reads the commit it loaded, not where its ref points now, and its snapshot names that
 commit. Each call loads afresh and keeps nothing, and `snapshot()` never sees an overlay, even
-one in flight. `overlaidCommit(formats, repository, commit, overlay)` is the commit catalog's
+one in flight. `overlaidCommit(formats, repository, commit, { overlay })` is the commit catalog's
 `overlaid` without the catalog, so an overlay can be loaded over a commit whose own files do not
 load, which `gitCatalog` rejects.
 
-`overlaid(overlay, { cases: true })`, and `overlaidCommit` with the same last argument, also read
+`overlaid(overlay, { cases: true })`, and `overlaidCommit` given the same as `options`, also read
 the case files, for a caller that lists them beside the task files: the snapshot then holds
 `cases`, the text of each case file of the workspace's own tasks by its path from the workspace
 root, sorted, as the overlay leaves them, a case it writes included and one it deletes left out.

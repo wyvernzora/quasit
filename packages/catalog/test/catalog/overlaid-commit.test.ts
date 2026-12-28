@@ -11,10 +11,10 @@ it("loads an overlay over a commit whose own files do not load, and refuses one 
   const { repository, head } = await committed({ ...at("good", task), "bad/task.yaml": "description: Bad\n" });
   await expect(gitCatalog(formats, repository, head)).rejects.toMatchObject({ code: codes.invalid });
   const fixing = parseOverlay({ "tasks/bad/task.yaml": null }, formats);
-  const loaded = await overlaidCommit(formats, repository, head, fixing);
+  const loaded = await overlaidCommit(formats, repository, head, { overlay: fixing });
   expect([[...loaded.tasks.keys()], loaded.commit, loaded.files.has("good")]).toEqual([["good"], head, true]);
   const leaving = parseOverlay({ "tasks/good/task.txt": "changed" }, formats);
-  await expect(overlaidCommit(formats, repository, head, leaving)).rejects.toThrow(
+  await expect(overlaidCommit(formats, repository, head, { overlay: leaving })).rejects.toThrow(
     head.slice(0, 12) + ":tasks/bad/task.yaml: ",
   );
 });
@@ -22,7 +22,7 @@ it("loads an overlay over a commit whose own files do not load, and refuses one 
 it("gives the tasks of a commit that holds the overlaid tree, named by the commit it lays over, with their files and directories", async () => {
   const { root, put, repository, head } = await committed(at("good", task));
   const overlay = parseOverlay({ "tasks/good/task.txt": "changed" }, formats);
-  const overlaid = await overlaidCommit(formats, repository, head, overlay);
+  const overlaid = await overlaidCommit(formats, repository, head, { overlay });
   await put("good/task.txt", "changed");
   const { tasks } = await (await gitCatalog(formats, repository, commit(root))).snapshot();
   expect(overlaid).toEqual({
