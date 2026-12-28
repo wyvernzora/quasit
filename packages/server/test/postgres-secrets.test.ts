@@ -6,6 +6,7 @@ import { openServer } from "@quasit/server";
 import { asAdmin, databaseUrl, randomName, withPostgres } from "../../store-postgres/test/database.js";
 import { serveCommand } from "../src/serve-command.js";
 
+import { heldResponse } from "./api-document.js";
 import { countingFiles } from "./postgres-workspace.js";
 import { echo, fakeInference, serverWorkspace } from "./server-workspace.js";
 import { workspaceSettings } from "./trigger-workspace.js";
@@ -81,7 +82,7 @@ withPostgres("secrets with a database", () => {
     const api = `http://127.0.0.1:${String(apiPort)}`;
     const json = { "Content-Type": "application/json" };
     const answers = await Promise.all([
-      fetch(`${api}/runs`),
+      fetch(`${api}/runs`).then(answer => heldResponse("GET", "/runs", answer)),
       fetch(`${api}/runs/run-1`),
       fetch(`${api}/runs`, { method: "POST", headers: json, body: JSON.stringify({ task: "echo" }) }),
     ]);
