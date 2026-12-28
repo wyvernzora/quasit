@@ -10,7 +10,7 @@ import { failureLine } from "./failure.js";
 export const publishUsage = "Usage: quasit publish --message <text> [--server <url>] [--workspace <dir>]";
 
 /**
- * Handle the `publish` arguments that follow the executable's command: publish the checkout's changes through the draft,
+ * Handle the `publish` arguments that follow the executable's command: push the checkout's changes,
  * print the server's answer as indented JSON and say on `error` that the checkout must fetch the new commit. Resolves
  * with 0, or prints why it stopped to `error`, and a check that refused it to `log`, and resolves with 1.
  */

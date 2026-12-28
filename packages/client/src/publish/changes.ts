@@ -9,7 +9,7 @@ import { refuseUnsent } from "./unsent.js";
  * with its saved cases, or undefined when the server reads a working tree. A publish writes the difference as a
  * commit, so it refuses a workspace that is not the top of a git checkout before anything is sent, where `check` warns
  * and sends nothing, and a checkout whose `HEAD` does not descend from the server's commit, since its difference would
- * undo what that commit changed, and a change under `tasks/` that a draft cannot carry.
+ * undo what that commit changed, and a change under `tasks/` that a push cannot carry.
  */
 export async function publishChanges(server: string, workspace: string, warn: (line: string) => void) {
   const root = await checkoutRoot(workspace);
