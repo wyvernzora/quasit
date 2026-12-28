@@ -6,6 +6,7 @@ import type { WorkflowHost } from "../workflows/gate.js";
 
 import type { Settings } from "./document.js";
 import type { StoredSettings } from "./keeper.js";
+import type { SettingsParts } from "./parts.js";
 
 /**
  * What a settings write did: stored the document, or refused it with a rule, a conflict, secrets to set on a server
@@ -21,6 +22,24 @@ async function setEach(store: WorkflowHost["secrets"], secrets: ReadonlyMap<stri
   }
 }
 
+/** A settings write: the document to store over `version`, and the secrets to set with it. */
+export interface SettingsChange {
+  readonly version: number;
+  readonly settings: Settings;
+  readonly secrets: ReadonlyMap<string, string>;
+}
+
+/** The rule the other parts, or an enabled workflow that is new or does other than the stored one, would break. */
+function refusalOf(parts: SettingsParts, current: StoredSettings, deployed: Deployed, change: SettingsChange) {
+  const { settings, secrets } = change;
+  const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
+  const changed = ({ id, index }: BrokenWorkflow) => !sameAction(before.get(id), settings.workflows[index]);
+  return (
+    parts.refusal(current.settings, settings, deployed, secrets) ??
+    workflowTriggers(settings.workflows, deployed.tasks).broken.find(changed)?.problem.message
+  );
+}
+
 /**
  * Store `settings` over `version`, unless its other parts refuse it or an enabled workflow that is new, or does other
  * than the stored one with its ID, breaks a rule: one that comes back broken and doing the same, though renamed or
@@ -31,11 +50,10 @@ async function setEach(store: WorkflowHost["secrets"], secrets: ReadonlyMap<stri
  */
 export async function settingsWrite(
   host: Pick<WorkflowHost, "keeper" | "deployed" | "parts" | "secrets">,
-  version: number,
-  settings: Settings,
-  secrets: ReadonlyMap<string, string>,
+  change: SettingsChange,
   ran: (deployed: Deployed, stored?: StoredSettings) => void,
 ): Promise<Written> {
+  const { version, settings, secrets } = change;
   if (secrets.size > 0 && !host.secrets) {
     return "secrets_off";
   }
@@ -47,11 +65,7 @@ export async function settingsWrite(
   if (current.version !== version) {
     return "conflict";
   }
-  const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
-  const changed = ({ id, index }: BrokenWorkflow) => !sameAction(before.get(id), settings.workflows[index]);
-  const refused =
-    host.parts.refusal(current.settings, settings, deployed, secrets) ??
-    workflowTriggers(settings.workflows, deployed.tasks).broken.find(changed)?.problem.message;
+  const refused = refusalOf(host.parts, current, deployed, change);
   if (refused !== undefined) {
     ran(deployed);
     return { refused };

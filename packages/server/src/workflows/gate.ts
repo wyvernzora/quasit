@@ -65,7 +65,7 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
      */
     write: (version: number, settings: Settings, secrets: ReadonlyMap<string, string>) =>
       queue.run(() =>
-        settingsWrite(host, version, settings, secrets, (deployed, written) => {
+        settingsWrite(host, { version, settings, secrets }, (deployed, written) => {
           if (written) {
             kept = written.settings;
           }
