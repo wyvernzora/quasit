@@ -1,17 +1,12 @@
-import { Client, Pool } from "pg";
+import { Client } from "pg";
 
 import type { KeyValueStore, LeaseStore, RunStore, SecretStore, TriggerStore } from "@quasit/core";
 
 import { failure } from "../failure.js";
 import { startLockSession } from "../lock/session.js";
-import { lockStores } from "../lock/stores.js";
-import { postgresKeyValueStore } from "../key-values/store.js";
-import { postgresLeaseStore } from "../leases/store.js";
-import { postgresRunStore } from "../runs/store.js";
-import { postgresSecretStore } from "../secrets/store.js";
-import { postgresTriggerStore } from "../triggers/store.js";
 
-import { trackedSockets } from "./sockets.js";
+import { trackedSockets, type TrackedSockets } from "./sockets.js";
+import { endTimeoutMs, storesOnPool } from "./stores.js";
 
 export interface PostgresOptions {
   /** How long to wait for a connection. Defaults to 5,000. */
@@ -39,27 +34,18 @@ export interface PostgresStores {
   close(): Promise<void>;
 }
 
-/**
- * How long `close()` lets the connections end gracefully before it destroys their sockets. Ending sends one message and
- * waits for the database to close the connection, so it only takes this long when the peer has stopped answering.
- */
-const endTimeoutMs = 1_000;
+/** Whether `close()` has begun, and whether the lock connection has ended or failed. */
+export interface LockState {
+  closing: boolean;
+  dropped: boolean;
+}
 
 /** Open the stores on a real server. Rejects without opening a pool if another session holds the lock. */
 export async function openPostgres(connectionString: string, options: PostgresOptions = {}): Promise<PostgresStores> {
   const { connectionTimeoutMs = 5_000, statementTimeoutMs = 5_000, secretKey } = options;
   const sockets = trackedSockets();
-  const config = {
-    connectionString,
-    stream: sockets.stream,
-    connectionTimeoutMillis: connectionTimeoutMs,
-    statement_timeout: statementTimeoutMs,
-    idle_in_transaction_session_timeout: statementTimeoutMs,
-    // A client-side bound for a server that stops answering. The server's own timeout fires first.
-    query_timeout: statementTimeoutMs + 1_000,
-  };
-  let closing = false;
-  let dropped = false;
+  const config = connectionConfig(connectionString, sockets, connectionTimeoutMs, statementTimeoutMs);
+  const state: LockState = { closing: false, dropped: false };
   let lock: Client | undefined;
   let lost: Promise<void> | undefined;
   try {
@@ -69,39 +55,43 @@ export async function openPostgres(connectionString: string, options: PostgresOp
     // stop sooner after a partition.
     const client = new Client({ ...config, keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
     lock = client;
-    lost = new Promise<void>(resolve => {
-      const drop = () => {
-        dropped = true;
-        if (!closing) resolve();
-      };
-      client.on("error", drop);
-      client.on("end", drop);
-    });
+    lost = watchLock(client, state);
     await startLockSession(client);
   } catch (error) {
-    closing = true;
+    state.closing = true;
     await sockets.end(async () => lock?.end(), endTimeoutMs).catch(() => undefined);
     throw failure(error, "Could not open the database");
   }
-  const pool = new Pool(config);
-  // An idle connection that fails leaves the pool, and the next query opens another.
-  pool.on("error", () => undefined);
-  let ended: Promise<void> | undefined;
-  const held = lock;
-  // Marked on the lock session, so that once it is gone, and another server may hold the lock, nothing is marked.
-  const locked = lockStores(held, () => dropped);
+  return storesOnPool({ config, sockets, lockClient: lock, lost, state, secretKey });
+}
+
+function connectionConfig(
+  connectionString: string,
+  sockets: TrackedSockets,
+  connectionTimeoutMs: number,
+  statementTimeoutMs: number,
+) {
   return {
-    runs: { ...postgresRunStore(pool), interruptUnfinished: locked.interruptUnfinished },
-    triggers: postgresTriggerStore(pool),
-    leases: postgresLeaseStore(pool),
-    keyValues: postgresKeyValueStore(pool),
-    lockedKeyValues: locked.keyValues,
-    secrets: secretKey && postgresSecretStore(pool, secretKey),
-    lost,
-    close() {
-      closing = true;
-      ended ??= sockets.end(() => pool.end().then(() => held.end()), endTimeoutMs);
-      return ended;
-    },
+    connectionString,
+    stream: sockets.stream,
+    connectionTimeoutMillis: connectionTimeoutMs,
+    statement_timeout: statementTimeoutMs,
+    idle_in_transaction_session_timeout: statementTimeoutMs,
+    // A client-side bound for a server that stops answering. The server's own timeout fires first.
+    query_timeout: statementTimeoutMs + 1_000,
   };
+}
+
+/** Resolves once the lock connection ends or fails, unless `close()` has begun. */
+function watchLock(client: Client, state: LockState) {
+  return new Promise<void>(resolve => {
+    const markDropped = () => {
+      state.dropped = true;
+      if (!state.closing) {
+        resolve();
+      }
+    };
+    client.on("error", markDropped);
+    client.on("end", markDropped);
+  });
 }
