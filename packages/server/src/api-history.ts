@@ -1,12 +1,13 @@
 import type { Hono } from "hono";
 
-import type { GitRepository } from "@quasit/catalog";
+import { type GitRepository, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import type { DeployedCommit } from "./api-commit.js";
 import { fail } from "./api-failure.js";
 import { type FilesRoute, workspaceAnswer } from "./api-files.js";
 import { inHistory } from "./commit-history.js";
+import { taskFormats } from "./drivers.js";
 import { parameters } from "./run-filter.js";
 import { workspaceTasks } from "./workspace-tasks.js";
 
@@ -40,7 +41,7 @@ export function historyRoute(app: Hono, route: FilesRoute, source: DeployedCommi
     const [task, cursor] = given ?? [];
     if (task === undefined) return fail(c, codes.invalid);
     const read = async () => {
-      const { tasks, commit } = await workspaceTasks(route.overlaid);
+      const { tasks, commit } = await workspaceTasks(route.overlaid, parseOverlay({}, taskFormats));
       const path = tasks.find(({ name }) => name === task)?.path;
       if (commit === undefined) return codes.unavailable;
       if (path === undefined) return "not_found";

@@ -2,15 +2,17 @@ import { Hono } from "hono";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import type { OverlaidSnapshot, OverlayCatalog } from "@quasit/catalog";
+import { openServer } from "@quasit/server";
 
 import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
 import { secret } from "../../driver-mcp/test/server.js";
 import { commit, feed, git } from "../../../test/git-fixture.js";
-import { filesRoute } from "../src/api-files.js";
+import { checkMaxBytes } from "../src/api-check.js";
+import { tasksRoute } from "../src/api-tasks.js";
 
 import { apiServer, call } from "./api-workspace.js";
 import { repository, serveAt } from "./ref-workspace.js";
-import { connectionSettings, inference, put, settingsFile } from "./server-workspace.js";
+import { connectionSettings, fakeInference, inference, put, settingsFile } from "./server-workspace.js";
 
 // A load of the workspace can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -201,7 +203,7 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
     })
     .mockResolvedValue(loaded as unknown as OverlaidSnapshot);
   const app = new Hono();
-  filesRoute(app, { overlaid, overlays: false, timeoutMs: 5000 });
+  tasksRoute(app, { overlaid, overlays: false, timeoutMs: 5000 });
   const answered = Promise.resolve(app.request("/tasks"));
   await reading.promise;
   await vi.advanceTimersByTimeAsync(4999);
@@ -220,6 +222,131 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
 
 test("takes no other method", async () => {
   const { port } = await apiServer(files);
-  const got = await call(port, "POST", "/tasks", "{}");
-  expect([got.status, got.headers.allow, got.json]).toEqual([405, "GET, HEAD", { code: "method_not_allowed" }]);
+  const got = await call(port, "PUT", "/tasks", "{}");
+  const refused = { code: "method_not_allowed" };
+  expect([got.status, got.headers.allow, got.json]).toEqual([405, "GET, HEAD, POST", refused]);
+});
+
+/** `POST /tasks` with `body`, as JSON unless it is a string. */
+const listing = (port: number, body: unknown) =>
+  call(port, "POST", "/tasks", typeof body === "string" ? body : JSON.stringify(body));
+
+const added = (description: string, tools = "") => ({
+  "tasks/support/added/task.yaml": manifest(description, tools),
+  "tasks/support/added/task.ts": code,
+});
+
+test("an empty body answers exactly what GET /tasks answers, with or without --overlays", async () => {
+  for (const settings of [{}, { overlays: true }]) {
+    const { port } = await apiServer(files, undefined, {}, settings);
+    const got = await listing(port, {});
+    expect([got.status, got.json]).toEqual([200, { tasks: listed }]);
+    expect(got.json).toEqual((await call(port, "GET", "/tasks")).json);
+  }
+});
+
+test("lists a task the overlay adds with its path and bindings, and no pinned value", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const tools = `tools:\n  - { alias: route, target: support/route, with: { b: ${planted}, a: ${planted} } }\n`;
+  const got = await listing(port, { overlay: added("Added", tools) });
+  const task = {
+    name: "support/added",
+    driver: "typescript",
+    description: "Added",
+    path: "tasks/support/added",
+    tools: [{ alias: "route", target: "support/route", pinned: ["a", "b"] }],
+  };
+  expect([got.status, got.json]).toEqual([200, { tasks: [listed[0], task, ...listed.slice(1)] }]);
+  expect(got.text).not.toContain(planted);
+});
+
+test("drops a task whose files the overlay deletes", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const overlay = { "tasks/support/route/task.yaml": null, "tasks/support/route/task.ts": null };
+  const got = await listing(port, { overlay });
+  expect([got.status, got.json]).toEqual([200, { tasks: listed.slice(0, 2) }]);
+});
+
+test("shows the overlay's description and bindings, while GET /tasks still answers the workspace as it is", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const changed = manifest("Route it", "tools:\n  - { alias: echo, target: bundle/echo, with: { loud: true } }\n");
+  const got = await listing(port, { overlay: { "tasks/support/route/task.yaml": changed } });
+  const route = {
+    ...listed[2],
+    description: "Route it",
+    tools: [{ alias: "echo", target: "bundle/echo", pinned: ["loud"] }],
+  };
+  expect([got.status, got.json]).toEqual([200, { tasks: [...listed.slice(0, 2), route] }]);
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed });
+});
+
+test("accepts a saved case beside a task and lists the tasks as without it", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const saved = { "tasks/support/route/cases/first.json": JSON.stringify({ input: {} }) };
+  const got = await listing(port, { overlay: saved });
+  expect([got.status, got.json]).toEqual([200, { tasks: listed }]);
+});
+
+test("without --overlays a body with an overlay is refused 403 before the overlay is read", async () => {
+  const { port } = await apiServer(files);
+  for (const overlay of [added("Added"), { "../escape": "x" }, 1]) {
+    const got = await listing(port, { overlay });
+    expect([got.status, got.json]).toEqual([403, { code: "overlays_off" }]);
+  }
+});
+
+test("answers an overlay the catalog refuses 400 with the catalog's message", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const got = await listing(port, { overlay: { "../escape": "x" } });
+  expect(got.status).toBe(400);
+  expect(got.json).toEqual({ code: "invalid", message: expect.stringContaining("../escape") as string });
+});
+
+test("answers a workspace that does not load under the overlay 400 with the catalog's message", async () => {
+  const { port, workspace } = await apiServer(files, undefined, {}, { overlays: true });
+  const got = await listing(port, { overlay: { "tasks/broken/task.yaml": "description: Broken\n" } });
+  expect(got.status).toBe(400);
+  expect(got.json).toEqual({
+    code: "invalid",
+    message: expect.stringMatching(/^tasks\/broken\/task\.yaml: /) as string,
+  });
+  expect(got.text).not.toContain(workspace);
+});
+
+test("refuses a body that is not an object of overlay alone 400 invalid", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  for (const body of [{ overlay: {}, task: "support/route" }, { task: "support/route" }, [], "not json"]) {
+    const got = await listing(port, body);
+    expect([got.status, got.json]).toEqual([400, { code: "invalid" }]);
+  }
+});
+
+test("refuses a body over the ceiling POST /check reads 413 limit, and reads nothing", async () => {
+  const overlaid = vi.fn<OverlayCatalog["overlaid"]>();
+  const app = new Hono();
+  tasksRoute(app, { overlaid, overlays: true });
+  const headers = { "content-type": "application/json" };
+  const got = await app.request("/tasks", { method: "POST", headers, body: " ".repeat(checkMaxBytes + 1) });
+  expect([got.status, await got.json()]).toEqual([413, { code: "limit" }]);
+  expect(overlaid).not.toHaveBeenCalled();
+});
+
+test("with --ref lays the overlay over the deployed commit and names it", async () => {
+  const { root, head } = await repository(files);
+  const { driver } = fakeInference();
+  const host = { workspace: root, ref: "main", memory: true, env: {}, apiPort: 0, overlays: true };
+  const server = await openServer({ ...host, inference: () => Promise.resolve(driver) });
+  onTestFinished(() => server.close({ graceMs: 0 }));
+  const port = server.apiPort ?? 0;
+  await put(root, { "tasks/later/task.yaml": manifest("Later"), "tasks/later/task.ts": code });
+  commit(root);
+  const got = await listing(port, { overlay: added("Added") });
+  const task = {
+    name: "support/added",
+    driver: "typescript",
+    description: "Added",
+    path: "tasks/support/added",
+    tools: [],
+  };
+  expect([got.status, got.json]).toEqual([200, { tasks: [listed[0], task, ...listed.slice(1)], commit: head }]);
 });
