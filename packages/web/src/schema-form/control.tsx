@@ -1,7 +1,8 @@
 import { control, invalid } from "../controls/form.js";
 
 import type { FieldValue } from "./values.js";
-import { type Field, optionLabel } from "./fields.js";
+import { optionLabel } from "./field-kind.js";
+import type { Field } from "./fields.js";
 
 /** A JSON text, mono, as tall as what it holds up to twelve lines. */
 export function JsonText(props: {
@@ -38,17 +39,7 @@ interface Props {
 export function SchemaControl({ field, name, value, error, onChange }: Props) {
   const aria = invalid(name, error);
   if (typeof value === "boolean") {
-    return (
-      <input
-        {...aria}
-        type="checkbox"
-        className="size-[18px]"
-        checked={value}
-        onChange={event => {
-          onChange(event.target.checked);
-        }}
-      />
-    );
+    return checkbox(aria, value, onChange);
   }
   if (field.kind === "raw") {
     return <JsonText name={name} value={value} error={error} onChange={onChange} />;
@@ -78,3 +69,15 @@ export function SchemaControl({ field, name, value, error, onChange }: Props) {
     />
   );
 }
+
+const checkbox = (aria: ReturnType<typeof invalid>, value: boolean, onChange: (value: FieldValue) => void) => (
+  <input
+    {...aria}
+    type="checkbox"
+    className="size-[18px]"
+    checked={value}
+    onChange={event => {
+      onChange(event.target.checked);
+    }}
+  />
+);

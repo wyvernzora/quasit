@@ -18,13 +18,19 @@ export const own = <T>(object: Readonly<Record<string, T>> | undefined, name: st
 
 /** What a field shows of a stored value it was not edited from. */
 export function shownValue(field: Field, value: unknown): FieldValue {
-  if (field.kind === "boolean") return value === true;
+  if (field.kind === "boolean") {
+    return value === true;
+  }
   if (field.kind === "enum") {
     const at = field.options.indexOf(value);
     return at < 0 ? "" : String(at);
   }
-  if (value === undefined) return "";
-  if (field.kind === "raw") return pretty(value);
+  if (value === undefined) {
+    return "";
+  }
+  if (field.kind === "raw") {
+    return pretty(value);
+  }
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
@@ -49,59 +55,25 @@ export const parsed = (text: string): { value: unknown } | string => {
   }
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /**
  * A field's edited value as written, `undefined` for one emptied, which removes the property, though a required text
  * is written empty, or why it is refused.
  */
-function typed(field: Field, value: FieldValue): { value: unknown } | undefined | string {
-  if (typeof value === "boolean") return { value };
-  if (field.kind === "raw" ? value.trim() === "" : value === "")
+export function typed(field: Field, value: FieldValue): { value: unknown } | undefined | string {
+  if (typeof value === "boolean") {
+    return { value };
+  }
+  if (field.kind === "raw" ? value.trim() === "" : value === "") {
     return field.kind === "text" && !field.optional ? { value } : undefined;
-  if (field.kind === "number") return { value: Number(value) };
-  if (field.kind === "enum") return { value: field.options[Number(value)] };
-  if (field.kind === "text") return { value };
+  }
+  if (field.kind === "number") {
+    return { value: Number(value) };
+  }
+  if (field.kind === "enum") {
+    return { value: field.options[Number(value)] };
+  }
+  if (field.kind === "text") {
+    return { value };
+  }
   return parsed(value);
-}
-
-/**
- * The object `stored` becomes with `edits`, and the errors that keep it from being written, each under `key` and
- * the field's name, or under `key` for the whole JSON text. A property no edit names is kept exactly as stored, and
- * no edit leaves a stored `undefined` as it was. Only edits of the kind drawn count, a JSON text for one drawn as a
- * whole and values for fields, since the drawing can change under edits when the contracts are read again. Once the
- * object is edited, or `fresh`, written from the form for a new workflow or task, a required field it lacks is written
- * as it shows, a checkbox `false` and a text empty.
- */
-export function edited(
-  stored: Stored,
-  edits: Edits,
-  fields: readonly Field[] | undefined,
-  key: string,
-  fresh: boolean,
-) {
-  const errors: Record<string, string> = {};
-  if ((typeof edits === "string") !== (fields === undefined)) return { value: stored, errors };
-  if (typeof edits === "string") {
-    if (edits.trim() === "") return { value: undefined, errors };
-    const whole = parsed(edits);
-    if (typeof whole !== "string" && isObject(whole.value)) return { value: whole.value, errors };
-    errors[key] = typeof whole === "string" ? whole : "Must be a JSON object.";
-    return { value: stored, errors };
-  }
-  const value = new Map(Object.entries(stored ?? {}));
-  const values = new Map(Object.entries(edits));
-  const filled = fresh || values.size > 0;
-  for (const field of fields ?? []) {
-    const { name, optional } = field;
-    const edit =
-      values.get(name) ?? (filled && !optional && !value.has(name) ? shownValue(field, undefined) : undefined);
-    if (edit === undefined) continue;
-    const written = typed(field, edit);
-    if (typeof written === "string") errors[key + "/" + name] = written;
-    else if (written === undefined) value.delete(name);
-    else value.set(name, written.value);
-  }
-  return { value: stored === undefined && value.size === 0 ? undefined : Object.fromEntries(value), errors };
 }
