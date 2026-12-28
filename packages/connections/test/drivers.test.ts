@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { connectionsOf } from "@quasit/connections";
 
-import { closed, echoDriver, quietDriver } from "./fake-drivers.js";
+import { closed, echoDriver, quietDriver } from "./support/fake-drivers.js";
 import { secretsOf } from "./secrets.js";
 
 it("builds an entry with a driver the caller registers", async () => {

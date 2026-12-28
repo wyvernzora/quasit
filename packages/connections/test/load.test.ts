@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { connectionsOf } from "@quasit/connections";
 
-import { echoDriver } from "./fake-drivers.js";
+import { echoDriver } from "./support/fake-drivers.js";
 import { secretsOf } from "./secrets.js";
 
 const drivers = { echo: echoDriver };
