@@ -6,7 +6,6 @@ import type { OverlayCatalog } from "../overlay/roots.js";
 import type { GitRepository } from "../git/repository.js";
 import { errorMessage, markerFiles, type Formats } from "../task/load.js";
 import { loadWorkspace, type OverlaidLoad } from "../workspace/load.js";
-import type { OverlaidOptions } from "../case/overlaid.js";
 
 /**
  * Load the tasks/ tree and every mount at one commit, rejecting as `gitCatalog` does, with each task's files, under
@@ -45,10 +44,9 @@ export async function overlaidCommit(
   formats: Formats,
   repository: GitRepository,
   commit: string,
-  overlay: Overlay,
-  options?: OverlaidOptions,
+  overlaid: OverlaidLoad & { readonly overlay: Overlay },
 ) {
-  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, { overlay, options });
+  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, overlaid);
   return { ...(await catalog.snapshot()), ...loaded };
 }
 
@@ -62,6 +60,6 @@ export async function gitCatalog(formats: Formats, repository: GitRepository, co
   const { commit: resolved = commit } = await catalog.snapshot();
   return {
     snapshot: async () => ({ ...(await catalog.snapshot()), mounts }),
-    overlaid: (overlay, options) => overlaidCommit(formats, repository, resolved, overlay, options),
+    overlaid: (overlay, options) => overlaidCommit(formats, repository, resolved, { overlay, options }),
   };
 }
