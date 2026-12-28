@@ -574,7 +574,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history` and `GET /files`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files` and `GET /tasks`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -829,10 +829,9 @@ nothing can be saved to an old commit. A repository that cannot be read is `503`
 missing parameter answers as `GET /files` does; an empty or repeated one is refused by the document's
 check, and the parameter on a server without `--ref` is `400` `invalid` without a message.
 
-`GET /tasks` answers `{ "tasks": [...], "commit"? }`: every task a run started now could start or
-call, of the working tree or the [deployed commit](#deploying), which `commit` then names, as
-`GET /files` names it. Each task is
-`{ name, driver, description, path | unlisted, tools }`, sorted by `name`:
+`GET /tasks` answers every task a run started now could start or call, of the working tree or the
+[deployed commit](#deploying), which `commit` then names, as `GET /files` names it, sorted by
+`name`, as the [API document](#api-document) describes the answer and the refusals. A task reads:
 
 ```json
 {
@@ -854,7 +853,7 @@ cannot address, one over 1,024 UTF-8 bytes or with more than 32 directory names 
 unless it is in a directory named `cases` too, which gives `cases`. A
 task has one of the two, never both. `GET /files` checks each file by itself, so it may
 still list the implementation of a task without a `path` whose own path is short enough. `tools`
-holds the manifest's bindings in the manifest's order, each as `{ alias, target, pinned? }`, where
+holds the manifest's bindings in the manifest's order, where a binding's
 `pinned` names the input properties the binding's `with` fixes, sorted, and is absent when it fixes
 none. The
 pinned values are never answered, since they can be anything the task's author wrote. No schema is

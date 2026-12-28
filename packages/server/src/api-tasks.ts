@@ -10,6 +10,7 @@ import { type FilesRoute, workspaceAnswer } from "./api-files.js";
 import { globalRequest } from "./api-runs.js";
 import { taskFormats } from "./drivers.js";
 import { requestOverlay } from "./overlay-request.js";
+import { checked } from "./request-check.js";
 import { jsonBody } from "./run-request.js";
 import { isObject } from "./test-plan-request.js";
 import { workspaceTasks } from "./workspace-tasks.js";
@@ -21,7 +22,9 @@ import { workspaceTasks } from "./workspace-tasks.js";
  */
 export function tasksRoute(app: Hono, route: FilesRoute) {
   const { overlaid } = route;
-  app.get("/tasks", c => workspaceAnswer(c, route, () => workspaceTasks(overlaid, parseOverlay({}, taskFormats))));
+  app.get("/tasks", checked("listTasks"), c =>
+    workspaceAnswer(c, route, () => workspaceTasks(overlaid, parseOverlay({}, taskFormats))),
+  );
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
   app.post("/tasks", globalRequest, limited, async c => {
     const body = await jsonBody(c);
