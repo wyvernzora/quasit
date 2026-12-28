@@ -20,7 +20,8 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
   let carried = new Map<string, string | undefined>();
   let reverts: { readonly revert: Revert; readonly done: () => void }[] = [];
   let sending = false;
-  let [failure, timer]: [string | undefined, ReturnType<typeof setTimeout> | undefined] = [undefined, undefined];
+  let failure: string | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const overlay = () => laid(without(base.overlay, reverts), touched);
   const pending = () => sending || touched.size > 0 || reverts.length > 0;
   const fail = (error: unknown) => {
@@ -30,14 +31,17 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
   };
   const off = () => {
     clearTimeout(timer);
-    [base, reverts, failure] = [none, [], undefined];
+    base = none;
+    reverts = [];
+    failure = undefined;
     touched.clear();
     heard("off");
   };
   const pump = (): void => {
     clearTimeout(timer);
     if (sending || (reverts.length === 0 && touched.size === 0)) return;
-    [sending, failure] = [true, undefined];
+    sending = true;
+    failure = undefined;
     changed();
     const taken = reverts;
     carried = new Map(touched);

@@ -78,7 +78,8 @@ export function allSucceeded(slices: readonly Slice[], byStatus?: Readonly<Recor
  * status show runs that neither failed nor succeeded, how many succeeded and how many are other.
  */
 export function chartSummary(slices: readonly Slice[], period: Period, byStatus?: Readonly<Record<string, number>>) {
-  const [runs, failed] = [sum(slices, "runs"), sum(slices, "failed")];
+  const runs = sum(slices, "runs");
+  const failed = sum(slices, "failed");
   const succeeded = byStatus?.succeeded ?? 0;
   const { words, per } = periodWords(period);
   const plain = byStatus === undefined || allSucceeded(slices, byStatus);

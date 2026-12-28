@@ -64,7 +64,8 @@ function hunks(before: string, after: string): Hunk[] | undefined {
   const patch = structuredPatch("", "", before, after, undefined, undefined, { context: 2, maxEditLength });
   const total = lineCount(after);
   return patch?.hunks.map(hunk => {
-    let [old, now] = [hunk.oldStart, hunk.newStart];
+    let old = hunk.oldStart;
+    let now = hunk.newStart;
     const out: DiffLine[] = [];
     let at: number | undefined;
     for (const line of hunk.lines) {

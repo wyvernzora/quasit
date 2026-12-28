@@ -28,7 +28,8 @@ function values(
  */
 export function changedInput(a: RunAnswer, b: RunAnswer) {
   const input = ({ events, run }: RunAnswer) => values(callTree(events, run.status)[0]?.input?.value);
-  const [ia, ib] = [input(a), input(b)];
+  const ia = input(a);
+  const ib = input(b);
   return [...new Set([...ia.keys(), ...ib.keys()])]
     .filter(key => !sameJson(ia.get(key)?.value, ib.get(key)?.value))
     .map(key => ({

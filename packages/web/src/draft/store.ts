@@ -29,7 +29,8 @@ const listeners = new Set<() => void>();
  * The order of what the server answered: each read draws a number as it begins, and each answer to a write a number
  * as it comes, so that an answer to a read applies only when nothing begun or answered after it has applied.
  */
-let [clock, applied] = [0, 0];
+let clock = 0;
+let applied = 0;
 
 function changed() {
   snapshot = undefined;
@@ -41,7 +42,8 @@ function changed() {
 const writer = draftWriter(changed, news => {
   applied = ++clock;
   if (news === "off") {
-    [status, error] = ["off", undefined];
+    status = "off";
+    error = undefined;
   }
 });
 
@@ -79,7 +81,8 @@ export async function loadDraft() {
     error = answer.error;
   } else {
     writer.take(answer);
-    [status, error] = ["read", undefined];
+    status = "read";
+    error = undefined;
   }
   changed();
 }

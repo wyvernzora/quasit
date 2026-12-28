@@ -38,8 +38,10 @@ export function changedSpans(lines: readonly DiffLine[]): [number, number][][] {
       end++;
     }
     for (let pair = 0; pair < Math.min(middle - start, end - middle); pair++) {
-      const [old, now] = [start + pair, middle + pair];
-      let [at, to] = [0, 0];
+      const old = start + pair;
+      const now = middle + pair;
+      let at = 0;
+      let to = 0;
       for (const part of wordChanges(lines[old]?.text ?? "", lines[now]?.text ?? "") ?? []) {
         const size = part.value.length;
         if (part.removed) {
@@ -47,7 +49,8 @@ export function changedSpans(lines: readonly DiffLine[]): [number, number][][] {
         } else if (part.added) {
           spans[now]?.push([to, (to += size)]);
         } else {
-          [at, to] = [at + size, to + size];
+          at = at + size;
+          to = to + size;
         }
       }
     }
