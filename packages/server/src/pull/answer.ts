@@ -12,7 +12,7 @@ type PublishCode = "conflict" | "stale" | "behind" | "invalid";
  */
 export class Refusal extends Error {
   constructor(
-    readonly code: "not_fast_forward" | "rejected" | "unavailable" | "closed" | PublishCode,
+    readonly code: "not_fast_forward" | "rejected" | "unavailable" | "closed" | "workspace_busy" | PublishCode,
     readonly reason: string,
     readonly to?: string,
     readonly answer = reason,

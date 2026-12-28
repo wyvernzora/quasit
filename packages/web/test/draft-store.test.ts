@@ -129,6 +129,16 @@ test("a second conflict in a row is a failure, and sends no third write", async 
   expect(one.draftState().failure).toBe("The server refused this: conflict");
 });
 
+test("a write refused while a publish or a pull holds the workspace is a failure, not a conflict to read again", async () => {
+  const one = await page();
+  one.typed("a/task.ts", "a1", "a0");
+  await pause();
+  server.puts[0]?.refuse(409, "workspace_busy");
+  await settle();
+  expect(sent()).toEqual([{ version: 0, overlay: { "a/task.ts": "a1" } }]);
+  expect(one.draftState()).toMatchObject({ failure: "The server refused this: workspace_busy", saving: true });
+});
+
 test("a conflict over the text this page typed writes it once more over the draft as read", async () => {
   server.auto = true;
   const [one, other] = [await page(), await page()];

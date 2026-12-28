@@ -31,7 +31,13 @@ function draftsApp(store = inMemoryKeyValueStore(), publish = true) {
     {
       repository: {} as GitRepository,
       commit: () => base,
-      drafts: publish ? draftKeeper(store, () => base) : undefined,
+      drafts: publish
+        ? draftKeeper(
+            store,
+            () => base,
+            () => false,
+          )
+        : undefined,
     },
   );
   /** One request. A stream is sent without a length, as a chunked upload is, unless `length` declares one. */

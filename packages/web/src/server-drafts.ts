@@ -29,5 +29,8 @@ export async function writeDraft(version: number, overlay: DraftFiles) {
   return answer.version;
 }
 
-/** Whether a write was refused because the draft changed meanwhile: `409` `conflict`. */
-export const isConflict = (error: unknown) => error instanceof ApiError && error.status === 409;
+/**
+ * Whether a write was refused because the draft changed meanwhile: `409` `conflict`, and not `409` `workspace_busy`,
+ * which a publish or a pull under way answers and which changed nothing.
+ */
+export const isConflict = (error: unknown) => error instanceof ApiError && error.code === "conflict";

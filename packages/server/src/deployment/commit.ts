@@ -10,6 +10,7 @@ import type { LoadedWorkspace } from "../workspace/load.js";
 
 import type { Deploying } from "./server.js";
 import { deployer } from "./deployer.js";
+import { workspaceLock } from "./lock.js";
 
 export interface CommitDeploying extends Deploying {
   readonly repository: GitRepository;
@@ -41,14 +42,16 @@ export function commitDeployment(deploying: CommitDeploying) {
     },
   });
   const counts = () => ({ tasks: now.tasks, workflows: workflows.count() });
+  const lock = workspaceLock();
   const pulls = pullGate({
     ...deploying,
     workspace: host.workspace,
     counts,
     queue: workflows.queue,
+    lock,
     deployer: commits,
   });
-  const drafts = host.publish === true ? draftKeeper(deploying.keyValues, commits.deployed) : undefined;
+  const drafts = host.publish === true ? draftKeeper(deploying.keyValues, commits.deployed, lock.held) : undefined;
   const { branch, check } = deploying;
   const publishing = drafts && branch !== undefined && check !== undefined;
   const publish = publishing
@@ -59,6 +62,7 @@ export function commitDeployment(deploying: CommitDeploying) {
         drafts,
         deployer: commits,
         queue: workflows.queue,
+        lock,
         publisher: () => deploying.server.settings().publisher ?? defaultPublisher,
         counts,
       })

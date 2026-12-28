@@ -2,6 +2,7 @@ import type { GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import type { Deployer } from "../deployment/deployer.js";
+import { busyCode, busyReason, type WorkspaceLock } from "../deployment/lock.js";
 import type { Notifier } from "../runs/failure-notifier.js";
 import type { Queue } from "../server/one-at-a-time.js";
 import type { LogEntry } from "../triggers/run.js";
@@ -21,28 +22,34 @@ export interface GateHost {
   readonly counts: () => { tasks: number; workflows: number };
   /** The queue that pulls share with settings writes. */
   readonly queue: Queue;
+  /** The lock a pull holds while it runs, which publishes share. */
+  readonly lock: WorkspaceLock;
   /** What holds the deployed commit and moves it. */
   readonly deployer: Deployer;
+}
+
+/** Log `refusal`, notify it unless the server is closing or the workspace was busy, and answer its code. */
+function refusedPull(host: GateHost, refusal: Refusal): Pulled {
+  const { code, reason, to } = refusal;
+  const named = { from: host.deployer.deployed(), ...(to !== undefined && { to }) };
+  host.log({ level: "error", msg: "pull refused", code, ...named, reason });
+  // A closing engine admits no notification, and a busy workspace refused a pull that can be asked for again.
+  if (code !== codes.closed && code !== busyCode) host.notifier.send({ event: "pull refused", code, ...named });
+  return { code };
 }
 
 /**
  * Move the deployed commit forward to what the ref names now, only to a commit that passes every check start-up makes
  * and breaks neither the failure task nor an enabled workflow that runs now. While the deployed commit's files do not
  * load, the ref's commit is loaded even when it is that one, and, when no earlier start stored the deployed commit,
- * even when it does not descend from it. Pulls run one at a time, in the queue settings writes share. A refusal changes
- * nothing, and is logged and notified.
+ * even when it does not descend from it. A pull holds the workspace lock while it runs, so one asked for while a publish
+ * or another pull holds it is refused at once, and runs in the queue settings writes share. A refusal changes nothing,
+ * and is logged, and notified unless the server is closing or the workspace was busy.
  */
 export function pullGate(host: GateHost) {
   const { repository, log, deployer } = host;
   const { ending } = deployer;
-  function refused(refusal: Refusal): Pulled {
-    const { code, reason, to } = refusal;
-    const named = { from: deployer.deployed(), ...(to !== undefined && { to }) };
-    log({ level: "error", msg: "pull refused", code, ...named, reason });
-    // A closing engine admits no notification.
-    if (code !== codes.closed) host.notifier.send({ event: "pull refused", code, ...named });
-    return { code };
-  }
+  const refused = (refusal: Refusal) => refusedPull(host, refusal);
   async function attempt(): Promise<PullAnswer> {
     const from = deployer.deployed();
     const ended = ending();
@@ -60,9 +67,14 @@ export function pullGate(host: GateHost) {
     log({ level: "info", msg: "pulled", from, to, ...host.counts() });
     return { commit: to, previous: from, changed: true };
   }
+  /** Pull, or refuse at once while the workspace is held. Never rejects. */
+  const pull: Pull = () => {
+    const held = host.lock.hold(() => host.queue.run(attempt));
+    if (held === busyCode) return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    return held.catch((error: unknown) => refused(closedIf(ending(), error)));
+  };
   return {
-    /** Pull once every pull asked for before has ended. Never rejects. */
-    pull: (() => host.queue.run(attempt).catch((error: unknown) => refused(closedIf(ending(), error)))) satisfies Pull,
+    pull,
     /** Resolves once every pull and settings write asked for has ended. */
     drain: host.queue.drain,
   };
