@@ -23,12 +23,8 @@ export async function executeTask(
     task: { artifact, manifest },
   } = resolved;
   const { deadline } = budget;
-  const calls = dispatcher(
-    resolved.bindings,
-    budget,
-    options,
-    (target, args, child, nested) => executeTask(target, args, options, child, nested),
-    trace,
+  const calls = dispatcher({ bindings: resolved.bindings, budget, trace }, options, (target, args, child, nested) =>
+    executeTask(target, args, options, child, nested),
   );
   let execution: Execution | undefined;
   let disposed = false;

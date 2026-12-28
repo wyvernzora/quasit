@@ -23,8 +23,11 @@ function gauge() {
 it("runs fifty children from one Promise.all with at most the limit in flight", async () => {
   const { counts, enter } = gauge();
   const { engine } = fixture(async ({ call }, name) => {
-    if (name === "root") await Promise.all(Array.from({ length: 50 }, () => call("child", {})));
-    else await enter();
+    if (name === "root") {
+      await Promise.all(Array.from({ length: 50 }, () => call("child", {})));
+    } else {
+      await enter();
+    }
     return {};
   });
   await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
@@ -36,8 +39,11 @@ it("starts waiting calls first in, first out", async () => {
   const order: unknown[] = [];
   const { engine } = fixture(
     async ({ call }, name, input) => {
-      if (name === "root") await Promise.all([0, 1, 2, 3, 4].map(n => call("child", { n })));
-      else order.push(input.n);
+      if (name === "root") {
+        await Promise.all([0, 1, 2, 3, 4].map(n => call("child", { n })));
+      } else {
+        order.push(input.n);
+      }
       await tick();
       return {};
     },
@@ -52,8 +58,11 @@ it("counts host tool calls against the same limit as task calls", async () => {
   const { counts, enter } = gauge();
   const { engine, write } = fixture(
     async ({ call }, name) => {
-      if (name === "root") await Promise.all(["child", "write", "child", "write"].map(alias => call(alias, {})));
-      else await enter();
+      if (name === "root") {
+        await Promise.all(["child", "write", "child", "write"].map(alias => call(alias, {})));
+      } else {
+        await enter();
+      }
       return {};
     },
     { maxConcurrency: 2 },
@@ -75,8 +84,11 @@ it("starts a queued child's own timeout when it leaves the queue", async () => {
   });
   const { engine } = fixture(
     async ({ call }, name) => {
-      if (name === "root") await Promise.all([0, 1, 2, 3, 4].map(n => call("child", { n })));
-      else await sleep(30);
+      if (name === "root") {
+        await Promise.all([0, 1, 2, 3, 4].map(n => call("child", { n })));
+      } else {
+        await sleep(30);
+      }
       return {};
     },
     { maxConcurrency: 1 },
@@ -105,12 +117,20 @@ it("fails a call still queued at the caller's deadline without running it", asyn
       if (name === "child") {
         ran.push(input.n);
         // These children ignore cancellation and hold their slots until the test lets them go.
-        if (input.n === 0 || input.n === 1) await held.promise;
-        if (input.pair && ++pair === 2) paired.resolve(undefined);
-        if (input.pair) await paired.promise;
+        if (input.n === 0 || input.n === 1) {
+          await held.promise;
+        }
+        if (input.pair && ++pair === 2) {
+          paired.resolve(undefined);
+        }
+        if (input.pair) {
+          await paired.promise;
+        }
         return {};
       }
-      if (input.again) return Promise.all([3, 4].map(n => call("child", { n, pair: true }))).then(() => ({}));
+      if (input.again) {
+        return Promise.all([3, 4].map(n => call("child", { n, pair: true }))).then(() => ({}));
+      }
       void call("child", { n: 0 }).catch(() => undefined);
       void call("child", { n: 1 }).catch(() => undefined);
       queued = call("child", { n: 2 }).catch((error: unknown) => error);
@@ -178,7 +198,9 @@ it.each([
     const { engine, write } = fixture(
       async ({ call, limits }, name): Promise<JsonObject> => {
         seen.push(limits.maxConcurrency);
-        if (name === "root") return call("child", {});
+        if (name === "root") {
+          return call("child", {});
+        }
         await Promise.all(Array.from({ length: 6 }, () => call("write", {})));
         return {};
       },
@@ -211,8 +233,11 @@ it("traces when a waiting call was made, and records a call that died in the que
     async ({ call }, name, input) => {
       if (name === "child") {
         ran++;
-        if (input.hold) await held.promise;
-        else await sleep(20);
+        if (input.hold) {
+          await held.promise;
+        } else {
+          await sleep(20);
+        }
         return {};
       }
       // The first call holds the only slot. When it ignores the deadline, the second dies in the queue.
@@ -363,8 +388,11 @@ it.each([
   const text = "x".repeat(1000);
   const { engine, write } = fixture(
     async ({ call }, name) => {
-      if (name === "root") await Promise.all([call("child", {}), call("child", {})]);
-      else await Promise.all([call("write", { text }), call("write", { text }), call("write", { text })]);
+      if (name === "root") {
+        await Promise.all([call("child", {}), call("child", {})]);
+      } else {
+        await Promise.all([call("write", { text }), call("write", { text }), call("write", { text })]);
+      }
       return {};
     },
     { maxConcurrency: 2, maxBytes },
@@ -402,7 +430,9 @@ it("traces a queued call that runs and then fails exactly once", async () => {
   );
   write.mockImplementation(async input => {
     await tick();
-    if (input.fail) throw new Error("Write failed");
+    if (input.fail) {
+      throw new Error("Write failed");
+    }
     return input;
   });
   const { runId } = await engine.invoke("root", {});

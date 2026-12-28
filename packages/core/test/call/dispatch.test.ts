@@ -73,8 +73,9 @@ it("exposes only local aliases and keeps a classifier separate from a privileged
     if (name === "classifier") {
       expired = invocation;
       expect(tools).toEqual([{ name: "lookup", description: "host", ...expected }]);
-      for (const alias of ["save", "commit", "tickets/write", "policy/read", "constructor"])
+      for (const alias of ["save", "commit", "tickets/write", "policy/read", "constructor"]) {
         await expect(call(alias, data)).rejects.toMatchObject({ code: codes.tool });
+      }
       await expect(call("lookup", { ...data, caller: "writer" })).rejects.toMatchObject({ code: codes.invalid });
       expect(write).not.toHaveBeenCalled();
       return call("lookup", data);
@@ -140,7 +141,9 @@ it("checks arguments and results and shields host exceptions from the caller", a
     .mockRejectedValueOnce(new Error("private"));
   const fake = driver(async (_, { call, tools }) => {
     const descriptor = tools[0];
-    if (descriptor) descriptor.input.additionalProperties = true;
+    if (descriptor) {
+      descriptor.input.additionalProperties = true;
+    }
     await expect(call("lookup", { ...input, extra: true })).rejects.toMatchObject({ code: codes.invalid });
     expect(execute).not.toHaveBeenCalled();
     await expect(call("lookup", input)).rejects.toMatchObject({ code: codes.invalid });
@@ -162,7 +165,9 @@ it("swaps a host implementation for a task and pins nested revisions until the n
   const root = task("root", [read]);
   const revisions = [root, task(read.target)];
   const fake = driver((name, { call }, data, artifact) => {
-    if (name !== "root") return Promise.resolve({ id: artifact.revision === "v1" ? 1 : 2 });
+    if (name !== "root") {
+      return Promise.resolve({ id: artifact.revision === "v1" ? 1 : 2 });
+    }
     revisions[1] = task(read.target, [], "v2");
     return call("lookup", data);
   });
@@ -183,7 +188,9 @@ it("swaps a host implementation for a task and pins nested revisions until the n
 it("rejects invalid nested arguments before open and never hands an invalid child result to its caller", async () => {
   const tasks = inMemoryCatalog([task("root", [read]), task(read.target)]);
   const fake = driver(async (name, invocation) => {
-    if (name !== "root") return { id: "invalid" };
+    if (name !== "root") {
+      return { id: "invalid" };
+    }
     await expect(invocation.call("lookup", {})).rejects.toMatchObject({ code: codes.invalid });
     expect(fake.open).toHaveBeenCalledTimes(1);
     await expect(invocation.call("lookup", input)).rejects.toMatchObject({ code: codes.invalid });
@@ -252,7 +259,9 @@ it("keeps policy and driver descriptors isolated from each other and later runs"
   const fake = driver(async (_, { tools, call }) => {
     const contract = tools[0];
     expect(contract?.input).toEqual(schema);
-    if (contract) contract.input.additionalProperties = true;
+    if (contract) {
+      contract.input.additionalProperties = true;
+    }
     return call("lookup", input);
   });
   const engine = createEngine({

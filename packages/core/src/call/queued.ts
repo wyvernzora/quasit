@@ -28,7 +28,9 @@ export function queuedCall(
       return trace.child(child, input, work, { queuedAt, position });
     },
     fail(error: unknown) {
-      if (traced) return;
+      if (traced) {
+        return;
+      }
       traced = true;
       const work = () => {
         throw error;
