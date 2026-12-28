@@ -40,18 +40,18 @@ interface Broken {
  */
 async function refusedWith(sentence: string, breaks: (root: string, head: string) => Broken) {
   const p = await publishServer();
-  const stored = await p.draft("fix", echoing("second"));
+  const stored = await p.draft(echoing("second"));
   const before = await p.snapshot();
   const broken = breaks(p.root, p.head);
   try {
-    const answer = await p.publish("fix", stored);
+    const answer = await p.publish(stored);
     expect([answer.status, answer.json]).toEqual([422, { code: "rejected", message: sentence }]);
   } finally {
     broken.repair();
   }
   expect(await p.snapshot()).toEqual(before);
   const [line] = p.seen("publish refused");
-  expect(line).toMatchObject({ code: "rejected", draft: "fix", from: p.head });
+  expect(line).toMatchObject({ code: "rejected", from: p.head });
   expect(line?.reason).toMatch(broken.logged);
   expect(line?.reason).toContain(broken.quoted);
   expect(p.seen("published")).toEqual([]);
@@ -96,27 +96,27 @@ test("a commit that cannot be read back refuses the publish, quoting nothing git
 
 test("a branch that another writer holds locked refuses the publish as unavailable, and nothing changes", async () => {
   const p = await publishServer();
-  const stored = await p.draft("fix", echoing("second"));
+  const stored = await p.draft(echoing("second"));
   const before = await p.snapshot();
   // A writer that died leaves its lock behind; moving the branch waits a second for it, then fails.
   const lock = join(p.root, ".git/refs/heads/main.lock");
   await writeFile(lock, "");
   try {
-    const answer = await p.publish("fix", stored);
+    const answer = await p.publish(stored);
     expect([answer.status, answer.json]).toEqual([503, { code: "unavailable" }]);
   } finally {
     await rm(lock);
   }
   expect(await p.snapshot()).toEqual(before);
   const [line] = p.seen("publish refused");
-  expect(line).toMatchObject({ code: "unavailable", draft: "fix", from: p.head });
+  expect(line).toMatchObject({ code: "unavailable", from: p.head });
   expect(line?.reason).toMatch(/^git update-ref: /);
   expect(p.seen("published")).toEqual([]);
 });
 
 test("a repository whose config defines a hook refuses the publish with the catalog's sentence, and runs nothing", async () => {
   const p = await publishServer();
-  const stored = await p.draft("fix", echoing("second"));
+  const stored = await p.draft(echoing("second"));
   const before = await p.snapshot();
   const markers = join(await scratch(), "markers");
   await mkdir(markers);
@@ -126,22 +126,22 @@ test("a repository whose config defines a hook refuses the publish with the cata
   git(p.root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", p.head);
   expect(await readdir(markers)).toEqual(["ran"]);
   await rm(join(markers, "ran"));
-  const answer = await p.publish("fix", stored);
+  const answer = await p.publish(stored);
   const sentence = "The repository's config defines hooks, which a write would run: remove its hook.* settings";
   expect([answer.status, answer.json]).toEqual([422, { code: "rejected", message: sentence }]);
   expect(await readdir(markers)).toEqual([]);
   expect(await p.snapshot()).toEqual(before);
-  expect(p.seen("publish refused")).toMatchObject([{ code: "rejected", draft: "fix", reason: sentence }]);
+  expect(p.seen("publish refused")).toMatchObject([{ code: "rejected", reason: sentence }]);
 });
 
 test("a repository made shallow behind the server refuses the publish, naming no path", async () => {
   const p = await publishServer();
-  const stored = await p.draft("fix", echoing("second"));
+  const stored = await p.draft(echoing("second"));
   const before = await p.snapshot();
   const shallow = join(p.root, ".git/shallow");
   await writeFile(shallow, p.head + "\n");
   try {
-    const answer = await p.publish("fix", stored);
+    const answer = await p.publish(stored);
     const sentence =
       "The workspace is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete";
     expect([answer.status, answer.json]).toEqual([422, { code: "rejected", message: sentence }]);
@@ -149,5 +149,5 @@ test("a repository made shallow behind the server refuses the publish, naming no
     await rm(shallow);
   }
   expect(await p.snapshot()).toEqual(before);
-  expect(p.seen("publish refused")).toMatchObject([{ code: "rejected", draft: "fix", from: p.head }]);
+  expect(p.seen("publish refused")).toMatchObject([{ code: "rejected", from: p.head }]);
 });

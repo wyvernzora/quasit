@@ -3,7 +3,6 @@ import { expect, test, vi } from "vitest";
 import type { KeyValueStore } from "@quasit/core";
 
 import type { Publish } from "../../src/publish/gate.js";
-import { call } from "../support/api-workspace.js";
 import { publishServer } from "../support/publish-workspace.js";
 import { echoing } from "../support/ref-workspace.js";
 
@@ -70,9 +69,9 @@ const body = (version: number) => ({ version, message: "Say second" });
 
 test("a publish asked for once shutdown has begun is refused as closed and reads nothing", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", echoing("second"));
+  const version = await p.draft(echoing("second"));
   const closing = p.server.close({ graceMs: 0 });
-  const published = gates.last?.("fix", body(version), new AbortController().signal);
+  const published = gates.last?.(body(version), new AbortController().signal);
   await closing;
   await expect(published).resolves.toEqual({ code: "closed" });
   expect(p.seen("publish refused")).toEqual([
@@ -80,7 +79,6 @@ test("a publish asked for once shutdown has begun is refused as closed and reads
       level: "error",
       msg: "publish refused",
       code: "closed",
-      draft: "fix",
       from: p.head,
       reason: "The server is closing",
     },
@@ -90,9 +88,9 @@ test("a publish asked for once shutdown has begun is refused as closed and reads
 
 test("a publish whose check is running when shutdown begins is refused as closed and moves nothing", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", echoing("second"));
+  const version = await p.draft(echoing("second"));
   Object.assign(held, { on: true, entered: Promise.withResolvers(), release: Promise.withResolvers() });
-  const published = gates.last?.("fix", body(version), new AbortController().signal);
+  const published = gates.last?.(body(version), new AbortController().signal);
   await held.entered.promise;
   const closing = p.server.close({ graceMs: 0 });
   held.release.resolve(undefined);
@@ -100,40 +98,26 @@ test("a publish whose check is running when shutdown begins is refused as closed
   await expect(published).resolves.toEqual({ code: "closed" });
   const [line, ...more] = p.seen("publish refused");
   expect(more).toEqual([]);
-  expect(line).toMatchObject({ code: "closed", draft: "fix", from: p.head, reason: "The server is closing" });
+  expect(line).toMatchObject({ code: "closed", from: p.head, reason: "The server is closing" });
   expect(line?.to).toMatch(/^[0-9a-f]{40}$/);
   expect([p.server.commit, p.branch()]).toEqual([p.head, p.head]);
   expect(p.seen("published")).toEqual([]);
 });
 
-test("a draft written while its publish runs is kept at its new version", async () => {
-  const p = await publishServer();
-  const version = await p.draft("fix", echoing("second"));
-  Object.assign(held, { on: true, entered: Promise.withResolvers(), release: Promise.withResolvers() });
-  const published = gates.last?.("fix", body(version), new AbortController().signal);
-  await held.entered.promise;
-  const rewritten = await p.draft("fix", echoing("third"), version);
-  held.release.resolve(undefined);
-  const answer = await published;
-  expect(answer).toEqual({ commit: p.branch(), previous: p.head, draft: "fix" });
-  await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
-  expect((await call(p.port, "GET", "/drafts/fix")).json).toMatchObject({ version: rewritten, base: p.head });
-});
-
 test("a branch moved while the check runs refuses the publish as behind, and nothing is deployed", async () => {
   const p = await publishServer();
-  const version = await p.draft("fix", echoing("second"));
+  const version = await p.draft(echoing("second"));
   expect(await stored()).toBe(p.head);
   const before = await p.snapshot();
   Object.assign(held, { on: true, entered: Promise.withResolvers(), release: Promise.withResolvers() });
-  const published = gates.last?.("fix", body(version), new AbortController().signal);
+  const published = gates.last?.(body(version), new AbortController().signal);
   await held.entered.promise;
   const moved = await p.advance(echoing("other"));
   held.release.resolve(undefined);
   await expect(published).resolves.toEqual({ code: "behind" });
   const [line, ...more] = p.seen("publish refused");
   expect(more).toEqual([]);
-  expect(line).toMatchObject({ code: "behind", draft: "fix", from: p.head });
+  expect(line).toMatchObject({ code: "behind", from: p.head });
   expect(line?.to).toMatch(/^[0-9a-f]{40}$/);
   expect(await p.snapshot()).toEqual({ ...before, branch: moved });
   expect(await stored()).toBe(p.head);

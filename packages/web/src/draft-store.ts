@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 
 import { describe } from "./api.js";
-import { recreatedText } from "./draft-words.js";
 import { taskRevert } from "./draft-overlay.js";
 import { draftWriter } from "./draft-writer.js";
 import { type DraftFiles, readDraft } from "./server-drafts.js";
@@ -24,7 +23,6 @@ let status: DraftState["status"] = "unread";
 let error: string | undefined;
 let snapshot: DraftState | undefined;
 const listeners = new Set<() => void>();
-let notice: (text: string) => void = () => undefined;
 
 /**
  * The order of what the server answered: each read draws a number as it begins, and each answer to a write a number
@@ -39,7 +37,6 @@ function changed() {
 
 const writer = draftWriter(changed, news => {
   applied = ++clock;
-  if (news === "recreated") notice(recreatedText);
   if (news === "off") [status, error] = ["off", undefined];
 });
 
@@ -56,11 +53,6 @@ const subscribe = (listener: () => void) => {
 
 /** The draft, for a component, which renders again when it changes. */
 export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
-
-/** Say the draft's own news, such as that it was made again, through `say`. */
-export function onNotice(say: (text: string) => void) {
-  notice = say;
-}
 
 /**
  * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.

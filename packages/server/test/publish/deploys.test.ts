@@ -18,13 +18,13 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const second = echoing("second");
 
-test("a publish adds one commit of the draft on the deployed commit, deploys it, moves the branch and drops the draft", async () => {
+test("a publish adds one commit of the draft on the deployed commit, deploys it, moves the branch and cleans the draft", async () => {
   const p = await publishServer();
   const added = { "tasks/added/task.yaml": manifest(), "tasks/added/task.ts": "export default () => ({});\n" };
-  const version = await p.draft("fix-echo", { ...second, ...added });
-  const answer = await p.publish("fix-echo", version, "Say second\n\nWith a body.");
+  const version = await p.draft({ ...second, ...added });
+  const answer = await p.publish(version, "Say second\n\nWith a body.");
   const to = p.branch();
-  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head, draft: "fix-echo" }]);
+  expect([answer.status, answer.json]).toEqual([200, { commit: to, previous: p.head }]);
   expect(git(p.root, "rev-list", "--count", `${p.head}..${to}`)).toBe("1");
   expect(described(p.root, to)).toEqual({
     author: "Quasit <quasit@localhost>",
@@ -44,9 +44,11 @@ test("a publish adds one commit of the draft on the deployed commit, deploys it,
   const run = await p.server.engine.invoke("echo", {});
   expect(run.output).toEqual({ from: "second" });
   expect(await p.server.engine.runs.read(run.runId)).toMatchObject({ commit: to });
-  expect((await call(p.port, "GET", "/drafts/fix-echo")).status).toBe(404);
+  const clean = await p.read();
+  expect(clean).toEqual({ version: clean.version, base: to, overlay: {}, published: { commit: to, version } });
+  expect(clean.version).toBeGreaterThan(version);
   expect(p.seen("published")).toEqual([
-    { level: "info", msg: "published", draft: "fix-echo", from: p.head, to, tasks: 4, workflows: 1 },
+    { level: "info", msg: "published", version, from: p.head, to, tasks: 4, workflows: 1 },
   ]);
   expect(p.seen("publish refused")).toEqual([]);
 });
@@ -61,7 +63,7 @@ test("the publisher of the settings writes the next publish, with no restart", a
   const server = { ...settings.server, publisher };
   const stored = await call(p.port, "PUT", "/settings", JSON.stringify({ version, settings: { ...settings, server } }));
   expect(stored.status).toBe(200);
-  const answer = await p.publish("fix-echo", await p.draft("fix-echo", second));
+  const answer = await p.publish(await p.draft(second));
   expect(answer.status).toBe(200);
   expect(described(p.root, p.branch())).toMatchObject({
     author: "Ops Team <ops@example.invalid>",
@@ -83,9 +85,9 @@ test("a run in flight finishes on its commit, and its source still reads there a
   const p = await publishServer({ ...checked, ...outer });
   const handle = await p.server.engine.start("outer", {});
   await p.fake.holding(1);
-  expect((await p.publish("one", await p.draft("one", second))).json).toMatchObject({ draft: "one" });
+  expect((await p.publish(await p.draft(second))).status).toBe(200);
   const once = p.branch();
-  expect((await p.publish("two", await p.draft("two", echoing("third")))).status).toBe(200);
+  expect((await p.publish(await p.draft(echoing("third")))).status).toBe(200);
   const latest = p.branch();
   expect(git(p.root, "log", "-1", "--format=%P", latest)).toBe(once);
   p.fake.release();
@@ -103,13 +105,13 @@ test("a run in flight finishes on its commit, and its source still reads there a
   expect(await p.server.engine.runs.read(after.runId)).toMatchObject({ commit: latest });
 });
 
-test("two publishes of two drafts at once: exactly one applies and the other is stale", async () => {
+test("two publishes of one version at once: exactly one applies and the other is a conflict", async () => {
   const p = await publishServer();
-  const [one, two] = [await p.draft("one", second), await p.draft("two", echoing("third"))];
-  const answers = await Promise.all([p.publish("one", one), p.publish("two", two)]);
+  const version = await p.draft(second);
+  const answers = await Promise.all([p.publish(version), p.publish(version)]);
   const statuses = answers.map(answer => answer.status).sort();
   expect(statuses).toEqual([200, 409]);
-  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "stale", paths: ["tasks/echo/task.ts"] });
+  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "conflict" });
   expect(git(p.root, "rev-list", "--count", `${p.head}..main`)).toBe("1");
   expect(p.server.commit).toBe(p.branch());
 });
@@ -120,27 +122,31 @@ test("a publish leaves the index and the working tree of a repository that has t
   const read = () => Promise.all([".git/index", ...files].map(path => readFile(join(p.root, path))));
   const before = await read();
   const status = git(p.root, "status", "--porcelain");
-  expect((await p.publish("fix-echo", await p.draft("fix-echo", second))).status).toBe(200);
+  expect((await p.publish(await p.draft(second))).status).toBe(200);
   expect(await read()).toEqual(before);
   expect(status).toBe("");
   // The checked-out branch moved, so the untouched working tree now reads as the publish undone.
   expect(git(p.root, "status", "--porcelain")).toBe("M  tasks/echo/task.ts");
 });
 
-test("with --memory the next start resolves the ref, which the publish moved", async () => {
+test("with --memory the next start resolves the ref, which the publish moved, and forgets the draft", async () => {
   const p = await publishServer();
-  expect((await p.publish("fix-echo", await p.draft("fix-echo", second))).status).toBe(200);
+  expect((await p.publish(await p.draft(second))).status).toBe(200);
   await p.server.close({ graceMs: 0 });
   const next = await openServer({
     workspace: p.root,
     ref: "main",
     memory: true,
+    publish: true,
     ...(await workspaceSettings(p.root)),
     env: {},
+    apiPort: 0,
     inference: () => Promise.resolve(fakeInference().driver),
   });
   try {
     expect(next.commit).toBe(p.branch());
+    const draft = await call(next.apiPort ?? 0, "GET", "/draft");
+    expect(draft.json).toEqual({ version: 0, base: p.branch(), overlay: {} });
     await expect(next.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
   } finally {
     await next.close({ graceMs: 0 });

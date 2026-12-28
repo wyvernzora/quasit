@@ -3,8 +3,8 @@ import { storeOnce } from "./draft-request.js";
 import { revertFailure, writeFailure } from "./draft-words.js";
 import type { DraftBase } from "./server-drafts.js";
 
-/** What the writer heard from the server: a draft it answered with, one a write made again, or that it keeps none. */
-export type News = "answered" | "recreated" | "off";
+/** What the writer heard from the server: a draft it answered with, or that it keeps none. */
+export type News = "answered" | "off";
 
 const none: DraftBase = { version: 0, overlay: new Map() };
 
@@ -48,9 +48,8 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
         reverts = reverts.slice(taken.length);
         for (const { done } of taken) done();
         for (const [path, text] of carried) if (touched.get(path) === text) touched.delete(path);
-        const lost = stored.created && base.version > 0 && stored.draft.overlay.size > 0;
         base = stored.draft;
-        heard(lost ? "recreated" : "answered");
+        heard("answered");
         pump();
       }
       changed();
@@ -86,7 +85,7 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
       pump();
     },
     retry: pump,
-    /** Take the draft as read, unless something is pending; a server that keeps no drafts leaves nothing. */
+    /** Take the draft as read, unless something is pending; a server that keeps no draft leaves nothing. */
     take: (read: DraftBase | "off") => {
       if (read === "off") {
         off();

@@ -3,11 +3,11 @@ import { Refusal } from "../pull/answer.js";
 import { isObject } from "../request/test-plan.js";
 import type { CheckAnswer } from "../check/workspace.js";
 
-/** The most bytes `POST /drafts/<name>/publish` reads: a version and a commit message. */
+/** The most bytes `POST /draft/publish` reads: a version and a commit message. */
 export const publishMaxBytes = 65536;
 
 /**
- * What `POST /drafts/<name>/publish` takes: `{ version, message }`, an optional `base`, a full object name, and nothing
+ * What `POST /draft/publish` takes: `{ version, message }`, an optional `base`, a full object name, and nothing
  * else, worded as `PUT /settings` words it. Whether the catalog accepts `message`, and whether `base` is the deployed
  * commit, is checked later, in the publish's own order.
  */

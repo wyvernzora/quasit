@@ -51,8 +51,8 @@ async function publishing(extra: Record<string, string> = {}) {
   return { ...p, checkout, args };
 }
 
-const drafts = async (port: number) => (await call(port, "GET", "/drafts")).json;
-const none = { drafts: [] };
+/** The files of the server's draft, which a publish that went through or never wrote leaves empty. */
+const changed = async (port: number) => ((await call(port, "GET", "/draft")).json as { overlay: object }).overlay;
 
 /** What the replay of a workspace without a case prints, as `test` prints it. */
 const noCase = "No case was found under tasks/";
@@ -75,7 +75,7 @@ test("a publish of a changed, an added and a deleted task file adds one commit w
   const to = p.branch();
   expect(got).toEqual({
     status: 0,
-    log: ["ok echo changed", JSON.stringify({ commit: to, previous: p.head, draft: "checkout" }, null, 2)],
+    log: ["ok echo changed", JSON.stringify({ commit: to, previous: p.head }, null, 2)],
     error: [hint(to)],
   });
   expect(git(p.root, "rev-list", "--count", `${p.head}..${to}`)).toBe("1");
@@ -88,7 +88,7 @@ test("a publish of a changed, an added and a deleted task file adds one commit w
     "D\ttasks/spare/task.yaml",
   ]);
   expect((await call(p.port, "GET", "/commit")).json).toMatchObject({ commit: to });
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
 
 /** The refusal of a publish whose changes under `tasks/` a draft cannot carry, naming `paths`. */
@@ -125,7 +125,7 @@ test("a case of the checkout that is no case fails its own replay alone and stop
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
   expect(got.log.filter(line => !line.startsWith(" "))).toEqual(["FAIL echo bad", "ok echo changed"]);
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test("a case of the checkout that is not UTF-8 fails the publish, naming it, before anything is sent", async () => {
@@ -135,7 +135,7 @@ test("a case of the checkout that is not UTF-8 fails the publish, naming it, bef
   await writeFile(path, Buffer.from([0x7b, 0xff, 0x7d]));
   const line = `The checkout's file ${JSON.stringify(await realpath(path))} could not be read as UTF-8 text`;
   expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({ status: 1, log: [], error: [line] });
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test.each([
@@ -171,7 +171,7 @@ test.each([
     log: [],
     error: [unsent([...paths])],
   });
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test("a mode change beside an edit is refused rather than dropped, and the paths are sorted", async () => {
@@ -185,7 +185,7 @@ test("a mode change beside an edit is refused rather than dropped, and the paths
     log: [],
     error: [unsent(["tasks/echo/README.md", "tasks/spare/task.ts"])],
   });
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
 
 test("the refusal names ten paths, sorted, and counts the rest", async () => {
@@ -209,7 +209,7 @@ test("the replay reads a committed case as the server's git does, without replac
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
   expect(got.log[0]).toBe("FAIL echo old");
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test("a committed case that is not UTF-8 fails its replay, naming it, and the publish", async () => {
@@ -237,7 +237,7 @@ test("a committed case that is not UTF-8 fails its replay, naming it, and the pu
     ],
     error: ["A saved case failed, so nothing was published"],
   });
-  expect([await drafts(p.port), p.branch()]).toEqual([none, head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, head]);
 });
 
 /** A task's files at `directory`, which always fails its cases, so replaying one of them fails the publish. */
@@ -276,7 +276,7 @@ test("a draft task.yaml that names another task fails the replay of its director
     log: ["FAIL echo old", `  The task.yaml in ${directory} names another task than "echo"`],
     error: ["A saved case failed, so nothing was published"],
   });
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test("a saved case that fails stops the publish before any draft is sent", async () => {
@@ -286,7 +286,7 @@ test("a saved case that fails stops the publish before any draft is sent", async
   expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
   expect(got.log[0]).toBe("FAIL echo old");
   expect(got.log[1]).toMatch(/^ {2}The run \S+ gave another output$/);
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
   expect(p.branch()).toBe(p.head);
 });
 
@@ -294,7 +294,7 @@ test("a checkout that does not differ from the server's commit has nothing to pu
   const p = await publishing();
   const line = `The checkout does not differ from the server's commit ${p.head.slice(0, 12)}, so there is nothing to publish`;
   expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({ status: 1, log: [], error: [line] });
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
 
 test("a server that reads a working tree names no commit to publish to", async () => {
@@ -311,12 +311,12 @@ test("a checkout that fetched the server's commit without moving onto it cannot 
   await put(p.checkout, echoing("second"));
   // Another publish adds a task, which the checkout has never seen.
   const added = { "tasks/new/task.yaml": manifest(), "tasks/new/task.ts": "export default () => ({});\n" };
-  expect((await p.publish("other", await p.draft("other", added))).status).toBe(200);
+  expect((await p.publish(await p.draft(added))).status).toBe(200);
   const newer = p.branch();
   git(p.checkout, "fetch", "-q", p.root, "main");
   const line = `The checkout's HEAD does not descend from the server's commit ${newer.slice(0, 12)}: fetch it, rebase or merge the checkout onto it, then try again`;
   expect(await captured(publishCommand, [...p.args, "--message", "x"])).toEqual({ status: 1, log: [], error: [line] });
-  expect([await drafts(p.port), p.branch()]).toEqual([none, newer]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, newer]);
   git(p.checkout, "merge", "-q", "--ff-only", "FETCH_HEAD");
   expect((await captured(publishCommand, [...p.args, "--message", "x"])).status).toBe(0);
   expect(git(p.root, "log", "-1", "--format=%P", p.branch())).toBe(newer);
@@ -354,7 +354,7 @@ test("a checkout that lacks the server's commit is told to fetch it and move ont
   const args = ["--server", p.args[1] ?? "", "--workspace", other, "--message", "x"];
   const line = `The checkout's HEAD does not descend from the server's commit ${p.head.slice(0, 12)}: fetch it, rebase or merge the checkout onto it, then try again`;
   expect(await captured(publishCommand, args)).toEqual({ status: 1, log: [], error: [line] });
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
 
 /**
@@ -388,7 +388,7 @@ test("the replay judges each case as the draft holds it, not as the checkout hol
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   expect(got).toMatchObject({ status: 1, error: ["A saved case failed, so nothing was published"] });
   expect(got.log.filter(line => !line.startsWith(" "))).toEqual(["ok echo a", "FAIL echo b", "ok echo kept"]);
-  expect([await drafts(p.port), p.branch()]).toEqual([none, p.head]);
+  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
 });
 
 test("a server that moves between the write and the publish of the draft publishes nothing", async () => {
@@ -409,8 +409,8 @@ test("a server that moves between the write and the publish of the draft publish
 
 test("a server that moves between the read and the write of the draft changes no draft and publishes nothing", async () => {
   const p = await publishing();
-  await p.draft("checkout", echoing("theirs"));
-  const theirs = (await call(p.port, "GET", "/drafts/checkout")).json;
+  await p.draft(echoing("theirs"));
+  const theirs = (await call(p.port, "GET", "/draft")).json;
   await put(p.checkout, echoing("second"));
   let moved = "";
   beforeWrite(async () => {
@@ -420,7 +420,7 @@ test("a server that moves between the read and the write of the draft changes no
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   const line = `The server moved from ${p.head.slice(0, 12)} while the changes were sent, so nothing was published: fetch its commit, move the checkout onto it, then try again`;
   expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
-  expect((await call(p.port, "GET", "/drafts/checkout")).json).toEqual(theirs);
+  expect((await call(p.port, "GET", "/draft")).json).toEqual(theirs);
   expect(theirs).toMatchObject({ base: p.head, overlay: echoing("theirs") });
   expect([p.branch(), p.server.commit, p.seen("published")]).toEqual([moved, moved, []]);
 });
@@ -429,21 +429,21 @@ test("another writer's write between the read and the write of the draft is a co
   const p = await publishing();
   await put(p.checkout, echoing("second"));
   beforeWrite(async () => {
-    await p.draft("checkout", echoing("theirs"));
+    await p.draft(echoing("theirs"));
   });
   const got = await captured(publishCommand, [...p.args, "--message", "x"]);
   const line = "The server answered 409 conflict: another writer changed the draft meanwhile, so try again";
   expect(got).toEqual({ status: 1, log: [noCase], error: [line] });
-  expect((await call(p.port, "GET", "/drafts/checkout")).json).toMatchObject({
+  expect((await call(p.port, "GET", "/draft")).json).toMatchObject({
     base: p.head,
     overlay: echoing("theirs"),
   });
   expect([p.branch(), p.seen("published")]).toEqual([p.head, []]);
 });
 
-test("a draft named checkout on an older commit is replaced in one write, and the publish goes through", async () => {
+test("a draft on an older commit is replaced in one write, and the publish goes through", async () => {
   const p = await publishServer(files, { overlays: true });
-  await p.draft("checkout", echoing("old draft"));
+  await p.draft(echoing("old draft"));
   const later = await p.advance({
     "tasks/later/task.yaml": manifest(),
     "tasks/later/task.ts": "export default () => ({});\n",
@@ -460,29 +460,8 @@ test("a draft named checkout on an older commit is replaced in one write, and th
   );
   // The fixture's own write, then the command's one.
   expect(p.seen("draft stored")).toHaveLength(2);
-  expect(p.seen("draft deleted")).toEqual([]);
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
-
-test("--draft names the draft the publish goes through", async () => {
-  const p = await publishing();
-  await put(p.checkout, echoing("second"));
-  const got = await captured(publishCommand, [...p.args, "--message", "x", "--draft", "mine-2"]);
-  expect(got.status).toBe(0);
-  expect(JSON.parse(got.log.at(-1) ?? "")).toEqual({ commit: p.branch(), previous: p.head, draft: "mine-2" });
-  expect(p.seen("draft stored")).toMatchObject([{ name: "mine-2" }]);
-});
-
-test.each(["Main", "-a", "a/b", "../commit", "", "a".repeat(64)])(
-  "the draft name %j is refused before anything is sent",
-  async name => {
-    const sent = vi.spyOn(globalThis, "fetch");
-    const args = ["--server", "http://127.0.0.1:9", "--workspace", ".", "--message", "x", "--draft=" + name];
-    const line = "A draft name is 1 to 63 characters of a-z, 0-9 and -, and does not start with -";
-    expect(await captured(publishCommand, args)).toEqual({ status: 1, log: [], error: [line] });
-    expect(sent).not.toHaveBeenCalled();
-  },
-);
 
 test("a branch that moved without a pull is refused as behind", async () => {
   const p = await publishing();
@@ -527,7 +506,7 @@ test("a server without --overlays fails each case as test fails it, and publishe
     log: ["FAIL echo changed", "  " + line],
     error: ["A saved case failed, so nothing was published"],
   });
-  expect(await drafts(p.port)).toEqual(none);
+  expect(await changed(p.port)).toEqual({});
 });
 
 test("a type error in the checkout prints the check's diagnostics as check prints them", async () => {

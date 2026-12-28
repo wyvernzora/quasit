@@ -1,7 +1,7 @@
 import { type DraftBase, type DraftFiles, isConflict, readDraft, writeDraft } from "./server-drafts.js";
 
-/** The draft one operation left: as written, and whether its write made it; or `off`, kept by none. */
-export type Stored = { readonly draft: DraftBase; readonly created: boolean } | "off";
+/** The draft one operation left, as written, or `off`, kept by none. */
+export type Stored = { readonly draft: DraftBase } | "off";
 
 /**
  * One operation on the draft: `next` of the draft, written over its version, `known` standing for the first read. A
@@ -14,7 +14,7 @@ export async function storeOnce(next: (files: DraftFiles) => DraftFiles, known?:
     const files = next(read.overlay);
     try {
       const version = await writeDraft(read.version, files);
-      return { draft: { version, overlay: files }, created: read.version === 0 };
+      return { draft: { version, overlay: files } };
     } catch (error) {
       if (again || !isConflict(error)) throw error;
     }

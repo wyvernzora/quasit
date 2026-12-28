@@ -318,8 +318,9 @@ pass "no path under /app matches pglite and /state does not exist"
 
 # 11. A server with --ref and --publish, on a read-only root filesystem with a tmpfs at /tmp, owns a
 #     repository it can write. GET /commit reads the subject and date of the commit the image's git
-#     made, a draft it publishes becomes the deployed commit, a run started afterwards records it,
-#     and the branch names it with the publisher of the settings as author.
+#     made, the draft it publishes becomes the deployed commit and is then clean with the publish
+#     recorded, a run started afterwards records it, and the branch names it with the publisher of
+#     the settings as author.
 #     This runs the image's own git, which may be older than the one the tests run.
 repository="$prefix-repository"
 volume repository
@@ -351,14 +352,17 @@ api "$server" /commit | jq -e '.message == "First" and (.committedAt | type) == 
 publisher='{"version":0,"settings":{"server":{"publisher":{"name":"Smoke Publisher","email":"smoke@example.invalid"}}}}'
 [[ "$(send "$server" PUT /settings "$publisher")" == "200 "* ]] || fail "PUT /settings did not store the publisher"
 draft='{"version":0,"overlay":{"tasks/echo/task.ts":"export default (input: object) => ({ ...input, from: \"second\" });\n"}}'
-stored=$(send "$server" PUT /drafts/fix "$draft")
-[[ "$stored" == "200 "* ]] || fail "PUT /drafts/fix answered $stored"
+stored=$(send "$server" PUT /draft "$draft")
+[[ "$stored" == "200 "* ]] || fail "PUT /draft answered $stored"
 version=$(echo "${stored#200 }" | jq -r .version)
-published=$(send "$server" POST /drafts/fix/publish "{\"version\":$version,\"message\":\"Say second\"}")
-[[ "$published" == "200 "* ]] || fail "POST /drafts/fix/publish answered $published"
-commit=$(echo "${published#200 }" | jq -r --arg before "$before" 'select(.previous == $before and .draft == "fix") | .commit')
+published=$(send "$server" POST /draft/publish "{\"version\":$version,\"message\":\"Say second\"}")
+[[ "$published" == "200 "* ]] || fail "POST /draft/publish answered $published"
+commit=$(echo "${published#200 }" | jq -r --arg before "$before" 'select(.previous == $before) | .commit')
 [[ "$commit" =~ ^[0-9a-f]{40}$ && "$commit" != "$before" ]] || fail "the publish answered $published"
 [ "$(api "$server" /commit | jq -r .commit)" = "$commit" ] || fail "GET /commit does not name the published commit"
+api "$server" /draft | jq -e --arg commit "$commit" --argjson version "$version" \
+  '.overlay == {} and .published == { commit: $commit, version: $version }' >/dev/null ||
+  fail "GET /draft is not clean with the publish recorded"
 started=$(send "$server" POST /runs '{"task":"echo","input":{}}')
 run_id=$(echo "${started#* }" | jq -r .runId)
 within 30 logged "$server" ".msg == \"run finished\" and .runId == \"$run_id\"" || fail "run $run_id did not finish"

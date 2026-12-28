@@ -485,7 +485,7 @@ test("--save turns saving on and the ready line says so, and without it saving i
   await expect(serving.code).resolves.toBe(0);
 });
 
-test("--publish beside --ref keeps drafts and the ready line says so, and without it drafts are off", async () => {
+test("--publish beside --ref keeps a draft and the ready line says so, and without it the draft is off", async () => {
   expect(parse(["serve", "--publish", "--workspace", "w", "--ref", "main"])?.publish).toBe(true);
   expect(parse(["serve", "--workspace", "w", "--ref", "main"])).not.toHaveProperty("publish");
   const { root, head } = await repository(echoing("commit"));

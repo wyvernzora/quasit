@@ -187,10 +187,10 @@ test.each<[string, Case, number, unknown]>([
   ],
 ])("a publish of %s is refused, logged, and changes nothing", async (_, given, status, json) => {
   const p = await publishServer(files);
-  const stored = await p.draft("fix", given.overlay);
+  const stored = await p.draft(given.overlay);
   await given.before?.(p);
   const before = await p.snapshot();
-  const answer = await p.publish("fix", given.version?.(stored) ?? stored, given.message);
+  const answer = await p.publish(given.version?.(stored) ?? stored, given.message);
   expect([answer.status, answer.json]).toEqual([status, json]);
   expect(await p.snapshot()).toEqual(before);
   const code = (json as { code: string }).code;
@@ -200,7 +200,6 @@ test.each<[string, Case, number, unknown]>([
     level: "error",
     msg: "publish refused",
     code,
-    draft: "fix",
     from: before.commit,
     ...(given.written === true && { to: expect.stringMatching(/^[0-9a-f]{40}$/) as string }),
     reason: expect.any(String) as string,

@@ -7,11 +7,11 @@ import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader,
 
 import { checkMaxBytes } from "../../src/check/route.js";
 import { apiApp } from "../../src/api/app.js";
-import { draftsKeeper } from "../../src/drafts/keeper.js";
+import { draftKeeper } from "../../src/drafts/keeper.js";
 
 const base = "a".repeat(40);
 
-/** The API's app over stubs on a server that runs `base`, with drafts kept in `store` unless `publish` is false. */
+/** The API's app over stubs on a server that runs `base`, with the draft kept in `store` unless `publish` is false. */
 function draftsApp(store = inMemoryKeyValueStore(), publish = true) {
   const tracked: Promise<void>[] = [];
   const app = apiApp(
@@ -28,7 +28,11 @@ function draftsApp(store = inMemoryKeyValueStore(), publish = true) {
     },
     () => true,
     undefined,
-    { repository: {} as GitRepository, commit: () => base, drafts: publish ? draftsKeeper(store) : undefined },
+    {
+      repository: {} as GitRepository,
+      commit: () => base,
+      drafts: publish ? draftKeeper(store, () => base) : undefined,
+    },
   );
   /** One request. A stream is sent without a length, as a chunked upload is, unless `length` declares one. */
   const ask = async (method: string, path: string, body?: string | ReadableStream, length?: number) => {
@@ -59,12 +63,14 @@ function chunks(text: string) {
 }
 
 const write = JSON.stringify({ version: 0, overlay: {} });
+/** The draft a store that holds none answers. */
+const clean = { version: 0, base, overlay: {} };
 
 test("without --publish a write is refused 403 publish_off before any of its body is read", async () => {
   const { ask } = draftsApp(inMemoryKeyValueStore(), false);
   for (const length of [undefined, write.length]) {
     const body = chunks(write);
-    expect(await ask("PUT", "/drafts/d", body.stream, length)).toEqual([403, { code: "publish_off" }]);
+    expect(await ask("PUT", "/draft", body.stream, length)).toEqual([403, { code: "publish_off" }]);
     expect(body.read.count).toBe(0);
   }
 });
@@ -73,12 +79,12 @@ test("a body over the ceiling POST /check reads is 413 limit, before any of it i
   const { ask } = draftsApp();
   const over = JSON.stringify({ version: 0, overlay: { "tasks/a/task.yaml": "x".repeat(checkMaxBytes) } });
   const declared = chunks(over);
-  expect(await ask("PUT", "/drafts/d", declared.stream, declared.length)).toEqual([413, { code: codes.limit }]);
+  expect(await ask("PUT", "/draft", declared.stream, declared.length)).toEqual([413, { code: codes.limit }]);
   expect(declared.read.count).toBe(0);
   const chunked = chunks(over);
-  expect(await ask("PUT", "/drafts/d", chunked.stream)).toEqual([413, { code: codes.limit }]);
+  expect(await ask("PUT", "/draft", chunked.stream)).toEqual([413, { code: codes.limit }]);
   expect(chunked.read.count).toBe(Math.ceil((checkMaxBytes + 1) / 65536));
-  expect(await ask("GET", "/drafts")).toEqual([200, { drafts: [] }]);
+  expect(await ask("GET", "/draft")).toEqual([200, clean]);
 });
 
 test("a store that cannot be read or written is answered 503 unavailable", async () => {
@@ -86,26 +92,23 @@ test("a store that cannot be read or written is answered 503 unavailable", async
   const { ask } = draftsApp(store);
   const lost = () => Promise.reject(new Error("connection terminated"));
   vi.spyOn(store, "set").mockImplementationOnce(lost);
-  expect(await ask("PUT", "/drafts/d", write)).toEqual([503, { code: codes.unavailable }]);
-  expect(await ask("GET", "/drafts")).toEqual([200, { drafts: [] }]);
+  expect(await ask("PUT", "/draft", write)).toEqual([503, { code: codes.unavailable }]);
+  expect(await ask("GET", "/draft")).toEqual([200, clean]);
   vi.spyOn(store, "get").mockImplementationOnce(lost);
-  expect(await ask("PUT", "/drafts/d", write)).toEqual([503, { code: codes.unavailable }]);
-  const [status, stored] = await ask("PUT", "/drafts/d", write);
-  const times = { createdAt: expect.any(Number) as number, updatedAt: expect.any(Number) as number };
-  expect([status, stored]).toEqual([200, { name: "d", version: expect.any(Number) as number, base, ...times }]);
+  expect(await ask("PUT", "/draft", write)).toEqual([503, { code: codes.unavailable }]);
+  const [status, stored] = await ask("PUT", "/draft", write);
+  expect([status, stored]).toEqual([200, { version: expect.any(Number) as number, base }]);
   vi.spyOn(store, "get").mockImplementationOnce(lost);
-  expect(await ask("GET", "/drafts/d")).toEqual([503, { code: codes.unavailable }]);
-  vi.spyOn(store, "list").mockImplementationOnce(lost);
-  expect(await ask("GET", "/drafts")).toEqual([503, { code: codes.unavailable }]);
-  vi.spyOn(store, "delete").mockImplementationOnce(lost);
-  expect(await ask("DELETE", "/drafts/d")).toEqual([503, { code: codes.unavailable }]);
-  expect(await ask("GET", "/drafts/d")).toEqual([200, { ...(stored as object), overlay: {} }]);
+  expect(await ask("GET", "/draft")).toEqual([503, { code: codes.unavailable }]);
+  vi.spyOn(store, "set").mockImplementationOnce(lost);
+  expect(await ask("DELETE", "/draft")).toEqual([503, { code: codes.unavailable }]);
+  expect(await ask("GET", "/draft")).toEqual([200, { ...(stored as object), overlay: {} }]);
 });
 
 test("of two writes made on one version exactly one applies, though both arrive before either reads the store", async () => {
   const store = inMemoryKeyValueStore();
   const { ask } = draftsApp(store);
-  const [, created] = await ask("PUT", "/drafts/d", write);
+  const [, created] = await ask("PUT", "/draft", write);
   const { version } = created as { version: number };
   const gate = Promise.withResolvers<undefined>();
   const get = store.get.bind(store);
@@ -114,11 +117,11 @@ test("of two writes made on one version exactly one applies, though both arrive 
     return get(namespace, key);
   });
   const replace = JSON.stringify({ version, overlay: {} });
-  const first = ask("PUT", "/drafts/d", replace);
+  const first = ask("PUT", "/draft", replace);
   await expect.poll(() => reads.mock.calls.length).toBe(1);
   // The second body is read to its end, one chunk and the pull that closes it, while the first write still waits.
   const body = chunks(replace);
-  const second = ask("PUT", "/drafts/d", body.stream);
+  const second = ask("PUT", "/draft", body.stream);
   await expect.poll(() => body.read.count).toBe(2);
   await setImmediate();
   gate.resolve(undefined);
@@ -127,26 +130,25 @@ test("of two writes made on one version exactly one applies, though both arrive 
   const [, replaced] = answers.find(([status]) => status === 200) ?? [];
   expect(replaced).toMatchObject({ version: expect.any(Number) as number });
   expect((replaced as { version: number }).version).toBeGreaterThan(version);
-  expect(await ask("GET", "/drafts/d")).toEqual([200, { ...(replaced as object), overlay: {} }]);
+  expect(await ask("GET", "/draft")).toEqual([200, { ...(replaced as object), overlay: {} }]);
 });
 
 /** Whether `promise` has settled once every callback already due has run. */
 const settled = (promise: Promise<unknown>) =>
   Promise.race([promise.then(() => true), setImmediate().then(() => false)]);
 
-test.each(["set", "delete"] as const)(
-  "a write is tracked until the store's %s has answered, so shutdown waits for it",
+test.each(["PUT", "DELETE"] as const)(
+  "a %s is tracked until the store has answered, so shutdown waits for it",
   async method => {
     const store = inMemoryKeyValueStore();
     const { ask, tracked } = draftsApp(store);
-    if (method === "delete") expect((await ask("PUT", "/drafts/d", write))[0]).toBe(200);
     const gate = Promise.withResolvers<undefined>();
-    const original = store[method].bind(store) as (...args: unknown[]) => Promise<void>;
-    const held = vi.spyOn(store, method).mockImplementation(async (...args: unknown[]) => {
+    const original = store.set.bind(store);
+    const held = vi.spyOn(store, "set").mockImplementation(async (...args) => {
       await gate.promise;
       return original(...args);
     });
-    const answer = method === "set" ? ask("PUT", "/drafts/d", write) : ask("DELETE", "/drafts/d");
+    const answer = ask(method, "/draft", method === "PUT" ? write : undefined);
     await expect.poll(() => held.mock.calls.length).toBe(1);
     const work = tracked.at(-1);
     if (!work) throw new Error("Nothing was tracked");

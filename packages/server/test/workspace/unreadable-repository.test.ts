@@ -120,9 +120,9 @@ test("a server started over a repository whose tasks cannot be read names no par
 
 test("a publish whose check cannot read the repository is unavailable, and publishes nothing", async () => {
   const { root, draft, publish, branch } = await publishServer();
-  const version = await draft("change", { "tasks/notify/task.ts": "export default (input: object) => input;\n// x\n" });
+  const version = await draft({ "tasks/notify/task.ts": "export default (input: object) => input;\n// x\n" });
   const before = branch();
   const said = await lose(root);
-  unavailable(await publish("change", version), said);
+  unavailable(await publish(version), said);
   expect(branch()).toBe(before);
 });

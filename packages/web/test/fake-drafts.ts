@@ -26,9 +26,10 @@ export interface Read {
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /**
- * A server that keeps drafts, as `fetch` for the page's modules: the console's draft, none at first, written by
- * version as the server does, its versions from one sequence. Writes wait for the test to answer them, or are
- * answered at once while `auto`; reads are answered at once unless `holdReads`. `off` makes it a server without drafts.
+ * A server that keeps a draft, as `fetch` for the page's modules: clean at version 0 while it holds nothing, as a store
+ * that has none answers, written by version as the server does, its versions from one sequence. Writes wait for the
+ * test to answer them, or are answered at once while `auto`; reads are answered at once unless `holdReads`. `off`
+ * makes it a server without a draft.
  */
 export function fakeDrafts() {
   const server = {
@@ -48,13 +49,12 @@ export function fakeDrafts() {
   const read = (resolve: (response: Response) => void) => {
     const held = server.held;
     return () => {
-      resolve(held ? json({ name: "console", ...held }) : json({ code: "not_found" }, 404));
+      resolve(json(held ?? { version: 0, overlay: {} }));
     };
   };
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     const { promise, resolve, reject } = Promise.withResolvers<Response>();
-    if (server.off) resolve(json({ code: "not_found" }, 404));
-    else if (path === "/drafts") resolve(json({ drafts: [] }));
+    if (server.off || path !== "/draft") resolve(json({ code: "not_found" }, 404));
     else if (init?.method !== "PUT") {
       const answer = read(resolve);
       if (server.holdReads)
