@@ -1,6 +1,6 @@
 import type { OverlayCatalog } from "@quasit/catalog";
-import { createEngine, type Engine } from "@quasit/core";
-import { checkLimits, createTypeScriptDriver } from "@quasit/driver-typescript";
+import type { Engine } from "@quasit/core";
+import { checkLimits, type CheckLimits, createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import type { CheckRoute } from "../check/route.js";
 import { workspaceRoots } from "../check/diagnostics.js";
@@ -11,9 +11,10 @@ import type { ServerStores } from "../server/stores.js";
 import { stage } from "../server/stages.js";
 import type { LogEntry } from "../triggers/run.js";
 import type { ServerSettings } from "../settings/sections/server.js";
-import { workspaceChecker } from "../check/workspace.js";
+import { type WorkspaceCheck, workspaceChecker } from "../check/workspace.js";
 
 import { connectedEngine } from "./connected.js";
+import { settledEngine } from "./settled.js";
 import { inferenceOptions } from "./inference-options.js";
 import { keyValueTools } from "./tools/key-value.js";
 import { leaseTools } from "./tools/lease.js";
@@ -24,6 +25,23 @@ import { toolPolicy } from "./tools/policy.js";
 
 /** The longest timer Node accepts. The run's deadline ends a TypeScript task well before it. */
 export const unbounded = 2147483647;
+
+export interface EngineHost {
+  readonly host: ServerHost;
+  readonly settings: () => ServerSettings;
+  readonly tasks: OverlayCatalog;
+  readonly connections: ConnectionHolder;
+  readonly stores: ServerStores;
+  readonly log: (entry: LogEntry) => void;
+}
+
+export interface OpenedEngine {
+  engine: Engine;
+  inference: Awaited<ReturnType<ServerHost["inference"]>>;
+  contracts: ReturnType<typeof contractLister>;
+  check: CheckRoute;
+  tokens: Pick<TokensKeeper, "hours"> & { drain(): Promise<void> };
+}
 
 /**
  * Open the inference driver and hold one engine over the workspace. Every binding a manifest requests is granted,
@@ -37,20 +55,8 @@ export const unbounded = 2147483647;
  * through a run store that counts the model tokens of its calls, logging to `log` a count that fails, and `tokens`
  * reads the counts and drains those under way.
  */
-export async function openEngine(
-  host: ServerHost,
-  settings: () => ServerSettings,
-  tasks: OverlayCatalog,
-  connections: ConnectionHolder,
-  stores: ServerStores,
-  log: (entry: LogEntry) => void,
-): Promise<{
-  engine: Engine;
-  inference: Awaited<ReturnType<ServerHost["inference"]>>;
-  contracts: ReturnType<typeof contractLister>;
-  check: CheckRoute;
-  tokens: Pick<TokensKeeper, "hours"> & { drain(): Promise<void> };
-}> {
+export async function openEngine(opening: EngineHost): Promise<OpenedEngine> {
+  const { host, settings, tasks, connections, stores, log } = opening;
   try {
     const inference = await stage("The inference driver could not be opened", () =>
       host.inference(inferenceOptions(settings().maxSessions)),
@@ -59,19 +65,7 @@ export async function openEngine(
     const drivers = { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference };
     const keeper = tokensKeeper(stores.lockedKeyValues);
     const counting = countedRuns(stores.runs, keeper, log);
-    const engine = createEngine({
-      tasks,
-      drivers,
-      tools,
-      policy: toolPolicy,
-      limits: () => settings().limits,
-      history: {
-        store: counting.store,
-        captureConversation: () => settings().captureConversation,
-        canRead: () => true,
-        capture: () => true,
-      },
-    });
+    const engine = settledEngine({ tasks, drivers, tools }, settings, counting.store);
     const roots = await workspaceRoots(host.workspace);
     const checking = {
       catalog: tasks,
@@ -82,9 +76,7 @@ export async function openEngine(
       roots,
       limits: host.checkLimits ?? checkLimits,
     };
-    const { timeoutMs } = checking.limits;
-    const save = host.save === true && { save: host.workspace };
-    const check = { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
+    const check = checkRouteOf(host, checking);
     const contracts = contractLister(tasks, tools, connections.acquire);
     const tokens = { hours: keeper.hours, drain: counting.drain };
     return { engine: testRunEngine(connectedEngine(engine, connections.acquire)), inference, contracts, check, tokens };
@@ -93,4 +85,10 @@ export async function openEngine(
     await stores.close().catch(() => undefined);
     throw error;
   }
+}
+
+function checkRouteOf(host: ServerHost, checking: WorkspaceCheck & { readonly limits: CheckLimits }): CheckRoute {
+  const { timeoutMs } = checking.limits;
+  const save = host.save === true && { save: host.workspace };
+  return { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
 }
