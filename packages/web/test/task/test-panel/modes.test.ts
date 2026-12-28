@@ -4,16 +4,15 @@ import type { CallPath } from "../../../src/task/test-panel/call-paths.js";
 import { isKeptTest, storedValue } from "../../../src/reads/stored.js";
 import {
   blockedBy,
-  keptAnswers,
   modeChoices,
   modeCounts,
   modeOf,
   type Modes,
-  fromKept,
   rowIndex,
   rowText,
   type TestMode,
 } from "../../../src/task/test-panel/modes.js";
+import { fromKept, keptAnswers } from "../../../src/task/test-panel/kept.js";
 import { chainRows, rowsOf } from "../../support/task-code.js";
 
 const rows = rowsOf("helpdesk/triage");
@@ -43,7 +42,7 @@ test("a row under a task that does not run is not reached, and says which task s
   const modes = modesOf({ "helpdesk/route": "mocked" });
   expect(blockedBy(row("helpdesk/route › helpdesk/classify"), rowIndex(rows), modes)?.key).toBe("helpdesk/route");
   expect(blockedBy(row("helpdesk/route › helpdesk/classify"), rowIndex(rows), modesOf())).toBeUndefined();
-  expect(rowText(row("helpdesk/route › helpdesk/classify"), rowIndex(rows), modes)).toEqual({
+  expect(rowText(row("helpdesk/route › helpdesk/classify"), { index: rowIndex(rows), modes })).toEqual({
     text: "Not reached: route is mocked.",
   });
   const loops = rowsOf("helpdesk/escalate");
@@ -52,7 +51,7 @@ test("a row under a task that does not run is not reached, and says which task s
 });
 
 test("each row says in the design's words what its mode does", () => {
-  const text = (key: string, modes: Modes = modesOf()) => rowText(row(key), rowIndex(rows), modes);
+  const text = (key: string, modes: Modes = modesOf()) => rowText(row(key), { index: rowIndex(rows), modes });
   expect(text("helpdesk/classify")).toEqual({ text: "Runs the prompt with the model." });
   expect(text("helpdesk/route")).toEqual({ text: "Runs the task’s code." });
   expect(text("kv/get")).toEqual({ text: "Refused. The run stops if it makes this call." });
@@ -67,7 +66,9 @@ test("each row says in the design's words what its mode does", () => {
   });
   expect(text("kv/get", modesOf({ "kv/get": "mocked" }))).toEqual({ text: "Answers what you write:" });
   const loops = rowsOf("helpdesk/escalate");
-  expect(rowText(row("loops/ping › loops/pong › loops/ping", loops), rowIndex(loops), modesOf())).toEqual({
+  expect(
+    rowText(row("loops/ping › loops/pong › loops/ping", loops), { index: rowIndex(loops), modes: modesOf() }),
+  ).toEqual({
     text: "Calls back into a task already above it.",
   });
 });
@@ -128,12 +129,14 @@ const fixedRoute = new Map([["helpdesk/route", [{ output: { group: "billing" } }
 test("a pinned row says what it answers, and the rows under a task pinned to one answer are not reached", () => {
   const modes = modesOf({ "helpdesk/route": "pinned" });
   const index = rowIndex(rows);
-  expect(rowText(row("helpdesk/route"), index, modes, 'Answers group: "billing", recorded in 7f3a9c2e.')).toEqual({
+  expect(
+    rowText(row("helpdesk/route"), { index, modes, pinned: 'Answers group: "billing", recorded in 7f3a9c2e.' }),
+  ).toEqual({
     text: 'Answers group: "billing", recorded in 7f3a9c2e.',
   });
   const under = row("helpdesk/route › helpdesk/classify");
   expect(blockedBy(under, index, modes, fixedRoute)?.key).toBe("helpdesk/route");
-  expect(rowText(under, index, modes, "", fixedRoute)).toEqual({ text: "Not reached: route is pinned." });
+  expect(rowText(under, { index, modes, pins: fixedRoute })).toEqual({ text: "Not reached: route is pinned." });
 });
 
 test("the counts take pinned rows the run reaches, and none under a task pinned to one answer", () => {
@@ -159,10 +162,10 @@ test("a task pinned by input runs for any other, so the rows under it are reache
     ],
   ]);
   expect(blockedBy(leaf, index, modes, byInput)).toBeUndefined();
-  expect(rowText(leaf, index, modes, "", byInput)).toEqual({ text: "Answers what you write:" });
+  expect(rowText(leaf, { index, modes, pins: byInput })).toEqual({ text: "Answers what you write:" });
   expect(modeCounts(chainRows, modes, byInput)).toEqual({ live: 0, pinned: 1, mocked: 1, refused: 0 });
   const fixed = new Map([["chain/mid", [{ output: {} }]]]);
   expect(blockedBy(leaf, index, modes, fixed)?.key).toBe("chain/mid");
-  expect(rowText(leaf, index, modes, "", fixed)).toEqual({ text: "Not reached: mid is pinned." });
+  expect(rowText(leaf, { index, modes, pins: fixed })).toEqual({ text: "Not reached: mid is pinned." });
   expect(modeCounts(chainRows, modes, fixed)).toEqual({ live: 0, pinned: 1, mocked: 0, refused: 0 });
 });

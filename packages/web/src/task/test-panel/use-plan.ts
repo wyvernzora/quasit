@@ -4,7 +4,8 @@ import { useStored } from "../../reads/hooks.js";
 import { isKeptTest, type KeptTest } from "../../reads/stored.js";
 
 import type { Source } from "./recorded.js";
-import { fromKept, keptAnswers, type Modes, type TestMode } from "./modes.js";
+import { fromKept, keptAnswers } from "./kept.js";
+import type { Modes, TestMode } from "./modes.js";
 import { pinAll, takeRun, unpinAll } from "./pins.js";
 
 const empty: KeptTest = { input: "{}", answers: {} };
@@ -26,6 +27,20 @@ export function useTestPlan(task: string) {
     setMocks(nextMocks);
     setKept({ input, answers: keptAnswers(nextMocks, nextModes) });
   };
+  return planActions({ kept, setKept, modes, mocks, pins, setPins, change });
+}
+
+interface PlanState {
+  readonly kept: KeptTest;
+  readonly setKept: (kept: KeptTest) => void;
+  readonly modes: Modes;
+  readonly mocks: ReadonlyMap<string, string>;
+  readonly pins: ReadonlySet<string>;
+  readonly setPins: (pins: ReadonlySet<string>) => void;
+  readonly change: (modes: Modes, mocks: ReadonlyMap<string, string>, input?: string) => void;
+}
+
+function planActions({ kept, setKept, modes, mocks, pins, setPins, change }: PlanState) {
   const pin = (targets: readonly string[]) => {
     const next = pinAll({ modes, pins }, targets);
     setPins(next.pins);

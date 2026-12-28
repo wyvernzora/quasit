@@ -4,6 +4,7 @@ import { Help } from "../../controls/panel.js";
 import { Reading } from "../../controls/read-failure.js";
 
 import { offerHelp, offerLabel } from "./pins.js";
+import type { ReadStatus } from "./run.js";
 
 interface Props {
   readonly runId: string;
@@ -44,3 +45,23 @@ export function TestOffer({ runId, targets, reading, error, onRetry, onPin }: Pr
     </div>
   );
 }
+
+interface SourceOffer {
+  readonly runId: string;
+  readonly targets: readonly string[];
+  readonly status: ReadStatus | undefined;
+  readonly read: { readonly error?: string; readonly reload: () => void };
+  readonly pin: (targets: readonly string[]) => void;
+}
+
+/** The offer to pin the answers of the run the panel was opened from. */
+export const sourceOffer = ({ runId, targets, status, read, pin }: SourceOffer) => (
+  <TestOffer
+    runId={runId}
+    targets={targets}
+    reading={status === "reading"}
+    error={read.error}
+    onRetry={read.reload}
+    onPin={pin}
+  />
+);

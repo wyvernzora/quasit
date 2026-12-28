@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
 import type { Entry } from "../../../src/task/test-panel/recorded.js";
-import { keptAnswers, type TestMode } from "../../../src/task/test-panel/modes.js";
+import { keptAnswers } from "../../../src/task/test-panel/kept.js";
+import type { TestMode } from "../../../src/task/test-panel/modes.js";
 import {
   offerable,
   offerHelp,
