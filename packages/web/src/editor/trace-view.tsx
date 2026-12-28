@@ -60,22 +60,14 @@ export function TraceView({ runId, onAnswer }: Props) {
   }
   const { run, events } = trace.data;
   const calls = callTree(events, run.status);
-  const find = (list: readonly Call[]): Call | undefined =>
-    list.map(call => (call.id === selected ? call : find(call.children))).find(Boolean);
-  const call = find(calls);
+  const call = findCall(calls, selected);
   const ended = events.find(event => event.type === "ended");
   return (
     <div className="trace">
       <h2>
         {run.task} <span className={"status " + run.status}>{run.status}</span>
       </h2>
-      <p className="meta">
-        {run.runId} · {new Date(run.startedAt).toLocaleString()}
-        {run.commit && " · commit " + run.commit.slice(0, 12)}
-        {run.test && " · test run"}
-        {run.overlayDigest && " · overlay " + run.overlayDigest.slice(0, 12)}
-        {ended?.error && " · " + ended.error}
-      </p>
+      {runMeta(run, ended?.error)}
       <ul className="calls">
         {calls.map(root => (
           <CallRow key={root.id} call={root} selected={selected} onSelect={setSelected} />
@@ -85,3 +77,18 @@ export function TraceView({ runId, onAnswer }: Props) {
     </div>
   );
 }
+
+/** The call of `list`, or of the calls below it, that is selected. */
+const findCall = (list: readonly Call[], selected: string | undefined): Call | undefined =>
+  list.map(call => (call.id === selected ? call : findCall(call.children, selected))).find(Boolean);
+
+/** The run's ID, start, commit, whether it is a test run, its overlay and the error it ended with. */
+const runMeta = (run: RunAnswer["run"], error: string | undefined) => (
+  <p className="meta">
+    {run.runId} · {new Date(run.startedAt).toLocaleString()}
+    {run.commit && " · commit " + run.commit.slice(0, 12)}
+    {run.test && " · test run"}
+    {run.overlayDigest && " · overlay " + run.overlayDigest.slice(0, 12)}
+    {error && " · " + error}
+  </p>
+);
