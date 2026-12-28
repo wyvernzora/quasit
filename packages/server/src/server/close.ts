@@ -4,8 +4,10 @@ import type { ApiListener } from "../api/listener.js";
 import type { ServerNotifier } from "../runs/failure-notifier.js";
 import { unbounded } from "../engine/open.js";
 import type { Scheduler } from "../triggers/scheduler.js";
+import type { LogEntry } from "../triggers/run.js";
 
 import type { HealthCheck } from "./health-check.js";
+import type { Server } from "./host.js";
 import type { ServerStores } from "./stores.js";
 import { stage } from "./stages.js";
 
@@ -69,4 +71,27 @@ export function serverClose(opened: Opened) {
     }
     return closing;
   };
+}
+
+/** Whether the server is closing, which the deployment reads, and its `close`, which says so before it shuts down. */
+export function closingFlag() {
+  let closing = false;
+  return {
+    closing: () => closing,
+    closeOver: (opened: Opened) => {
+      const shut = serverClose(opened);
+      return (options: { graceMs: number }) => {
+        closing = true;
+        return shut(options);
+      };
+    },
+  };
+}
+
+export function closeWhenLost(lost: Promise<void>, log: (entry: LogEntry) => void, close: Server["close"]) {
+  // Another server may now take the lock and mark this server's runs, so stop at once, without grace.
+  return lost.then(() => {
+    log({ level: "error", msg: "database lost" });
+    void close({ graceMs: 0 }).catch(() => undefined);
+  });
 }
