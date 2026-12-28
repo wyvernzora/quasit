@@ -32,7 +32,9 @@ export function parse(args: readonly string[]) {
     }
     flags.set(flag, value);
   }
-  const [workspace, ref, settings] = [flags.get("--workspace"), flags.get("--ref"), flags.get("--settings")];
+  const workspace = flags.get("--workspace");
+  const ref = flags.get("--ref");
+  const settings = flags.get("--settings");
   // A server with a database keeps the settings it was given, so a file is only for one that keeps them in memory.
   if (settings !== undefined && !flags.has("--memory")) {
     return undefined;
@@ -45,7 +47,8 @@ export function parse(args: readonly string[]) {
   if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) {
     return undefined;
   }
-  const [port, apiPort] = [flags.get("--health-port"), flags.get("--api-port")];
+  const port = flags.get("--health-port");
+  const apiPort = flags.get("--api-port");
   if ([port, apiPort].some(value => value !== undefined && (!/^\d+$/.test(value) || Number(value) > 65535))) {
     return undefined;
   }
