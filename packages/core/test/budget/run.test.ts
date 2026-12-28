@@ -7,7 +7,9 @@ import { fixture } from "../support/budget.js";
 it("reserves the last call once across siblings and resets capacity for a new run", async () => {
   const { engine, write } = fixture(
     async ({ call }, name) => {
-      if (name === "child") return call("write", {});
+      if (name === "child") {
+        return call("write", {});
+      }
       const outcomes = await Promise.allSettled([call("child", {}), call("child", {})]);
       expect(outcomes).toMatchObject([{ status: "fulfilled" }, { status: "rejected", reason: { code: codes.limit } }]);
       return {};
@@ -35,7 +37,9 @@ it("keeps the slot through disposal and returns it to the caller afterwards", as
   const finish = Promise.withResolvers<undefined>();
   const { engine, dispose, write } = fixture(
     async ({ call }, name) => {
-      if (name === "child") return {};
+      if (name === "child") {
+        return {};
+      }
       const child = call("child", {});
       await disposing.promise;
       const waiting = call("write", {});
@@ -78,8 +82,9 @@ it("reserves provider attempts before two children can spend the last request", 
   const attempt = vi.fn();
   const { engine } = fixture(
     async (handle, name) => {
-      if (name === "root") await Promise.all([handle.call("child", {}), handle.call("child", {})]);
-      else {
+      if (name === "root") {
+        await Promise.all([handle.call("child", {}), handle.call("child", {})]);
+      } else {
         handle.reserveModelRequest?.();
         attempt();
       }
@@ -124,14 +129,19 @@ it("counts compact UTF-8 JSON and progress once across root, task and host bound
   for (const maxBytes of [bytes, bytes - 1]) {
     const { engine } = fixture(
       (handle, name, input) => {
-        if (name === "root") handle.emit({ type: "progress", text: "📦" });
+        if (name === "root") {
+          handle.emit({ type: "progress", text: "📦" });
+        }
         return handle.call(name === "root" ? "child" : "write", input);
       },
       { maxBytes },
     );
     const running = engine.invoke("root", data);
-    if (maxBytes === bytes) await expect(running).resolves.toMatchObject({ output: data });
-    else await expect(running).rejects.toMatchObject({ code: codes.limit });
+    if (maxBytes === bytes) {
+      await expect(running).resolves.toMatchObject({ output: data });
+    } else {
+      await expect(running).rejects.toMatchObject({ code: codes.limit });
+    }
     await engine.close();
   }
 });
@@ -139,7 +149,9 @@ it("counts compact UTF-8 JSON and progress once across root, task and host bound
 it("rejects an oversized repeated subtree before opening without expanding it", async () => {
   const { engine, open } = fixture(() => Promise.resolve({}));
   let data: JsonObject = {};
-  for (let i = 0; i < 45; i++) data = { a: data, b: data };
+  for (let i = 0; i < 45; i++) {
+    data = { a: data, b: data };
+  }
   await expect(engine.invoke("root", data)).rejects.toMatchObject({ code: codes.limit });
   expect(open).not.toHaveBeenCalled();
   await engine.close();
@@ -148,7 +160,9 @@ it("rejects an oversized repeated subtree before opening without expanding it", 
 it("does not spend a parent request when the child cannot reserve it", async () => {
   const { engine } = fixture(
     async (handle, name) => {
-      if (name === "root") await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.limit });
+      if (name === "root") {
+        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.limit });
+      }
       handle.reserveModelRequest?.();
       return {};
     },
@@ -164,7 +178,9 @@ it("a child of a saturated parent makes its own calls up to its own limit", asyn
   let active = 0;
   const { engine, write } = fixture(
     async ({ call, limits }, name) => {
-      if (name === "root") return Promise.all([call("child", {}), call("child", {})]).then(() => ({}));
+      if (name === "root") {
+        return Promise.all([call("child", {}), call("child", {})]).then(() => ({}));
+      }
       expect(limits.maxConcurrency).toBe(2);
       await Promise.all([call("write", {}), call("write", {})]);
       return {};
@@ -173,7 +189,9 @@ it("a child of a saturated parent makes its own calls up to its own limit", asyn
   );
   // Each write holds until both children have both of theirs in flight.
   write.mockImplementation(async input => {
-    if (++active === 4) entered.resolve(undefined);
+    if (++active === 4) {
+      entered.resolve(undefined);
+    }
     await entered.promise;
     return input;
   });
@@ -183,8 +201,9 @@ it("a child of a saturated parent makes its own calls up to its own limit", asyn
 });
 
 it("rejects invalid ceilings at registration and a zero deadline before opening", async () => {
-  for (const maxDepth of [NaN, Infinity, -1, 1.5])
+  for (const maxDepth of [NaN, Infinity, -1, 1.5]) {
     expect(() => fixture(() => Promise.resolve({}), { maxDepth })).toThrow();
+  }
   const { engine, open } = fixture(() => Promise.resolve({}), { timeoutMs: 0 });
   await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
   expect(open).not.toHaveBeenCalled();
@@ -228,7 +247,9 @@ it("leaves no deadline timer behind for a child call refused for its input's siz
   try {
     const { engine, open } = fixture(
       async ({ call }, name) => {
-        if (name !== "root") return {};
+        if (name !== "root") {
+          return {};
+        }
         await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
         return {};
       },

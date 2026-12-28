@@ -16,7 +16,9 @@ export function limitsFor(request: Partial<TaskLimits> = {}, ceiling?: TaskLimit
   const result = { ...defaults };
   for (const key of Object.keys(result) as (keyof TaskLimits)[]) {
     const value = request[key] ?? ceiling?.[key] ?? result[key];
-    if (!Number.isSafeInteger(value) || value < 0) throw new QuasitError(codes.invalid, "Invalid limit: " + key);
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new QuasitError(codes.invalid, "Invalid limit: " + key);
+    }
     result[key] = Math.min(value, ceiling?.[key] ?? value);
   }
   return result;
@@ -24,7 +26,9 @@ export function limitsFor(request: Partial<TaskLimits> = {}, ceiling?: TaskLimit
 
 /** The ceilings of each run: fixed ones are checked once, now, and a function's are read as each run starts. */
 export function ceilingsOf(limits?: Partial<TaskLimits> | (() => Partial<TaskLimits>)): () => TaskLimits {
-  if (typeof limits === "function") return () => limitsFor(limits());
+  if (typeof limits === "function") {
+    return () => limitsFor(limits());
+  }
   const fixed = limitsFor(limits);
   return () => fixed;
 }
