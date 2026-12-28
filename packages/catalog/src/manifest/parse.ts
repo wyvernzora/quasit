@@ -1,6 +1,6 @@
 import type { JsonObject, TaskFormat } from "@quasit/core";
 
-import { fields, name, schema, text } from "./fields.js";
+import { checkedSchema, knownFields, nonemptyText, taskName } from "./fields.js";
 import { bindings, limits } from "./requests.js";
 import { parseYaml } from "./yaml.js";
 
@@ -8,18 +8,20 @@ export function parseManifest(source: string, directory: string, formats: Readon
   const value = parseYaml(source);
   const common = ["name", "description", "driver", "input", "output", "tools", "limits"];
   const names = Object.keys(formats);
-  const data = fields(value, "manifest", [...common, ...names.flatMap(id => formats[id]?.keys ?? [])]);
+  const data = knownFields(value, "manifest", [...common, ...names.flatMap(id => formats[id]?.keys ?? [])]);
   const driver = data.driver;
   const format = typeof driver === "string" && Object.hasOwn(formats, driver) ? formats[driver] : undefined;
-  if (typeof driver !== "string" || !format) throw new Error("Expected " + names.join(" or ") + " at /driver");
+  if (typeof driver !== "string" || !format) {
+    throw new Error("Expected " + names.join(" or ") + " at /driver");
+  }
   const keys = format.keys ?? [];
-  fields(data, "manifest", [...common, ...keys]);
+  knownFields(data, "manifest", [...common, ...keys]);
   const manifest = {
-    name: name(data.name === undefined ? directory : data.name, "/name"),
-    description: text(data.description, "/description"),
+    name: taskName(data.name === undefined ? directory : data.name, "/name"),
+    description: nonemptyText(data.description, "/description"),
     driver,
-    input: schema(data.input, "/input"),
-    output: schema(data.output, "/output"),
+    input: checkedSchema(data.input, "/input"),
+    output: checkedSchema(data.output, "/output"),
     ...(data.tools !== undefined && { tools: bindings(data.tools) }),
     ...(data.limits !== undefined && { limits: limits(data.limits) }),
   };

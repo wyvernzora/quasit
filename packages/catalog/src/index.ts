@@ -1,4 +1,4 @@
-export { name as taskName } from "./manifest/fields.js";
+export { taskName } from "./manifest/fields.js";
 export { type Case, type CaseAnswer, caseName, caseText, finite, parseCase } from "./case/file.js";
 export { filesystemCatalog } from "./catalog/filesystem.js";
 export type { CommitSummary } from "./git/history.js";

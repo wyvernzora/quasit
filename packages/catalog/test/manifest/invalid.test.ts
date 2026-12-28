@@ -139,7 +139,9 @@ it.each([
   ["a NUL byte", { "task.yaml": metadata, "task.txt": "a\0b" }, /task.txt: Expected nonempty text in task.txt$/],
 ] as const)("rejects %s", async (_, files, error) => {
   const { catalog, put } = await workspace();
-  for (const [file, contents] of Object.entries(files)) await put("x/" + file, contents);
+  for (const [file, contents] of Object.entries(files)) {
+    await put("x/" + file, contents);
+  }
   await expect(catalog.snapshot()).rejects.toThrow(error);
 });
 
@@ -148,7 +150,9 @@ it.each([
   ["implementation", { "task.yaml": metadata }, "task.txt: Missing implementation for plain"],
 ] as const)("reports a missing %s at the task file's path alone", async (_, files, problem) => {
   const { root, catalog, put } = await workspace();
-  for (const [file, contents] of Object.entries(files)) await put("x/" + file, contents);
+  for (const [file, contents] of Object.entries(files)) {
+    await put("x/" + file, contents);
+  }
   await expect(catalog.snapshot()).rejects.toMatchObject({
     code: codes.invalid,
     message: join(await realpath(root), "tasks/x", problem),
@@ -192,12 +196,17 @@ it.each(["", "support", "support/task.txt", "support/task.yaml", "support/task.n
     const { root, catalog, put, tasks } = await workspace();
     const outside = join(root, "outside");
     if (path.includes("/")) {
-      if (path.endsWith(".yaml")) await put("support/task.txt", code);
-      else await put("support/task.yaml", path.endsWith(".note") ? note : metadata);
+      if (path.endsWith(".yaml")) {
+        await put("support/task.txt", code);
+      } else {
+        await put("support/task.yaml", path.endsWith(".note") ? note : metadata);
+      }
       await writeFile(outside, path.endsWith(".yaml") ? metadata : code);
     } else {
       await mkdir(outside);
-      if (path) await mkdir(tasks);
+      if (path) {
+        await mkdir(tasks);
+      }
     }
     await symlink(outside, join(tasks, path));
     await expect(catalog.snapshot()).rejects.toThrow(/symlink/i);
