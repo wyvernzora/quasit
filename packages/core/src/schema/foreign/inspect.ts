@@ -1,4 +1,4 @@
-import { invalid, pointer } from "../compile.js";
+import { invalid, pointer } from "../invalid.js";
 import type { Json, JsonObject } from "../../json.js";
 
 import { checkReferences } from "./references.js";
@@ -27,16 +27,40 @@ function isObject(value: Json): value is Record<string, Json> {
 }
 
 function subschemas(key: string, value: Json): [string, Json][] {
-  if (Array.isArray(value) && lists.has(key))
+  if (Array.isArray(value) && lists.has(key)) {
     return Array.from(value.entries(), ([index, child]) => [`/${String(index)}`, child]);
-  if (isObject(value) && maps.has(key))
+  }
+  if (isObject(value) && maps.has(key)) {
     return Object.entries(value).map(([name, child]) => [`/${pointer(name)}`, child]);
+  }
   return single.has(key) ? [["", value]] : [];
 }
 
 // Keep a message about a long keyword or property name within the usual bound.
 function unsupported(what: string, at: string) {
   return invalid(`Unsupported ${what} at ${at.slice(0, 512)}`);
+}
+
+interface KeywordLocation {
+  readonly atRoot: boolean;
+  readonly path: string;
+}
+
+function checkKeyword(
+  keywords: ReadonlySet<string>,
+  schema: Record<string, Json>,
+  [key, keyword]: [string, Json],
+  location: KeywordLocation,
+) {
+  if (!keywords.has(key) && !(key === "$schema" && location.atRoot)) {
+    throw unsupported("keyword", location.path);
+  }
+  if (key === "uniqueItems" && keyword === true && !linearUniqueness(schema)) {
+    throw unsupported("uniqueItems", location.path);
+  }
+  if (named.has(key) && isObject(keyword) && Object.hasOwn(keyword, "__proto__")) {
+    throw unsupported("property", location.path + "/__proto__");
+  }
 }
 
 /**
@@ -53,21 +77,23 @@ export function inspectForeignSchema(schema: JsonObject, path: string, modern: b
   const refs = new Map<string, Json>();
 
   function visit(value: Json, at: string, depth: number) {
-    if (depth > 12) throw invalid("Exceeded 12 nested levels at " + path + at);
+    if (depth > 12) {
+      throw invalid("Exceeded 12 nested levels at " + path + at);
+    }
     const contained: string[] = [];
     const declared: string[] = [];
     children.set(at, contained);
     definitions.set(at, declared);
     // Boolean schemas are leaves.
-    if (!isObject(value)) return;
-    if (value.$ref !== undefined) refs.set(at, value.$ref);
+    if (!isObject(value)) {
+      return;
+    }
+    if (value.$ref !== undefined) {
+      refs.set(at, value.$ref);
+    }
     for (const [key, keyword] of Object.entries(value)) {
       const here = `${at}/${pointer(key)}`;
-      if (!keywords.has(key) && !(key === "$schema" && at === "")) throw unsupported("keyword", path + here);
-      if (key === "uniqueItems" && keyword === true && !linearUniqueness(value))
-        throw unsupported("uniqueItems", path + here);
-      if (named.has(key) && isObject(keyword) && Object.hasOwn(keyword, "__proto__"))
-        throw unsupported("property", path + here + "/__proto__");
+      checkKeyword(keywords, value, [key, keyword], { atRoot: at === "", path: path + here });
       for (const [suffix, child] of subschemas(key, keyword)) {
         // Other values, such as the property names a draft-07 dependency lists, are not subschemas.
         if (typeof child === "boolean" || isObject(child)) {

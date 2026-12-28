@@ -9,24 +9,43 @@ function same(a: unknown, b: unknown) {
   for (let pair = pairs.pop(); pair; pair = pairs.pop()) {
     const [x, y] = pair;
     if (typeof x !== "object" || typeof y !== "object" || x === null || y === null) {
-      if (x !== y) return false;
+      if (x !== y) {
+        return false;
+      }
       continue;
     }
-    if (Array.isArray(x) !== Array.isArray(y)) return false;
-    const [left, right] = [x, y] as [Members, Members];
-    const keys = Object.keys(left);
-    if (keys.length !== Object.keys(right).length) return false;
-    for (const key of keys) {
-      if (!Object.hasOwn(right, key)) return false;
-      pairs.push([left[key], right[key]]);
+    if (!queueMembers(x, y, pairs)) {
+      return false;
     }
+  }
+  return true;
+}
+
+/** Queue each pair of members of two composite values to compare, or tell that the values differ. */
+function queueMembers(x: object, y: object, pairs: unknown[][]) {
+  if (Array.isArray(x) !== Array.isArray(y)) {
+    return false;
+  }
+  const left = x as Members;
+  const right = y as Members;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) {
+    return false;
+  }
+  for (const key of keys) {
+    if (!Object.hasOwn(right, key)) {
+      return false;
+    }
+    pairs.push([left[key], right[key]]);
   }
   return true;
 }
 
 /** Whether no two JSON values of a list are equal. A set tells scalars apart, including "__proto__". */
 function distinct(items: readonly unknown[]) {
-  if (new Set(items).size !== items.length) return false;
+  if (new Set(items).size !== items.length) {
+    return false;
+  }
   const composite = items.filter(item => typeof item === "object" && item !== null);
   return composite.every((item, index) => !composite.some((other, at) => at > index && same(item, other)));
 }
@@ -40,8 +59,11 @@ function decimal(value: number): [bigint, number] {
 
 function multiple(of: number, value: number) {
   // JSON such as 1e400 parses to infinity, which has no decimal form.
-  if (!Number.isFinite(of) || !Number.isFinite(value)) return false;
-  const [[step, stepScale], [digits, scale]] = [decimal(of), decimal(value)];
+  if (!Number.isFinite(of) || !Number.isFinite(value)) {
+    return false;
+  }
+  const [step, stepScale] = decimal(of);
+  const [digits, scale] = decimal(value);
   const shared = Math.max(stepScale, scale);
   return (digits * 10n ** BigInt(shared - scale)) % (step * 10n ** BigInt(shared - stepScale)) === 0n;
 }

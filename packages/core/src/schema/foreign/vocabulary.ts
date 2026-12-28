@@ -36,7 +36,9 @@ const scalars = new Set(["string", "number", "integer", "boolean"]);
  */
 export function linearUniqueness(schema: Readonly<Record<string, Json>>) {
   const { items, prefixItems } = schema;
-  if (prefixItems !== undefined || typeof items !== "object" || items === null || Array.isArray(items)) return false;
+  if (prefixItems !== undefined || typeof items !== "object" || items === null || Array.isArray(items)) {
+    return false;
+  }
   const types = Array.isArray(items.type) ? items.type : [items.type];
   return types.length === 1 && typeof types[0] === "string" && scalars.has(types[0]);
 }

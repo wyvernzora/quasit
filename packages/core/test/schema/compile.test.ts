@@ -50,7 +50,9 @@ it("applies the size and nesting limits to schemas", () => {
     "Expected a supported object-root JSON Schema",
   );
   let nested: JsonObject = { type: "string" };
-  for (let depth = 0; depth < 12; depth++) nested = { type: "object", properties: { child: nested } };
+  for (let depth = 0; depth < 12; depth++) {
+    nested = { type: "object", properties: { child: nested } };
+  }
   expect(() => compileSchema(nested)).not.toThrow();
   expect(() => compileSchema({ type: "object", properties: { child: nested } })).toThrow(
     "Expected a supported object-root JSON Schema",
