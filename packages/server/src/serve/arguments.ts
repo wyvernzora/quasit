@@ -9,12 +9,20 @@ const maxGraceSeconds = 2147483;
 const valued = ["--workspace", "--ref", "--settings", "--grace-seconds", "--health-port", "--api-port"];
 const bare = ["--memory", "--overlays", "--save", "--publish"];
 
+export type ServeOptions = NonNullable<ReturnType<typeof parse>>;
+
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
   const [command, ...rest] = args;
   if (command !== "serve") {
     return undefined;
   }
+  const flags = readFlags(rest);
+  return flags && serveOptions(flags);
+}
+
+/** Each flag given once, with its value or with "" for a bare one, or undefined for a usage error. */
+function readFlags(rest: readonly string[]) {
   const flags = new Map<string, string>();
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i] ?? "";
@@ -32,6 +40,10 @@ export function parse(args: readonly string[]) {
     }
     flags.set(flag, value);
   }
+  return flags;
+}
+
+function serveOptions(flags: ReadonlyMap<string, string>) {
   const workspace = flags.get("--workspace");
   const ref = flags.get("--ref");
   const settings = flags.get("--settings");
@@ -52,6 +64,19 @@ export function parse(args: readonly string[]) {
   if ([port, apiPort].some(value => value !== undefined && (!/^\d+$/.test(value) || Number(value) > 65535))) {
     return undefined;
   }
+  return optionsOf(flags, { workspace, grace, ref, settings, port, apiPort });
+}
+
+interface FlagValues {
+  readonly workspace: string;
+  readonly grace: string;
+  readonly ref: string | undefined;
+  readonly settings: string | undefined;
+  readonly port: string | undefined;
+  readonly apiPort: string | undefined;
+}
+
+function optionsOf(flags: ReadonlyMap<string, string>, { workspace, grace, ref, settings, port, apiPort }: FlagValues) {
   return {
     workspace: resolve(workspace),
     graceSeconds: Number(grace),

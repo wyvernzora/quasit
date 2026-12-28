@@ -4,10 +4,9 @@ import type { Server, ServerHost } from "../server/host.js";
 import { describe } from "../server/stages.js";
 
 import { jsonLines } from "./json-lines.js";
-import { parse, usage } from "./arguments.js";
+import { parse, type ServeOptions, usage } from "./arguments.js";
 import { endings } from "./endings.js";
-
-type Signal = "SIGTERM" | "SIGINT";
+import { type Signal, signalReactor } from "./signals.js";
 
 export interface ServeHost extends Omit<
   ServerHost,
@@ -33,72 +32,77 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
   const { workspace, graceSeconds, ...settings } = options;
   const write = jsonLines(log);
   const stop = Promise.withResolvers<undefined>();
-  const received: Signal[] = [];
-  let handled = 0;
   let server: Server | undefined;
-  // Act on signals in order once the server is open. A signal during start-up waits for it.
-  function react(open: Server) {
-    for (; handled < Math.min(received.length, 2); handled++) {
-      const signal = received[handled];
-      const graceMs = handled ? 0 : graceSeconds * 1000;
-      write({ level: "info", msg: handled ? "cancelling" : "stopping", signal, ...(!handled && { graceSeconds }) });
-      void open.close({ graceMs }).catch(() => undefined);
-      stop.resolve(undefined);
-    }
-  }
-  function onSignal(signal: Signal) {
-    received.push(signal);
-    if (server) {
-      react(server);
-    }
-  }
-  const onTerm = () => {
-    onSignal("SIGTERM");
-  };
-  const onInt = () => {
-    onSignal("SIGINT");
-  };
-  host.signals.on("SIGTERM", onTerm);
-  host.signals.on("SIGINT", onInt);
+  const { onTerm, onInt, opened } = signalReactor(write, graceSeconds, stop, () => server);
+  listen(host.signals, onTerm, onInt);
   // A signal listener does not keep Node running, so hold the event loop until shutdown ends.
-  const hold = setInterval(() => undefined, 1 << 30);
+  const aliveTimer = setInterval(() => undefined, 1 << 30);
   try {
     try {
       const { env, encryptionKey, inference } = host;
       server = await openServer({ workspace, ...settings, env, encryptionKey, inference, log: write });
     } catch (failure) {
-      write({
-        level: "error",
-        msg: "start-up failed",
-        workspace,
-        error: describe(failure, "The server could not start"),
-      });
-      return 1;
+      return startFailed(write, workspace, failure);
     }
     try {
-      // A listener that is not asked for has an undefined port, which is left out of the line.
-      const { commit, tasks, workflows, history, healthPort, apiPort } = server;
-      const { ref, overlays, save, publish } = settings;
-      const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
-      write({ ...ready, publish, healthPort, apiPort });
+      write(readyEntry(server, workspace, settings));
       const database = endings(server, stop);
-      react(server);
+      opened(server);
       await stop.promise;
       try {
         await server.close({ graceMs: database.lost ? 0 : graceSeconds * 1000 });
       } catch (failure) {
-        write({ level: "error", msg: "shutdown failed", error: describe(failure, "The server did not stop cleanly") });
-        return 1;
+        return shutdownFailed(write, failure);
       }
-      write({ level: "info", msg: "stopped" });
-      return database.lost ? 1 : 0;
+      return stopped(write, database);
     } finally {
       // After a drain this returns the settled shutdown. After an unexpected failure it cancels what is running.
       await server.close({ graceMs: 0 }).catch(() => undefined);
     }
   } finally {
-    clearInterval(hold);
-    host.signals.off("SIGTERM", onTerm);
-    host.signals.off("SIGINT", onInt);
+    clearInterval(aliveTimer);
+    unlisten(host.signals, onTerm, onInt);
   }
+}
+
+type Write = ReturnType<typeof jsonLines>;
+
+function listen(signals: ServeHost["signals"], onTerm: () => void, onInt: () => void) {
+  signals.on("SIGTERM", onTerm);
+  signals.on("SIGINT", onInt);
+}
+
+function unlisten(signals: ServeHost["signals"], onTerm: () => void, onInt: () => void) {
+  signals.off("SIGTERM", onTerm);
+  signals.off("SIGINT", onInt);
+}
+
+/** Log why start-up failed, and give the exit status. */
+function startFailed(write: Write, workspace: string, failure: unknown) {
+  write({ level: "error", msg: "start-up failed", workspace, error: describe(failure, "The server could not start") });
+  return 1;
+}
+
+/** Log why shutdown failed, and give the exit status. */
+function shutdownFailed(write: Write, failure: unknown) {
+  write({ level: "error", msg: "shutdown failed", error: describe(failure, "The server did not stop cleanly") });
+  return 1;
+}
+
+/** Log the end of a shutdown, and give the exit status: a lost database is a failure. */
+function stopped(write: Write, database: { readonly lost: boolean }) {
+  write({ level: "info", msg: "stopped" });
+  return database.lost ? 1 : 0;
+}
+
+/** A listener that is not asked for has an undefined port, which is left out of the line. */
+function readyEntry(
+  server: Server,
+  workspace: string,
+  settings: Pick<ServeOptions, "ref" | "overlays" | "save" | "publish">,
+) {
+  const { commit, tasks, workflows, history, healthPort, apiPort } = server;
+  const { ref, overlays, save, publish } = settings;
+  const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
+  return { ...ready, publish, healthPort, apiPort };
 }
