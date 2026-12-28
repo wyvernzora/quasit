@@ -1,4 +1,4 @@
-import { committedText } from "../task/history/pages.js";
+import { committedText } from "../task/history/commit-time.js";
 
 import type { ConnectionState, SecretState } from "./state.js";
 

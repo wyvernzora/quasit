@@ -3,13 +3,13 @@ import { expect, test } from "vitest";
 import {
   answered,
   asking,
-  committedText,
   comparedWith,
   type HistoryCommit,
   historyStart,
   nextRead,
   selection,
 } from "../../../src/task/history/pages.js";
+import { committedText } from "../../../src/task/history/commit-time.js";
 
 /** Full object names of one repeated character, as the address must give a commit. */
 const [A, B, C, D] = ["a", "b", "c", "d"].map(name => name.repeat(40)) as [string, string, string, string];

@@ -3,7 +3,8 @@ import { ConsoleButton } from "../../controls/button.js";
 import { Help, Panel, PanelTitle } from "../../controls/panel.js";
 import { shortCommit } from "../../runs/words.js";
 
-import { committedText, type HistoryCommit } from "./pages.js";
+import { committedText } from "./commit-time.js";
+import type { HistoryCommit } from "./pages.js";
 
 interface Props {
   readonly commits: readonly HistoryCommit[];
