@@ -40,17 +40,7 @@ export function apiListener(
   const pending = pendingWork();
   let ready = false;
   const app = apiApp({ ...routes, track: pending.track, page: pageDirectory() }, () => ready, pull, source);
-  const listener = getRequestListener(app.fetch, {
-    // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
-    overrideGlobalObjects: false,
-    // A request the adapter cannot turn into a `Request`, such as one with a malformed `Host`, never reaches the app.
-    errorHandler: () =>
-      Response.json({ code: codes.invalid }, { status: 400, headers: { "Cache-Control": "no-store" } }),
-  });
-  // The adapter answers every failure itself, so its promise never rejects.
-  const server = createServer((request, response) => {
-    void listener(request, response);
-  });
+  const server = nodeServer(app);
   return {
     async listen() {
       if (port === undefined) {
@@ -78,4 +68,18 @@ export function apiListener(
     },
     drain: pending.drain,
   };
+}
+
+function nodeServer(app: ReturnType<typeof apiApp>) {
+  const listener = getRequestListener(app.fetch, {
+    // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
+    overrideGlobalObjects: false,
+    // A request the adapter cannot turn into a `Request`, such as one with a malformed `Host`, never reaches the app.
+    errorHandler: () =>
+      Response.json({ code: codes.invalid }, { status: 400, headers: { "Cache-Control": "no-store" } }),
+  });
+  // The adapter answers every failure itself, so its promise never rejects.
+  return createServer((request, response) => {
+    void listener(request, response);
+  });
 }
