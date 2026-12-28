@@ -1,0 +1,136 @@
+import { expect, test } from "vitest";
+
+import { apiDocument } from "../src/index.js";
+
+/** The document as plain JSON, to read what the typed view leaves out. */
+const document = apiDocument as unknown as Record<string, Record<string, unknown> | undefined>;
+
+const operations = Object.entries(apiDocument.paths).flatMap(([path, item]) =>
+  Object.entries(item).map(([method, operation]) => ({
+    name: `${method.toUpperCase()} ${path}`,
+    operation: operation as unknown as Record<string, unknown> & { responses: Record<string, Answer> },
+  })),
+);
+
+interface Answer {
+  readonly $ref?: string;
+  readonly content?: Record<string, { readonly schema?: Schema }>;
+}
+
+type Schema = Readonly<Record<string, unknown>> & { readonly $ref?: string };
+
+/** What a local reference such as `#/components/schemas/Failure` points at. */
+function resolve<T extends { readonly $ref?: string }>(value: T): T {
+  if (value.$ref === undefined) return value;
+  const target = value.$ref
+    .slice("#/".length)
+    .split("/")
+    .reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], apiDocument);
+  return resolve(target as T);
+}
+
+const answers = operations.flatMap(({ name, operation }) =>
+  Object.entries(operation.responses).map(([status, answer]) => ({ name, status, answer: resolve(answer) })),
+);
+
+test("the document names no server and no security scheme", () => {
+  expect(document.servers).toBeUndefined();
+  expect(document.components?.securitySchemes).toBeUndefined();
+  expect(document.security).toEqual([]);
+  for (const [path, item] of Object.entries(apiDocument.paths)) {
+    expect([path, (item as Record<string, unknown>).servers]).toEqual([path, undefined]);
+    for (const [method, operation] of Object.entries(item))
+      expect([path, method, (operation as unknown as Record<string, unknown>).servers]).toEqual([
+        path,
+        method,
+        undefined,
+      ]);
+  }
+});
+
+test("every operation has a lowerCamelCase operationId, a one-line summary and a description", () => {
+  expect(operations.length).toBeGreaterThan(0);
+  for (const { name, operation } of operations) {
+    const { operationId, summary, description } = operation;
+    expect([name, operationId]).toEqual([name, expect.stringMatching(/^[a-z]+[A-Z][A-Za-z]*$/)]);
+    expect([name, summary]).toEqual([name, expect.stringMatching(/^[^\n]+$/)]);
+    expect([name, typeof description]).toEqual([name, "string"]);
+  }
+});
+
+test("every answer has an explicit status, never `default`, and success is 200, 201, 202 or 204", () => {
+  for (const { name, status } of answers) expect([name, status]).toEqual([name, expect.stringMatching(/^[1-5]\d\d$/)]);
+  for (const { name, operation } of operations) {
+    const successes = Object.keys(operation.responses).filter(status => status.startsWith("2"));
+    expect([name, successes.every(status => ["200", "201", "202", "204"].includes(status))]).toEqual([name, true]);
+    expect([name, successes.length > 0]).toEqual([name, true]);
+  }
+});
+
+test("a 200 or 201 JSON body is an object schema at the top, and every error is the shared failure", () => {
+  const failure = apiDocument.components?.schemas as Record<string, Schema>;
+  for (const { name, status, answer } of answers) {
+    const schema = answer.content?.["application/json"]?.schema;
+    if (status === "200" || status === "201") {
+      const top = resolve(schema ?? {});
+      expect([name, status, top.type, top.oneOf, top.allOf, top.anyOf]).toEqual([
+        name,
+        status,
+        "object",
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    }
+    if (/^[45]/.test(status))
+      expect([name, status, schema && resolve(schema)]).toEqual([name, status, failure.Failure]);
+  }
+});
+
+/** The properties of answers that a server may leave out, each where it sits; every other property is required. */
+const optional = ["Failure.message", "Failure.runId", "Failure.member", "Failure.error"];
+
+/** Where each schema an answer uses leaves a property out of `required`, following references once each. */
+function leftOut(schema: Schema | undefined, name: string, seen: Set<string>): string[] {
+  if (schema === undefined) return [];
+  if (schema.$ref === undefined) return leftOutHere(schema, name, seen);
+  const named = schema.$ref.split("/").at(-1) ?? name;
+  const beside = leftOutHere(schema, named, seen);
+  if (seen.has(named)) return beside;
+  seen.add(named);
+  return [...leftOut(resolve(schema), named, seen), ...beside];
+}
+
+/** The same for what a schema says itself, which is also what it says beside a reference. */
+function leftOutHere(schema: Schema, name: string, seen: Set<string>): string[] {
+  const required = (schema.required ?? []) as string[];
+  const properties = Object.entries((schema.properties ?? {}) as Record<string, Schema>);
+  const held = [schema.items, schema.additionalProperties].filter(isSchema);
+  const composed = [schema.allOf, schema.anyOf, schema.oneOf].flatMap((part): unknown[] =>
+    Array.isArray(part) ? part : [],
+  );
+  return [
+    ...properties.flatMap(([key, property]) => [
+      ...(required.includes(key) ? [] : [`${name}.${key}`]),
+      ...leftOut(property, `${name}.${key}`, seen),
+    ]),
+    ...held.flatMap(inner => leftOut(inner, `${name}[]`, seen)),
+    ...composed.filter(isSchema).flatMap(part => leftOut(part, name, seen)),
+  ];
+}
+
+const isSchema = (value: unknown): value is Schema => typeof value === "object" && value !== null;
+
+test("every property of an answer is required, except the ones a server may leave out", () => {
+  const seen = new Set<string>();
+  const found = operations.flatMap(({ operation }) =>
+    Object.entries(operation.responses).flatMap(([status, answer]) =>
+      leftOut(
+        resolve(answer).content?.["application/json"]?.schema,
+        `${String(operation.operationId)}.${status}`,
+        seen,
+      ),
+    ),
+  );
+  expect(found.sort()).toEqual([...optional].sort());
+});
