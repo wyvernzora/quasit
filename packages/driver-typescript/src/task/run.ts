@@ -3,7 +3,7 @@ import { codes, QuasitError, type Invocation, type JsonObject } from "@quasit/co
 import type { SandboxOptions, SandboxTool } from "../sandbox/options.js";
 import { SandboxError } from "../sandbox/error.js";
 import { maxBytes } from "../sandbox/messages.js";
-import { cap, defaultTimeoutMs } from "../sandbox/prepare.js";
+import { nonnegativeCap, defaultTimeoutMs } from "../sandbox/prepare.js";
 import { runSandbox } from "../sandbox/run.js";
 
 const failures = {
@@ -40,10 +40,10 @@ export async function runTask(
   try {
     // One past the budget left, so the engine refuses the first call it cannot admit, which the task can catch. A
     // task that calls again after that is stopped in the sandbox. The host's own cap is checked before it is clamped.
-    const maxCalls = Math.min(cap(ceilings.maxCalls, Infinity), remaining.maxToolCalls + 1);
+    const maxCalls = Math.min(nonnegativeCap(ceilings.maxCalls, Infinity), remaining.maxToolCalls + 1);
     // One message past the budget left, the same way: the engine charges the first argument that crosses the budget
     // and decides how it fails, and the sandbox stops only arguments after that.
-    const maxToolBytes = Math.min(cap(ceilings.maxToolBytes, Infinity), remaining.maxBytes + maxBytes);
+    const maxToolBytes = Math.min(nonnegativeCap(ceilings.maxToolBytes, Infinity), remaining.maxBytes + maxBytes);
     const bind = ({ name }: { name: string }): [string, SandboxTool] => [name, args => invocation.call(name, args)];
     const tools = Object.fromEntries(invocation.tools.map(bind));
     const output = await runSandbox({

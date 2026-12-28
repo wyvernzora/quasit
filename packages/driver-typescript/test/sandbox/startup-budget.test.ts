@@ -13,7 +13,9 @@ vi.mock(import("node:worker_threads"), async importOriginal => {
       // startup before the parent handles readiness, regardless of host speed.
       let active = 0;
       this.once("message", (message: unknown) => {
-        if (message === "ready") active = 120;
+        if (message === "ready") {
+          active = 120;
+        }
       });
       this.performance.eventLoopUtilization = () => {
         sample(active);

@@ -1,5 +1,6 @@
-// This factory also runs inside QuickJS. Capture intrinsics before loading the
-// module. Read data descriptors only, so getters and toJSON never run.
+// This factory also runs inside QuickJS, rebuilt from its own source text, so everything it calls is declared inside
+// it. Capture intrinsics before loading the module. Read data descriptors only, so getters and toJSON never run.
+
 export function createEncoder(maxBytes: number) {
   const exceeded = new RangeError();
   const { ownKeys, getPrototypeOf, getOwnPropertyDescriptor } = Reflect;

@@ -8,7 +8,7 @@ export interface Job {
   maxCalls: number;
   maxToolBytes: number;
   /** Milliseconds since the epoch when the host started this invocation. */
-  now: number;
+  startedAt: number;
 }
 
 export interface Request {
@@ -33,9 +33,15 @@ export const maxBytes = 1024 * 1024;
 
 // Check code units before copying out of the limited guest heap, then UTF-8 bytes.
 export function readMessage(value: JSValueHandle): { text: string; bytes: number } | MessageFailure {
-  if (value.isUndefined) return { failure: "limit" };
-  if (!value.isString) return { failure: "bridge" };
-  if (value.length > maxBytes) return { failure: "limit" };
+  if (value.isUndefined) {
+    return { failure: "limit" };
+  }
+  if (!value.isString) {
+    return { failure: "bridge" };
+  }
+  if (value.length > maxBytes) {
+    return { failure: "limit" };
+  }
   const text = value.toString();
   const bytes = Buffer.byteLength(text);
   return bytes > maxBytes ? { failure: "limit" } : { text, bytes };
