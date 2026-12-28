@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import { Page, PageHeader } from "../controls/page-header.js";
 import { connectionHash, type Route } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
@@ -10,7 +8,7 @@ import { ConnectionDrawer } from "./drawer/view.js";
 import { ConnectionList } from "./list.js";
 import { ConnectionPage } from "./page/view.js";
 import { connectionNamed } from "./entries.js";
-import { type DrawerAt, drawerShown } from "./drawer/place.js";
+import { useDrawer } from "./drawer/place.js";
 import { useConnectionReads } from "./use-reads.js";
 
 interface Props {
@@ -27,17 +25,7 @@ interface Props {
  */
 function ConnectionsView({ active, at, settings }: Props) {
   const reads = useConnectionReads(settings, active ? (at.connection ?? "") : undefined);
-  const [drawer, setDrawer] = useState<DrawerAt>();
-  useEffect(() => {
-    setDrawer(undefined);
-  }, [active, at.connection]);
-  const open = (editing: string | undefined, toSecret = false) => {
-    setDrawer({ editing, toSecret, place: at.connection ?? "" });
-  };
-  const shown = drawerShown(drawer, active, at.connection);
-  const close = () => {
-    setDrawer(undefined);
-  };
+  const { shown, open, close } = useDrawer(active, at.connection);
   const { answer } = settings.state;
   const entry = at.connection === undefined ? undefined : connectionNamed(answer?.settings, at.connection);
   return (
@@ -51,19 +39,7 @@ function ConnectionsView({ active, at, settings }: Props) {
           }}
         />
       </div>
-      {at.connection !== undefined && entry === undefined && (
-        <Page label={"Connection " + at.connection}>
-          <PageHeader title={answer ? "Connection not found" : "Connection " + at.connection} />
-          <p>
-            {answer
-              ? "The settings have no connection named " + at.connection + ". "
-              : settings.state.error === undefined
-                ? "Reading the connections… "
-                : "The settings could not be read: " + settings.state.error + ". "}
-            <TextLink href={connectionHash()}>Back to the connections</TextLink>
-          </p>
-        </Page>
-      )}
+      {at.connection !== undefined && entry === undefined && missingPage(at.connection, settings)}
       {at.connection !== undefined && entry !== undefined && (
         <ConnectionPage
           key={at.connection}
@@ -77,17 +53,26 @@ function ConnectionsView({ active, at, settings }: Props) {
         />
       )}
       {shown && (
-        <ConnectionDrawer
-          editing={shown.editing}
-          toSecret={shown.toSecret}
-          settings={settings}
-          reads={reads}
-          onClose={close}
-        />
+        <ConnectionDrawer editing={shown.editing} toSecret={shown.toSecret} {...{ settings, reads }} onClose={close} />
       )}
     </>
   );
 }
+
+/** The page of a connection the settings do not hold, or that they are being read or could not be. */
+const missingPage = (name: string, settings: SettingsStore) => (
+  <Page label={"Connection " + name}>
+    <PageHeader title={settings.state.answer ? "Connection not found" : "Connection " + name} />
+    <p>
+      {settings.state.answer
+        ? "The settings have no connection named " + name + ". "
+        : settings.state.error === undefined
+          ? "Reading the connections… "
+          : "The settings could not be read: " + settings.state.error + ". "}
+      <TextLink href={connectionHash()}>Back to the connections</TextLink>
+    </p>
+  </Page>
+);
 
 /** The connections in the console's main area: hidden while another screen is shown, with an error boundary of their own. */
 export function ConnectionsScreen(props: Props) {

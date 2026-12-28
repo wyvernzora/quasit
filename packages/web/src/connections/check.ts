@@ -22,20 +22,25 @@ export async function readAll<S, C, X, T>(load: {
   return { settings, contracts, secrets, tasks };
 }
 
+/** The connection checked: when, its name, what state it was found in, and the secret it names, if any. */
+export interface Checked {
+  readonly time: string;
+  readonly name: string;
+  readonly state: ConnectionState;
+  readonly secret: string | undefined;
+}
+
 /**
  * The toast of Check again: what came of it when every read it made answered, else what could not be read, and never
  * then that the connection works.
  */
 export function checkText(
-  at: string,
-  name: string,
-  state: ConnectionState,
-  secret: string | undefined,
+  { time, name, state, secret }: Checked,
   reads: { readonly contracts: Read; readonly settings: Read; readonly secrets: Read; readonly tasks: Read },
 ) {
   const unread = (["contracts", "settings", "secrets", "tasks"] as const).filter(what => failed(reads[what]));
   if (unread.length === 0) {
-    return checkedText(at, name, state, secret);
+    return checkedText(time, name, state, secret);
   }
   const listed = unread
     .map(what => "the " + what)
