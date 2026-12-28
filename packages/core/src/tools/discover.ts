@@ -13,24 +13,37 @@ import { namespace, type SourceRegistry, sourceTools, type ToolSource } from "./
 
 type RunBindings = Parameters<typeof bindTools>[1];
 
+type NeededSources = Map<string, { list: ToolSource["list"]; targets: Map<string, ToolBinding["expected"]> }>;
+
 /** Walk every reachable binding, including branches that may never run. The binder reports cycles later. */
 function needed(root: TaskRevision, { tasks, hosts }: RunBindings, sources: SourceRegistry) {
-  const found = new Map<string, { list: ToolSource["list"]; targets: Map<string, ToolBinding["expected"]> }>();
-  const seen = new Set([root]);
-  for (const task of seen)
+  const found: NeededSources = new Map();
+  const reached = new Set([root]);
+  for (const task of reached) {
     for (const { target, expected } of task.manifest.tools ?? []) {
       const child = tasks.get(target);
       const owner = namespace(target);
       const list = owner === undefined ? undefined : sources.get(owner);
-      if (child) seen.add(child);
-      else if (list && owner !== undefined && !hosts.has(target)) {
-        const entry = found.get(owner) ?? { list, targets: new Map() };
-        found.set(owner, entry);
-        // The first contract any binding expects of the target. One that expects another fails to bind.
-        entry.targets.set(target, entry.targets.get(target) ?? expected);
+      if (child) {
+        reached.add(child);
+      } else if (list && owner !== undefined && !hosts.has(target)) {
+        addNeeded(found, owner, list, { target, expected });
       }
     }
+  }
   return Array.from(found);
+}
+
+function addNeeded(
+  found: NeededSources,
+  owner: string,
+  list: ToolSource["list"],
+  { target, expected }: { target: string; expected: ToolBinding["expected"] },
+) {
+  const entry = found.get(owner) ?? { list, targets: new Map() };
+  found.set(owner, entry);
+  // The first contract any binding expects of the target. One that expects another fails to bind.
+  entry.targets.set(target, entry.targets.get(target) ?? expected);
 }
 
 /** A source's own error can carry a URL or credential. Expose only its name and a stable code. */
@@ -66,11 +79,12 @@ export async function bindRun(
       ask(name, list, deadline).catch((error: unknown) => unlistedTools(error, targets, run.modes)),
     ),
   );
-  for (const tools of found)
+  for (const tools of found) {
     for (const [name, tool] of tools) {
       hosts.set(name, tool);
       listed.add(name);
     }
+  }
   // Each listed tool is inside its source's namespace.
   return bindTools(root, { ...run, hosts, origin: name => (listed.has(name) ? namespace(name) : undefined) });
 }

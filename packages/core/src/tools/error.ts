@@ -20,7 +20,9 @@ export class ToolError extends Error {
  */
 export function toolErrorText(value: unknown) {
   try {
-    if (!(value instanceof ToolError)) return undefined;
+    if (!(value instanceof ToolError)) {
+      return undefined;
+    }
     const text: unknown = value.message;
     return typeof text === "string" ? text.slice(0, maxText) : undefined;
   } catch {

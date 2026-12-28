@@ -19,8 +19,9 @@ test("sourceTools keeps a source's tools by name and refuses a list a run would 
     [tool("wiki/search"), tool("wiki/search")],
     [tool("")],
     [{ ...tool("wiki/search"), execute: undefined } as unknown as HostTool],
-  ])
+  ]) {
     expect(() => sourceTools("wiki", listed)).toThrow(expect.objectContaining({ code: codes.invalid }));
+  }
 });
 
 test("compileContract compiles by the tool's tier and throws when a schema does not compile", () => {

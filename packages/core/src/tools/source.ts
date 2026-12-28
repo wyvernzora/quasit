@@ -24,9 +24,11 @@ export function namespace(name: string) {
  */
 export function sourceTools(source: string, tools: readonly HostTool[]): ReadonlyMap<string, HostTool> {
   const hosts = hostRegistry(tools);
-  for (const name of hosts.keys())
-    if (namespace(name) !== source)
+  for (const name of hosts.keys()) {
+    if (namespace(name) !== source) {
       throw new QuasitError(codes.invalid, "Tool outside its source's namespace: " + name);
+    }
+  }
   return hosts;
 }
 
@@ -36,14 +38,16 @@ export function toolRegistry(tools: readonly HostTool[], sources: readonly ToolS
   const lists = new Map<string, ToolSource["list"]>();
   for (const source of sources) {
     const { name } = source;
-    if (typeof name !== "string" || !/^[^/]+$/.test(name) || lists.has(name) || typeof source.list !== "function")
+    if (typeof name !== "string" || !/^[^/]+$/.test(name) || lists.has(name) || typeof source.list !== "function") {
       throw new QuasitError(codes.invalid, "Invalid or duplicate tool source: " + name);
+    }
     lists.set(name, source.list.bind(source));
   }
   for (const name of hosts.keys()) {
     const owner = namespace(name);
-    if (owner !== undefined && lists.has(owner))
+    if (owner !== undefined && lists.has(owner)) {
       throw new QuasitError(codes.invalid, "Host tool inside a source namespace: " + name);
+    }
   }
   return { hosts, sources: lists };
 }
