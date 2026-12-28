@@ -89,8 +89,9 @@ it("records a failing source as an unavailable run without its error text", asyn
   const trace = await store.read(error.runId);
   expect(trace).toMatchObject({ task: "root", status: "failed" });
   expect(trace?.events.at(-1)).toMatchObject({ type: "ended", error: codes.unavailable });
-  for (const text of [error.message, String(error.cause), JSON.stringify(error), JSON.stringify(trace)])
+  for (const text of [error.message, String(error.cause), JSON.stringify(error), JSON.stringify(trace)]) {
     expect(text).not.toContain("hunter2");
+  }
   expect(broken.list).toHaveBeenCalledOnce();
   expect(idle.list).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
@@ -209,7 +210,9 @@ it.each([
   expect(error.code).toBe(codes.unavailable);
   const trace = await store.read(error.runId);
   expect(trace?.events.at(-1)).toMatchObject({ type: "ended", error: codes.unavailable });
-  for (const text of [error.message, String(error.cause), JSON.stringify(trace)]) expect(text).not.toContain("bogus");
+  for (const text of [error.message, String(error.cause), JSON.stringify(trace)]) {
+    expect(text).not.toContain("bogus");
+  }
   expect(open).not.toHaveBeenCalled();
 });
 

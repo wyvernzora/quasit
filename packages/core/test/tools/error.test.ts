@@ -73,7 +73,9 @@ function setup(thrown: unknown, handle: Handler, history?: HistoryOptions, limit
 async function toolFailure(thrown: unknown) {
   let caught: unknown;
   const engine = setup(thrown, async (name, { call }) => {
-    if (name === "root") return call("next", {});
+    if (name === "root") {
+      return call("next", {});
+    }
     caught = await call("next", {}).catch((error: unknown) => error);
     return {};
   });
@@ -110,7 +112,9 @@ it("charges the reported text's UTF-8 bytes against the byte budget like an outp
     const engine = setup(
       new ToolError(text),
       async (name, { call }) => {
-        if (name === "root") return call("next", {});
+        if (name === "root") {
+          return call("next", {});
+        }
         caught = await call("next", {}).catch((error: unknown) => error);
         return {};
       },
@@ -167,7 +171,9 @@ it("records the text only when the capture policy approves the call's whole outp
     [() => false, false],
     [
       ({ path }) => {
-        if (!path.length) throw new Error("no answer");
+        if (!path.length) {
+          throw new Error("no answer");
+        }
         return true;
       },
       false,
@@ -184,8 +190,11 @@ it("records the text only when the capture policy approves the call's whole outp
     const events = (await engine.runs.read(runId))?.events ?? [];
     const write = events.find(event => event.type === "finished" && event.status === "failed");
     expect(write).toMatchObject({ error: codes.tool });
-    if (recorded) expect(write).toHaveProperty("errorText", text);
-    else expect(write).not.toHaveProperty("errorText");
+    if (recorded) {
+      expect(write).toHaveProperty("errorText", text);
+    } else {
+      expect(write).not.toHaveProperty("errorText");
+    }
     await engine.close();
   }
 });
@@ -198,7 +207,9 @@ it("keeps the text at the failed call: the trace has it, the failed task and the
     const engine = setup(
       new ToolError(text),
       async (name, { call }) => {
-        if (name === "child") return call("next", {});
+        if (name === "child") {
+          return call("next", {});
+        }
         parentSaw = await call("next", {}).catch((error: unknown) => error);
         throw parentSaw;
       },
