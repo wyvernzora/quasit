@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 
-import { mcpSession } from "../src/mcp-session.js";
-
-import { serveRaw } from "./raw-mcp.js";
+import { mcpSession } from "../../src/client/session.js";
+import { serveRaw } from "../support/raw-mcp.js";
 
 const signal = () => AbortSignal.timeout(5000);
 

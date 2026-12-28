@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
 
 import { connectMcp } from "./mcp-server.js";
-import { answer, serveRaw, streamAnswer } from "./raw-mcp.js";
+import { answer, serveRaw, streamAnswer } from "./support/raw-mcp.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const object = { type: "object" };

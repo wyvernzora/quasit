@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { connectMcp, serveMcp, text, type McpTool } from "./mcp-server.js";
+import { connectMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const object = { type: "object" } as const;

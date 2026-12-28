@@ -4,7 +4,7 @@ import { ProtocolError, SdkError, SdkErrorCode, type Client } from "@modelcontex
 
 import type { Credential } from "@quasit/connections";
 
-import { endedWithoutResult, mcpLink, type McpLink } from "./mcp-link.js";
+import { endedWithoutResult, mcpLink, type McpLink } from "./link.js";
 
 /**
  * A JSON-RPC error answer or a local result check leaves the session usable. Anything else may not,

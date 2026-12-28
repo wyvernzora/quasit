@@ -1,7 +1,7 @@
 import { baseUrl, credential, fields, type ConnectionDriver } from "@quasit/connections";
 
-import { mcpSession } from "./mcp-session.js";
-import { listMcpTools } from "./mcp-tools.js";
+import { mcpSession } from "./client/session.js";
+import { listMcpTools } from "./tools/list.js";
 
 // The transport sets these, so the credential cannot replace one.
 const reserved = new Set([

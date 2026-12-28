@@ -1,1 +1,1 @@
-export { mcpConnection } from "./mcp-connection.js";
+export { mcpConnection } from "./connection.js";
