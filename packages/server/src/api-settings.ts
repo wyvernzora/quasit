@@ -66,7 +66,7 @@ export function settingsRoute(
     const states = await workflows.states().catch(() => undefined);
     return states ? c.json({ workflows: states }) : fail(c, codes.unavailable);
   });
-  app.get("/settings", async c => {
+  app.get("/settings", checked("readSettings"), async c => {
     const stored = await keeper.read().catch(() => undefined);
     return stored ? c.json({ ...stored, problems: workflows.problems() }) : fail(c, codes.unavailable);
   });
