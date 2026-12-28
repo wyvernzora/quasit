@@ -19,6 +19,23 @@ export interface Unreferenced {
 
 const byFile = (a: { file: string }, b: { file: string }) => (a.file === b.file ? 0 : a.file < b.file ? -1 : 1);
 
+type CheckResult = Awaited<ReturnType<typeof checkTasks>>[number];
+
+/** Where `result`'s task names each of its tools, and the bindings `file` of the task writes that it never names. */
+function recordReferences(
+  findings: { readonly references: Reference[]; readonly unreferenced: Unreferenced[] },
+  { directory, job, file }: Pick<TypedTask, "directory" | "job"> & { readonly file: string },
+  result: CheckResult,
+) {
+  const { references, unreferenced } = findings;
+  const named = new Set(result.references.map(({ alias }) => alias));
+  // One at a time: a spread of them all could pass more arguments than a call takes.
+  for (const reference of result.references) {
+    references.push({ file: directory + "/task.ts", ...reference });
+  }
+  unreferenced.push(...job.tools.filter(({ alias }) => !named.has(alias)).map(({ alias }) => ({ file, alias })));
+}
+
 /**
  * The type-check's findings: its diagnostics, where each task names its tools and the bindings it never names, and
  * the declarations of each task a checkout holds, by where they belong.
@@ -54,12 +71,7 @@ export async function typeFindings(
     if (result.declarations === undefined) {
       return;
     }
-    const named = new Set(result.references.map(({ alias }) => alias));
-    // One at a time: a spread of them all could pass more arguments than a call takes.
-    for (const reference of result.references) {
-      references.push({ file: directory + "/task.ts", ...reference });
-    }
-    unreferenced.push(...job.tools.filter(({ alias }) => !named.has(alias)).map(({ alias }) => ({ file, alias })));
+    recordReferences({ references, unreferenced }, { directory, job, file }, result);
   });
   references.sort((a, b) => byFile(a, b) || a.line - b.line || a.column - b.column);
   unreferenced.sort((a, b) => byFile(a, b) || (a.alias === b.alias ? 0 : a.alias < b.alias ? -1 : 1));

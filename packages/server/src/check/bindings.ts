@@ -39,6 +39,39 @@ function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck 
   return { alias, description, input, output, pinned: Object.keys(pins) };
 }
 
+interface ToolFindings {
+  readonly diagnostics: Diagnostic[];
+  readonly unverified: Unverified[];
+  readonly broken: ReadonlySet<string>;
+}
+
+/** Where a binding is written: its task's `task.yaml`, the positions in it, and its index in `tools`. */
+interface ToolPlace {
+  readonly file: string;
+  readonly at: ReturnType<typeof yamlPositions>;
+  readonly index: number;
+}
+
+function recordTool(findings: ToolFindings, place: ToolPlace, tool: ToolBinding, result: BindingCheck | undefined) {
+  const { diagnostics, unverified, broken } = findings;
+  const { file, at, index } = place;
+  const { alias, target } = tool;
+  const owner = namespace(target);
+  if (result?.status === "unverified" && owner !== undefined && broken.has(owner)) {
+    const message = "Tool source unavailable: " + owner;
+    diagnostics.push({ file, ...at(["tools", index]), code: codes.unavailable, message });
+    return;
+  }
+  if (result?.status === "unverified") {
+    unverified.push({ file, alias, target });
+  }
+  if (result?.status !== "failed") {
+    return;
+  }
+  const { code, message, pin } = result;
+  diagnostics.push({ file, ...at(["tools", index, ...(pin ? ["with"] : [])]), code, message });
+}
+
 /**
  * Check every binding of a loaded workspace as a run would bind it. A binding that fails is a diagnostic at its entry
  * of `tools` in `task.yaml`, or at its `with` when a pin is at fault, and so is one to a tool of a `broken` connection,
@@ -53,6 +86,7 @@ export function checkWorkspaceTasks(
   const checks = checkBindings({ ...bindings, tasks });
   const diagnostics: Diagnostic[] = [];
   const unverified: Unverified[] = [];
+  const findings = { diagnostics, unverified, broken };
   const typed: TypedTask[] = [];
   for (const [name, task] of tasks) {
     const directory = directories.get(name) ?? name;
@@ -60,22 +94,8 @@ export function checkWorkspaceTasks(
     const at = yamlPositions(text(snapshot, name, "task.yaml"));
     const results = checks.get(name) ?? [];
     const tools = task.manifest.tools ?? [];
-    tools.forEach(({ alias, target }, index) => {
-      const result = results[index];
-      const owner = namespace(target);
-      if (result?.status === "unverified" && owner !== undefined && broken.has(owner)) {
-        const message = "Tool source unavailable: " + owner;
-        diagnostics.push({ file, ...at(["tools", index]), code: codes.unavailable, message });
-        return;
-      }
-      if (result?.status === "unverified") {
-        unverified.push({ file, alias, target });
-      }
-      if (result?.status !== "failed") {
-        return;
-      }
-      const { code, message, pin } = result;
-      diagnostics.push({ file, ...at(["tools", index, ...(pin ? ["with"] : [])]), code, message });
+    tools.forEach((tool, index) => {
+      recordTool(findings, { file, at, index }, tool, results[index]);
     });
     if (isTypeScript(task)) {
       const types = tools.map((binding, index) => toolTypes(binding, results[index]));
