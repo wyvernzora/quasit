@@ -574,7 +574,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks` and `GET /settings`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings` and `GET /secrets`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -2157,10 +2157,9 @@ curl -sS http://127.0.0.1:8081/secrets
 curl -sS -X DELETE http://127.0.0.1:8081/secrets/tickets-token
 ```
 
-- `GET /secrets` answers `200` with `{ "enabled": true, "secrets": [...] }`, each secret's `name`
-  and `updatedAt`, the time of its last write in milliseconds since the Unix epoch, sorted by name,
-  and `"unreadable": true` for one whose stored value cannot be decrypted. It never answers a value,
-  a ciphertext, a length or a digest.
+- `GET /secrets` lists each secret by its name, sorted, with the time of its last write, and marks
+  one whose stored value cannot be decrypted, as the [API document](#api-document) describes the
+  answer and the refusals. It never answers a value, a ciphertext, a length or a digest.
 - `PUT /secrets/<name>` with `{ "value": "..." }` creates or replaces the value and answers `204`,
   logged as `secret set` with the `name`. A body is read up to 65,536 bytes, and a larger one gets
   `413` `limit`.
@@ -2199,8 +2198,8 @@ line, message or answer quotes it.
 - Set to anything else, including the empty string, a line break or the URL-safe alphabet, it
   fails start-up with `QUASIT_ENCRYPTION_KEY is not the base64 of exactly 32 bytes`, and the
   server exits with status 1.
-- Not set, the server starts and runs with the secret store off: `GET /secrets` answers
-  `{ "enabled": false, "secrets": [] }`, and `PUT` and `DELETE` answer `403`
+- Not set, the server starts and runs with the secret store off: `GET /secrets` says so with
+  `enabled: false` and lists no secret, and `PUT` and `DELETE` answer `403`
   `{ "code": "secrets_off", "message": "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets" }`
   before reading the body.
 - A stored value that does not decrypt with the key, because it was written under another key or

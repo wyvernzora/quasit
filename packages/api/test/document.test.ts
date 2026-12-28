@@ -140,6 +140,7 @@ const optional = [
   "ServerSettings.maxSessions",
   "ServerSettings.onFailure",
   "ServerSettings.publisher",
+  "listSecrets.200.secrets[].unreadable",
 ];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */
