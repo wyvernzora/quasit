@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { describe, get, put, unanswered } from "./api.js";
+import { describe, get, put } from "./api.js";
 import type { Route } from "./route.js";
 import type { SettingsAnswer } from "./settings.js";
 import {
@@ -60,9 +60,9 @@ export function useSettings(screen: string | undefined) {
   }, [screen]);
   /**
    * Write a whole document over the version it was read at and settle on what came of it. A stored document replaces
-   * the one held; a `409 conflict` reads the document again; any other refusal keeps the one held. A write the server
-   * did not answer may have been stored, so it reads the document again too and settles with that read, so that what
-   * the caller enables next stands on what the server holds.
+   * the one held; a `409 conflict` reads the document again and settles with that read; any other refusal keeps the
+   * one held. A write the server did not answer may have been stored, so it reads the document again too and settles
+   * with that read, so that what the caller enables next stands on what the server holds.
    */
   const write = (body: { readonly version: number; readonly settings: object }) => {
     setState(writing);
@@ -71,16 +71,25 @@ export function useSettings(screen: string | undefined) {
         setState({ answer });
         return { answer };
       },
-      (error: unknown): WriteOutcome | Promise<WriteOutcome> => {
-        const outcome = { error };
-        setState(previous => ({ answer: previous.answer, ...(rereads(outcome) && { busy: "reading" as const }) }));
-        if (!rereads(outcome)) return outcome;
-        const reread = load();
-        return unanswered(error) ? reread.then(after => ({ error, reread: after })) : outcome;
-      },
+      (error: unknown) => failedWrite(error, setState, load),
     );
   };
   return { state, write, reload };
+}
+
+/**
+ * A write that failed, settled: a `409 conflict` or a write not answered reads the document again and settles only
+ * with that read, any other refusal at once with the document held.
+ */
+export function failedWrite(
+  error: unknown,
+  setState: (update: (state: WorkflowsState) => WorkflowsState) => void,
+  load: () => Promise<ReadOutcome>,
+): WriteOutcome | Promise<WriteOutcome> {
+  const outcome = { error };
+  setState(previous => ({ answer: previous.answer, ...(rereads(outcome) && { busy: "reading" as const }) }));
+  if (!rereads(outcome)) return outcome;
+  return load().then(after => ({ error, reread: after }));
 }
 
 export type SettingsStore = ReturnType<typeof useSettings>;

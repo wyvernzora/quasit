@@ -29,7 +29,10 @@ export const read = (state: WorkflowsState, outcome: ReadOutcome): WorkflowsStat
 /** The state while a document is written. */
 export const writing = (state: WorkflowsState): WorkflowsState => ({ answer: state.answer, busy: "writing" });
 
-/** What a write came to: the document stored, or its failure, with the read after it when the server did not answer. */
+/**
+ * What a write came to: the document stored, or its failure, with the read after it when the server answered `409` or
+ * did not answer.
+ */
 export type WriteOutcome =
   { readonly answer: SettingsAnswer } | { readonly error: unknown; readonly reread?: ReadOutcome };
 
