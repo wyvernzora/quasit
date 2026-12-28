@@ -71,29 +71,38 @@ export function testPlan(value: unknown): Parsed {
     return { member: pointer("test", other) };
   }
   const { live = [], answers = {} } = value;
+  const member = liveMember(live) ?? answersMember(answers);
+  if (member !== undefined) {
+    return { member };
+  }
+  return { plan: { live: live as string[], answers: answers as unknown as Record<string, Answer[]> } };
+}
+
+function liveMember(live: unknown): string | undefined {
   if (!Array.isArray(live) || live.length > testPlanLimits.maxLive) {
-    return { member: "/test/live" };
+    return "/test/live";
   }
   const grant = live.findIndex(entry => !isGrant(entry));
-  if (grant !== -1) {
-    return { member: pointer("test", "live", grant) };
-  }
+  return grant === -1 ? undefined : pointer("test", "live", grant);
+}
+
+function answersMember(answers: unknown): string | undefined {
   if (!isObject(answers)) {
-    return { member: "/test/answers" };
+    return "/test/answers";
   }
   let count = 0;
   for (const [target, entries] of Object.entries(answers)) {
     if (!isName(target)) {
-      return { member: pointer("test", "answers", target) };
+      return pointer("test", "answers", target);
     }
     const wrong = answersOf(target, entries);
     if (wrong !== undefined) {
-      return { member: wrong };
+      return wrong;
     }
     count += (entries as unknown[]).length;
     if (count > testPlanLimits.maxAnswers) {
-      return { member: "/test/answers" };
+      return "/test/answers";
     }
   }
-  return { plan: { live: live as string[], answers: answers as unknown as Record<string, Answer[]> } };
+  return undefined;
 }
