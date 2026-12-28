@@ -1,6 +1,8 @@
 // This factory also runs inside QuickJS, rebuilt from its own source text, so everything it calls is declared inside
 // it. Capture intrinsics before loading the module. Read data descriptors only, so getters and toJSON never run.
 
+/* eslint-disable max-lines-per-function, complexity, curly -- the guest compiles this function's own source text and
+   runs it on its stack and within its memory budget, so its shape is the sandbox's behaviour. */
 export function createEncoder(maxBytes: number) {
   const exceeded = new RangeError();
   const { ownKeys, getPrototypeOf, getOwnPropertyDescriptor } = Reflect;
@@ -51,3 +53,4 @@ export function createEncoder(maxBytes: number) {
     }
   };
 }
+/* eslint-enable max-lines-per-function, complexity, curly */

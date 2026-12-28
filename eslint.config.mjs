@@ -7,6 +7,18 @@ import tseslint from 'typescript-eslint';
 
 import quasit from './build/eslint/index.mjs';
 
+// The packages held to the code standard that AGENTS.md states. Add a package here once it meets it.
+const standardPackages = ['driver-typescript'];
+
+// `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
+// is written anywhere, so a swap is refused too.
+const packedAssignment = Array.from({ length: 16 }, (_, index) => index + 1)
+  .flatMap((length) => [
+    `VariableDeclarator[id.type="ArrayPattern"][id.elements.length=${length}][init.type="ArrayExpression"][init.elements.length=${length}]`,
+    `AssignmentExpression[left.type="ArrayPattern"][left.elements.length=${length}][right.type="ArrayExpression"][right.elements.length=${length}]`,
+  ])
+  .join(', ');
+
 export default defineConfig(
   globalIgnores([
     '**/dist/',
@@ -49,6 +61,30 @@ export default defineConfig(
       'quasit/no-deep-inline-props': 'error',
       'quasit/no-large-inline-construct-instantiation': 'error',
       'quasit/no-single-use-constants-module': 'error',
+    },
+  },
+  {
+    files: standardPackages.map((name) => `packages/${name}/src/**/*.{ts,tsx}`),
+    rules: {
+      'max-lines': ['error', { max: 250, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }],
+      'max-depth': ['error', 3],
+      'max-params': ['error', 4],
+      complexity: ['error', 10],
+    },
+  },
+  {
+    // Before the entry point block, which keeps its own `no-restricted-syntax` for `src/index.ts`.
+    files: standardPackages.flatMap((name) => [
+      `packages/${name}/src/**`,
+      `packages/${name}/test/**`,
+    ]),
+    rules: {
+      curly: ['error', 'all'],
+      'no-restricted-syntax': [
+        'error',
+        { selector: packedAssignment, message: 'Write one assignment per line.' },
+      ],
     },
   },
   {
