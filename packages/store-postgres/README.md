@@ -1,9 +1,9 @@
 # @quasit/store-postgres
 
-`openPostgres(connectionString, options?)` opens a [RunStore](../core/src/run-store.ts), a
-[TriggerStore](../core/src/trigger-store.ts), a [LeaseStore](../core/src/lease-store.ts), a
-[KeyValueStore](../core/src/key-value-store.ts) and, given a key, a
-[SecretStore](../core/src/secret-store.ts) on a Postgres server. It uses `pg` and was tested
+`openPostgres(connectionString, options?)` opens a [RunStore](../core/src/store/run.ts), a
+[TriggerStore](../core/src/store/trigger.ts), a [LeaseStore](../core/src/store/lease.ts), a
+[KeyValueStore](../core/src/store/key-value.ts) and, given a key, a
+[SecretStore](../core/src/store/secret.ts) on a Postgres server. It uses `pg` and was tested
 against Postgres 19.
 
 ```ts

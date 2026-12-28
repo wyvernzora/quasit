@@ -179,8 +179,8 @@ tools:
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
 sandbox and the transport. Each driver implements the same small interface
-in [`task-driver.ts`](../packages/core/src/task-driver.ts). A host
-operation implements `HostTool` in [`invocation.ts`](../packages/core/src/invocation.ts).
+in [`task/driver.ts`](../packages/core/src/task/driver.ts). A host
+operation implements `HostTool` in [`invocation/interface.ts`](../packages/core/src/invocation/interface.ts).
 A host operation that answered with an error its caller can act on throws
 a `ToolError` with a short text, kept to 1,024 characters. The text reaches
 only the tool's direct caller and the trace. Task source cannot register
@@ -217,8 +217,8 @@ Use two tiers.
 
 | Contract | Validation |
 | --- | --- |
-| Authored: tasks and structured submissions | The [strict draft-07 subset](../packages/core/src/compile-schema.ts) with object roots, 32 KiB per schema and 12 nested levels |
-| Foreign: tools published by an MCP connection | [Full JSON Schema](../packages/core/src/compile-foreign-schema.ts) with object roots, the same size and depth caps and a bound on reference expansion |
+| Authored: tasks and structured submissions | The [strict draft-07 subset](../packages/core/src/schema/compile.ts) with object roots, 32 KiB per schema and 12 nested levels |
+| Foreign: tools published by an MCP connection | [Full JSON Schema](../packages/core/src/schema/foreign/compile.ts) with object roots, the same size and depth caps and a bound on reference expansion |
 
 Both tiers validate the original value with type coercion, default insertion
 and property removal disabled. Never drop a constraint to make a schema
@@ -939,10 +939,10 @@ the [deployment settings](#deployment-settings).
 
 ### Stores
 
-Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/run-store.ts),
-[`TriggerStore`](../packages/core/src/trigger-store.ts),
-[`LeaseStore`](../packages/core/src/lease-store.ts) and
-[`KeyValueStore`](../packages/core/src/key-value-store.ts) have in-memory
+Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/store/run.ts),
+[`TriggerStore`](../packages/core/src/store/trigger.ts),
+[`LeaseStore`](../packages/core/src/store/lease.ts) and
+[`KeyValueStore`](../packages/core/src/store/key-value.ts) have in-memory
 and Postgres adapters today. The server uses the Postgres stores when
 `DATABASE_URL` is set and the in-memory stores with `--memory`, which loses
 everything when the process ends, and refuses to start with neither or both.

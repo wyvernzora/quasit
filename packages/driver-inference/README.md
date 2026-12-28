@@ -207,7 +207,7 @@ count toward the byte budget. Use the driver's `stats()` for a snapshot of sessi
 the `waiting` requests, outcomes, retries, usage and provider authentication failures. The host owns
 metrics export.
 
-Tool inputs and structured results use [a strict draft-07 subset](../core/src/compile-schema.ts) with
+Tool inputs and structured results use [a strict draft-07 subset](../core/src/schema/compile.ts) with
 object roots, at most 32 KiB per schema and 12 nested levels. It supports typed properties, required
 fields, additional properties, arrays with a single item schema, enums, constants, numeric and size
 bounds, and [string patterns](#string-patterns). References, defaults and combinators are rejected. A
