@@ -22,8 +22,9 @@ function runTools(hosts: ReadonlyMap<string, HostTool>, own: readonly HostTool[]
   const merged = new Map(hosts);
   for (const [name, tool] of hostRegistry(own)) {
     const base = hosts.get(name);
-    if (!base || !isDeepStrictEqual(base.contract, tool.contract) || base.schemaTier !== tool.schemaTier)
+    if (!base || !isDeepStrictEqual(base.contract, tool.contract) || base.schemaTier !== tool.schemaTier) {
       throw new QuasitError(codes.invalid, "A run's own tool replaces no engine tool of its contract: " + name);
+    }
     merged.set(name, tool);
   }
   return merged;
@@ -71,7 +72,9 @@ export function readOptions(options: InvokeOptions | null): InvokeOptions {
   const read: Record<string, unknown> = {};
   for (const key of optionKeys) {
     const value = options?.[key];
-    if (value !== undefined) read[key] = value;
+    if (value !== undefined) {
+      read[key] = value;
+    }
   }
   return read;
 }

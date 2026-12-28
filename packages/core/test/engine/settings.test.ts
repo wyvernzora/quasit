@@ -70,7 +70,9 @@ function setup() {
   /** Resolves once the run waiting for `gate` has reached it. */
   async function waiting(gate: string) {
     for (let held = gates.get(gate); ; held = gates.get(gate)) {
-      if (held) return held;
+      if (held) {
+        return held;
+      }
       await new Promise(resolve => setImmediate(resolve));
     }
   }

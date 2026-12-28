@@ -34,7 +34,9 @@ async function rejection(promise: Promise<unknown>) {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof RunError) return error;
+    if (error instanceof RunError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("Expected a failed run");
@@ -76,7 +78,7 @@ it("reads each option once per call and none on a closed engine", async () => {
   const { engine } = setup();
   const reads = new Map<string, number>();
   const options = {};
-  for (const key of ["revision", "record", "signal", "onUncertainEffect", "onEvent"])
+  for (const key of ["revision", "record", "signal", "onUncertainEffect", "onEvent"]) {
     Object.defineProperty(options, key, {
       enumerable: true,
       get() {
@@ -84,6 +86,7 @@ it("reads each option once per call and none on a closed engine", async () => {
         return undefined;
       },
     });
+  }
   await engine.invoke("job", {}, options);
   await (
     await engine.start("job", {}, options)

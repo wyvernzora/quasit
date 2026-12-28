@@ -57,7 +57,9 @@ function slowStore(): RunStore {
 async function startHeld(engine: Engine, entered: Promise<undefined>) {
   const held = entered.then(() => setTimeout(20, undefined));
   const handle = await Promise.race([engine.start("job", {}), held]);
-  if (!handle) throw new Error("start waited for the held task");
+  if (!handle) {
+    throw new Error("start waited for the held task");
+  }
   return handle;
 }
 
@@ -65,7 +67,9 @@ async function rejection(promise: Promise<unknown>) {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof RunError) return error;
+    if (error instanceof RunError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("Expected a failed run");
@@ -127,7 +131,9 @@ it("rejects start on a closed engine without creating a history entry", async ()
   const error = await rejection(engine.start("job", {}));
   expect(error).toMatchObject({ code: codes.closed, historyIncomplete: false });
   expect(await store.read(error.runId)).toBeUndefined();
-  for await (const entry of store.list()) expect.fail("unexpected run " + entry.runId);
+  for await (const entry of store.list()) {
+    expect.fail("unexpected run " + entry.runId);
+  }
 });
 
 it("drains a started run on close", async () => {

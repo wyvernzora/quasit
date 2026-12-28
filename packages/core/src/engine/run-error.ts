@@ -5,7 +5,9 @@ export function failureCode(error: unknown) {
   try {
     if (error instanceof QuasitError) {
       const code = error.code;
-      if (Object.values(codes).includes(code)) return code;
+      if (Object.values(codes).includes(code)) {
+        return code;
+      }
     }
   } catch {
     // A plugin may throw an arbitrary value, including a proxy.
