@@ -85,7 +85,9 @@ test("engine cancellation releases the caller but drains the host before disposa
   const running = engine.invoke("root", input);
   await entered.promise;
   const opened = open.mock.results[0];
-  if (opened?.type !== "return") throw new Error("Missing execution");
+  if (opened?.type !== "return") {
+    throw new Error("Missing execution");
+  }
   const dispose = vi.spyOn(await opened.value, "dispose");
   const closing = engine.close({ cancel: true });
   try {
@@ -114,7 +116,9 @@ test("shutdown stops a running worker, and disposed executions cannot be reused"
   const running = expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.cancelled });
   await entered.promise;
   const opened = open.mock.results[0];
-  if (opened?.type !== "return") throw new Error("Missing execution");
+  if (opened?.type !== "return") {
+    throw new Error("Missing execution");
+  }
   const execution = await opened.value;
   await driver.close();
   await running;
@@ -146,8 +150,9 @@ test("counts UTF-8 bytes across input, arguments, replies and output", async () 
   );
   const engine = engineFor(roots, [{ contract: { ...contract, output: { type: "object" } }, execute }]);
   await expect(engine.invoke(String(total), input)).resolves.toMatchObject({ output: reply });
-  for (const maxBytes of [total - 1, total / 2])
+  for (const maxBytes of [total - 1, total / 2]) {
     await expect(engine.invoke(String(maxBytes), input)).rejects.toMatchObject({ code: codes.limit });
+  }
   expect(execute).toHaveBeenCalledTimes(3);
 });
 
