@@ -1,29 +1,26 @@
 import { Hono } from "hono";
 
-import { checkMaxBytes, checkRoute, type CheckRoute } from "../check/route.js";
-import { commitRoute, type DeployedCommit } from "../workspace/routes/commit.js";
-import { contractsRoute } from "../contracts/route.js";
-import { draftPaths, draftRoute } from "../drafts/route.js";
-import { filesRoute } from "../workspace/routes/files.js";
-import { historyRoute } from "../workspace/routes/history.js";
-import { publishRoute } from "../publish/route.js";
-import { pullRoute } from "../pull/route.js";
-import { runPaths, type RunRoutes, runRoutes } from "../runs/route.js";
-import { saveRoute } from "../save/route.js";
-import { secretPaths, secretsRoute } from "../secrets/route.js";
-import { type SettingsRoute, settingsPaths, settingsRoute } from "../settings/route.js";
-import { sourcePath, sourceRoute } from "../runs/source.js";
-import { tasksRoute } from "../workspace/routes/tasks.js";
+import type { CheckRoute } from "../check/route.js";
+import type { DeployedCommit } from "../workspace/routes/commit.js";
+import type { RunRoutes } from "../runs/route.js";
+import type { SettingsRoute } from "../settings/route.js";
 import type { ContractList } from "../contracts/list.js";
 import type { DraftKeeper } from "../drafts/keeper.js";
 import type { Pull } from "../pull/answer.js";
 import type { Publish } from "../publish/gate.js";
 
 import { pageRoute } from "./page-route.js";
-import { serverRoute } from "./server-route.js";
 import { apiGuard } from "./guard.js";
-import { documentRoute } from "./document-route.js";
 import { fail, failure } from "./failure.js";
+import {
+  checkRoutes,
+  pullRoutes,
+  readRoutes,
+  type RoutePaths,
+  settingsRoutes,
+  sourceRoutes,
+  workspaceRoutes,
+} from "./route-groups.js";
 
 export interface ApiRoutes extends RunRoutes {
   /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
@@ -52,54 +49,29 @@ export interface CommitSource extends DeployedCommit {
 export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, source?: CommitSource) {
   const app = new Hono();
   app.use(apiGuard(ready));
-  // A run's body can then carry an overlay, so it is read up to the ceiling a check's is, or the server's if higher.
   const overlays = routes.check?.overlays === true;
   const loadTimeoutMs = routes.check?.timeoutMs;
-  const ceiling = () => Math.max(routes.maxBytes(), checkMaxBytes);
-  const own = { overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) };
-  runRoutes(app, overlays ? { ...routes, ...own } : routes);
-  commitRoute(app, source, loadTimeoutMs);
-  const paths: [string, string][] = [...runPaths, contractsRoute(app, routes.contracts), ["/commit", "GET, HEAD"]];
-  paths.push(serverRoute(app), documentRoute(app));
-  if (routes.check) {
-    checkRoute(app, routes.check, routes.log, routes.track);
-    paths.push(["/check", "POST"]);
-  }
-  const { overlaid } = routes.tasks;
-  if (routes.check && overlaid) {
-    const { save } = routes.check;
-    const timeout = loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs };
-    const saved = routes.settings?.reread && { saved: routes.settings.reread };
-    const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved, source };
-    filesRoute(app, files);
-    tasksRoute(app, files);
-    saveRoute(app, files);
-    paths.push(["/files", "GET, HEAD, POST"], ["/tasks", "GET, HEAD, POST"]);
-    if (source) paths.push(historyRoute(app, files, source));
-  }
-  if (routes.settings) {
-    settingsRoute(app, routes.settings, routes.log, routes.track);
-    secretsRoute(app, routes.settings, routes.log, routes.track);
-    paths.push(...settingsPaths, ...secretPaths);
-  }
-  if (pull) {
-    pullRoute(app, pull);
-    paths.push(["/pull", "POST"]);
-  }
-  if (source) {
-    sourceRoute(app, routes.reader, source.repository);
-    paths.push([sourcePath, "GET, HEAD"]);
-    draftRoute(app, source.drafts, routes.log, routes.track);
-    publishRoute(app, source.publish, routes.log, routes.track);
-    paths.push(...draftPaths);
-  }
+  const setup = { app, routes, overlays, loadTimeoutMs, source };
+  const paths = [
+    ...readRoutes(setup),
+    ...checkRoutes(setup),
+    ...workspaceRoutes(setup),
+    ...settingsRoutes(setup),
+    ...pullRoutes(setup, pull),
+    ...sourceRoutes(setup),
+  ];
   pageRoute(app, routes.page);
-  for (const [path, allow] of paths)
+  refuseOtherMethods(app, paths);
+  app.notFound(c => fail(c, "not_found"));
+  app.onError((error, c) => failure(c, error));
+  return app;
+}
+
+function refuseOtherMethods(app: Hono, paths: RoutePaths) {
+  for (const [path, allow] of paths) {
     app.all(path, c => {
       c.header("Allow", allow);
       return fail(c, "method_not_allowed");
     });
-  app.notFound(c => fail(c, "not_found"));
-  app.onError((error, c) => failure(c, error));
-  return app;
+  }
 }
