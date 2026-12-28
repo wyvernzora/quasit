@@ -121,7 +121,9 @@ describe("inMemoryKeyValueStore", () => {
     await store.set("ns", "expired", 1, 1);
     clock += 1_000;
     let deep: Json = [];
-    for (let depth = 0; depth < 1_000_000; depth++) deep = [deep];
+    for (let depth = 0; depth < 1_000_000; depth++) {
+      deep = [deep];
+    }
     const loose = store.set.bind(store) as (...args: unknown[]) => Promise<void>;
     await expect(loose("ns", "key", undefined)).rejects.toMatchObject({ code: codes.invalid });
     await expect(loose("ns", "key", 1, Number.NaN)).rejects.toMatchObject({ code: codes.invalid });
