@@ -31,12 +31,16 @@ rounded container inset from the window's edge, which scrolls on its own. The si
 product and lists one link per screen, each with its icon: **Dashboard** (`#dashboard`),
 **Notifications** (`#notifications`), **Workflows** (`#workflows`), **Tasks** (`#tasks`), **Runs**
 (`#runs`), **Connections** (`#connections`) and **Settings** (`#settings`). The one in view is marked
-as the current page; being links, they also open in a new tab. Dashboard, Notifications, Connections
-and Settings are not built yet: each shows its title and says so. **Fold sidebar**, at the sidebar's
-foot, folds it to its icons and back; the browser's `localStorage` keeps the choice across a reload.
+as the current page; being links, they also open in a new tab. Notifications carries a count of what
+needs attention, the [notifications](#notifications) screen's failed runs and problems, and none when
+nothing does. Dashboard, Connections and Settings are not built yet: each shows its title and says
+so. **Fold sidebar**, at the sidebar's foot, folds it to its icons, without the count, and back; the
+browser's `localStorage` keeps the choice across a reload.
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Any other
-address opens the runs. The screens stay mounted when another is shown, so each keeps what it holds.
+address opens the runs. The runs, the tasks, the workflows and the editor stay mounted when another
+screen is shown, so each keeps what it holds; the notifications are drawn only while shown, their
+filter being in the address and their runs in what the sidebar's count reads.
 Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
 seconds, past the 60 the server gives a check or a read of the workspace. A write that fails so, or
 on a dropped connection, may still have been applied, so the page never reports it as refused or as
@@ -53,10 +57,10 @@ Published or the working tree, and lists that one version as current; arrow keys
 outside closes it. Beside it is a box to ask for a change to the code, disabled and marked
 **Planned**, since asking is not available yet. Then comes the page's last notice, such as an answer
 added to the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists
-problems, a warning button counts them ("1 problem", "2 problems") and opens the list, each
-problem's code and message in the server's order and words; it closes on Escape. With no problem it
-shows nothing. The count comes from the settings document, read when the page loads and when the
-[workflows](#workflows), the [tasks](#tasks) or the [runs](#runs) are opened.
+problems, a warning button counts them ("1 problem", "2 problems") and opens the
+[notifications](#notifications) narrowed to them. With no problem it shows nothing. The count comes
+from the settings document, read when the page loads and when the [notifications](#notifications),
+the [workflows](#workflows), the [tasks](#tasks) or the [runs](#runs) are opened.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
@@ -73,6 +77,47 @@ from the 100-line cap and the project's own lint rules. The screens share the co
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
 tables. The tasks and runs screens use these and the theme's colours only. The editor keeps its own
 style sheet, `src/page.css`, and stays light in either scheme.
+
+## Notifications
+
+The notifications screen, `#notifications`, lists under **Needs attention** what needs it: first the
+runs that failed today, are not tests and are not marked as seen, the latest failure first, then the problems of
+[`GET /settings`](../server/README.md#settings) in the server's order. **Show** narrows the list to
+**Everything**, **Problems** or **Failed runs**, and the address holds the choice as
+`#notifications?show=problems` or `?show=failed`. A chip beside the heading counts the rows listed:
+"3 need attention" with both kinds, "2 problems" or "1 failed run" with one, or **All clear**; with
+no row a sentence says that nothing has failed today and every workflow can run, that there are no
+problems, or that no run has failed today.
+
+The failed runs are one `GET /runs?status=failed&test=false&limit=100`, of which those that failed
+since the browser's local midnight count, the midnight worked out at each read. A run counts by when
+it failed, so one that started the day before still does. The server lists runs by their start, so a
+run that started before the 100 read and failed after them is not listed. It is read when the page
+loads, every 60 seconds while the page is visible, and at once when the screen is opened; the
+sidebar's count shares it, adding the problems of the settings document the header holds. A read
+that fails keeps what the last one answered and shows the failure with **Try again**: its rows stay
+listed, as do the rows of the other read, but with no row left the panel is not drawn, since the
+sentence for nothing to attend to would speak for the read that failed. When all 100 runs read need
+attention, a sentence under the rows says that the newest 100 are shown and links to the runs
+narrowed to failed ones.
+
+A failed run's row shows its short ID and the task's last segment, how it failed, when it started
+("Today 03:12:11") after the name of the workflow that started it, if one did, and **Open run** with
+its short ID. How it failed is read from the run's trace once per run while the page is loaded, at
+most five at a time and only for the rows shown: the first call to fail and its error, or the error
+the run ended with before its first call, as the run page words them, then "A write had already
+completed." when the run page would show its write banner. Until then the row reads "Reading the
+run…", and after a failed read "The run could not be read." A problem's row names what its path is
+about: a connection, opened at `#connections/<name>`; a workflow by its name in the same settings
+answer, opened on its Configuration tab; the task told about failures, which opens Settings; the
+workspace; or the server. It shows the server's message and "Now".
+
+**Mark failed runs as seen**, shown with the panel while a failed run needs attention, whatever
+**Show** lists, keeps when the last of them failed in the browser's `localStorage`, and says how many
+it marked. A run that failed then or earlier is neither listed nor counted again; it stays on the
+Runs screens. A page keeps the later of that time and the one another page of the same browser kept
+before it. What the browser kept and cannot read back as a time counts as nothing kept. The server
+keeps no such mark, so each browser has its own.
 
 ## Runs
 
@@ -97,7 +142,8 @@ run at all the panel says that counts appear once something runs.
 The filters, **Workflow** (each workflow of the settings document by name), **Task**, **Status** and
 **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to `GET /runs` as
 `workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with `test=false`. The
-address `#runs?workflow=<id>` sets the Workflow filter alone; changing a filter leaves that address.
+address `#runs?workflow=<id>` sets the Workflow filter alone, and `#runs?status=<status>` the Status
+filter, one or both; changing a filter leaves that address.
 
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
 first eight characters linking to its page with the full ID as the tooltip, the task's last segment
@@ -253,7 +299,7 @@ polls it, marked "(polls)", or **Told about failures** for the failure task; and
 bind it, each by the last segment of its name with the full name as its tooltip. An empty cell shows a dash. With no row to show, the table reads **No tasks match**, then
 "Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
 task." for the unused across all tasks. A workspace that does not load is answered `400`: the screen
-shows the server's message, and the header's problems button lists the details. The tasks are read
+shows the server's message, and the header's problems button opens the details. The tasks are read
 when the page loads and each time the screen is opened, and the settings document is read with them.
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
