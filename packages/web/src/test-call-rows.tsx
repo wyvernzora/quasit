@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
+
 import { type CallPath, pathCeiling } from "./call-paths.js";
 import type { ReadState } from "./code-view.js";
 import type { ContractsAnswer } from "./may-call.js";
 import { Help } from "./panel.js";
 import { Reading } from "./read-failure.js";
+import type { RecordedAnswers } from "./recorded.js";
 import { TestCallRow } from "./test-call-row.js";
 import { type Modes, rowIndex, type TestMode } from "./test-modes.js";
 
@@ -15,18 +18,26 @@ interface Props {
   readonly mockErrors: ReadonlyMap<string, string>;
   readonly setMode: (target: string, mode: TestMode) => void;
   readonly setMock: (target: string, text: string) => void;
+  /** The entries a pin sends of the run the panel was opened from, by target, and its ID. */
+  readonly recorded: RecordedAnswers;
+  readonly runId: string | undefined;
+  readonly pin: (targets: readonly string[]) => void;
+  /** The offer to pin the run's answers, over the rows. */
+  readonly children: ReactNode;
 }
 
 /**
- * The test panel's "Calls this run can make": a row per path, or that the contracts are being read or why they could
- * not be; and, when the paths stop at the ceiling, what the server does with a target no row names.
+ * The test panel's "Calls this run can make": the offer to pin a run's answers, a row per path, or that the contracts
+ * are being read or why they could not be; and, when the paths stop at the ceiling, what the server does with a
+ * target no row names.
  */
-export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMode, setMock }: Props) {
+export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMode, setMock, ...run }: Props) {
   const index = rowIndex(paths?.rows ?? []);
   return (
     <div className="flex flex-col gap-0.5">
       <h3 className="text-[13px] font-bold text-ink-2">Calls this run can make</h3>
       <Help className="mb-1.5">Set before the run starts. Connection and built-in tools start refused.</Help>
+      {run.children}
       {paths === undefined ? (
         <Reading what="The tools it may call" error={contracts.error} onRetry={contracts.reload} />
       ) : (
@@ -34,6 +45,11 @@ export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMo
           <TestCallRow
             key={row.key}
             {...{ row, index, modes, setMode, setMock }}
+            pins={run.recorded}
+            runId={run.runId ?? ""}
+            onPin={() => {
+              run.pin([row.node.target]);
+            }}
             mock={mocks.get(row.node.target) ?? "{}"}
             error={mockErrors.get(row.node.target)}
           />

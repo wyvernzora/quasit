@@ -3,20 +3,21 @@ import { useMemo, useState } from "react";
 import { callPaths } from "./call-paths.js";
 import type { ReadState } from "./code-view.js";
 import { Chip } from "./chip.js";
-import { cn } from "./components/ui/utils.js";
-import { errorId, fieldId } from "./field-id.js";
-import { control, FieldError, invalid } from "./form-controls.js";
 import type { ContractsAnswer } from "./may-call.js";
 import type { Problem } from "./settings.js";
 import type { TaskEntry } from "./tasks.js";
 import { TestCallRows } from "./test-call-rows.js";
 import { TestFooter } from "./test-footer.js";
+import { TestInput } from "./test-input.js";
 import { modeCounts } from "./test-modes.js";
+import { TestOffer } from "./test-offer.js";
 import { againstText } from "./test-outcome.js";
+import { offerable } from "./test-pins.js";
 import { TestResults } from "./test-results.js";
 import { readStatus, type ReadStatus, testPlan } from "./test-run.js";
 import { refusalText, startTest, useTests } from "./test-store.js";
 import { useTestPlan } from "./use-test-plan.js";
+import { useTestSource } from "./use-test-source.js";
 
 interface Props {
   readonly task: TaskEntry;
@@ -33,10 +34,12 @@ interface Props {
 
 /**
  * The test panel of a task's Code tab: the typed input, a mode for each target the run can call, the run button and
- * the tests run since the page was loaded. Ctrl or ⌘ Enter anywhere in it does what the button does.
+ * the tests run since the page was loaded, and when it was opened from a run, that run's answers to pin. Ctrl or ⌘
+ * Enter anywhere in it does what the button does.
  */
 export function TaskTestPanel({ task, tasks, commit, contracts, check, problems, errors, shown }: Props) {
-  const { input, modes, mocks, setInput, setMode, setMock } = useTestPlan(task.name);
+  const { input, modes, mocks, pins, pin, unpin, takeRun, setInput, setMode, setMock } = useTestPlan(task.name);
+  const { source, recorded, read, status, waiting } = useTestSource(task.name, takeRun);
   const { tests, starting } = useTests(task.name);
   const [refusal, setRefusal] = useState<string>();
   // The paths change only with what they are read from, not with each key typed into the input.
@@ -46,13 +49,14 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
   );
   const rows = paths?.rows;
   const plan = testPlan({
-    ...{ task: task.name, rows: rows ?? [], modes, mocks, input, errors, starting, check },
-    contracts: readStatus(contracts),
+    ...{ task: task.name, rows: rows ?? [], modes, mocks, input, errors, starting, check, recorded },
+    ...{ contracts: readStatus(contracts), source: waiting },
   });
+  const pinned = new Set([...modes].filter(([, mode]) => mode === "pinned").map(([target]) => target));
   const run = () => {
     if (plan.disabled || plan.body === undefined) return;
     setRefusal(undefined);
-    void startTest(task.name, plan.body).then(outcome => {
+    void startTest(task.name, plan.body, pinned).then(outcome => {
       if (outcome && "error" in outcome) setRefusal(refusalText(outcome.error, task.name));
     });
   };
@@ -72,24 +76,24 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
           <h2 className="text-[16px] font-bold">Test</h2>
           <Chip>against {againstText(commit)}</Chip>
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={fieldId("test-input")} className="font-semibold">
-            Input
-          </label>
-          <textarea
-            {...invalid("test-input", plan.inputError)}
-            rows={Math.min(14, input.split("\n").length + 1)}
-            spellCheck={false}
-            className={cn(control, "resize-y p-2 font-mono text-[12px] leading-[18px] whitespace-pre")}
-            value={input}
-            onChange={event => {
-              setInput(event.target.value);
-            }}
-          />
-          {plan.inputError !== undefined && <FieldError id={errorId("test-input")}>{plan.inputError}</FieldError>}
-        </div>
-        <TestCallRows {...{ paths, contracts, modes, mocks, setMode, setMock }} mockErrors={plan.mockErrors} />
-        <TestFooter plan={plan} counts={modeCounts(rows ?? [], modes)} refusal={refusal} onRun={run} />
+        <TestInput task={task.name} {...{ source, input, setInput, unpin, shown }} error={plan.inputError} />
+        <TestCallRows
+          {...{ paths, contracts, modes, mocks, setMode, setMock, recorded, pin }}
+          runId={source?.runId}
+          mockErrors={plan.mockErrors}
+        >
+          {source && (
+            <TestOffer
+              runId={source.runId}
+              targets={offerable(rows ?? [], recorded, pins)}
+              reading={status === "reading"}
+              error={read.error}
+              onRetry={read.reload}
+              onPin={pin}
+            />
+          )}
+        </TestCallRows>
+        <TestFooter plan={plan} counts={modeCounts(rows ?? [], modes, recorded)} refusal={refusal} onRun={run} />
         {tests.length > 0 && <TestResults tests={tests} shown={shown} />}
       </div>
     </aside>

@@ -57,3 +57,10 @@ export function task(name: string) {
 
 /** The rows of a task's granted tree, with the contracts above and no problems. */
 export const rowsOf = (name: string) => callPaths(task(name), tasks, contracts, []).rows;
+
+// A chain of tasks: chain/root calls chain/mid, which calls the prompt task chain/leaf.
+const chainRoot = entry("chain/root", "typescript", ["chain/mid"]);
+const chain = [chainRoot, entry("chain/mid", "typescript", ["chain/leaf"]), entry("chain/leaf", "inference", [])];
+
+/** The rows of chain/root: chain/mid, and chain/leaf under it. */
+export const chainRows = callPaths(chainRoot, chain, contracts, []).rows;

@@ -3,7 +3,7 @@ import { callName, flatCalls } from "./call-facts.js";
 import { runError } from "./failure.js";
 import { statusLook } from "./run-status.js";
 import { shortCommit, shortRun } from "./run-words.js";
-import { callTree } from "./trace.js";
+import { type Call, callTree } from "./trace.js";
 
 /** The version a test ran, as the test panel names it: the published commit, short, or the working tree. */
 export const againstText = (commit: string | undefined) =>
@@ -52,4 +52,20 @@ export function endText(n: number, answer: RunAnswer) {
       ? ""
       : " It made " + String(count) + " live call" + (count === 1 ? "" : "s") + ": " + names.join(", ") + ".";
   return "Test " + String(n) + " " + outcome + ". Recorded as run " + shortRun(run.runId) + "." + live;
+}
+
+/**
+ * How a test's call was answered, as the panel set it: "Pinned" for a call of a target that was pinned, whichever of
+ * its entries answered it, since a target recorded with one input is sent as a fixed answer; else "Mocked" for a fixed
+ * answer; none for a call that ran, was made or was refused.
+ */
+export function answeredWord(call: Call, pinned: ReadonlySet<string>) {
+  if (call.mode !== "pinned" && call.mode !== "mocked") return undefined;
+  return pinned.has(call.name) || call.mode === "pinned" ? "Pinned" : "Mocked";
+}
+
+/** A call's mode in a test, in the console's word: how the panel had it answered, or how the trace says it was made. */
+export function modeWord(call: Call, pinned: ReadonlySet<string>) {
+  const mode = call.mode ?? "live";
+  return answeredWord(call, pinned) ?? mode.charAt(0).toUpperCase() + mode.slice(1);
 }

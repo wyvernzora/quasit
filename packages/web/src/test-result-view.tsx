@@ -1,22 +1,26 @@
 import { useRef, useState } from "react";
 
 import type { RunAnswer } from "./api.js";
-import { modes } from "./call-extras.js";
 import { callName, flatCalls, outcomeLine, treeMove } from "./call-facts.js";
-import { JsonBlock } from "./code-blocks.js";
 import { cn } from "./components/ui/utils.js";
 import { Icon } from "./icon.js";
 import { statusLook } from "./run-status.js";
-import { resultCaption, stoppedLine } from "./test-outcome.js";
+import { TestCallBox } from "./test-call-box.js";
+import { modeWord, resultCaption, stoppedLine } from "./test-outcome.js";
+import type { TestResult } from "./test-store.js";
 import { callTree } from "./trace.js";
-
-const heading = "text-[13px] font-bold text-ink-2";
 
 /**
  * One test's outcome: the caption, why it stopped, its calls as a tree with each call's mode and its output in brief or
  * how it failed, and the selected call's input and output. The tree is one tab stop: Up, Down, Home and End move.
  */
-export function TestResultView({ n, answer }: { readonly n: number; readonly answer: RunAnswer | undefined }) {
+export function TestResultView({
+  test: { n, pinned },
+  answer,
+}: {
+  readonly test: TestResult;
+  readonly answer: RunAnswer | undefined;
+}) {
   const [picked, setPicked] = useState<string>();
   const elements = useRef<(HTMLButtonElement | null)[]>([]);
   if (!answer) return <p className="text-muted-foreground">Reading the run…</p>;
@@ -75,9 +79,7 @@ export function TestResultView({ n, answer }: { readonly n: number; readonly ans
                 <span className="font-mono text-[12px] font-semibold" title={each.name}>
                   {callName(each)}
                 </span>{" "}
-                {depth > 0 && (
-                  <span className="text-[12.5px] text-muted-foreground">{modes[each.mode ?? "live"].word}</span>
-                )}
+                {depth > 0 && <span className="text-[12.5px] text-muted-foreground">{modeWord(each, pinned)}</span>}
                 <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
                   {outcomeLine(each)}
                 </span>
@@ -86,17 +88,7 @@ export function TestResultView({ n, answer }: { readonly n: number; readonly ans
           );
         })}
       </div>
-      {call && (
-        <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card px-2.5 py-2">
-          <strong className="font-mono text-[12.5px]" title={call.name}>
-            {callName(call)}
-          </strong>
-          <h3 className={heading}>Input</h3>
-          <JsonBlock payload={call.input} />
-          {call.output && <h3 className={heading}>Output, {call.mode === "mocked" ? "Mocked" : "Ran"}</h3>}
-          {call.output && <JsonBlock payload={call.output} />}
-        </div>
-      )}
+      {call && <TestCallBox call={call} pinned={pinned} />}
     </>
   );
 }

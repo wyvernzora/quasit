@@ -1,10 +1,13 @@
 import { modes as looks } from "./call-extras.js";
 import type { CallPath } from "./call-paths.js";
 import { cn } from "./components/ui/utils.js";
+import { ConsoleButton } from "./console-button.js";
 import { errorId } from "./field-id.js";
 import { control, FieldError, invalid } from "./form-controls.js";
 import { Icon } from "./icon.js";
+import type { RecordedAnswers } from "./recorded.js";
 import { blockedBy, modeChoices, type Modes, modeOf, type RowIndex, rowText, type TestMode } from "./test-modes.js";
+import { pinText } from "./test-pins.js";
 
 interface Props {
   readonly row: CallPath;
@@ -17,19 +20,25 @@ interface Props {
   readonly error: string | undefined;
   readonly setMode: (target: string, mode: TestMode) => void;
   readonly setMock: (target: string, text: string) => void;
+  /** The entries a pin sends by target, as the panel's source run recorded them, and the run's ID. */
+  readonly pins: RecordedAnswers;
+  readonly runId: string;
+  readonly onPin: () => void;
 }
 
 /**
  * One call path of the test panel as the design draws it, indented by its depth: the mode's icon, the target and its
  * kind, the mode of its target, which every row of that target shares, or that the run never reaches it; what that
- * mode does; and for a mocked target the answer it gets.
+ * mode does; the button that pins the answer its run recorded; and for a mocked target the answer it gets.
  */
-export function TestCallRow({ row, index, modes, mock, error, setMode, setMock }: Props) {
+export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, pins, runId, onPin }: Props) {
   const { target, title, sub } = row.node;
-  const blocked = blockedBy(row, index, modes) !== undefined;
+  const recorded = pins.get(target);
+  const blocked = blockedBy(row, index, modes, pins) !== undefined;
   const mode = modeOf(row, modes);
   const look = blocked ? { icon: "off" as const, tone: "text-muted-foreground" } : looks[mode];
-  const { text, warn } = rowText(row, index, modes);
+  const pinned = recorded && pinText(recorded, runId, row.node.task !== undefined);
+  const { text, warn } = rowText(row, index, modes, pinned, pins);
   const field = "mock " + row.key;
   return (
     <div className="flex flex-col gap-1 border-t border-hairline py-[7px]" style={{ paddingLeft: row.depth * 16 }}>
@@ -52,7 +61,7 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock }
               setMode(target, event.target.value as TestMode);
             }}
           >
-            {modeChoices(row).map(choice => (
+            {modeChoices(row, recorded !== undefined).map(choice => (
               <option key={choice} value={choice}>
                 {looks[choice].word}
               </option>
@@ -61,6 +70,17 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock }
         )}
       </div>
       <span className={cn("text-[12.5px] text-muted-foreground", warn && "font-semibold text-warn")}>{text}</span>
+      {recorded && !blocked && mode !== "pinned" && (
+        <ConsoleButton
+          small
+          aria-label={"Pin the recorded answer for " + row.key}
+          className="self-start"
+          onClick={onPin}
+        >
+          <Icon name="pinned" />
+          Pin recorded answer
+        </ConsoleButton>
+      )}
       {mode === "mocked" && !blocked && (
         <>
           <input

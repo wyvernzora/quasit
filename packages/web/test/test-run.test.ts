@@ -7,7 +7,7 @@ import { refusalText } from "../src/test-store.js";
 import { callPaths } from "../src/call-paths.js";
 import type { TaskEntry } from "../src/tasks.js";
 
-import { contracts, rowsOf } from "./task-code-fixtures.js";
+import { chainRows, contracts, rowsOf } from "./task-code-fixtures.js";
 
 const rows = rowsOf("helpdesk/triage");
 const plan = (modes: Record<string, TestMode>, more: Partial<Parameters<typeof testPlan>[0]> = {}) =>
@@ -21,6 +21,8 @@ const plan = (modes: Record<string, TestMode>, more: Partial<Parameters<typeof t
     starting: false,
     contracts: "read",
     check: "read",
+    recorded: new Map(),
+    source: undefined,
     ...more,
   });
 const map = (entries: Record<string, string>) => new Map(Object.entries(entries));
@@ -65,6 +67,8 @@ test("a tool under a task that does not run is not live, nor counted as a write"
     starting: false,
     contracts: "read",
     check: "read",
+    recorded: new Map(),
+    source: undefined,
   });
   expect(mocked.body?.test.answers).toEqual({ "helpdesk/route": [{ output: {} }] });
 });
@@ -154,6 +158,8 @@ test("a target named as a member of every object is sent, refused or accepted as
       starting: false,
       contracts: "read",
       check: "read",
+      recorded: new Map(),
+      source: undefined,
     });
   const sent = oddPlan(named('{"a":1}'));
   expect(JSON.parse(JSON.stringify(sent.body?.test.answers))).toEqual(
@@ -208,4 +214,78 @@ test("a tool set live whose only rows are under a task that does not run is not 
   );
   expect(nested.body?.test.live).toEqual([]);
   expect(nested).toMatchObject({ label: "Run test", risk: false, note: "No live calls outside Quasit." });
+});
+
+const recorded = new Map([
+  ["helpdesk/classify", [{ output: { category: "billing" } }]],
+  [
+    "kv/get",
+    [
+      { input: { key: "1" }, output: { found: true } },
+      { input: { key: "2" }, output: { found: false } },
+    ],
+  ],
+]);
+
+test("a pinned target is sent the answers its run recorded, and never as live", () => {
+  const sent = plan(
+    { "helpdesk/classify": "pinned", "kv/get": "pinned", "kv/set": "live" },
+    { recorded, source: undefined },
+  );
+  expect(sent.disabled).toBe(false);
+  expect(sent.body?.test).toEqual({
+    live: ["kv/set"],
+    answers: {
+      "helpdesk/classify": [{ output: { category: "billing" } }],
+      "kv/get": [
+        { input: { key: "1" }, output: { found: true } },
+        { input: { key: "2" }, output: { found: false } },
+      ],
+    },
+  });
+  expect(sent.note).toBe("kv/set will change real data.");
+});
+
+test("a pinned target without its answers sends nothing, while its run is read or when it could not be", () => {
+  const pinned = { "kv/get": "pinned" } as const;
+  for (const [source, note] of [
+    ["reading", "Reading the run."],
+    ["failed", "The run could not be read."],
+    [undefined, "Reading the run."],
+  ] as const) {
+    expect(plan(pinned, { source }), source).toMatchObject({ disabled: true, note, warn: false, body: undefined });
+  }
+});
+
+test("while a chosen run is not applied nothing is sent, whether or not anything is pinned", () => {
+  for (const [source, note] of [
+    ["reading", "Reading the run."],
+    ["failed", "The run could not be read."],
+  ] as const) {
+    for (const modes of [{}, { "kv/get": "pinned" }, { "kv/set": "live" }] as const) {
+      expect(plan(modes, { source, recorded }), source).toMatchObject({ disabled: true, note, body: undefined });
+    }
+  }
+  // Once it is applied, or when none was chosen, the plan is what the panel holds.
+  expect(plan({}, { source: undefined })).toMatchObject({ disabled: false, note: "No live calls outside Quasit." });
+});
+
+test("under a task pinned by input the rows are sent as under a task that runs; under one fixed answer only answers are", () => {
+  const modes = { "chain/mid": "pinned", "chain/leaf": "mocked" } as const;
+  const mid = [
+    { input: { a: 1 }, output: { m: 1 } },
+    { input: { a: 2 }, output: { m: 2 } },
+  ];
+  const more = { task: "chain/root", rows: chainRows, mocks: map({ "chain/leaf": '{"text":"mocked"}' }) };
+  const byInput = plan(modes, { ...more, recorded: new Map([["chain/mid", mid]]) });
+  expect(byInput.body?.test.answers).toEqual({ "chain/mid": mid, "chain/leaf": [{ output: { text: "mocked" } }] });
+  // The rows are capped, so a target under an answered task may still be reached by a path that is not listed.
+  const leaf = [{ output: { text: "recorded" } }];
+  const fixed = { "chain/mid": [{ output: { m: 1 } }], "chain/leaf": leaf };
+  const pinned = { "chain/mid": "pinned", "chain/leaf": "pinned" } as const;
+  expect(plan(pinned, { ...more, recorded: new Map(Object.entries(fixed)) }).body?.test.answers).toEqual(fixed);
+  expect(plan(modes, { ...more, recorded: new Map([["chain/mid", fixed["chain/mid"]]]) }).body?.test.answers).toEqual({
+    "chain/mid": fixed["chain/mid"],
+    "chain/leaf": [{ output: { text: "mocked" } }],
+  });
 });

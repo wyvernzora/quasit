@@ -1,6 +1,9 @@
 import type { CallPath } from "./call-paths.js";
 import { parsed } from "./field-values.js";
 import { modeOf, type Modes, reachedRows } from "./test-modes.js";
+import type { RecordedAnswers } from "./recorded.js";
+import { pinnedAnswers } from "./test-pins.js";
+import { unread } from "./test-wait.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -17,7 +20,7 @@ export function jsonObject(text: string): { value: JsonObject } | { error: strin
 /** Where a read the plan waits for stands. */
 export type ReadStatus = "read" | "reading" | "failed";
 
-interface Plan {
+export interface Plan {
   readonly task: string;
   readonly rows: readonly CallPath[];
   readonly modes: Modes;
@@ -32,20 +35,15 @@ interface Plan {
   readonly contracts: ReadStatus;
   /** `POST /check`, without which the errors are not known; none for a task without a path, which is not checked. */
   readonly check: ReadStatus | undefined;
+  /** The answers recorded by the run the panel was opened from, which the pinned targets are sent. */
+  readonly recorded: RecordedAnswers;
+  /** `GET /runs/<id>` of a run chosen whose input and answers are not taken yet, none when no run waits for that. */
+  readonly source: ReadStatus | undefined;
 }
 
 /** Where a read as `useRead` holds it stands. */
 export const readStatus = ({ data, error }: { readonly data?: unknown; readonly error?: string }): ReadStatus =>
   data !== undefined ? "read" : error !== undefined ? "failed" : "reading";
-
-/** Why the plan cannot be known yet: a read it needs is under way or failed, the contracts' first. */
-function unread({ contracts, check }: Pick<Plan, "contracts" | "check">) {
-  if (contracts === "reading") return "Reading the tools it may call.";
-  if (contracts === "failed") return "The tools it may call could not be read.";
-  if (check === "reading") return "Reading the check.";
-  if (check === "failed") return "The check could not be read.";
-  return undefined;
-}
 
 const unique = (names: readonly string[]) => [...new Set(names)];
 
@@ -54,19 +52,20 @@ const plural = (count: number, noun: string) => String(count) + " " + noun + (co
 
 /**
  * What a test of the panel's plan would send and how the run button shows it. Only the tools of rows the run can
- * reach are live, each named once. Every mocked target is sent its answer, a JSON object as the input must be, also
- * one whose rows are all under a task that does not run: the rows are capped, so the run may reach it by a path that
- * is not listed, and an answer nothing calls costs nothing. The button warns of each target that will write for real,
- * and runs nothing until the contracts and the check are read, nor while the strip shows errors, the input or an
- * answer is not valid, or a test is being started.
+ * reach are live, each named once. Every pinned target is sent what its run recorded and every mocked one its
+ * answer, a JSON object as the input must be, also one whose rows are all under a task that does not run: the rows
+ * are capped, so the run may reach it by a path that is not listed, and an answer nothing calls costs nothing. The
+ * button warns of each target that will write for real, and runs nothing until the contracts and the check are read,
+ * nor while the strip shows errors, the input or an answer is not valid, or a test is being started.
  */
-export function testPlan({ task, rows, modes, mocks, input, errors, starting, ...status }: Plan) {
-  const waiting = unread(status);
-  const reached = reachedRows(rows, modes);
+export function testPlan({ task, rows, modes, mocks, input, errors, starting, recorded, ...status }: Plan) {
+  const reached = reachedRows(rows, modes, recorded);
+  const pinned = unique(rows.filter(row => modeOf(row, modes) === "pinned").map(row => row.node.target));
+  const { answers, missing } = pinnedAnswers(pinned, recorded);
+  const waiting = unread(status, missing);
   const liveTools = reached.filter(({ row, mode }) => mode === "live" && row.node.task === undefined);
   const live = unique(liveTools.map(({ row }) => row.node.target));
   const writes = unique(liveTools.filter(({ row }) => row.writes).map(({ row }) => row.node.target));
-  const answers = new Map<string, { output: JsonObject }[]>();
   const mockErrors = new Map<string, string>();
   for (const row of rows) {
     const { target } = row.node;

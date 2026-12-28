@@ -1,8 +1,16 @@
 import { expect, test } from "vitest";
 
 import type { RunAnswer, RunSummary } from "../src/api.js";
-import { againstText, endText, resultCaption, resultLabel, stoppedLine } from "../src/test-outcome.js";
-import type { RunEvent } from "../src/trace.js";
+import {
+  againstText,
+  answeredWord,
+  endText,
+  modeWord,
+  resultCaption,
+  resultLabel,
+  stoppedLine,
+} from "../src/test-outcome.js";
+import { callTree, type RunEvent } from "../src/trace.js";
 
 const runId = "7491a7a5-0000-4000-8000-000000000000";
 const answer = (status: string, events: object[], more: Partial<RunSummary> = {}): RunAnswer => ({
@@ -76,4 +84,34 @@ test("the toast says how a test ended, the run it was recorded as and the live c
     "Test 3 succeeded. Recorded as run 7491a7a5.",
   );
   expect(endText(4, answer("cancelled", [root]))).toBe("Test 4 was cancelled. Recorded as run 7491a7a5.");
+});
+
+test("a call of a target the panel pinned reads Pinned, also when the server answered it as a fixed answer", () => {
+  const run = answer("succeeded", [
+    root,
+    tool("a", "kv/get", "mocked"),
+    tool("b", "kv/list", "mocked"),
+    tool("c", "kv/set", "pinned"),
+    tool("d", "kv/del", "live"),
+    tool("e", "kv/put", "refused"),
+    ...["a", "b", "c", "d"].map(id => done(id)),
+    done("e", "failed"),
+    done("root"),
+  ]);
+  const [top] = callTree(run.events, "succeeded");
+  const calls = new Map((top?.children ?? []).map(call => [call.name, call]));
+  const pinned = new Set(["kv/get", "kv/del", "kv/put"]);
+  const word = (name: string) => {
+    const call = calls.get(name);
+    if (!call) throw new Error("No call " + name);
+    return [answeredWord(call, pinned), modeWord(call, pinned)];
+  };
+  expect(word("kv/get")).toEqual(["Pinned", "Pinned"]);
+  expect(word("kv/list")).toEqual(["Mocked", "Mocked"]);
+  expect(word("kv/set")).toEqual(["Pinned", "Pinned"]);
+  // A pinned target's call with another input was made or refused, not answered.
+  expect(word("kv/del")).toEqual([undefined, "Live"]);
+  expect(word("kv/put")).toEqual([undefined, "Refused"]);
+  if (!top) throw new Error("No root");
+  expect(modeWord(top, pinned)).toBe("Live");
 });
