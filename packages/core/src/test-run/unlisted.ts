@@ -35,6 +35,8 @@ export function unlistedTools(
   needed: ReadonlyMap<string, ToolBinding["expected"]>,
   modes: CallModes | undefined,
 ) {
-  if (!modes || failureCode(error) !== codes.unavailable || [...needed.keys()].some(modes.live)) throw error;
+  if (!modes || failureCode(error) !== codes.unavailable || [...needed.keys()].some(modes.live)) {
+    throw error;
+  }
   return new Map([...needed].map(([name, expected]) => [name, unlisted(name, expected)]));
 }

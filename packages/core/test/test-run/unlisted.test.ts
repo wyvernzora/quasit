@@ -43,7 +43,8 @@ it.each([
   const replayed = await engine.invoke("root", { alias: "get", args }, { test: { answers } });
   expect(replayed.output).toEqual({ out: { got: 1 } });
   expect(replayed.output).toEqual(listed.output);
-  const [before, after] = [(await starts(listed.runId))[1], (await starts(replayed.runId))[1]];
+  const before = (await starts(listed.runId))[1];
+  const after = (await starts(replayed.runId))[1];
   expect(after?.input).toEqual(before?.input);
   expect(after).toMatchObject({ name: "api/get", mode: "pinned", unlisted: true });
   expect(conn.execute).not.toHaveBeenCalled();

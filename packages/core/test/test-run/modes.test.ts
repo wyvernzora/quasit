@@ -46,7 +46,9 @@ describe.each(["host", "conn", "child"] as const)("a call of the %s target", ali
     expect(got.output).toEqual({ out: { pinned: 1 } });
     expect(got.start).toMatchObject({ name: target, mode: "pinned", input: { value: args } });
     expect(got.opened).toEqual(["root"]);
-    if (got.executed) expect(got.executed).not.toHaveBeenCalled();
+    if (got.executed) {
+      expect(got.executed).not.toHaveBeenCalled();
+    }
   });
 
   it("is mocked by an answer without input", async () => {
@@ -54,7 +56,9 @@ describe.each(["host", "conn", "child"] as const)("a call of the %s target", ali
     expect(got.output).toEqual({ out: { mocked: 1 } });
     expect(got.start).toMatchObject({ name: target, mode: "mocked" });
     expect(got.opened).toEqual(["root"]);
-    if (got.executed) expect(got.executed).not.toHaveBeenCalled();
+    if (got.executed) {
+      expect(got.executed).not.toHaveBeenCalled();
+    }
   });
 
   it("prefers the recorded call to the fixed answer, and either to live", async () => {
@@ -63,7 +67,9 @@ describe.each(["host", "conn", "child"] as const)("a call of the %s target", ali
     expect(got.output).toEqual({ out: { pinned: 1 } });
     const fixed = await run({ live: [target], answers: { [target]: [{ output: { mocked: 1 } }] } });
     expect(fixed.output).toEqual({ out: { mocked: 1 } });
-    if (fixed.executed) expect(fixed.executed).not.toHaveBeenCalled();
+    if (fixed.executed) {
+      expect(fixed.executed).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -149,8 +155,9 @@ it("matches a recorded input by JSON equality, after the binding's pins are merg
     { ...reordered, nested: { x: [1, { y: 2 }], z: null, extra: 1 } },
     { ...reordered, n: "0" },
     { ...reordered, key: "k", n: 0, nested: { x: [1, { y: "2" }], z: null } },
-  ])
+  ]) {
     await expect(failure(run(different))).resolves.toMatchObject({ code: codes.tool });
+  }
   expect(host.execute).not.toHaveBeenCalled();
 });
 
@@ -182,11 +189,13 @@ it("uses the first recorded call equal to the input, whatever the order of its k
   };
   const run = async (inner: JsonObject) =>
     (await engine.invoke("root", { alias: "host", args: input(inner) }, { test: { answers } })).output;
-  for (let index = 0; index < 2; index++)
+  for (let index = 0; index < 2; index++) {
     await expect(run({ list: [0, { a: [2], b: 1 }] })).resolves.toEqual({ out: { first: 1 } });
+  }
   await expect(run({ list: [[1], { a: null }] })).resolves.toEqual({ out: { nested: 1 } });
-  for (const inner of [{ list: [1, null] }, { list: [] }])
+  for (const inner of [{ list: [1, null] }, { list: [] }]) {
     await expect(run(inner)).rejects.toMatchObject({ code: codes.tool });
+  }
 });
 
 it("lets the calling task catch a refused call, which names its target", async () => {

@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import { codes, QuasitError } from "../errors.js";
 import type { Json, JsonObject } from "../json.js";
 
@@ -21,9 +23,15 @@ export type CallMode = "pinned" | "mocked" | "live" | "refused";
  * numbers compare by value, so `0` and `-0` are one.
  */
 function canonical(value: Json): string {
-  if (typeof value === "number") return String(value);
-  if (typeof value !== "object" || value === null) return JSON.stringify(value);
-  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (typeof value === "number") {
+    return String(value);
+  }
+  if (typeof value !== "object" || value === null) {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonical).join(",") + "]";
+  }
   const keys = Object.keys(value).sort();
   return "{" + keys.map(key => JSON.stringify(key) + ":" + canonical(value[key] as Json)).join(",") + "}";
 }
@@ -42,35 +50,67 @@ const isList = (value: unknown): value is readonly unknown[] => Array.isArray(va
 /** Whether the object has no member but these. */
 const only = (value: JsonObject, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key));
 
+function isAnswer(entry: unknown): entry is JsonObject & { output: JsonObject } {
+  return isObject(entry) && only(entry, ["input", "output"]) && isObject(entry.output);
+}
+
 /** One target's answers, or undefined when they are not a list of answers with at most one fixed. */
 function readAnswers(entries: unknown): Answers | undefined {
-  if (!isList(entries)) return undefined;
+  if (!isList(entries)) {
+    return undefined;
+  }
   const recorded = new Map<string, JsonObject>();
   let fixed: JsonObject | undefined;
   for (const entry of entries) {
-    if (!isObject(entry) || !only(entry, ["input", "output"]) || !isObject(entry.output)) return undefined;
-    if (entry.input === undefined && fixed === undefined) fixed = entry.output;
-    else if (isObject(entry.input)) {
+    if (!isAnswer(entry)) {
+      return undefined;
+    }
+    if (entry.input === undefined && fixed === undefined) {
+      fixed = entry.output;
+    } else if (isObject(entry.input)) {
       const key = canonical(entry.input);
-      if (!recorded.has(key)) recorded.set(key, entry.output);
-    } else return undefined;
+      if (!recorded.has(key)) {
+        recorded.set(key, entry.output);
+      }
+    } else {
+      return undefined;
+    }
   }
   return { recorded, ...(fixed && { fixed }) };
+}
+
+/** Each target's answers, without the targets that have none, or undefined when one target's are not answers. */
+function answersByTarget(answers: JsonObject) {
+  const byTarget = new Map<string, Answers>();
+  for (const [target, entries] of Object.entries(answers)) {
+    const read = readAnswers(entries);
+    if (!read) {
+      return undefined;
+    }
+    if (read.recorded.size || read.fixed) {
+      byTarget.set(target, read);
+    }
+  }
+  return byTarget;
 }
 
 /** Read the plan once, from a copy, so the host cannot change it while the run reads it. */
 function copyPlan(plan: unknown) {
   const copy: unknown = structuredClone(plan);
-  if (!isObject(copy) || !only(copy, ["live", "answers"])) return undefined;
-  const { live = [], answers = {} } = copy;
-  if (!isObject(answers)) return undefined;
-  const byTarget = new Map<string, Answers>();
-  for (const [target, entries] of Object.entries(answers)) {
-    const read = readAnswers(entries);
-    if (!read) return undefined;
-    if (read.recorded.size || read.fixed) byTarget.set(target, read);
+  if (!isObject(copy) || !only(copy, ["live", "answers"])) {
+    return undefined;
   }
-  if (!isList(live) || !live.every(grant => typeof grant === "string")) return undefined;
+  const { live = [], answers = {} } = copy;
+  if (!isObject(answers)) {
+    return undefined;
+  }
+  const byTarget = answersByTarget(answers);
+  if (!byTarget) {
+    return undefined;
+  }
+  if (!isList(live) || !live.every(grant => typeof grant === "string")) {
+    return undefined;
+  }
   return { live, byTarget };
 }
 
@@ -85,14 +125,18 @@ export function callModes(plan: unknown) {
   } catch {
     read = undefined;
   }
-  if (!read) throw new QuasitError(codes.invalid, "Invalid test plan");
+  if (!read) {
+    throw new QuasitError(codes.invalid, "Invalid test plan");
+  }
   const { live, byTarget } = read;
   return {
     /** The first recorded answer whose input equals the call's full input, or else the fixed answer. */
     answer(target: string, input: JsonObject) {
       const found = byTarget.get(target);
       const recorded = found?.recorded.get(canonical(input));
-      if (recorded) return { mode: "pinned" as const, output: recorded };
+      if (recorded) {
+        return { mode: "pinned" as const, output: recorded };
+      }
       return found?.fixed && { mode: "mocked" as const, output: found.fixed };
     },
     /** Whether the target has at least one answer. */

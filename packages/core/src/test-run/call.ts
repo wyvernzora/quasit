@@ -14,7 +14,9 @@ import type { CallMode, CallModes } from "./plan.js";
  */
 function substitute(target: BoundTool, mode: CallMode, output: JsonObject): BoundTool {
   const execute = () => Promise.resolve(output);
-  if (!("task" in target)) return { ...target, mode, tool: { ...target.tool, execute } };
+  if (!("task" in target)) {
+    return { ...target, mode, tool: { ...target.tool, execute } };
+  }
   const { manifest, revision } = target.task;
   const { name, description, driver, input, output: result } = manifest;
   const contract = { name, description, input, output: result };
@@ -28,11 +30,17 @@ function substitute(target: BoundTool, mode: CallMode, output: JsonObject): Boun
  */
 export function testCall(call: ReturnType<typeof pinCall>, modes: CallModes | undefined): ReturnType<typeof pinCall> {
   const { target, input } = call;
-  if (!modes) return call;
+  if (!modes) {
+    return call;
+  }
   const name = "task" in target ? target.task.manifest.name : target.tool.contract.name;
   const answer = modes.answer(name, input.data);
-  if (answer) return { input, target: substitute(target, answer.mode, answer.output) };
-  if ("task" in target) return call;
+  if (answer) {
+    return { input, target: substitute(target, answer.mode, answer.output) };
+  }
+  if ("task" in target) {
+    return call;
+  }
   return { input, target: { ...target, mode: modes.live(name) ? "live" : "refused" } };
 }
 
