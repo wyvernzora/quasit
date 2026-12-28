@@ -21,7 +21,9 @@ type Schema = Readonly<Record<string, unknown>> & { readonly $ref?: string };
 
 /** What a local reference such as `#/components/schemas/Failure` points at. */
 function resolve<T extends { readonly $ref?: string }>(value: T): T {
-  if (value.$ref === undefined) return value;
+  if (value.$ref === undefined) {
+    return value;
+  }
   const target = value.$ref
     .slice("#/".length)
     .split("/")
@@ -39,12 +41,13 @@ test("the document names no server and no security scheme", () => {
   expect(document.security).toEqual([]);
   for (const [path, item] of Object.entries(apiDocument.paths)) {
     expect([path, (item as Record<string, unknown>).servers]).toEqual([path, undefined]);
-    for (const [method, operation] of Object.entries(item))
+    for (const [method, operation] of Object.entries(item)) {
       expect([path, method, (operation as unknown as Record<string, unknown>).servers]).toEqual([
         path,
         method,
         undefined,
       ]);
+    }
   }
 });
 
@@ -59,7 +62,9 @@ test("every operation has a lowerCamelCase operationId, a one-line summary and a
 });
 
 test("every answer has an explicit status, never `default`, and success is 200, 201, 202 or 204", () => {
-  for (const { name, status } of answers) expect([name, status]).toEqual([name, expect.stringMatching(/^[1-5]\d\d$/)]);
+  for (const { name, status } of answers) {
+    expect([name, status]).toEqual([name, expect.stringMatching(/^[1-5]\d\d$/)]);
+  }
   for (const { name, operation } of operations) {
     const successes = Object.keys(operation.responses).filter(status => status.startsWith("2"));
     expect([name, successes.every(status => ["200", "201", "202", "204"].includes(status))]).toEqual([name, true]);
@@ -82,8 +87,9 @@ test("a 200 or 201 JSON body is an object schema at the top, and every error is 
         undefined,
       ]);
     }
-    if (/^[45]/.test(status))
+    if (/^[45]/.test(status)) {
       expect([name, status, schema && resolve(schema)]).toEqual([name, status, failure.Failure]);
+    }
   }
 });
 
@@ -145,11 +151,17 @@ const optional = [
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */
 function leftOut(schema: Schema | undefined, name: string, seen: Set<string>): string[] {
-  if (schema === undefined) return [];
-  if (schema.$ref === undefined) return leftOutHere(schema, name, seen);
+  if (schema === undefined) {
+    return [];
+  }
+  if (schema.$ref === undefined) {
+    return leftOutHere(schema, name, seen);
+  }
   const named = schema.$ref.split("/").at(-1) ?? name;
   const beside = leftOutHere(schema, named, seen);
-  if (seen.has(named)) return beside;
+  if (seen.has(named)) {
+    return beside;
+  }
   seen.add(named);
   return [...leftOut(resolve(schema), named, seen), ...beside];
 }
@@ -202,7 +214,9 @@ const open = [
 
 /** Where the document declares an object without saying what else it may hold, as JSON Pointers. */
 function leftOpen(value: unknown, at: string): string[] {
-  if (!isSchema(value)) return [];
+  if (!isSchema(value)) {
+    return [];
+  }
   const here = value.type === "object" && !("additionalProperties" in value) ? [at] : [];
   const inner = Object.entries(value).flatMap(([key, held]) =>
     leftOpen(held, `${at}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`),
