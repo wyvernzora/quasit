@@ -19,7 +19,7 @@ export function documentPath(path: string) {
   return path.replace(/:(\w+)(\{[^}]*\})?/g, "{$1}");
 }
 
-const ajv = new Ajv2020({ strict: true });
+const ajv = new Ajv2020({ strict: true, discriminator: true });
 ajv.addVocabulary(["openapi", "info", "security", "tags", "paths", "components", "webhooks"]);
 ajv.addSchema(apiDocument, "api");
 

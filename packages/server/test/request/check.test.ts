@@ -131,12 +131,33 @@ test("the annotations OpenAPI adds to a schema are held without being read", asy
   const annotated = {
     type: "string",
     example: "a",
-    discriminator: { propertyName: "kind" },
     xml: { name: "tag" },
     externalDocs: { url: "https://example.com" },
   };
   const parameters = [{ name: "tag", in: "query", schema: annotated }];
   expect(await call(documentOf("get", { parameters }), "get", "/items/x?tag=a")).toEqual([200, {}]);
+});
+
+test("a body under a discriminator is checked by the schema its tag names, and refused by that schema's rule", async () => {
+  const kind = (name: string, member: string) => ({
+    type: "object",
+    additionalProperties: false,
+    required: ["kind", member],
+    properties: { kind: { const: name }, [member]: { type: "string" } },
+  });
+  const schema = {
+    type: "object",
+    oneOf: [kind("a", "first"), kind("b", "second")],
+    discriminator: { propertyName: "kind" },
+  };
+  const document = documentOf("post", { requestBody: { required: true, content: { "application/json": { schema } } } });
+  expect(await call(document, "post", "/items/x", '{"kind":"b","second":"x"}')).toEqual([200, {}]);
+  expect(await call(document, "post", "/items/x", '{"kind":"b","second":5}')).toEqual(
+    invalid("body/second must be string"),
+  );
+  expect(await call(document, "post", "/items/x", '{"kind":"c"}')).toEqual(
+    invalid('body value of tag "kind" must be in oneOf'),
+  );
 });
 
 test("a parameter declared by reference is checked by the schema it refers to", async () => {

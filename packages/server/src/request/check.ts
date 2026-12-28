@@ -13,7 +13,7 @@ import { parameterValues } from "./values.js";
  * validator holds without reading.
  */
 const documentKeys = ["openapi", "info", "security", "tags", "paths", "components", "webhooks"];
-const annotations = ["example", "discriminator", "xml", "externalDocs"];
+const annotations = ["example", "xml", "externalDocs"];
 
 /**
  * Where a value failed, up to the first segment that is neither a name the document declares nor an array's index:
@@ -50,9 +50,12 @@ async function bodyOf(c: Context) {
   return { body: (await jsonBody(c)) ?? null };
 }
 
-/** A validator over the document, which it holds as `api`. */
+/**
+ * A validator over the document, which it holds as `api`. It reads a `discriminator`, so a value is checked by the one
+ * schema of a `oneOf` that its tag names and a refusal gives that schema's rule, not the first schema's.
+ */
 function validator(document: ApiDocument) {
-  const ajv = new Ajv2020({ strict: true });
+  const ajv = new Ajv2020({ strict: true, discriminator: true });
   ajv.addVocabulary([...documentKeys, ...annotations]);
   return ajv.addSchema(document, "api");
 }

@@ -10,6 +10,6 @@ import type { HttpConnection } from './httpConnection.js';
 import type { McpConnection } from './mcpConnection.js';
 
 /**
- * A connection's entry, by its `driver`.
+ * A connection's entry, checked by the schema its `driver` names. One whose `driver` is missing, is not text or names neither is refused for that alone.
  */
 export type Connection = HttpConnection | McpConnection;

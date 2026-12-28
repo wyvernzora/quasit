@@ -909,10 +909,14 @@ components:
             Whether a tick may start while a run the workflow started is still active; `false` when
             absent.
     Connection:
-      description: A connection's entry, by its `driver`.
+      type: object
+      description: >
+        A connection's entry, checked by the schema its `driver` names. One whose `driver` is
+        missing, is not text or names neither is refused for that alone.
       oneOf:
         - { $ref: '#/components/schemas/HttpConnection' }
         - { $ref: '#/components/schemas/McpConnection' }
+      discriminator: { propertyName: driver }
     HttpConnection:
       type: object
       description: An HTTP connection, which publishes one `<name>/request` tool bound to its base URL.

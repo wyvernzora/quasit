@@ -52,6 +52,9 @@ tool an agent can call, which skip or mangle what does not follow these rules:
   its entries with `additionalProperties`: a refusal names where the value at fault is only as
   far as the document's own names go, so it carries such a key only when the key is itself a name
   the document declares.
+- A `oneOf` of objects told apart by one member, as connections are by `driver`, names that member
+  as its `discriminator`, beside `type: object`: the server checks a value by the one schema the
+  member names, so a refusal gives that schema's rule and not another's.
 - A parameter that is an integer, a number or a boolean says so with `type` in its own schema, as
   one name and not a list, and not behind a `$ref`: the server reads the parameter's text as that
   type before it checks it.
