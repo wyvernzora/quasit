@@ -11,7 +11,9 @@ export class Admission {
 
   /** Reserve a slot and return its release, or nothing once the engine is closing. */
   reserve() {
-    if (this.#closing) return undefined;
+    if (this.#closing) {
+      return undefined;
+    }
     const done = Promise.withResolvers<undefined>();
     this.#active.add(done.promise);
     return () => {
@@ -28,7 +30,9 @@ export class Admission {
   /** Stop admission before reading `options`, whose getters may try to start another run. */
   close(options?: { cancel?: boolean }) {
     this.#closing ??= this.#drain();
-    if (options?.cancel) this.#shutdown.abort();
+    if (options?.cancel) {
+      this.#shutdown.abort();
+    }
     return this.#closing;
   }
 
@@ -37,6 +41,8 @@ export class Admission {
     const owned = new Set(this.drivers);
     const results = await Promise.allSettled(Array.from(owned, async driver => driver.close()));
     const errors = results.filter(result => result.status === "rejected").map(result => result.reason as unknown);
-    if (errors.length) throw new AggregateError(errors, "Driver shutdown failed");
+    if (errors.length) {
+      throw new AggregateError(errors, "Driver shutdown failed");
+    }
   }
 }

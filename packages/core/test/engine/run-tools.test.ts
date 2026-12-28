@@ -24,8 +24,9 @@ it("gives a run its own implementation of a host tool and leaves other runs with
   expect(engineTool.execute).toHaveBeenCalledOnce();
   const other = { ...own, contract: { ...own.contract, output: { ...object, description: "changed" } } };
   const unknown = { ...own, contract: { ...own.contract, name: "store/put" } };
-  for (const tools of [[other], [unknown]])
+  for (const tools of [[other], [unknown]]) {
     await expect(engine.invoke("root", input, { tools })).rejects.toMatchObject({ code: codes.invalid });
+  }
 });
 
 it("refuses a run's own tool with the engine tool's contract but another schema tier, and calls neither", async () => {
