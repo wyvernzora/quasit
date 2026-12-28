@@ -264,10 +264,583 @@
           }
         }
       }
+    },
+    "/runs/stats": {
+      "get": {
+        "operationId": "readRunStats",
+        "summary": "Count the runs that started in a recent window, by status, duration and time slice",
+        "description": "Answers figures for the runs that started in the window ending at the request: how many, how many in the window before it, how many of each status, the median and 95th percentile of their durations, how many started and failed in each slice of the window, and how many runs are running now, whenever they started. `to` is the server's clock at the request and `from` is `to` minus the window; the slices are equal, end at `to` and are aligned to no clock or calendar, and a run on a boundary counts in the later slice. `task`, `workflow`, `test` and `origin` narrow every figure. A parameter given more than once is refused, and parameters the route does not know are ignored. Each request reads every run summary in history, so its cost grows with history.\n",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "The window: `1h` (12 slices of 5 minutes), `24h` (24 slices of an hour, the default), `7d` (7 slices of a day) or `30d` (30 slices of a day). A day is exactly 24 hours.\n",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of exactly this task.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs the workflow with this ID started, whatever it was named then.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The figures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: a parameter breaks its rule."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/tokens": {
+      "get": {
+        "operationId": "readTokenCounts",
+        "summary": "Read the model tokens the server's runs spent, per task and UTC hour, over the last eight days",
+        "description": "Answers the counts of the 192 whole UTC hours that end with the hour holding the request, the current hour included while it runs; `hours` holds only the hours with a count, oldest first. A call counts the `totalTokens` of its own `usage` when its `finished` event is recorded, under the call's name, in the hour of that event; a nested call counts once, under its own name. The route takes no parameter: any query string is refused with `invalid`, without a message. Each request reads at most 192 entries.\n",
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`: the request has a query string."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the counts cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/{runId}": {
+      "get": {
+        "operationId": "readRun",
+        "summary": "Read one run, with its status and every event of its trace",
+        "description": "Answers the run's summary and its trace events exactly as the run history records them. `status` is `running` until the run has finished. A read only reads history: it never calls a task, a tool or a model.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run and its trace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "run",
+                    "events"
+                  ],
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/RunSummary"
+                    },
+                    "events": {
+                      "type": "array",
+                      "description": "The trace's events, in the order the engine recorded them.",
+                      "items": {
+                        "$ref": "#/components/schemas/RunEvent"
+                      }
+                    },
+                    "incompleteTail": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ],
+                      "description": "The run store reports a partial write at the end of the trace."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: no run of that ID is in history."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/{runId}/source/{task}": {
+      "get": {
+        "operationId": "readTaskSource",
+        "summary": "Read the files of a task at the commit a run recorded",
+        "description": "Answers the files that define the task at the commit the run recorded, its `task.yaml` first and then its one implementation file, with exactly the text that commit holds, so a trace can be read beside the code that ran. Any task at that commit can be read through the run. The route exists only on a server that runs a commit. Whether the repository still holds the commit is asked on every request.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "description": "The task's name, the rest of the path, slashes included, as in `/runs/<runId>/source/support/route-ticket`.\n",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task's files at the run's commit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "task",
+                    "commit",
+                    "files"
+                  ],
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "description": "The task's name."
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the run recorded."
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "Its `task.yaml`, then its implementation file.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "text"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The file's name."
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The file's text at the commit."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server runs no commit, the run is not in history, it recorded no commit, it ran under an overlay, the repository no longer holds the commit, or no task of that name exists at it.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: the repository holds the commit but its tasks cannot be read there, or something unexpected failed.\n"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
     }
   },
   "components": {
+    "parameters": {
+      "RunId": {
+        "name": "runId",
+        "in": "path",
+        "required": true,
+        "description": "The run's ID, as `POST /runs` answered it or a run list names it.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "schemas": {
+      "RunOrigin": {
+        "type": "string",
+        "description": "What started a run: `request` through `POST /runs`, `trigger` a workflow's trigger, or `failure` the server, to report a failure.\n",
+        "enum": [
+          "request",
+          "trigger",
+          "failure"
+        ]
+      },
+      "RunStatus": {
+        "type": "string",
+        "description": "`running` until the run ends; `interrupted` when it stopped unseen.",
+        "enum": [
+          "succeeded",
+          "failed",
+          "cancelled",
+          "running",
+          "interrupted"
+        ]
+      },
+      "RunSummary": {
+        "type": "object",
+        "description": "A run as history keeps it. Times are in milliseconds since the Unix epoch. An absent key means the run has none of it.\n",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "task",
+          "startedAt",
+          "status"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string",
+            "description": "The task the run started."
+          },
+          "startedAt": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "endedAt": {
+            "type": "integer",
+            "description": "When the run recorded its outcome, the time of its trace's `ended` event; a running or interrupted run has none.\n"
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit the run's tasks were read at."
+          },
+          "test": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The run is a test run."
+          },
+          "overlayDigest": {
+            "type": "string",
+            "description": "The digest of the overlay the run's tasks were read under."
+          },
+          "workflow": {
+            "type": "object",
+            "description": "The workflow that started the run, by its ID and its name then.",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RunOrigin"
+          },
+          "failedRun": {
+            "type": "string",
+            "description": "On a `failure` run, the ID of the run whose failure it reports."
+          }
+        }
+      },
+      "RunEvent": {
+        "type": "object",
+        "description": "One event of a run's trace, exactly as the run history records it. Its other members depend on its `type`, as the core package's run history describes.\n",
+        "required": [
+          "at",
+          "type"
+        ],
+        "properties": {
+          "at": {
+            "type": "number",
+            "description": "When it happened, in milliseconds since the Unix epoch."
+          },
+          "type": {
+            "type": "string",
+            "description": "What happened.",
+            "enum": [
+              "started",
+              "finished",
+              "message",
+              "retry",
+              "ended"
+            ]
+          }
+        }
+      },
+      "RunStats": {
+        "type": "object",
+        "description": "Figures for the runs that started in a window. Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "runs",
+          "previousRuns",
+          "byStatus",
+          "slices",
+          "running"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The window's start."
+          },
+          "to": {
+            "type": "string",
+            "description": "The window's end, the server's clock at the request."
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs that started in the window."
+          },
+          "previousRuns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs that started in the window just before it."
+          },
+          "byStatus": {
+            "type": "object",
+            "description": "The runs of the window by status, every status always present.",
+            "additionalProperties": false,
+            "required": [
+              "succeeded",
+              "failed",
+              "cancelled",
+              "running",
+              "interrupted"
+            ],
+            "properties": {
+              "succeeded": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "running": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "interrupted": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "durationMs": {
+            "type": "object",
+            "description": "The median and 95th percentile by nearest rank of the durations of the window's ended runs, in whole milliseconds; absent when none has ended.\n",
+            "additionalProperties": false,
+            "required": [
+              "median",
+              "p95"
+            ],
+            "properties": {
+              "median": {
+                "type": "integer"
+              },
+              "p95": {
+                "type": "integer"
+              }
+            }
+          },
+          "slices": {
+            "type": "array",
+            "description": "The window's equal slices, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "runs",
+                "failed"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The slice's start."
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The runs that started in it."
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Those of them that failed."
+                }
+              }
+            }
+          },
+          "running": {
+            "type": "object",
+            "description": "The runs running at the request, whenever they started.",
+            "additionalProperties": false,
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "oldestStartedAt": {
+                "type": "string",
+                "description": "The earliest start among them, absent when there is none."
+              }
+            }
+          }
+        }
+      },
+      "TokenCounts": {
+        "type": "object",
+        "description": "Model tokens per task and UTC hour. Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "hours"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The start of the first of the 192 hours."
+          },
+          "to": {
+            "type": "string",
+            "description": "The end of the hour that holds the request."
+          },
+          "hours": {
+            "type": "array",
+            "description": "The hours with a count, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "tokens"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The hour's start."
+                },
+                "tokens": {
+                  "type": "object",
+                  "description": "The tokens counted in the hour, by the name of the task that spent them.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "Tool": {
         "type": "object",
         "description": "One tool or task a run could call.",
@@ -386,6 +959,16 @@
     "responses": {
       "Invalid": {
         "description": "`invalid`: the request breaks a rule.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "`not_found`: nothing is there.",
         "content": {
           "application/json": {
             "schema": {

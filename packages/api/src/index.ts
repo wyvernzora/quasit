@@ -6,3 +6,4 @@ export {
   type ApiReference,
   type ApiSchema,
 } from "./document.js";
+export type { ReadRunStatsParams, ReadRunStatsWindow } from "./generated/types/index.js";

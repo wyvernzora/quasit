@@ -1,6 +1,7 @@
+import type { ReadRunStatsParams, ReadRunStatsWindow } from "@quasit/api";
 import { type RunSummary, runStatuses } from "@quasit/core";
 
-import { parameters, type QueryValues, runFilter } from "./run-filter.js";
+import { runsKept } from "./run-filter.js";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -10,12 +11,12 @@ const day = 24 * hour;
  * The windows `GET /runs/stats` answers, by the name a query gives, each with the length of its slices. A day is
  * exactly 24 hours and every slice ends a whole number of slices before the request, so no clock or zone enters.
  */
-const windows = new Map([
-  ["1h", { windowMs: hour, sliceMs: 5 * minute }],
-  ["24h", { windowMs: day, sliceMs: hour }],
-  ["7d", { windowMs: 7 * day, sliceMs: day }],
-  ["30d", { windowMs: 30 * day, sliceMs: day }],
-]);
+const windows: Record<ReadRunStatsWindow, { windowMs: number; sliceMs: number }> = {
+  "1h": { windowMs: hour, sliceMs: 5 * minute },
+  "24h": { windowMs: day, sliceMs: hour },
+  "7d": { windowMs: 7 * day, sliceMs: day },
+  "30d": { windowMs: 30 * day, sliceMs: day },
+};
 
 interface StatsQuery {
   readonly windowMs: number;
@@ -23,12 +24,9 @@ interface StatsQuery {
   readonly keep: (summary: RunSummary) => boolean;
 }
 
-/** The window and the filter `GET /runs/stats` asks for; `undefined` when a parameter is given wrongly. */
-export function statsQuery(values: QueryValues): StatsQuery | undefined {
-  const keep = runFilter(values);
-  const given = parameters(values, ["window"]);
-  const window = given && windows.get(given[0] ?? "24h");
-  return keep && window ? { ...window, keep } : undefined;
+/** The window and the filter `GET /runs/stats` asks for, in parameters the API document has checked. */
+export function statsQuery({ window = "24h", ...asked }: ReadRunStatsParams): StatsQuery {
+  return { ...windows[window], keep: runsKept(asked) };
 }
 
 /**

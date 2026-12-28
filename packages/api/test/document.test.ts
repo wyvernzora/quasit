@@ -102,6 +102,16 @@ const optional = [
   "WorkflowState.polledAt",
   "WorkflowState.error",
   "WorkflowState.nextAt",
+  "RunStats.durationMs",
+  "RunStats.running.oldestStartedAt",
+  "RunSummary.endedAt",
+  "RunSummary.commit",
+  "RunSummary.test",
+  "RunSummary.overlayDigest",
+  "RunSummary.workflow",
+  "RunSummary.origin",
+  "RunSummary.failedRun",
+  "readRun.200.incompleteTail",
 ];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */

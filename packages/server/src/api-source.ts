@@ -4,6 +4,7 @@ import { type GitRepository, taskSources } from "@quasit/catalog";
 import { codes, type RunReader } from "@quasit/core";
 
 import { fail } from "./api-failure.js";
+import { checked } from "./request-check.js";
 import { taskFormats } from "./drivers.js";
 
 /** The path of a task's source through a run, where the task's name, which may hold slashes, is the rest of the path. */
@@ -29,7 +30,7 @@ export function sourceRoute(app: Hono, reader: RunReader, repository: GitReposit
     });
     return sources;
   };
-  app.get(sourcePath, async c => {
+  app.get(sourcePath, checked("readTaskSource"), async c => {
     const run = await reader.read(c.req.param("runId"));
     // A run under an overlay executed files that no commit holds, and they are not stored.
     const commit = run?.overlayDigest === undefined ? run?.commit : undefined;
