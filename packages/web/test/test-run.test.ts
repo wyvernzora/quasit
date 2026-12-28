@@ -185,10 +185,21 @@ test("nothing is sent until the contracts are read and, for a task with a path, 
   expect(off({ contracts: "failed" })).toBe("The tools it may call could not be read.");
   expect(off({ check: "reading" })).toBe("Reading the check.");
   expect(off({ check: "failed" })).toBe("The check could not be read.");
+  expect(off({ check: "draft reading" })).toBe("Reading the draft.");
+  expect(off({ check: "draft failed" })).toBe("The draft could not be read.");
+  expect(off({ check: "draft unsaved" })).toBe("The draft could not be saved.");
+  expect(off({ check: "draft saving" })).toBe("Saving the draft.");
   expect(off({ contracts: "reading", check: "failed" })).toBe("Reading the tools it may call.");
-  // A task without a path is not checked, so it waits for nothing but the contracts.
-  expect(plan(live, { check: undefined })).toMatchObject({ disabled: false, note: "kv/set will change real data." });
-  expect(plan(live, { check: undefined }).body).toBeDefined();
+  expect(plan(live)).toMatchObject({ disabled: false, note: "kv/set will change real data.", retry: undefined });
+  expect(plan(live).body).toBeDefined();
+});
+
+test("a draft that could not be read or saved offers Try again once the tools it may call are read", () => {
+  expect(plan({}, { check: "draft failed" }).retry).toBe("draft failed");
+  expect(plan({}, { check: "draft unsaved" }).retry).toBe("draft unsaved");
+  expect(plan({}, { check: "draft saving" }).retry).toBeUndefined();
+  expect(plan({}, { check: "failed" }).retry).toBeUndefined();
+  expect(plan({}, { check: "draft failed", contracts: "reading" }).retry).toBeUndefined();
 });
 
 test("a read stands read once it has an answer, failed once it has only a failure, and reading until then", () => {

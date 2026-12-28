@@ -53,7 +53,7 @@ test("a row under a task that does not run is not reached, and says which task s
 test("each row says in the design's words what its mode does", () => {
   const text = (key: string, modes: Modes = modesOf()) => rowText(row(key), rowIndex(rows), modes);
   expect(text("helpdesk/classify")).toEqual({ text: "Runs the prompt with the model." });
-  expect(text("helpdesk/route")).toEqual({ text: "Runs the code in the version in view." });
+  expect(text("helpdesk/route")).toEqual({ text: "Runs the task’s code." });
   expect(text("kv/get")).toEqual({ text: "Refused. The run stops if it makes this call." });
   expect(text("kv/get", modesOf({ "kv/get": "live" }))).toEqual({ text: "Live: reads built-in storage." });
   expect(text("kv/set", modesOf({ "kv/set": "live" }))).toEqual({

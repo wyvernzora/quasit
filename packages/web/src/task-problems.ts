@@ -39,6 +39,10 @@ export function problemsHeading(errors: number, notes: number) {
   return counted(errors, "error") + also + ". Tests can’t run until they are fixed.";
 }
 
+/** The strip's heading for an answer of exactly the text shown; none over an older one, while it is being checked. */
+export const stripHeading = (current: boolean, { errors, notes }: Pick<TaskProblems, "errors" | "notes">) =>
+  current ? problemsHeading(errors, notes) : undefined;
+
 /** The strip's last row: the errors elsewhere in the workspace, which may refuse a test that meets one. */
 export const elsewhereText = (count: number) =>
   count === 1

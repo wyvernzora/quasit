@@ -51,6 +51,9 @@ test("a test names the version it ran, its number and its status", () => {
   expect(resultCaption(2, answer("succeeded", [], { commit: "a5e101a9c3" }))).toBe(
     "Test 2, succeeded, against Published a5e101a",
   );
+  expect(resultCaption(2, answer("failed", [], { commit: "a5e101a9c3" }), true)).toBe(
+    "Test 2, failed, against the draft",
+  );
 });
 
 test("a test that failed is stopped at the first call to fail, by its text", () => {

@@ -1,18 +1,22 @@
 import { useSyncExternalStore } from "react";
 
 import { describe, post, unanswered } from "./api.js";
+import { overlayBody } from "./draft-check.js";
+import { draftState } from "./draft-store.js";
 import { mayHaveStartedText } from "./run-words.js";
 import { shortName } from "./task-sets.js";
 import { refusedText } from "./workflow-actions.js";
 
 /**
  * A test a task's panel started: its number, counted on from the first of the page, the run it is, and the targets
- * pinned when it started, whose answered calls it words as pinned whichever entry answered them.
+ * pinned when it started, whose answered calls it words as pinned whichever entry answered them, and whether it ran
+ * against the draft, sending its files.
  */
 export interface TestResult {
   readonly n: number;
   readonly runId: string;
   readonly pinned: ReadonlySet<string>;
+  readonly draft?: true;
 }
 
 // ponytail: the last five tests of a task are kept; older ones are in the Runs screens.
@@ -42,10 +46,10 @@ const nothingPinned: ReadonlySet<string> = new Set();
 export const testsOf = (task: string) => results.get(task) ?? none;
 
 /** Keep a test started for `task` as the newest, numbered after the one before it. */
-export function addTest(task: string, runId: string, pinned = nothingPinned) {
+export function addTest(task: string, runId: string, pinned = nothingPinned, draft = false) {
   const n = (numbered.get(task) ?? 0) + 1;
   numbered.set(task, n);
-  results.set(task, [{ n, runId, pinned }, ...testsOf(task)].slice(0, keptTests));
+  results.set(task, [{ n, runId, pinned, ...(draft && { draft }) }, ...testsOf(task)].slice(0, keptTests));
   changed();
 }
 
@@ -57,18 +61,20 @@ export function clearTests(task: string) {
 
 /**
  * Start a test of `task` with `body` and keep it once the server answers, settling on the run's ID or the refusal.
- * While a request for the task waits for its answer, another sends nothing and settles on `undefined`.
+ * The body carries the draft's files as the page has them when it changes any, and the test keeps that it ran against
+ * the draft. While a request for the task waits for its answer, another sends nothing and settles on `undefined`.
  */
 export function startTest(
   task: string,
-  body: unknown,
+  body: object,
   pinned = nothingPinned,
 ): Promise<{ runId: string } | { error: unknown } | undefined> {
   if (inFlight.has(task)) return Promise.resolve(undefined);
-  const request = post<{ runId?: string }>("/runs", body)
+  const overlay = overlayBody(draftState().files);
+  const request = post<{ runId?: string }>("/runs", { ...body, ...overlay })
     .then(({ runId }) => {
       if (runId === undefined) throw new TypeError("The answer names no run.");
-      addTest(task, runId, pinned);
+      addTest(task, runId, pinned, overlay.overlay !== undefined);
       return { runId };
     })
     // Also an answer that is not JSON or names no run: either may still have started one.

@@ -3,7 +3,8 @@ import { parsed } from "./field-values.js";
 import { modeOf, type Modes, reachedRows } from "./test-modes.js";
 import type { RecordedAnswers } from "./recorded.js";
 import { pinnedAnswers } from "./test-pins.js";
-import { unread } from "./test-wait.js";
+import { draftRetry, unread } from "./test-wait.js";
+import type { Readiness } from "./draft-check.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -33,8 +34,8 @@ export interface Plan {
   readonly starting: boolean;
   /** `GET /contracts`, without which the rows, and so the live tools and the answers, are not known. */
   readonly contracts: ReadStatus;
-  /** `POST /check`, without which the errors are not known; none for a task without a path, which is not checked. */
-  readonly check: ReadStatus | undefined;
+  /** The draft settled for what a test sends and, for a task with a path, `POST /check` current for the text shown. */
+  readonly check: Readiness;
   /** The answers recorded by the run the panel was opened from, which the pinned targets are sent. */
   readonly recorded: RecordedAnswers;
   /** `GET /runs/<id>` of a run chosen whose input and answers are not taken yet, none when no run waits for that. */
@@ -97,6 +98,7 @@ export function testPlan({ task, rows, modes, mocks, input, errors, starting, re
     warn: waiting === undefined && errors === 0 && !bad && writes.length > 0,
     inputError,
     mockErrors,
+    retry: draftRetry(status),
     body:
       waiting === undefined && mockErrors.size === 0 && "value" in typed
         ? { task, input: typed.value, test: { live, answers: Object.fromEntries(answers) } }

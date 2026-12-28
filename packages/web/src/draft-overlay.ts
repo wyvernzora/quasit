@@ -34,6 +34,9 @@ export const ownPaths = (paths: readonly string[], path: string, taskPaths: read
 export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
   path !== undefined && overlay.get(path + "/task.yaml") === null;
 
+/** Whether a draft's `paths` hold a task's manifest, whose calls the test panel lists only as Published has them. */
+export const changesManifest = (paths: readonly string[]) => paths.some(path => path.endsWith("/task.yaml"));
+
 /**
  * How many of a draft's `files` are the task's at `path`, among the tasks at `taskPaths`; none while the draft has no
  * changes, as a task's page then shows Published.
