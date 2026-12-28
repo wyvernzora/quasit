@@ -1,5 +1,8 @@
+import { Hono } from "hono";
 import { expect, test, vi } from "vitest";
 
+import { checkMaxBytes } from "../../src/check/route.js";
+import { publishRoute } from "../../src/publish/route.js";
 import { call } from "../support/api-workspace.js";
 import { draftServer } from "../support/drafts-workspace.js";
 import { checked, publishServer } from "../support/publish-workspace.js";
@@ -13,26 +16,48 @@ vi.setConfig({ testTimeout: 60_000 });
 const second = echoing("second");
 const path = "/draft/publish";
 
-test("the body is { version, message } and nothing else, read up to 64 KiB, with the rule named", async () => {
+test("the body is { version, message } or { overlay, message, base } and nothing else, with the rule named", async () => {
   const p = await publishServer();
   const version = await p.draft(second);
   const refused = (message: string) => ({ status: 400, json: { code: "invalid", message } });
   const post = (body: string) => call(p.port, "POST", path, body);
   expect(await post("[]")).toMatchObject(refused("Expected an object at /"));
   expect(await post("{")).toMatchObject(refused("Expected an object at /"));
-  expect(await post(JSON.stringify({ version, message: "m", overlay: {} }))).toMatchObject(
+  expect(await post(JSON.stringify({ version, message: "m", draft: "x" }))).toMatchObject(
     refused("Unknown field in /"),
   );
+  expect(await post(JSON.stringify({ version, message: "m", overlay: second, base: p.head }))).toMatchObject(
+    refused("Expected /version or /overlay, not both"),
+  );
+  expect(await post(JSON.stringify({ message: "m", overlay: second }))).toMatchObject(
+    refused("Expected a full object name at /base"),
+  );
+  expect(await post(JSON.stringify({ message: "m", overlay: { "README.md": "x" }, base: p.head }))).toMatchObject({
+    status: 400,
+    json: { code: "invalid", message: expect.stringContaining('Overlay "README.md"') as unknown },
+  });
   expect(await post(JSON.stringify({ message: "m" }))).toMatchObject(
     refused("Expected a nonnegative safe integer at /version"),
   );
   expect(await post(JSON.stringify({ version }))).toMatchObject(refused("Expected text at /message"));
-  const long = JSON.stringify({ version, message: "m".repeat(65536) });
-  expect(await post(long)).toMatchObject({ status: 413, json: { code: "limit" } });
   expect(await call(p.port, "GET", path)).toMatchObject({ status: 405, headers: { allow: "POST" } });
-  expect(p.seen("publish refused").map(({ code }) => code)).toEqual(Array(5).fill("invalid"));
+  expect(p.seen("publish refused").map(({ code }) => code)).toEqual(Array(8).fill("invalid"));
   expect(p.branch()).toBe(p.head);
   expect(await p.read()).toMatchObject({ version });
+});
+
+test("a body is read up to the ceiling of a draft write, and one over it is 413 limit and publishes nothing", async () => {
+  const app = new Hono();
+  const publish = vi.fn(() => Promise.resolve({ commit: "b".repeat(40), previous: "a".repeat(40) }));
+  publishRoute(app, publish, vi.fn(), vi.fn());
+  const headers = { host: "localhost", "content-type": "application/json" };
+  const body = JSON.stringify({ message: "m", overlay: {}, base: "a".repeat(40) });
+  const ask = async (bytes: number) =>
+    (await app.request(path, { method: "POST", headers, body: body.padEnd(bytes) })).status;
+  expect(await ask(checkMaxBytes + 1)).toBe(413);
+  expect(publish).not.toHaveBeenCalled();
+  expect(await ask(checkMaxBytes)).toBe(200);
+  expect(publish).toHaveBeenCalledOnce();
 });
 
 test("without --publish the route is 403 publish_off, and without --ref it does not exist", async () => {
