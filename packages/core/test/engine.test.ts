@@ -198,7 +198,9 @@ it("accepts shared JSON subtrees without treating repeated references as cycles"
     limits: { maxBytes: 32 * 1024 * 1024 },
   });
   let shared: JsonObject = { count: 1 };
-  for (let i = 0; i < 20; i++) shared = { a: shared, b: shared };
+  for (let i = 0; i < 20; i++) {
+    shared = { a: shared, b: shared };
+  }
   expect((await engine.invoke("counter", shared)).output).toEqual({ count: 1 });
   await engine.close();
 });
