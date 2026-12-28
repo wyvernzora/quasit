@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import { get } from "./api.js";
+import { deletesTask, taskChanges } from "./draft-overlay.js";
+import { draftState, loadDraft, useDraftState } from "./draft-store.js";
 import { usePoll } from "./hooks.js";
 import { Page, PageHeader } from "./page-header.js";
 import type { Route } from "./route.js";
@@ -19,7 +21,8 @@ interface Props {
 
 /**
  * The workspace's tasks from `GET /tasks`, with the workflows of the settings document that start each, and the page
- * of the task the route names. The list stays mounted under a page, so it keeps its filters; only one page is.
+ * of the task the route names. The list stays mounted under a page, so it keeps its filters; only one page is. The
+ * draft is read again when a task's page opens, and a task whose manifest it deletes is not in it.
  */
 export function TasksView({ active, at, settings }: Props) {
   const tasks = usePoll(() => get<TasksAnswer>("/tasks"), 0, false, "tasks");
@@ -32,25 +35,33 @@ export function TasksView({ active, at, settings }: Props) {
   const { answer, error: settingsError } = settings.state;
   const rows = tasks.data && taskRows(tasks.data.tasks, answer?.settings, answer?.problems ?? []);
   const row = rows?.find(({ task }) => task.name === at.task);
+  const draft = useDraftState();
+  useEffect(() => {
+    if (at.task !== undefined && draftState().status !== "off") void loadDraft();
+  }, [at.task]);
+  const deleted = row !== undefined && deletesTask(draft.files, row.task.path);
+  const paths = (tasks.data?.tasks ?? []).flatMap(({ path }) => (path === undefined ? [] : [path]));
   return (
     <>
       <div hidden={at.task !== undefined}>
         <TaskList rows={rows} set={at.set ?? ""} error={tasks.error} settingsError={settingsError} />
       </div>
-      {at.task !== undefined && row === undefined && (
+      {at.task !== undefined && (row === undefined || deleted) && (
         <Page label={"Task " + at.task}>
           <PageHeader title={tasks.data ? "No such task" : "Task " + at.task} />
           <p>
-            {tasks.error !== undefined
-              ? "The tasks could not be read: " + tasks.error + ". "
-              : tasks.data
-                ? "The workspace has no task named " + at.task + ". "
-                : "Reading the tasks… "}
+            {deleted
+              ? "The draft deletes the task " + at.task + ". "
+              : tasks.error !== undefined
+                ? "The tasks could not be read: " + tasks.error + ". "
+                : tasks.data
+                  ? "The workspace has no task named " + at.task + ". "
+                  : "Reading the tasks… "}
             <TextLink href="#tasks">Back to the tasks</TextLink>
           </p>
         </Page>
       )}
-      {row && (
+      {row && !deleted && (
         <TaskPage
           key={row.task.name}
           row={row}
@@ -61,6 +72,7 @@ export function TasksView({ active, at, settings }: Props) {
           active={active}
           settings={settings}
           error={tasks.error}
+          changed={taskChanges(draft.files, row.task.path, paths)}
         />
       )}
     </>

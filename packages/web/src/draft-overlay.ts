@@ -30,6 +30,17 @@ export const sameFiles = (one: DraftFiles, other: DraftFiles) =>
 export const ownPaths = (paths: readonly string[], path: string, taskPaths: readonly string[]) =>
   paths.filter(each => ownerOf(each, taskPaths) === path);
 
+/** Whether a draft deletes the manifest of the task at `path`, so that the task is not in it. */
+export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
+  path !== undefined && overlay.get(path + "/task.yaml") === null;
+
+/**
+ * How many of a draft's `files` are the task's at `path`, among the tasks at `taskPaths`; none while the draft has no
+ * changes, as a task's page then shows Published.
+ */
+export const taskChanges = (files: DraftFiles, path: string | undefined, taskPaths: readonly string[]) =>
+  files.size === 0 ? undefined : path === undefined ? 0 : ownPaths([...files.keys()], path, taskPaths).length;
+
 /**
  * The header menu's rows for a draft's `paths`: each task of `tasks` that owns any, by name, with how many it owns, and
  * how many no listed task owns.

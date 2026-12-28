@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { buttonWords, fileCount, publishedSub } from "../src/draft-words.js";
+import { buttonWords, draftChip, fileCount, publishedSub } from "../src/draft-words.js";
 
 const commit = "c41a9e2f00000000000000000000000000000000";
 
@@ -22,4 +22,9 @@ test("the header button shows the draft and counts its files while it changes an
 test("a changed task's row counts its files", () => {
   expect(fileCount(1)).toBe("1 file");
   expect(fileCount(3)).toBe("3 files");
+});
+
+test("the task header's chip counts the draft's files that are the task's", () => {
+  expect(draftChip(2)).toBe("Draft, 2 changed here");
+  expect(draftChip(0)).toBe("Draft, unchanged here");
 });

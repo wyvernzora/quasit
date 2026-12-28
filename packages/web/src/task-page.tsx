@@ -30,6 +30,8 @@ interface Props {
   readonly settings: SettingsStore;
   /** Why the tasks could not be read again, the page showing what was read before. */
   readonly error: string | undefined;
+  /** How many of the draft's files are the task's, none while the draft has no changes. */
+  readonly changed: number | undefined;
 }
 
 /** A tab's count in its grey pill, when there is one. */
@@ -41,7 +43,7 @@ function TabCount({ count }: { readonly count: number | undefined }) {
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
 
-export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error }: Props) {
+export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error, changed }: Props) {
   const { task } = row;
   const workflows = settings.state.answer?.settings.workflows ?? [];
   const problems = settings.state.answer?.problems ?? [];
@@ -51,7 +53,7 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
   const runs = taskRunCount(list, filters, task.name);
   return (
     <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
-      <TaskHeader task={task} commit={commit} />
+      <TaskHeader task={task} commit={commit} changed={changed} />
       {error !== undefined && <p className="text-bad">{readFailure(error, true)}</p>}
       <Tabs
         value={tab}
