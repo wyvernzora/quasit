@@ -42,6 +42,34 @@ export function VersionText({ run }: { readonly run: RunSummary }) {
   return <span className="font-mono text-[12.5px]">{version.commit}</span>;
 }
 
+function runRow(run: RunSummary, now: number) {
+  return (
+    <DataRow key={run.runId} className={cn(run.status === "failed" && "[&>td]:bg-row-bad")}>
+      <Cell>
+        <RunStatus status={run.status} />
+      </Cell>
+      <Cell>
+        <TextLink href={runHash(run.runId)} title={run.runId}>
+          {shortRun(run.runId)}
+        </TextLink>
+      </Cell>
+      <Cell>
+        <TextLink href={taskHash(run.task)} title={run.task}>
+          {shortName(run.task)}
+        </TextLink>
+      </Cell>
+      <Cell>
+        <WordsText words={startedBy(run)} />
+      </Cell>
+      <Cell>{startedText(run.startedAt, now)}</Cell>
+      <Cell>{tookText(run, now)}</Cell>
+      <Cell>
+        <VersionText run={run} />
+      </Cell>
+    </DataRow>
+  );
+}
+
 /**
  * Runs as the console's design tables them, one row each: the status, the run and its task as links, who started it,
  * when, how long it took and the version it ran. A failed run's row is tinted.
@@ -59,33 +87,7 @@ export function RunTable({ runs }: { readonly runs: readonly RunSummary[] }) {
           ))}
         </DataRow>
       </TableHeader>
-      <DataBody>
-        {runs.map(run => (
-          <DataRow key={run.runId} className={cn(run.status === "failed" && "[&>td]:bg-row-bad")}>
-            <Cell>
-              <RunStatus status={run.status} />
-            </Cell>
-            <Cell>
-              <TextLink href={runHash(run.runId)} title={run.runId}>
-                {shortRun(run.runId)}
-              </TextLink>
-            </Cell>
-            <Cell>
-              <TextLink href={taskHash(run.task)} title={run.task}>
-                {shortName(run.task)}
-              </TextLink>
-            </Cell>
-            <Cell>
-              <WordsText words={startedBy(run)} />
-            </Cell>
-            <Cell>{startedText(run.startedAt, now)}</Cell>
-            <Cell>{tookText(run, now)}</Cell>
-            <Cell>
-              <VersionText run={run} />
-            </Cell>
-          </DataRow>
-        ))}
-      </DataBody>
+      <DataBody>{runs.map(run => runRow(run, now))}</DataBody>
     </DataTable>
   );
 }

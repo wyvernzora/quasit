@@ -33,11 +33,7 @@ function useTaskNames(active: boolean) {
   return tasks.data?.tasks.map(task => task.name) ?? [];
 }
 
-/**
- * The runs screen: the figures for a period, the filters, and the runs they let through, newest first. The figures
- * and the newest page are read again every few seconds while the screen is shown. Opening a run runs nothing.
- */
-export function RunsList({ active, workflow, status, workflows }: Props) {
+function useRunFilters(workflow: string | undefined, status: string | undefined) {
   const [filters, setFilters] = useState<RunFilters>(anyRun);
   const [period, setPeriod] = useState<Period>("24h");
   const named = workflow !== undefined || status !== undefined;
@@ -46,10 +42,6 @@ export function RunsList({ active, workflow, status, workflows }: Props) {
       setFilters({ ...anyRun, ...(workflow !== undefined && { workflow }), ...(status !== undefined && { status }) });
     }
   }, [workflow, status]);
-  const statsAt = statsPath(filters, period);
-  const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
-  const tasks = useTaskNames(active);
-  const list = useRunList(filters, active);
   const change = (next: Partial<RunFilters>) => {
     setFilters({ ...filters, ...next });
     // Once changed, the filters are no longer the runs the address named, so naming them again applies.
@@ -57,7 +49,23 @@ export function RunsList({ active, workflow, status, workflows }: Props) {
       location.hash = "#runs";
     }
   };
-  const unfiltered = Object.entries(anyRun).every(([key, value]) => filters[key as keyof RunFilters] === value);
+  return { filters, period, setPeriod, change };
+}
+
+const isUnfiltered = (filters: RunFilters) =>
+  Object.entries(anyRun).every(([key, value]) => filters[key as keyof RunFilters] === value);
+
+/**
+ * The runs screen: the figures for a period, the filters, and the runs they let through, newest first. The figures
+ * and the newest page are read again every few seconds while the screen is shown. Opening a run runs nothing.
+ */
+export function RunsList({ active, workflow, status, workflows }: Props) {
+  const { filters, period, setPeriod, change } = useRunFilters(workflow, status);
+  const statsAt = statsPath(filters, period);
+  const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
+  const tasks = useTaskNames(active);
+  const list = useRunList(filters, active);
+  const unfiltered = isUnfiltered(filters);
   return (
     <Page label="Runs">
       <PageHeader title="Runs" sub="Opening a run never runs anything." />

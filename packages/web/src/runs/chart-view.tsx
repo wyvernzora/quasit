@@ -16,6 +16,23 @@ interface ChartProps {
 /** The diagonal red stripes the design draws failures in. */
 export const stripes = "bg-[repeating-linear-gradient(45deg,var(--bar-bad)_0_3px,var(--bar-stripe)_3px_6px)]";
 
+function legend(rest: string, total: string) {
+  return (
+    <div className="flex flex-wrap items-center gap-3.5 text-[12.5px] text-ink-2">
+      <span className="inline-flex items-center gap-1.5">
+        <span className={"size-3 " + rest} />
+        {rest === "bg-bar" ? "Succeeded" : "Not failed"}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={"size-3 " + stripes} />
+        Failed, striped and stacked on top
+      </span>
+      <span className="flex-1" />
+      <strong>{total}</strong>
+    </div>
+  );
+}
+
 /**
  * The runs of a period as one bar per slice, drawn with plain elements: the runs that did not fail in green when the
  * period's counts show they all succeeded, else in a neutral grey, failed ones striped and stacked on top, an axis
@@ -47,18 +64,7 @@ export function RunChart({ slices, period, height = chartHeight, sum, byStatus }
           </span>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-3.5 text-[12.5px] text-ink-2">
-        <span className="inline-flex items-center gap-1.5">
-          <span className={"size-3 " + rest} />
-          {rest === "bg-bar" ? "Succeeded" : "Not failed"}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className={"size-3 " + stripes} />
-          Failed, striped and stacked on top
-        </span>
-        <span className="flex-1" />
-        <strong>{sum ?? line}</strong>
-      </div>
+      {legend(rest, sum ?? line)}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { RunFilters, StartedBy } from "./query.js";
 import { filterStatuses, statusLook } from "./status.js";
+import { Field } from "./filter-field.js";
 
 interface Props {
   readonly filters: RunFilters;
@@ -17,36 +18,17 @@ const startedBy: readonly (readonly [StartedBy, string])[] = [
   ["hand", "By hand"],
 ];
 
-const field =
-  "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
-
-interface FieldProps {
-  readonly label: string;
-  readonly name: string;
-  readonly value: string;
-  readonly options: readonly (readonly [string, string])[];
-  readonly onChange: (value: string) => void;
-}
-
-function Field({ label, name, value, options, onChange }: FieldProps) {
+function taskField(value: string, tasks: readonly string[], onChange: Props["onChange"]) {
   return (
-    <label className="flex items-center gap-[7px] font-semibold">
-      {label}
-      <select
-        name={name}
-        className={field}
-        value={value}
-        onChange={event => {
-          onChange(event.target.value);
-        }}
-      >
-        {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Field
+      label="Task"
+      name="task"
+      value={value}
+      options={[["", "Any task"], ...tasks.map(name => [name, name] as const)]}
+      onChange={task => {
+        onChange({ task });
+      }}
+    />
   );
 }
 
@@ -63,17 +45,7 @@ export function RunFilterBar({ filters, onChange, workflows, tasks }: Props) {
           onChange({ workflow });
         }}
       />
-      {tasks && (
-        <Field
-          label="Task"
-          name="task"
-          value={filters.task}
-          options={[["", "Any task"], ...tasks.map(name => [name, name] as const)]}
-          onChange={task => {
-            onChange({ task });
-          }}
-        />
-      )}
+      {tasks && taskField(filters.task, tasks, onChange)}
       <Field
         label="Status"
         name="status"
