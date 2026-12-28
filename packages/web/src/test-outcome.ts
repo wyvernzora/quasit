@@ -1,6 +1,6 @@
 import type { RunAnswer } from "./api.js";
-import { callName, flatCalls } from "./call-facts.js";
-import { runError } from "./failure.js";
+import { flatCalls } from "./call-facts.js";
+import { endedText, failedCallText, firstFailed, runError } from "./failure.js";
 import { statusLook } from "./run-status.js";
 import { shortCommit, shortRun } from "./run-words.js";
 import { type Call, callTree } from "./trace.js";
@@ -24,13 +24,10 @@ export const resultCaption = (n: number, { run }: RunAnswer) =>
 export function stoppedLine({ run, events }: RunAnswer) {
   if (run.status === "succeeded" || run.status === "running") return undefined;
   const calls = callTree(events, run.status);
-  const failed = flatCalls(calls)
-    .map(({ call }) => call)
-    .filter(call => call.finishOrder !== undefined && (call.errorText ?? call.error) !== undefined)
-    .sort((a, b) => (a.finishOrder ?? 0) - (b.finishOrder ?? 0))[0];
-  if (failed) return "Stopped: " + callName(failed) + ": " + (failed.errorText ?? failed.error ?? "");
+  const failed = firstFailed(calls);
+  if (failed) return "Stopped: " + failedCallText(failed);
   const error = runError(events, calls);
-  return error === undefined ? undefined : "The run ended with " + error + " before its first call.";
+  return error === undefined ? undefined : endedText(error);
 }
 
 /** The tools a test called for real, each name once in the order they were first called, and how many calls. */

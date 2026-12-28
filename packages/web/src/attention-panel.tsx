@@ -1,0 +1,99 @@
+import { cappedWords } from "./attention.js";
+import type { AttentionRow } from "./attention-rows.js";
+import { chipText, type Show, showChoices } from "./attention-words.js";
+import { Chip } from "./chip.js";
+import { ConsoleButton } from "./console-button.js";
+import { control } from "./form-controls.js";
+import { Icon } from "./icon.js";
+import { Panel, PanelTitle } from "./panel.js";
+import { notificationsHash, statusHash } from "./query-routes.js";
+import { TextLink } from "./text-link.js";
+
+interface Props {
+  readonly rows: readonly AttentionRow[];
+  /** What the panel says with no row. */
+  readonly empty: string;
+  /** Whether older failed runs of today may have been left out. */
+  readonly capped: boolean;
+}
+
+const line = "border-t border-hairline px-4";
+
+/** The Show filter, whose choice the address holds. */
+export function ShowFilter({ show }: { readonly show: Show }) {
+  return (
+    <label className="flex items-center gap-[7px] font-semibold">
+      Show
+      <select
+        name="show"
+        className={control}
+        value={show}
+        onChange={event => {
+          location.hash = notificationsHash(event.target.value as Show);
+        }}
+      >
+        {showChoices.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** One row on the design's grid: the kind as a mark, the subject, the detail, when, and the button that opens it. */
+function Row({ row }: { readonly row: AttentionRow }) {
+  const { open } = row;
+  return (
+    <div
+      className={
+        line + " grid grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] items-center gap-3.5 py-2.5"
+      }
+    >
+      <span className={"inline-flex items-center gap-1.5 font-semibold " + (row.problem ? "text-warn" : "text-bad")}>
+        <Icon name={row.problem ? "broken" : "failed"} />
+        {row.kind}
+      </span>
+      <strong className="min-w-0 truncate">{row.subject}</strong>
+      <span className="min-w-0 break-words text-[#2a3038] dark:text-ink-2">{row.detail}</span>
+      <span className="text-[12.5px] text-muted-foreground">{row.when}</span>
+      {open && (
+        <ConsoleButton
+          small
+          className="justify-self-end"
+          onClick={() => {
+            location.hash = open.href;
+          }}
+        >
+          {open.text}
+        </ConsoleButton>
+      )}
+    </div>
+  );
+}
+
+/** The panel of what needs attention: its count in a chip, one row each, or what it says with none. */
+export function AttentionPanel({ rows, empty, capped: more }: Props) {
+  return (
+    <Panel aria-labelledby="needs-attention" className="gap-0 p-0">
+      <div className="flex items-center gap-2.5 px-4 py-3">
+        <PanelTitle id="needs-attention">Needs attention</PanelTitle>
+        <Chip tone={rows.length ? "warn" : "mute"} icon={rows.length ? "broken" : "ok"}>
+          {chipText(rows)}
+        </Chip>
+      </div>
+      {rows.length === 0 && <p className={line + " pt-3 pb-3.5 text-ink-2"}>{empty}</p>}
+      {rows.map(row => (
+        <Row key={row.key} row={row} />
+      ))}
+      {more && (
+        <p className={line + " pt-3 pb-3.5 text-ink-2"}>
+          {cappedWords.before}
+          <TextLink href={statusHash("failed")}>{cappedWords.link}</TextLink>
+          {cappedWords.after}
+        </p>
+      )}
+    </Panel>
+  );
+}

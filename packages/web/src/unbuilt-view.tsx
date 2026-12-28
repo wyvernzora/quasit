@@ -3,7 +3,6 @@ import type { Unbuilt } from "./route.js";
 
 const titles: Readonly<Record<Unbuilt, string>> = {
   dashboard: "Dashboard",
-  notifications: "Notifications",
   connections: "Connections",
   settings: "Settings",
 };

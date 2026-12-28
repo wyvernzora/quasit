@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { addAnswer, type Answer } from "./answers.js";
 import { ConsoleHeader } from "./console-header.js";
@@ -6,24 +6,26 @@ import { ConsoleSidebar } from "./console-sidebar.js";
 import { EditorView } from "./editor-view.js";
 import { useStored } from "./hooks.js";
 import { IconSprite } from "./icon.js";
-import { route, unbuilt } from "./route.js";
+import { NotificationsView } from "./notifications-view.js";
+import { unbuilt } from "./route.js";
 import { RunsView } from "./runs-view.js";
 import { TasksView } from "./tasks-view.js";
 import { emptyPlan, type TestPlan } from "./test-panel.js";
 import { ToastProvider } from "./toast.js";
 import { UnbuiltView } from "./unbuilt-view.js";
+import { useRoute } from "./use-route.js";
 import { settingsScreen, useSettings } from "./use-settings.js";
 import { ViewBoundary } from "./view-boundary.js";
 import { WorkflowScreens } from "./workflow-screens.js";
 import { isKeptPlan } from "./stored.js";
 
 /**
- * The console: the sections beside a header and the screen in view. The views stay mounted so that switching keeps
- * what each holds, with the test plan the runs and the files share. Each has its own error boundary, so a screen that
- * throws while it renders shows its error only where it is shown, and the others keep what they hold.
+ * The console: the sections beside a header and the screen in view. The views that hold state stay mounted so that
+ * switching keeps what each holds, with the test plan the runs and the files share. Each has its own error boundary,
+ * so a screen that throws while it renders shows its error only where it is shown, and the others keep theirs.
  */
 export function App() {
-  const [at, setAt] = useState(() => route(location.hash));
+  const at = useRoute();
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
   // served on the same port, call its services for real.
   const [stored, setStored] = useStored<Omit<TestPlan, "live">>("quasit.test", emptyPlan, isKeptPlan);
@@ -35,15 +37,7 @@ export function App() {
   };
   const [notice, setNotice] = useState("");
   const settings = useSettings(settingsScreen(at.view));
-  useEffect(() => {
-    const changed = () => {
-      setAt(route(location.hash));
-    };
-    addEventListener("hashchange", changed);
-    return () => {
-      removeEventListener("hashchange", changed);
-    };
-  }, []);
+  const problems = settings.state.answer?.problems;
   const useAnswer = (target: string, answer: Answer) => {
     try {
       setPlan({ ...plan, answers: addAnswer(plan.answers, target, answer) });
@@ -58,7 +52,7 @@ export function App() {
         <IconSprite />
         <ConsoleSidebar view={at.view} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
-          <ConsoleHeader notice={notice} problems={settings.state.answer?.problems} />
+          <ConsoleHeader notice={notice} problems={problems} />
           <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-page dark:border">
             <div hidden={at.view !== "runs"}>
               <ViewBoundary at={location.hash}>
@@ -84,6 +78,11 @@ export function App() {
                 <WorkflowScreens active={at.view === "workflows"} at={at} settings={settings} />
               </ViewBoundary>
             </div>
+            {at.view === "notifications" && (
+              <ViewBoundary at={location.hash}>
+                <NotificationsView show={at.show ?? "all"} settings={settings.state} />
+              </ViewBoundary>
+            )}
             {unbuilt.map(
               screen =>
                 at.view === screen && (
