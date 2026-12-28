@@ -841,6 +841,75 @@
         }
       }
     },
+    "/secrets": {
+      "get": {
+        "operationId": "listSecrets",
+        "summary": "List the names of the secrets the server keeps for its connections, never their values",
+        "description": "Lists each secret the server keeps, in code point order of its name, with when it was last written, and marks one whose stored value cannot be decrypted with the server's key. It never answers a value, a ciphertext, a length or a digest. On a server whose secret store is off, as a server with a database is without its encryption key, it answers `enabled: false` and no secret. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The secrets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled",
+                    "secrets"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Whether the server keeps secrets."
+                    },
+                    "secrets": {
+                      "type": "array",
+                      "description": "Every secret, in code point order of its name; none while the store is off.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The name a connection's `auth.secret` gives."
+                          },
+                          "updatedAt": {
+                            "type": "integer",
+                            "description": "When it was last written, in milliseconds since the Unix epoch."
+                          },
+                          "unreadable": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ],
+                            "description": "The stored value cannot be decrypted with the server's key."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the secrets cannot be read."
+          }
+        }
+      }
+    },
     "/history": {
       "get": {
         "operationId": "readTaskHistory",

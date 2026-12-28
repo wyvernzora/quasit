@@ -22,6 +22,8 @@ export * from './listedTaskUnlisted.js';
 export * from './listRuns200.js';
 export * from './listRunsParams.js';
 export * from './listRunsTest.js';
+export * from './listSecrets200.js';
+export * from './listSecrets200SecretsItem.js';
 export * from './listTasks200.js';
 export * from './mcpConnection.js';
 export * from './notFoundResponse.js';

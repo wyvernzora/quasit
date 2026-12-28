@@ -18,7 +18,6 @@ const undocumented = [
   "DELETE /secrets/{name}",
   "GET /drafts",
   "GET /drafts/{name}",
-  "GET /secrets",
   "POST /check",
   "POST /drafts/{name}/publish",
   "POST /files",
@@ -31,12 +30,15 @@ const undocumented = [
   "PUT /settings",
 ];
 
-/** The app with every optional route on. Nothing is called: only the routes it registers are read. */
-function everyRoute() {
+/**
+ * The app with every optional route on, and the secret store on unless `secretStore` is false. Nothing is called: only
+ * the routes it registers are read.
+ */
+function everyRoute(secretStore = true) {
   const routes = {
     tasks: { overlaid: () => undefined },
     check: { overlays: true, save: "/workspace" },
-    settings: { workflows: {}, secrets: {} },
+    settings: { workflows: {}, secrets: secretStore ? {} : undefined },
     page: "/page",
     maxBytes: () => 1,
   } as unknown as ApiRoutes;
@@ -64,6 +66,11 @@ test("every documented route checks its requests against its own operation befor
   expect(held).toEqual(
     documented.map(({ method, path, operation }) => [`${method} ${path}`, [operation.operationId, "handler"]]),
   );
+});
+
+test("GET /secrets is checked against its operation with the secret store off too", () => {
+  const handlers = everyRoute(false).routes.filter(({ method, path }) => method === "GET" && path === "/secrets");
+  expect(handlers.map(({ handler }) => checkedOperation(handler) ?? "handler")).toEqual(["listSecrets", "handler"]);
 });
 
 test("the document names exactly the run statuses and origins the engine knows", () => {

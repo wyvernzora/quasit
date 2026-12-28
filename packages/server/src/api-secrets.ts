@@ -8,6 +8,7 @@ import { fail } from "./api-failure.js";
 import type { SettingsRoute } from "./api-settings.js";
 import { globalRequest } from "./api-runs.js";
 import { keyVariable } from "./encryption-key.js";
+import { checked } from "./request-check.js";
 import { jsonBody } from "./run-request.js";
 import { isObject } from "./test-plan-request.js";
 import type { LogEntry } from "./trigger-run.js";
@@ -50,12 +51,12 @@ export function secretsRoute(
   track: (work: Promise<void>) => void,
 ) {
   if (!secrets) {
-    app.get("/secrets", c => c.json({ enabled: false, secrets: [] }));
+    app.get("/secrets", checked("listSecrets"), c => c.json({ enabled: false, secrets: [] }));
     // Decided before the body is read, as the other routes that may be off decide it.
     app.on(["PUT", "DELETE"], "/secrets/:name", c => c.json(secretsOff, 403));
     return;
   }
-  app.get("/secrets", async c => {
+  app.get("/secrets", checked("listSecrets"), async c => {
     const listed = await secrets.list().catch(() => undefined);
     if (!listed) return fail(c, codes.unavailable);
     return c.json({ enabled: true, secrets: listed });
