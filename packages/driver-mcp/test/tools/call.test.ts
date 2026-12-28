@@ -37,10 +37,14 @@ const tools: McpTool[] = [
 
 async function listed(url: string) {
   const byName = new Map<string, HostTool>();
-  for (const tool of await connectMcp(url).list(signal())) byName.set(tool.contract.name, tool);
+  for (const tool of await connectMcp(url).list(signal())) {
+    byName.set(tool.contract.name, tool);
+  }
   return (name: string) => {
     const tool = byName.get(name);
-    if (!tool) throw new Error("Missing " + name);
+    if (!tool) {
+      throw new Error("Missing " + name);
+    }
     return tool;
   };
 }

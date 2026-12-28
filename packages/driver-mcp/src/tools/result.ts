@@ -29,10 +29,16 @@ const maxErrorText = 1024;
 function errorText(result: CallToolResult, secret: string | undefined) {
   const blocks = result.content.flatMap(block => (block.type === "text" ? [block.text] : []));
   const text = blocks.join("\n");
-  if (!text.trim()) return "";
-  if (!secret) return text.trimStart().slice(0, maxErrorText);
+  if (!text.trim()) {
+    return "";
+  }
+  if (!secret) {
+    return text.trimStart().slice(0, maxErrorText);
+  }
   const redacted = text.replaceAll(secret, "[redacted]");
-  if (blocks.join("").includes(secret) && redacted.replaceAll("\n", "").includes(secret)) return "";
+  if (blocks.join("").includes(secret) && redacted.replaceAll("\n", "").includes(secret)) {
+    return "";
+  }
   return redacted.trimStart().slice(0, maxErrorText);
 }
 
@@ -47,8 +53,9 @@ export function toolResult(name: string, result: CallToolResult, declared: boole
   }
   const { content, structuredContent } = result;
   if (declared) {
-    if (typeof structuredContent !== "object" || structuredContent === null || Array.isArray(structuredContent))
+    if (typeof structuredContent !== "object" || structuredContent === null || Array.isArray(structuredContent)) {
       throw new Error(`Tool ${name} returned no structured content`);
+    }
     return structuredContent as JsonObject;
   }
   const wrapped = { content, ...(structuredContent !== undefined && { structuredContent }) };

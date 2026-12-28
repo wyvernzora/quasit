@@ -4,7 +4,7 @@ import { mcpSession } from "./client/session.js";
 import { listMcpTools } from "./tools/list.js";
 
 // The transport sets these, so the credential cannot replace one.
-const reserved = new Set([
+const transportHeaders = new Set([
   "accept",
   "last-event-id",
   "mcp-method",
@@ -18,8 +18,9 @@ export const mcpConnection: ConnectionDriver = (name, entry, secrets, path) => {
   const data = fields(entry, path, ["driver", "url", "auth"]);
   const url = baseUrl(data.url, path + "/url");
   const auth = data.auth === undefined ? undefined : credential(data.auth, secrets, name, path + "/auth");
-  if (auth && reserved.has(auth.header.toLowerCase()))
+  if (auth && transportHeaders.has(auth.header.toLowerCase())) {
     throw new Error("Invalid header name at " + path + "/auth/header");
+  }
   const session = mcpSession(url, auth);
   return {
     source: { name, list: signal => listMcpTools(name, session, auth, signal) },

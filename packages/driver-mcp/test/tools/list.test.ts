@@ -35,7 +35,9 @@ it("lists every page of tools under the connection namespace with the foreign ti
     ["policy/audit.log", "Look up audit.log", { $schema: draft2020, type: "object" }, "mcp", "foreign"],
   ]);
   expect(received.length).toBeGreaterThan(0);
-  for (const headers of received) expect(headers.authorization).toBe(secret);
+  for (const headers of received) {
+    expect(headers.authorization).toBe(secret);
+  }
 });
 
 it("keeps a declared dialect, leaves out tools that cannot be bound and does not compile schemas", async () => {

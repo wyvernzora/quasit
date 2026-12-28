@@ -23,8 +23,10 @@ const bindable = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}$/;
 const maxDescription = 4096;
 
 /** A description is advisory text, so a long one is cut, without splitting a surrogate pair. */
-function describe(text: string) {
-  if (text.length <= maxDescription) return text;
+function cutDescription(text: string) {
+  if (text.length <= maxDescription) {
+    return text;
+  }
   const cut = /[\uD800-\uDBFF]/.test(text.charAt(maxDescription - 1)) ? maxDescription - 1 : maxDescription;
   return text.slice(0, cut);
 }
@@ -35,7 +37,7 @@ function hostTool(connection: string, tool: Tool, session: Session, auth: Creden
   const name = connection + "/" + tool.name;
   const input = dialect(tool.inputSchema);
   const output = tool.outputSchema ? dialect(tool.outputSchema) : wrappedOutput;
-  const contract = { name, description: describe(tool.description ?? ""), input, output };
+  const contract = { name, description: cutDescription(tool.description ?? ""), input, output };
   async function execute(args: JsonObject, signal: AbortSignal) {
     const call = { name: tool.name, arguments: args };
     let result;
@@ -68,9 +70,16 @@ export async function listMcpTools(
   const { tools } = await session.use(signal, (client, signal) =>
     client.listTools(undefined, { signal, timeout: unbounded, cacheMode: "bypass" }),
   );
-  const counts = new Map<string, number>();
-  for (const { name } of tools) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const counts = nameCounts(tools);
   return tools.flatMap(tool =>
     bindable.test(tool.name) && counts.get(tool.name) === 1 ? [hostTool(connection, tool, session, auth)] : [],
   );
+}
+
+function nameCounts(tools: readonly Tool[]) {
+  const counts = new Map<string, number>();
+  for (const { name } of tools) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
 }

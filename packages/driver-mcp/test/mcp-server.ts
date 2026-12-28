@@ -28,7 +28,9 @@ export const text = (value: string): CallToolResult => ({ content: [{ type: "tex
 
 async function body(request: IncomingMessage) {
   const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
@@ -37,12 +39,16 @@ async function reply(response: Response, out: ServerResponse, onDisconnect: () =
   out.writeHead(response.status, Object.fromEntries(response.headers));
   const reader = response.body?.getReader();
   out.on("close", () => {
-    if (!out.writableEnded) onDisconnect();
+    if (!out.writableEnded) {
+      onDisconnect();
+    }
     void reader?.cancel().catch(() => undefined);
   });
   for (;;) {
     const chunk = await reader?.read().catch(() => undefined);
-    if (!chunk || chunk.done) break;
+    if (!chunk || chunk.done) {
+      break;
+    }
     out.write(chunk.value);
   }
   out.end();
@@ -59,7 +65,9 @@ function mcpServer(tools: McpTool[], pageSize: number) {
   });
   server.setRequestHandler("tools/call", async ({ params }, context) => {
     const tool = tools.find(candidate => candidate.definition.name === params.name);
-    if (!tool) throw new Error("Unknown tool");
+    if (!tool) {
+      throw new Error("Unknown tool");
+    }
     return tool.call((params.arguments ?? {}) as JsonObject, context);
   });
   return server;
@@ -75,7 +83,9 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
     void (async () => {
       const id = request.headers["mcp-session-id"];
       let transport = typeof id === "string" ? sessions.get(id) : undefined;
-      if (typeof id === "string" && !transport) return void out.writeHead(404).end();
+      if (typeof id === "string" && !transport) {
+        return void out.writeHead(404).end();
+      }
       if (!transport) {
         const created = new WebStandardStreamableHTTPServerTransport({
           sessionIdGenerator: () => crypto.randomUUID(),
@@ -101,7 +111,9 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
     await once(http, "close");
   };
   onTestFinished(async () => {
-    if (http.listening) await stop();
+    if (http.listening) {
+      await stop();
+    }
   });
   const address = http.address() as AddressInfo;
   return {
@@ -120,6 +132,8 @@ export function connectMcp(url: string, header = "Authorization") {
   const connections = connectionsOf(source, secretsOf({ token: secret }), { mcp: mcpConnection });
   onTestFinished(connections.close);
   const [policy] = connections.sources;
-  if (!policy) throw new Error("Expected the policy source");
+  if (!policy) {
+    throw new Error("Expected the policy source");
+  }
   return policy;
 }

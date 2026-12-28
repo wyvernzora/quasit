@@ -146,7 +146,9 @@ it("reports an error result's text, without the secret, to the caller and the tr
     Promise.resolve({
       async run() {
         for (const stop of [false, true]) {
-          if (stop) await server.stop();
+          if (stop) {
+            await server.stop();
+          }
           const error = await invocation.call("policy", {}).catch((caught: unknown) => caught);
           expect(error).toMatchObject({ code: codes.tool });
           reported.push(reportedError(error));

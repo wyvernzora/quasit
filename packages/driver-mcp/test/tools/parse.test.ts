@@ -12,7 +12,9 @@ const result =
 
 it("returns what the SDK parsed, which drops own __proto__ keys and undefined content block fields", async () => {
   const server = await serveRaw([], (message, response) => {
-    if (message.method !== "tools/list" && message.method !== "tools/call") return false;
+    if (message.method !== "tools/list" && message.method !== "tools/call") {
+      return false;
+    }
     const body = message.method === "tools/list" ? `{"tools":[{"name":"echo","inputSchema":${schema}}]}` : result;
     response.writeHead(200, { "content-type": "application/json", "mcp-session-id": "raw" });
     response.end(`{"jsonrpc":"2.0","id":${String(message.id)},"result":${body}}`);
