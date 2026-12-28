@@ -48,7 +48,9 @@ withPostgres("reopening the database", url => {
       // An interrupted run reads back with every event it had, the root's before its child's.
       expect(await after.runs.read(open.runId)).toEqual({ ...open, status: "interrupted", events: [root, child] });
       const summaries = [];
-      for await (const summary of after.runs.list()) summaries.push(summary);
+      for await (const summary of after.runs.list()) {
+        summaries.push(summary);
+      }
       expect(summaries).toEqual([
         { ...open, status: "interrupted" },
         { ...ended, status: "succeeded", endedAt: end.at },
@@ -69,7 +71,9 @@ withPostgres("reopening the database", url => {
     try {
       expect(await after.runs.read(run.runId)).toEqual({ ...run, status: "running", events: [] });
       const summaries = [];
-      for await (const summary of after.runs.list()) summaries.push(summary);
+      for await (const summary of after.runs.list()) {
+        summaries.push(summary);
+      }
       expect(summaries).toContainEqual({ ...run, status: "running" });
     } finally {
       await after.close();

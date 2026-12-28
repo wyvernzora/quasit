@@ -143,7 +143,9 @@ it("fails a lease query as unavailable with a fixed message that quotes no key",
   let failures = 1;
   const flaky: Queryable = {
     query(text, values) {
-      if (failures-- > 0) return Promise.reject(new Error("down"));
+      if (failures-- > 0) {
+        return Promise.reject(new Error("down"));
+      }
       return db.query(text, values);
     },
   };
@@ -159,7 +161,9 @@ it("fails a lease query that throws before it returns a promise with the same fi
   let throws = true;
   const throwing: Queryable = {
     query(text, values) {
-      if (throws) throw new Error("refused " + JSON.stringify(values));
+      if (throws) {
+        throw new Error("refused " + JSON.stringify(values));
+      }
       return db.query(text, values);
     },
   };

@@ -15,7 +15,9 @@ export function randomName(prefix: string) {
 
 /** The admin URL pointed at another database, optionally as another role. */
 export function databaseUrl(database: string, role?: { user: string; password: string }) {
-  if (!admin) throw new Error("QUASIT_TEST_DATABASE_URL is not set");
+  if (!admin) {
+    throw new Error("QUASIT_TEST_DATABASE_URL is not set");
+  }
   const url = new URL(admin);
   url.pathname = `/${database}`;
   if (role) {
