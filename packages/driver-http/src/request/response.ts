@@ -9,7 +9,9 @@ async function readBody(body: ReadableStream<Uint8Array> | null, cap: number) {
   let total = 0;
   for await (const chunk of body ?? []) {
     total += chunk.byteLength;
-    if (total > cap) return undefined;
+    if (total > cap) {
+      return undefined;
+    }
     chunks.push(chunk);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
@@ -19,12 +21,15 @@ async function readBody(body: ReadableStream<Uint8Array> | null, cap: number) {
 export async function readResponse(response: Response, cap: number) {
   const { status } = response;
   const text = await readBody(response.body, cap);
-  if (text === undefined) return undefined;
-  if (declaresJson(response.headers.get("content-type")))
+  if (text === undefined) {
+    return undefined;
+  }
+  if (declaresJson(response.headers.get("content-type"))) {
     try {
       return { status, json: JSON.parse(text) as unknown };
     } catch {
       // Fall through to the text form.
     }
+  }
   return { status, text };
 }
