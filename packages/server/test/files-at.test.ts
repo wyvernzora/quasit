@@ -76,8 +76,14 @@ test("refuses repeated or empty names, and answers an ancestor whose files do no
   const [status, json] = await files(port, head);
   expect([status, (json as { code: string }).code]).toEqual([400, "invalid"]);
   expect((json as { message: string }).message).toContain(head.slice(0, 12) + ":tasks/broken/task.yaml");
-  expect((await call(port, "GET", `/files?commit=${head}&commit=${head}`)).json).toEqual({ code: "invalid" });
-  expect((await call(port, "GET", "/files?commit=")).json).toEqual({ code: "invalid" });
+  expect((await call(port, "GET", `/files?commit=${head}&commit=${head}`)).json).toEqual({
+    code: "invalid",
+    message: "query/commit must be string",
+  });
+  expect((await call(port, "GET", "/files?commit=")).json).toEqual({
+    code: "invalid",
+    message: "query/commit must NOT have fewer than 1 characters",
+  });
 });
 
 test("is unavailable once the repository cannot be read, and the server stays up", async () => {

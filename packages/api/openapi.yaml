@@ -420,6 +420,78 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
           description: '`unavailable`: start-up has not completed, or history cannot be read.'
+  /files:
+    get:
+      operationId: readWorkspaceFiles
+      summary: Read the text of every task file and case file an overlay may replace, now or at an earlier commit
+      description: >
+        Answers the text of each task's `task.yaml`, its implementation file and its saved case files,
+        keyed by the path an overlay names each with and sorted by path, as a run started now would
+        read them: from the working tree, or from the deployed commit, which `commit` then names. These
+        are exactly the files an overlay may replace. A mounted task's files, a task in a namespace
+        named `cases` and every other file are left out, and a case file is read as text and never
+        checked. With `commit`, it answers the same files as that commit held them, without
+        `overlays` and `save`, since nothing can be saved to an old commit. The files are read afresh
+        for each request, with the checks every load gets, and kept by nothing. The answer waits for
+        the read at most a check's deadline and no longer once the client goes away; the read itself
+        runs on and its result is dropped. The answer has no bound of its own on the number of files
+        or their bytes. A parameter given more than once is refused, and parameters the route does not
+        know are ignored.
+      parameters:
+        - name: commit
+          in: query
+          description: >
+            The full object name of the deployed commit or of a commit reachable from it, whose files
+            to answer, on a server that runs a commit. Any other name, such as an abbreviated one, one
+            the repository does not hold or the name of a tree, is `not_found`. A server that reads a
+            working tree refuses the parameter with `invalid`, without a message.
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The files.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [files]
+                properties:
+                  files:
+                    type: object
+                    description: Each file's text, by its path from the workspace root, sorted by path.
+                    additionalProperties: { type: string }
+                  commit:
+                    type: string
+                    description: The commit the files were read at, when the server runs one.
+                  overlays:
+                    type: boolean
+                    description: >
+                      Whether a request may carry an overlay, as `--overlays` allows; absent with
+                      `commit` given.
+                  save:
+                    type: boolean
+                    description: Whether files may be saved, as `--save` allows; absent with `commit` given.
+                dependentRequired:
+                  overlays: [save]
+                  save: [overlays]
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: >
+            `invalid`, for one of three reasons. With a `message`, either `commit` breaks its rule, and
+            the message begins with `query`, or the files do not load, and the message is the
+            catalog's, which names what it could not read. Without one, `commit` was given to a server
+            that reads a working tree.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: '`not_found`: `commit` names no commit reachable from the deployed one.'
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: >
+            `unavailable`: start-up has not completed, the repository cannot be read, or `commit` was
+            given while no commit is deployed.
+        '504': { $ref: '#/components/responses/Timeout' }
   /history:
     get:
       operationId: readTaskHistory

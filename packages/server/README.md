@@ -573,8 +573,8 @@ checks as every route. For the operations it describes it is the reference: thei
 bodies, answers and refusals, status by status. The prose below says what those operations do and
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
-`GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>` and
-`GET /history`. A request to one of them is checked against the document before the route reads
+`GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
+`GET /history` and `GET /files`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -792,11 +792,11 @@ answers the same also while the [workspace does not load](#a-workspace-that-does
 `POST /workflows/<id>/run` [ticks a workflow once now](#run-a-workflow-once), and `GET /secrets`, `PUT /secrets/<name>` and `DELETE /secrets/<name>` list, set and remove the
 [secrets](#secrets) the connections send.
 
-`GET /files` answers `{ "files": { "<path>": "<text>", ... }, "commit"?, "overlays", "save" }`: the text of
-every task file of the workspace a run started now would read, the working tree or the
-[deployed commit](#deploying), which `commit` then names. Each file is keyed by its path from the
-workspace root, the path an [overlay](#a-test-run-under-an-overlay) names it with, and the paths are
-sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
+`GET /files` answers the text of every task file of the workspace a run started now would read, the
+working tree or the [deployed commit](#deploying), which `commit` then names, as the
+[API document](#api-document) describes the answer, the parameter and the refusals. Each file is
+keyed by its path from the workspace root, the path an [overlay](#a-test-run-under-an-overlay) names
+it with, and the paths are sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
 implementation file under `tasks/`, and each of its saved cases, a
 [case file](../catalog/README.md#case-files) `cases/<name>.json` in its directory. A case file is
 read as text and never checked, so one that is not a valid case is listed as it is, to be seen and
@@ -818,8 +818,7 @@ catalog's message>" }`, as an overlay it refuses is, and past the deadline `504`
 repository that cannot be read, such as one whose git objects are gone, is no fault of the
 workspace: it is `503` `unavailable`, and the answer quotes nothing git printed.
 
-`GET /files?commit=<object name>` answers `{ "files": { ... }, "commit" }`, the same files as an
-earlier commit held them, so a page can compare two commits' files itself. The name must be the
+`GET /files?commit=<object name>` answers the same files as an earlier commit held them, so a page can compare two commits' files itself. The name must be the
 full object name of the deployed commit or of a commit reachable from it; any other name, an
 abbreviated one, one the repository does not hold, one that is not an ancestor, or the name of a
 tree or a blob, is `404` `not_found`, which does not say which of those it was. The commit is
@@ -827,8 +826,8 @@ loaded as a [run's task source](#http-api) loads one and read as `GET /files` re
 commit, afresh for each request and with the same deadline, so a commit whose files do not load is
 answered `400` with the catalog's message. The answer has no `overlays` and no `save`, since
 nothing can be saved to an old commit. A repository that cannot be read is `503` `unavailable`. A
-missing parameter answers as `GET /files` does; an empty or repeated one is `400` `invalid`, and
-so is the parameter on a server without `--ref`.
+missing parameter answers as `GET /files` does; an empty or repeated one is refused by the document's
+check, and the parameter on a server without `--ref` is `400` `invalid` without a message.
 
 `GET /tasks` answers `{ "tasks": [...], "commit"? }`: every task a run started now could start or
 call, of the working tree or the [deployed commit](#deploying), which `commit` then names, as
