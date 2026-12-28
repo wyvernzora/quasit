@@ -44,7 +44,9 @@ it.each([
     response.on("close", () => {
       closed.resolve(true);
     });
-    if (headers) response.writeHead(200).write("partial");
+    if (headers) {
+      response.writeHead(200).write("partial");
+    }
     started.resolve(true);
   });
   const tool = await requestTool(origin);

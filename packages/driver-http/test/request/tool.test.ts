@@ -36,7 +36,9 @@ it.each([
   ["an empty JSON response as empty text", "application/json", "", { text: "" }],
 ])("returns %s", async (_, type, payload, expected) => {
   const { origin } = await serve((_, response) => {
-    if (type) response.setHeader("content-type", type);
+    if (type) {
+      response.setHeader("content-type", type);
+    }
     response.end(payload);
   });
   const tool = await requestTool(origin);
@@ -57,8 +59,11 @@ it("returns a 404 as a result", async () => {
 
 it("returns a redirect without requesting its target", async () => {
   const { received, origin } = await serve((request, response) => {
-    if (request.url === "/old") response.writeHead(302, { location: "/elsewhere" }).end("moved");
-    else response.end("followed");
+    if (request.url === "/old") {
+      response.writeHead(302, { location: "/elsewhere" }).end("moved");
+    } else {
+      response.end("followed");
+    }
   });
   const tool = await requestTool(origin);
   await expect(tool.execute({ method: "GET", path: "/old" }, signal())).resolves.toStrictEqual({
@@ -71,10 +76,11 @@ it("returns a redirect without requesting its target", async () => {
 it("rejects a body on a GET and a header in the input before the network", async () => {
   const { received, origin } = await serve();
   const tool = await requestTool(origin);
-  for (const method of ["GET", "HEAD"])
+  for (const method of ["GET", "HEAD"]) {
     await expect(tool.execute({ method, path: "/", body: {} }, signal())).rejects.toThrow(
       new ToolError(method + " takes no body. Send its data in the query."),
     );
+  }
   const headers = { authorization: "Bearer other" };
   await expect(tool.execute({ method: "GET", path: "/", headers }, signal())).rejects.toThrow("Invalid request");
   await expect(tool.execute({ method: "TRACE", path: "/" }, signal())).rejects.toThrow("Invalid request");

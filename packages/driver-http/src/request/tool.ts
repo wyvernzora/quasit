@@ -24,17 +24,15 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
   const contract = requestContract(connection);
   const valid = compileSchema(contract.input, "/input");
   async function execute(input: JsonObject, signal: AbortSignal) {
-    if (!valid(input)) throw new Error("Invalid request for " + contract.name);
+    if (!valid(input)) {
+      throw new Error("Invalid request for " + contract.name);
+    }
     const { method, path, query, body } = input as unknown as RequestInput;
     const url = requestUrl(base, path, query);
-    if (body !== undefined && (method === "GET" || method === "HEAD"))
-      throw new ToolError(method + " takes no body. Send its data in the query.");
-    const headers: Record<string, string> = auth ? { [auth.header]: auth.secret } : {};
-    if (body !== undefined) headers["content-type"] = "application/json";
-    const payload = body === undefined ? {} : { body: JSON.stringify(body) };
+    const init = requestInit(method, body, auth, signal);
     let response: Response;
     try {
-      response = await fetch(url, { method, headers, redirect: "manual", signal, ...payload });
+      response = await fetch(url, init);
     } catch {
       throw new Error("Request failed for " + contract.name);
     }
@@ -44,11 +42,24 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     } catch {
       throw new Error("Response failed for " + contract.name);
     }
-    if (!result)
+    if (!result) {
       throw new ToolError(
         `Response body exceeded ${String(maxResponseBytes)} bytes for ${contract.name}. Request less data.`,
       );
+    }
     return result as JsonObject;
   }
   return { contract, driver: "http", execute };
+}
+
+function requestInit(method: string, body: unknown, auth: Credential | undefined, signal: AbortSignal): RequestInit {
+  if (body !== undefined && (method === "GET" || method === "HEAD")) {
+    throw new ToolError(method + " takes no body. Send its data in the query.");
+  }
+  const headers: Record<string, string> = auth ? { [auth.header]: auth.secret } : {};
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+  }
+  const payload = body === undefined ? {} : { body: JSON.stringify(body) };
+  return { method, headers, redirect: "manual", signal, ...payload };
 }

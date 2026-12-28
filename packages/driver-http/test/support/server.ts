@@ -49,6 +49,8 @@ export async function requestTool(baseUrl: string) {
   };
   const { sources } = connectionsOf(source, secretsOf({ token: secret }), { http: httpConnection });
   const [tool] = (await sources[0]?.list(AbortSignal.timeout(1000))) ?? [];
-  if (!tool) throw new Error("Expected the request tool");
+  if (!tool) {
+    throw new Error("Expected the request tool");
+  }
   return tool;
 }
