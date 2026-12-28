@@ -24,7 +24,7 @@ async function draftRequest(
   stale = "",
 ) {
   try {
-    return await requestServer(server, path, timeoutMs, body, 200, method);
+    return await requestServer(server, path, { timeoutMs, body, method });
   } catch (error) {
     if (!(error instanceof ClientError)) throw error;
     if (missing && error.refusal?.status === 404) return undefined;
