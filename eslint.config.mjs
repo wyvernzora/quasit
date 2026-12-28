@@ -30,6 +30,8 @@ export default defineConfig(
     'workspaces/',
     // The example tasks import types that `quasit check` generates, so the check type-checks them.
     'examples/**/*.ts',
+    // Generated from the API document by packages/api's generate script; the document is what is reviewed.
+    'packages/api/src/generated/',
   ]),
   js.configs.recommended,
   {

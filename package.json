@@ -8,9 +8,10 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "api": "corepack pnpm --filter @quasit/api run lint && corepack pnpm --filter @quasit/api run generate:check",
     "build": "tsc -b && corepack pnpm --filter @quasit/web run build",
     "clean": "tsc -b --clean",
-    "check": "corepack pnpm run test && corepack pnpm run test:retention && corepack pnpm run lint && corepack pnpm run format",
+    "check": "corepack pnpm run api && corepack pnpm run test && corepack pnpm run test:retention && corepack pnpm run lint && corepack pnpm run format",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "hooks:install": "git config --local core.hooksPath .githooks",

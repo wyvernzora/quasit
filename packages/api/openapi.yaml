@@ -1,0 +1,14 @@
+openapi: 3.1.1
+info:
+  title: Quasit server API
+  version: 0.0.0
+  description: >
+    The HTTP API of `quasit serve`, on the loopback port that `--api-port` opens. A client calls the
+    origin it fetched this document from, so the document names no server. The API authenticates
+    nobody, so no operation asks for credentials.
+  license:
+    name: MIT
+    identifier: MIT
+# Nobody is authenticated: an empty list says so, and no security scheme is defined.
+security: []
+paths: {}

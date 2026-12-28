@@ -1,0 +1,14 @@
+extends:
+  - recommended
+telemetry: off
+rules:
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-summary: error
+  operation-description: error
+  operation-4xx-response: error
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+  no-invalid-parameter-examples: error
+  # The document names no server: a client calls the origin it fetched the document from.
+  no-empty-servers: off

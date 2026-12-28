@@ -49,6 +49,7 @@ The [tickets example](examples/tickets/README.md) routes a support ticket throug
 | [`@quasit/server`](packages/server/README.md)                       | The `quasit serve` host that holds one engine for a workspace               |
 | [`@quasit/client`](packages/client/README.md)                       | The command-line client of the server's HTTP API, such as `quasit list`     |
 | [`@quasit/web`](packages/web/README.md)                             | The web page the server serves, a run viewer and a task editor              |
+| [`@quasit/api`](packages/api/README.md)                             | The document of the server's HTTP API, which the server is held to          |
 
 ## Development
 
