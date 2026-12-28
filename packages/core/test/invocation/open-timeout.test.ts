@@ -114,7 +114,9 @@ it("never lets a child's restart outlast its parent's deadline", async () => {
   let signal: AbortSignal | undefined;
   const { engine, ran } = slowOpen(
     async ({ call, signal: own }, name) => {
-      if (name === "root") return call("child", {});
+      if (name === "root") {
+        return call("child", {});
+      }
       signal = own;
       await sleep(500);
       return {};
@@ -137,10 +139,14 @@ it("caps a child's restarted timeout at its parent's deadline when no timer coul
   let seen = 0;
   const { engine, open, dispose } = fixture(() => Promise.resolve({}), {}, {}, { store }, { timeoutMs: 100 });
   open.mockImplementation((_, { name }, handle) => {
-    if (name === "child") clock.mockReturnValue(60);
+    if (name === "child") {
+      clock.mockReturnValue(60);
+    }
     return Promise.resolve({
       run() {
-        if (name === "root") return handle.call("child", {});
+        if (name === "root") {
+          return handle.call("child", {});
+        }
         seen = handle.limits.timeoutMs;
         // Synchronous work passes the parent's deadline before its timer can fire, then fails on its own.
         clock.mockReturnValue(110);

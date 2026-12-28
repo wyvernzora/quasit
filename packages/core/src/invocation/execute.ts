@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import type { BoundTask } from "../bind/tools.js";
 import type { Execution } from "../task/driver.js";
 import { dispatcher } from "../call/dispatch.js";
@@ -11,55 +13,28 @@ import { snapshotJson } from "../snapshot-json.js";
 
 import type { Invocation } from "./interface.js";
 
+export interface TaskCall {
+  readonly resolved: BoundTask;
+  readonly input: JsonObject;
+}
+
 export async function executeTask(
-  resolved: BoundTask,
-  input: JsonObject,
+  { resolved, input }: TaskCall,
   options: RunContext,
   budget: RunBudget,
   trace?: InvocationTrace,
 ): Promise<JsonObject> {
-  const {
-    driver,
-    task: { artifact, manifest },
-  } = resolved;
+  const { driver, task } = resolved;
+  const { artifact, manifest } = task;
   const { deadline } = budget;
-  const calls = dispatcher({ bindings: resolved.bindings, budget, trace }, options, (target, args, child, nested) =>
-    executeTask(target, args, options, child, nested),
-  );
+  const calls = dispatchCalls(resolved, options, budget, trace);
   let execution: Execution | undefined;
-  let disposed = false;
+  const lifetime = { disposed: false };
   try {
-    if (!resolved.input(input)) throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
-    const invocation: Invocation = {
-      signal: deadline.signal,
-      get limits() {
-        return Object.freeze(budget.remaining());
-      },
-      tools: calls.tools,
-      call: calls.call,
-      ...(trace?.recordMessage && {
-        recordMessage(message) {
-          if (!disposed && !deadline.signal.aborted) trace.recordMessage?.(message);
-        },
-      }),
-      reserveModelRequest: () => {
-        budget.reserveModelRequest();
-      },
-      emit(event) {
-        if (disposed || (deadline.signal.aborted && event.type !== "usage")) return;
-        trace?.emit(event);
-        if (event.type === "usage") {
-          try {
-            budget.usage(event.usage);
-          } finally {
-            notify(options.onEvent, { type: "usage", usage: { ...event.usage } });
-          }
-          return;
-        }
-        if (event.type === "progress") budget.charge("maxBytes", Buffer.byteLength(event.text));
-        notify(options.onEvent, event);
-      },
-    };
+    if (!resolved.input(input)) {
+      throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
+    }
+    const invocation = invocationHandle({ budget, deadline, calls, trace, options, lifetime });
     deadline.check();
     const { name, description, input: inputSchema, output: outputSchema } = manifest;
     const contract = { name, description, input: inputSchema, output: outputSchema };
@@ -69,20 +44,10 @@ export async function executeTask(
     deadline.check();
     const result = await execution.run(input);
     deadline.check();
-    const output = snapshotJson(result);
-    budget.charge("maxBytes", output.bytes);
-    if (!resolved.output(output.data)) throw new QuasitError(codes.invalid, "Invalid output for " + name);
-    deadline.check();
-    deadline.finish({ value: output.data });
-    return output.data;
+    return acceptOutput({ resolved, name }, result, budget, deadline);
   } catch (error) {
     deadline.check();
-    const failure =
-      error instanceof QuasitError
-        ? error
-        : new QuasitError(codes.internal, "Task invocation failed", { cause: error });
-    deadline.finish({ error: failure });
-    throw failure;
+    throw failTask(deadline, error);
   } finally {
     await calls.drain();
     try {
@@ -91,7 +56,89 @@ export async function executeTask(
       notify(options.onCleanupError, error);
     } finally {
       // A cancelled provider may account for its last request while the session closes.
-      disposed = true;
+      lifetime.disposed = true;
     }
   }
+}
+
+interface HandleScope {
+  readonly budget: RunBudget;
+  readonly deadline: RunBudget["deadline"];
+  readonly calls: ReturnType<typeof dispatcher>;
+  readonly trace: InvocationTrace | undefined;
+  readonly options: RunContext;
+  readonly lifetime: { readonly disposed: boolean };
+}
+
+function invocationHandle({ budget, deadline, calls, trace, options, lifetime }: HandleScope): Invocation {
+  return {
+    signal: deadline.signal,
+    get limits() {
+      return Object.freeze(budget.remaining());
+    },
+    tools: calls.tools,
+    call: calls.call,
+    ...(trace?.recordMessage && {
+      recordMessage(message) {
+        if (!lifetime.disposed && !deadline.signal.aborted) {
+          trace.recordMessage?.(message);
+        }
+      },
+    }),
+    reserveModelRequest: () => {
+      budget.reserveModelRequest();
+    },
+    emit(event) {
+      if (lifetime.disposed || (deadline.signal.aborted && event.type !== "usage")) {
+        return;
+      }
+      trace?.emit(event);
+      if (event.type === "usage") {
+        try {
+          budget.usage(event.usage);
+        } finally {
+          notify(options.onEvent, { type: "usage", usage: { ...event.usage } });
+        }
+        return;
+      }
+      if (event.type === "progress") {
+        budget.charge("maxBytes", Buffer.byteLength(event.text));
+      }
+      notify(options.onEvent, event);
+    },
+  };
+}
+
+function acceptOutput(
+  { resolved, name }: { resolved: BoundTask; name: string },
+  result: JsonObject,
+  budget: RunBudget,
+  deadline: RunBudget["deadline"],
+) {
+  const output = snapshotJson(result);
+  budget.charge("maxBytes", output.bytes);
+  if (!resolved.output(output.data)) {
+    throw new QuasitError(codes.invalid, "Invalid output for " + name);
+  }
+  deadline.check();
+  deadline.finish({ value: output.data });
+  return output.data;
+}
+
+function failTask(deadline: RunBudget["deadline"], error: unknown) {
+  const failure =
+    error instanceof QuasitError ? error : new QuasitError(codes.internal, "Task invocation failed", { cause: error });
+  deadline.finish({ error: failure });
+  return failure;
+}
+
+function dispatchCalls(
+  resolved: BoundTask,
+  options: RunContext,
+  budget: RunBudget,
+  trace: InvocationTrace | undefined,
+) {
+  return dispatcher({ bindings: resolved.bindings, budget, trace }, options, (target, args, child, nested) =>
+    executeTask({ resolved: target, input: args }, options, child, nested),
+  );
 }
