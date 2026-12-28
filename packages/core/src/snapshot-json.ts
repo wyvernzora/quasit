@@ -5,9 +5,26 @@ function literal(value: unknown) {
   return Buffer.byteLength(JSON.stringify(value));
 }
 
+function isLiteral(value: unknown) {
+  return typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+}
+
+function assertPlain(value: object, keys: string[]) {
+  if (Array.isArray(value)) {
+    if (keys.length !== value.length) {
+      throw new TypeError();
+    }
+    return;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError();
+  }
+}
+
 /** Count compact JSON bytes without expanding repeated references. Null marks the active path. */
 function measure(value: unknown, seen: Map<object, number | null>): number {
-  if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) {
+  if (value === null || isLiteral(value)) {
     return literal(value);
   }
   if (typeof value !== "object") {
@@ -23,18 +40,12 @@ function measure(value: unknown, seen: Map<object, number | null>): number {
   seen.set(value, null);
   const keys = Object.keys(value);
   let bytes = 2 + Math.max(0, keys.length - 1);
+  assertPlain(value, keys);
   if (Array.isArray(value)) {
-    if (keys.length !== value.length) {
-      throw new TypeError();
-    }
     for (const child of value) {
       bytes += measure(child, seen);
     }
   } else {
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      throw new TypeError();
-    }
     for (const [key, child] of Object.entries(value)) {
       bytes += literal(key) + 1 + measure(child, seen);
     }
