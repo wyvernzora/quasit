@@ -574,7 +574,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings` and `GET /secrets`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings` and `GET /secrets`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -1236,8 +1236,8 @@ other name is refused `400` with `{ "code": "invalid", "message": "A draft name 
 characters of a-z, 0-9 and -, and does not start with -" }`. The overlay is validated as the
 catalog validates one, with the server's task formats and the default limits, and by nothing else;
 an empty overlay is accepted. One the catalog refuses is answered `400` with the catalog's message,
-and a body of another shape with a message that names a path and the rule, as for
-[`PUT /settings`](#settings), such as `Unknown field in /`; no message quotes a file's text. The body
+and a body of another shape with a message that names a path and the rule, such as
+`Unknown field in /`; no message quotes a file's text. The body
 is read up to the ceiling `POST /check` reads, and a larger one is `413` `limit`. The server keeps at
 most 64 drafts: creating one more is refused with `413` `limit`.
 
@@ -2050,7 +2050,8 @@ write's body is read up to 1,048,576 bytes.
 takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
 document; `problems` is not part of the document and is refused inside `settings`. Writes run one
 at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
-exactly one applies.
+exactly one applies. The [API document](#api-document) gives the body, the answers and the
+refusals, status by status.
 
 A write may also carry `"secrets": { "<name>": "<value>", ... }`, the [secrets](#secrets) to set
 with the document, so that a connection and the secret it names are stored under one version
@@ -2061,31 +2062,30 @@ or log line carries a value. In the write's turn in the queue the version is che
 the document as for any write, with each secret the write sets counted as set, so a new or changed
 connection that names one is not refused as broken. Only then are the secrets set and the document
 stored, and the connections are built with the new values before the write is answered. A conflict
-or a refusal sets no secret. An empty `secrets` is the same as none. It answers:
+or a refusal sets no secret. An empty `secrets` is the same as none.
 
-- `200` with the new version, the document as stored, IDs given, and `problems`, logged as
-  `settings stored` with the version, and with `secrets`, the number of secrets set, when the
-  write set any.
-- `409` `{ "code": "conflict" }` when `version` is not the one stored now. Nothing changes.
-- `403` `secrets_off`, with the message `PUT /secrets/<name>` gives, for a write that carries
-  secrets to a server whose [secret store is off](#secrets). Nothing changes.
-- `400` `{ "code": "invalid", "message": "<path and rule>" }` for a body or a document that
-  breaks a rule, such as `Duplicate workflow name at /settings/workflows/1/name`, an enabled
-  workflow that the [check](#workflows) refuses or a connection that [Connections](#connections)
-  refuses, logged as
-  `settings refused` with the message as `reason`. The message names the JSON path and the rule
-  and never quotes a value from the document, nor a key the format does not define: an unknown
-  key is reported as `Unknown field in <path>`, the object that holds it, and a connection name
-  that breaks the name rule as `Invalid connection name at /settings/connections`. So a secret
-  pasted where a name belongs, or as a key, reaches no answer and no log line, unless it passes the
-  rule of a connection's or a secret's name there. `secrets` that are not an object, a name that
-  breaks the rule, a value that is not a header value and a name that no connection of the
-  document names are refused at `/secrets`, such as
-  `Expected a valid header value as each value at /secrets`, quoting neither a name nor a value.
-- `503` `unavailable` when the store cannot be read or written. A secret that cannot be set leaves
-  the document unwritten. The secrets and the document are kept in two stores with no shared
-  transaction, so when the document cannot be stored after its secrets were, the secrets stay
-  set, and the stored connections that name them send the new values.
+A stored write answers `200` with the new version, the document as stored, IDs given, and
+`problems`, and is logged as `settings stored` with the version, and with `secrets`, the number of
+secrets set, when the write set any. A write that carries secrets to a server whose
+[secret store is off](#secrets) is refused `403` `secrets_off`, with the message
+`PUT /secrets/<name>` gives. A body is checked against the API document first, so a body or a
+document of the wrong shape, such as an unknown key, a value of the wrong type or a required key
+left out, is refused `400` with the document check's message, such as
+`body/settings/workflows/0 must NOT have additional properties`. Its path stops before the first
+key the document does not name, so neither a key the format does not define nor a connection's or
+a secret's name is repeated, unless the name is itself a key the document names, such as
+`header`. Then the document is checked as a settings file is, and a write that
+breaks one of those rules, such as `Duplicate workflow name at /settings/workflows/1/name`, an
+enabled workflow that the [check](#workflows) refuses, a connection that
+[Connections](#connections) refuses or a secret that no connection names, as
+`Expected only secrets that a connection names at /secrets`, is refused `400` with the settings
+code's message, which names the JSON path and the rule and quotes no value; a connection name that
+breaks the name rule is reported as `Invalid connection name at /settings/connections`. Every `400`
+is logged as `settings refused` with the message as `reason`. A store that cannot be read or
+written is `503` `unavailable`, and a secret that cannot be set leaves the document unwritten. The
+secrets and the document are kept in two stores with no shared transaction, so when the document
+cannot be stored after its secrets were, the secrets stay set, and the stored connections that
+name them send the new values.
 
 [`quasit settings export`](../client/README.md#move-the-settings) prints a server's document, and
 [`quasit settings apply <file>`](../client/README.md#move-the-settings) writes a file's document

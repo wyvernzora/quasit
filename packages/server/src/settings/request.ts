@@ -1,16 +1,20 @@
-import { isObject } from "../request/test-plan.js";
+import type { Json } from "@quasit/core";
 
 import { settingsDocument } from "./document.js";
 import { settingsSecrets } from "./secrets.js";
 
-/** What `PUT /settings` checks before it writes: the body's shape, the document's, and the secrets it sets with it. */
-export async function settingsRequest(body: unknown) {
-  if (!isObject(body)) throw new Error("Expected an object at /");
-  const unknown = Object.keys(body).find(key => !["version", "settings", "secrets"].includes(key));
-  if (unknown !== undefined) throw new Error("Unknown field in /");
-  const { version } = body;
-  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0)
-    throw new Error("Expected a nonnegative safe integer at /version");
+/** A `PUT /settings` body that the API document's check let through. */
+export interface SettingsBody {
+  readonly version: number;
+  readonly settings: Json;
+  readonly secrets?: Readonly<Record<string, string>>;
+}
+
+/**
+ * What `PUT /settings` checks before it writes, beyond the shape the API document gives the body: the document's own
+ * rules, as a settings file is checked, and that each secret it sets is one a connection of it names.
+ */
+export async function settingsRequest(body: SettingsBody) {
   const settings = await settingsDocument(body.settings, "/settings");
-  return { version, settings, secrets: await settingsSecrets(body.secrets, settings.connections) };
+  return { version: body.version, settings, secrets: await settingsSecrets(body.secrets, settings.connections) };
 }

@@ -131,7 +131,7 @@ test("apply sends a file's secrets as part of the document, which the server ref
   expect({ status, log: output.log.mock.calls, error: output.error.mock.calls }).toEqual({
     status: 1,
     log: [],
-    error: [['The server answered 400 invalid: "Unknown field in /settings"']],
+    error: [['The server answered 400 invalid: "body/settings must NOT have additional properties"']],
   });
   expect((await call(to.port, "GET", "/settings")).json).toMatchObject({ version: 0 });
   expect((await call(to.port, "GET", "/secrets")).json).toEqual({ enabled: true, secrets: [] });

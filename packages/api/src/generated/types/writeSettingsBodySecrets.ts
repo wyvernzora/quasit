@@ -6,8 +6,9 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { SecretValue } from './secretValue.js';
 
 /**
- * The input each run starts with.
+ * The secrets to set with the document, each value by its name, which must be the `auth.secret` of a connection of `settings`. Empty is the same as none. Not part of the document: no answer or log line carries a value.
  */
-export type WorkflowInput = { [key: string]: unknown };
+export type WriteSettingsBodySecrets = {[key: string]: SecretValue};

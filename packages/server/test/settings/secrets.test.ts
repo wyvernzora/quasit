@@ -130,8 +130,8 @@ test("a secret that no connection of the document names is refused, quoting neit
   expect(refused.text + JSON.stringify(t.entries)).not.toMatch(/other-name|unnamed/);
 });
 
-const valueRule = "Expected a valid header value as each value at /secrets";
-const nameRule = "Expected 1 to 64 of A-Z a-z 0-9 _ - as each name at /secrets";
+const valueRule = 'body/secrets must match pattern "^[\\x21-\\x7e](?:[\\x20-\\x7e]*[\\x21-\\x7e])?$"';
+const nameRule = 'body/secrets must match pattern "^[A-Za-z0-9_-]{1,64}$"';
 
 test.each([
   ["a leading space", " fake-value-distinct-91c3"],
@@ -149,10 +149,10 @@ test.each([
 });
 
 test.each<[string, unknown, string]>([
-  ["an array", [newValue], "Expected an object at /secrets"],
-  ["a string", newValue, "Expected an object at /secrets"],
-  ["null", null, "Expected an object at /secrets"],
-  ["a value that is a number", { [name]: 7 }, valueRule],
+  ["an array", [newValue], "body/secrets must be object"],
+  ["a string", newValue, "body/secrets must be object"],
+  ["null", null, "body/secrets must be object"],
+  ["a value that is a number", { [name]: 7 }, "body/secrets must be string"],
   ["a name that breaks the rule", { "tickets.token": newValue }, nameRule],
 ])("secrets that are %s are refused", async (_, secrets, message) => {
   const t = await opening();

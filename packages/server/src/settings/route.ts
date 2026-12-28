@@ -14,7 +14,7 @@ import type { WorkflowGate } from "../workflows/gate.js";
 import type { RunOnce } from "../workflows/run.js";
 import type { WorkflowStates } from "../workflows/state.js";
 
-import { settingsRequest } from "./request.js";
+import { type SettingsBody, settingsRequest } from "./request.js";
 import type { SettingsKeeper } from "./keeper.js";
 
 /** Where the settings are kept, what checks a write against the tasks and runs the stored workflows, and their state. */
@@ -71,19 +71,23 @@ export function settingsRoute(
     const stored = await keeper.read().catch(() => undefined);
     return stored ? c.json({ ...stored, problems: workflows.problems() }) : fail(c, codes.unavailable);
   });
+  const logged = (reason: string) => {
+    log({ level: "error", msg: "settings refused", code: codes.invalid, reason });
+  };
   const refused = (c: Context, message: string) => {
-    log({ level: "error", msg: "settings refused", code: codes.invalid, reason: message });
+    logged(message);
     return c.json({ code: codes.invalid, message }, 400);
   };
+  // Before the check, so a body over the limit is refused as it is read and the check never parses it.
   const limited = bodyLimit({ maxSize: settingsMaxBytes, onError: c => fail(c, codes.limit) });
-  app.put("/settings", globalRequest, limited, async c => {
-    let checked: Awaited<ReturnType<typeof settingsRequest>>;
+  app.put("/settings", globalRequest, limited, checked("writeSettings", logged), async c => {
+    let request: Awaited<ReturnType<typeof settingsRequest>>;
     try {
-      checked = await settingsRequest(await jsonBody(c));
+      request = await settingsRequest((await jsonBody(c)) as SettingsBody);
     } catch (error) {
       return refused(c, (error as Error).message);
     }
-    const writing = workflows.write(checked.version, checked.settings, checked.secrets);
+    const writing = workflows.write(request.version, request.settings, request.secrets);
     track(
       writing.then(
         () => undefined,
@@ -94,7 +98,7 @@ export function settingsRoute(
     if (written === "secrets_off") return c.json(secretsOff, 403);
     if (typeof written === "string") return fail(c, written);
     if ("refused" in written) return refused(c, written.refused);
-    const { size } = checked.secrets;
+    const { size } = request.secrets;
     log({ level: "info", msg: "settings stored", version: written.stored.version, ...(size > 0 && { secrets: size }) });
     return c.json({ ...written.stored, problems: workflows.problems() });
   });
