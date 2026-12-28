@@ -26,7 +26,9 @@ export interface RunAnswer {
 const runId = /^[A-Za-z0-9-]{1,128}$/;
 
 function isAnswer(value: unknown): value is RunAnswer {
-  if (!isObject(value) || !isObject(value.run) || !Array.isArray(value.events)) return false;
+  if (!isObject(value) || !isObject(value.run) || !Array.isArray(value.events)) {
+    return false;
+  }
   const { run, events } = value;
   return (
     [run.runId, run.task, run.status].every(field => typeof field === "string") &&
@@ -40,15 +42,18 @@ function isAnswer(value: unknown): value is RunAnswer {
  */
 export async function startRun(server: string, body: object, timeoutMs = "overlay" in body ? 120_000 : 30_000) {
   const answer = await requestServer(server, "/runs", { timeoutMs, body: JSON.stringify(body), expected: 202 });
-  if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId))
+  if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId)) {
     throw new ClientError("The server's answer is not a started run");
+  }
   return answer.runId;
 }
 
 /** Read a run with `GET /runs/<runId>`. */
 export async function readRun(server: string, id: string, timeoutMs = 30_000) {
   const answer = await requestServer(server, "/runs/" + id, { timeoutMs });
-  if (!isAnswer(answer)) throw new ClientError("The server's answer is not a run");
+  if (!isAnswer(answer)) {
+    throw new ClientError("The server's answer is not a run");
+  }
   return answer;
 }
 
@@ -66,14 +71,19 @@ export async function waitForRun(server: string, id: string): Promise<RunAnswer>
     try {
       const answer = await readRun(server, id);
       failures = 0;
-      if (answer.run.status !== "running") return answer;
+      if (answer.run.status !== "running") {
+        return answer;
+      }
     } catch (error) {
-      if (!(error instanceof ClientError)) throw error;
-      if (++failures === attempts)
+      if (!(error instanceof ClientError)) {
+        throw error;
+      }
+      if (++failures === attempts) {
         throw new ClientError(
           `The run ${id} could not be read ${String(attempts)} times in a row, and may still be running: ` +
             error.message,
         );
+      }
     }
     // The global timer, which a test's fake clock can drive.
     await new Promise(resolve => setTimeout(resolve, delay));

@@ -5,8 +5,7 @@ import { type Case, finite } from "@quasit/catalog";
 import { casePath, readCaseFile, taskDirectory } from "../cases/files.js";
 import { ClientError, isObject } from "../server/request.js";
 
-/** The flags of `run`. */
-export interface Values {
+export interface RunFlags {
   readonly server: string;
   readonly workspace?: string;
   readonly input?: string;
@@ -23,13 +22,17 @@ function inputObject(text: string, from: string) {
   } catch {
     value = undefined;
   }
-  if (!isObject(value)) throw new ClientError(from + " is not a JSON object");
-  if (!finite(value)) throw new ClientError(from + " holds a number too large to be finite");
+  if (!isObject(value)) {
+    throw new ClientError(from + " is not a JSON object");
+  }
+  if (!finite(value)) {
+    throw new ClientError(from + " holds a number too large to be finite");
+  }
   return value;
 }
 
 /** The test run the flags ask for: the case's input, live targets and answers, with the flags over them. */
-export async function testRun(task: string, values: Values, workspace: string) {
+export async function testRun(task: string, values: RunFlags, workspace: string) {
   const base: Case =
     values.case !== undefined
       ? await readCaseFile(casePath(await taskDirectory(workspace, task), values.case))
