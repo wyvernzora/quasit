@@ -9,7 +9,7 @@ repository root, use Node.js 24 and Corepack.
 ```sh
 corepack pnpm install --frozen-lockfile
 corepack pnpm run build
-corepack pnpm exec vitest run packages/server/test/ticket-
+corepack pnpm exec vitest run packages/server/test/tickets/
 ```
 
 Each test copies `tasks/` to a temporary directory, so the example stays clean.
@@ -22,7 +22,7 @@ The simulated ticket starts fresh in every test.
 | `stale`             | Simulates a concurrent edit after the read. Returns `stale` and leaves the queue unchanged |
 | `missing-reference` | Routes to `review` because the order reference is missing                                  |
 
-[ticket-server.test.ts](../../packages/server/test/ticket-server.test.ts) runs the
+[tickets/server.test.ts](../../packages/server/test/tickets/server.test.ts) runs the
 open and closed tickets through a server with history in memory. It publishes the
 simulated ticket system from an MCP server as the `fixture` connection, starts the
 run with `POST /runs` and reads it back with `GET /runs/<runId>`. The other tests
@@ -56,7 +56,7 @@ absent there. `POST /check` type-checks the tasks instead.
 ## Follow the decision
 
 The open ticket produces this call tree, which
-[ticket-trace.test.ts](../../packages/server/test/ticket-trace.test.ts) checks.
+[tickets/trace.test.ts](../../packages/server/test/tickets/trace.test.ts) checks.
 
 ```text
 support/route-ticket                 TypeScript
@@ -76,9 +76,9 @@ answer. The classifier has one `validation` retry. Its usage includes
 all three attempts and appears once in the run total. The counts are simulated.
 
 `support/get-ticket` records the version. On the engine that
-ticket-trace.test.ts runs, the capture policy replaces the message and order
+tickets/trace.test.ts runs, the capture policy replaces the message and order
 reference with null and records their paths in `redactedPaths`. A server keeps
-every field, so the run that ticket-server.test.ts reads through the API holds
+every field, so the run that tickets/server.test.ts reads through the API holds
 the full message and order reference. Only `support/route-if-open` receives the
 write operation.
 The simulated ticket system checks the ticket ID, version and open state before

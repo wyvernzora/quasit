@@ -43,7 +43,7 @@ async function runServer() {
   try {
     const [{ createInferenceDriver }, { serveCommand }] = await Promise.all([
       import("@quasit/driver-inference"),
-      import("./serve-command.js"),
+      import("./serve/command.js"),
     ]);
     process.exitCode = await serveCommand(args, {
       env: process.env,
