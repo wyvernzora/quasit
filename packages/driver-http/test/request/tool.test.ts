@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { ToolError } from "@quasit/core";
 
-import { requestTool, secret, serve } from "./server.js";
+import { requestTool, secret, serve } from "../support/server.js";
 
 const signal = () => AbortSignal.timeout(5000);
 

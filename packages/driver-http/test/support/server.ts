@@ -7,7 +7,7 @@ import { onTestFinished } from "vitest";
 import { connectionsOf } from "@quasit/connections";
 import { httpConnection } from "@quasit/driver-http";
 
-import { secretsOf } from "../../connections/test/secrets.js";
+import { secretsOf } from "../../../connections/test/secrets.js";
 export const secret = "Bearer s3cr3t-token-value";
 
 export interface Received {

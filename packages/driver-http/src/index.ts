@@ -1,1 +1,1 @@
-export { httpConnection } from "./http-connection.js";
+export { httpConnection } from "./connection.js";

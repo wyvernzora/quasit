@@ -1,7 +1,7 @@
 import type { JsonObject } from "@quasit/core";
 import { baseUrl, credential, fields, type ConnectionDriver } from "@quasit/connections";
 
-import { requestTool } from "./request-tool.js";
+import { requestTool } from "./request/tool.js";
 
 /** An HTTP connection publishes one `<name>/request` tool bound to its base URL. It holds no resources. */
 export const httpConnection: ConnectionDriver = (name: string, entry: JsonObject, secrets, path) => {
