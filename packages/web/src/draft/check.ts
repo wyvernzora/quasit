@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
 
-import { type CheckAnswer, post } from "../api/client.js";
+import { post } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 import type { ReadStatus } from "../task/test-panel/run.js";
 
 import { checker } from "./checker.js";

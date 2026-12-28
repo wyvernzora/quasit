@@ -1,4 +1,5 @@
-import { ApiError, type CheckAnswer, describe } from "../api/client.js";
+import { ApiError, describe } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 
 import { pairOf } from "./check-pair.js";
 import { type CheckerOptions, type CheckerState, checkerState, offText, shownState } from "./check-state.js";

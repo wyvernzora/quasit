@@ -1,4 +1,4 @@
-import type { CheckAnswer, Diagnostic } from "../../api/client.js";
+import type { CheckAnswer, Diagnostic } from "../../api/check.js";
 import { Icon } from "../../controls/icon.js";
 import { ReadFailure, Reading } from "../../controls/read-failure.js";
 import { taskHash } from "../../routes/hashes.js";

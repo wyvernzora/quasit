@@ -1,4 +1,5 @@
-import type { CheckAnswer, FilesAnswer } from "../../api/client.js";
+import type { FilesAnswer } from "../../api/client.js";
+import type { CheckAnswer } from "../../api/check.js";
 import { useDraftState } from "../../draft/store.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";

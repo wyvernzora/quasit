@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { type CheckAnswer, describe, type Diagnostic, post } from "../api/client.js";
+import { describe, post } from "../api/client.js";
+import type { CheckAnswer, Diagnostic } from "../api/check.js";
 
 import type { Sent } from "./overlay.js";
 import { checkBody } from "./requests.js";

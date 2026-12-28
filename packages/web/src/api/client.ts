@@ -36,21 +36,6 @@ export interface FilesAnswer {
   readonly save: boolean;
 }
 
-export interface Diagnostic {
-  readonly file: string;
-  readonly line?: number;
-  readonly column?: number;
-  readonly code: string;
-  readonly message: string;
-}
-
-export interface CheckAnswer {
-  readonly ok: boolean;
-  readonly diagnostics: readonly Diagnostic[];
-  readonly unreachable: readonly string[];
-  readonly types: Readonly<Record<string, string>>;
-}
-
 export interface Tool {
   readonly name: string;
   readonly kind: string;
@@ -82,10 +67,14 @@ export class ApiError extends Error {
  */
 async function answer<T>(response: Response): Promise<T> {
   const body: unknown = await response.json().catch((error: unknown) => {
-    if (error instanceof SyntaxError) return undefined;
+    if (error instanceof SyntaxError) {
+      return undefined;
+    }
     throw error;
   });
-  if (response.ok) return body as T;
+  if (response.ok) {
+    return body as T;
+  }
   const { code = "internal", message, error } = (body ?? {}) as { code?: string; message?: string; error?: unknown };
   throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
 }
@@ -110,6 +99,8 @@ export const unanswered = (error: unknown) => !(error instanceof ApiError);
 
 /** A failure as one line of text: the API's code and message, or the error's own message. */
 export function describe(error: unknown) {
-  if (error instanceof ApiError) return error.message === error.code ? error.code : error.code + ": " + error.message;
+  if (error instanceof ApiError) {
+    return error.message === error.code ? error.code : error.code + ": " + error.message;
+  }
   return error instanceof Error ? error.message : String(error);
 }

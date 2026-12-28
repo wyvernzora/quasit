@@ -1,4 +1,4 @@
-import type { Diagnostic } from "../../api/client.js";
+import type { Diagnostic } from "../../api/check.js";
 import { shortName } from "../../tasks/sets.js";
 
 /** A note: a schema the check could not convert to types, typed as unknown, which a run does not need. */
