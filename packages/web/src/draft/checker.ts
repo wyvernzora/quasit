@@ -1,16 +1,68 @@
 import { ApiError, type CheckAnswer, describe } from "../api/client.js";
 
-const offText = "The server was started without --overlays, so Check and Run work only without changes";
+import { pairOf } from "./check-pair.js";
+import { type CheckerOptions, type CheckerState, checkerState, offText, shownState } from "./check-state.js";
 
 /** Why a check failed, in the console's words; a server that takes no overlay says what that means. */
 const checkFailure = (error: unknown) =>
   error instanceof ApiError && error.code === "overlays_off" ? offText : describe(error);
 
-/** A body and the scope it is checked in, as one text, or none while nothing can be checked. */
-const pairOf = (body: object | undefined, scope: string) => body && JSON.stringify([scope, body]);
+/** Send what is wanted unless a check is in flight, which sends it again once it answers. */
+function sendWanted(state: CheckerState, options: CheckerOptions) {
+  const { send, changed } = options;
+  clearTimeout(state.timer);
+  if (state.wanted === undefined) {
+    return;
+  }
+  if (state.inFlight) {
+    state.due = true;
+    return;
+  }
+  const pair = state.wanted;
+  const reloadsAtSend = state.reloads;
+  state.inFlight = true;
+  state.due = false;
+  send((JSON.parse(pair) as [string, object])[1])
+    .then(
+      answer => {
+        state.data = answer;
+        state.error = undefined;
+        state.answered = pair;
+        state.cleared = Math.max(state.cleared, reloadsAtSend);
+      },
+      (failure: unknown) => {
+        state.data = undefined;
+        state.error = checkFailure(failure);
+        state.answered = undefined;
+      },
+    )
+    .finally(() => {
+      state.inFlight = false;
+      state.settled = pair;
+      if (state.due || state.wanted !== pair) {
+        sendWanted(state, options);
+      }
+      changed();
+    });
+}
 
-/** The scope of a pair. */
-const scopeOf = (pair: string | undefined) => pair && (JSON.parse(pair) as [string, object])[0];
+/** Want `pair`, sent once typing pauses when `typing`, else at once. */
+function want(state: CheckerState, options: CheckerOptions, pair: string | undefined, typing: boolean) {
+  const { changed } = options;
+  if (pair === state.wanted) {
+    return;
+  }
+  state.wanted = pair;
+  clearTimeout(state.timer);
+  if (pair !== undefined && typing) {
+    state.timer = setTimeout(() => {
+      sendWanted(state, options);
+    }, options.delayMs);
+  } else {
+    sendWanted(state, options);
+  }
+  changed();
+}
 
 /**
  * The checks of the working state, as `send` makes them: one at a time, the newest wanted going once the one in flight
@@ -20,75 +72,25 @@ const scopeOf = (pair: string | undefined) => pair && (JSON.parse(pair) as [stri
  * request sent after it answers; meanwhile the last answer of the same scope shows, and a failure alone.
  */
 export function checker(send: (body: object) => Promise<CheckAnswer>, changed: () => void, delayMs = 1000) {
-  let [wanted, answered, settled] = [undefined as string | undefined, undefined as string | undefined, ""];
-  let data: CheckAnswer | undefined;
-  let error: string | undefined;
-  let [inFlight, due, reloads, cleared] = [false, false, 0, 0];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const go = () => {
-    clearTimeout(timer);
-    if (wanted === undefined) {
-      return;
-    }
-    if (inFlight) {
-      due = true;
-      return;
-    }
-    const [pair, made] = [wanted, reloads];
-    [inFlight, due] = [true, false];
-    send((JSON.parse(pair) as [string, object])[1])
-      .then(
-        answer => {
-          [data, error, answered, cleared] = [answer, undefined, pair, Math.max(cleared, made)];
-        },
-        (failure: unknown) => {
-          [data, error, answered] = [undefined, checkFailure(failure), undefined];
-        },
-      )
-      .finally(() => {
-        [inFlight, settled] = [false, pair];
-        if (due || wanted !== pair) {
-          go();
-        }
-        changed();
-      });
-  };
+  const state = checkerState();
+  const options = { send, changed, delayMs };
   return {
     /** Check `body` in `scope`, after typing pauses when `typing`, or nothing for none; one already wanted is not sent again. */
     want: (body: object | undefined, typing: boolean, scope = "") => {
-      const pair = pairOf(body, scope);
-      if (pair === wanted) {
-        return;
-      }
-      wanted = pair;
-      clearTimeout(timer);
-      if (pair !== undefined && typing) {
-        timer = setTimeout(go, delayMs);
-      } else {
-        go();
-      }
-      changed();
+      want(state, options, pairOf(body, scope), typing);
     },
     /** Check what is wanted again, as after a failure; no answer is current until one sent from now on answers. */
     reload: () => {
-      reloads++;
-      go();
+      state.reloads++;
+      sendWanted(state, options);
       changed();
     },
     /** Read what is wanted again, its last answer staying current meanwhile, as for a working tree shown again. */
     reread: () => {
-      go();
+      sendWanted(state, options);
       changed();
     },
     /** For `body` in `scope`, as the caller wants them now: the last answer of that scope or why its last check failed, and whether it is current. */
-    state: (body: object | undefined, scope = "") => {
-      const pair = pairOf(body, scope);
-      return {
-        ...(pair !== undefined &&
-          scopeOf(settled) === scope && { ...(data && { data }), ...(error !== undefined && { error }) }),
-        current: answered !== undefined && answered === pair && cleared === reloads,
-        off: pair !== undefined && error === offText,
-      };
-    },
+    state: (body: object | undefined, scope = "") => shownState(state, pairOf(body, scope), scope),
   };
 }
