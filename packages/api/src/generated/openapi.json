@@ -54,7 +54,213 @@
             "$ref": "#/components/responses/Internal"
           },
           "503": {
-            "$ref": "#/components/responses/Starting"
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/server": {
+      "get": {
+        "operationId": "readServer",
+        "summary": "Read the version of the Quasit server",
+        "description": "Answers the version of the server package, read once at start-up, and nothing else. It reads no task file, no setting and no store, so it answers the same while the workspace does not load.\n",
+        "responses": {
+          "200": {
+            "description": "The server's version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "version"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string",
+                      "description": "The version of the server package."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/commit": {
+      "get": {
+        "operationId": "readCommit",
+        "summary": "Read the deployed commit that a run started now would read",
+        "description": "On a server that runs a commit, answers the deployed commit with its subject and committer date, read from the repository on each request; on a server that reads a working tree, answers `{}`. While the commit's files do not load it is still the commit start-up read, which a pull moves from. It reads no task file and asks no connection. The read of the repository is waited for at most the deadline of a check, and no longer once the client goes away.\n",
+        "responses": {
+          "200": {
+            "description": "The deployed commit, or `{}` when the server reads a working tree.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit's full object name."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The commit's subject, as git's `%s` reads it: its first line, or the lines of its first paragraph joined by spaces.\n"
+                    },
+                    "committedAt": {
+                      "type": "integer",
+                      "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads no date.\n"
+                    }
+                  },
+                  "dependentRequired": {
+                    "commit": [
+                      "message",
+                      "committedAt"
+                    ],
+                    "message": [
+                      "commit"
+                    ],
+                    "committedAt": [
+                      "commit"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: the client went away, or something unexpected failed."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/contracts": {
+      "get": {
+        "operationId": "listContracts",
+        "summary": "List every tool and task a run started now could call, with its input and output schemas",
+        "description": "Lists each task, each of the server's own tools and each tool a connection publishes, sorted by name, from a fresh snapshot of the tasks. Every connection is asked for its tools live, all at once, each for at most 5 seconds. A connection that fails, does not answer in time or lists what a run would refuse is named in `unreachable` and none of its tools is listed; a tool whose contract the engine cannot compile is named in `unusable`. Neither a connection's error nor a compile error is answered. A listing calls no tool, task or model, starts no run and counts against no run's budget. Tasks that cannot be read are answered by the catalog's code, without a message, and then no connection is asked.\n",
+        "responses": {
+          "200": {
+            "description": "The tools, and the connections and tools that could not be listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tools",
+                    "unreachable",
+                    "unusable"
+                  ],
+                  "properties": {
+                    "tools": {
+                      "type": "array",
+                      "description": "Every tool a run could bind, sorted by name.",
+                      "items": {
+                        "$ref": "#/components/schemas/Tool"
+                      }
+                    },
+                    "unreachable": {
+                      "type": "array",
+                      "description": "The connections whose tools could not be listed, sorted.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "unusable": {
+                      "type": "array",
+                      "description": "The tools whose contract the engine cannot compile, sorted.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the tasks were read at, when the server runs one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`: the tasks cannot be read, as while a task file is broken."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the tasks cannot be read."
+          }
+        }
+      }
+    },
+    "/workflows/state": {
+      "get": {
+        "operationId": "readWorkflowStates",
+        "summary": "Read what each workflow last did and when it next runs",
+        "description": "Answers, for each workflow of the settings the server runs, in their order, when its last poll finished, the error code of that poll and when the scheduler ticks it next. It reads the trigger store and the scheduler alone: it asks no connection and reads no task or run.\n",
+        "responses": {
+          "200": {
+            "description": "The state of each workflow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "workflows"
+                  ],
+                  "properties": {
+                    "workflows": {
+                      "type": "array",
+                      "description": "One entry per workflow, in the order of the settings.",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowState"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the workflows' trigger state cannot be read.\n"
           }
         }
       }
@@ -62,6 +268,89 @@
   },
   "components": {
     "schemas": {
+      "Tool": {
+        "type": "object",
+        "description": "One tool or task a run could call.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "driver",
+          "description",
+          "input",
+          "output"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What a manifest gives as `target`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`task`, `host` for the server's own tools, or `connection`.",
+            "enum": [
+              "task",
+              "host",
+              "connection"
+            ]
+          },
+          "driver": {
+            "type": "string",
+            "description": "A task's driver; for a tool what a trace shows: `host` for the server's own, the connection's driver for a connection's.\n"
+          },
+          "description": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "description": "The contract's input JSON Schema, as the engine holds it."
+          },
+          "output": {
+            "type": "object",
+            "description": "The contract's output JSON Schema, as the engine holds it."
+          },
+          "schemaTier": {
+            "type": "string",
+            "description": "`foreign` for a connection tool whose schemas the engine checks as a third party's.",
+            "enum": [
+              "foreign"
+            ]
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "The tool declared that it only reads. Its own claim, which nothing enforces.",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "WorkflowState": {
+        "type": "object",
+        "description": "What one workflow last did. Times are in milliseconds since the Unix epoch.",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The workflow's ID."
+          },
+          "polledAt": {
+            "type": "integer",
+            "description": "When its last poll finished, absent before the first."
+          },
+          "error": {
+            "type": "string",
+            "description": "The error code of its last poll, absent when that succeeded."
+          },
+          "nextAt": {
+            "type": "integer",
+            "description": "When the scheduler ticks it next, absent when it runs no trigger of it."
+          }
+        }
+      },
       "Failure": {
         "type": "object",
         "description": "A refusal or a failure. Only a refusal carries a message, in the server's words or in the words of the library that checked what was refused, such as the rule a request breaks or what the YAML parser found in a task's file. It never carries what a task, a connection or the engine reported.\n",
@@ -95,6 +384,26 @@
       }
     },
     "responses": {
+      "Invalid": {
+        "description": "`invalid`: the request breaks a rule.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "`timeout`: a read passed its deadline.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
       "Forbidden": {
         "description": "`forbidden`: the `Host` header names a host other than `localhost`, `127.0.0.1` or `[::1]`.\n",
         "content": {
@@ -115,7 +424,7 @@
           }
         }
       },
-      "Starting": {
+      "Unavailable": {
         "description": "`unavailable`: start-up has not completed.",
         "content": {
           "application/json": {

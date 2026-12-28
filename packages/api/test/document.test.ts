@@ -88,7 +88,21 @@ test("a 200 or 201 JSON body is an object schema at the top, and every error is 
 });
 
 /** The properties of answers that a server may leave out, each where it sits; every other property is required. */
-const optional = ["Failure.message", "Failure.runId", "Failure.member", "Failure.error"];
+const optional = [
+  "Failure.message",
+  "Failure.runId",
+  "Failure.member",
+  "Failure.error",
+  "readCommit.200.commit",
+  "readCommit.200.message",
+  "readCommit.200.committedAt",
+  "listContracts.200.commit",
+  "Tool.schemaTier",
+  "Tool.readOnly",
+  "WorkflowState.polledAt",
+  "WorkflowState.error",
+  "WorkflowState.nextAt",
+];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */
 function leftOut(schema: Schema | undefined, name: string, seen: Set<string>): string[] {

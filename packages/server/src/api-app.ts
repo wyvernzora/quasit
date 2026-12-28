@@ -2,6 +2,7 @@ import { Hono } from "hono";
 
 import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
 import { commitRoute, type DeployedCommit } from "./api-commit.js";
+import { contractsRoute } from "./api-contracts.js";
 import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
 import { documentRoute } from "./document-route.js";
@@ -56,9 +57,8 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   const ceiling = () => Math.max(routes.maxBytes(), checkMaxBytes);
   const own = { overlays, maxBytes: ceiling, ...(loadTimeoutMs !== undefined && { loadTimeoutMs }) };
   runRoutes(app, overlays ? { ...routes, ...own } : routes);
-  app.get("/contracts", async c => c.json(await routes.contracts()));
   commitRoute(app, source, loadTimeoutMs);
-  const paths: [string, string][] = [...runPaths, ["/contracts", "GET, HEAD"], ["/commit", "GET, HEAD"]];
+  const paths: [string, string][] = [...runPaths, contractsRoute(app, routes.contracts), ["/commit", "GET, HEAD"]];
   paths.push(serverRoute(app), documentRoute(app));
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);

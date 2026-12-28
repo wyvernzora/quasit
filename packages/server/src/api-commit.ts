@@ -6,6 +6,7 @@ import { checkLimits } from "@quasit/driver-typescript";
 
 import { fail, failure } from "./api-failure.js";
 import { bounded } from "./check-queue.js";
+import { checked } from "./request-check.js";
 
 /** The repository a server that runs a commit reads, and the commit it runs now, which a pull or a publish moves. */
 export interface DeployedCommit {
@@ -21,7 +22,7 @@ export interface DeployedCommit {
  * given and while the client stays, so a git that hangs is answered `timeout`.
  */
 export function commitRoute(app: Hono, source: DeployedCommit | undefined, timeoutMs = checkLimits.timeoutMs) {
-  app.get("/commit", async c => {
+  app.get("/commit", checked("readCommit"), async c => {
     const commit = source?.commit();
     if (!source || commit === undefined) return c.json({});
     const read = () => source.repository.commits(commit, 1).catch((): CommitSummary[] => []);
