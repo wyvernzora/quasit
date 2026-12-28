@@ -61,7 +61,7 @@ export function createEngine({
         input: data,
         work: async trace => {
           const resolved = await bindRun(root, { tasks: snapshot, ...tools, modes, resolve, policy }, budget.deadline);
-          return executeTask(resolved, data, { ...request, modes, onCleanupError }, budget, trace);
+          return executeTask({ resolved, input: data }, { ...request, modes, onCleanupError }, budget, trace);
         },
       });
       await writer.end("succeeded");
