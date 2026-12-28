@@ -800,30 +800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "version",
-                    "settings",
-                    "problems"
-                  ],
-                  "properties": {
-                    "version": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "description": "0 until a document is stored, then one more with every write."
-                    },
-                    "settings": {
-                      "$ref": "#/components/schemas/Settings"
-                    },
-                    "problems": {
-                      "type": "array",
-                      "description": "What cannot run now, empty when everything can.",
-                      "items": {
-                        "$ref": "#/components/schemas/SettingsProblem"
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/StoredSettings"
                 }
               }
             }
@@ -837,6 +814,84 @@
           "503": {
             "$ref": "#/components/responses/Unavailable",
             "description": "`unavailable`: start-up has not completed, or the settings cannot be read."
+          }
+        }
+      },
+      "put": {
+        "operationId": "writeSettings",
+        "summary": "Replace the whole settings document over the version last read, with the secrets its connections name",
+        "description": "Replaces the stored settings document with `settings` when `version` is the one stored now, so a client never overwrites a write it has not read, and answers the document as stored, with its new version and `problems`. The server keeps no earlier version of the document, so a write is undone by writing the earlier document again. Besides the rules of this document, the server checks the document as it checks a settings file, and refuses a write in which an enabled workflow that is new or changed would be broken over the tasks it runs, a connection that is new or changed would be broken, or a connection that a deployed task binds is removed or renamed. `secrets` are set with the document, after the version and those rules are checked and before it is stored, so a conflict or a refusal sets none; a connection that names one of them is not refused as broken for it. Writes run one at a time, in one queue with pulls and publishes. The body is read up to 1,048,576 bytes, counted while it is read. Each `400` is logged as `settings refused` with its message as `reason`, and each stored write as `settings stored`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "settings"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version the client read, which must be the one stored now."
+                  },
+                  "settings": {
+                    "$ref": "#/components/schemas/WrittenSettings"
+                  },
+                  "secrets": {
+                    "type": "object",
+                    "description": "The secrets to set with the document, each value by its name, which must be the `auth.secret` of a connection of `settings`. Empty is the same as none. Not part of the document: no answer or log line carries a value.\n",
+                    "propertyNames": {
+                      "$ref": "#/components/schemas/SecretName"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/SecretValue"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document as stored, with its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`. Either the body breaks a rule of this document, and the message begins with `body`, or the document breaks a rule the server checks beyond it, such as `Duplicate workflow name at /settings/workflows/1/name`, or the write would break a workflow or a connection, or it carries a secret that no connection of the document names. Nothing changes.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `secrets_off`, with a message, for a write that carries secrets to a server whose secret store is off. Nothing changes.\n"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. Nothing changes."
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the settings or the secrets cannot be read or written. A secret that cannot be set leaves the document unwritten; a document that cannot be stored after its secrets were set leaves them set.\n"
           }
         }
       }
@@ -1376,23 +1431,67 @@
             }
           },
           "connections": {
-            "type": "object",
-            "description": "Each connection's entry by its name, which publishes its tools inside that name.",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Connection"
-            }
+            "$ref": "#/components/schemas/Connections"
           },
           "server": {
             "$ref": "#/components/schemas/ServerSettings"
           }
         }
       },
+      "WrittenSettings": {
+        "type": "object",
+        "description": "The settings document as a client writes it, the whole of it. A key left out is stored empty, and no other key is allowed.\n",
+        "additionalProperties": false,
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "description": "The workflows, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/WrittenWorkflow"
+            }
+          },
+          "connections": {
+            "$ref": "#/components/schemas/Connections"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSettings"
+          }
+        }
+      },
+      "Connections": {
+        "type": "object",
+        "description": "Each connection's entry by its name, which publishes its tools inside that name.",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Connection"
+        }
+      },
       "Workflow": {
         "type": "object",
         "description": "One workflow, kept as it was written, with its ID.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WrittenWorkflow"
+          }
+        ],
+        "unevaluatedProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkflowId"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "WorkflowId": {
+        "type": "string",
+        "description": "The workflow's ID, a lower-case UUID, unique among the workflows."
+      },
+      "WrittenWorkflow": {
+        "type": "object",
+        "description": "One workflow as a client writes it. One written without an ID is given one, and one that is sent is kept.\n",
         "additionalProperties": false,
         "required": [
-          "id",
           "name",
           "task",
           "trigger",
@@ -1400,8 +1499,7 @@
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "description": "The workflow's ID, a lower-case UUID."
+            "$ref": "#/components/schemas/WorkflowId"
           },
           "name": {
             "type": "string",
@@ -1532,6 +1630,16 @@
           }
         }
       },
+      "SecretName": {
+        "type": "string",
+        "description": "A secret's name, 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "SecretValue": {
+        "type": "string",
+        "description": "A secret's value: text that can be sent as a header value, visible ASCII characters and spaces between them, at least one character. No answer, refusal or log line quotes it.\n",
+        "pattern": "^[\\x21-\\x7e](?:[\\x20-\\x7e]*[\\x21-\\x7e])?$"
+      },
       "ServerSettings": {
         "type": "object",
         "description": "The server settings, kept as written; each one left out is at its default.",
@@ -1606,6 +1714,33 @@
               "email": {
                 "type": "string"
               }
+            }
+          }
+        }
+      },
+      "StoredSettings": {
+        "type": "object",
+        "description": "The stored settings document, with its version and what of it cannot run now.",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "settings",
+          "problems"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 until a document is stored, then one more with every write."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "problems": {
+            "type": "array",
+            "description": "What cannot run now, empty when everything can.",
+            "items": {
+              "$ref": "#/components/schemas/SettingsProblem"
             }
           }
         }
@@ -1818,6 +1953,36 @@
       },
       "Timeout": {
         "description": "`timeout`: a read passed its deadline.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "`conflict`: what the request was made over has changed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "`limit`: the body is larger than the route reads.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`unsupported_media_type`: the request is not sent as `application/json`.",
         "content": {
           "application/json": {
             "schema": {

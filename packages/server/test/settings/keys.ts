@@ -39,7 +39,12 @@ export const pastedKeys: [string, Record<string, unknown>, string, string][] = [
     "Unknown field in",
     "/connections/tickets-api/auth",
   ],
-  ["the connections, as a name", { connections: { [pasted + "."]: {} } }, "Invalid connection name at", "/connections"],
+  [
+    "the connections, as a name",
+    { connections: { [pasted + "."]: { driver: "http", baseUrl: "https://tickets.internal.example" } } },
+    "Invalid connection name at",
+    "/connections",
+  ],
   ["the server settings", { server: { [pasted]: 1 } }, "Unknown field in", "/server"],
   ["the server limits", { server: { limits: { [pasted]: 1 } } }, "Unknown field in", "/server/limits"],
 ];

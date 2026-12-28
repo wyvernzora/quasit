@@ -6,8 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { Connections } from './connections.js';
 import type { ServerSettings } from './serverSettings.js';
-import type { SettingsConnections } from './settingsConnections.js';
 import type { Workflow } from './workflow.js';
 
 /**
@@ -16,7 +16,6 @@ import type { Workflow } from './workflow.js';
 export interface Settings {
   /** The workflows, in their order. */
   workflows: Workflow[];
-  /** Each connection's entry by its name, which publishes its tools inside that name. */
-  connections: SettingsConnections;
+  connections: Connections;
   server: ServerSettings;
 }

@@ -26,7 +26,6 @@ const undocumented = [
   "POST /workflows/{id}/run",
   "PUT /drafts/{name}",
   "PUT /secrets/{name}",
-  "PUT /settings",
 ];
 
 /**
@@ -56,12 +55,23 @@ test("the server's API routes are exactly the documented operations and the ones
   expect([...served].filter(route => !page.includes(route)).sort()).toEqual([...described, ...undocumented].sort());
 });
 
-test("every documented route checks its requests against its own operation before its handler answers", () => {
-  const { routes } = everyRoute();
-  const held = documented.map(({ method, path }) => {
-    const handlers = routes.filter(route => route.method === method && documentPath(route.path) === path);
-    return [`${method} ${path}`, handlers.map(({ handler }) => checkedOperation(handler) ?? "handler")];
-  });
+/**
+ * The handlers a route registers, in order: the one `checked` made as the operation it checks, those ahead of it, such
+ * as a body's size limit, as `before`, and the others as `handler`.
+ */
+function handlersOf(app: ReturnType<typeof everyRoute>, method: string, path: string) {
+  const handlers = app.routes.filter(route => route.method === method && documentPath(route.path) === path);
+  const named = handlers.map(({ handler }) => checkedOperation(handler) ?? "handler");
+  const at = named.findIndex(name => name !== "handler");
+  return named.map((name, index) => (index < at ? "before" : name));
+}
+
+test("every documented route checks its requests against its own operation once, right before its handler", () => {
+  const app = everyRoute();
+  const held = documented.map(({ method, path }) => [
+    `${method} ${path}`,
+    handlersOf(app, method, path).filter(name => name !== "before"),
+  ]);
   expect(held).toEqual(
     documented.map(({ method, path, operation }) => [`${method} ${path}`, [operation.operationId, "handler"]]),
   );

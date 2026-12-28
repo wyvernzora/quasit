@@ -1,3 +1,6 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { apiDocument } from "../src/index.js";
@@ -127,8 +130,8 @@ const optional = [
   "ListedTask.path",
   "ListedTask.unlisted",
   "ListedTask.tools[].pinned",
-  "Workflow.folder",
-  "Workflow.input",
+  "WrittenWorkflow.folder",
+  "WrittenWorkflow.input",
   "Trigger.every",
   "Trigger.with",
   "Trigger.overlap",
@@ -149,38 +152,41 @@ const optional = [
   "listSecrets.200.secrets[].unreadable",
 ];
 
-/** Where each schema an answer uses leaves a property out of `required`, following references once each. */
-function leftOut(schema: Schema | undefined, name: string, seen: Set<string>): string[] {
+/**
+ * Where each schema an answer uses leaves a property out of `required`, following a reference once for each set of
+ * `also`, the properties that a schema composing this one with `allOf` requires.
+ */
+function leftOut(schema: Schema | undefined, name: string, seen: Set<string>, also: readonly string[] = []): string[] {
   if (schema === undefined) {
     return [];
   }
   if (schema.$ref === undefined) {
-    return leftOutHere(schema, name, seen);
+    return leftOutHere(schema, name, seen, also);
   }
   const named = schema.$ref.split("/").at(-1) ?? name;
-  const beside = leftOutHere(schema, named, seen);
-  if (seen.has(named)) {
+  const beside = leftOutHere(schema, named, seen, also);
+  const visit = JSON.stringify([named, ...also]);
+  if (seen.has(visit)) {
     return beside;
   }
-  seen.add(named);
-  return [...leftOut(resolve(schema), named, seen), ...beside];
+  seen.add(visit);
+  return [...leftOut(resolve(schema), named, seen, also), ...beside];
 }
 
 /** The same for what a schema says itself, which is also what it says beside a reference. */
-function leftOutHere(schema: Schema, name: string, seen: Set<string>): string[] {
-  const required = (schema.required ?? []) as string[];
+function leftOutHere(schema: Schema, name: string, seen: Set<string>, also: readonly string[]): string[] {
+  const required = [...((schema.required ?? []) as string[]), ...also];
   const properties = Object.entries((schema.properties ?? {}) as Record<string, Schema>);
   const held = [schema.items, schema.additionalProperties].filter(isSchema);
-  const composed = [schema.allOf, schema.anyOf, schema.oneOf].flatMap((part): unknown[] =>
-    Array.isArray(part) ? part : [],
-  );
+  const parts = (key: "allOf" | "anyOf" | "oneOf") => (Array.isArray(schema[key]) ? schema[key] : []).filter(isSchema);
   return [
     ...properties.flatMap(([key, property]) => [
       ...(required.includes(key) ? [] : [`${name}.${key}`]),
       ...leftOut(property, `${name}.${key}`, seen),
     ]),
     ...held.flatMap(inner => leftOut(inner, `${name}[]`, seen)),
-    ...composed.filter(isSchema).flatMap(part => leftOut(part, name, seen)),
+    ...parts("allOf").flatMap(part => leftOut(part, name, seen, required)),
+    ...[...parts("anyOf"), ...parts("oneOf")].flatMap(part => leftOut(part, name, seen)),
   ];
 }
 
@@ -197,7 +203,7 @@ test("every property of an answer is required, except the ones a server may leav
       ),
     ),
   );
-  expect(found.sort()).toEqual([...optional].sort());
+  expect([...new Set(found)].sort()).toEqual([...optional].sort());
 });
 
 /** The object schemas that hold what the document does not describe: the document itself, events and free input. */
@@ -206,21 +212,22 @@ const open = [
   "/components/schemas/Tool/properties/input",
   "/components/schemas/Tool/properties/output",
   "/components/schemas/Trigger/properties/with",
-  "/components/schemas/Workflow/properties/input",
+  "/components/schemas/WrittenWorkflow/properties/input",
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema",
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/info",
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/paths",
 ];
 
-/** An object with no members of its own, made of the schemas it composes, which say what it may hold. */
-const composite = (schema: Schema) => !("properties" in schema) && ["allOf", "oneOf"].some(key => key in schema);
+/** Closed by each schema its `driver` picks: the validator does not count those as evaluated, so it cannot say so. */
+const closedByItsParts = ["/components/schemas/Connection"];
 
 /** Where the document declares an object without saying what else it may hold, as JSON Pointers. */
 function leftOpen(value: unknown, at: string): string[] {
   if (!isSchema(value)) {
     return [];
   }
-  const here = value.type === "object" && !("additionalProperties" in value) && !composite(value) ? [at] : [];
+  const closed = "additionalProperties" in value || "unevaluatedProperties" in value;
+  const here = value.type === "object" && !closed ? [at] : [];
   const inner = Object.entries(value).flatMap(([key, held]) =>
     leftOpen(held, `${at}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`),
   );
@@ -228,5 +235,22 @@ function leftOpen(value: unknown, at: string): string[] {
 }
 
 test("every object says what else it may hold, except the ones that hold what the document does not describe", () => {
-  expect(leftOpen(apiDocument, "").sort()).toEqual(open);
+  expect(leftOpen(apiDocument, "").sort()).toEqual([...closedByItsParts, ...open]);
+});
+
+/** `ListedTask` names `path` and `unlisted` again beside a `oneOf` that requires one of them, without a type. */
+const untyped = ["listedTask.ts path: unknown;", "listedTask.ts unlisted: unknown;"];
+
+/** A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. */
+const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*\bunknown\b/;
+
+test("a generated type gives each property the type the document gives it", async () => {
+  const types = join(import.meta.dirname, "..", "src", "generated", "types");
+  const found: string[] = [];
+  for (const file of await readdir(types)) {
+    const lines = (await readFile(join(types, file), "utf8")).split("\n");
+    const untypedLines = lines.filter(line => untypedProperty.test(line) && !line.includes("[key: string]: unknown"));
+    found.push(...untypedLines.map(line => `${file} ${line.trim()}`));
+  }
+  expect(found).toEqual(untyped);
 });

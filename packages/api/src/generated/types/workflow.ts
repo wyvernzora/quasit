@@ -6,24 +6,12 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { Trigger } from './trigger.js';
-import type { WorkflowInput } from './workflowInput.js';
+import type { WorkflowId } from './workflowId.js';
+import type { WrittenWorkflow } from './writtenWorkflow.js';
 
 /**
  * One workflow, kept as it was written, with its ID.
  */
-export interface Workflow {
-  /** The workflow's ID, a lower-case UUID. */
-  id: string;
-  /** 1 to 100 characters, unique among the workflows. */
-  name: string;
-  /** Where people file the workflow, one to eight names joined by `/`. */
-  folder?: string;
-  /** The task each run starts. */
-  task: string;
-  trigger: Trigger;
-  /** The input each run starts with. */
-  input?: WorkflowInput;
-  /** Whether the scheduler runs the workflow. */
-  enabled: boolean;
-}
+export type Workflow = WrittenWorkflow & {
+  id: WorkflowId;
+};

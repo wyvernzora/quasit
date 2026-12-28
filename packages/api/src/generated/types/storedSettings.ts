@@ -9,7 +9,10 @@
 import type { Settings } from './settings.js';
 import type { SettingsProblem } from './settingsProblem.js';
 
-export type ReadSettings200 = {
+/**
+ * The stored settings document, with its version and what of it cannot run now.
+ */
+export interface StoredSettings {
   /**
      * 0 until a document is stored, then one more with every write.
      * @minimum 0
@@ -18,4 +21,4 @@ export type ReadSettings200 = {
   settings: Settings;
   /** What cannot run now, empty when everything can. */
   problems: SettingsProblem[];
-};
+}

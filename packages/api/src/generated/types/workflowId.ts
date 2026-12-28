@@ -6,9 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { Connection } from './connection.js';
 
 /**
- * Each connection's entry by its name, which publishes its tools inside that name.
+ * The workflow's ID, a lower-case UUID, unique among the workflows.
  */
-export type SettingsConnections = {[key: string]: Connection};
+export type WorkflowId = string;
