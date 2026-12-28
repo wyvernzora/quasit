@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
-import { caseOf, checkManifestName } from "../cases/files.js";
+import { caseOf } from "../cases/files.js";
+import { checkManifestName } from "../cases/manifest.js";
 import { caseOrder, type FoundCase } from "../cases/search.js";
 import { checkoutGit, fields } from "../checkout/git.js";
 import type { Overlay } from "../checkout/overlay.js";
