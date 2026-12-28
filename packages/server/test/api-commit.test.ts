@@ -10,6 +10,7 @@ import { git } from "../../../test/git-fixture.js";
 import { serveMcp, text } from "../../driver-mcp/test/mcp-server.js";
 import { apiApp } from "../src/api-app.js";
 
+import { heldResponse } from "./api-document.js";
 import { apiServer, call } from "./api-workspace.js";
 import { echoing, repository, serveAt } from "./ref-workspace.js";
 import { api, base, pullServer, pullSettings } from "./pull-workspace.js";
@@ -112,7 +113,10 @@ test("GET /commit waits for git at most the check's deadline, and a later reques
     })
     .mockResolvedValue([described]);
   const app = commitApp(head, commits);
-  const get = () => Promise.resolve(app.request("/commit", { headers: { host: "localhost" } }));
+  const get = () =>
+    Promise.resolve(app.request("/commit", { headers: { host: "localhost" } })).then(response =>
+      heldResponse("GET", "/commit", response),
+    );
   const answered = get();
   await asked.promise;
   let settled = false;
@@ -140,7 +144,7 @@ test("GET /commit stops waiting for git when the client goes away, well before t
   const app = commitApp("a".repeat(40), commits);
   const leaving = new AbortController();
   const sent = new Request("http://localhost/commit", { headers: { host: "localhost" }, signal: leaving.signal });
-  const answered = Promise.resolve(app.request(sent));
+  const answered = Promise.resolve(app.request(sent)).then(response => heldResponse("GET", "/commit", response));
   await asked.promise;
   let settled = false;
   void answered.then(() => (settled = true));

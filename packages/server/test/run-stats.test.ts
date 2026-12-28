@@ -4,6 +4,8 @@ import { type Engine, type RunReader, type RunSummary, type TaskCatalog } from "
 
 import { apiApp } from "../src/api-app.js";
 
+import { heldResponse } from "./api-document.js";
+
 const hour = 3_600_000;
 /** The server's clock at every request, so the window ends here. */
 const now = Date.parse("2026-12-27T09:00:00.000Z");
@@ -41,10 +43,12 @@ function stubApp(summaries: RunSummary[]) {
     () => true,
   );
   return async (query: string, method = "GET") => {
-    const response = await app.request("/runs/stats" + query, {
+    const headers = { host: "localhost", "content-type": "application/json" };
+    const response = await heldResponse(
       method,
-      headers: { host: "localhost", "content-type": "application/json" },
-    });
+      "/runs/stats" + query,
+      await app.request("/runs/stats" + query, { method, headers }),
+    );
     const text = await response.text();
     return { status: response.status, allow: response.headers.get("allow"), json: text && (JSON.parse(text) as Stats) };
   };

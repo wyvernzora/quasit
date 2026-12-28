@@ -6,6 +6,7 @@ import { onTestFinished } from "vitest";
 import type { RunSummary } from "@quasit/core";
 import { type LogEntry, openServer, type Server, type ServerHost } from "@quasit/server";
 
+import { answerFault } from "./api-document.js";
 import { echo, fakeInference, serverWorkspace, settingsOption } from "./server-workspace.js";
 
 /**
@@ -79,6 +80,12 @@ export function call(
       response.setEncoding("utf8");
       response.on("data", (chunk: string) => (text += chunk));
       response.on("end", () => {
+        // An answer of a documented operation must be the one the API document describes.
+        const fault = answerFault(method, path, response.statusCode, text);
+        if (fault !== undefined) {
+          reject(new Error(fault));
+          return;
+        }
         const json = parsed(text);
         resolve({ status: response.statusCode, headers: response.headers, text, json });
       });

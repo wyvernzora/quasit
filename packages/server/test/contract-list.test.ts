@@ -17,6 +17,8 @@ import {
 import { apiApp } from "../src/api-app.js";
 import { contractLister } from "../src/contract-list.js";
 
+import { heldResponse } from "./api-document.js";
+
 const planted = "planted-source-error-91d0";
 const schemas = { input: { type: "object" }, output: { type: "object" } };
 
@@ -58,7 +60,7 @@ function app(sources: readonly ToolSource[], ready = true, catalog: TaskCatalog 
   const served = apiApp(routes, () => ready);
   const ask = async (method: string, host = "127.0.0.1:8081") => {
     const headers = { host, "content-type": "application/json" };
-    const response = await served.request("/contracts", { method, headers });
+    const response = await heldResponse(method, "/contracts", await served.request("/contracts", { method, headers }));
     const text = await response.text();
     return { status: response.status, allow: response.headers.get("allow"), text };
   };
