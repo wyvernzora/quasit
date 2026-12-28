@@ -1,14 +1,13 @@
 import type { CheckAnswer, FilesAnswer } from "../../api/client.js";
-import { CodeLines } from "../../code/blocks.js";
 import { useDraftState } from "../../draft/store.js";
-import { ReadFailure } from "../../controls/read-failure.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
 
-import { isNote, markedLines, type TaskProblems } from "./problems.js";
+import type { TaskProblems } from "./problems.js";
 import { ProblemsStrip } from "./problems-strip.js";
 import { DraftCode } from "./draft.js";
 import { codeChip, codeFile } from "./implementation.js";
+import { muted, publishedBody } from "./published-body.js";
 
 /** A read as `useRead` holds it: its answer or why it failed, and how to read it again. */
 export interface ReadState<T> {
@@ -32,8 +31,6 @@ interface Props {
   /** The directories of Published's tasks, which with those the draft adds decide which files are the task's. */
   readonly taskPaths: readonly string[];
 }
-
-const muted = "px-3 py-2.5 text-muted-foreground";
 
 /**
  * The left column of a task's Code tab: the bar with the file's path and the version it was read at, the code with
@@ -63,25 +60,7 @@ export function CodeView({ task, commit, files, check, found, taskPaths }: Props
     );
   }
   const file = files.data && codeFile(task, files.data.files);
-  const body =
-    files.error !== undefined ? (
-      <div className="px-3 py-2.5">
-        <ReadFailure what="The files" error={files.error} onRetry={files.reload} />
-      </div>
-    ) : files.data === undefined ? (
-      <p className={muted}>Reading the files…</p>
-    ) : file === undefined ? (
-      <p className={muted}>The workspace has no task.ts or task.md for this task.</p>
-    ) : (
-      <CodeLines
-        lines={file.text.split("\n")}
-        path={file.name}
-        marked={markedLines(
-          found.own.filter(each => !isNote(each)),
-          path + "/" + file.name,
-        )}
-      />
-    );
+  const body = publishedBody({ files, file, found, path });
   return (
     <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
       <div className="flex min-h-[42px] flex-wrap items-center gap-2.5 border-b border-border px-3 py-1.5">

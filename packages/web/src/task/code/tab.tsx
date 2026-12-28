@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { type FilesAnswer, get } from "../../api/client.js";
 import { testReadiness, useCheck } from "../../draft/check.js";
-import { loadDraft, useDraftState } from "../../draft/store.js";
+import { type DraftState, loadDraft, useDraftState } from "../../draft/store.js";
 import type { ContractsAnswer } from "../../tasks/may-call.js";
 import type { Problem } from "../../settings/document.js";
 import { TaskTestPanel } from "../test-panel/view.js";
@@ -31,33 +31,14 @@ interface Props {
  * while the draft could not be read, the strip and the test panel say so.
  */
 export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
-  const [opened, setOpened] = useState(false);
-  if (shown && !opened) {
-    setOpened(true);
-  }
-  const key = opened ? (commit ?? "") : undefined;
+  const key = useOpened(shown) ? (commit ?? "") : undefined;
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
-  const shownBefore = useRef(false);
-  useEffect(() => {
-    if (!shown) {
-      return;
-    }
-    if (shownBefore.current && commit === undefined) {
-      for (const read of [files, contracts]) {
-        read.reload();
-      }
-      check.reread();
-    }
-    shownBefore.current = true;
-  }, [shown]);
+  useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });
   const paths = tasks.flatMap(each => (each.path === undefined ? [] : [each.path]));
-  const unread =
-    draft.status === "unread" && draft.error !== undefined
-      ? { what: "The draft", error: draft.error, current: false, reload: () => void loadDraft() }
-      : undefined;
+  const unread = draftUnread(draft);
   const found =
     check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, paths) : noProblems;
   return (
@@ -76,3 +57,41 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
     </div>
   );
 }
+
+/** Whether the tab has been shown, which it stays once it has. */
+function useOpened(shown: boolean) {
+  const [opened, setOpened] = useState(false);
+  if (shown && !opened) {
+    setOpened(true);
+  }
+  return opened;
+}
+
+interface ShownReads {
+  readonly shown: boolean;
+  readonly commit: string | undefined;
+  readonly reads: readonly { readonly reload: () => void }[];
+  readonly check: { readonly reread: () => void };
+}
+
+/** On a working tree, which has no commit, reads the files, the tools and the check again each time the tab shows again. */
+function useReadAgainWhenShown({ shown, commit, reads, check }: ShownReads) {
+  const shownBefore = useRef(false);
+  useEffect(() => {
+    if (!shown) {
+      return;
+    }
+    if (shownBefore.current && commit === undefined) {
+      for (const read of reads) {
+        read.reload();
+      }
+      check.reread();
+    }
+    shownBefore.current = true;
+  }, [shown]);
+}
+
+const draftUnread = (draft: DraftState) =>
+  draft.status === "unread" && draft.error !== undefined
+    ? { what: "The draft", error: draft.error, current: false, reload: () => void loadDraft() }
+    : undefined;
