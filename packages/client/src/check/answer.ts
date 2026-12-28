@@ -32,43 +32,48 @@ export interface CheckAnswer {
   readonly commit?: string;
 }
 
-const strings = (value: Record<string, unknown>, keys: readonly string[]) =>
+const hasStrings = (value: Record<string, unknown>, keys: readonly string[]) =>
   keys.every(key => typeof value[key] === "string");
-const position = (value: unknown) => value === undefined || (Number.isSafeInteger(value) && (value as number) > 0);
+const isPosition = (value: unknown) => value === undefined || (Number.isSafeInteger(value) && (value as number) > 0);
 const isDiagnostic = (value: unknown) =>
-  isObject(value) && strings(value, ["file", "code", "message"]) && position(value.line) && position(value.column);
-const isUnverified = (value: unknown) => isObject(value) && strings(value, ["file", "alias", "target"]);
+  isObject(value) &&
+  hasStrings(value, ["file", "code", "message"]) &&
+  isPosition(value.line) &&
+  isPosition(value.column);
+const isUnverified = (value: unknown) => isObject(value) && hasStrings(value, ["file", "alias", "target"]);
 const isReference = (value: unknown) =>
   isObject(value) &&
-  strings(value, ["file", "alias"]) &&
+  hasStrings(value, ["file", "alias"]) &&
   value.line !== undefined &&
-  position(value.line) &&
+  isPosition(value.line) &&
   value.column !== undefined &&
-  position(value.column);
-const isUnreferenced = (value: unknown) => isObject(value) && strings(value, ["file", "alias"]);
+  isPosition(value.column);
+const isUnreferenced = (value: unknown) => isObject(value) && hasStrings(value, ["file", "alias"]);
+
+const isListOf = (value: unknown, isItem: (item: unknown) => boolean) => Array.isArray(value) && value.every(isItem);
 
 /** Whether `value` is a check's answer without its `types`, as a publish that the check refuses holds it. */
 export function isCheck(value: unknown): value is Omit<CheckAnswer, "types"> {
-  if (!isObject(value)) return false;
+  if (!isObject(value)) {
+    return false;
+  }
   const { ok, diagnostics, unreachable, unusable, unverified, references, unreferenced, commit } = value;
   return (
     typeof ok === "boolean" &&
-    Array.isArray(diagnostics) &&
-    diagnostics.every(isDiagnostic) &&
+    isListOf(diagnostics, isDiagnostic) &&
     isNames(unreachable) &&
     isNames(unusable) &&
-    Array.isArray(unverified) &&
-    unverified.every(isUnverified) &&
-    Array.isArray(references) &&
-    references.every(isReference) &&
-    Array.isArray(unreferenced) &&
-    unreferenced.every(isUnreferenced) &&
+    isListOf(unverified, isUnverified) &&
+    isListOf(references, isReference) &&
+    isListOf(unreferenced, isUnreferenced) &&
     (commit === undefined || typeof commit === "string")
   );
 }
 
 function isAnswer(value: unknown): value is CheckAnswer {
-  if (!isCheck(value)) return false;
+  if (!isCheck(value)) {
+    return false;
+  }
   const { types } = value as { types?: unknown };
   return isObject(types) && Object.values(types).every(text => typeof text === "string");
 }
@@ -82,6 +87,8 @@ export async function checkWorkspace(server: string, timeoutMs = 120_000, overla
     timeoutMs,
     body: JSON.stringify(overlay ? { overlay } : {}),
   });
-  if (!isAnswer(body)) throw new ClientError("The server's answer is not a check");
+  if (!isAnswer(body)) {
+    throw new ClientError("The server's answer is not a check");
+  }
   return body;
 }
