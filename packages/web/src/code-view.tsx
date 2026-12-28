@@ -28,6 +28,8 @@ interface Props {
   };
   /** What the check found that is the task's own, and how many errors lie elsewhere. */
   readonly found: TaskProblems;
+  /** The directories of Published's tasks, which with those the draft adds decide which files are the task's. */
+  readonly taskPaths: readonly string[];
 }
 
 const muted = "px-3 py-2.5 text-muted-foreground";
@@ -38,7 +40,7 @@ const muted = "px-3 py-2.5 text-muted-foreground";
  * a failed read say so as the workflow's Code tab does. On a server that keeps drafts, once the draft is read or its
  * read failed, the code is in an editor.
  */
-export function CodeView({ task, commit, files, check, found }: Props) {
+export function CodeView({ task, commit, files, check, found, taskPaths }: Props) {
   const draft = useDraftState();
   if (task.path === undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   const { path } = task;
@@ -46,7 +48,13 @@ export function CodeView({ task, commit, files, check, found }: Props) {
   if (draft.status === "read" || (draft.status === "unread" && draft.error !== undefined))
     return (
       <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
-        <DraftCode task={{ name: task.name, path }} files={files} found={found} current={check.current} />
+        <DraftCode
+          task={{ name: task.name, path }}
+          taskPaths={taskPaths}
+          files={files}
+          found={found}
+          current={check.current}
+        />
         {strip}
       </section>
     );

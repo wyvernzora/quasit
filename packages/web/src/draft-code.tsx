@@ -7,11 +7,14 @@ import { shownFile } from "./draft-overlay.js";
 import { loadDraft, retry, typed, useDraftState } from "./draft-store.js";
 import { barStatus } from "./draft-words.js";
 import { ReadFailure } from "./read-failure.js";
+import { RevertTask } from "./revert-task.js";
 import { editorMarks, type TaskProblems } from "./task-problems.js";
 
 interface Props {
   readonly task: { readonly name: string; readonly path: string };
   readonly files: ReadState<FilesAnswer>;
+  /** The directories of Published's tasks, which with those the draft adds decide which files are the task's. */
+  readonly taskPaths: readonly string[];
   readonly found: TaskProblems;
   /** Whether the check answered for exactly the text shown, which alone may mark its lines. */
   readonly current: boolean;
@@ -23,9 +26,9 @@ const muted = "px-3 py-2.5 text-muted-foreground";
  * The bar and the code of a task's Code tab on a server that keeps drafts: the file as the draft has it, else as
  * Published has it, in an editor, typing into which changes the draft. The bar says which the file is, on the draft's
  * violet while there are changes, or that a change is being saved, or why it could not be, or why the draft could not
- * be read, with a button that tries again.
+ * be read, with a button that tries again; and Revert task while the draft holds a file of the task's.
  */
-export function DraftCode({ task, files, found, current }: Props) {
+export function DraftCode({ task, taskPaths, files, found, current }: Props) {
   const draft = useDraftState();
   const changed = draft.files.size > 0;
   const file = files.data && shownFile(task.name, task.path, files.data.files, draft.files);
@@ -78,6 +81,7 @@ export function DraftCode({ task, files, found, current }: Props) {
         <div className={cn("text-[12.5px] font-semibold text-muted-foreground", changed && "text-draft-ink")}>
           {status}
         </div>
+        <RevertTask task={task} published={taskPaths} className="ml-auto" />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">{body}</div>
     </>

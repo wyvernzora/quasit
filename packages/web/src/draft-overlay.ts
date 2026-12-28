@@ -2,60 +2,80 @@ import type { DraftFiles } from "./server-drafts.js";
 import { ownerOf } from "./task-problems.js";
 import { shortName } from "./task-sets.js";
 
-/**
- * A change not yet stored: the file's new text, or none when its path leaves the draft, as a text equal to Published's
- * or a revert takes it out. Each change is its own object, so that a write's answer tells it from one made since.
- */
-export interface Unsent {
-  readonly text: string | undefined;
-}
-
-/** A draft's files with the unsent changes laid over them by path. */
-export function laid(overlay: DraftFiles, unsent: ReadonlyMap<string, Unsent>): DraftFiles {
+/** A draft's files with the page's changed texts laid over them by path, none taking a path out of the draft. */
+export function laid(overlay: DraftFiles, wants: ReadonlyMap<string, string | undefined>): DraftFiles {
   const files = new Map(overlay);
-  for (const [path, { text }] of unsent)
+  for (const [path, text] of wants)
     if (text === undefined) files.delete(path);
     else files.set(path, text);
   return files;
 }
 
-/** Whether two file sets hold the same paths with the same texts. */
-export const sameFiles = (one: DraftFiles, other: DraftFiles) =>
-  one.size === other.size && [...one].every(([path, text]) => other.get(path) === text);
+/** A revert: whether it takes the file at `path` out of a draft that holds `files`. */
+export type Revert = (path: string, files: DraftFiles) => boolean;
+
+/** A draft's files without those any of `reverts` takes out, each deciding with the files as they were. */
+export const without = (files: DraftFiles, reverts: readonly { readonly revert: Revert }[]): DraftFiles =>
+  new Map([...files].filter(([path]) => !reverts.some(({ revert }) => revert(path, files))));
+
+const manifest = "/task.yaml";
 
 /**
- * Which of a draft's `paths` are the task's at `path`: under its directory and under no longer one of `taskPaths`, as
- * a problem belongs to the task with the longest directory that holds its file.
+ * The task directories of the working state: Published's `published`, and each whose manifest the draft adds; a task
+ * the draft deletes stays, so that it can be reverted.
  */
-export const ownPaths = (paths: readonly string[], path: string, taskPaths: readonly string[]) =>
-  paths.filter(each => ownerOf(each, taskPaths) === path);
+export const workingTasks = (published: readonly string[], files: DraftFiles) => [
+  ...new Set([
+    ...published,
+    ...[...files].flatMap(([path, text]) =>
+      typeof text === "string" && path.endsWith(manifest) ? [path.slice(0, -manifest.length)] : [],
+    ),
+  ]),
+];
+
+/** Which of a draft's `files` are the task's at `path`: those whose nearest task of the working state it is. */
+export const ownFiles = (files: DraftFiles, path: string, published: readonly string[]) => {
+  const tasks = workingTasks(published, files);
+  return [...files.keys()].filter(each => ownerOf(each, tasks) === path);
+};
+
+/** Reverting the task at `path`: every file of the working state's that the task owns. */
+export const taskRevert =
+  (path: string, published: readonly string[]): Revert =>
+  (each, files) =>
+    ownerOf(each, workingTasks(published, files)) === path;
 
 /** Whether a draft deletes the manifest of the task at `path`, so that the task is not in it. */
 export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
   path !== undefined && overlay.get(path + "/task.yaml") === null;
 
-/** Whether a draft's `paths` hold a task's manifest, whose calls the test panel lists only as Published has them. */
+/** Whether a draft's `paths` hold a task's manifest, whose calls the test panel lists as Published has them. */
 export const changesManifest = (paths: readonly string[]) => paths.some(path => path.endsWith("/task.yaml"));
 
 /**
- * How many of a draft's `files` are the task's at `path`, among the tasks at `taskPaths`; none while the draft has no
- * changes, as a task's page then shows Published.
+ * How many of a draft's `files` are the task's at `path`, Published's tasks being at `published`; none while the draft
+ * has no changes, as a task's page then shows Published.
  */
-export const taskChanges = (files: DraftFiles, path: string | undefined, taskPaths: readonly string[]) =>
-  files.size === 0 ? undefined : path === undefined ? 0 : ownPaths([...files.keys()], path, taskPaths).length;
+export const taskChanges = (files: DraftFiles, path: string | undefined, published: readonly string[]) =>
+  files.size === 0 ? undefined : path === undefined ? 0 : ownFiles(files, path, published).length;
 
 /**
- * The header menu's rows for a draft's `paths`: each task of `tasks` that owns any, by name, with how many it owns, and
- * how many no listed task owns.
+ * The header menu's rows for a draft's `files`: each task of the working state that owns any, by name, with how many it
+ * owns, a task the draft adds named by its directory under `tasks/` and not `listed`; and how many no task owns.
  */
-export function changedTasks(paths: readonly string[], tasks: readonly { name: string; path?: string }[]) {
-  const listed = tasks.flatMap(({ name, path }) => (path === undefined ? [] : [{ name, path }]));
-  const taskPaths = listed.map(({ path }) => path);
-  const rows = listed
-    .map(({ name, path }) => ({ name, count: ownPaths(paths, path, taskPaths).length }))
+export function changedTasks(files: DraftFiles, tasks: readonly { name: string; path?: string }[]) {
+  const listed = new Map(tasks.flatMap(({ name, path }) => (path === undefined ? [] : [[path, name] as const])));
+  const working = workingTasks([...listed.keys()], files);
+  const owners = [...files.keys()].map(each => ownerOf(each, working));
+  const rows = working
+    .map(path => ({
+      name: listed.get(path) ?? path.replace(/^tasks\//, ""),
+      count: owners.filter(owner => owner === path).length,
+      listed: listed.has(path),
+    }))
     .filter(({ count }) => count > 0)
     .sort((one, other) => one.name.localeCompare(other.name));
-  return { rows, other: paths.filter(each => ownerOf(each, taskPaths) === undefined).length };
+  return { rows, other: owners.filter(owner => owner === undefined).length };
 }
 
 /**

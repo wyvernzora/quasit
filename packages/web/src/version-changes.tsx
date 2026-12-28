@@ -3,6 +3,7 @@ import { changedTasks } from "./draft-overlay.js";
 import { fileCount } from "./draft-words.js";
 import { Icon } from "./icon.js";
 import { Reading } from "./read-failure.js";
+import { RevertAll } from "./revert-all.js";
 import { taskHash } from "./route.js";
 import type { TasksAnswer } from "./tasks.js";
 import { useRead } from "./use-read.js";
@@ -21,12 +22,12 @@ const rowWords = (icon: "task" | "folder", name: string, files: number) => (
 );
 
 /**
- * The draft's changes, by the task that owns each file, each row opening that task's Code tab, and the files no listed
- * task owns. The rows scroll.
+ * The draft's changes, by the task of the working state that owns each file, a listed task's row opening its Code tab;
+ * the files no task owns; and Revert all, under the rows, which scroll.
  */
 export function Changes({ draft, opens, close }: Omit<Props, "answer">) {
   const tasks = useRead(() => get<TasksAnswer>("/tasks"), String(opens));
-  const changed = tasks.data && changedTasks([...draft.files.keys()], tasks.data.tasks);
+  const changed = tasks.data && changedTasks(draft.files, tasks.data.tasks);
   return (
     <div className="mt-1 flex min-h-0 flex-col border-t border-hairline pt-1.5">
       <h3 className="px-2.5 pt-1 pb-1 text-[12.5px] font-bold text-ink-2">Changed in the draft</h3>
@@ -37,19 +38,26 @@ export function Changes({ draft, opens, close }: Omit<Props, "answer">) {
       ) : (
         <>
           <div className="min-h-0 overflow-y-auto">
-            {changed.rows.map(({ name, count: files }) => (
-              <a
-                key={name}
-                role="menuitem"
-                href={taskHash(name) + "/code"}
-                className={row + " hover:bg-accent"}
-                onClick={close}
-              >
-                {rowWords("task", name, files)}
-              </a>
-            ))}
+            {changed.rows.map(({ name, count: files, listed }) =>
+              listed ? (
+                <a
+                  key={name}
+                  role="menuitem"
+                  href={taskHash(name) + "/code"}
+                  className={row + " hover:bg-accent"}
+                  onClick={close}
+                >
+                  {rowWords("task", name, files)}
+                </a>
+              ) : (
+                <div key={name} className={row}>
+                  {rowWords("task", name, files)}
+                </div>
+              ),
+            )}
             {changed.other > 0 && <div className={row}>{rowWords("folder", "Other files", changed.other)}</div>}
           </div>
+          <RevertAll count={draft.files.size} tasks={changed.rows.length} close={close} />
         </>
       )}
     </div>

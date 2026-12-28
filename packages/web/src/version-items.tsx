@@ -1,4 +1,5 @@
-import { loadDraft, type DraftState } from "./draft-store.js";
+import { ConsoleButton } from "./console-button.js";
+import { loadDraft, retry, type DraftState } from "./draft-store.js";
 import { publishedSub } from "./draft-words.js";
 import { Icon } from "./icon.js";
 import { ReadFailure } from "./read-failure.js";
@@ -14,8 +15,9 @@ export interface Props {
 }
 
 /**
- * The menu's entries: the version the server runs, with when its commit was made; on a server that keeps drafts, why
- * the draft could not be read, then the draft's changes by task, or that there are none.
+ * The menu's entries: the version the server runs, with when its commit was made; on a server that keeps drafts, why a
+ * write or a revert could not be stored and why the draft could not be read, each with Try again, then the draft's
+ * changes by task, or that there are none.
  */
 export function VersionItems({ answer, draft, opens, close }: Props) {
   const { label, commit } = versionText(answer);
@@ -29,6 +31,14 @@ export function VersionItems({ answer, draft, opens, close }: Props) {
           {sub !== undefined && <span className="block text-[12.5px] text-muted-foreground">{sub}</span>}
         </span>
       </div>
+      {draft.failure !== undefined && (
+        <p role="alert" className="flex flex-wrap items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-bad">
+          {draft.failure}
+          <ConsoleButton role="menuitem" small onClick={retry}>
+            Try again
+          </ConsoleButton>
+        </p>
+      )}
       {draft.status !== "off" && draft.error !== undefined && (
         <div className="px-2.5 py-2 text-[12.5px]">
           <ReadFailure what="The draft" error={draft.error} onRetry={() => void loadDraft()} />

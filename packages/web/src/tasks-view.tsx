@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { get } from "./api.js";
 import { deletesTask, taskChanges } from "./draft-overlay.js";
 import { draftState, loadDraft, useDraftState } from "./draft-store.js";
+import { RevertTask } from "./revert-task.js";
 import { usePoll } from "./hooks.js";
 import { Page, PageHeader } from "./page-header.js";
 import type { Route } from "./route.js";
@@ -22,7 +23,8 @@ interface Props {
 /**
  * The workspace's tasks from `GET /tasks`, with the workflows of the settings document that start each, and the page
  * of the task the route names. The list stays mounted under a page, so it keeps its filters; only one page is. The
- * draft is read again when a task's page opens, and a task whose manifest it deletes is not in it.
+ * draft is read again when a task's page opens, and a task whose manifest it deletes is not in it, its page offering
+ * Revert task.
  */
 export function TasksView({ active, at, settings }: Props) {
   const tasks = usePoll(() => get<TasksAnswer>("/tasks"), 0, false, "tasks");
@@ -59,6 +61,11 @@ export function TasksView({ active, at, settings }: Props) {
                   : "Reading the tasks… "}
             <TextLink href="#tasks">Back to the tasks</TextLink>
           </p>
+          {deleted && row.task.path !== undefined && (
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <RevertTask task={{ name: row.task.name, path: row.task.path }} published={paths} />
+            </div>
+          )}
         </Page>
       )}
       {row && !deleted && (
