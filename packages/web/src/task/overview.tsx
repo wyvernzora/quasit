@@ -1,4 +1,4 @@
-import { bindingText, inputText, starts } from "../overview/bindings.js";
+import { type BindingText, bindingText, inputText, starts } from "../overview/bindings.js";
 import { Arrow } from "../overview/arrow.js";
 import { Box, BoxColumn } from "../overview/box.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
@@ -21,7 +21,6 @@ const heading = "text-[13px] font-bold text-ink-2";
 export function TaskOverview({ row, tasks }: Props) {
   const { task, starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
-  const prompt = task.driver === "inference";
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
       <div className="flex items-center gap-2.5">
@@ -34,45 +33,63 @@ export function TaskOverview({ row, tasks }: Props) {
         <h3 className={heading}>Task</h3>
         <span />
         <h3 className={heading}>May call</h3>
-        <div className="flex min-w-0 flex-col gap-1.5 self-center">
-          {starts(row).length === 0 ? (
-            <Box icon="off" title="Nothing starts it" sub="Unused" muted />
-          ) : (
-            <BoxColumn items={starts(row)} render={start => <StartBox start={start} />} />
-          )}
-        </div>
+        {startsColumn(row)}
         <Arrow {...(input && { above: input, below: "fixed input" })} />
-        <div className="min-w-0 self-center">
-          <Box
-            icon={prompt ? "model" : "task"}
-            title={shortName(task.name)}
-            hint={task.name}
-            sub={kindText(task.driver)}
-            current
-          />
-        </div>
+        {taskBox(task)}
         <Arrow />
-        <div className="flex min-w-0 flex-col gap-1.5 self-center">
-          {task.tools.length === 0 ? (
-            <Help>Nothing: it is granted no tools.</Help>
-          ) : (
-            <BoxColumn
-              items={task.tools.map(binding => bindingText(binding, tasks))}
-              render={binding => (
-                <Box
-                  icon={binding.task === undefined ? "conn" : "task"}
-                  title={binding.task === undefined ? binding.target : shortName(binding.target)}
-                  hint={binding.target}
-                  sub={[binding.kind, binding.alias && "as " + binding.alias, binding.pinned]
-                    .filter(Boolean)
-                    .join(", ")}
-                  {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
-                />
-              )}
-            />
-          )}
-        </div>
+        {toolsColumn(task, tasks)}
       </div>
     </Panel>
+  );
+}
+
+function startsColumn(row: TaskRow) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 self-center">
+      {starts(row).length === 0 ? (
+        <Box icon="off" title="Nothing starts it" sub="Unused" muted />
+      ) : (
+        <BoxColumn items={starts(row)} render={start => <StartBox start={start} />} />
+      )}
+    </div>
+  );
+}
+
+function taskBox(task: TaskEntry) {
+  const prompt = task.driver === "inference";
+  return (
+    <div className="min-w-0 self-center">
+      <Box
+        icon={prompt ? "model" : "task"}
+        title={shortName(task.name)}
+        hint={task.name}
+        sub={kindText(task.driver)}
+        current
+      />
+    </div>
+  );
+}
+
+function toolsColumn(task: TaskEntry, tasks: readonly TaskEntry[]) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 self-center">
+      {task.tools.length === 0 ? (
+        <Help>Nothing: it is granted no tools.</Help>
+      ) : (
+        <BoxColumn items={task.tools.map(binding => bindingText(binding, tasks))} render={bindingBox} />
+      )}
+    </div>
+  );
+}
+
+function bindingBox(binding: BindingText) {
+  return (
+    <Box
+      icon={binding.task === undefined ? "conn" : "task"}
+      title={binding.task === undefined ? binding.target : shortName(binding.target)}
+      hint={binding.target}
+      sub={[binding.kind, binding.alias && "as " + binding.alias, binding.pinned].filter(Boolean).join(", ")}
+      {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
+    />
   );
 }
