@@ -37,7 +37,9 @@ function workers() {
   const live = new Set<number>();
   const hook = createHook({
     init(id, type) {
-      if (type === "WORKER") live.add(id);
+      if (type === "WORKER") {
+        live.add(id);
+      }
     },
     destroy(id) {
       live.delete(id);
@@ -49,7 +51,9 @@ function workers() {
   return {
     count: () => live.size,
     async none() {
-      while (live.size) await new Promise(resolve => setTimeout(resolve, 20));
+      while (live.size) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
     },
   };
 }
@@ -107,7 +111,9 @@ test("an abort stops the worker at once, and one before the start starts none", 
     timeoutMs: 600_000,
     memoryMb: 512,
   });
-  while (!alive.count()) await new Promise(resolve => setTimeout(resolve, 5));
+  while (!alive.count()) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
   controller.abort();
   await expect(checking).rejects.toMatchObject({ code: codes.cancelled });
   // Settled only once the worker is gone.

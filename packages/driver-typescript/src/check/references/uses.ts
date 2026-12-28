@@ -9,21 +9,91 @@ export interface ToolsTypes {
   readonly aliases: ReadonlySet<string>;
 }
 
+type RecordReference = (alias: string, name: ts.Node) => void;
+
+interface Reading {
+  readonly checker: ts.TypeChecker;
+  readonly types: ToolsTypes;
+  readonly record: RecordReference;
+}
+
 /** The name a destructuring element writes literally, and none for a rest element or a computed name. */
 function literalName(element: ts.BindingElement) {
   const name = element.propertyName ?? element.name;
-  if (element.dotDotDotToken) return undefined;
+  if (element.dotDotDotToken) {
+    return undefined;
+  }
   return ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) ? name.text : undefined;
 }
 
 /** The property or element access whose object is `node`, if it is one: what names the property, and the name it gives literally. */
 function access(node: ts.Expression) {
   const { parent } = node;
-  if (ts.isPropertyAccessExpression(parent) && parent.expression === node)
-    return { at: parent.name, name: parent.name.text };
-  if (!ts.isElementAccessExpression(parent) || parent.expression !== node) return undefined;
-  const at = parent.argumentExpression;
-  return { at, name: ts.isStringLiteralLike(at) ? at.text : undefined };
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+    return { name: parent.name, text: parent.name.text };
+  }
+  if (!ts.isElementAccessExpression(parent) || parent.expression !== node) {
+    return undefined;
+  }
+  const name = parent.argumentExpression;
+  return { name, text: ts.isStringLiteralLike(name) ? name.text : undefined };
+}
+
+/** A name that is no tool's either is a member every object has, such as `valueOf`, or one TypeScript refuses. */
+function namesTool({ checker, types, record }: Reading, alias: string | undefined, name: ts.Node) {
+  if (alias === undefined) {
+    return false;
+  }
+  if (types.aliases.has(alias)) {
+    record(alias, name);
+  }
+  return types.aliases.has(alias) || !checker.getPropertyOfType(types.tools, alias);
+}
+
+/** Whether `node` stays a value of exactly `type`: wrapped, or held by a variable or a parameter of that type. */
+function keepsType(checker: ts.TypeChecker, node: ts.Expression, type: ts.Type) {
+  const { parent } = node;
+  if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
+    return true;
+  }
+  if (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) {
+    return checker.getTypeFromTypeNode(parent.type) === type;
+  }
+  if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent)) && parent.initializer === node) {
+    return checker.getTypeAtLocation(parent.name) === type;
+  }
+  return ts.isCallExpression(parent) && sameFileArgument(checker, parent, node, type);
+}
+
+function followsTools(reading: Reading, node: ts.Expression) {
+  const accessed = access(node);
+  return accessed
+    ? namesTool(reading, accessed.text, accessed.name)
+    : keepsType(reading.checker, node, reading.types.tools);
+}
+
+function followsContext({ checker, types }: Reading, node: ts.Expression) {
+  const accessed = access(node);
+  if (!accessed) {
+    return keepsType(checker, node, types.context);
+  }
+  const { text } = accessed;
+  return text === "tools" || (text !== undefined && !checker.getPropertyOfType(types.context, text));
+}
+
+function unfollowedElements(reading: Reading, node: ts.ObjectBindingPattern, type: ts.Type) {
+  const { checker, types } = reading;
+  return node.elements.filter(element => {
+    const name = literalName(element);
+    if (name === undefined) {
+      return true;
+    }
+    if (type === types.tools) {
+      return !namesTool(reading, name, element.propertyName ?? element.name);
+    }
+    // A default for `tools` would change the binding's type, and with it what is followed.
+    return name === "tools" && checker.getTypeAtLocation(element.name) !== types.tools;
+  });
 }
 
 /**
@@ -31,45 +101,13 @@ function access(node: ts.Expression) {
  * `record`, keeps the value in a place of the same type, which the analysis then follows, or neither, and is answered
  * false: such a use could hide which tool is meant.
  */
-export function toolUses(checker: ts.TypeChecker, types: ToolsTypes, record: (alias: string, at: ts.Node) => void) {
-  /** A name that is no tool's either is a member every object has, such as `valueOf`, or one TypeScript refuses. */
-  function named(alias: string | undefined, at: ts.Node) {
-    if (alias === undefined) return false;
-    if (types.aliases.has(alias)) record(alias, at);
-    return types.aliases.has(alias) || !checker.getPropertyOfType(types.tools, alias);
-  }
-  /** Whether `node` stays a value of exactly `type`: wrapped, or held by a variable or a parameter of that type. */
-  function kept(node: ts.Expression, type: ts.Type) {
-    const { parent } = node;
-    if (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) return true;
-    if (ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent))
-      return checker.getTypeFromTypeNode(parent.type) === type;
-    if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent)) && parent.initializer === node)
-      return checker.getTypeAtLocation(parent.name) === type;
-    return ts.isCallExpression(parent) && sameFileArgument(checker, parent, node, type);
-  }
+export function toolUses(checker: ts.TypeChecker, types: ToolsTypes, record: RecordReference) {
+  const reading: Reading = { checker, types, record };
   return {
-    /** Whether a use of an expression of the tools type can be followed. */
-    tools(node: ts.Expression) {
-      const found = access(node);
-      return found ? named(found.name, found.at) : kept(node, types.tools);
-    },
-    /** Whether a use of an expression of the context type can be followed. */
-    context(node: ts.Expression) {
-      const found = access(node);
-      if (!found) return kept(node, types.context);
-      const { name } = found;
-      return name === "tools" || (name !== undefined && !checker.getPropertyOfType(types.context, name));
-    },
-    /** The elements of a destructuring of the tools or the context type that cannot be followed. */
-    pattern(node: ts.ObjectBindingPattern, type: ts.Type) {
-      return node.elements.filter(element => {
-        const name = literalName(element);
-        if (name === undefined) return true;
-        if (type === types.tools) return !named(name, element.propertyName ?? element.name);
-        // A default for `tools` would change the binding's type, and with it what is followed.
-        return name === "tools" && checker.getTypeAtLocation(element.name) !== types.tools;
-      });
-    },
+    followsTools: (node: ts.Expression) => followsTools(reading, node),
+    followsContext: (node: ts.Expression) => followsContext(reading, node),
+    unfollowedElements: (node: ts.ObjectBindingPattern, type: ts.Type) => unfollowedElements(reading, node, type),
   };
 }
+
+export type ToolUses = ReturnType<typeof toolUses>;
