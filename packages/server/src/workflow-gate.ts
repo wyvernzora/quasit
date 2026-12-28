@@ -1,14 +1,13 @@
-import { codes } from "@quasit/core";
-
 import type { Deployed } from "./connection-problems.js";
 import type { Notifier } from "./failure-notifier.js";
 import { oneAtATime } from "./one-at-a-time.js";
 import type { Settings } from "./settings-document.js";
 import type { SettingsKeeper, StoredSettings } from "./settings-keeper.js";
 import type { SettingsParts } from "./settings-parts.js";
+import { settingsWrite } from "./settings-write.js";
 import type { LogEntry } from "./trigger-run.js";
 import type { ServerTrigger } from "./triggers.js";
-import { type BrokenWorkflow, sameAction, workflowTriggers } from "./workflow-check.js";
+import { type BrokenWorkflow, workflowTriggers } from "./workflow-check.js";
 
 export interface WorkflowHost {
   readonly keeper: SettingsKeeper;
@@ -21,9 +20,6 @@ export interface WorkflowHost {
   /** Make the scheduler run these triggers in place of the ones it runs, with `idle` those it can tick on request. */
   readonly run: (triggers: readonly ServerTrigger[], idle: readonly ServerTrigger[]) => void;
 }
-
-/** What a settings write did: stored the document, or refused it with a rule, a conflict or an unavailable store. */
-export type Written = { stored: StoredSettings } | { refused: string } | "conflict" | typeof codes.unavailable;
 
 /**
  * Keep the scheduler on the enabled workflows of the stored settings, `stored` at start-up, and the rest on its other
@@ -52,37 +48,17 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
     broken = checked.broken;
     host.run(checked.triggers, checked.idle);
   }
-  /**
-   * Store `settings` over `version` and run on it, unless its other parts refuse it or an enabled workflow that is new,
-   * or does other than the stored one with its ID, breaks a rule: one that comes back broken and doing the same, though
-   * renamed or filed elsewhere, is stored. A refused write works out again what is broken over the tasks it read, so
-   * the refusal and `problems` agree.
-   */
-  async function write(version: number, settings: Settings): Promise<Written> {
-    const read = await Promise.all([host.keeper.read(), host.deployed()]).catch(() => undefined);
-    if (read === undefined) return codes.unavailable;
-    const [current, deployed] = read;
-    if (current.version !== version) return "conflict";
-    const before = new Map(current.settings.workflows.map(workflow => [workflow.id, workflow]));
-    const changed = ({ id, index }: BrokenWorkflow) => !sameAction(before.get(id), settings.workflows[index]);
-    const refused =
-      host.parts.refusal(current.settings, settings, deployed) ??
-      workflowTriggers(settings.workflows, deployed.tasks).broken.find(changed)?.problem.message;
-    if (refused !== undefined) {
-      apply(deployed);
-      return { refused };
-    }
-    const written = await host.keeper.replace(version, settings).catch(() => null);
-    if (written === null) return codes.unavailable;
-    if (!written) return "conflict";
-    kept = written.settings;
-    apply(deployed);
-    return { stored: written };
-  }
   return {
     queue,
     apply,
-    write: (version: number, settings: Settings) => queue.run(() => write(version, settings)),
+    /** Store `settings` over `version` and run on it, as `settingsWrite` decides, after the writes queued before it. */
+    write: (version: number, settings: Settings) =>
+      queue.run(() =>
+        settingsWrite(host, version, settings, (deployed, written) => {
+          if (written) kept = written.settings;
+          apply(deployed);
+        }),
+      ),
     /** What the server cannot run now, by path, code and rule, which quote no value. */
     problems: () => [
       ...(workspace ? [{ ...workspace }] : []),
