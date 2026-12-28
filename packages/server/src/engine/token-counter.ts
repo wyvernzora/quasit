@@ -3,13 +3,8 @@ import { codes, QuasitError, type RunEvent, type RunStore } from "@quasit/core";
 import { pendingWork } from "../server/pending-work.js";
 import type { LogEntry } from "../triggers/run.js";
 
+import { closeCall, type OpenCalls, openCall } from "./open-calls.js";
 import type { TokensKeeper } from "./token-counts.js";
-
-/** The calls of one run still open, each invocation's name by its ID, and the ID of its root. */
-interface OpenCalls {
-  root?: string;
-  readonly names: Map<string, string>;
-}
 
 /**
  * The run store with the model tokens of every call counted as its events are recorded. A `finished` event's `usage`
@@ -28,34 +23,44 @@ export function countedRuns(store: RunStore, keeper: Pick<TokensKeeper, "add">, 
   };
   function look(runId: string, event: RunEvent) {
     if (event.type === "started") {
-      const run = runs.get(runId) ?? { names: new Map<string, string>() };
-      runs.set(runId, run);
-      if (event.parentId === undefined) {
-        run.root ??= event.invocationId;
-      }
-      run.names.set(event.invocationId, event.name);
+      openCall(runs, runId, event);
       return;
     }
     if (event.type !== "finished") {
       return;
     }
-    const run = runs.get(runId);
-    const name = run?.names.get(event.invocationId);
-    run?.names.delete(event.invocationId);
-    if (run?.root === event.invocationId) {
-      runs.delete(runId);
+    const call = closeCall(runs, runId, event);
+    if (call) {
+      pending.track(keeper.add(event.at, call.name, call.tokens).catch(failed));
     }
-    const tokens = event.usage?.totalTokens;
-    if (name === undefined || typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens <= 0) {
-      return;
-    }
-    pending.track(keeper.add(event.at, name, tokens).catch(failed));
   }
-  const counted: RunStore = {
+  const counted = watchedStore(store, {
+    appended(runId, event) {
+      try {
+        look(runId, event);
+      } catch (error) {
+        failed(error);
+      }
+    },
+    refused(runId) {
+      runs.delete(runId);
+    },
+  });
+  return { store: counted, drain: pending.drain };
+}
+
+interface AppendWatch {
+  appended(runId: string, event: RunEvent): void;
+  refused(runId: string): void;
+}
+
+/** `store`, telling `watch` of each event once the store has accepted it, and of each append it refused. */
+function watchedStore(store: RunStore, watch: AppendWatch): RunStore {
+  return {
     create: header => store.create(header),
     append(runId, event) {
       const refused = (error: unknown) => {
-        runs.delete(runId);
+        watch.refused(runId);
         throw error;
       };
       let appended: Promise<void>;
@@ -65,16 +70,11 @@ export function countedRuns(store: RunStore, keeper: Pick<TokensKeeper, "add">, 
         return refused(error);
       }
       return appended.then(() => {
-        try {
-          look(runId, event);
-        } catch (error) {
-          failed(error);
-        }
+        watch.appended(runId, event);
       }, refused);
     },
     list: () => store.list(),
     read: runId => store.read(runId),
     interruptUnfinished: () => store.interruptUnfinished(),
   };
-  return { store: counted, drain: pending.drain };
 }
