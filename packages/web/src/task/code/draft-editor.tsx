@@ -33,23 +33,17 @@ const fill = EditorView.theme({
 export function DraftEditor({ path, text, marks, label, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
-  const made = useRef<Extension>(undefined);
+  const extensions = useRef<Extension>(undefined);
   const changed = useRef(onChange);
   changed.current = onChange;
   useEffect(() => {
     if (!host.current) {
       return;
     }
-    const listener = EditorView.updateListener.of(update => {
-      if (update.docChanged) {
-        changed.current(update.state.doc.toString());
-      }
-    });
-    const named = EditorView.contentAttributes.of({ "aria-label": label });
-    made.current = [basicSetup, language(path), lintGutter(), fill, named, listener];
+    extensions.current = editorExtensions({ path, label, changed });
     const created = new EditorView({
       parent: host.current,
-      state: EditorState.create({ doc: text, extensions: made.current }),
+      state: EditorState.create({ doc: text, extensions: extensions.current }),
     });
     view.current = created;
     return () => {
@@ -60,19 +54,46 @@ export function DraftEditor({ path, text, marks, label, onChange }: Props) {
   const shown = JSON.stringify(marks);
   useEffect(() => {
     const current = view.current;
-    if (!current || !made.current) {
+    if (!current || !extensions.current) {
       return;
     }
-    const next = outsideState(current.state, text, made.current);
-    if (next !== current.state) {
-      current.setState(next);
-    }
-    current.dispatch(
-      setDiagnostics(
-        current.state,
-        marks.map(mark => place(current, mark)),
-      ),
-    );
+    followText({ view: current, text, marks, extensions: extensions.current });
   }, [text, shown]);
   return <div ref={host} className="h-full min-h-0" />;
+}
+
+interface Setup {
+  readonly path: string;
+  readonly label: string;
+  readonly changed: { readonly current: (text: string) => void };
+}
+
+function editorExtensions({ path, label, changed }: Setup) {
+  const listener = EditorView.updateListener.of(update => {
+    if (update.docChanged) {
+      changed.current(update.state.doc.toString());
+    }
+  });
+  const named = EditorView.contentAttributes.of({ "aria-label": label });
+  return [basicSetup, language(path), lintGutter(), fill, named, listener];
+}
+
+interface Followed {
+  readonly view: EditorView;
+  readonly text: string;
+  readonly marks: readonly Mark[];
+  readonly extensions: Extension;
+}
+
+function followText({ view, text, marks, extensions }: Followed) {
+  const next = outsideState(view.state, text, extensions);
+  if (next !== view.state) {
+    view.setState(next);
+  }
+  view.dispatch(
+    setDiagnostics(
+      view.state,
+      marks.map(mark => place(view, mark)),
+    ),
+  );
 }
