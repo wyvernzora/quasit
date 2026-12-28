@@ -4,6 +4,7 @@ import { ConnectionBroken } from "./connection-broken.js";
 import { checkText } from "./connection-check.js";
 import { StateChip } from "./connection-cells.js";
 import { ConnectionDetails } from "./connection-details.js";
+import { useConnectionDelete } from "./connection-delete.js";
 import { connectionState } from "./connection-state.js";
 import { ConnectionTools } from "./connection-tools.js";
 import { boundBy, type ConnectionEntry } from "./connections.js";
@@ -26,7 +27,7 @@ const clock = { hour: "2-digit", minute: "2-digit" } as const;
 
 /**
  * One connection's page: whether it works, why not and what that affects, its details and the tools it lists, with
- * a button that edits it.
+ * buttons that edit it and delete it.
  */
 export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) {
   const say = useSay();
@@ -35,6 +36,7 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
   const state = connectionState(name, answer?.problems ?? [], contracts.data, contracts.busy);
   const secret = entry.auth?.secret;
   const bound = tasks.data && boundBy(tasks.data.tasks, name);
+  const removal = useConnectionDelete(name, settings, reads);
   const check = () => {
     void reads.refresh().then(all => {
       const { settings: read, contracts: listing } = all;
@@ -51,15 +53,21 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
         title={name}
         chips={<StateChip state={state} />}
         actions={
-          <ConsoleButton
-            onClick={() => {
-              onEdit(false);
-            }}
-          >
-            Edit
-          </ConsoleButton>
+          <>
+            <ConsoleButton
+              onClick={() => {
+                onEdit(false);
+              }}
+            >
+              Edit
+            </ConsoleButton>
+            <ConsoleButton look="danger" onClick={removal.ask}>
+              Delete
+            </ConsoleButton>
+          </>
         }
       />
+      {removal.banner}
       {state.state === "broken" && (
         <ConnectionBroken
           name={name}

@@ -25,6 +25,26 @@ export const sharedText = (names: readonly string[]) =>
 /** The toast once a connection is edited. */
 export const savedText = (name: string) => "Saved " + name + ". Applied at once.";
 
+/** The toast once a connection is deleted. */
+export const deletedText = (name: string) => "Deleted connection " + name + ". Applied at once.";
+
+/**
+ * Why a connection cannot be deleted: the published tasks that call its tools, by their short names in alphabetical
+ * order joined by commas.
+ */
+export function boundText(name: string, tasks: readonly string[]) {
+  const sorted = [...tasks].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const many = sorted.length > 1;
+  return (
+    name +
+    " can’t be deleted: published task" +
+    (many ? "s " : " ") +
+    sorted.join(", ") +
+    (many ? " call" : " calls") +
+    " its tools. Remove the grants in a draft and publish it first."
+  );
+}
+
 /** Where a secret's state is told: a cell of the list, a connection's details, or under the drawer's Secret field. */
 export type SecretPlace = "list" | "details" | "drawer";
 

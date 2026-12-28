@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ApiError } from "../src/api.js";
 import { type ConnectionForm, emptyForm } from "../src/connection-form.js";
+import { removeConnection } from "../src/connection-remove.js";
 import { type Opened, type SaveDeps, saveConnection, startSave } from "../src/connection-save.js";
 import { completion, saveOff, settle, shownOf } from "../src/connection-settle.js";
 import type { SettingsAnswer } from "../src/settings.js";
@@ -450,4 +451,41 @@ test("a save while the settings are read or written is refused at once, with not
     expect(at.log).toEqual([]);
     expect(at.refresh).not.toHaveBeenCalled();
   }
+});
+
+test("a delete writes the settings without the connection and then deletes its secret", async () => {
+  const read = answer({ crm: withSecret, other: { driver: "mcp", url: "u" } });
+  const { deps, log } = server(read, [{ answer: answer({ other: { driver: "mcp", url: "u" } }) }]);
+  expect(await removeConnection(deps.write, deps.deleteSecret, read, "crm")).toEqual({ removed: true });
+  expect(log).toEqual([sent(1, { other: { driver: "mcp", url: "u" } }), "DELETE /secrets/crm-token"]);
+});
+
+test("a delete keeps the secret another entry names, and says why a write was refused", async () => {
+  const shared = { crm: withSecret, crm2: withSecret };
+  const kept = server(answer(shared), [{ answer: answer({ crm2: withSecret }) }]);
+  expect(await removeConnection(kept.deps.write, kept.deps.deleteSecret, answer(shared), "crm")).toEqual({
+    removed: true,
+  });
+  expect(kept.log.filter(line => line.startsWith("DELETE"))).toEqual([]);
+  const run = async (outcome: WriteOutcome) => {
+    const { deps, log } = server(answer({ crm: withSecret }), [outcome]);
+    const result = await removeConnection(deps.write, deps.deleteSecret, answer({ crm: withSecret }), "crm");
+    return [result, log.filter(line => line.startsWith("DELETE"))];
+  };
+  expect(await run({ error: new ApiError(409, "conflict", "Changed") })).toEqual([
+    { refused: "The settings changed while this was open. Check the form and save again." },
+    [],
+  ]);
+  expect(await run({ error: new ApiError(400, "invalid", "crm is bound by triage") })).toEqual([
+    { refused: "crm is bound by triage" },
+    [],
+  ]);
+  expect(await run({ error: lost, reread: { answer: answer({}) } })).toEqual([
+    { removed: true },
+    ["DELETE /secrets/crm-token"],
+  ]);
+  expect(await run({ error: lost, reread: { answer: answer({ crm: withSecret }) } })).toEqual([
+    { refused: "The server did not answer, so the settings were read again." },
+    [],
+  ]);
 });
