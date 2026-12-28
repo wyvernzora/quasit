@@ -1,3 +1,4 @@
+import type { Show } from "./attention-words.js";
 import type { Route } from "./route.js";
 import { filterStatuses } from "./run-status.js";
 
@@ -15,3 +16,15 @@ export function runsRoute(first: string | undefined, second: string | undefined,
 
 /** The hash of the run list narrowed to runs with a status. */
 export const statusHash = (status: string) => "#runs?" + new URLSearchParams({ status }).toString();
+
+const shows = ["problems", "failed"] as const;
+
+/** The Notifications screen, with `?show=problems` or `?show=failed` narrowing it; any other shows everything. */
+export function notificationsRoute(query: string | undefined): Route {
+  const show = shows.find(each => each === new URLSearchParams(query).get("show"));
+  return show ? { view: "notifications", show } : { view: "notifications" };
+}
+
+/** The hash of the Notifications screen showing `show`. */
+export const notificationsHash = (show: Show) =>
+  show === "all" ? "#notifications" : "#notifications?" + new URLSearchParams({ show }).toString();

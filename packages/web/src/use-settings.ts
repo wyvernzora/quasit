@@ -14,15 +14,15 @@ import {
   writing,
 } from "./workflows-state.js";
 
-const screens: readonly string[] = ["workflows", "tasks", "runs"];
+const screens: readonly string[] = ["workflows", "tasks", "runs", "notifications"];
 
 /** The screen in view when it is one that shows the settings document, so that opening each of them reads it again. */
 export const settingsScreen = (view: Route["view"]) => (screens.includes(view) ? view : undefined);
 
 /**
- * The settings document as the workflows, tasks and runs screens and the header's problems share it, so one request
- * serves them all. It is read when the page loads and each time `screen` becomes one of those screens, never on a
- * timer, and a stored write's answer replaces it.
+ * The settings document as the workflows, tasks, runs and notifications screens and the header's problems share it, so
+ * one request serves them all. It is read when the page loads and each time `screen` becomes one of those screens,
+ * never on a timer, and a stored write's answer replaces it.
  */
 export function useSettings(screen: string | undefined) {
   const [state, setState] = useState<WorkflowsState>({});

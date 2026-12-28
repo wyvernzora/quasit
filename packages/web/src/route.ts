@@ -1,4 +1,4 @@
-import { runsRoute } from "./query-routes.js";
+import { notificationsRoute, runsRoute } from "./query-routes.js";
 
 /** The tabs of a task's page, the first being the one a page opens on. */
 export const taskTabs = ["overview", "code", "runs", "workflows", "history"] as const;
@@ -11,16 +11,13 @@ export const workflowTabs = ["runs", "config", "code"] as const;
 export type WorkflowTab = (typeof workflowTabs)[number];
 
 /** The console's screens that have an address and a sidebar entry but are not built yet. */
-export const unbuilt = ["dashboard", "notifications", "connections", "settings"] as const;
+export const unbuilt = ["dashboard", "connections", "settings"] as const;
 
 export type Unbuilt = (typeof unbuilt)[number];
 
-/**
- * Where the URL's hash points: the tasks or one task's page on one of its tabs, the workspace's files, the workflows,
- * the runs with a run and a call of it, or narrowed to a workflow's, or a screen not built yet.
- */
+/** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "files" | "workflows" | Unbuilt;
+  readonly view: "runs" | "tasks" | "files" | "workflows" | "notifications" | Unbuilt;
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
@@ -32,6 +29,7 @@ export interface Route {
   /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
   readonly workflow?: string;
   readonly status?: string;
+  readonly show?: "problems" | "failed";
   /** The workflow whose page is open, by its ID, or "new" for a workflow not saved yet. */
   readonly id?: string;
   readonly wfTab?: WorkflowTab;
@@ -65,6 +63,7 @@ export function route(hash: string): Route {
   if (view === "workflows") return workflowsRoute(first, second, new URLSearchParams(query));
   const screen = unbuilt.find(name => name === view);
   if (screen) return { view: screen };
+  if (view === "notifications") return notificationsRoute(query);
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 

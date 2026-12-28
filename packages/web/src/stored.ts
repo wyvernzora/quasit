@@ -25,6 +25,9 @@ const isText = (value: unknown) => typeof value === "string" || value === null;
 
 export const isBoolean: Accepts<boolean> = (value): value is boolean => typeof value === "boolean";
 
+/** A time in milliseconds, as `Date.now()` gives it. */
+export const isTime: Accepts<number> = (value): value is number => typeof value === "number" && Number.isFinite(value);
+
 /** The test plan as it is kept: its input and answers as text, without the live targets, which are never kept. */
 export const isKeptPlan: Accepts<Omit<TestPlan, "live">> = (value): value is Omit<TestPlan, "live"> =>
   isRecord(value) && typeof value.input === "string" && typeof value.answers === "string";
