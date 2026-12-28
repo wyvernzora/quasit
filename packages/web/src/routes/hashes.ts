@@ -1,12 +1,10 @@
 import { notificationsRoute, runsRoute } from "./queries.js";
 import { type WorkflowTab, workflowsRoute } from "./workflows.js";
+import { type TaskTab, tasksRoute } from "./tasks.js";
+import { parsedHash } from "./parse.js";
 
 export { workflowTabs, type WorkflowTab } from "./workflows.js";
-
-/** The tabs of a task's page, the first being the one a page opens on. */
-export const taskTabs = ["overview", "code", "runs", "workflows", "history"] as const;
-
-export type TaskTab = (typeof taskTabs)[number];
+export { taskTabs, type TaskTab } from "./tasks.js";
 
 /** The console's screens that have an address and a sidebar entry but are not built yet. */
 export const unbuilt = ["dashboard", "settings"] as const;
@@ -45,26 +43,31 @@ export interface Route {
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
 export function route(hash: string): Route {
-  const [path = "", query] = hash.replace(/^#/, "").split("?", 2);
-  let segments: string[];
-  try {
-    segments = path.split("/").map(decodeURIComponent);
-  } catch {
+  const parsed = parsedHash(hash);
+  if (parsed === undefined) {
     return { view: "runs" };
   }
-  const [view, first, second, third] = segments;
+  const { query } = parsed;
+  const [view, first, second, third] = parsed.segments;
   if (view === "tasks") {
-    const set = new URLSearchParams(query).get("set");
-    if (!first) return set ? { view: "tasks", set } : { view: "tasks" };
-    const tab = taskTabs.find(each => each === second) ?? "overview";
-    return { view: "tasks", task: first, tab, ...(tab === "history" && third && { commit: third }) };
+    return tasksRoute({ first, second, third }, query);
   }
-  if (view === "files") return { view: "files" };
-  if (view === "workflows") return workflowsRoute(first, second, new URLSearchParams(query));
-  if (view === "connections") return first ? { view, connection: first } : { view };
+  if (view === "files") {
+    return { view: "files" };
+  }
+  if (view === "workflows") {
+    return workflowsRoute(first, second, new URLSearchParams(query));
+  }
+  if (view === "connections") {
+    return first ? { view, connection: first } : { view };
+  }
   const screen = unbuilt.find(name => name === view);
-  if (screen) return { view: screen };
-  if (view === "notifications") return notificationsRoute(query);
+  if (screen) {
+    return { view: screen };
+  }
+  if (view === "notifications") {
+    return notificationsRoute(query);
+  }
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 
