@@ -20,10 +20,13 @@ export interface Opened {
   /** Closes every connection built, the ones still held by a run included. */
   readonly connections: { close(): Promise<void> };
   readonly stores: ServerStores;
+  /** The token counts the engine's runs handed on, which end before the database closes. */
+  readonly tokens: { drain(): Promise<void> };
 }
 
 /** The server's `close`: every call returns the same shutdown, and a later call can only shorten the grace. */
-export function serverClose({ health, api, scheduler, gate, engine, notifier, connections, stores }: Opened) {
+export function serverClose(opened: Opened) {
+  const { health, api, scheduler, gate, engine, notifier, connections, stores, tokens } = opened;
   const timers = new Set<NodeJS.Timeout>();
   const cancel = () => {
     void engine.close({ cancel: true }).catch(() => undefined);
@@ -40,7 +43,7 @@ export function serverClose({ health, api, scheduler, gate, engine, notifier, co
       await ticks;
       // A pull refused meanwhile hands the notifier its notice before the notifier drains.
       await gate.drain();
-      await Promise.all([api.drain(), notifier.drain()]);
+      await Promise.all([api.drain(), notifier.drain(), tokens.drain()]);
       drained = true;
       for (const timer of timers) clearTimeout(timer);
       try {

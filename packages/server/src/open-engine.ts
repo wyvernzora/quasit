@@ -14,7 +14,10 @@ import type { ServerHost } from "./server-host.js";
 import type { ServerStores } from "./server-stores.js";
 import { stage } from "./stages.js";
 import { testRunEngine } from "./test-run-tools.js";
+import { countedRuns } from "./token-counter.js";
+import { tokensKeeper } from "./token-counts.js";
 import { toolPolicy } from "./tool-policy.js";
+import type { LogEntry } from "./trigger-run.js";
 import type { ServerSettings } from "./settings-server.js";
 import { workspaceChecker } from "./workspace-check.js";
 
@@ -29,7 +32,9 @@ export const unbounded = 2147483647;
  * opened, the connections and then the stores are closed before the failure is rethrown. The driver is returned too, so
  * the server can read its `stats()`, and so are the lister of `GET /contracts` and the check of `POST /check`, over the
  * same catalog, drivers and tools as the engine. Each run, check and listing holds the connections it started with
- * until it ends. Each test run, however it is started, gets lease and key-value tools of its own.
+ * until it ends. Each test run, however it is started, gets lease and key-value tools of its own. The engine records
+ * through a run store that counts the model tokens of its calls, logging to `log` a count that fails, and `tokens`
+ * drains the counts under way.
  */
 export async function openEngine(
   host: ServerHost,
@@ -37,11 +42,13 @@ export async function openEngine(
   tasks: OverlayCatalog,
   connections: ConnectionHolder,
   stores: ServerStores,
+  log: (entry: LogEntry) => void,
 ): Promise<{
   engine: Engine;
   inference: Awaited<ReturnType<ServerHost["inference"]>>;
   contracts: ReturnType<typeof contractLister>;
   check: CheckRoute;
+  tokens: { drain(): Promise<void> };
 }> {
   try {
     const inference = await stage("The inference driver could not be opened", () =>
@@ -49,6 +56,7 @@ export async function openEngine(
     );
     const tools = [...leaseTools(stores.leases), ...keyValueTools(stores.keyValues)];
     const drivers = { typescript: createTypeScriptDriver({ timeoutMs: unbounded }), inference };
+    const counting = countedRuns(stores.runs, tokensKeeper(stores.lockedKeyValues), log);
     const engine = createEngine({
       tasks,
       drivers,
@@ -56,7 +64,7 @@ export async function openEngine(
       policy: toolPolicy,
       limits: () => settings().limits,
       history: {
-        store: stores.runs,
+        store: counting.store,
         captureConversation: () => settings().captureConversation,
         canRead: () => true,
         capture: () => true,
@@ -76,7 +84,8 @@ export async function openEngine(
     const save = host.save === true && { save: host.workspace };
     const check = { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
     const contracts = contractLister(tasks, tools, connections.acquire);
-    return { engine: testRunEngine(connectedEngine(engine, connections.acquire)), inference, contracts, check };
+    const tokens = { drain: counting.drain };
+    return { engine: testRunEngine(connectedEngine(engine, connections.acquire)), inference, contracts, check, tokens };
   } catch (error) {
     await connections.close();
     await stores.close().catch(() => undefined);
