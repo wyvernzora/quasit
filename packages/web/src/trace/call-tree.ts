@@ -1,4 +1,5 @@
 import type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage } from "./events.js";
+import { finish, type OfCall, type Started, startedCall } from "./call-records.js";
 
 export type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage, UsageCategory } from "./events.js";
 
@@ -35,62 +36,51 @@ export interface Call {
   children: Call[];
 }
 
+interface Tree {
+  readonly roots: Call[];
+  readonly calls: Map<string, Call>;
+  readonly status: Call["status"];
+  finishes: number;
+}
+
+function addStarted(tree: Tree, event: Started) {
+  if (tree.calls.has(event.invocationId)) {
+    return;
+  }
+  const call = startedCall(event, tree.status);
+  tree.calls.set(call.id, call);
+  const parent = event.parentId === undefined ? undefined : tree.calls.get(event.parentId);
+  (parent ? parent.children : tree.roots).push(call);
+}
+
+function addToCall(tree: Tree, event: OfCall) {
+  const call = tree.calls.get(event.invocationId);
+  if (!call) {
+    return;
+  }
+  if (event.type === "message") {
+    call.messages.push(event.message);
+  } else if (event.type === "retry") {
+    call.retries.push(event.reason);
+  } else {
+    finish(call, event, tree.finishes++);
+  }
+}
+
 /**
  * The calls a trace's events record, each under the call that made it. A start seen twice keeps the first. A call
  * without its finish is running only while `run`, the run's status, is: a run that was interrupted records no end.
  * An event of a type this page does not know is skipped.
  */
 export function callTree(events: readonly RunEvent[], run: string): Call[] {
-  const roots: Call[] = [];
-  const calls = new Map<string, Call>();
   const status = run === "running" ? "running" : "unfinished";
-  let finishes = 0;
+  const tree: Tree = { roots: [], calls: new Map(), status, finishes: 0 };
   for (const event of events) {
     if (event.type === "started") {
-      const {
-        invocationId: id,
-        parentId,
-        name,
-        driver,
-        revision,
-        mode,
-        unlisted,
-        readOnly,
-        input,
-        queuedAt,
-        at,
-      } = event;
-      if (calls.has(id)) continue;
-      const call: Call = {
-        id,
-        name,
-        driver,
-        task: revision !== undefined,
-        status,
-        startedAt: at,
-        messages: [],
-        retries: [],
-        children: [],
-      };
-      Object.assign(call, { ...(mode && { mode }), ...(unlisted && { unlisted }), ...(input && { input }) });
-      if (readOnly) call.readOnly = readOnly;
-      if (queuedAt !== undefined) call.queuedAt = queuedAt;
-      calls.set(id, call);
-      const parent = parentId === undefined ? undefined : calls.get(parentId);
-      (parent ? parent.children : roots).push(call);
-      continue;
-    }
-    if (event.type !== "message" && event.type !== "retry" && event.type !== "finished") continue;
-    const call = calls.get(event.invocationId);
-    if (!call) continue;
-    if (event.type === "message") call.messages.push(event.message);
-    else if (event.type === "retry") call.retries.push(event.reason);
-    else {
-      const { output, error, errorText, usage } = event;
-      Object.assign(call, { status: event.status, durationMs: event.at - call.startedAt, finishOrder: finishes++ });
-      Object.assign(call, { ...(output && { output }), ...(error !== undefined && { error }) });
-      Object.assign(call, { ...(errorText !== undefined && { errorText }), ...(usage && { usage }) });
+      addStarted(tree, event);
+    } else if (event.type === "message" || event.type === "retry" || event.type === "finished") {
+      addToCall(tree, event);
     }
   }
-  return roots;
+  return tree.roots;
 }

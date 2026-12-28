@@ -5,12 +5,12 @@ import {
   callName,
   failureText,
   outcomeLine,
-  treeMove,
   writeBanner,
   writeNote,
   writes,
 } from "../../src/trace/call-facts.js";
 import type { Call } from "../../src/trace/call-tree.js";
+import { treeMove } from "../../src/trace/tree-rows.js";
 
 const call = (name: string, extra: Partial<Call> = {}): Call => ({
   ...{ id: name, name, driver: "http", task: false, status: "succeeded", startedAt: 0 },
