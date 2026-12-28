@@ -2,7 +2,7 @@ import type { GitRepository, OverlayCatalog } from "@quasit/catalog";
 
 import { draftKeeper } from "../drafts/keeper.js";
 import { checkedCatalog } from "../check/mount-names.js";
-import { publishGate } from "../publish/gate.js";
+import { publishGate, type PublishHost } from "../publish/gate.js";
 import { pullGate } from "../pull/gate.js";
 import { defaultPublisher } from "../settings/sections/server.js";
 import type { WorkflowGate } from "../workflows/gate.js";
@@ -28,19 +28,8 @@ export interface CommitDeploying extends Deploying {
  * connections to the same settings over its tasks.
  */
 export function commitDeployment(deploying: CommitDeploying) {
-  const { host, repository, now, catalog, connections, workflows } = deploying;
-  const commits = deployer({
-    ...deploying,
-    working: connections.names,
-    empty: deploying.loaded.snapshot.problem !== undefined,
-    breaks: next => deploying.server.breaks(next) ?? workflows.breaks(next),
-    apply(candidate: LoadedWorkspace) {
-      deploying.swap(candidate.tasks);
-      catalog.replace(checkedCatalog(candidate.tasks, connections.names, candidate.commit));
-      workflows.apply(candidate.snapshot);
-      Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
-    },
-  });
+  const { host, repository, now, workflows } = deploying;
+  const commits = commitDeployer(deploying);
   const counts = () => ({ tasks: now.tasks, workflows: workflows.count() });
   const lock = workspaceLock();
   const pulls = pullGate({
@@ -52,20 +41,44 @@ export function commitDeployment(deploying: CommitDeploying) {
     deployer: commits,
   });
   const drafts = host.publish === true ? draftKeeper(deploying.keyValues, commits.deployed, lock.held) : undefined;
-  const { branch, check } = deploying;
-  const publishing = drafts && branch !== undefined && check !== undefined;
-  const publish = publishing
-    ? publishGate({
-        ...deploying,
-        branch,
-        check,
-        drafts,
-        deployer: commits,
-        queue: workflows.queue,
-        lock,
-        publisher: () => deploying.server.settings().publisher ?? defaultPublisher,
-        counts,
-      })
-    : undefined;
+  const publish = drafts && commitPublish(deploying, { drafts, deployer: commits, lock, counts });
   return { ...pulls, source: { repository, commit: () => now.commit, drafts, publish } };
+}
+
+function commitDeployer(deploying: CommitDeploying) {
+  const { now, catalog, connections, workflows } = deploying;
+  return deployer({
+    ...deploying,
+    working: connections.names,
+    empty: deploying.loaded.snapshot.problem !== undefined,
+    breaks: next => deploying.server.breaks(next) ?? workflows.breaks(next),
+    apply(candidate: LoadedWorkspace) {
+      deploying.swap(candidate.tasks);
+      catalog.replace(checkedCatalog(candidate.tasks, connections.names, candidate.commit));
+      workflows.apply(candidate.snapshot);
+      Object.assign(now, { commit: candidate.commit, tasks: candidate.size });
+    },
+  });
+}
+
+/** What publishes the draft, when the server has the branch it moves and the check it runs. */
+function commitPublish(
+  deploying: CommitDeploying,
+  shared: Pick<PublishHost, "drafts" | "deployer" | "lock" | "counts">,
+) {
+  const { branch, check } = deploying;
+  if (branch === undefined || check === undefined) {
+    return undefined;
+  }
+  return publishGate({
+    ...deploying,
+    branch,
+    check,
+    drafts: shared.drafts,
+    deployer: shared.deployer,
+    queue: deploying.workflows.queue,
+    lock: shared.lock,
+    publisher: () => deploying.server.settings().publisher ?? defaultPublisher,
+    counts: shared.counts,
+  });
 }
