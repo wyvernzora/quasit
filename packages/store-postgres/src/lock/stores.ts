@@ -10,16 +10,16 @@ import type { Queryable } from "../queryable.js";
  * that a lock held until then. `dropped` says whether the loss has been noticed, which names the failure.
  */
 export function lockStores(session: Queryable, dropped: () => boolean) {
-  const lost = (error: unknown): never => {
+  const failAsLost = (error: unknown): never => {
     throw dropped() ? new QuasitError(codes.unavailable, "Lost the database lock", { cause: error }) : error;
   };
-  const marking = postgresRunStore(session);
-  const entries = postgresKeyValueStore(session);
+  const sessionRuns = postgresRunStore(session);
+  const sessionEntries = postgresKeyValueStore(session);
   const keyValues: KeyValueStore = {
-    get: (namespace, key) => entries.get(namespace, key).catch(lost),
-    set: (namespace, key, value, ttlSeconds) => entries.set(namespace, key, value, ttlSeconds).catch(lost),
-    delete: (namespace, key) => entries.delete(namespace, key).catch(lost),
-    list: (namespace, options) => entries.list(namespace, options).catch(lost),
+    get: (namespace, key) => sessionEntries.get(namespace, key).catch(failAsLost),
+    set: (namespace, key, value, ttlSeconds) => sessionEntries.set(namespace, key, value, ttlSeconds).catch(failAsLost),
+    delete: (namespace, key) => sessionEntries.delete(namespace, key).catch(failAsLost),
+    list: (namespace, options) => sessionEntries.list(namespace, options).catch(failAsLost),
   };
-  return { interruptUnfinished: () => marking.interruptUnfinished().catch(lost), keyValues };
+  return { interruptUnfinished: () => sessionRuns.interruptUnfinished().catch(failAsLost), keyValues };
 }
