@@ -12,7 +12,9 @@ export function scriptUsage(pi: ModelRuntime, ...reports: (Partial<Usage> | unde
         if (event.type === "done" || event.type === "error") {
           const message = event.type === "done" ? event.message : event.error;
           // Exercise missing fields that Pi's static type marks as required.
-          if (report) Reflect.set(message, "usage", { cost: message.usage.cost, ...report });
+          if (report) {
+            Reflect.set(message, "usage", { cost: message.usage.cost, ...report });
+          }
         }
         yield event;
       }

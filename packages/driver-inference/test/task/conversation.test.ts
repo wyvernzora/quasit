@@ -39,7 +39,9 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
   expect(output).toEqual(answer);
   const tree = await inspector.tree(runId);
   const root = tree?.calls[0];
-  if (!root) throw new Error("Missing root");
+  if (!root) {
+    throw new Error("Missing root");
+  }
   const chat = await inspector.conversation(runId, root.invocationId);
   const messages = chat?.messages;
   expect(messages?.map(m => m.role)).toEqual([
@@ -79,7 +81,9 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
   expect(turns.flatMap(turn => turn.messages)).toEqual(messages);
   expect(JSON.stringify(await inspector.invocation(runId, root.invocationId))).not.toContain("Checking policy");
   const lookup = root.children.find(child => child.kind === "invocation");
-  if (!lookup) throw new Error("Missing tool");
+  if (!lookup) {
+    throw new Error("Missing tool");
+  }
   expect(await inspector.conversation(runId, lookup.invocationId)).toBeUndefined();
   expect(provider.state.callCount).toBe(3);
 });
@@ -98,9 +102,13 @@ test("an unsuccessful turn retains its actual response without treating it as a 
   provider.setResponses([message("first"), message("second"), message("last")]);
   await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "structured" });
   const runs = [];
-  for await (const entry of inspector.list()) runs.push(entry);
+  for await (const entry of inspector.list()) {
+    runs.push(entry);
+  }
   const [run] = runs;
-  if (!run) throw new Error("No history");
+  if (!run) {
+    throw new Error("No history");
+  }
   const tree = await inspector.tree(run.runId);
   const chat = await inspector.conversation(run.runId, tree?.calls[0]?.invocationId ?? "");
   expect(chat?.messages.at(-1)).toMatchObject({ role: "assistant", content: [{ type: "text", text: "last" }] });
@@ -117,7 +125,9 @@ test("an interrupted call with partial non-object arguments leaves a readable fa
   await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "provider" });
   for await (const run of inspector.list()) {
     const root = (await inspector.tree(run.runId))?.calls[0];
-    if (!root) throw new Error("Missing root");
+    if (!root) {
+      throw new Error("Missing root");
+    }
     expect(root.children.map(child => child.kind)).toEqual(["turn"]);
     const chat = await inspector.conversation(run.runId, root.invocationId);
     expect(chat?.status).toBe("failed");

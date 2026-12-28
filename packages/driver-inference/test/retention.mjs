@@ -56,8 +56,9 @@ try {
         prompt,
         maxOutputBytes: fail ? 1 : 1024,
       });
-      if (fail) await assert.rejects(running, { code: codes.limit });
-      else {
+      if (fail) {
+        await assert.rejects(running, { code: codes.limit });
+      } else {
         const { usage, ...answer } = await running;
         assert.deepEqual(answer, { type: 'text', text: 'done' });
         assert.ok(usage?.complete);

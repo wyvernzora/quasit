@@ -39,7 +39,9 @@ test("cancellation aborts nested inference and holds capacity until Pi discards 
   provider.setResponses([
     read(),
     async (_, options) => {
-      if (options?.signal) entered.resolve(options.signal);
+      if (options?.signal) {
+        entered.resolve(options.signal);
+      }
       await resume.promise;
       return submit();
     },
@@ -74,7 +76,9 @@ test("cancelling on attempt usage prevents dispatch of the requested action", as
   const pending = engine.invoke("classify", query, {
     signal: controller.signal,
     onEvent(event) {
-      if (event.type === "usage") controller.abort();
+      if (event.type === "usage") {
+        controller.abort();
+      }
     },
   });
   await expect(pending).rejects.toMatchObject({ code: codes.cancelled });

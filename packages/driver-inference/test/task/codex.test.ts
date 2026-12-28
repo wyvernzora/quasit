@@ -58,7 +58,9 @@ test("Codex under the engine dispatches once over SSE while direct jobs retain W
   const usage: TokenUsage[] = [];
   const result = await engine.invoke("classify", query, {
     onEvent(event) {
-      if (event.type === "usage") usage.push(event.usage);
+      if (event.type === "usage") {
+        usage.push(event.usage);
+      }
     },
   });
   expect(result).toMatchObject({ output: answer });

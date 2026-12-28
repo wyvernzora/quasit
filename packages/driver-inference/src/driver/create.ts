@@ -12,17 +12,22 @@ type Options = InferenceDriverOptions & { models?: readonly string[]; authPath?:
 
 /** The same driver with the session API that only this package's tests use. */
 export async function openInferenceDriver({ models, authPath, ...options }: Options): Promise<SessionRuntime> {
-  if (models?.length === 0) throw new QuasitError(codes.invalid, "Configure at least one provider/model");
+  if (models?.length === 0) {
+    throw new QuasitError(codes.invalid, "Configure at least one provider/model");
+  }
   const pi = await ModelRuntime.create({
     modelsPath: null,
     ...(authPath ? { authPath } : { credentials: new InMemoryCredentialStore() }),
   });
   const runtime = runtimeFor(pi, models, options);
-  if (!models) return runtime;
+  if (!models) {
+    return runtime;
+  }
   const available = new Set(pi.getAvailableSnapshot().map(model => model.provider + "/" + model.id));
   const missing = models.find(id => !available.has(id));
-  if (missing)
+  if (missing) {
     throw new QuasitError(codes.unavailable, `Model ${missing} is unavailable. Check the provider credentials.`);
+  }
   return runtime;
 }
 

@@ -31,8 +31,12 @@ export class Metrics {
       stats.lastSuccess = Date.now() / 1000;
     } else {
       stats.failed++;
-      if (outcome === "cancelled" || outcome === "timeout") stats.cancelled++;
-      if (outcome === "timeout") stats.timeouts++;
+      if (outcome === "cancelled" || outcome === "timeout") {
+        stats.cancelled++;
+      }
+      if (outcome === "timeout") {
+        stats.timeouts++;
+      }
     }
   }
 }

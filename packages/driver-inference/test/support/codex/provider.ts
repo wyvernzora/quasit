@@ -21,14 +21,17 @@ export function intercept(requests: unknown[], started: (value: undefined) => vo
     const headers = new Headers(options.headers);
     const body = options.body;
     if (url === "https://auth.openai.com/oauth/token") {
-      if (!(body instanceof URLSearchParams)) throw new Error("Expected token form");
+      if (!(body instanceof URLSearchParams)) {
+        throw new Error("Expected token form");
+      }
       started(undefined);
       requests.push({ grant: body.get("grant_type"), refresh: body.get("refresh_token") });
-      if (body.get("refresh_token") !== "private-refresh")
+      if (body.get("refresh_token") !== "private-refresh") {
         return globalThis.Response.json(
           { error: "invalid_grant", error_description: "private-error" },
           { status: 400 },
         );
+      }
       await resume;
       const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "private-account" } };
       const access = "private-access." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".rotated";
@@ -53,8 +56,9 @@ export function intercept(requests: unknown[], started: (value: undefined) => vo
         model,
         effort: reasoning?.effort,
       });
-      if (authorization?.endsWith(".rejected"))
+      if (authorization?.endsWith(".rejected")) {
         return globalThis.Response.json({ error: { message: "private-error" } }, { status: 401 });
+      }
       return reply();
     }
     throw new Error("Unexpected provider request");

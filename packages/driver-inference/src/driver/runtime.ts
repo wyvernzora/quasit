@@ -13,7 +13,7 @@ import {
 import { type Limits } from "./limits.js";
 import { type Result, type Update } from "./result.js";
 
-/** One prompt and its host-provided controls. All model attempts share the same deadline. */
+/** All model attempts share the same deadline. */
 export interface Turn {
   invocation?: Invocation | undefined;
   prompt: string;
@@ -25,13 +25,12 @@ export interface Turn {
   providerAuthFailure?: () => void;
   /** Add known tokens when an attempt lacks the fields required for a usage event. */
   partialUsage?: (input: number, output: number) => void;
-  /** Publish progress for this turn. Final results travel through the prompt promise. */
+  /** Final results travel through the prompt promise. */
   update: (event: Update) => void;
-  /** Invoke a tool on the host and await its JSON result. */
   call: (name: string, args: JsonObject) => Promise<Json>;
 }
 
-/** In-memory state for one session. The host serializes calls to prompt. */
+/** The host serializes calls to prompt. */
 export interface Conversation {
   prompt(turn: Turn): Promise<Result>;
   /** Release the session after the last prompt settles, including any cancellation cleanup. */
@@ -48,7 +47,6 @@ export interface Backend {
   settle(): Promise<void>;
 }
 
-/** The task driver a host registers with the engine, plus its metrics snapshot. */
 export interface InferenceDriver extends TaskDriver {
   stats(): Metrics["stats"];
   /**
