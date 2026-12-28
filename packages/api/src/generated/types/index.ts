@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.0.0
  */
 
+export * from './commit.js';
 export * from './failure.js';
 export * from './forbiddenResponse.js';
 export * from './internalResponse.js';
@@ -22,6 +23,8 @@ export * from './readRunStatsParams.js';
 export * from './readRunStatsTest.js';
 export * from './readRunStatsWindow.js';
 export * from './readServer200.js';
+export * from './readTaskHistory200.js';
+export * from './readTaskHistoryParams.js';
 export * from './readTaskSource200.js';
 export * from './readTaskSource200FilesItem.js';
 export * from './readWorkflowStates200.js';

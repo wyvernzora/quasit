@@ -345,6 +345,72 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
           description: '`unavailable`: start-up has not completed, or history cannot be read.'
+  /history:
+    get:
+      operationId: readTaskHistory
+      summary: List the commits that changed a task's files, newest first, fifty at a time
+      description: >
+        Lists the commits reachable from the deployed commit that changed a file under the task's
+        directory, as `GET /tasks` names that directory at the deployed commit, newest first and
+        at most 50, each described as `GET /commit` describes the deployed one. Commits are read
+        along first parents, so a merge is listed when it changed the directory relative to its
+        first parent, and a moved task has only the history of the directory it is in now. The
+        tasks are read afresh, as `GET /tasks` reads them and with its deadline, so a deployed
+        commit whose files do not load is refused as `GET /tasks` refuses it. The route exists
+        only on a server that runs a commit. Nothing is kept between requests.
+      parameters:
+        - name: task
+          in: query
+          required: true
+          description: The task's name, as `GET /tasks` gives it.
+          schema: { type: string, minLength: 1 }
+        - name: cursor
+          in: query
+          description: >
+            The `cursor` of the page before, which answers the page after it. The full object name,
+            in lower case, of the deployed commit or of any of its ancestors is accepted, and the
+            page continues from that commit along its own first parents. Any other value, such as
+            a short name, `HEAD` or a branch name, is refused with `invalid`, as is an empty or
+            repeated cursor; the `400` answer says which of them carries a message.
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: One page of the task's history.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [commits]
+                properties:
+                  commits:
+                    type: array
+                    description: The commits of the page, newest first.
+                    items: { $ref: '#/components/schemas/Commit' }
+                  cursor:
+                    type: string
+                    description: Present when more commits follow; the last listed commit's name.
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: >
+            `invalid`, for one of three reasons. Without a `message`, the cursor is no commit of
+            the history. With one, either a parameter breaks its rule, and the message begins with
+            `query`, or the deployed commit's tasks cannot be read, and the message is the
+            catalog's, which names what it could not read, such as
+            `<commit>:tasks/echo/task.yaml: Invalid YAML (BAD_INDENT) at line 2, column 1`. The
+            answer does not mark which of the two it is, and a catalog's message is not held to
+            any form, so a caller cannot always tell them apart.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: >
+            `not_found`: the server runs no commit, no task has that name, or the task has no
+            directory in this repository, as a mounted task has none.
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: '`unavailable`: start-up has not completed, or the repository cannot be read.'
+        '504': { $ref: '#/components/responses/Timeout' }
 components:
   parameters:
     RunId:
@@ -354,6 +420,17 @@ components:
       description: The run's ID, as `POST /runs` answered it or a run list names it.
       schema: { type: string, minLength: 1 }
   schemas:
+    Commit:
+      type: object
+      description: A commit of the repository.
+      additionalProperties: false
+      required: [commit, message, committedAt]
+      properties:
+        commit: { type: string, description: The commit's full object name. }
+        message: { type: string, description: "The commit's subject, as git's `%s` reads it." }
+        committedAt:
+          type: integer
+          description: The committer date in milliseconds since the Unix epoch, or 0 when git reads none.
     RunOrigin:
       type: string
       description: >

@@ -112,6 +112,7 @@ const optional = [
   "RunSummary.origin",
   "RunSummary.failedRun",
   "readRun.200.incompleteTail",
+  "readTaskHistory.200.cursor",
 ];
 
 /** Where each schema an answer uses leaves a property out of `required`, following references once each. */
