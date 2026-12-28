@@ -5,10 +5,10 @@ import type { Queryable } from "../queryable.js";
 
 import { seal, unseal } from "./seal.js";
 
-const upsert = `INSERT INTO quasit_secrets (name, sealed, updated_at) VALUES ($1, $2, $3)
+const upsertSecret = `INSERT INTO quasit_secrets (name, sealed, updated_at) VALUES ($1, $2, $3)
 ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at`;
 
-interface Row {
+interface SecretRow {
   readonly name: string;
   readonly sealed: Buffer;
   readonly updated_at: number;
@@ -22,23 +22,25 @@ const opens = (key: Uint8Array, name: string, sealed: Buffer) => unseal(key, nam
  * in the clear. A value that does not open with `key` lists as `unreadable`. Reads time only from `now`.
  */
 export function postgresSecretStore(db: Queryable, key: Uint8Array, now: () => number = Date.now): SecretStore {
-  if (key.length !== 32) throw new Error("The secret key is not 32 bytes");
+  if (key.length !== 32) {
+    throw new Error("The secret key is not 32 bytes");
+  }
   // Copied, so a caller that later clears or reuses its buffer does not change the key.
-  const own = Buffer.from(key);
+  const ownKey = Buffer.from(key);
   return {
     async list() {
-      const read = db.query('SELECT name, sealed, updated_at FROM quasit_secrets ORDER BY name COLLATE "C"');
-      const { rows } = await guarded(read);
-      return (rows as Row[]).map(({ name, sealed, updated_at: updatedAt }): ListedSecret =>
-        opens(own, name, sealed) ? { name, updatedAt } : { name, updatedAt, unreadable: true },
+      const listing = db.query('SELECT name, sealed, updated_at FROM quasit_secrets ORDER BY name COLLATE "C"');
+      const { rows } = await guarded(listing);
+      return (rows as SecretRow[]).map(({ name, sealed, updated_at: updatedAt }): ListedSecret =>
+        opens(ownKey, name, sealed) ? { name, updatedAt } : { name, updatedAt, unreadable: true },
       );
     },
     async values() {
       const { rows } = await guarded(db.query("SELECT name, sealed FROM quasit_secrets"));
-      return new Map((rows as Row[]).map(({ name, sealed }) => [name, unseal(own, name, sealed)]));
+      return new Map((rows as SecretRow[]).map(({ name, sealed }) => [name, unseal(ownKey, name, sealed)]));
     },
     async set(name, value) {
-      await guarded(db.query(upsert, [name, seal(own, name, value), now()]));
+      await guarded(db.query(upsertSecret, [name, seal(ownKey, name, value), now()]));
     },
     async delete(name) {
       await guarded(db.query("DELETE FROM quasit_secrets WHERE name = $1", [name]));

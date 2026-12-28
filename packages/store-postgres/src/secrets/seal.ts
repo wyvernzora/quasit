@@ -18,7 +18,9 @@ export function seal(key: Uint8Array, name: string, value: string) {
 
 /** The value `seal` sealed under `name` with `key`, or undefined when another key, another name or a change fails it. */
 export function unseal(key: Uint8Array, name: string, sealed: Uint8Array) {
-  if (sealed.length < nonceBytes + tagBytes) return undefined;
+  if (sealed.length < nonceBytes + tagBytes) {
+    return undefined;
+  }
   const decipher = createDecipheriv(algorithm, key, sealed.subarray(0, nonceBytes), { authTagLength: tagBytes });
   decipher.setAAD(Buffer.from(name, "utf8"));
   decipher.setAuthTag(sealed.subarray(sealed.length - tagBytes));
