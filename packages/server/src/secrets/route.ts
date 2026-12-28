@@ -51,16 +51,8 @@ export function secretsRoute(
     }
     await next();
   };
-  async function write(c: Context, stored: Promise<void>, msg: string) {
-    // Answered once the connections that name it have been built again, so the next run sends the new value.
-    const work = stored.then(reconnect);
-    track(work.catch(() => undefined));
-    if (!(await work.then(() => true).catch(() => false))) {
-      return fail(c, codes.unavailable);
-    }
-    log({ level: "info", msg, name: c.req.param("name") ?? "" });
-    return c.body(null, 204);
-  }
+  const writing = { reconnect, log, track };
+  const write = (c: Context, stored: Promise<void>, msg: string) => answerWrite(c, stored, msg, writing);
   // Before the check, so a body over the limit is refused as it is read and the check never parses it.
   const limited = bodyLimit({ maxSize: secretMaxBytes, onError: c => fail(c, codes.limit) });
   app.put("/secrets/:name", on, globalRequest, limited, checked("writeSecret", logged), async c => {
@@ -70,6 +62,27 @@ export function secretsRoute(
   app.delete("/secrets/:name", on, checked("deleteSecret", logged), c =>
     secrets ? write(c, secrets.delete(c.req.param("name")), "secret deleted") : off(c),
   );
+  listRoute(app, secrets);
+}
+
+interface Writing {
+  readonly reconnect: SettingsRoute["reconnect"];
+  readonly log: (entry: LogEntry) => void;
+  readonly track: (work: Promise<void>) => void;
+}
+
+async function answerWrite(c: Context, stored: Promise<void>, msg: string, { reconnect, log, track }: Writing) {
+  // Answered once the connections that name it have been built again, so the next run sends the new value.
+  const work = stored.then(reconnect);
+  track(work.catch(() => undefined));
+  if (!(await work.then(() => true).catch(() => false))) {
+    return fail(c, codes.unavailable);
+  }
+  log({ level: "info", msg, name: c.req.param("name") ?? "" });
+  return c.body(null, 204);
+}
+
+function listRoute(app: Hono, secrets: SettingsRoute["secrets"]) {
   if (!secrets) {
     app.get("/secrets", checked("listSecrets"), c => c.json({ enabled: false, secrets: [] }));
     return;
