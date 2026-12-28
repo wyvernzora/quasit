@@ -27,7 +27,7 @@ async function exited(args: string[], onStdout?: (stdout: NodeJS.ReadableStream 
 const refusingServer = `import { registerHooks } from "node:module";
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === "@quasit/driver-inference" || specifier.endsWith("/serve-command.js"))
+    if (specifier === "@quasit/driver-inference" || specifier.endsWith("/serve/command.js"))
       throw new Error("The server was imported");
     return next(specifier, context);
   },
