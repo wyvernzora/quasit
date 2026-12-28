@@ -408,7 +408,9 @@ test.each([
     queueMicrotask(() => {
       controller.abort();
     });
-  } else controller.abort();
+  } else {
+    controller.abort();
+  }
   await expect(cancelled).rejects.toMatchObject({ code: codes.cancelled });
   expect(open).toHaveBeenCalledTimes(held ? 1 : 0);
   expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0 });

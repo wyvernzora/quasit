@@ -33,8 +33,12 @@ test.each(["cancel", "timeout", "shutdown"])(
       (error: unknown) => error,
     );
     expect(runtime.stats().waiting).toBe(1);
-    if (action === "cancel") controller.abort();
-    if (action === "shutdown") void runtime.close();
+    if (action === "cancel") {
+      controller.abort();
+    }
+    if (action === "shutdown") {
+      void runtime.close();
+    }
     const code = action === "timeout" ? codes.timeout : codes.cancelled;
     await expect(pending).rejects.toMatchObject({ code });
     expect(signal.aborted).toBe(true);
@@ -57,7 +61,9 @@ test("shutdown propagates to active inference, even before the first model token
   const release = Promise.withResolvers<string>();
   provider.setResponses([
     async (_, options) => {
-      if (options?.signal) entered.resolve(options.signal);
+      if (options?.signal) {
+        entered.resolve(options.signal);
+      }
       return message(await release.promise);
     },
   ]);
