@@ -1,18 +1,17 @@
 import { describe, unanswered } from "./api.js";
+import type { DraftState } from "./draft-store.js";
 import { shortCommit } from "./run-words.js";
 import { type CommitAnswer, versionText } from "./version.js";
 import { refusedText } from "./workflow-actions.js";
 
-/**
- * Why a write failed, in the console's words: the server's refusal, that it did not answer, or, `off`, that it keeps
- * no drafts any more.
- */
+/** Why a write failed, in the console's words: the server's refusal, or that it did not answer. */
 export const writeFailure = (error: unknown) =>
-  error === "off"
-    ? refusedText("The server keeps no drafts.")
-    : unanswered(error)
-      ? "The server did not answer, so the change may not be saved."
-      : refusedText(describe(error));
+  unanswered(error) ? "The server did not answer, so the change may not be saved." : refusedText(describe(error));
+
+/** Why a revert could not be stored, which it is until it is tried again. */
+export const revertFailure = (error: unknown) =>
+  "The revert could not be stored. " +
+  (unanswered(error) ? "The server did not answer." : refusedText(describe(error)));
 
 /** What the toast says when a write made the draft again, after it was published or removed elsewhere. */
 export const recreatedText = "The draft was published or removed elsewhere. Started it again with your unsent changes.";
@@ -57,10 +56,37 @@ export const fileCount = (count: number) => counted(count, "file");
 
 /**
  * The header button's words: while the draft changes any file, the draft and how many; else the version the server
- * runs, as for a draft that holds no files.
+ * runs, as for a draft that holds no files; and, while a write or a revert failed, that it is not stored instead.
  */
-export function buttonWords(changed: number, answer: CommitAnswer) {
-  if (changed > 0) return { draft: true, label: "Draft", sub: changedFiles(changed) };
+export function buttonWords(
+  { files, failure, reverting }: Pick<DraftState, "files" | "failure" | "reverting">,
+  answer: CommitAnswer,
+) {
   const { label, commit } = versionText(answer);
-  return { draft: false, label, sub: commit };
+  const words =
+    files.size > 0
+      ? { draft: true, label: "Draft", sub: changedFiles(files.size) }
+      : { draft: false, label, sub: commit };
+  const failed = failure !== undefined;
+  return { ...words, failed, sub: failed ? notStored(reverting) : words.sub };
 }
+
+/** The header button's second line while a write or a revert of the draft failed, in the bad colour. */
+export const notStored = (reverting: boolean) => (reverting ? "Revert not stored" : "Change not saved");
+
+/** "returns" for one file, "return" for more, after a count of files. */
+const returns = (count: number) => (count === 1 ? " returns" : " return") + " to the published version.";
+
+/** The question before a task is reverted, and what the toast says after. */
+export const revertTaskWords = (task: string, count: number) => ({
+  title: "Revert " + task + " to Published?",
+  body: "Its " + changedFiles(count) + returns(count) + " This cannot be undone.",
+  done: "Reverted " + task + " to Published.",
+});
+
+/** The question before every change is reverted, counting the tasks that own changed files, and the toast after. */
+export const revertAllWords = (count: number, tasks: number) => ({
+  title: "Revert every change?",
+  body: changedFiles(count) + " in " + counted(tasks, "task") + returns(count) + " This cannot be undone.",
+  done: "Reverted all changes.",
+});

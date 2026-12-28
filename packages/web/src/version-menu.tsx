@@ -23,8 +23,8 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 /**
  * The version the page shows, as a button that opens its menu: the commit the server runs, read from `GET /commit`
  * once when the page loads, or, while the draft has changes, the draft, in its violet with a dashed border, and how
- * many files it changes. The draft is read again each time the menu opens, and the menu stays within the window, its
- * changes scrolling.
+ * many files it changes, or, while a write or a revert of it failed, that it is not stored. The draft is read again each
+ * time the menu opens, and the menu stays within the window, its changes scrolling.
  */
 export function VersionMenu() {
   const { data, error } = usePoll(() => get<CommitAnswer>("/commit"), 0, false, "commit");
@@ -33,7 +33,7 @@ export function VersionMenu() {
   const [opens, setOpens] = useState(0);
   if (error !== undefined) return <span className="text-destructive">Version unknown: {error}</span>;
   if (data === undefined) return null;
-  const { draft: changed, label, sub } = buttonWords(draft.files.size, data);
+  const { draft: changed, failed, label, sub } = buttonWords(draft, data);
   return (
     <Popover
       open={open}
@@ -51,10 +51,14 @@ export function VersionMenu() {
           changed && "border-[1.5px] border-dashed border-draft-ink",
         )}
       >
-        <Icon name="cap3" className={cn(changed && "text-draft")} />
+        <Icon name={failed ? "failed" : "cap3"} className={cn(changed && "text-draft", failed && "text-bad")} />
         <span className="flex flex-col leading-[1.2]">
           <span className={cn("font-bold", changed && "text-draft-ink")}>{label}</span>
-          {sub !== undefined && <span className="text-[12px] text-muted-foreground">{sub}</span>}
+          {sub !== undefined && (
+            <span className={cn("text-[12px]", failed ? "font-semibold text-bad" : "text-muted-foreground")}>
+              {sub}
+            </span>
+          )}
         </span>
         <Icon name="chev" />
       </PopoverTrigger>

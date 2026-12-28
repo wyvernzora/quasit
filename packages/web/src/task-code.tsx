@@ -55,7 +55,7 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
     check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, paths) : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView task={task} commit={commit} files={files} check={unread ?? check} found={found} />
+      <CodeView task={task} commit={commit} files={files} check={unread ?? check} found={found} taskPaths={paths} />
       <TaskTestPanel
         task={task}
         tasks={tasks}

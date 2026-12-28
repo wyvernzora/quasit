@@ -2,21 +2,22 @@ import { useSyncExternalStore } from "react";
 
 import { describe } from "./api.js";
 import { recreatedText } from "./draft-words.js";
+import { taskRevert } from "./draft-overlay.js";
 import { draftWriter } from "./draft-writer.js";
 import { type DraftFiles, readDraft } from "./server-drafts.js";
 
 /**
- * The draft as the page knows it: whether it was read yet, or the server keeps none; its version, 0 while there is
- * none, and its files as the page has them, unsent changes included; why the last read failed; whether anything typed
- * is not stored, and why the last write failed. It has changes when its files are not empty.
+ * The draft as the page knows it: whether it was read yet, or the server keeps none; its files as the page has them,
+ * unsent changes and reverts included; why the last read failed; whether anything is not stored, why the last write
+ * failed, and whether a revert waits to be stored. It has changes when its files are not empty.
  */
 export interface DraftState {
   readonly status: "unread" | "off" | "read";
-  readonly version: number;
   readonly files: DraftFiles;
   readonly error: string | undefined;
   readonly saving: boolean;
   readonly failure: string | undefined;
+  readonly reverting: boolean;
 }
 
 let status: DraftState["status"] = "unread";
@@ -36,9 +37,10 @@ function changed() {
   for (const listener of listeners) listener();
 }
 
-const writer = draftWriter(changed, recreated => {
+const writer = draftWriter(changed, news => {
   applied = ++clock;
-  if (recreated) notice(recreatedText);
+  if (news === "recreated") notice(recreatedText);
+  if (news === "off") [status, error] = ["off", undefined];
 });
 
 /** The draft as it stands now. */
@@ -70,7 +72,7 @@ export async function loadDraft() {
   const answer = await readDraft().catch((failed: unknown) => ({ error: describe(failed) }));
   if (read < applied) return;
   applied = read;
-  if (answer === "off") [status, error] = ["off", undefined];
+  if (answer === "off") writer.take(answer);
   else if ("error" in answer) error = answer.error;
   else {
     writer.take(answer);
@@ -84,10 +86,23 @@ export const typed = (path: string, text: string, published: string | undefined)
   writer.type(path, text, published);
 };
 
-/** Send again what a failed write left unsent. */
+/**
+ * Revert the task at `path`, Published's tasks being at `published`: every file of the task's in the draft as it is
+ * read, stored and unsent alike; `done` once that is stored.
+ */
+export const revertTask = (path: string, published: readonly string[], done: () => void) => {
+  writer.revert(taskRevert(path, published), done);
+};
+
+/** Revert every change, any another window stored meanwhile too; `done` once that is stored. */
+export const revertAll = (done: () => void) => {
+  writer.revert(() => true, done);
+};
+
+/** Send again what a failed write or revert left pending. */
 export const retry = () => {
   writer.retry();
 };
 
-/** Whether any text typed into the page is not stored, which closing the window would lose. */
-export const anySaving = () => writer.state().saving;
+/** Whether closing the page must ask first: while anything typed or reverted is not stored, which it would lose. */
+export const asksBeforeLeaving = (draft: Pick<DraftState, "saving">) => draft.saving;

@@ -1,91 +1,97 @@
-import { laid, sameFiles, type Unsent } from "./draft-overlay.js";
-import { writeFailure } from "./draft-words.js";
-import { type DraftBase, isConflict, readDraft, writeDraft } from "./server-drafts.js";
+import { laid, type Revert, without } from "./draft-overlay.js";
+import { storeOnce } from "./draft-request.js";
+import { revertFailure, writeFailure } from "./draft-words.js";
+import type { DraftBase } from "./server-drafts.js";
+
+/** What the writer heard from the server: a draft it answered with, one a write made again, or that it keeps none. */
+export type News = "answered" | "recreated" | "off";
 
 const none: DraftBase = { version: 0, overlay: new Map() };
 
 /**
- * The page's writes to the draft, as last read or answered, of the changes made since: `delayMs` after typing pauses,
- * one at a time, each the whole file set with the version last answered, none while nothing
- * differs. A `409` reads the draft again, lays the unsent changes over it and writes once more, a second in a row
- * failing; a draft gone meanwhile is made again with the unsent changes alone. A failure keeps the changes and sends
- * nothing until the next change or `retry`. `changed` hears of each change to what the writer holds, `answered` of
- * each draft the server answered with, `recreated` when a write made it again.
+ * The page's writes to the draft, one request at a time, `delayMs` after typing pauses or at once for a revert. A file
+ * this page typed in is its own until a write that carried its current text is answered, as two editors on one
+ * working tree hold their files, so nothing is judged stored from what the page last knew. A failure keeps everything
+ * and sends nothing until the next change or `retry`. `changed` hears of each change, `heard` of each answer.
  */
-export function draftWriter(changed: () => void, answered: (recreated: boolean) => void, delayMs = 1000) {
+export function draftWriter(changed: () => void, heard: (news: News) => void, delayMs = 1000) {
   let base = none;
-  const unsent = new Map<string, Unsent>();
-  let [sending, due, conflicted, recreating] = [false, false, false, false];
-  let failure: string | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const overlay = () => laid(base.overlay, unsent);
-  const idle = () => !sending && unsent.size === 0;
+  const touched = new Map<string, string | undefined>();
+  let carried = new Map<string, string | undefined>();
+  let reverts: { readonly revert: Revert; readonly done: () => void }[] = [];
+  let sending = false;
+  let [failure, timer]: [string | undefined, ReturnType<typeof setTimeout> | undefined] = [undefined, undefined];
+  const overlay = () => laid(without(base.overlay, reverts), touched);
+  const pending = () => sending || touched.size > 0 || reverts.length > 0;
   const fail = (error: unknown) => {
-    clearTimeout(timer);
-    [failure, sending, due, conflicted, recreating] = [writeFailure(error), false, false, false, false];
+    sending = false;
+    failure = reverts.length > 0 ? revertFailure(error) : writeFailure(error);
     changed();
   };
-  const drop = () => {
-    unsent.clear();
-    [failure, conflicted, recreating] = [undefined, false, false];
+  const off = () => {
+    clearTimeout(timer);
+    [base, reverts, failure] = [none, [], undefined];
+    touched.clear();
+    heard("off");
   };
-  const reread = () => {
-    conflicted = true;
-    readDraft().then(read => {
-      if (read === "off") {
-        fail(read);
-        return;
+  const pump = (): void => {
+    clearTimeout(timer);
+    if (sending || (reverts.length === 0 && touched.size === 0)) return;
+    [sending, failure] = [true, undefined];
+    changed();
+    const taken = reverts;
+    carried = new Map(touched);
+    storeOnce(files => laid(without(files, taken), carried), taken.length > 0 ? undefined : base).then(stored => {
+      sending = false;
+      if (stored === "off") off();
+      else {
+        reverts = reverts.slice(taken.length);
+        for (const { done } of taken) done();
+        for (const [path, text] of carried) if (touched.get(path) === text) touched.delete(path);
+        const lost = stored.created && base.version > 0 && stored.draft.overlay.size > 0;
+        base = stored.draft;
+        heard(lost ? "recreated" : "answered");
+        pump();
       }
-      [base, recreating, sending] = [read, read.version === 0, false];
-      answered(false);
-      send();
+      changed();
     }, fail);
   };
-  const send = () => {
-    clearTimeout(timer);
-    due ||= sending;
-    if (sending) return;
-    const [files, sent] = [overlay(), new Map(unsent)];
-    if (sameFiles(files, base.overlay)) drop();
-    else [sending, due, failure] = [true, false, undefined];
-    changed();
-    if (!sending) return;
-    writeDraft(base.version, files).then(
-      version => {
-        base = { version, overlay: files };
-        for (const [path, entry] of sent) if (unsent.get(path) === entry) unsent.delete(path);
-        const again = recreating;
-        [sending, conflicted, recreating] = [false, false, false];
-        answered(again);
-        changed();
-        if (due) send();
-      },
-      (error: unknown) => {
-        if (isConflict(error) && !conflicted) reread();
-        else fail(error);
-      },
-    );
-  };
   return {
-    /** Whether anything is not stored, a pause pending, a write in flight or a failure; why the last write failed. */
-    state: () => ({ saving: !idle(), failure, version: base.version }),
-    /** The draft's files as this page has them: as last read or answered, with the unsent changes over them. */
+    /** Whether anything is pending, a text, a revert or a write; why the last write failed; whether a revert waits. */
+    state: () => ({ saving: pending(), failure, reverting: reverts.length > 0 }),
     overlay,
-    /** A change to the file at `path`, written once typing pauses; a text equal to Published's takes it out. */
+    /** The page's text of the file at `path`, written once typing pauses; a text equal to Published's takes it out. */
     type: (path: string, text: string, published: string | undefined) => {
-      unsent.set(path, { text: text === published ? undefined : text });
-      clearTimeout(timer);
-      if (!sending && sameFiles(overlay(), base.overlay)) drop();
-      else timer = setTimeout(send, delayMs);
+      touched.set(path, text === published ? undefined : text);
+      if (!sending) {
+        clearTimeout(timer);
+        timer = setTimeout(pump, delayMs);
+      }
       changed();
     },
-    /** Send what is unsent now, as after a failure. */
-    retry: send,
-    /** Take the draft as read when nothing is unsent; settles whether it was taken. */
-    take: (read: DraftBase) => {
-      const taken = idle();
-      if (taken) base = read;
-      return taken;
+    /**
+     * Revert what `revert` takes out of the draft as it is read, with every text still to write, then `done`. A write in
+     * flight no longer carries the texts it covers, so its retry does not store them and its answer settles none typed after.
+     */
+    revert: (revert: Revert, done: () => void) => {
+      const files = overlay();
+      for (const path of [...touched.keys()]) {
+        if (revert(path, files)) {
+          touched.delete(path);
+          carried.delete(path);
+        }
+      }
+      reverts = [...reverts, { revert, done }];
+      changed();
+      pump();
+    },
+    retry: pump,
+    /** Take the draft as read, unless something is pending; a server that keeps no drafts leaves nothing. */
+    take: (read: DraftBase | "off") => {
+      if (read === "off") {
+        off();
+        changed();
+      } else if (!pending()) base = read;
     },
   };
 }
