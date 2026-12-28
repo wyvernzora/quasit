@@ -34,7 +34,9 @@ it("leaves a normal run's record and trace without any new field, also beside a 
 it("marks a test run in its header and summary", async () => {
   const { store, tested, normal } = await both();
   const summaries = new Map<string, unknown>();
-  for await (const summary of store.list()) summaries.set(summary.runId, summary.test);
+  for await (const summary of store.list()) {
+    summaries.set(summary.runId, summary.test);
+  }
   expect([summaries.get(tested.runId), summaries.get(normal.runId)]).toEqual([true, undefined]);
   expect((await store.read(tested.runId))?.test).toBe(true);
 });

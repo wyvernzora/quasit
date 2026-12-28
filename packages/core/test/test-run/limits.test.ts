@@ -63,7 +63,9 @@ it("counts answered calls against maxToolCalls as live ones", async () => {
     [task("root", [{ alias: "get", target: "store/get" }])],
     {
       root: async ({ call }) => {
-        for (let index = 0; index < calls; index++) await call("get", {});
+        for (let index = 0; index < calls; index++) {
+          await call("get", {});
+        }
         return {};
       },
     },
