@@ -4,8 +4,8 @@ import { gitWorkspace } from "../workspace/git.js";
 import type { Overlay } from "../overlay/parse.js";
 import type { OverlayCatalog } from "../overlay/roots.js";
 import type { GitRepository } from "../git/repository.js";
-import { markers as markersOf, message, type Formats } from "../task/load.js";
-import { loadWorkspace } from "../workspace/load.js";
+import { errorMessage, markerFiles, type Formats } from "../task/load.js";
+import { loadWorkspace, type OverlaidLoad } from "../workspace/load.js";
 import type { OverlaidOptions } from "../case/overlaid.js";
 
 /**
@@ -16,20 +16,21 @@ export async function loadCommit(
   formats: Formats,
   repository: GitRepository,
   commit: string,
-  overlay?: Overlay,
-  options?: OverlaidOptions,
+  overlaid: OverlaidLoad = {},
 ) {
   const resolved = await repository.resolve(commit);
   const root = resolved.slice(0, 12) + ":tasks";
   let catalog: TaskCatalog;
   let loaded: Awaited<ReturnType<typeof loadWorkspace>>;
   try {
-    const names = markersOf(formats);
-    loaded = await loadWorkspace(formats, gitWorkspace(repository, resolved, names), names, overlay, options);
+    const markers = markerFiles(formats);
+    loaded = await loadWorkspace({ formats, markers }, gitWorkspace(repository, resolved, markers), overlaid);
     catalog = inMemoryCatalog(loaded.tasks, resolved);
   } catch (error) {
-    if (error instanceof QuasitError) throw error;
-    throw new QuasitError(codes.invalid, root + ": " + message(error));
+    if (error instanceof QuasitError) {
+      throw error;
+    }
+    throw new QuasitError(codes.invalid, root + ": " + errorMessage(error));
   }
   await catalog.snapshot();
   const { mounts, files, directories, cases } = loaded;
@@ -47,7 +48,7 @@ export async function overlaidCommit(
   overlay: Overlay,
   options?: OverlaidOptions,
 ) {
-  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, overlay, options);
+  const { catalog, ...loaded } = await loadCommit(formats, repository, commit, { overlay, options });
   return { ...(await catalog.snapshot()), ...loaded };
 }
 

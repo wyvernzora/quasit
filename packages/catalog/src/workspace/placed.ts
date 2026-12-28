@@ -14,7 +14,7 @@ export interface Placed {
  * The loaded workspace, with each task's files and directory by its name. A workspace task lies in no mounted
  * namespace and a mounted task lies in its own, so a task's name says which mount, if any, it was walked from.
  */
-export function loaded(tasks: readonly LoadedTask[], mounts: readonly Mount[]) {
+export function loadedWorkspace(tasks: readonly LoadedTask[], mounts: readonly Mount[]) {
   const directory = ({ task: { manifest }, path }: LoadedTask) => {
     const mount = mounts.find(({ namespace }) => manifest.name.startsWith(namespace + "/"));
     return (mount ? mount.path : "tasks") + "/" + path;

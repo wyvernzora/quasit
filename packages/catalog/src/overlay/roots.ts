@@ -2,9 +2,9 @@ import { join } from "node:path";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import type { Entry, Source } from "../task/source.js";
 import type { LoadedTask, TaskFile } from "../task/load.js";
-import type { Tree, Workspace, WorkspaceCatalog, WorkspaceSnapshot } from "../workspace/load.js";
+import type { Entry, Source, Tree } from "../task/source.js";
+import type { Workspace, WorkspaceCatalog, WorkspaceSnapshot } from "../workspace/load.js";
 import type { OverlaidOptions } from "../case/overlaid.js";
 
 import { overlaySource } from "./source.js";

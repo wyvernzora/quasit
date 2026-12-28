@@ -2,7 +2,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { isCaseFile } from "../case/file.js";
 import { taskName } from "../manifest/fields.js";
-import { markers, type Formats } from "../task/load.js";
+import { markerFiles, type Formats } from "../task/load.js";
 
 /** Bounds on every path, fixed because a load walks a path's directories one call deeper each. */
 export const overlayPaths = { maxDirectories: 32, maxBytes: 1024 } as const;
@@ -65,7 +65,7 @@ export function caseDirectory(path: string) {
  * for a caller that lists the files an overlay may replace.
  */
 export function overlayPath(path: string, formats: Formats) {
-  return overlayFile(path, markers(formats));
+  return overlayFile(path, markerFiles(formats));
 }
 
 /** `overlayPath` for a caller that names the task files itself, `task.yaml` and each format's file, not the formats. */

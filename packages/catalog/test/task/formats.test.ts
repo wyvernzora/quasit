@@ -77,7 +77,9 @@ describe("a format whose keys are named like inherited properties", () => {
     const options = await received("");
     expect(Reflect.ownKeys(options)).toEqual([]);
     expect(Object.getPrototypeOf(options)).toBeNull();
-    for (const key of names) expect(options[key]).toBeUndefined();
+    for (const key of names) {
+      expect(options[key]).toBeUndefined();
+    }
   });
 
   it("receives a __proto__ value as an own property that leaves the prototype alone", async () => {

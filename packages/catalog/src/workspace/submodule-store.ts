@@ -20,7 +20,9 @@ export async function submoduleStore(repository: GitRepository, path: string, co
     const store = await gitDirectory(candidate).catch(() => undefined);
     // Only the commit itself: resolving peels a tag, and a full name could match as a prefix in a longer format.
     const found = await store?.resolve(commit).catch(() => undefined);
-    if (store && found === commit) return store;
+    if (store && found === commit) {
+      return store;
+    }
   }
   throw new Error(
     `No store of the submodule at ${path} holds its commit ${commit.slice(0, 12)}: ` +
