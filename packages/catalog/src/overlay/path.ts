@@ -18,32 +18,30 @@ const caseRule =
 
 /** Whether a path's directories and file name a case file directly in the `cases/` of a directory below tasks/. */
 const inCases = (directories: readonly string[], file: string) => {
-  const at = directories.indexOf("cases");
-  return at > 0 && at === directories.length - 1 && isCaseFile(file);
+  const position = directories.indexOf("cases");
+  return position > 0 && position === directories.length - 1 && isCaseFile(file);
 };
 
-/**
- * Only a task's own files and its saved cases are addressable, so an overlay cannot reach configuration or a mount.
- * Resolves with whether the path is a case file, whose directory's walk skips `cases/`.
- */
-export function checkPath(path: string, files: readonly string[]) {
-  if (Buffer.byteLength(path, "utf8") > overlayPaths.maxBytes)
+/** The segments of a path, refusing one too long, one that holds a NUL or a backslash, or one with an empty segment. */
+function pathSegments(path: string) {
+  if (Buffer.byteLength(path, "utf8") > overlayPaths.maxBytes) {
     refuse(path, "A path may hold at most " + String(overlayPaths.maxBytes) + " bytes");
-  if (path.includes("\0") || path.includes("\\")) refuse(path, "A path may not hold a NUL or a backslash");
+  }
+  if (path.includes("\0") || path.includes("\\")) {
+    refuse(path, "A path may not hold a NUL or a backslash");
+  }
   const parts = path.split("/");
-  if (parts.some(part => !part || part === "." || part === ".."))
+  if (parts.some(part => !part || part === "." || part === "..")) {
     refuse(path, "Expected a relative path with no empty, . or .. segment");
-  const [root, ...directories] = parts;
-  const file = directories.pop() ?? "";
-  if (root !== "tasks") refuse(path, "Expected a path under tasks/");
-  const isCase = inCases(directories, file);
-  if (isCase) directories.pop();
-  else if (directories.includes("cases")) refuse(path, caseRule);
-  else if (!directories.length || !files.includes(file))
-    refuse(path, "Expected " + files.join(", ") + " in a directory under " + root + "/");
+  }
+  return parts;
+}
+
+function checkDirectories(path: string, directories: readonly string[], root: string) {
   // A case's `cases/` is not walked, so its task directory is held to the limit of the task's own files.
-  if (directories.length > overlayPaths.maxDirectories)
+  if (directories.length > overlayPaths.maxDirectories) {
     refuse(path, "A path may hold at most " + String(overlayPaths.maxDirectories) + " directories below " + root + "/");
+  }
   for (const directory of directories) {
     try {
       taskName(directory, path);
@@ -51,6 +49,27 @@ export function checkPath(path: string, files: readonly string[]) {
       refuse(path, "Invalid directory name " + JSON.stringify(directory));
     }
   }
+}
+
+/**
+ * Only a task's own files and its saved cases are addressable, so an overlay cannot reach configuration or a mount.
+ * Resolves with whether the path is a case file, whose directory's walk skips `cases/`.
+ */
+export function checkPath(path: string, files: readonly string[]) {
+  const [root, ...directories] = pathSegments(path);
+  const file = directories.pop() ?? "";
+  if (root !== "tasks") {
+    refuse(path, "Expected a path under tasks/");
+  }
+  const isCase = inCases(directories, file);
+  if (isCase) {
+    directories.pop();
+  } else if (directories.includes("cases")) {
+    refuse(path, caseRule);
+  } else if (!directories.length || !files.includes(file)) {
+    refuse(path, "Expected " + files.join(", ") + " in a directory under " + root + "/");
+  }
+  checkDirectories(path, directories, root);
   return isCase;
 }
 

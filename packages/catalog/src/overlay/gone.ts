@@ -5,7 +5,7 @@ import type { Entry } from "../task/source.js";
 /** Changes to one root of a workspace, by path below it with `/` separators: a text writes a file, `null` deletes it. */
 export type Changes = ReadonlyMap<string, string | null>;
 
-export const child = (parent: string, name: string) => (parent ? parent + "/" + name : name);
+export const childPath = (parent: string, name: string) => (parent ? parent + "/" + name : name);
 
 /** Each directory at or above a path of `changes`, kept by whether a change below it writes or deletes a file. */
 function directoriesOf(changes: Changes) {
@@ -13,10 +13,32 @@ function directoriesOf(changes: Changes) {
   const deletes = new Set<string>();
   for (const [path, text] of changes) {
     const parts = path.split("/");
-    for (let depth = 0; depth < parts.length; depth++)
+    for (let depth = 0; depth < parts.length; depth++) {
       (text === null ? deletes : writes).add(parts.slice(0, depth).join("/"));
+    }
   }
   return { writes, deletes };
+}
+
+interface GoneRules {
+  readonly changes: Changes;
+  readonly markers: readonly string[];
+}
+
+/** What a judged directory's entry says: the directory stays, it says nothing, or it is a directory that must be gone. */
+type EntryVerdict = "stays" | "silent" | "nested";
+
+function entryVerdict(entry: Entry, path: string, task: boolean, { changes, markers }: GoneRules): EntryVerdict {
+  if (entry.kind === "link") {
+    return "stays";
+  }
+  if (markers.includes(entry.name)) {
+    return entry.kind !== "file" || changes.get(childPath(path, entry.name)) !== null ? "stays" : "silent";
+  }
+  if (entry.kind !== "directory") {
+    return task ? "silent" : "stays";
+  }
+  return !task || entry.name !== "cases" ? "nested" : "silent";
 }
 
 /**
@@ -34,21 +56,24 @@ export function goneUnder(
 ) {
   const { writes, deletes } = directoriesOf(changes);
   const verdicts = new Map<string, Promise<boolean>>();
+  const rules = { changes, markers };
 
   async function judge(path: string, directory: string) {
-    if (writes.has(path) || !deletes.has(path)) return false;
+    if (writes.has(path) || !deletes.has(path)) {
+      return false;
+    }
     const entries = await listBase(path, directory);
     const task = entries.some(({ name }) => markers.includes(name));
     let removed = task;
     for (const entry of entries) {
-      const at = child(path, entry.name);
-      if (entry.kind === "link") return false;
-      if (markers.includes(entry.name)) {
-        if (entry.kind !== "file" || changes.get(at) !== null) return false;
-      } else if (entry.kind !== "directory") {
-        if (!task) return false;
-      } else if (!task || entry.name !== "cases") {
-        if (!(await gone(at, join(directory, entry.name)))) return false;
+      const verdict = entryVerdict(entry, path, task, rules);
+      if (verdict === "stays") {
+        return false;
+      }
+      if (verdict === "nested") {
+        if (!(await gone(childPath(path, entry.name), join(directory, entry.name)))) {
+          return false;
+        }
         removed = true;
       }
     }

@@ -26,15 +26,25 @@ export async function overlaid(files: Files, outside: Files, overlay: object) {
 /** The files of a workspace holding `files` under tasks/ and `outside` at its root, with `overlay` written to it. */
 export function written(files: Files, outside: Files, overlay: Record<string, string | null>) {
   const all: Record<string, string | Uint8Array> = { ...outside };
-  for (const [path, contents] of Object.entries(files)) all["tasks/" + path] = contents;
-  for (const [path, text] of Object.entries(overlay))
-    if (text === null) Reflect.deleteProperty(all, path);
-    else all[path] = text;
+  for (const [path, contents] of Object.entries(files)) {
+    all["tasks/" + path] = contents;
+  }
+  for (const [path, text] of Object.entries(overlay)) {
+    if (text === null) {
+      Reflect.deleteProperty(all, path);
+    } else {
+      all[path] = text;
+    }
+  }
   const own: Files = {};
   const rest: Files = {};
-  for (const [path, contents] of Object.entries(all))
-    if (path.startsWith("tasks/")) own[path.slice("tasks/".length)] = contents;
-    else rest[path] = contents;
+  for (const [path, contents] of Object.entries(all)) {
+    if (path.startsWith("tasks/")) {
+      own[path.slice("tasks/".length)] = contents;
+    } else {
+      rest[path] = contents;
+    }
+  }
   return { own, rest };
 }
 

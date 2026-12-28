@@ -35,18 +35,31 @@ function base({ pick, chance, count }: Random) {
     root + "/" + Array.from({ length: count(3) }, () => pick(letters)).join("/");
   const add = (task: string) => {
     tasks.push(task);
-    if (chance(0.3)) Object.assign(files, { [task + "/task.yaml"]: note, [task + "/task.note"]: "note " + task });
-    else Object.assign(files, { [task + "/task.yaml"]: metadata, [task + "/task.txt"]: code + " // " + task });
-    if (chance(0.25)) files[task + "/README.md"] = "notes";
-    if (chance(0.25)) files[task + "/cases/one.json"] = "{}";
-    if (chance(0.15)) files[task + "/cases/t/task.yaml"] = "driver: [";
+    if (chance(0.3)) {
+      Object.assign(files, { [task + "/task.yaml"]: note, [task + "/task.note"]: "note " + task });
+    } else {
+      Object.assign(files, { [task + "/task.yaml"]: metadata, [task + "/task.txt"]: code + " // " + task });
+    }
+    if (chance(0.25)) {
+      files[task + "/README.md"] = "notes";
+    }
+    if (chance(0.25)) {
+      files[task + "/cases/one.json"] = "{}";
+    }
+    if (chance(0.15)) {
+      files[task + "/cases/t/task.yaml"] = "driver: [";
+    }
   };
   // A task no change touches keeps tasks/ in every commit: an overlay leaves the root even when it deletes the rest.
   Object.assign(files, { "tasks/keep/task.yaml": metadata, "tasks/keep/task.txt": code });
-  for (let index = count(4); index > 0; index--) add(directory("tasks", ["a", "b", "c"]));
+  for (let index = count(4); index > 0; index--) {
+    add(directory("tasks", ["a", "b", "c"]));
+  }
   for (const task of [...tasks]) {
     const namespace = task.slice(0, task.lastIndexOf("/"));
-    if (namespace.includes("/") && chance(0.2)) files[namespace + "/README.md"] = "notes";
+    if (namespace.includes("/") && chance(0.2)) {
+      files[namespace + "/README.md"] = "notes";
+    }
   }
   // A broken task, and a directory that holds nothing to load: either refuses an ordinary load.
   if (chance(0.1)) {
@@ -55,7 +68,9 @@ function base({ pick, chance, count }: Random) {
     files[broken + "/task.yaml"] = metadata;
   }
   const bare = chance(0.3) ? [directory("tasks", ["a", "r"])] : [];
-  for (const path of bare) files[path + "/README.md"] = "notes";
+  for (const path of bare) {
+    files[path + "/README.md"] = "notes";
+  }
   return { files, tasks, bare };
 }
 
@@ -69,18 +84,26 @@ function changes({ pick, chance, count }: Random, { files, tasks, bare }: Return
     const task = pick(tasks);
     const held = markers.filter(file => files[task + "/" + file] !== undefined);
     const kind = pick(["all", "one", "missing", "replace", "add", "format"] as const);
-    if (kind === "all") for (const file of markers) overlay[task + "/" + file] = null;
-    else if (kind === "one") overlay[task + "/" + pick(held)] = null;
-    else if (kind === "missing") {
+    if (kind === "all") {
+      for (const file of markers) {
+        overlay[task + "/" + file] = null;
+      }
+    } else if (kind === "one") {
+      overlay[task + "/" + pick(held)] = null;
+    } else if (kind === "missing") {
       const place = bare.length && chance(0.5) ? pick(bare) : chance(0.7) ? pick(directories) : "tasks/a/n";
       const absent = markers.filter(file => files[place + "/" + file] === undefined);
-      if (absent.length) overlay[place + "/" + pick(absent)] = null;
-    } else if (kind === "replace") overlay[task + "/" + pick(held)] = code + " // changed";
-    else if (kind === "add") {
+      if (absent.length) {
+        overlay[place + "/" + pick(absent)] = null;
+      }
+    } else if (kind === "replace") {
+      overlay[task + "/" + pick(held)] = code + " // changed";
+    } else if (kind === "add") {
       const fresh = "tasks/" + pick(["a", "n"]) + "/" + pick(["m", "b"]);
       Object.assign(overlay, { [fresh + "/task.yaml"]: metadata, [fresh + "/task.txt"]: code });
-    } else
+    } else {
       Object.assign(overlay, { [task + "/task.txt"]: null, [task + "/task.yaml"]: note, [task + "/task.note"]: code });
+    }
   }
   return overlay;
 }
@@ -91,18 +114,25 @@ function changes({ pick, chance, count }: Random, { files, tasks, bare }: Return
  */
 function applied(files: Record<string, string>, overlay: Record<string, string | null>) {
   const result: Record<string, string> = { ...files };
-  for (const [path, text] of Object.entries(overlay))
-    if (text === null) Reflect.deleteProperty(result, path);
-    else result[path] = text;
+  for (const [path, text] of Object.entries(overlay)) {
+    if (text === null) {
+      Reflect.deleteProperty(result, path);
+    } else {
+      result[path] = text;
+    }
+  }
   const holds = (record: Record<string, string>, directory: string) =>
     markers.some(file => record[directory + "/" + file] !== undefined);
   const directories = new Set(Object.keys(files).map(path => path.slice(0, path.lastIndexOf("/"))));
   for (const directory of directories) {
-    if (!holds(files, directory) || holds(result, directory)) continue;
+    if (!holds(files, directory) || holds(result, directory)) {
+      continue;
+    }
     for (const path of Object.keys(result)) {
       const rest = path.slice(directory.length + 1);
-      if (path.startsWith(directory + "/") && (!rest.includes("/") || rest.startsWith("cases/")))
+      if (path.startsWith(directory + "/") && (!rest.includes("/") || rest.startsWith("cases/"))) {
         Reflect.deleteProperty(result, path);
+      }
     }
   }
   return result;
@@ -143,8 +173,12 @@ it("loads every generated overlay as a commit holding its changes, from either r
     );
     const at = JSON.stringify({ index, files: Object.keys(files), overlay });
     expect(disk, at).toEqual(expected);
-    if (fromCommit !== undefined) expect(fromCommit, at).toEqual(expected);
-    if (expected === "refused") refused++;
+    if (fromCommit !== undefined) {
+      expect(fromCommit, at).toEqual(expected);
+    }
+    if (expected === "refused") {
+      refused++;
+    }
   }
   // Both outcomes occur often enough for the comparison to mean something.
   expect(refused).toBeGreaterThan(10);

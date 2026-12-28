@@ -24,7 +24,9 @@ export async function write(root: string, files: Files) {
 export async function committed(files: Files, outside: Files = {}) {
   const { root, put } = await workspace();
   init(root);
-  for (const [path, contents] of Object.entries(files)) await put(path, contents);
+  for (const [path, contents] of Object.entries(files)) {
+    await put(path, contents);
+  }
   await write(root, { "README.md": "fixture", ...outside });
   const head = commit(root);
   return { root, put, head, repository: await gitRepository(root) };

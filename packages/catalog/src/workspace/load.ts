@@ -1,9 +1,9 @@
 import { codes, QuasitError, type TaskCatalog, type TaskSnapshot } from "@quasit/core";
 
 import type { Overlay } from "../overlay/parse.js";
-import { listedOnce, overlayTasks, refuseStrayCases } from "../overlay/roots.js";
+import { overlayTasks, refuseStrayCases } from "../overlay/roots.js";
 import { collect, errorMessage, type LoadFormats } from "../task/load.js";
-import type { Tree } from "../task/source.js";
+import { listedOnce, type Tree } from "../task/source.js";
 import { overlaidCases, type OverlaidOptions } from "../case/overlaid.js";
 
 import { loadedWorkspace, type Placed } from "./placed.js";
@@ -75,12 +75,13 @@ export async function loadWorkspace(
     return source === undefined ? [] : parseMounts(source, top);
   });
   const namespaces = mounts.map(({ namespace }) => namespace);
-  if (overlay) {
-    tree = overlayTasks(workspace, overlay, namespaces, load.markers, base);
+  const applied = overlay && { overlay, markers: load.markers, label: (path: string) => workspace.label(path) };
+  if (applied) {
+    tree = overlayTasks(applied, namespaces, base);
   }
   const tasks = await labelErrors(label, () => collect(load, tree, { mounted: namespaces }));
-  if (overlay) {
-    await refuseStrayCases(overlay, tasks, base, load.markers, path => workspace.label(path));
+  if (applied) {
+    await refuseStrayCases(applied, tasks, base);
   }
   // Only the workspace's own tasks have cases an overlay can reach.
   const directories = tasks.map(({ path }) => path);
