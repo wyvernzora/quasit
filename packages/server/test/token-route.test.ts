@@ -5,6 +5,8 @@ import { type Engine, inMemoryKeyValueStore, type RunReader, type RunSummary, ty
 import { apiApp } from "../src/api-app.js";
 import { tokensKeeper } from "../src/token-counts.js";
 
+import { heldResponse } from "./api-document.js";
+
 /** The server's clock at every request, a quarter past nine, so the window ends at ten. */
 const now = Date.parse("2026-12-27T09:15:00.000Z");
 const hour = 3_600_000;
@@ -41,10 +43,12 @@ function stubApp(keyValues = inMemoryKeyValueStore()) {
     () => true,
   );
   return async (query = "", method = "GET") => {
-    const response = await app.request("/runs/tokens" + query, {
+    const headers = { host: "localhost", "content-type": "application/json" };
+    const response = await heldResponse(
       method,
-      headers: { host: "localhost", "content-type": "application/json" },
-    });
+      "/runs/tokens" + query,
+      await app.request("/runs/tokens" + query, { method, headers }),
+    );
     const text = await response.text();
     return {
       status: response.status,

@@ -19,6 +19,8 @@ import {
 
 import { apiApp } from "../src/api-app.js";
 
+import { heldResponse } from "./api-document.js";
+
 vi.mock("@quasit/catalog", async original => ({
   ...(await original<typeof import("@quasit/catalog")>()),
   taskSources: vi.fn(),
@@ -78,7 +80,11 @@ function stubApp(stubs: Stubs = {}) {
     }
     // A stream is sent without a length, as a chunked upload is.
     const stream = body instanceof ReadableStream && { duplex: "half" as const };
-    const response = await app.request(path, { method, headers: sent, ...(body !== undefined && { body }), ...stream });
+    const response = await heldResponse(
+      method,
+      path,
+      await app.request(path, { method, headers: sent, ...(body !== undefined && { body }), ...stream }),
+    );
     const text = await response.text();
     return {
       status: response.status,
