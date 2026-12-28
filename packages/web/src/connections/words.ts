@@ -98,12 +98,12 @@ export function brokenLines(
 }
 
 /** The toast of Check again: that the connection works, or the panel's first line, lower-cased. */
-export function checkedText(at: string, name: string, state: ConnectionState, secret: string | undefined) {
+export function checkedText(time: string, name: string, state: ConnectionState, secret: string | undefined) {
   const [first] = brokenLines(name, state, secret);
   const line = first.replace(/\.$/, "");
   return (
     "Checked again at " +
-    at +
+    time +
     ": " +
     (line === "" ? name + " works." : line.charAt(0).toLowerCase() + line.slice(1) + ".")
   );

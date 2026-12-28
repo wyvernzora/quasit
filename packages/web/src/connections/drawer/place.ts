@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { connectionNamed } from "../entries.js";
 import type { Settings } from "../../settings/document.js";
 
@@ -29,4 +31,19 @@ export const closer = (saving: boolean, onClose: () => void) => () => {
 export function openedOn(settings: Settings | undefined, editing: string | undefined): Opened | undefined {
   const entry = editing === undefined ? undefined : connectionNamed(settings, editing);
   return editing !== undefined && entry ? { name: editing, entry } : undefined;
+}
+
+/** The drawer drawn, and how to open and close it: let go when the screen is left or another connection's page opened. */
+export function useDrawer(active: boolean, connection: string | undefined) {
+  const [drawer, setDrawer] = useState<DrawerAt>();
+  useEffect(() => {
+    setDrawer(undefined);
+  }, [active, connection]);
+  const open = (editing: string | undefined, toSecret = false) => {
+    setDrawer({ editing, toSecret, place: connection ?? "" });
+  };
+  const close = () => {
+    setDrawer(undefined);
+  };
+  return { shown: drawerShown(drawer, active, connection), open, close };
 }

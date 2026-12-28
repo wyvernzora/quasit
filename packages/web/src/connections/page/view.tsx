@@ -44,7 +44,7 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
       const problems = read && "answer" in read ? read.answer.problems : (answer?.problems ?? []);
       const now = connectionState(name, problems, "data" in listing ? listing.data : undefined, false);
       const time = new Date().toLocaleTimeString("en-GB", clock);
-      say(checkText(time, name, now, secret, all), "info");
+      say(checkText({ time, name, state: now, secret }, all), "info");
     });
   };
   return (
