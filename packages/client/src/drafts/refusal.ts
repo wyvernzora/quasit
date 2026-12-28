@@ -10,6 +10,7 @@ const meanings: Record<string, string> = {
     "the server deployed another commit after the draft was written, so fetch it, move the checkout onto it, then try again",
   "409 behind": "commits reached the branch that no pull has deployed, so pull on the server first",
   "409 conflict": "another writer changed the draft meanwhile, so try again",
+  "409 workspace_busy": "a publish or a pull is under way on the server, so try again once it ends",
   "403 publish_off": "start it with --publish to publish a checkout's changes",
   "503 closed": "the server is shutting down, so try again once it runs",
   "PUT 413 limit": "the changes are more than the server reads, so send less",

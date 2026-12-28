@@ -3,6 +3,7 @@ import { codes } from "@quasit/core";
 
 import type { CheckRoute } from "../check/route.js";
 import type { Deployer } from "../deployment/deployer.js";
+import { busyCode, busyReason, type WorkspaceLock } from "../deployment/lock.js";
 import type { DraftKeeper } from "../drafts/keeper.js";
 import type { Queue } from "../server/one-at-a-time.js";
 import { failedStep, Refusal } from "../pull/answer.js";
@@ -21,6 +22,7 @@ export interface PublishHost {
   readonly deployer: Deployer;
   /** The queue that pulls share with settings writes. */
   readonly queue: Queue;
+  readonly lock: WorkspaceLock;
   /** The check of `POST /check`. */
   readonly check: CheckRoute["check"];
   /** The author and committer the settings name now. */
@@ -36,9 +38,9 @@ export type Published =
 
 /**
  * Publish the draft: check it as `POST /check` does, write it as one commit on the deployed commit, move the branch and
- * deploy the commit with the pull's own steps. Publishes run one at a time, in the queue pulls and settings writes
- * share, and a refusal at any step leaves the deployed commit, the branch, the draft and what runs as they were. A
- * check that stops rejects with its error, which nothing else does.
+ * deploy the commit with the pull's own steps. A publish holds the workspace lock until it has deployed or been refused,
+ * and runs in the queue pulls and settings writes share. A refusal at any step leaves the deployed commit, the branch,
+ * the draft and what runs as they were. A check that stops rejects with its error, which nothing else does.
  */
 export function publishGate(host: PublishHost) {
   const { repository, deployer, branch, log } = host;
@@ -84,7 +86,7 @@ export function publishGate(host: PublishHost) {
     if (refusal instanceof StaleRefusal) return { code, paths: refusal.paths };
     return code === codes.invalid || code === "rejected" ? { code, message: answer } : { code };
   }
-  /** Publish the draft as `body` asks, once everything queued before has ended. */
+  /** Publish the draft as `body` asks, or refuse at once while the workspace is held. */
   return (body: unknown, signal: AbortSignal): Promise<Published> => {
     let request: ReturnType<typeof publishRequest>;
     try {
@@ -92,8 +94,9 @@ export function publishGate(host: PublishHost) {
     } catch (error) {
       return Promise.resolve(refused(error as Refusal));
     }
-    const work = () => attempt(request, signal);
-    return host.queue.run(work).catch((error: unknown) => {
+    const held = host.lock.hold(() => host.queue.run(() => attempt(request, signal)));
+    if (held === busyCode) return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    return held.catch((error: unknown) => {
       if (error instanceof Refusal) return refused(error);
       throw error;
     });

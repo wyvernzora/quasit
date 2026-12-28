@@ -207,4 +207,6 @@ test.each<[string, Case, number, unknown]>([
   if (given.written === true) expect(git(p.root, "cat-file", "-t", String(line?.to))).toBe("commit");
   expect(p.seen("published")).toEqual([]);
   expect(p.entries.filter(entry => entry.msg === "notification sent")).toEqual([]);
+  // The refusal released the workspace: a write is stored, not refused as busy.
+  expect(await p.draft(second)).toBeGreaterThan(stored);
 });

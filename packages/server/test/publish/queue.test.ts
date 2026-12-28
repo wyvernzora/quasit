@@ -103,33 +103,6 @@ test("a store that fails once the branch has moved refuses the publish as unavai
   await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
 });
 
-test("a pull made while a publish is storing its commit finds that commit deployed", async () => {
-  const p = await publishServer();
-  const version = await p.draft(second);
-  const [published, pulled] = await interleave(
-    "quasit/deployment",
-    () => p.publish(version),
-    () => call(p.port, "POST", "/pull", ""),
-  );
-  const to = p.branch();
-  expect(published.json).toEqual({ commit: to, previous: p.head });
-  expect(pulled.json).toEqual({ commit: to, previous: to, changed: false });
-});
-
-test("a publish made while a pull is storing a newer commit is refused as stale", async () => {
-  const p = await publishServer();
-  const version = await p.draft(second);
-  const to = await p.advance(echoing("other"));
-  const [pulled, published] = await interleave(
-    "quasit/deployment",
-    () => call(p.port, "POST", "/pull", ""),
-    () => p.publish(version),
-  );
-  expect(pulled.json).toEqual({ commit: to, previous: p.head, changed: true });
-  expect([published.status, published.json]).toEqual([409, { code: "stale", paths: ["tasks/echo/task.ts"] }]);
-  expect([p.server.commit, p.branch()]).toEqual([to, to]);
-});
-
 /** Add the workflow `daily` to the settings stored first. */
 const addDaily = (port: number) =>
   call(

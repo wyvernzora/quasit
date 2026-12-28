@@ -7,6 +7,7 @@ import { checkMaxBytes } from "../check/route.js";
 import { fail } from "../api/failure.js";
 import { globalRequest } from "../runs/route.js";
 import { jsonBody } from "../runs/request.js";
+import { busyCode, busyReason } from "../deployment/lock.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { draftRequest } from "./request.js";
@@ -22,6 +23,7 @@ export const draftPaths: [string, string][] = [
 const reasons: Readonly<Record<string, string>> = {
   conflict: "The version is not the one stored",
   stale: "The base is not the deployed commit",
+  [busyCode]: busyReason,
 };
 
 interface DraftRouteHost {

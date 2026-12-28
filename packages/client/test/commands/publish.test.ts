@@ -88,6 +88,7 @@ test.each([
   ],
   [publish, 409, "conflict", "another writer changed the draft meanwhile, so try again"],
   [put, 409, "conflict", "another writer changed the draft meanwhile, so try again"],
+  [publish, 409, "workspace_busy", "a publish or a pull is under way on the server, so try again once it ends"],
   [
     read,
     503,

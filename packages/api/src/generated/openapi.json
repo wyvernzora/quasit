@@ -1056,7 +1056,7 @@
       "post": {
         "operationId": "pullWorkspace",
         "summary": "Move the deployed commit forward to the one the server's ref names now",
-        "description": "Resolves the ref the server was started with and deploys its commit when it descends from the deployed one and passes every check start-up makes, with no restart. Pulls run one at a time, in the queue that settings writes share, so a pull asked for while another runs waits for it. A pull that is refused changes nothing and is logged as `pull refused`, and is notified unless it is refused as `closed`. A request refused before a pull starts, as for its body, is neither logged so nor notified. The operation takes no body: a body is read up to 1,024 bytes and may be nothing or a JSON object with no key, with JSON whitespace around it; anything else, whitespace alone included, is refused `400` `invalid` with no message. A server started without a ref serves no pull and answers `404`.\n",
+        "description": "Resolves the ref the server was started with and deploys its commit when it descends from the deployed one and passes every check start-up makes, with no restart. A pull holds the workspace while it runs: one asked for while another pull or a publish runs is refused at once as `workspace_busy`, never queued, and can be sent again. A pull that is refused changes nothing and is logged as `pull refused`, and is notified unless it is refused as `closed` or `workspace_busy`. A request refused before a pull starts, as for its body, is neither logged so nor notified. The operation takes no body: a body is read up to 1,024 bytes and may be nothing or a JSON object with no key, with JSON whitespace around it; anything else, whitespace alone included, is refused `400` `invalid` with no message. A server started without a ref serves no pull and answers `404`.\n",
         "responses": {
           "200": {
             "description": "The commit deployed now.",
@@ -1081,7 +1081,7 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict",
-            "description": "`not_fast_forward`: the ref's commit does not descend from the deployed one, as after a rewrite.\n"
+            "description": "`not_fast_forward`: the ref's commit does not descend from the deployed one, as after a rewrite; or `workspace_busy`: another pull or a publish holds the workspace, and the request can be sent again.\n"
           },
           "413": {
             "$ref": "#/components/responses/TooLarge"

@@ -105,13 +105,13 @@ test("a run in flight finishes on its commit, and its source still reads there a
   expect(await p.server.engine.runs.read(after.runId)).toMatchObject({ commit: latest });
 });
 
-test("two publishes of one version at once: exactly one applies and the other is a conflict", async () => {
+test("two publishes at once: exactly one applies and the other is refused as the workspace being busy", async () => {
   const p = await publishServer();
   const version = await p.draft(second);
   const answers = await Promise.all([p.publish(version), p.publish(version)]);
   const statuses = answers.map(answer => answer.status).sort();
   expect(statuses).toEqual([200, 409]);
-  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "conflict" });
+  expect(answers.find(answer => answer.status === 409)?.json).toEqual({ code: "workspace_busy" });
   expect(git(p.root, "rev-list", "--count", `${p.head}..main`)).toBe("1");
   expect(p.server.commit).toBe(p.branch());
 });

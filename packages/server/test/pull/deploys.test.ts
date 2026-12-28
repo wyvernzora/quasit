@@ -159,20 +159,18 @@ test("a pull that leaves a broken workflow broken is not refused for it, and rep
   expect((await call(p.port, "GET", "/settings")).json).toMatchObject({ version: 1, problems });
 });
 
-test("two pulls at once apply in order, and each answers for its own candidate", async () => {
+test("a pull asked for while another runs is refused at once as the workspace being busy", async () => {
   const p = await pullServer();
   const held = holdSets();
   const second = await p.advance(echoing("second"));
   const first = p.pull();
   await held.entered;
-  const third = await p.advance(echoing("third"));
+  await p.advance(echoing("third"));
   // Asked of the gate itself, so it is asked before the first pull ends.
-  const next = gates.last?.pull();
+  await expect(gates.last?.pull()).resolves.toEqual({ code: "workspace_busy" });
   held.release();
   expect((await first).json).toEqual({ commit: second, previous: p.head, changed: true });
-  await expect(next).resolves.toEqual({ commit: third, previous: second, changed: true });
-  await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "third" } });
-  expect((await p.pull()).json).toEqual({ commit: third, previous: third, changed: false });
+  await expect(p.server.engine.invoke("echo", {})).resolves.toMatchObject({ output: { from: "second" } });
 });
 
 test("a store that cannot keep the candidate refuses the pull as unavailable, notified, and nothing switches", async () => {
@@ -193,24 +191,6 @@ test("a store that cannot keep the candidate refuses the pull as unavailable, no
   ]);
   expect(await p.notified()).toEqual({ event: "pull refused", code: "unavailable", from: p.head, to });
   await p.unchanged();
-});
-
-test("a pull that waits for another while shutdown begins is refused as closed and not notified", async () => {
-  const p = await pullServer();
-  const held = holdSets();
-  const to = await p.advance(echoing("second"));
-  const first = p.pull().catch(() => undefined);
-  await held.entered;
-  const next = gates.last?.pull();
-  const closing = p.server.close({ graceMs: 0 });
-  held.release();
-  await closing;
-  await first;
-  await expect(next).resolves.toEqual({ code: "closed" });
-  expect(p.seen("pull refused")).toEqual([
-    { level: "error", msg: "pull refused", code: "closed", from: to, reason: "The server is closing" },
-  ]);
-  expect(p.entries.filter(entry => entry.event === "pull refused")).toEqual([]);
 });
 
 test("shutdown waits for a pull in flight before it closes the stores", async () => {

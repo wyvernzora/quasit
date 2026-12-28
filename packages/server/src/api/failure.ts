@@ -17,6 +17,7 @@ const statuses: Readonly<Record<string, ContentfulStatusCode>> = {
   stale: 409,
   behind: 409,
   running: 409,
+  workspace_busy: 409,
   [codes.limit]: 413,
   unsupported_media_type: 415,
   rejected: 422,
