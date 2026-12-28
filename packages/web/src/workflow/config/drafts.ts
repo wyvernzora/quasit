@@ -1,8 +1,11 @@
+import type { Route } from "../../routes/hashes.js";
 import type { Workflow } from "../../settings/document.js";
+import type { ContractsAnswer } from "../../tasks/may-call.js";
 import { shortName } from "../../tasks/sets.js";
 import { everyText, triggerWords, unitSeconds } from "../../workflows/words.js";
 
 import { formOf, type WorkflowDraft, type WorkflowForm } from "./form.js";
+import { pollable, startable } from "./schema.js";
 
 /**
  * A workflow not saved yet: filed in `folder`, starting `task` named after it when one is given, else the first task
@@ -80,3 +83,25 @@ export const missingCopy = (id: string | undefined, workflows: readonly Workflow
   id !== undefined && workflows?.some(workflow => workflow.id === id) === false
     ? `There is no workflow ${id} to copy, so this form starts a new one.`
     : undefined;
+
+interface Starting {
+  readonly at: Route;
+  readonly contracts: ContractsAnswer | undefined;
+  readonly read: boolean;
+  readonly copied: Workflow | undefined;
+}
+
+/** The form a new workflow starts from: a copy of the workflow copied, or one filed and starting as the route says. */
+export function startingForm({ at, contracts, read, copied }: Starting) {
+  if (!contracts || !read) {
+    return undefined;
+  }
+  if (copied) {
+    return duplicateForm(copied);
+  }
+  return newForm(
+    { ...(at.folder !== undefined && { folder: at.folder }), ...(at.task !== undefined && { task: at.task }) },
+    startable(contracts),
+    pollable(contracts),
+  );
+}

@@ -9,9 +9,8 @@ import type { SettingsStore } from "../settings/use-document.js";
 
 import { useDraft } from "./config/use-draft.js";
 import { WorkflowConfig } from "./config/tab.js";
-import { duplicateForm, missingCopy, newForm } from "./config/drafts.js";
+import { missingCopy, startingForm } from "./config/drafts.js";
 import { folderCrumbs } from "./header.js";
-import { pollable, startable } from "./config/schema.js";
 
 interface Props {
   readonly at: Route;
@@ -28,25 +27,10 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
   const missing = missingCopy(at.copy, settings.state.answer?.settings.workflows);
   const read = at.copy === undefined || settings.state.answer !== undefined;
   const key = [at.folder, at.task, at.copy].join("\n");
-  const [form, setForm, saved] = useDraft(
-    key,
-    !contracts || !read
-      ? undefined
-      : copied
-        ? duplicateForm(copied)
-        : newForm(
-            { ...(at.folder !== undefined && { folder: at.folder }), ...(at.task !== undefined && { task: at.task }) },
-            startable(contracts),
-            pollable(contracts),
-          ),
-  );
+  const [form, setForm, saved] = useDraft(key, startingForm({ at, contracts, read, copied }));
   return (
     <Page label="New workflow">
-      <PageHeader
-        crumbs={folderCrumbs(form?.folder ?? at.folder ?? "", "New workflow")}
-        title="New workflow"
-        chips={<Chip icon="off">Not saved</Chip>}
-      />
+      {newHeader(form?.folder ?? at.folder ?? "")}
       <Tabs value="config" className="gap-3.5">
         <PageTabs>
           <PageTab value="config">Configuration</PageTab>
@@ -67,19 +51,40 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
               contracts={contracts}
               settings={settings}
             />
-          ) : read ? (
-            <Reading what="The tasks" error={error} onRetry={reload} />
           ) : (
-            <Reading
-              what="The settings"
-              error={settings.state.error}
-              onRetry={() => {
-                location.reload();
-              }}
-            />
+            notReady({ read, error, reload, settings })
           )}
         </TabsContent>
       </Tabs>
     </Page>
   );
 }
+
+interface NotReady {
+  readonly read: boolean;
+  readonly error: string | undefined;
+  readonly reload: () => void;
+  readonly settings: SettingsStore;
+}
+
+/** What the tab says while the tasks, or the settings a copy is made from, are not read. */
+const notReady = ({ read, error, reload, settings }: NotReady) =>
+  read ? (
+    <Reading what="The tasks" error={error} onRetry={reload} />
+  ) : (
+    <Reading
+      what="The settings"
+      error={settings.state.error}
+      onRetry={() => {
+        location.reload();
+      }}
+    />
+  );
+
+const newHeader = (folder: string) => (
+  <PageHeader
+    crumbs={folderCrumbs(folder, "New workflow")}
+    title="New workflow"
+    chips={<Chip icon="off">Not saved</Chip>}
+  />
+);
