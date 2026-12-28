@@ -19,6 +19,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.13",
     "@prometheus-io/client": "0.16.1",
+    "@quasit/api": "workspace:*",
     "@quasit/catalog": "workspace:*",
     "@quasit/client": "workspace:*",
     "@quasit/connections": "workspace:*",

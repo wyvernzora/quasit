@@ -161,6 +161,9 @@ importers:
       '@prometheus-io/client':
         specifier: 0.16.1
         version: 0.16.1
+      '@quasit/api':
+        specifier: workspace:*
+        version: link:../api
       '@quasit/catalog':
         specifier: workspace:*
         version: link:../catalog

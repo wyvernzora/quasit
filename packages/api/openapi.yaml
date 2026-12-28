@@ -11,4 +11,76 @@ info:
     identifier: MIT
 # Nobody is authenticated: an empty list says so, and no security scheme is defined.
 security: []
-paths: {}
+paths:
+  /openapi.json:
+    get:
+      operationId: readApiDocument
+      summary: Read this API's OpenAPI document, which describes every documented operation
+      description: >
+        Answers this document as JSON. It is the reference for the operations it describes: their
+        parameters, bodies, answers and refusals. `HEAD` answers the same headers without a body.
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: An OpenAPI 3.1 document.
+                required: [openapi, info, paths]
+                properties:
+                  openapi: { type: string, description: The OpenAPI version the document follows. }
+                  info: { type: object, description: "The API's title, version and description." }
+                  paths: { type: object, description: The operations by path and method. }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/Starting' }
+components:
+  schemas:
+    Failure:
+      type: object
+      description: >
+        A refusal or a failure. Only a refusal carries a message, in the server's words or in
+        the words of the library that checked what was refused, such as the rule a request
+        breaks or what the YAML parser found in a task's file. It never carries what a task, a
+        connection or the engine reported.
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: What went wrong, such as `invalid`, `not_found` or `unavailable`.
+          pattern: '^[a-z_]{1,64}$'
+        message:
+          type: string
+          description: >
+            Only on the refusals that explain themselves. A refusal of a request's shape names
+            where the value at fault is and the rule it breaks, never the value; where it is
+            stops before the first key the document does not name, such as a secret's name.
+        runId:
+          type: string
+          description: The run the failure is about, when the engine gave a refused start one.
+        member:
+          type: string
+          description: The member of the request at fault, when the refusal names one.
+        error:
+          type: string
+          description: The code a workflow's source failed with.
+  responses:
+    Forbidden:
+      description: >
+        `forbidden`: the `Host` header names a host other than `localhost`, `127.0.0.1` or
+        `[::1]`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Internal:
+      description: '`internal`: something unexpected failed.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
+    Starting:
+      description: '`unavailable`: start-up has not completed.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Failure' }
