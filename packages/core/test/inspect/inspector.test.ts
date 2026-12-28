@@ -157,7 +157,9 @@ it.each(["interrupted", "running"] as const)("preserves an %s prefix without inv
     input: { redacted: true },
     retries: [{ at: 17, reason: "provider" }],
   });
-  for (const key of ["finishedAt", "durationMs", "output", "error", "usage"]) expect(details).not.toHaveProperty(key);
+  for (const key of ["finishedAt", "durationMs", "output", "error", "usage"]) {
+    expect(details).not.toHaveProperty(key);
+  }
   expect(await inspector.invocation("run", "a")).toMatchObject({ output: { value: null }, usage });
 });
 
@@ -229,7 +231,9 @@ it("projects only summary fields when a custom reader lists full traces", async 
     read: () => Promise.resolve(trace),
   });
   const results = [];
-  for await (const summary of inspector.list()) results.push(summary);
+  for await (const summary of inspector.list()) {
+    results.push(summary);
+  }
   expect(results).toStrictEqual([{ ...header, status: "interrupted" }]);
 });
 
@@ -243,7 +247,9 @@ it("lists summaries alone and rechecks grants on every lookup, including after a
   const inspector = createRunInspector(runReader(store, id => allowed.has(id)));
   async function summaries() {
     const results = [];
-    for await (const summary of inspector.list()) results.push(summary);
+    for await (const summary of inspector.list()) {
+      results.push(summary);
+    }
     return results;
   }
   expect(await summaries()).toEqual([{ ...header, status: "running" }]);
@@ -308,7 +314,9 @@ it("reconstructs each thread from its direct turn children in trace order", asyn
   const tree = await inspector.tree("run");
   const outer = tree?.calls[0]?.children[0];
   expect(tree?.calls[0]?.kind).toBe("invocation");
-  if (outer?.kind !== "invocation") throw new Error("Expected classifier");
+  if (outer?.kind !== "invocation") {
+    throw new Error("Expected classifier");
+  }
   expect(outer.children).toMatchObject([
     {
       kind: "turn",
