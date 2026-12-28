@@ -11,7 +11,9 @@ const empty = { type: "object", properties: {}, additionalProperties: false };
 async function check(body: string, output: JsonObject) {
   const source = `import type { Input, Output, Context } from "./types.js";\nexport default ${body};\n`;
   const [checked] = await checkTasks([{ source, input: empty, output, tools: [] }], new AbortController().signal);
-  if (!checked) throw new Error("No answer");
+  if (!checked) {
+    throw new Error("No answer");
+  }
   return checked;
 }
 

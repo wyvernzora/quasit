@@ -26,7 +26,9 @@ async function check(
 ) {
   const task: CheckTask = { source: header + body, input, output: empty, tools };
   const [checked] = await checkTasks([task], new AbortController().signal);
-  if (!checked) throw new Error("No answer");
+  if (!checked) {
+    throw new Error("No answer");
+  }
   return checked;
 }
 
@@ -35,8 +37,9 @@ function shape(text: string) {
   const file = ts.createSourceFile("types.d.ts", text, ts.ScriptTarget.ES2022, true);
   const names: string[] = [];
   const visit = (node: ts.Node) => {
-    if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && !ts.isComputedPropertyName(node.name))
+    if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && !ts.isComputedPropertyName(node.name)) {
       names.push(node.name.text);
+    }
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -73,8 +76,9 @@ test("a call may not send a pinned property again, even to a target whose input 
   const call = (args: string) =>
     `export default async ({}, { tools }: Context): Promise<Output> => tools.get(${args});\n`;
   expect((await check([pinned], call('{ key: "k", other: 1 }'))).problems).toEqual([]);
-  for (const args of ['{ key: "k", namespace: "x" }', '{ "it\'s": 1 }'])
+  for (const args of ['{ key: "k", namespace: "x" }', '{ "it\'s": 1 }']) {
     expect((await check([pinned], call(args))).problems).toMatchObject([{ file: "task.ts", code: "TS2322" }]);
+  }
   expect((await check([tool("get", open)], call('{ namespace: "x" }'))).problems).toEqual([]);
 });
 
@@ -139,7 +143,9 @@ test("a recursive, huge or deeply nested schema types correctly or as unknown, a
   const recursive = { type: "object", properties: { next: { $ref: "#" } } };
   const huge = { type: "object", properties: { v: { enum: Array.from({ length: 3000 }, (_, i) => "v" + String(i)) } } };
   let deep: JsonObject = { type: "string" };
-  for (let i = 0; i < 200; i++) deep = { type: "object", properties: { d: deep }, required: ["d"] };
+  for (let i = 0; i < 200; i++) {
+    deep = { type: "object", properties: { d: deep }, required: ["d"] };
+  }
   const body = 'export default async ({}: Input, { tools }: Context): Promise<Output> => tools.huge({ v: "v2999" });\n';
   const checked = await check([tool("recursive", recursive), tool("huge", huge), tool("deep", deep)], body);
   expect(checked.problems).toEqual([]);
@@ -156,8 +162,9 @@ test("anything but exported types of data in the converter's text is refused", (
     "declare global {\n  var x: string;\n}\n",
     "export interface A {\n  [Symbol.iterator]: string;\n}\n",
     "export interface A {\n  b: string;\n",
-  ])
+  ]) {
     expect(() => declarationParts(root + text, "R")).toThrow("exported types");
+  }
 });
 
 test("the library is the transpile target's: no DOM, no Node, even when a task asks for them", async () => {

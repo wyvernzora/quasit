@@ -32,7 +32,9 @@ async function check(tools: ToolTypes[], body: string, own: { input?: JsonObject
   const source = `import type { Input, Output, Context } from "./types.js";\nexport default ${body};\n`;
   const task = { source, input: own.input ?? empty, output: own.output ?? empty, tools };
   const [checked] = await checkTasks([task], new AbortController().signal);
-  if (!checked) throw new Error("No answer");
+  if (!checked) {
+    throw new Error("No answer");
+  }
   return checked;
 }
 
@@ -110,7 +112,9 @@ test.each([
     `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
   const typed = (minItems?: number) =>
     tool("t", closed({ pair: { type: "array", ...elements, ...(minItems !== undefined && { minItems }) } }));
-  for (const value of ["[]", '["x"]', '["x", 1]']) expect((await check([typed()], call(value))).problems).toEqual([]);
+  for (const value of ["[]", '["x"]', '["x", 1]']) {
+    expect((await check([typed()], call(value))).problems).toEqual([]);
+  }
   expect(codes(await check([typed()], call('["x", 1, 2]')))).toEqual(["TS2322"]);
   expect(codes(await check([typed(1)], call("[]")))).toEqual(["TS2322"]);
   expect((await check([typed(1)], call('["x"]'))).problems).toEqual([]);
