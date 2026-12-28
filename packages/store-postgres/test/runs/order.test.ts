@@ -38,7 +38,9 @@ withPostgres("read order", (url, database) => {
         invocationId: "root",
         reason: `attempt ${String(i)}`,
       }));
-      for (const event of events) await db.runs.append(header.runId, event);
+      for (const event of events) {
+        await db.runs.append(header.runId, event);
+      }
       // Rewrite the first event's row at the end of the table, so a scan without an order returns it last.
       const move = `WITH moved AS (DELETE FROM quasit_run_events WHERE run_id = $1 AND seq = 1 RETURNING *)
         INSERT INTO quasit_run_events SELECT * FROM moved`;

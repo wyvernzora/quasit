@@ -8,7 +8,8 @@ withPostgres("interrupting unfinished runs", url => {
   it("returns each unfinished run from exactly one of two instances racing", async () => {
     // Two pools without the lock stand in for two store instances over the same database.
     const pools = [openPool(url()), openPool(url())] as const;
-    const [first, second] = [postgresRunStore(pools[0]), postgresRunStore(pools[1])];
+    const first = postgresRunStore(pools[0]);
+    const second = postgresRunStore(pools[1]);
     try {
       await applySchema(pools[0]);
       await first.create({ runId: "ended", task: "example", startedAt: 1 });
