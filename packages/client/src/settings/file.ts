@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { parseDocument } from "yaml";
+import { parseDocument, type YAMLError } from "yaml";
 
 import { finite } from "@quasit/catalog";
 
@@ -20,10 +20,7 @@ export async function settingsFile(file: string): Promise<unknown> {
   const document = parseDocument(text, { stringKeys: true, schema: "core", resolveKnownTags: false });
   const problem = document.errors[0] ?? document.warnings[0];
   if (problem) {
-    const at = problem.linePos
-      ? ` at line ${String(problem.linePos[0].line)}, column ${String(problem.linePos[0].col)}`
-      : "";
-    throw new ClientError(`${name}: Invalid YAML (${problem.code})${at}`);
+    throw invalidYaml(name, problem);
   }
   const refused = new ClientError(`${name}: Expected JSON-compatible YAML with finite numbers and no alias`);
   let value: unknown;
@@ -32,6 +29,15 @@ export async function settingsFile(file: string): Promise<unknown> {
   } catch {
     throw refused;
   }
-  if (!finite(value)) throw refused;
+  if (!finite(value)) {
+    throw refused;
+  }
   return value;
+}
+
+function invalidYaml(name: string, problem: YAMLError) {
+  const position = problem.linePos
+    ? ` at line ${String(problem.linePos[0].line)}, column ${String(problem.linePos[0].col)}`
+    : "";
+  return new ClientError(`${name}: Invalid YAML (${problem.code})${position}`);
 }
