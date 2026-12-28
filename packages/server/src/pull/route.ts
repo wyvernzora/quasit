@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { codes } from "@quasit/core";
 
 import { fail } from "../api/failure.js";
+import { checked } from "../request/check.js";
 import { globalRequest } from "../runs/route.js";
 
 import type { Pull } from "./answer.js";
@@ -22,7 +23,7 @@ export function empty(text: string) {
 /** `POST /pull` runs the pull gate and answers what it did, or the code it refused with and never a message. */
 export function pullRoute(app: Hono, pull: Pull) {
   const limited = bodyLimit({ maxSize: 1024, onError: c => fail(c, codes.limit) });
-  app.post("/pull", globalRequest, limited, async c => {
+  app.post("/pull", globalRequest, limited, checked("pullWorkspace"), async c => {
     if (!empty(await c.req.text())) return fail(c, codes.invalid);
     const pulled = await pull();
     return "code" in pulled ? fail(c, pulled.code) : c.json(pulled);
