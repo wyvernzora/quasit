@@ -24,14 +24,19 @@ export function inlineJson(value: unknown, redacted: readonly JsonPath[] = []): 
     if (path.length > (list ? 1 : 0)) {
       return list ? "[…]" : "{…}";
     }
-    const entries = keys.slice(0, shownEntries).map(key => {
-      const inner = text((item as Record<string, unknown>)[key], [...path, key]);
-      return list ? inner : key + ": " + inner;
-    });
-    const all = entries.join(", ") + (keys.length > shownEntries ? ", …" : "");
-    return list ? "[" + all + "]" : all;
+    return entriesText(keys, list, key => text((item as Record<string, unknown>)[key], [...path, key]));
   };
   return text(value, []);
+}
+
+/** An object's first fields or an array's first members, each shown by `inner`, then `…` for the rest. */
+function entriesText(keys: readonly string[], list: boolean, inner: (key: string) => string) {
+  const entries = keys.slice(0, shownEntries).map(key => {
+    const shown = inner(key);
+    return list ? shown : key + ": " + shown;
+  });
+  const all = entries.join(", ") + (keys.length > shownEntries ? ", …" : "");
+  return list ? "[" + all + "]" : all;
 }
 
 /**
