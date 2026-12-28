@@ -4,10 +4,9 @@ import { listContracts } from "../contracts/list.js";
 import { printable } from "../json/printable.js";
 import { ClientError } from "../server/request.js";
 
-export const listUsage = "Usage: quasit list [--server <url>]";
+import { defaultServer } from "./default-server.js";
 
-/** Where `quasit serve --api-port 8081` answers, as the container image runs it. */
-export const defaultServer = "http://127.0.0.1:8081";
+export const listUsage = "Usage: quasit list [--server <url>]";
 
 /**
  * Handle the `list` arguments that follow the executable's command: print the server's contracts as indented JSON and

@@ -3,10 +3,9 @@ import { parseArgs } from "node:util";
 import { replayCases } from "../cases/replay.js";
 import { findCases } from "../cases/search.js";
 import { checkoutOverlay } from "../checkout/overlay.js";
-import { printable } from "../json/printable.js";
-import { ClientError } from "../server/request.js";
 
-import { defaultServer } from "./list.js";
+import { defaultServer } from "./default-server.js";
+import { failureLine } from "./failure.js";
 
 export const testUsage = "Usage: quasit test [<task>...] [--server <url>] [--workspace <dir>]";
 
@@ -37,7 +36,7 @@ export async function testCommand(
       overlay: warn => checkoutOverlay(values.server, workspace, warn),
     });
   } catch (error) {
-    output.error(error instanceof ClientError ? printable(error.message) : "The cases could not be run");
+    output.error(failureLine(error, "The cases could not be run"));
     return 1;
   }
 }

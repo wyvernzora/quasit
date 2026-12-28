@@ -44,13 +44,22 @@ async function draftServer(deployed: string, refused: string, refusal?: readonly
       const send = (status: number, body: unknown) =>
         response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
       if (asked === refused) {
-        if (refusal) send(...refusal);
-        else held?.();
+        if (refusal) {
+          send(...refusal);
+        } else {
+          held?.();
+        }
         return;
       }
-      if (asked === "GET /commit") return void send(200, { commit: deployed });
-      if (request.method === "GET") return void send(404, { code: "not_found" });
-      if (request.method === "PUT") return void send(200, { name: "checkout", version: 7, base: deployed });
+      if (asked === "GET /commit") {
+        return void send(200, { commit: deployed });
+      }
+      if (request.method === "GET") {
+        return void send(404, { code: "not_found" });
+      }
+      if (request.method === "PUT") {
+        return void send(200, { name: "checkout", version: 7, base: deployed });
+      }
       send(200, { commit: deployed, previous: deployed, draft: "checkout" });
     });
   });
@@ -59,7 +68,9 @@ async function draftServer(deployed: string, refused: string, refusal?: readonly
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, requests, bodies };
 }
@@ -151,7 +162,9 @@ test("a publish refused as stale quotes each path, so no control character in on
     "The server answered 409 stale: these files changed in the commit the server deployed meanwhile: " +
     String.raw`"tasks/a\u001b[31m/task.yaml", "tasks/b\u0007\n/task.ts"; fetch it, move the checkout onto it, then try again`;
   expect(got.error).toEqual([line]);
-  for (const control of ["\u0007", "\u001b", "\n"]) expect(got.error.join("")).not.toContain(control);
+  for (const control of ["\u0007", "\u001b", "\n"]) {
+    expect(got.error.join("")).not.toContain(control);
+  }
 });
 
 test("a publish that the commit or the gate refuses prints the code and the message, quoted", async () => {
