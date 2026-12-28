@@ -1,42 +1,59 @@
-// Writes what is generated from openapi.yaml into src/generated. With --check it fails instead
-// when what it writes differs from what was there, so a stale or hand-edited file is caught.
+// Writes what is generated from openapi.yaml into src/generated. With --check it generates into
+// .generate-check in the package instead, removed afterwards, and fails when that differs from
+// src/generated, which it leaves as it is: a stale or hand-edited file is caught and kept.
 import console from 'node:console';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import process from 'node:process';
 
+import { generate as generateTypes } from 'orval';
 import { parse } from 'yaml';
 
 const root = join(import.meta.dirname, '..');
-const generated = join(root, 'src', 'generated');
+const scratch = join(root, '.generate-check');
 
-/** Every file under `generated` by its path, with its text. */
-async function snapshot() {
+/** Every file under `directory` by its path within it, with its text. */
+async function snapshot(directory) {
   const files = new Map();
-  const names = await readdir(generated, { recursive: true, withFileTypes: true }).catch(() => []);
+  const names = await readdir(directory, { recursive: true, withFileTypes: true }).catch(() => []);
   for (const entry of names)
     if (entry.isFile()) {
       const path = join(entry.parentPath, entry.name);
-      files.set(path, await readFile(path, 'utf8'));
+      files.set(relative(directory, path), await readFile(path, 'utf8'));
     }
   return files;
 }
 
-async function generate() {
+/** Generates into `into`/src/generated, from an empty directory, and answers what it wrote. */
+async function generate(into) {
+  const generated = join(into, 'src', 'generated');
   const document = parse(await readFile(join(root, 'openapi.yaml'), 'utf8'));
+  await rm(generated, { recursive: true, force: true });
   await mkdir(generated, { recursive: true });
   await writeFile(join(generated, 'openapi.json'), JSON.stringify(document, null, 2) + '\n');
+  // orval reads the configuration's paths from `into`, so the document is there too.
+  if (into !== root) await copyFile(join(root, 'openapi.yaml'), join(into, 'openapi.yaml'));
+  await generateTypes(join(root, 'orval.config.mjs'), into);
+  return snapshot(generated);
 }
 
-const before = await snapshot();
-await generate();
-if (process.argv.includes('--check')) {
-  const after = await snapshot();
-  const paths = new Set([...before.keys(), ...after.keys()]);
-  const changed = [...paths].filter((path) => before.get(path) !== after.get(path)).sort();
-  if (changed.length > 0) {
-    console.error('Generated files differ from openapi.yaml; run the generate script and commit:');
-    for (const path of changed) console.error('  ' + path);
-    process.exitCode = 1;
-  }
+function fail(message, paths = []) {
+  console.error(message);
+  for (const path of paths) console.error('  src/generated/' + path);
+  process.exitCode = 1;
+}
+
+const check = process.argv.includes('--check');
+const written = await generate(check ? scratch : root).finally(
+  () => check && rm(scratch, { recursive: true, force: true }),
+);
+// orval reports a failure without throwing, so a run that wrote no types failed.
+if (![...written.keys()].some((path) => path.startsWith('types/')))
+  fail('The generator wrote no types.');
+else if (check) {
+  const committed = await snapshot(join(root, 'src', 'generated'));
+  const paths = new Set([...written.keys(), ...committed.keys()]);
+  const changed = [...paths].filter((path) => written.get(path) !== committed.get(path)).sort();
+  if (changed.length > 0)
+    fail('Generated files differ from openapi.yaml; run the generate script and commit:', changed);
 }
