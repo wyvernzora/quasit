@@ -1,8 +1,10 @@
-import { type Engine, RunError, type RunHandle } from "@quasit/core";
+import type { Engine, RunHandle } from "@quasit/core";
 
 import { pendingWork } from "../server/pending-work.js";
 import { code } from "../triggers/poll.js";
 import type { LogEntry } from "../triggers/run.js";
+
+import { deliverNotice } from "./notice-delivery.js";
 
 /**
  * The whole input of one run of the failure task. It holds no message, payload, item, cursor or setting. A notice about
@@ -32,16 +34,6 @@ export interface ServerNotifier extends Notifier {
   drain(): Promise<void>;
 }
 
-/** The run, the workflow by its ID and name, or both, that a notice is about. */
-function subject(notice: Notice) {
-  return {
-    event: notice.event,
-    ...("runId" in notice && { runId: notice.runId }),
-    ...("workflow" in notice && { workflow: notice.workflow }),
-    ...("name" in notice && { name: notice.name }),
-  };
-}
-
 /**
  * Report failures by running the failure task `task` names when the notice is sent, if it names one. A notice about
  * that task itself is dropped, so a failing failure task logs its failure and starts nothing more. Every run is handed
@@ -53,31 +45,11 @@ export function failureNotifier(
   log: (entry: LogEntry) => void,
   track: (work: Promise<void>) => void,
 ): Notifier {
-  async function deliver(failureTask: string, notice: Notice) {
-    const about = subject(notice);
-    let handle: RunHandle;
-    try {
-      // The run the notice names, as the server built it, so the run's summary can name it without its input.
-      const failedRun = about.runId !== undefined && { failedRun: about.runId };
-      handle = await engine.start(failureTask, notice, { origin: "failure", ...failedRun });
-    } catch (error) {
-      const own = error instanceof RunError ? { notificationRunId: error.runId } : {};
-      log({ level: "error", msg: "notification failed", ...about, ...own, error: code(error) });
-      return;
-    }
-    const notificationRunId = handle.runId;
-    track(handle.settled);
-    try {
-      await handle.result;
-      log({ level: "info", msg: "notification sent", ...about, notificationRunId });
-    } catch (error) {
-      log({ level: "error", msg: "notification failed", ...about, notificationRunId, error: code(error) });
-    }
-  }
+  const delivery = { engine, log, track };
   function send(notice: Notice) {
     const failureTask = task();
     if (failureTask !== undefined && !("task" in notice && notice.task === failureTask)) {
-      track(deliver(failureTask, notice));
+      track(deliverNotice(delivery, failureTask, notice));
     }
   }
   return {

@@ -7,13 +7,13 @@ import { codes, type Engine, type RunHandle, type RunReader, type TaskCatalog } 
 import { fail, failure } from "../api/failure.js";
 import { isObject } from "../request/test-plan.js";
 import type { TokensKeeper } from "../engine/token-counts.js";
-import { code } from "../triggers/poll.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { runReads } from "./reads.js";
 import type { Notifier } from "./failure-notifier.js";
 import { overlaidTasks } from "./overlay.js";
-import { jsonBody, runRequest } from "./request.js";
+import { jsonBody } from "./request.js";
+import { announceRun, askedRun, startOptions, unknownTask } from "./start.js";
 
 export interface RunRoutes {
   readonly engine: Engine;
@@ -65,41 +65,35 @@ export const runPaths: [string, string][] = [
 /** `POST /runs` starts a run without waiting for it. The routes of `runReads` only read history. */
 export function runRoutes(app: Hono, routes: RunRoutes) {
   const { engine, tasks, reader, notifier, log, track, maxBytes } = routes;
+  const announcing = { log, notifier, track };
   const overlaid = routes.overlays === true ? tasks.overlaid : undefined;
   const limited: MiddlewareHandler = (c, next) =>
     bodyLimit({ maxSize: maxBytes(), onError: answer => fail(answer, codes.limit) })(c, next);
   app.post("/runs", globalRequest, limited, async c => {
     const body = await jsonBody(c);
     const given = isObject(body) && Object.hasOwn(body, "overlay");
-    // Decided before anything in the body is read, as `POST /check` decides it.
-    if (given && !overlaid) return fail(c, "overlays_off");
-    const parsed = runRequest(body);
-    if (!("request" in parsed)) return fail(c, codes.invalid, parsed);
-    const { task, input, test } = parsed.request;
-    const own = given && overlaid ? await overlaidTasks(c, body, overlaid, routes.loadTimeoutMs) : undefined;
-    if (own && "answer" in own) return own.answer;
+    const asked = askedRun(c, body, given, overlaid !== undefined);
+    if ("refused" in asked) {
+      return asked.refused;
+    }
+    const { task, input, test } = asked.request;
+    const overlayLoad = given && overlaid ? await overlaidTasks(c, body, overlaid, routes.loadTimeoutMs) : undefined;
+    if (overlayLoad && "answer" in overlayLoad) {
+      return overlayLoad.answer;
+    }
     // A catalog that cannot be read leaves the answer, and the failed run it records, to the engine.
-    const snapshot = own ? own.snapshot : await tasks.snapshot().catch(() => undefined);
-    if (snapshot && !snapshot.tasks.has(task)) return fail(c, "not_found");
+    const snapshot = overlayLoad ? overlayLoad.snapshot : await tasks.snapshot().catch(() => undefined);
+    if (unknownTask(snapshot, task)) {
+      return fail(c, "not_found");
+    }
     let handle: RunHandle;
     try {
-      // A normal run is started with its origin alone. A test run with an overlay reads only the overlaid tasks.
-      const read = own && { tasks: { snapshot: () => Promise.resolve(own.snapshot) } };
-      handle = await engine.start(task, input, { origin: "request", ...(test && { test, ...read }) });
+      handle = await engine.start(task, input, startOptions(test, overlayLoad));
     } catch (error) {
       return failure(c, error);
     }
     const { runId } = handle;
-    log({ level: "info", msg: "run started", runId, task, ...(test && { test: true }) });
-    // A failed test run notifies nobody.
-    if (!test) notifier.watch(task, handle);
-    const finished = handle.result.then(() => "succeeded", code);
-    track(
-      finished.then(outcome => {
-        const level = outcome === "succeeded" ? "info" : "error";
-        log({ level, msg: "run finished", runId, task, outcome, ...(test && { test: true }) });
-      }),
-    );
+    announceRun({ handle, runId, task, test }, announcing);
     return c.json({ runId }, 202);
   });
   runReads(app, reader, routes.tokens);
