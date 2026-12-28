@@ -50,8 +50,9 @@ test("overlapping callbacks stay with B after A closes and C opens", async () =>
   await pending;
   await b.close();
   expect(replies).toHaveLength(3);
-  for (const [index, id] of ["A", "C", "B"].entries())
+  for (const [index, id] of ["A", "C", "B"].entries()) {
     expect(replies[index]).toContain(JSON.stringify(JSON.stringify(id)));
+  }
 });
 
 test("invalid tool arguments cannot cause effects, and a failed callback goes back to the model without its message", async () => {
@@ -130,7 +131,9 @@ test("a final progress listener failure releases the explicit session in the run
     session.prompt({
       prompt: "go",
       onUpdate(event) {
-        if (event.type === "usage") throw new Error("failed final listener");
+        if (event.type === "usage") {
+          throw new Error("failed final listener");
+        }
       },
     }),
   ).rejects.toMatchObject({ code: codes.internal });
@@ -145,7 +148,9 @@ test.each([true, false])("the host revokes tool signals when a turn ends (succes
   const signals: AbortSignal[] = [];
   const lookup = tool((_, { signal }) => {
     signals.push(signal);
-    if (!success) throw new Error("failed");
+    if (!success) {
+      throw new Error("failed");
+    }
     return 1;
   });
   provider.setResponses([message(call("lookup", {})), message("done")]);

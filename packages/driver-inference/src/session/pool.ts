@@ -23,15 +23,17 @@ export class SessionPool {
     this.#max = max;
   }
 
-  /** Change the cap. No session is closed: past a lowered cap, requests wait until enough sessions have ended. */
+  /** No session is closed: past a lowered cap, requests wait until enough sessions have ended. */
   resize(max: number) {
     this.#max = max;
     this.#grant();
   }
 
-  /** Hold a slot. A request whose signal has aborted never keeps one, even when it is granted in the same tick. */
+  /** A request whose signal has aborted never keeps one, even when it is granted in the same tick. */
   async take(signal?: AbortSignal) {
-    if (signal?.aborted) throw cancelled();
+    if (signal?.aborted) {
+      throw cancelled();
+    }
     if (this.stats.active < this.#max) {
       this.stats.active++;
       return;
@@ -64,21 +66,27 @@ export class SessionPool {
 
   /** Give the oldest waiters every slot under the cap. */
   #grant() {
-    for (const next of this.#waiting) {
-      if (this.stats.active >= this.#max) return;
-      this.#waiting.delete(next);
+    for (const waiter of this.#waiting) {
+      if (this.stats.active >= this.#max) {
+        return;
+      }
+      this.#waiting.delete(waiter);
       this.stats.waiting--;
       this.stats.active++;
-      next.resolve(undefined);
+      waiter.resolve(undefined);
     }
   }
 
   close() {
-    for (const waiter of this.#waiting) this.#leave(waiter, new QuasitError(codes.closed, "Runtime closed"));
+    for (const waiter of this.#waiting) {
+      this.#leave(waiter, new QuasitError(codes.closed, "Runtime closed"));
+    }
   }
 
   #leave(waiter: Waiter, error: QuasitError) {
-    if (!this.#waiting.delete(waiter)) return;
+    if (!this.#waiting.delete(waiter)) {
+      return;
+    }
     this.stats.waiting--;
     waiter.reject(error);
   }

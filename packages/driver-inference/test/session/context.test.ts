@@ -93,9 +93,13 @@ test("editing a nested result cannot rewrite a retained conversation", async () 
     },
   ]);
   const result = await session.prompt({ prompt: "first", outputSchema: { type: "object" } });
-  if (result.type !== "structured") throw new Error("Expected a submission");
+  if (result.type !== "structured") {
+    throw new Error("Expected a submission");
+  }
   const ticket = result.output.ticket;
-  if (!ticket || typeof ticket !== "object" || Array.isArray(ticket)) throw new Error("Expected a ticket");
+  if (!ticket || typeof ticket !== "object" || Array.isArray(ticket)) {
+    throw new Error("Expected a ticket");
+  }
   ticket.status = "mutated";
   await session.prompt({ prompt: "second" });
   expect(history).toContain("original");
