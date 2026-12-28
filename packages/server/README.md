@@ -841,6 +841,29 @@ repository that cannot be read is `503` `unavailable` without git's, and past th
 `504` `timeout`. No connection is asked, nothing is called or written and no
 run starts.
 
+`POST /tasks` answers the same for the workspace as an overlay changes it. Its body is `{}`, or
+with `--overlays` `{ "overlay": { ... } }`, the overlay in exactly the shape `POST /check` takes; no
+other key is allowed, and the body is read up to the ceiling `POST /check` reads, a larger one being
+`413` `limit`. Without `--overlays` a body with `overlay` is refused with `403` `overlays_off`
+before the overlay is read, and an overlay the catalog refuses is answered `400` with the catalog's
+message, as `POST /check` answers it. The answer is what `GET /tasks` would answer were the
+overlay's files in the workspace: a task the overlay adds is listed with its `path`, one whose files
+it deletes is not, and each task's `driver`, `description` and `tools` are its manifest's under the
+overlay. `{}` answers exactly what `GET /tasks` answers, and `commit` names the deployed commit the
+overlay was laid over. A saved case beside a task is accepted and changes nothing in the answer, as
+it changes nothing in a check, but a case written in a directory that holds no task under the
+overlay, or deleted in one that holds no task without it, is refused `400` with the catalog's
+message, which names its path. The tasks are read as `GET /tasks` reads them, with the same
+deadline and answers, so a workspace that does not load under the overlay is `400` with the
+catalog's message. Nothing else sees the overlay: no connection is asked, nothing is called or
+written, no run starts and the next `GET /tasks` reads the workspace as it is.
+
+```sh
+curl -sS -H 'Content-Type: application/json' \
+  -d '{"overlay":{"tasks/demo/farewell/task.yaml":null,"tasks/demo/farewell/task.ts":null}}' \
+  http://127.0.0.1:8081/tasks
+```
+
 `POST /check` checks the workspace a run started now would read, the working tree or the deployed
 commit, without running anything, and answers what it found. Its body is `{}`, or with `--overlays`
 `{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md) of changed task files by
@@ -2199,9 +2222,9 @@ every pull and publish and after every [save](#save-files). Any other change to 
 against them: a workflow whose task no longer fits fails its runs until a write, a save or a restart
 checks it.
 
-A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` with one, loads
-the tasks afresh with the overlay over the working tree or the deployed commit, once for that run,
-and keeps nothing of that load.
+A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` or a
+`POST /tasks` with one, loads the tasks afresh with the overlay over the working tree or the
+deployed commit, once for that run or request, and keeps nothing of that load.
 
 ## Shutdown
 
