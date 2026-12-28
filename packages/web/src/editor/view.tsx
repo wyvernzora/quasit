@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { type CheckAnswer, type FilesAnswer, get } from "../api/client.js";
+import { type FilesAnswer, get } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 import { usePoll, useStored } from "../reads/hooks.js";
 import { isOverlay } from "../reads/stored.js";
 

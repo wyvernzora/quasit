@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { CheckAnswer } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 import { CodeEditor, type Mark } from "../code/editor.js";
 
 import { fileActions } from "./file-actions.js";

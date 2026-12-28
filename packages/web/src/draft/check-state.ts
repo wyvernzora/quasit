@@ -1,4 +1,4 @@
-import type { CheckAnswer } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 
 import { scopeOf } from "./check-pair.js";
 

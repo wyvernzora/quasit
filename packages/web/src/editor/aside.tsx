@@ -1,4 +1,5 @@
-import type { CheckAnswer, FilesAnswer } from "../api/client.js";
+import type { FilesAnswer } from "../api/client.js";
+import type { CheckAnswer } from "../api/check.js";
 
 import type { Answer } from "./answers.js";
 import { CheckPanel } from "./check-panel.js";

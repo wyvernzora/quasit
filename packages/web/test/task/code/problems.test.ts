@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { Diagnostic } from "../../../src/api/client.js";
+import type { Diagnostic } from "../../../src/api/check.js";
 import {
   aboutManifest,
   diagnosticPlace,
