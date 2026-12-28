@@ -8,7 +8,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { compileForeignSchema, type Json, type JsonObject } from "@quasit/core";
 import { checkTasks, type ToolTypes } from "@quasit/driver-typescript";
 
-import { declarationsBudget } from "../src/declarations.js";
+import { declarationsBudget } from "../../src/check/declarations/generate.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 

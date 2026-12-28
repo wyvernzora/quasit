@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { codes, type HostTool, type JsonObject, type TaskLimits } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { task, contract, engineFor, lookup } from "./tasks.js";
+import { task, contract, engineFor, lookup } from "../support/tasks.js";
 
 const mib = 1024 * 1024;
 const limits = { maxToolCalls: 200, maxBytes: 16 * mib };

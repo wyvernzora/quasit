@@ -4,10 +4,11 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 
 import { EvalFlags, Intrinsics, QuickJS } from "quickjs-wasi";
 
+import { readMessage, type Job, type Report } from "../messages.js";
+
 import { bridge } from "./bridge.js";
 import { callFailures } from "./call-failures.js";
-import { bootstrap } from "./guest.js";
-import { readMessage, type Job, type Report } from "./messages.js";
+import { bootstrap } from "./bootstrap.js";
 
 async function execute(port: MessagePort, job: Job): Promise<Report> {
   const failures = callFailures();

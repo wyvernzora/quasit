@@ -1,10 +1,10 @@
 import { codes, QuasitError, type Invocation, type JsonObject } from "@quasit/core";
 
-import type { SandboxOptions, SandboxTool } from "./contract.js";
-import { SandboxError } from "./error.js";
-import { maxBytes } from "./messages.js";
-import { cap, defaultTimeoutMs } from "./prepare.js";
-import { runSandbox } from "./run.js";
+import type { SandboxOptions, SandboxTool } from "../sandbox/options.js";
+import { SandboxError } from "../sandbox/error.js";
+import { maxBytes } from "../sandbox/messages.js";
+import { cap, defaultTimeoutMs } from "../sandbox/prepare.js";
+import { runSandbox } from "../sandbox/run.js";
 
 const failures = {
   invalid: codes.invalid,

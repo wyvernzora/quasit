@@ -11,7 +11,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { JsonObject } from "@quasit/core";
 import { type CheckTask, checkTasks, declarationsMarker, type ToolTypes } from "@quasit/driver-typescript";
 
-import { declarationParts } from "../src/declaration-parts.js";
+import { declarationParts } from "../../src/check/declarations/parts.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 

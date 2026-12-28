@@ -1,7 +1,7 @@
 import type { JSValueHandle, QuickJS } from "quickjs-wasi";
 
-import { createEncoder } from "./encode.js";
-import { maxBytes, type Job } from "./messages.js";
+import { createEncoder } from "../encode.js";
+import { maxBytes, type Job } from "../messages.js";
 
 // Build the context in the guest realm before evaluating any supplied code.
 // The only native callback stays private to the generated tool closures.

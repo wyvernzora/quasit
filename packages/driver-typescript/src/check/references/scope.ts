@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import { assignedTo } from "./assignment-target.js";
+import { assignedTo } from "./assignment.js";
 
 const scopeMessage =
   "`arguments` and a direct `eval` reach the context through the scope rather than by its type, so neither is used: " +

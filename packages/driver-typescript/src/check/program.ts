@@ -2,8 +2,8 @@ import ts from "typescript";
 
 import { compilerHost } from "./compiler-host.js";
 import { defaultExport } from "./default-export.js";
-import { sourcePosition } from "./source-position.js";
-import { taskFacts } from "./task-facts.js";
+import { sourcePosition } from "./position.js";
+import { taskFacts } from "./references/facts.js";
 
 /** A problem TypeScript found in one task's own file or in its generated declarations, with its position from 1. */
 export interface TypeProblem {

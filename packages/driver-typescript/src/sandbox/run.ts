@@ -4,7 +4,7 @@ import { Worker } from "node:worker_threads";
 import type { Json } from "@quasit/core";
 
 import { executionBudget } from "./budget.js";
-import type { SandboxOptions } from "./contract.js";
+import type { SandboxOptions } from "./options.js";
 import { dispatch } from "./dispatch.js";
 import { SandboxError } from "./error.js";
 import type { Report } from "./messages.js";
@@ -37,7 +37,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
       }),
     );
   }
-  const worker = new Worker(new URL("./worker.js", import.meta.url), {
+  const worker = new Worker(new URL("./worker/main.js", import.meta.url), {
     workerData: job,
     env: {},
     execArgv: [],

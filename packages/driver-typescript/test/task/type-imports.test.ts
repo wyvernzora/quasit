@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { metadata, workspace } from "./workspace.js";
+import { metadata, workspace } from "../support/workspace.js";
 
 const body = "export default (input: Input, context: Context): Output => ({ ...input, n: context.tools });\n";
 

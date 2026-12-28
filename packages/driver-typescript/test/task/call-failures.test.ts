@@ -15,7 +15,7 @@ import {
 } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { contract, schema, task } from "./tasks.js";
+import { contract, schema, task } from "../support/tasks.js";
 
 const object = { type: "object" };
 const children = [
