@@ -69,6 +69,19 @@ export async function* directories(
   }
 }
 
+/** A source that lists each directory at most once, however often it is asked. */
+export function listedOnce(source: Source): Source {
+  const listings = new Map<string, Promise<Entry[]>>();
+  return {
+    list(directory) {
+      const listing = listings.get(directory) ?? source.list(directory);
+      listings.set(directory, listing);
+      return listing;
+    },
+    read: (directory, file) => source.read(directory, file),
+  };
+}
+
 /** The rule every task file's text meets, however it was read. */
 export function checkText(value: string, file: string) {
   if (!value.trim() || value.includes("\0")) {

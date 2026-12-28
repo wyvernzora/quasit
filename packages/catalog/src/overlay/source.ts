@@ -2,9 +2,21 @@ import { join } from "node:path";
 
 import type { Entry, Source } from "../task/source.js";
 
-import { child, goneUnder, type Changes } from "./gone.js";
+import { applyChanges } from "./changes.js";
+import { childPath, goneUnder, type Changes } from "./gone.js";
 
-const below = (path: string, parent: string) => !parent || path.startsWith(parent + "/");
+/** Each base directory's listing, read at most once, and none for a directory the changes create. */
+function baseLister(source: Source, created: ReadonlySet<string>) {
+  const listings = new Map<string, Promise<Entry[]>>();
+  return (path: string, directory: string): Promise<Entry[]> => {
+    if (created.has(path)) {
+      return Promise.resolve([]);
+    }
+    const listing = listings.get(path) ?? source.list(directory);
+    listings.set(path, listing);
+    return listing;
+  };
+}
 
 /**
  * The source of tasks/, labelled `root`, as the base would read with `changes` written to it. Only regular files change: a deletion removes one and a text replaces or adds one,
@@ -15,44 +27,27 @@ const below = (path: string, parent: string) => !parent || path.startsWith(paren
 export function overlaySource(source: Source, root: string, changes: Changes, markers: readonly string[]) {
   // Directories the changes create, which the base cannot list.
   const created = new Set<string>();
-  const listings = new Map<string, Promise<Entry[]>>();
   const relative = (directory: string) => (directory === root ? "" : directory.slice(root.length + 1));
-  function listBase(path: string, directory: string) {
-    if (created.has(path)) return Promise.resolve([]);
-    const listing = listings.get(path) ?? source.list(directory);
-    listings.set(path, listing);
-    return listing;
-  }
+  const listBase = baseLister(source, created);
   const gone = goneUnder(changes, markers, listBase);
 
   async function list(directory: string) {
     const path = relative(directory);
     const listed = await listBase(path, directory);
     const entries = new Map(listed.map(entry => [entry.name, entry]));
-    for (const [at, text] of changes) {
-      if (!below(at, path)) continue;
-      const rest = at.slice(path ? path.length + 1 : 0);
-      const slash = rest.indexOf("/");
-      const name = slash < 0 ? rest : rest.slice(0, slash);
-      const found = entries.get(name);
-      if (slash < 0) {
-        if (found && found.kind !== "file") continue;
-        if (text === null) entries.delete(name);
-        else entries.set(name, { name, kind: "file" });
-      } else if (text === null) continue;
-      else if (!found) {
-        entries.set(name, { name, kind: "directory" });
-        created.add(child(path, name));
-      } else if (found.kind !== "directory" && found.kind !== "link")
-        // A link is left for the walk, which refuses it as it would on disk.
-        throw new Error("Expected a directory: " + join(directory, name));
-    }
-    const held = listed.some(({ name }) => markers.includes(name));
-    const holds = [...entries.keys()].some(name => markers.includes(name));
+    applyChanges(entries, changes, { path, directory }, created);
+    const baseHoldsTask = listed.some(({ name }) => markers.includes(name));
+    const holdsTask = [...entries.keys()].some(name => markers.includes(name));
     for (const { name, kind } of [...entries.values()]) {
-      if (kind !== "directory" || created.has(child(path, name))) continue;
-      if ((held && !holds && name === "cases") || (await gone(child(path, name), join(directory, name))))
+      if (kind !== "directory" || created.has(childPath(path, name))) {
+        continue;
+      }
+      if (
+        (baseHoldsTask && !holdsTask && name === "cases") ||
+        (await gone(childPath(path, name), join(directory, name)))
+      ) {
         entries.delete(name);
+      }
     }
     return [...entries.values()];
   }
@@ -60,7 +55,7 @@ export function overlaySource(source: Source, root: string, changes: Changes, ma
   return {
     list,
     read(directory, file) {
-      const text = changes.get(child(relative(directory), file));
+      const text = changes.get(childPath(relative(directory), file));
       return typeof text === "string" ? Promise.resolve(text) : source.read(directory, file);
     },
   } satisfies Source;

@@ -288,7 +288,9 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
 async function contents(root: string) {
   const found: Record<string, string> = {};
   for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
+    if (!entry.isFile()) {
+      continue;
+    }
     const path = join(entry.parentPath, entry.name);
     found[path] = createHash("sha256")
       .update(await readFile(path))

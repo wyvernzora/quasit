@@ -26,9 +26,15 @@ export interface OverlayLimits {
 export const overlayLimits: OverlayLimits = { maxEntries: 512, maxBytes: 4 * 1024 * 1024 };
 
 function checkValue(path: string, value: unknown) {
-  if (value === null) return null;
-  if (typeof value !== "string") refuse(path, "Expected text or null");
-  if (!value.isWellFormed()) refuse(path, "Expected well-formed Unicode text");
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    refuse(path, "Expected text or null");
+  }
+  if (!value.isWellFormed()) {
+    refuse(path, "Expected well-formed Unicode text");
+  }
   try {
     return checkText(value, path.slice(path.lastIndexOf("/") + 1));
   } catch (error) {
@@ -39,7 +45,33 @@ function checkValue(path: string, value: unknown) {
 /** A case file's text must hold a case, by the rule the client reads one with, so a case the server keeps replays. */
 function checkCase(path: string, text: string) {
   const parsed = parseCase(text);
-  if ("fault" in parsed) refuse(path, "Not a case: " + parsed.fault);
+  if ("fault" in parsed) {
+    refuse(path, "Not a case: " + parsed.fault);
+  }
+}
+
+/** The entries of an overlay received as JSON, which must be one plain object of at most `maxEntries` members. */
+function overlayEntries(value: unknown, maxEntries: number) {
+  const prototype: unknown = typeof value === "object" && value !== null ? Object.getPrototypeOf(value) : undefined;
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new QuasitError(codes.invalid, "Overlay: Expected an object mapping each path to text or null");
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > maxEntries) {
+    throw new QuasitError(codes.invalid, "Overlay: Expected at most " + String(maxEntries) + " paths");
+  }
+  return entries;
+}
+
+function refuseFilesOnTheWay(overlay: ReadonlyMap<string, string | null>) {
+  // A file on the way to another path would make the load depend on which of the two it applies first.
+  for (const path of [...overlay.keys()].sort()) {
+    for (let slash = path.indexOf("/"); slash >= 0; slash = path.indexOf("/", slash + 1)) {
+      if (overlay.has(path.slice(0, slash))) {
+        refuse(path.slice(0, slash), "A directory of " + JSON.stringify(path) + " cannot also be a file");
+      }
+    }
+  }
 }
 
 /**
@@ -48,12 +80,7 @@ function checkCase(path: string, text: string) {
  */
 export function parseOverlay(value: unknown, formats: Formats, limits: Partial<OverlayLimits> = {}): Overlay {
   const { maxEntries, maxBytes } = { ...overlayLimits, ...limits };
-  const prototype: unknown = typeof value === "object" && value !== null ? Object.getPrototypeOf(value) : undefined;
-  if (prototype !== Object.prototype && prototype !== null)
-    throw new QuasitError(codes.invalid, "Overlay: Expected an object mapping each path to text or null");
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length > maxEntries)
-    throw new QuasitError(codes.invalid, "Overlay: Expected at most " + String(maxEntries) + " paths");
+  const entries = overlayEntries(value, maxEntries);
   const files = markerFiles(formats);
   let bytes = 0;
   const overlay = new Map<string, string | null>();
@@ -61,15 +88,15 @@ export function parseOverlay(value: unknown, formats: Formats, limits: Partial<O
     const isCase = checkPath(path, files);
     const checked = checkValue(path, text);
     bytes += checked === null ? 0 : Buffer.byteLength(checked, "utf8");
-    if (bytes > maxBytes) refuse(path, "The texts exceed " + String(maxBytes) + " bytes together");
-    if (isCase && checked !== null) checkCase(path, checked);
+    if (bytes > maxBytes) {
+      refuse(path, "The texts exceed " + String(maxBytes) + " bytes together");
+    }
+    if (isCase && checked !== null) {
+      checkCase(path, checked);
+    }
     overlay.set(path, checked);
   }
-  // A file on the way to another path would make the load depend on which of the two it applies first.
-  for (const path of [...overlay.keys()].sort())
-    for (let at = path.indexOf("/"); at >= 0; at = path.indexOf("/", at + 1))
-      if (overlay.has(path.slice(0, at)))
-        refuse(path.slice(0, at), "A directory of " + JSON.stringify(path) + " cannot also be a file");
+  refuseFilesOnTheWay(overlay);
   return overlay as unknown as Overlay;
 }
 

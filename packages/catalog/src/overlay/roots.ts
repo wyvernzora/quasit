@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { codes, QuasitError } from "@quasit/core";
 
 import type { LoadedTask, TaskFile } from "../task/load.js";
-import type { Entry, Source, Tree } from "../task/source.js";
-import type { Workspace, WorkspaceCatalog, WorkspaceSnapshot } from "../workspace/load.js";
+import type { Tree } from "../task/source.js";
+import type { WorkspaceCatalog, WorkspaceSnapshot } from "../workspace/load.js";
 import type { OverlaidOptions } from "../case/overlaid.js";
 
 import { overlaySource } from "./source.js";
@@ -25,15 +25,23 @@ export interface OverlayCatalog extends WorkspaceCatalog {
   overlaid(overlay: Overlay, options?: OverlaidOptions): Promise<OverlaidSnapshot>;
 }
 
+/** An overlay as one load applies it, with the marker files that make a task and how the load names a path. */
+export interface AppliedOverlay {
+  readonly overlay: Overlay;
+  readonly markers: readonly string[];
+  readonly label: (path: string) => string;
+}
+
 /** Refuse an overlay that reaches into a mounted namespace, naming its path rather than `mounts.yaml`. */
 function refuseMounted(overlay: Overlay, namespaces: readonly string[], label: (path: string) => string) {
   for (const path of overlay.keys()) {
     const namespace = path.split("/")[1] ?? "";
-    if (namespaces.includes(namespace))
+    if (namespaces.includes(namespace)) {
       throw new QuasitError(
         codes.invalid,
         `${label(path)}: An overlay cannot change the mounted namespace ${namespace}`,
       );
+    }
   }
 }
 
@@ -42,13 +50,11 @@ function refuseMounted(overlay: Overlay, namespaces: readonly string[], label: (
  * only from the mount.
  */
 export function overlayTasks(
-  workspace: Workspace,
-  overlay: Overlay,
+  { overlay, markers, label }: AppliedOverlay,
   namespaces: readonly string[],
-  markers: readonly string[],
   tree: Tree,
 ): Tree {
-  refuseMounted(overlay, namespaces, path => workspace.label(path));
+  refuseMounted(overlay, namespaces, label);
   // Every path of an overlay lies under tasks/, as `parseOverlay` checks. The walk skips a task's `cases/`, so the
   // load never sees a case and loads the tasks exactly as without them.
   const changes = new Map(
@@ -59,21 +65,8 @@ export function overlayTasks(
   return { source: overlaySource(tree.source, tree.root, changes, markers), root: tree.root };
 }
 
-/** A source that lists each directory at most once, however often it is asked. */
-export function listedOnce(source: Source): Source {
-  const listings = new Map<string, Promise<Entry[]>>();
-  return {
-    list(directory) {
-      const listing = listings.get(directory) ?? source.list(directory);
-      listings.set(directory, listing);
-      return listing;
-    },
-    read: (directory, file) => source.read(directory, file),
-  };
-}
-
 /** Whether the base's directory `directory`, a path from the workspace root, holds a task file, as a task's does. */
-async function heldTask(base: Tree, directory: string, markers: readonly string[]) {
+async function baseHoldsTask(base: Tree, directory: string, markers: readonly string[]) {
   const listed = await base.source.list(join(base.root, directory.slice("tasks/".length))).catch(() => []);
   return listed.some(({ name, kind }) => kind === "file" && markers.includes(name));
 }
@@ -87,17 +80,19 @@ async function heldTask(base: Tree, directory: string, markers: readonly string[
  * which an overlay cannot reach, even when the overlay writes a task beside it.
  */
 export async function refuseStrayCases(
-  overlay: Overlay,
+  { overlay, markers, label }: AppliedOverlay,
   tasks: readonly LoadedTask[],
   base: Tree,
-  markers: readonly string[],
-  label: (path: string) => string,
 ) {
   const directories = new Set(tasks.map(({ path }) => "tasks/" + path));
   for (const [path, text] of overlay) {
     const directory = caseDirectory(path);
-    if (directory === undefined) continue;
-    if (text === null ? await heldTask(base, directory, markers) : directories.has(directory)) continue;
+    if (directory === undefined) {
+      continue;
+    }
+    if (text === null ? await baseHoldsTask(base, directory, markers) : directories.has(directory)) {
+      continue;
+    }
     throw new QuasitError(
       codes.invalid,
       `${label(path)}: A case must lie beside a task's files, and ${directory}/ holds no task ` +
