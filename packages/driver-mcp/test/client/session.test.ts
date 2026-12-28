@@ -14,7 +14,9 @@ it.each([1, 2, 3, 4, 5])(
     try {
       await session.use(signal(), client => client.listTools());
       const failing = session.use(signal(), () => Promise.reject(new Error("transport failed")));
-      for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+      for (let tick = 0; tick < ticks; tick++) {
+        await Promise.resolve();
+      }
       const waiting = session.use(signal(), client => client.listTools());
       await expect(failing).rejects.toThrow("transport failed");
       await expect(waiting).resolves.toMatchObject({ tools: [{ name: "ping" }] });

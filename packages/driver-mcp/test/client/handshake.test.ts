@@ -18,7 +18,9 @@ async function stalling(count: number) {
   const held: ServerResponse[] = [];
   const stalled = Promise.withResolvers<boolean>();
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response) => {
-    if (message.method !== "notifications/initialized" || held.length >= count) return false;
+    if (message.method !== "notifications/initialized" || held.length >= count) {
+      return false;
+    }
     held.push(response);
     stalled.resolve(true);
     return true;
@@ -27,7 +29,9 @@ async function stalling(count: number) {
     mcp: mcpConnection,
   });
   const [source] = connections.sources;
-  if (!source) throw new Error("Expected the policy source");
+  if (!source) {
+    throw new Error("Expected the policy source");
+  }
   return { ...server, connections, source, stalled: stalled.promise };
 }
 
