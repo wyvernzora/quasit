@@ -20,7 +20,9 @@ export class CallSlots {
 
   /** A free slot, or nothing when the call must wait. */
   take(): Release | undefined {
-    if (this.#active >= this.limit) return undefined;
+    if (this.#active >= this.limit) {
+      return undefined;
+    }
     this.#active++;
     return () => {
       this.#release();

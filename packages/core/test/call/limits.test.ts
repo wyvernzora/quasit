@@ -28,7 +28,9 @@ it("keeps a slot handed to a waiter occupied for the next call", async () => {
       await entered[2]?.promise;
       calls.push(call("child", { n: 3 }));
       await sleep(20);
-      for (const gate of gates) gate.resolve(undefined);
+      for (const gate of gates) {
+        gate.resolve(undefined);
+      }
       await Promise.all(calls);
       return {};
     },
@@ -44,8 +46,12 @@ it("lets a grandchild go back up to the ceiling below a child limited to one cal
   const { engine } = fixture(
     async ({ call, limits }, name) => {
       seen.push(limits.maxConcurrency);
-      if (name === "root") return call("child", {});
-      if (name === "child") return call("grandchild", {});
+      if (name === "root") {
+        return call("child", {});
+      }
+      if (name === "child") {
+        return call("grandchild", {});
+      }
       return {};
     },
     { maxConcurrency: 4 },
