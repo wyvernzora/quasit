@@ -19,7 +19,9 @@ test("ESM top-level await, JSON copies and concurrent calls completing in revers
       read(args) {
         seen.push(Number(args.value));
         args.value = 3;
-        if (seen.length === 1) return first.promise;
+        if (seen.length === 1) {
+          return first.promise;
+        }
         return "second";
       },
     },
@@ -158,14 +160,27 @@ test("single-message capacity failures include source, input, UTF-8 guest output
     { source, input: large },
     { source: "export default () => '夏'.repeat(350000)", input: {} },
     { source, input: {}, tools: { read: () => large } },
-  ])
+  ]) {
     await expect(runSandbox(options)).rejects.toMatchObject({ code: "limit" });
+  }
 });
 
 test("JSON nesting above the fixed depth is a capacity failure", async () => {
   const source = "export default n => { let value = 0; while (n--) value = [value]; return value; }";
   await expect(runSandbox({ source, input: 64 })).resolves.toBeInstanceOf(Array);
   await expect(runSandbox({ source, input: 65 })).rejects.toMatchObject({ code: "limit" });
+});
+
+test("a call deep in the guest's recursion still sends an argument nested near the depth limit", async () => {
+  // The encoder runs on the guest's stack, one frame per level of the value.
+  const source = `export default async (_, { tools }) => {
+    let deep = 0;
+    for (let i = 0; i < 63; i++) { deep = [deep]; }
+    const recurse = n => (n === 0 ? tools.read({ deep }) : recurse(n - 1));
+    await recurse(3975);
+    return { ok: true };
+  };`;
+  await expect(runSandbox({ source, input: {}, tools: { read: () => ({}) } })).resolves.toEqual({ ok: true });
 });
 
 test("malformed tool records fail before guest code runs", async () => {

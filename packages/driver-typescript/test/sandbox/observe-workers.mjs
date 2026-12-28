@@ -42,8 +42,11 @@ for (const [name, body, code] of cases) {
     },
     limits: { cpuMs: 100, timeoutMs: name === 'deadline' ? 300 : 2000, memoryBytes: 1024 * 1024 },
   });
-  if (code) await assert.rejects(result, { code });
-  else assert.equal(await result, true);
+  if (code) {
+    await assert.rejects(result, { code });
+  } else {
+    assert.equal(await result, true);
+  }
   // Node delivers async_hooks destruction notifications on a subsequent turn.
   await setImmediate();
   await setImmediate();

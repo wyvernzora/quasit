@@ -54,7 +54,9 @@ test("an unobserved failure rejects with the error of the call that failed first
   // `late` is called first but fails only after `early` has, and `gate` answers only after both. A failure's reply is
   // posted a few microtasks after its tool throws, so the turns of the event loop let it reach the worker first.
   const turns = async () => {
-    for (let i = 0; i < 3; i++) await setImmediate();
+    for (let i = 0; i < 3; i++) {
+      await setImmediate();
+    }
   };
   const result = runSandbox({
     source: `export default async (_, { tools }) => {

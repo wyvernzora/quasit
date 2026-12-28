@@ -8,8 +8,12 @@ export function executionBudget(deadline: number, cpuMs: number, activeMs: () =>
       cpuDeadline = activeMs() + cpuMs;
     },
     exceeded(now: number) {
-      if (now >= deadline) return "timeout";
-      if (cpuDeadline !== undefined && activeMs() >= cpuDeadline) return "cpu";
+      if (now >= deadline) {
+        return "timeout";
+      }
+      if (cpuDeadline !== undefined && activeMs() >= cpuDeadline) {
+        return "cpu";
+      }
     },
   };
 }

@@ -55,7 +55,9 @@ test("overlapping and subsequent invocations have separate globals, prototypes a
       input: name,
       tools: {
         async sync() {
-          if (++count === 2) both.resolve(null);
+          if (++count === 2) {
+            both.resolve(null);
+          }
           await both.promise;
           return name;
         },
