@@ -27,7 +27,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const server = serverGate(stored.settings.server, log, max => inference.setMaxSessions?.(max));
   const now: Running = { commit: loaded.commit, tasks: loaded.size };
   const catalog = catalogHolder(checkedCatalog(loaded.tasks, connections.names, loaded.commit), host.workspace);
-  const { engine, inference, contracts, check } = await openEngine(host, server.settings, catalog, connections, stores);
+  const parts = await openEngine(host, server.settings, catalog, connections, stores, log);
+  const { engine, inference, contracts, check, tokens } = parts;
   /** Close what start-up has opened, before its failure is rethrown. No connection is built before start-up ends. */
   async function release(...listeners: readonly { close(): Promise<void> }[]) {
     await Promise.all([...listeners.map(listener => listener.close()), engine.close().catch(() => undefined)]);
@@ -69,7 +70,7 @@ export async function openServer(host: ServerHost): Promise<Server> {
   notifyInterrupted(notifier, interrupted);
   health.open();
   api.open();
-  const shut = serverClose({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores });
+  const shut = serverClose({ health, api, scheduler, gate: deployment, engine, notifier, connections, stores, tokens });
   const close = (options: { graceMs: number }) => {
     closing = true;
     return shut(options);

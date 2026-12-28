@@ -1,0 +1,42 @@
+import type { KeyValueStore } from "@quasit/core";
+
+import { oneAtATime } from "./one-at-a-time.js";
+
+/**
+ * Where the server keeps the model tokens its runs spent, in its key-value store, which it reads and writes only
+ * through the stores' `lockedKeyValues`. The key-value tools refuse every namespace with a `/`, so no task can reach
+ * these entries.
+ */
+export const tokensNamespace = "quasit/tokens";
+
+/** How long an hour's entry is kept after its last count, so that old hours expire by the store's own expiry. */
+export const tokensTtlSeconds = 40 * 24 * 60 * 60;
+
+const hourMs = 3_600_000;
+
+export type TokensKeeper = ReturnType<typeof tokensKeeper>;
+
+/**
+ * Count tokens in `store`, one entry per whole UTC hour, keyed by the hour's start, its value an object from task name
+ * to tokens. A stored value is read with `Object.entries`, which yields a key such as `__proto__` as an own key like
+ * any other, since JSON text parses to own properties, and a count is written with `Object.fromEntries`, so no task
+ * name ever reaches a prototype.
+ */
+export function tokensKeeper(store: KeyValueStore) {
+  const queue = oneAtATime();
+  return {
+    /**
+     * Add `tokens` to the task's count in the hour holding `at`. Counts run one at a time, each a read of the hour, the
+     * addition and the write, so two counts at once both land.
+     */
+    add(at: number, task: string, tokens: number) {
+      const key = new Date(Math.floor(at / hourMs) * hourMs).toISOString();
+      return queue.run(async () => {
+        const entry = await store.get(tokensNamespace, key);
+        const counts = new Map(Object.entries((entry?.value ?? {}) as Record<string, number>));
+        counts.set(task, (counts.get(task) ?? 0) + tokens);
+        await store.set(tokensNamespace, key, Object.fromEntries(counts), tokensTtlSeconds);
+      });
+    },
+  };
+}
