@@ -47,14 +47,14 @@ const store = (held: SettingsAnswer, outcome: unknown) => {
 test("a save whose workflow changed on the server writes nothing and says so", async () => {
   const { settings, write } = store(answer([{ ...workflow, name: "renamed" }]), {});
   const form = { ...formOf(workflow), name: "digest-2" };
-  expect(await saveForm(settings, form, none, workflow, [])).toEqual({ conflict: "changed" });
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({ conflict: "changed" });
   expect(write).not.toHaveBeenCalled();
 });
 
 test("a write refused 409 asks for the settings read again over the version it was sent with", async () => {
   const { settings, write } = store(answer([workflow], 7), { error: new ApiError(409, "conflict", undefined) });
   const form = { ...formOf(workflow), name: "digest-2" };
-  expect(await saveForm(settings, form, none, workflow, [])).toEqual({ reread: 7 });
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({ reread: 7 });
   expect(write).toHaveBeenCalledWith({ version: 7, settings: { workflows: [{ ...workflow, name: "digest-2" }] } });
 });
 
@@ -63,14 +63,16 @@ test("what the form does not draw, switched or added on the server since, neithe
   const { settings, write } = store(answer([switched]), { answer: answer([]) });
   const form = { ...formOf(workflow), name: "digest-2" };
   expect(conflictOf(answer([switched]), form.base)).toBeUndefined();
-  expect(await saveForm(settings, form, none, workflow, [])).toMatchObject({ saved: { enabled: false } });
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toMatchObject({
+    saved: { enabled: false },
+  });
   expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [{ ...switched, name: "digest-2" }] } });
 });
 
 test("a folder or an input the form clears is stored cleared, not kept from the workflow stored", async () => {
   const filed = { ...workflow, folder: "ops" };
   const { settings, write } = store(answer([filed]), { answer: answer([]) });
-  await saveForm(settings, { ...formOf(filed), folder: "", input: "" }, none, filed, []);
+  await saveForm(settings, { form: { ...formOf(filed), folder: "", input: "" }, fields: none, base: filed, keys: [] });
   const cleared = { id: "w1", name: "digest", task: workflow.task, trigger: workflow.trigger, enabled: true };
   expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [cleared] } });
 });
@@ -85,7 +87,9 @@ test("a write with no answer that the server stored settles as stored, and the f
   const renamed = { ...workflow, name: "digest-2" };
   const { settings } = store(answer([workflow], 3), lost({ answer: answer([renamed], 4) }));
   const form = { ...formOf(workflow), name: "digest-2" };
-  expect(await saveForm(settings, form, none, workflow, [])).toEqual({ unanswered: { saved: renamed, id: "w1" } });
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({
+    unanswered: { saved: renamed, id: "w1" },
+  });
   // The draft sent still reads the workflow as it was, so it must give way to the one stored, or its next save would
   // call the user's own write a change on the server.
   expect(conflictOf(answer([renamed], 4), form.base)).toBe("changed");
@@ -95,7 +99,7 @@ test("a write with no answer that the server stored settles as stored, and the f
 test("a write with no answer that the server did not store settles as not stored, and what was typed saves again", async () => {
   const { settings } = store(answer([workflow], 3), lost({ answer: answer([workflow], 3) }));
   const form = { ...formOf(workflow), name: "digest-2" };
-  expect(await saveForm(settings, form, none, workflow, [])).toEqual({ unanswered: undefined });
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({ unanswered: undefined });
   expect(conflictOf(answer([workflow], 3), form.base)).toBeUndefined();
 });
 
@@ -113,7 +117,10 @@ test("a new workflow is sent with an ID of its own and opens under it once store
   ided();
   const sent = { id: mine, ...fresh };
   const { settings, write } = store(answer([workflow]), { answer: answer([workflow, sent], 4) });
-  expect(await saveForm(settings, formOf(fresh), none, undefined, [])).toEqual({ saved: sent, id: mine });
+  expect(await saveForm(settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
+    saved: sent,
+    id: mine,
+  });
   expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [workflow, sent] } });
 });
 
@@ -121,9 +128,11 @@ test("a new workflow with no answer is stored exactly when the settings read aga
   ided();
   const other = { ...fresh, id: "0b8e7d6c-5f4a-4b3c-8d2e-1f0a9b8c7d6e", enabled: false };
   const theirs = store(answer([workflow]), lost({ answer: answer([workflow, other]) }));
-  expect(await saveForm(theirs.settings, formOf(fresh), none, undefined, [])).toEqual({ unanswered: undefined });
+  expect(await saveForm(theirs.settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
+    unanswered: undefined,
+  });
   const stored = store(answer([workflow]), lost({ answer: answer([workflow, other, { id: mine, ...fresh }]) }));
-  expect(await saveForm(stored.settings, formOf(fresh), none, undefined, [])).toEqual({
+  expect(await saveForm(stored.settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
     unanswered: { saved: { id: mine, ...fresh }, id: mine },
   });
 });
@@ -135,16 +144,21 @@ test("without randomUUID a new workflow is sent with no ID, takes the one stored
   });
   const created = { ...fresh, id: "w9" };
   const { settings, write } = store(answer([workflow]), { answer: answer([workflow, created], 4) });
-  expect(await saveForm(settings, formOf(fresh), none, undefined, [])).toEqual({ saved: fresh, id: "w9" });
+  expect(await saveForm(settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
+    saved: fresh,
+    id: "w9",
+  });
   expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [workflow, fresh] } });
   const unknown = store(answer([workflow]), lost({ answer: answer([workflow, created]) }));
-  expect(await saveForm(unknown.settings, formOf(fresh), none, undefined, [])).toEqual({ unanswered: undefined });
+  expect(await saveForm(unknown.settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
+    unanswered: undefined,
+  });
 });
 
 test("a write with no answer whose read after it fails says both", async () => {
   const { settings } = store(answer([workflow], 3), lost({ error: "unavailable" }));
   const form = { ...formOf(workflow), name: "digest-2" };
-  expect(await saveForm(settings, form, none, workflow, [])).toEqual({
+  expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({
     refused: "The server did not answer, and the settings could not be read again: unavailable",
   });
 });

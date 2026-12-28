@@ -1,10 +1,8 @@
-import { ApiError, describe } from "../../api/client.js";
 import type { Workflow } from "../../settings/document.js";
 import type { SettingsStore } from "../../settings/use-document.js";
-import { refusedText, unansweredText } from "../../workflows/actions.js";
 
-import { refusedField } from "./refusal.js";
-import { conflictOf, overStored, storedAs } from "./conflict.js";
+import { failedResult } from "./failed-write.js";
+import { conflictOf, overStored } from "./conflict.js";
 import { nameError } from "./drafts.js";
 import { type FormFields, saveBody, type WorkflowDraft, type WorkflowForm, workflowOf } from "./form.js";
 
@@ -29,6 +27,14 @@ export type SaveResult =
 const identified = (workflow: WorkflowDraft): WorkflowDraft =>
   "randomUUID" in crypto ? { id: crypto.randomUUID(), ...workflow } : workflow;
 
+/** What a save sends: the form, its fields, the workflow it edits, none for a new one, and the keys of its fields. */
+export interface SaveRequest {
+  readonly form: WorkflowForm;
+  readonly fields: FormFields;
+  readonly base: Workflow | undefined;
+  readonly keys: readonly string[];
+}
+
 /**
  * Save a form over `base`, or as a new workflow without one: refused in the browser for its name or JSON that does
  * not parse, not written when the workflow the form read changed or went in the settings held, else written over
@@ -36,53 +42,41 @@ const identified = (workflow: WorkflowDraft): WorkflowDraft =>
  */
 export async function saveForm(
   settings: SettingsStore,
-  form: WorkflowForm,
-  fields: FormFields,
-  base: Workflow | undefined,
-  keys: readonly string[],
+  { form, fields, base, keys }: SaveRequest,
 ): Promise<SaveResult> {
+  const prepared = preparedWrite(settings, { form, fields, base });
+  if ("result" in prepared) {
+    return prepared.result;
+  }
+  const { answer, workflow, before, index } = prepared;
+  const outcome = await settings.write(saveBody(answer, workflow));
+  if ("answer" in outcome) {
+    const id = workflow.id ?? outcome.answer.settings.workflows.find(each => !before.includes(each.id))?.id ?? "";
+    return { saved: workflow, id };
+  }
+  return failedResult(outcome, { answer, workflow, index, keys });
+}
+
+/** What is written, with the IDs held before it and where it stands among them, or why nothing is. */
+function preparedWrite(settings: SettingsStore, { form, fields, base }: Omit<SaveRequest, "keys">) {
   const { answer } = settings.state;
   if (answer === undefined || settings.state.busy !== undefined) {
-    return { refused: "The settings are being read or written. Save again in a moment." };
+    return { result: { refused: "The settings are being read or written. Save again in a moment." } };
   }
   const conflict = conflictOf(answer, form.base);
   if (conflict) {
-    return { conflict };
+    return { result: { conflict } };
   }
   const { workflow: edited, errors } = workflowOf(form, fields);
   const stored = answer.settings.workflows.find(each => each.id === form.base.id);
   const workflow = stored ? overStored(stored, edited) : identified(edited);
   const name = nameError(form.name);
   if (name !== undefined || Object.keys(errors).length) {
-    return { errors: { ...(name && { name }), ...errors } };
+    return { result: { errors: { ...(name && { name }), ...errors } } };
   }
   const before = answer.settings.workflows.map(each => each.id);
   const index = base ? before.indexOf(base.id) : before.length;
-  const outcome = await settings.write(saveBody(answer, workflow));
-  if ("answer" in outcome) {
-    const id = workflow.id ?? outcome.answer.settings.workflows.find(each => !before.includes(each.id))?.id ?? "";
-    return { saved: workflow, id };
-  }
-  const { error } = outcome;
-  if (!(error instanceof ApiError)) {
-    // Unanswered: the store read the settings again, and that read says whether the write was stored.
-    const { reread } = outcome;
-    if (reread && "answer" in reread) {
-      const id = storedAs(reread.answer, workflow);
-      return { unanswered: id === undefined ? undefined : { saved: workflow, id } };
-    }
-    return { refused: unansweredText(reread) };
-  }
-  if (error.status === 409) {
-    return { reread: answer.version };
-  }
-  if (error.code !== "invalid") {
-    return { refused: describe(error) };
-  }
-  const key = refusedField(error.message, index, keys);
-  return key === undefined
-    ? { refused: refusedText(error.message) }
-    : { errors: { [key]: refusedText(error.message) } };
+  return { answer, workflow, before, index };
 }
 
 /** Open `hash` once a write settles, unless the address has moved on from `sent`, the page that sent the write. */

@@ -46,7 +46,7 @@ export function WorkflowConfig({ base, form, onForm, onSaved, contracts, setting
   const change = (next: Partial<WorkflowForm>) => {
     onForm({ ...form, ...next });
   };
-  const saving = useFormSave(settings, form, { fields, keys, base }, onForm, onSaved);
+  const saving = useFormSave(settings, { form, fields, keys, base, onForm, onSaved });
   const { errors } = saving;
   return (
     <Panel aria-label="Configuration" className="max-w-[900px] gap-4">

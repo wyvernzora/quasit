@@ -22,9 +22,18 @@ export function refusedField(message: string, index: number, fields: readonly st
   if (!path || Number(path[1]) !== index) {
     return undefined;
   }
-  const [first = "", second = "", third = ""] = (path[2] ?? "").split("/").slice(1).map(unescaped);
-  const within = first === "input" ? "input" : first === "trigger" && second === "with" ? "with" : undefined;
+  const segments = (path[2] ?? "").split("/").slice(1).map(unescaped);
+  const within = fieldsetOf(segments);
+  return [ownField(segments, within), within].find(each => each !== undefined && fields.includes(each));
+}
+
+/** The fieldset a path lies inside: a fixed input's or poll settings', or none. */
+function fieldsetOf([first = "", second = ""]: readonly string[]) {
+  return first === "input" ? "input" : first === "trigger" && second === "with" ? "with" : undefined;
+}
+
+/** The field a path names: one of the form's own, else a field of the fieldset it lies inside. */
+function ownField([first = "", second = "", third = ""]: readonly string[], within: string | undefined) {
   const key = named[[first, second, third].filter(Boolean).join("/")];
-  const own = key ?? (within === "input" ? "input/" + second : within === "with" ? "with/" + third : undefined);
-  return [own, within].find(each => each !== undefined && fields.includes(each));
+  return key ?? (within === "input" ? "input/" + second : within === "with" ? "with/" + third : undefined);
 }
