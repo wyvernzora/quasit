@@ -14,15 +14,22 @@ import {
   writing,
 } from "./workflows-state.js";
 
-const screens: readonly string[] = ["workflows", "tasks", "runs", "notifications"];
+const screens: readonly string[] = ["workflows", "tasks", "runs", "notifications", "connections"];
 
 /** The screen in view when it is one that shows the settings document, so that opening each of them reads it again. */
 export const settingsScreen = (view: Route["view"]) => (screens.includes(view) ? view : undefined);
 
+/** What reads the settings again when it changes: that screen, and on the connections screen the page open. */
+export function settingsKey(at: Pick<Route, "view" | "connection">) {
+  const screen = settingsScreen(at.view);
+  return screen === "connections" && at.connection !== undefined ? "connections/" + at.connection : screen;
+}
+
 /**
- * The settings document as the workflows, tasks, runs and notifications screens and the header's problems share it, so
- * one request serves them all. It is read when the page loads and each time `screen` becomes one of those screens,
- * never on a timer, and a stored write's answer replaces it.
+ * The settings document as the workflows, tasks, runs, notifications and connections screens and the header's problems
+ * share it, so one request serves them all. It is read when the page loads, each time `screen`, a `settingsKey`, changes
+ * to one of those screens or another connection's page, and on `reload`, never on a timer, and a stored write's
+ * answer replaces it.
  */
 export function useSettings(screen: string | undefined) {
   const [state, setState] = useState<WorkflowsState>({});
@@ -38,17 +45,17 @@ export function useSettings(screen: string | undefined) {
         return outcome;
       },
     );
-  // `state` is this render's, so a reopen while a request is in flight starts none.
+  // `state` is this render's, so a reopen while a request is in flight starts none and answers nothing.
   const reload = () => {
-    if (!mayRead(state)) return;
+    if (!mayRead(state)) return undefined;
     setState(reading);
-    void load();
+    return load();
   };
   // The first render reads whether or not the view is open, since the header shows the problems from the start. After
   // it, failed or not, only opening a screen that shows the document reads it.
   const first = useRef(true);
   useEffect(() => {
-    if (screen !== undefined || first.current) reload();
+    if (screen !== undefined || first.current) void reload();
     first.current = false;
   }, [screen]);
   /**
@@ -73,7 +80,7 @@ export function useSettings(screen: string | undefined) {
       },
     );
   };
-  return { state, write };
+  return { state, write, reload };
 }
 
 export type SettingsStore = ReturnType<typeof useSettings>;

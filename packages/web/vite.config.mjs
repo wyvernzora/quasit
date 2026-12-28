@@ -17,6 +17,7 @@ const proxied = [
   '/tasks',
   '/workflows',
   '/server',
+  '/secrets',
 ];
 
 // The fonts are under the SIL Open Font License, whose text goes with every copy of them.
