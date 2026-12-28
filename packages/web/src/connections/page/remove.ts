@@ -2,6 +2,7 @@ import { ApiError, describe } from "../../api/client.js";
 import { boundBy, connectionNamed, otherUsers } from "../entries.js";
 import { removalBody, type WriteSettings } from "../drawer/write.js";
 import type { SettingsAnswer } from "../../settings/document.js";
+import type { WriteOutcome } from "../../settings/workflows-state.js";
 import type { TasksAnswer } from "../../tasks/entries.js";
 import type { Loaded } from "../use-reads.js";
 import { changedText, unansweredText } from "../../workflows/actions.js";
@@ -25,31 +26,43 @@ export async function removeConnection(
 ): Promise<RemoveResult> {
   const secret = connectionNamed(answer.settings, name)?.auth?.secret;
   const outcome = await write(removalBody(answer, name));
-  let after: SettingsAnswer;
+  const written = documentAfter(outcome, name);
+  if ("refused" in written) {
+    return written;
+  }
+  if (secret !== undefined && otherUsers(written.after.settings, name, secret).length === 0) {
+    await deleteSecret(secret).catch(() => undefined);
+  }
+  return { removed: true };
+}
+
+/** The document stored after a delete's write, or why the delete was refused. */
+function documentAfter(
+  outcome: WriteOutcome,
+  name: string,
+): { readonly after: SettingsAnswer } | { readonly refused: string } {
   if ("answer" in outcome) {
-    after = outcome.answer;
-  } else if (outcome.error instanceof ApiError) {
-    return {
-      refused:
-        outcome.error.status === 409
-          ? changedText
-          : outcome.error.code === "invalid"
-            ? outcome.error.message
-            : describe(outcome.error),
-    };
-  } else if (
+    return { after: outcome.answer };
+  }
+  if (outcome.error instanceof ApiError) {
+    return { refused: refusalText(outcome.error) };
+  }
+  if (
     outcome.reread &&
     "answer" in outcome.reread &&
     connectionNamed(outcome.reread.answer.settings, name) === undefined
   ) {
-    after = outcome.reread.answer;
-  } else {
-    return { refused: unansweredText(outcome.reread) };
+    return { after: outcome.reread.answer };
   }
-  if (secret !== undefined && otherUsers(after.settings, name, secret).length === 0) {
-    await deleteSecret(secret).catch(() => undefined);
+  return { refused: unansweredText(outcome.reread) };
+}
+
+/** A refused delete in the server's words: a `409` as a change elsewhere, a `400 invalid` by its message. */
+function refusalText(error: ApiError) {
+  if (error.status === 409) {
+    return changedText;
   }
-  return { removed: true };
+  return error.code === "invalid" ? error.message : describe(error);
 }
 
 /**

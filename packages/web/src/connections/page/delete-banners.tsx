@@ -31,3 +31,20 @@ export function TasksUnread({ failed, onRetry }: { readonly failed: boolean; rea
     </p>
   );
 }
+
+/** The question Delete asks: whether to delete, refused while writes are in flight, or keep the connection. */
+export function deleteQuestion(busy: boolean, onConfirm: () => void, onKeep: () => void) {
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby="connection-delete"
+      className="flex flex-wrap items-center gap-2.5 rounded-lg border-[1.5px] border-bad bg-card px-3.5 py-2.5"
+    >
+      <strong id="connection-delete">Delete this connection? No published task uses it. It is removed at once.</strong>
+      <ConsoleButton look="risk" autoFocus disabled={busy} onClick={onConfirm}>
+        Delete connection
+      </ConsoleButton>
+      <ConsoleButton onClick={onKeep}>Keep it</ConsoleButton>
+    </div>
+  );
+}

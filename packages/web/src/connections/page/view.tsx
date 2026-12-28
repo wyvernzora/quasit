@@ -1,7 +1,6 @@
 import { ConsoleButton } from "../../controls/button.js";
-import { checkText } from "../check.js";
 import { StateChip } from "../cells.js";
-import { connectionState } from "../state.js";
+import { connectionState, type ConnectionState } from "../state.js";
 import { boundBy, type ConnectionEntry } from "../entries.js";
 import { Page, PageHeader } from "../../controls/page-header.js";
 import { connectionHash } from "../../routes/hashes.js";
@@ -13,6 +12,7 @@ import { ConnectionTools } from "./tools.js";
 import { useConnectionDelete } from "./delete.js";
 import { ConnectionDetails } from "./details.js";
 import { ConnectionBroken } from "./broken.js";
+import { checkConnection } from "./recheck.js";
 import { affectedText } from "./affected.js";
 
 interface Props {
@@ -23,8 +23,6 @@ interface Props {
   /** Open the drawer to edit it, with the focus in the Secret field when `toSecret`. */
   readonly onEdit: (toSecret: boolean) => void;
 }
-
-const clock = { hour: "2-digit", minute: "2-digit" } as const;
 
 /**
  * One connection's page: whether it works, why not and what that affects, its details and the tools it lists, with
@@ -39,13 +37,7 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
   const bound = tasks.data && boundBy(tasks.data.tasks, name);
   const removal = useConnectionDelete(name, settings, reads);
   const check = () => {
-    void reads.refresh().then(all => {
-      const { settings: read, contracts: listing } = all;
-      const problems = read && "answer" in read ? read.answer.problems : (answer?.problems ?? []);
-      const now = connectionState(name, problems, "data" in listing ? listing.data : undefined, false);
-      const time = new Date().toLocaleTimeString("en-GB", clock);
-      say(checkText({ time, name, state: now, secret }, all), "info");
-    });
+    checkConnection({ reads, answer, name, secret, say });
   };
   return (
     <Page label={"Connection " + name}>
@@ -53,39 +45,61 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
         crumbs={[{ label: "Connections", href: connectionHash() }, { label: name }]}
         title={name}
         chips={<StateChip state={state} />}
-        actions={
-          <>
-            <ConsoleButton
-              onClick={() => {
-                onEdit(false);
-              }}
-            >
-              Edit
-            </ConsoleButton>
-            <ConsoleButton look="danger" onClick={removal.ask}>
-              Delete
-            </ConsoleButton>
-          </>
-        }
+        actions={pageActions(onEdit, removal.ask)}
       />
       {removal.banner}
-      {state.state === "broken" && (
-        <ConnectionBroken
-          name={name}
-          state={state}
-          secret={secret}
-          affects={tasks.data && affectedText(answer?.settings.workflows ?? [], tasks.data.tasks, name)}
-          busy={settings.state.busy !== undefined || contracts.busy}
-          onSetSecret={() => {
-            onEdit(true);
-          }}
-          onCheck={check}
-        />
-      )}
+      {state.state === "broken" && brokenBanner({ name, state, secret, settings, reads, onEdit, onCheck: check })}
       <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
         <ConnectionDetails entry={entry} secrets={secrets.data} bound={bound} />
         <ConnectionTools name={name} state={state} contracts={contracts.data} tasks={tasks.data?.tasks} />
       </div>
     </Page>
+  );
+}
+
+/** The header's Edit and Delete buttons. */
+function pageActions(onEdit: (toSecret: boolean) => void, onDelete: () => void) {
+  return (
+    <>
+      <ConsoleButton
+        onClick={() => {
+          onEdit(false);
+        }}
+      >
+        Edit
+      </ConsoleButton>
+      <ConsoleButton look="danger" onClick={onDelete}>
+        Delete
+      </ConsoleButton>
+    </>
+  );
+}
+
+/** What the broken banner shows and what its buttons do. */
+interface BrokenContext {
+  readonly name: string;
+  readonly state: ConnectionState;
+  readonly secret: string | undefined;
+  readonly settings: SettingsStore;
+  readonly reads: ConnectionReads;
+  readonly onEdit: (toSecret: boolean) => void;
+  readonly onCheck: () => void;
+}
+
+/** Why the connection does not work and what that affects, with Set secret and Check again. */
+function brokenBanner({ name, state, secret, settings, reads, onEdit, onCheck }: BrokenContext) {
+  const { tasks } = reads;
+  return (
+    <ConnectionBroken
+      name={name}
+      state={state}
+      secret={secret}
+      affects={tasks.data && affectedText(settings.state.answer?.settings.workflows ?? [], tasks.data.tasks, name)}
+      busy={settings.state.busy !== undefined || reads.contracts.busy}
+      onSetSecret={() => {
+        onEdit(true);
+      }}
+      onCheck={onCheck}
+    />
   );
 }
