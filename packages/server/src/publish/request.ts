@@ -17,6 +17,8 @@ export type PublishAsk =
 
 const fields = new Set(["version", "overlay", "message", "base"]);
 
+const refuse = (message: string) => new Refusal("invalid", message);
+
 /**
  * What `POST /draft/publish` takes: `{ version, message }` and an optional `base`, a full object name, to publish the
  * draft, or `{ overlay, message, base }` to push files, and nothing else, worded as `PUT /settings` words it. A pushed
@@ -24,7 +26,6 @@ const fields = new Set(["version", "overlay", "message", "base"]);
  * deployed commit, is checked later, in the publish's own order.
  */
 export function publishRequest(body: unknown): PublishAsk {
-  const refuse = (message: string) => new Refusal("invalid", message);
   if (!isObject(body)) {
     throw refuse("Expected an object at /");
   }
@@ -38,15 +39,29 @@ export function publishRequest(body: unknown): PublishAsk {
   if (base !== undefined && (typeof base !== "string" || !objectName.test(base))) {
     throw refuse("Expected a full object name at /base");
   }
-  if (overlay !== undefined) {
-    if (version !== undefined) {
-      throw refuse("Expected /version or /overlay, not both");
-    }
-    if (base === undefined) {
-      throw refuse("Expected a full object name at /base");
-    }
-    return { overlay: pushedOverlay(overlay), message, base };
+  return overlay !== undefined
+    ? pushRequest({ overlay, version, message, base })
+    : draftRequest(version, message, base);
+}
+
+interface PushFields {
+  readonly overlay: unknown;
+  readonly version: unknown;
+  readonly message: string;
+  readonly base: string | undefined;
+}
+
+function pushRequest({ overlay, version, message, base }: PushFields): PublishAsk {
+  if (version !== undefined) {
+    throw refuse("Expected /version or /overlay, not both");
   }
+  if (base === undefined) {
+    throw refuse("Expected a full object name at /base");
+  }
+  return { overlay: pushedOverlay(overlay), message, base };
+}
+
+function draftRequest(version: unknown, message: string, base: string | undefined): PublishAsk {
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 0) {
     throw refuse("Expected a nonnegative safe integer at /version");
   }

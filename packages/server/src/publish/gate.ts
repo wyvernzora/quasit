@@ -6,11 +6,11 @@ import type { Deployer } from "../deployment/deployer.js";
 import { busyCode, busyReason, type WorkspaceLock } from "../deployment/lock.js";
 import type { DraftKeeper } from "../drafts/keeper.js";
 import type { Queue } from "../server/one-at-a-time.js";
-import { failedStep, Refusal } from "../pull/answer.js";
-import { describe } from "../server/stages.js";
+import { Refusal } from "../pull/answer.js";
 import type { LogEntry } from "../triggers/run.js";
 
-import { publishable, type StalePaths, StaleRefusal } from "./draft.js";
+import { attemptPublish } from "./attempt.js";
+import { type StalePaths, StaleRefusal } from "./draft.js";
 import { CheckRefusal, type CheckSummary, type PublishAsk, publishRequest } from "./request.js";
 
 export interface PublishHost {
@@ -44,48 +44,8 @@ export type Published =
  */
 export function publishGate(host: PublishHost) {
   const { repository, deployer, branch, log } = host;
-  async function attempt(request: PublishAsk, signal: AbortSignal) {
-    const { message } = request;
-    const from = deployer.deployed();
-    const ended = deployer.ending();
-    if (ended !== undefined) throw new Refusal(codes.closed, ended);
-    const { overlay, version } = await publishable(host, request, from);
-    const checked = await host.check(overlay, signal);
-    if (!checked.ok) throw new CheckRefusal(checked);
-    const author = host.publisher();
-    const to = await repository.commit({ parent: from, overlay, author, message }).catch((error: unknown) => {
-      throw failedStep(error, "The commit could not be written");
-    });
-    let advanced = false;
-    await deployer
-      .deploy(to, async () => {
-        const moved = await repository.advance(branch, from, to).catch((error: unknown) => {
-          throw new Refusal(codes.unavailable, describe(error, "The branch could not be moved"), to);
-        });
-        if (!moved) throw new Refusal("behind", `${branch} moved away from the deployed commit meanwhile`, to);
-        advanced = true;
-      })
-      .catch((error: unknown) => {
-        if (!advanced || !(error instanceof Refusal)) throw error;
-        const ahead = `; ${branch} is at ${to.slice(0, 12)}, one commit ahead of the deployed commit, which a pull deploys`;
-        throw new Refusal(error.code, error.reason + ahead, to);
-      });
-    log({ level: "info", msg: "published", version, from, to, ...host.counts() });
-    await host.drafts.published(to, version).catch((error: unknown) => {
-      const reason = describe(error, "The draft could not be stored");
-      log({ level: "error", msg: "draft not stored", version, reason });
-    });
-    return { commit: to, previous: from };
-  }
-  /** A refusal changes nothing, so the deployed commit is still the one it was refused on. */
-  function refused(refusal: Refusal): Published {
-    const { code, reason, to, answer } = refusal;
-    const from = deployer.deployed();
-    log({ level: "error", msg: "publish refused", code, from, ...(to !== undefined && { to }), reason });
-    if (refusal instanceof CheckRefusal) return { code, check: refusal.check };
-    if (refusal instanceof StaleRefusal) return { code, paths: refusal.paths };
-    return code === codes.invalid || code === "rejected" ? { code, message: answer } : { code };
-  }
+  const steps = { host, repository, deployer, branch, log };
+  const refused = (refusal: Refusal) => refusedAnswer(refusal, deployer, log);
   /** Publish the draft as `body` asks, or refuse at once while the workspace is held. */
   return (body: unknown, signal: AbortSignal): Promise<Published> => {
     let request: PublishAsk;
@@ -94,13 +54,31 @@ export function publishGate(host: PublishHost) {
     } catch (error) {
       return Promise.resolve(refused(error as Refusal));
     }
-    const held = host.lock.hold(() => host.queue.run(() => attempt(request, signal)));
-    if (held === busyCode) return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    const held = host.lock.hold(() => host.queue.run(() => attemptPublish(steps, request, signal)));
+    if (held === busyCode) {
+      return Promise.resolve(refused(new Refusal(busyCode, busyReason)));
+    }
     return held.catch((error: unknown) => {
-      if (error instanceof Refusal) return refused(error);
+      if (error instanceof Refusal) {
+        return refused(error);
+      }
       throw error;
     });
   };
+}
+
+/** A refusal changes nothing, so the deployed commit is still the one it was refused on. */
+function refusedAnswer(refusal: Refusal, deployer: Deployer, log: PublishHost["log"]): Published {
+  const { code, reason, to, answer } = refusal;
+  const from = deployer.deployed();
+  log({ level: "error", msg: "publish refused", code, from, ...(to !== undefined && { to }), reason });
+  if (refusal instanceof CheckRefusal) {
+    return { code, check: refusal.check };
+  }
+  if (refusal instanceof StaleRefusal) {
+    return { code, paths: refusal.paths };
+  }
+  return code === codes.invalid || code === "rejected" ? { code, message: answer } : { code };
 }
 
 export type Publish = ReturnType<typeof publishGate>;
