@@ -42,13 +42,17 @@ export async function openWorkspace(host: ServerHost, choice: HistoryChoice) {
   return { ...opened, settings, stored, secrets, connections: connectionHolder(secrets.lookup) };
 }
 
-async function openSource(host: ServerHost, choice: HistoryChoice) {
+function refuseMismatchedOptions(host: ServerHost) {
   if (host.save === true && host.ref !== undefined) {
     throw new QuasitError(codes.invalid, "--save writes the working tree, and a server that runs a commit has none");
   }
   if (host.publish === true && host.ref === undefined) {
     throw new QuasitError(codes.invalid, "--publish keeps a draft of a deployed commit, and a working tree has none");
   }
+}
+
+async function openSource(host: ServerHost, choice: HistoryChoice) {
+  refuseMismatchedOptions(host);
   if (host.ref === undefined) {
     const loaded = await treeWorkspace(host.workspace);
     const stores = await openStores(choice, host.triggers);
@@ -73,8 +77,8 @@ async function openSource(host: ServerHost, choice: HistoryChoice) {
     const { commit, stored } = await deployedCommit(stores.lockedKeyValues, repository, branch ?? host.ref);
     const loaded = await commitWorkspace(repository, commit, host.workspace);
     // Stored only once start-up has passed every check, so a tip that fails it or does not load is tried again next time.
-    const keep = stored || loaded.snapshot.problem !== undefined;
-    const deploy = keep ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
+    const nothingToStore = stored || loaded.snapshot.problem !== undefined;
+    const deploy = nothingToStore ? () => Promise.resolve() : () => storeDeployed(stores.lockedKeyValues, commit);
     return { loaded, stores, repository, recorded: stored, deploy, branch };
   } catch (error) {
     await stores.close().catch(() => undefined);
