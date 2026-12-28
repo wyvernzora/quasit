@@ -566,13 +566,35 @@ passes two checks before anything else:
   `POST` only after a CORS preflight, and the API answers no preflight and sends no
   `Access-Control-*` header, so the browser never sends the request.
 
+### API document
+
+`GET /openapi.json` answers the API's [OpenAPI 3.1 document](../api/openapi.yaml), behind the same
+checks as every route. For the operations it describes it is the reference: their parameters,
+bodies, answers and refusals, status by status. The prose below says what those operations do and
+keeps the reference only for the routes the document does not describe yet. It describes
+`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`,
+`GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>` and
+`GET /history`. A request to one of them is checked against the document before the route reads
+it, and one whose parameters or body break it is answered `400` with
+`{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
+`body`, the path of the value at fault within it and the rule it breaks, such as
+`query/window must be equal to one of the allowed values`, and never the value. The path stops
+before the first key the document does not name, such as a secret's name, so
+`{ "secrets": { "<name>": 5 } }` is refused as `body/secrets must be string`. A required body left
+out is `must have required property 'body'`. A parameter the document declares as an integer, a
+number or a boolean is read as one only when it is written plainly, such as `12`, `-3`, `1.5` or
+`true`; anything else, such as `1e3`, `0x10`, `Infinity` or a value with a space, is refused as not
+of that type. An integer parameter too large to hold exactly is refused the same way. A number
+parameter is read as a double, as a number in a JSON body is, so digits beyond its precision are
+lost before it is checked. What a schema cannot say, such as a cursor that names no commit of a
+history, is still checked by the route after the document.
+
 Every response the API writes carries `Cache-Control: no-store` and, except for the
 [web page](#web-page) and its redirects, a JSON body. `HEAD` answers
 with the headers `GET` would send and no body. A failure's body is `{ "code": "<code>" }`, with `"runId"` when the
-engine gave the failed start a run ID. It never carries a message from a task, a connection, a
-library or the engine; the only messages it carries are the catalog's refusal of an overlay or of
-the workspace it loads, a [save](#save-files)'s refusal of a path, the refusal of a
-[settings document](#settings) and the rule a workflow [asked to tick](#run-a-workflow-once) breaks.
+engine gave the failed start a run ID. Only a refusal carries a message, in the server's words or in the words of the
+library that checked what was refused, such as the rule a request breaks or what the YAML parser found in a task's
+file, and it never carries what a task, a connection or the engine reported.
 
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
 to `{}`. `test`, which makes the run a [test run](#test-runs), and with `--overlays` `overlay`, which
@@ -607,48 +629,26 @@ neither `true` nor `false`, an `origin` that is not one of those three and an `a
 `invalid`. Parameters the route does not know are ignored. Each request reads every run summary in history and
 filters and pages them in the server, so its cost grows with history whatever the filters and the page.
 
-`GET /runs/stats?window=<1h|24h|7d|30d>&task=<name>&workflow=<id>&test=<true|false>&origin=<origin>` answers figures for the
-runs that started in the window ending at the request, read from the same summaries:
-
-```json
-{
-  "from": "2026-12-26T09:14:00.000Z",
-  "to": "2026-12-27T09:14:00.000Z",
-  "runs": 1825,
-  "previousRuns": 1807,
-  "byStatus": { "succeeded": 1822, "failed": 1, "cancelled": 0, "running": 1, "interrupted": 1 },
-  "durationMs": { "median": 412, "p95": 3900 },
-  "slices": [{ "from": "2026-12-26T09:14:00.000Z", "runs": 76, "failed": 0 }, "..."],
-  "running": { "count": 3, "oldestStartedAt": "2026-12-27T08:59:12.000Z" }
-}
-```
-
-`to` is the server's clock at the request and `from` is `to` minus the window, which defaults to `24h`; a day is
-exactly 24 hours. `runs` counts the runs with `from <= startedAt < to`, and `previousRuns` the runs of the window just
-before it. `byStatus` always holds all five statuses, for the runs counted in `runs`. `durationMs` holds the median
-and the 95th percentile of `endedAt - startedAt` over the counted runs that have ended, each by the nearest-rank
-method, the value at rank `ceil(p * n)` of the sorted durations, in whole milliseconds; it is absent when none of
-them has ended. `slices` divides the window into equal slices ending at `to`, oldest first, each with its `from`, the
-runs that started in it and how many of those `failed`: 12 slices of 5 minutes for `1h`, 24 of an hour for `24h`, 7
-of a day for `7d` and 30 of a day for `30d`. The slices roll with the request and are aligned to no clock or
-calendar, so no time zone enters. A run that starts exactly on the boundary of two slices is counted in the later
+`GET /runs/stats` answers figures for the runs that started in the window ending at the request,
+read from the same summaries as `GET /runs`. `to` is the server's clock at the request and `from` is
+`to` minus the window, which defaults to `24h`; a day is exactly 24 hours. `runs` counts the runs
+with `from <= startedAt < to`, and `previousRuns` the runs of the window just before it. `byStatus`
+always holds all five statuses, for the runs counted in `runs`. `durationMs` holds the median and the
+95th percentile of `endedAt - startedAt` over the counted runs that have ended, each by the
+nearest-rank method, the value at rank `ceil(p * n)` of the sorted durations, in whole
+milliseconds; it is absent when none of them has ended. `slices` divides the window into equal
+slices ending at `to`, oldest first, each with its `from`, the runs that started in it and how many
+of those `failed`. The slices roll with the request and are aligned to no clock or calendar, so no
+time zone enters. A run that starts exactly on the boundary of two slices is counted in the later
 one. `running` counts every run whose status is `running` at the request, whenever it started, and
-`oldestStartedAt` is the earliest start among them, absent when `count` is 0. `task`, `workflow`, `test` and `origin` narrow
-every figure as they narrow `GET /runs`, and are refused the same way; `status`, `limit` and `after` are parameters
-this route does not know and ignores. A `window` other than those four, empty or given twice, answers `400`
-`invalid`. Like `GET /runs`, each request reads every run summary in history and counts in the server, so its cost
-grows with history whatever the window. The path cannot name a run: the server's run IDs are UUIDs, never `stats`,
-and the route is matched before `GET /runs/<runId>`.
+`oldestStartedAt` is the earliest start among them. `task`, `workflow`, `test` and `origin` narrow
+every figure as they narrow `GET /runs`. The [API document](#api-document) gives the parameters,
+the answer and the refusals. Like `GET /runs`, each request reads every run summary in history and
+counts in the server, so its cost grows with history whatever the window. The path cannot name a
+run: the server's run IDs are UUIDs, never `stats`, and the route is matched before
+`GET /runs/<runId>`.
 
-`GET /runs/tokens` answers the model tokens the server's runs spent, per task and hour:
-
-```json
-{
-  "from": "2026-12-19T10:00:00.000Z",
-  "to": "2026-12-27T10:00:00.000Z",
-  "hours": [{ "from": "2026-12-27T09:00:00.000Z", "tokens": { "support/classify": 1234 } }]
-}
-```
+`GET /runs/tokens` answers the model tokens the server's runs spent, per task and hour.
 
 The server counts as it records each call's `finished` event: when the event's `usage` has a `totalTokens` that is a
 whole number from 1 to 2^53 − 1, that number is added to the count of the call's name, as its `started` event gives
@@ -668,13 +668,13 @@ The answer covers the 192 whole UTC hours that end with the hour holding the req
 and `from` 192 hours before it, eight days, enough to hold a client's own today and the six days before it in any
 time zone, a day of 25 hours among them. The hours are UTC's, so a zone whose offset is not a whole number of hours
 cannot split a count at its own midnight. The current hour is included while it runs. `hours` holds only the hours
-with a count, oldest first. The route takes no parameter: any query string answers `400` `invalid`. A store that
-cannot be read answers `503` `unavailable`. Each request reads at most 192 entries, whatever the length of history.
-The path cannot name a run either, and the route is matched before `GET /runs/<runId>`.
+with a count, oldest first. The route takes no parameter, and any query string is refused, which the document cannot
+say, so the route refuses it itself, as `invalid` without a message. The [API document](#api-document) gives the
+answer and the refusals. Each request reads at most 192 entries, whatever the length of history. The path cannot
+name a run either, and the route is matched before `GET /runs/<runId>`.
 
-`GET /runs/<runId>` answers `{ "run": { runId, task, startedAt, status, endedAt?, commit?, test?, overlayDigest?, workflow?, origin, failedRun? }, "events": [...] }`,
-with the trace events exactly as the [run history](../core/README.md#run-history) records them,
-and `"incompleteTail": true` when the run store reports a partial write at the end, which neither
+`GET /runs/<runId>` answers the run's summary and its trace events, exactly as the
+[run history](../core/README.md#run-history) records them, and `incompleteTail` when the run store reports a partial write at the end, which neither
 the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
 endpoints include `endedAt`, in milliseconds since the Unix epoch as `startedAt` is, exactly when the run
 recorded its outcome, `succeeded`, `failed` or `cancelled`: it is the time of the trace's `ended` event. A
@@ -694,10 +694,10 @@ run's ID, copied from the notice the server built, so a list can name it without
 input. When the run it names could not be recorded at all, such as a triggered run refused because
 the history store was unavailable, `failedRun` still names it, and `GET /runs/<runId>` answers `404`
 for that ID. Any other run has no `failedRun` key. A read only reads history:
-it never calls a task, a tool or a model.
+it never calls a task, a tool or a model. The [API document](#api-document) gives the answer and
+the refusals.
 
-`GET /runs/<runId>/source/<task>` answers `{ "task", "commit", "files": [{ "name", "text" }, ...] }`,
-the files that define `<task>` at the commit the run recorded: its `task.yaml` first, then its one
+`GET /runs/<runId>/source/<task>` answers the files that define `<task>` at the commit the run recorded: its `task.yaml` first, then its one
 implementation file, with exactly the text that commit holds. It is there so that a trace can be
 read beside the code that ran, after the deployed commit has moved on. `<task>` is the rest of the
 path, slashes included, as in `/runs/<runId>/source/support/route-ticket`, and the task is found
@@ -719,12 +719,12 @@ when the repository borrows its objects from another store through `objects/info
 that store collects the commit. A borrowed store that is gone altogether cannot be read, which is
 `500` `internal`. A repository that holds the commit but whose
 tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal` unless
-that commit's load is the one kept.
+that commit's load is the one kept. The [API document](#api-document) gives the answer and the
+refusals.
 
-`GET /contracts` answers `{ "tools": [...], "unreachable": [...], "unusable": [...], "commit"? }`: everything a run
-started now could call. `tools` has one entry for each task, each of the server's own tools and each
-tool a connection publishes, sorted by name, as `{ name, kind, driver, description, input, output,
-schemaTier?, readOnly? }`. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
+`GET /contracts` answers everything a run started now could call, as the
+[API document](#api-document) describes it. `tools` has one entry for each task, each of the
+server's own tools and each tool a connection publishes, sorted by name. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
 [lease](#leases) and [key-value](#key-value-store) tools or `connection`. `driver` is a task's
 driver, and for a tool what a trace shows: `host` for the server's own, the connection's driver, such
 as `mcp` or `http`, for a connection's. `input` and `output` are the contract's JSON Schemas exactly
@@ -754,8 +754,7 @@ in flight. Tasks that cannot be read are answered as a run's start is answered f
 catalog's code, such as `400` `invalid` for a broken task file, and without a `runId`; then no
 connection is asked.
 
-`GET /commit` answers `{ "commit": "<object name>", "message", "committedAt" }`, the
-[deployed commit](#deploying) that a run started now would read, when the server runs a commit,
+`GET /commit` answers the [deployed commit](#deploying) that a run started now would read, when the server runs a commit,
 and `{}` when it reads a working tree. `message` is the commit's subject, as git's `%s` reads it:
 its first line, or the lines of its first paragraph joined by spaces. `committedAt` is its
 committer date in milliseconds since the Unix epoch, as a run's `startedAt` is, or `0` when git
@@ -767,10 +766,9 @@ the [client](../client/README.md) does before it sends a checkout's changes as a
 subject and the date are read from the repository on each request, and a repository that cannot
 be read is `503` `unavailable`. The read is waited for as `GET /files` waits for its own, at most
 the deadline of a check and no longer once the client goes away, and past the deadline the answer
-is `504` `timeout`.
+is `504` `timeout`. The [API document](#api-document) gives the answer and the refusals.
 
-`GET /history?task=<name>` answers `{ "commits": [{ "commit", "message", "committedAt" }, ...], "cursor"? }`:
-the commits reachable from the deployed commit that changed a file under the task's directory,
+`GET /history?task=<name>` answers the commits reachable from the deployed commit that changed a file under the task's directory,
 newest first, at most 50, each named and described as `GET /commit` describes the deployed one.
 `<name>` is a task's name as `GET /tasks` gives it, and its directory is the `path` that
 `GET /tasks` gives it at the deployed commit. Commits are read along first parents, so a merge is
@@ -781,16 +779,16 @@ and any other value than the full object name of a commit reachable from the dep
 refused with `400` `invalid`. The server hands out only cursors on the first-parent chain it
 lists, but a cursor it did not hand out, such as a commit of a merged side branch, is accepted too:
 the page continues from that commit along its own first parents, which never leaves what is
-reachable from the deployed commit. A missing, empty or repeated `task` is `400` `invalid`, and an
-unknown task and one without a `path`, such as a [mounted task](#mounted-tasks), whose files this
+reachable from the deployed commit. The [API document](#api-document) gives the parameters, the
+answer and the refusals. An unknown task and one without a `path`, such as a [mounted task](#mounted-tasks), whose files this
 repository does not hold, are `404` `not_found`. The tasks are read afresh for each request, as
 `GET /tasks` reads them, with the same deadline, so a deployed commit whose files [do not
 load](#a-workspace-that-does-not-load) is refused as `GET /tasks` refuses it, and a repository
 that cannot be read is `503` `unavailable`. The route exists only with `--ref`; without it the
 path is `404` `not_found`. Nothing is kept between requests.
 
-`GET /server` answers `{ "version" }`, the version of the server package, read once from its
-`package.json` at start-up, and nothing else. It reads no task file, no setting and no store, so it
+`GET /server` answers the version of the server package, read once from its `package.json` at
+start-up, and nothing else. It reads no task file, no setting and no store, so it
 answers the same also while the [workspace does not load](#a-workspace-that-does-not-load).
 
 `GET /settings` and `PUT /settings` read and replace the [settings document](#settings),
@@ -986,32 +984,35 @@ client that goes away stops its check, its listing and its worker, and so does s
 `check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
 embedding host can set both bounds as `checkLimits`.
 
-| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`  |                          | A list of runs or of contracts, the run statistics, the token counts, a run, a run's task source, the commit, the server's version, a task's history, the workspace's files or tasks, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, a file of the [web page](#web-page), the workflows' state, or a workflow's tick asked for whose poll returned no items                                                                                                                                                                                                                                                                                                                                                                                         |
-| `202`  |                          | A run was started, or a workflow's tick asked for started one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `204`  |                          | A secret was set or deleted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` and `/workflows/<id>/run` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document or the `secrets` of its write that break a rule, a secret's name or body that breaks a rule, a draft whose name, body or overlay is refused, a `GET /runs` or `/runs/stats` parameter is ill-formed, any query string of `GET /runs/tokens`, a `/history` without one `task` or with a cursor outside its history, a `/files` `commit` given twice or empty or without `--ref`, the engine refuses the run with `invalid`, or the tasks cannot be read for `/contracts`, `/files`, `/tasks` or `/history` |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `403`  | `publish_off`            | `/drafts` or `/drafts/<name>` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `403`  | `secrets_off`            | `PUT` or `DELETE /secrets/<name>`, or a `PUT /settings` that carries any `secrets`, on a database without `QUASIT_ENCRYPTION_KEY`, with a `message` naming the variable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `404`  | `not_found`              | No such path, `/pull`, `/drafts`, `/history` and a run's task source without `--ref` included, for `/history` no task of that name or one without a directory, for `/files?commit=` a name that is not the full name of the deployed commit or an ancestor of it, no draft of that name, no workflow of that ID, no task of that name in the workspace or at the run's commit, no such run in history, or, for a run's task source, a run that recorded no commit or an overlay, or a commit the repository no longer holds                                                                                                                                                                                                                                                             |
-| `405`  | `method_not_allowed`     | Another method on `/runs`, `/runs/stats`, `/runs/tokens`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/server`, `/history`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/workflows/<id>/run`, `/secrets`, `/secrets/<name>`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `409`  | `conflict`               | A `PUT /settings` or a draft's write names a version other than the one stored, or a settings write changed or removed a workflow while its tick asked for was in flight                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `409`  | `invalid`                | A workflow asked to tick breaks a rule, with the `message` a settings write gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `409`  | `running`                | A workflow asked to tick has a tick in flight, or a run it started is active and it allows no overlap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory, or a draft would be the 65th                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `502`  | `poll_failed`            | The poll of a workflow's tick asked for failed, with the source's code as `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history or the token counts cannot be read, the repository cannot be read for `/commit`, `/files`, `/tasks`, `/history`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or the workflows' trigger state cannot be read, or for a workflow's tick asked for read or written                                                                                                                                                                                                                                                                                                                    |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the commit, the files, the tasks or a task's history passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+The [API document](#api-document) lists the statuses of the operations it describes. This table
+covers the other routes, and the checks every request passes, which the document lists too.
+
+| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `200`  |                          | A list of runs, the workspace's files or tasks, a pull, a check, the settings, a list of drafts, a draft or its write or deletion, a file of the [web page](#web-page), or a workflow's tick asked for whose poll returned no items                                                                                                                                                                                                                                                                                                                                                                                            |
+| `202`  |                          | A run was started, or a workflow's tick asked for started one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `204`  |                          | A secret was set or deleted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` and `/workflows/<id>/run` neither empty nor `{}`, an overlay the catalog refuses or a save refuses, a settings document or the `secrets` of its write that break a rule, a secret's name or body that breaks a rule, a draft whose name, body or overlay is refused, a `GET /runs` parameter is ill-formed, a `/files` `commit` given twice or empty or without `--ref`, the engine refuses the run with `invalid`, or the tasks cannot be read for `/files` or `/tasks` |
+| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `403`  | `save_off`               | `POST /files` without `--save`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `403`  | `publish_off`            | `/drafts` or `/drafts/<name>` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `403`  | `secrets_off`            | `PUT` or `DELETE /secrets/<name>`, or a `PUT /settings` that carries any `secrets`, on a database without `QUASIT_ENCRYPTION_KEY`, with a `message` naming the variable                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `404`  | `not_found`              | No such path, `/pull` and `/drafts` without `--ref` included, for `/files?commit=` a name that is not the full name of the deployed commit or an ancestor of it, no draft of that name, no workflow of that ID, or no task of that name in the workspace                                                                                                                                                                                                                                                                                                                                                                       |
+| `405`  | `method_not_allowed`     | Another method on `/openapi.json`, `/runs`, `/runs/stats`, `/runs/tokens`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/server`, `/history`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/workflows/<id>/run`, `/secrets`, `/secrets/<name>`, `/drafts` or `/drafts/<name>`; `Allow` lists the methods                                                                                                                                                                                                                                                              |
+| `409`  | `conflict`               | A `PUT /settings` or a draft's write names a version other than the one stored, or a settings write changed or removed a workflow while its tick asked for was in flight                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `409`  | `invalid`                | A workflow asked to tick breaks a rule, with the `message` a settings write gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `409`  | `running`                | A workflow asked to tick has a tick in flight, or a run it started is active and it allows no overlap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory, or a draft would be the 65th                                                                                                                                                                                                                                                                                                                                                                        |
+| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `502`  | `poll_failed`            | The poll of a workflow's tick asked for failed, with the source's code as `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/files`, `/tasks`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the drafts cannot be read or stored, or for a workflow's tick asked for read or written                                                                                                                                                                                                                                                      |
+| `503`  | `closed`                 | The engine refuses the run with that code, or a pull is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 A request that does not reach the API, for example one whose `Host` cannot be parsed or an
 HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
@@ -1585,29 +1586,9 @@ so `30 23 * * *` does not run that day.
 
 ### Workflow state
 
-`GET /workflows/state` answers `200` with what the server remembers of each workflow between ticks
-and when it next ticks it, one entry for each workflow of the settings it runs on, in the
-document's order:
-
-```json
-{
-  "workflows": [
-    {
-      "id": "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11",
-      "polledAt": 1798761630000,
-      "nextAt": 1798761690000
-    },
-    {
-      "id": "7a3e52c4-1b8d-4e0a-b6f1-93d2c5a0e4f7",
-      "polledAt": 1798761630000,
-      "error": "unavailable"
-    },
-    { "id": "2b6f0d8a-5c1e-4f3b-9a7d-0e8c4b2a6d19", "nextAt": 1798761900000 }
-  ]
-}
-```
-
-Times are milliseconds since the Unix epoch, as a run's `startedAt` is. `polledAt` is when the
+`GET /workflows/state` answers what the server remembers of each workflow between ticks and when it
+next ticks it, one entry for each workflow of the settings it runs on, in the document's order, as
+the [API document](#api-document) describes it. Times are milliseconds since the Unix epoch, as a run's `startedAt` is. `polledAt` is when the
 workflow's last poll finished and `error` the error code it failed with, both from the
 [stored state](#polling) of the workflow and its source, so a workflow switched off keeps them.
 `polledAt` is absent before the first poll, and `error` when the last poll succeeded. A schedule
