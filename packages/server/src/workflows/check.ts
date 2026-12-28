@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { trigger as triggerShape } from "@quasit/catalog";
-import { type Json, type JsonObject, pinSchema, type TaskRevision } from "@quasit/core";
+import type { Json, JsonObject, TaskRevision } from "@quasit/core";
 
 import { defaultZone } from "../triggers/schedule-settings.js";
-import { property, triggerSource } from "../triggers/source.js";
+import { triggerSource } from "../triggers/source.js";
 import type { ServerTrigger } from "../triggers/server-trigger.js";
+
+import { fixedInput } from "./input.js";
 
 /** A rule an enabled workflow breaks: its error code, the JSON Pointer of what breaks it, and the rule at that path. */
 export class WorkflowProblem extends Error {
@@ -61,25 +63,16 @@ export function workflowTrigger(tasks: Tasks, workflow: JsonObject, at: string):
   const fail = (code: string, field: string, rule: string) => new WorkflowProblem(code, at + field, rule);
   const { id, name, task } = workflow as { id: string; name: string; task: string };
   const manifest = tasks.get(task)?.manifest;
-  if (!manifest) throw fail("unknown_task", "/task", "Unknown task");
-  if (property(manifest.input, "items") === undefined)
-    throw fail("input_without_items", "/task", "The input schema of the task declares no items property");
-  const input = (workflow.input ?? {}) as JsonObject;
-  if (Object.hasOwn(input, "items"))
-    throw fail("input_holds_items", "/input", "The fixed input holds items, which only the trigger supplies");
-  let schema = manifest.input;
-  try {
-    if (Object.keys(input).length) schema = pinSchema(manifest.input, input).input;
-  } catch {
-    throw fail("input_refused", "/input", "The input schema of the task refuses the fixed input");
+  if (!manifest) {
+    throw fail("unknown_task", "/task", "Unknown task");
   }
-  const required = Array.isArray(schema.required) ? schema.required : [];
-  if (required.some(key => key !== "items"))
-    throw fail("input_incomplete", "/input", "The input schema of the task requires a property the input does not fix");
+  const input = fixedInput(manifest, workflow, fail);
   const trigger = shapedTrigger(workflow.trigger, at + "/trigger");
   const source = triggerSource(tasks, trigger, (code, field, rule) => fail(code, "/trigger" + field, rule));
   const identity = { id, name, task, input, overlap: trigger.overlap, config: [task, input, { ...trigger }] };
-  if ("schedule" in source) return { ...identity, schedule: source.schedule };
+  if ("schedule" in source) {
+    return { ...identity, schedule: source.schedule };
+  }
   return { ...identity, ...source, stateKey: stateKey(id, source.source) };
 }
 
@@ -97,9 +90,13 @@ export function workflowTriggers(workflows: readonly JsonObject[], tasks: Tasks)
     try {
       (enabled ? triggers : idle).push(workflowTrigger(tasks, workflow, "/settings/workflows/" + String(index)));
     } catch (problem) {
-      if (!(problem instanceof WorkflowProblem)) throw problem;
+      if (!(problem instanceof WorkflowProblem)) {
+        throw problem;
+      }
       const { id, name } = workflow as { id: string; name: string };
-      if (enabled) broken.push({ index, id, name, problem });
+      if (enabled) {
+        broken.push({ index, id, name, problem });
+      }
     }
   }
   return { triggers, idle, broken };

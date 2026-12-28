@@ -25,6 +25,26 @@ export interface WorkflowHost {
   readonly run: (triggers: readonly ServerTrigger[], idle: readonly ServerTrigger[]) => void;
 }
 
+/** Log the workspace's files as broken when they have just stopped loading. */
+function reportWorkspace(host: WorkflowHost, deployed: Deployed, workspace: Deployed["problem"]) {
+  const { code, message } = deployed.problem ?? {};
+  if (code && message && !workspace) {
+    host.log({ level: "error", msg: "workspace broken", code, message });
+  }
+}
+
+/** Log and notify each workflow of `broken` that was not broken `before`. */
+function reportBroken(host: WorkflowHost, broken: readonly BrokenWorkflow[], before: readonly BrokenWorkflow[]) {
+  const was = new Set(before.map(({ id }) => id));
+  for (const { id, name, problem } of broken) {
+    if (was.has(id)) {
+      continue;
+    }
+    host.log({ level: "error", msg: "workflow broken", workflow: id, name, code: problem.code });
+    host.notifier.send({ event: "workflow broken", workflow: id, name, code: problem.code });
+  }
+}
+
 /**
  * Keep the scheduler on the enabled workflows of the stored settings, `stored` at start-up, and the rest on its other
  * parts. A workflow that breaks a rule over the tasks it runs over is broken: it starts nothing, and is logged
@@ -38,21 +58,11 @@ export function workflowGate(host: WorkflowHost, stored: StoredSettings) {
   let workspace: Deployed["problem"];
   /** Work out again what is broken over `deployed`, report what has just broken, and run the rest. */
   function apply(deployed: Deployed) {
-    const { code, message } = deployed.problem ?? {};
-    if (code && message && !workspace) {
-      host.log({ level: "error", msg: "workspace broken", code, message });
-    }
+    reportWorkspace(host, deployed, workspace);
     workspace = deployed.problem;
     host.parts.apply(kept, deployed);
     const checked = workflowTriggers(kept.workflows, deployed.tasks);
-    const before = new Set(broken.map(({ id }) => id));
-    for (const { id, name, problem } of checked.broken) {
-      if (before.has(id)) {
-        continue;
-      }
-      host.log({ level: "error", msg: "workflow broken", workflow: id, name, code: problem.code });
-      host.notifier.send({ event: "workflow broken", workflow: id, name, code: problem.code });
-    }
+    reportBroken(host, checked.broken, broken);
     broken = checked.broken;
     host.run(checked.triggers, checked.idle);
   }
