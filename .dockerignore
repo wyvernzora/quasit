@@ -19,7 +19,9 @@
 # Inside what is let through, drop what the build makes or must never see.
 **/.git
 **/*.tsbuildinfo
-packages/*/src/**/history
+packages/*/src/**/history/*/run.json
+packages/*/src/**/history/*/run.tmp
+packages/*/src/**/history/*/trace.jsonl
 **/.env
 **/.env.*
 **/.DS_Store
