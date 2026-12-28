@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { type ApiDocument, apiDocument } from "@quasit/api";
 
 import { requestChecks } from "../src/request-check.js";
+import { checkedParameters } from "../src/request-values.js";
 
 /** One operation with path and query parameters and a body, whose `secrets` is a map keyed by data. */
 const document = {
@@ -202,6 +203,19 @@ test("a parameter's value is read as the type its schema declares when it is wri
       invalid("query/flag must be boolean"),
     ]);
   }
+});
+
+test("the route reads the parameters the check accepted, each as its schema's type", async () => {
+  const parameters = [
+    { name: "id", in: "path", required: true, schema: { type: "integer" } },
+    { name: "limit", in: "query", schema: { type: "integer" } },
+    { name: "flag", in: "query", schema: { type: "boolean" } },
+    { name: "tag", in: "query", schema: { type: "string" } },
+  ];
+  const checks = requestChecks(documentOf("get", { parameters }))("op");
+  const app = new Hono().get("/items/:id", checks, c => c.json(checkedParameters(c)));
+  const response = await app.request("/items/7?limit=12&flag=false&tag=5&other=x");
+  expect(await response.json()).toEqual({ path: { id: 7 }, query: { limit: 12, flag: false, tag: "5" } });
 });
 
 test("a path parameter is read as its schema's type too, and text stays text", async () => {

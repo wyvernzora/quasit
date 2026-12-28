@@ -2,6 +2,26 @@ import type { Context } from "hono";
 
 import type { Found } from "./request-schema.js";
 
+/** A request's path and query parameters as `checked` held them to the document, each as its schema's type. */
+export interface CheckedParameters {
+  readonly path: Readonly<Record<string, unknown>>;
+  readonly query: Readonly<Record<string, unknown>>;
+}
+
+declare module "hono" {
+  interface ContextVariableMap {
+    checkedParameters: CheckedParameters;
+  }
+}
+
+/**
+ * The parameters `checked` accepted for this request, which a route reads in place of the request's text, so a number
+ * or a flag is read once, as the document declares it.
+ */
+export function checkedParameters(c: Context): CheckedParameters {
+  return c.get("checkedParameters");
+}
+
 const integer = /^-?(0|[1-9]\d*)$/;
 const decimal = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 
@@ -23,7 +43,7 @@ function typed(text: string, type: unknown) {
  * The request's path and query parameters that the operation declares, each as its schema's type. A query parameter
  * given more than once is all its values as text, which the schema of a single value refuses.
  */
-export function parameterValues(c: Context, { parameters }: Found) {
+export function parameterValues(c: Context, { parameters }: Found): CheckedParameters {
   const path: Record<string, unknown> = {};
   const query: Record<string, unknown> = {};
   for (const { name, in: place, schema } of parameters.map(({ parameter }) => parameter)) {
