@@ -1,6 +1,6 @@
 import type { Json, TaskManifest } from "@quasit/core";
 
-import { fields, name, text } from "../manifest/fields.js";
+import { knownFields, nonemptyText, taskName } from "../manifest/fields.js";
 import { parseYaml } from "../manifest/yaml.js";
 
 /** A directory of tasks from elsewhere in the workspace, whose tasks are named under `namespace`. */
@@ -15,7 +15,7 @@ export interface Mount {
 /** One segment of a name, as a directory under tasks/ must be. */
 function segment(value: string, path: string) {
   if (value.includes("/")) throw new Error("Invalid name at " + path);
-  return name(value, path);
+  return taskName(value, path);
 }
 
 function grants(value: Json | undefined, path: string) {
@@ -23,8 +23,8 @@ function grants(value: Json | undefined, path: string) {
   if (!Array.isArray(value)) throw new Error("Expected an array at " + path);
   return value.map((item, index) => {
     const at = path + "/" + String(index);
-    const grant = text(item, at);
-    name(grant.endsWith("/*") ? grant.slice(0, -2) : grant, at);
+    const grant = nonemptyText(item, at);
+    taskName(grant.endsWith("/*") ? grant.slice(0, -2) : grant, at);
     return grant;
   });
 }
@@ -45,9 +45,9 @@ export function parseMounts(source: string, taken: readonly string[]): Mount[] {
     const at = "/" + namespace;
     segment(namespace, at);
     if (taken.includes(namespace)) throw new Error("The namespace " + namespace + " is a directory of tasks/ at " + at);
-    const data = fields(entry, at, ["path", "grants"]);
+    const data = knownFields(entry, at, ["path", "grants"]);
     // Every component is checked as a name is, so none is empty, `.` or `..` and none reads as a pathspec.
-    const path = name(data.path, at + "/path");
+    const path = taskName(data.path, at + "/path");
     if (contains("tasks", path)) throw new Error("A mount's path may not lie in tasks/ at " + at + "/path");
     const other = [...paths].find(([known]) => contains(known, path) || contains(path, known))?.[1];
     if (other !== undefined)

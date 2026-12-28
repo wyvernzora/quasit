@@ -1,7 +1,7 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import { isCaseFile } from "../case/file.js";
-import { name } from "../manifest/fields.js";
+import { taskName } from "../manifest/fields.js";
 import { markers, type Formats } from "../task/load.js";
 
 /** Bounds on every path, fixed because a load walks a path's directories one call deeper each. */
@@ -46,7 +46,7 @@ export function checkPath(path: string, files: readonly string[]) {
     refuse(path, "A path may hold at most " + String(overlayPaths.maxDirectories) + " directories below " + root + "/");
   for (const directory of directories) {
     try {
-      name(directory, path);
+      taskName(directory, path);
     } catch {
       refuse(path, "Invalid directory name " + JSON.stringify(directory));
     }

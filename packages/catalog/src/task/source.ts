@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { name as validName } from "../manifest/fields.js";
+import { taskName } from "../manifest/fields.js";
 
 export interface Entry {
   name: string;
@@ -36,7 +36,7 @@ export async function* directories(
     if (markers.includes(entry.name)) {
       if (entry.kind !== "file") throw new Error("Expected a regular file: " + path);
       files.add(entry.name);
-    } else if (entry.kind === "directory") children.push(validName(entry.name, path));
+    } else if (entry.kind === "directory") children.push(taskName(entry.name, path));
   }
   if (files.size && !name) throw new Error("Place task files in a named directory under " + directory);
   if (files.size || (name && !children.length)) yield { directory, name, files };
