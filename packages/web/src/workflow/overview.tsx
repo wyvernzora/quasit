@@ -1,7 +1,8 @@
 import { type CallNode, type ContractsAnswer, mayCall } from "../tasks/may-call.js";
 import { inputText } from "../overview/bindings.js";
 import { Arrow } from "../overview/arrow.js";
-import { Box, BoxColumn } from "../overview/box.js";
+import { Box } from "../overview/box.js";
+import { BoxColumn } from "../overview/column.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { ReadFailure } from "../controls/read-failure.js";
 import { taskHash } from "../routes/hashes.js";
