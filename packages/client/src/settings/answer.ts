@@ -14,7 +14,7 @@ const isVersion = (value: unknown): value is number =>
  * `problems` are left out: they are what the server makes of the document, not part of it.
  */
 export async function readSettings(server: string, timeoutMs = 30_000): Promise<StoredSettings> {
-  const body = await requestServer(server, "/settings", timeoutMs);
+  const body = await requestServer(server, "/settings", { timeoutMs });
   if (!isObject(body) || !isVersion(body.version) || !isObject(body.settings))
     throw new ClientError("The server's answer is not a settings document");
   return { version: body.version, settings: body.settings };
@@ -36,11 +36,13 @@ const conflict = "The server answered 409 conflict";
 export async function applySettings(server: string, settings: unknown, timeoutMs = 30_000): Promise<AppliedSettings> {
   const { version } = await readSettings(server, timeoutMs);
   const sent = JSON.stringify({ version, settings });
-  const body = await requestServer(server, "/settings", timeoutMs, sent, 200, "PUT").catch((error: unknown) => {
-    if (error instanceof ClientError && error.message === conflict)
-      throw new ClientError(conflict + ": the settings changed after they were read, so run the command again");
-    throw error;
-  });
+  const body = await requestServer(server, "/settings", { timeoutMs, body: sent, method: "PUT" }).catch(
+    (error: unknown) => {
+      if (error instanceof ClientError && error.message === conflict)
+        throw new ClientError(conflict + ": the settings changed after they were read, so run the command again");
+      throw error;
+    },
+  );
   if (!isObject(body) || !isVersion(body.version) || !Array.isArray(body.problems))
     throw new ClientError("The server's answer is not a stored settings document");
   return { version: body.version, problems: body.problems };

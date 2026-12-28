@@ -24,23 +24,25 @@ function parsed(text: string): unknown {
   }
 }
 
+export interface ServerRequest {
+  readonly timeoutMs: number;
+  readonly body?: string | undefined;
+  readonly expected?: number;
+  readonly method?: string;
+}
+
 /**
  * Send one request to `path` of the server at `server` and resolve with the JSON of an answer of status `expected`,
  * `200` unless given, waiting `timeoutMs` at most for the whole answer. Without a body it is a `GET`, and with one a
  * `POST` unless `method` names another. A URL that is not `http:` on a loopback host is refused before any request is sent,
  * and a redirect is not followed, so no request leaves the machine. Any other status rejects with its code.
  */
-export async function requestServer(
-  server: string,
-  path: string,
-  timeoutMs: number,
-  body?: string,
-  expected = 200,
-  method = "POST",
-): Promise<unknown> {
+export async function requestServer(server: string, path: string, request: ServerRequest): Promise<unknown> {
+  const { timeoutMs, body, expected = 200, method = "POST" } = request;
   const base = serverUrl(server);
-  if (!base)
+  if (!base) {
     throw new ClientError("The server must be an http: URL on localhost or 127.0.0.1, with no user or password");
+  }
   let status: number;
   let text: string;
   try {
@@ -56,22 +58,31 @@ export async function requestServer(
   }
   const answer = parsed(text);
   if (status !== expected) {
-    // Only a code of the API's own shape is printed, so the line stays one line of the API's words.
-    const code =
-      isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
-        ? " " + answer.code
-        : "";
-    // The one message the API sends is the catalog's refusal of an overlay or of the workspace under it, which names the
-    // path at fault. It is quoted as JSON, so it stays one line and its controls are escaped.
-    const refusal = { status, answer };
-    if (status === 400 && code === " invalid" && isObject(answer) && typeof answer.message === "string")
-      throw new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message), refusal);
-    if (status === 403 && code === " overlays_off")
-      throw new ClientError(
-        "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",
-        refusal,
-      );
-    throw new ClientError(`The server answered ${String(status)}${code}`, refusal);
+    throw refusalError(status, answer);
   }
   return answer;
+}
+
+function answerCode(answer: unknown) {
+  // Only a code of the API's own shape is printed, so the line stays one line of the API's words.
+  return isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
+    ? " " + answer.code
+    : "";
+}
+
+function refusalError(status: number, answer: unknown) {
+  const code = answerCode(answer);
+  // The one message the API sends is the catalog's refusal of an overlay or of the workspace under it, which names the
+  // path at fault. It is quoted as JSON, so it stays one line and its controls are escaped.
+  const refusal = { status, answer };
+  if (status === 400 && code === " invalid" && isObject(answer) && typeof answer.message === "string") {
+    return new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message), refusal);
+  }
+  if (status === 403 && code === " overlays_off") {
+    return new ClientError(
+      "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",
+      refusal,
+    );
+  }
+  return new ClientError(`The server answered ${String(status)}${code}`, refusal);
 }

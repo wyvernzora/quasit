@@ -39,7 +39,7 @@ function isAnswer(value: unknown): value is RunAnswer {
  * server loads the overlaid workspace first and may take a check's deadline doing so.
  */
 export async function startRun(server: string, body: object, timeoutMs = "overlay" in body ? 120_000 : 30_000) {
-  const answer = await requestServer(server, "/runs", timeoutMs, JSON.stringify(body), 202);
+  const answer = await requestServer(server, "/runs", { timeoutMs, body: JSON.stringify(body), expected: 202 });
   if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId))
     throw new ClientError("The server's answer is not a started run");
   return answer.runId;
@@ -47,7 +47,7 @@ export async function startRun(server: string, body: object, timeoutMs = "overla
 
 /** Read a run with `GET /runs/<runId>`. */
 export async function readRun(server: string, id: string, timeoutMs = 30_000) {
-  const answer = await requestServer(server, "/runs/" + id, timeoutMs);
+  const answer = await requestServer(server, "/runs/" + id, { timeoutMs });
   if (!isAnswer(answer)) throw new ClientError("The server's answer is not a run");
   return answer;
 }

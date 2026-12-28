@@ -10,7 +10,7 @@ export type Overlay = Record<string, string | null>;
 
 /** The commit the server runs, or undefined when it reads a working tree. */
 export async function serverCommit(server: string) {
-  const answer = await requestServer(server, "/commit", 30_000);
+  const answer = await requestServer(server, "/commit", { timeoutMs: 30_000 });
   const commit = isObject(answer) ? answer.commit : null;
   if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)))
     return commit;

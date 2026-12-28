@@ -78,7 +78,10 @@ function isAnswer(value: unknown): value is CheckAnswer {
  * whole answer: a check may wait in line and then work for a minute.
  */
 export async function checkWorkspace(server: string, timeoutMs = 120_000, overlay?: Overlay): Promise<CheckAnswer> {
-  const body = await requestServer(server, "/check", timeoutMs, JSON.stringify(overlay ? { overlay } : {}));
+  const body = await requestServer(server, "/check", {
+    timeoutMs,
+    body: JSON.stringify(overlay ? { overlay } : {}),
+  });
   if (!isAnswer(body)) throw new ClientError("The server's answer is not a check");
   return body;
 }
