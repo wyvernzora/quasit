@@ -6,6 +6,7 @@ import { Icon } from "./icon.js";
 import { ReadFailure } from "./read-failure.js";
 import { statusLook } from "./run-status.js";
 import { RunWatch, type WatchFailure } from "./run-watch.js";
+import { TestCompare } from "./test-compare.js";
 import { endText, resultLabel } from "./test-outcome.js";
 import { TestResultView } from "./test-result-view.js";
 import type { TestResult } from "./test-store.js";
@@ -26,8 +27,9 @@ interface Props {
 
 /**
  * The tests run since the page was loaded, a button each with its status, the newest selected, and the calls of the
- * selected one, or why its run could not be read, with a button that reads it again. A toast tells when each ends,
- * with the run it was recorded as and the calls it made for real. Only the runs of the tests listed are held.
+ * selected one, or why its run could not be read, with a button that reads it again, and two of them compared. A
+ * toast tells when each ends, with the run it was recorded as and the calls it made for real. Only the runs of the
+ * tests listed are held.
  */
 export function TestResults({ tests, shown }: Props) {
   const say = useSay();
@@ -87,6 +89,7 @@ export function TestResults({ tests, shown }: Props) {
       {selected && (!failure || answers.has(selected.runId)) && (
         <TestResultView key={selected.runId} test={selected} answer={answers.get(selected.runId)} />
       )}
+      {tests.length > 1 && <TestCompare {...{ tests, answers, failures }} />}
     </section>
   );
 }
