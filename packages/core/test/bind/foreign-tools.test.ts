@@ -71,11 +71,12 @@ it("binds a foreign host tool and validates its arguments and result against the
     expect(tools).toEqual([
       { name: "lookup", description: contract.description, input, output, schemaTier: "foreign" },
     ]);
-    for (const args of [{ target: "7" }, { target: 0 }, { target: 7, extra: true }])
+    for (const args of [{ target: "7" }, { target: 0 }, { target: 7, extra: true }]) {
       await expect(call("lookup", args)).rejects.toMatchObject({
         code: codes.invalid,
         message: "Invalid arguments for lookup",
       });
+    }
     expect(execute).not.toHaveBeenCalled();
     await expect(call("lookup", { target: 7 })).resolves.toEqual({ status: "open", note: null });
     await expect(call("lookup", { target: "ord-7" })).rejects.toMatchObject({
@@ -99,12 +100,13 @@ it("keeps manifests and undeclared host tools on the strict subset", async () =>
   await expect(invoke(task({ tools: [], input: { ...id, $defs: {} } }), [foreign], fake)).rejects.toMatchObject({
     code: codes.invalid,
   });
-  for (const schemaTier of [undefined, "strict" as const])
+  for (const schemaTier of [undefined, "strict" as const]) {
     await expect(
       invoke(task(), [{ contract, execute, ...(schemaTier && { schemaTier }) }], fake),
     ).rejects.toMatchObject({
       code: codes.invalid,
     });
+  }
   expect(fake.open).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
 });
