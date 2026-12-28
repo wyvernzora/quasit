@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
 import { ApiError } from "../../../src/api/client.js";
-import { entryBody, refusal, refusedField, removalBody } from "../../../src/connections/drawer/write.js";
+import { refusal, refusedField } from "../../../src/connections/drawer/refusal.js";
+import { entryBody, removalBody } from "../../../src/connections/drawer/write.js";
 import type { SettingsAnswer } from "../../../src/settings/document.js";
 
 const answer = (version: number, connections: object): SettingsAnswer => ({
