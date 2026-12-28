@@ -1,6 +1,5 @@
 import type { RunSummary } from "../api/client.js";
 import { callName, failureText, writeNote } from "../trace/call-facts.js";
-import { timingText } from "../trace/timing.js";
 import { JsonBlock, Part } from "../code/blocks.js";
 import { Icon } from "../controls/icon.js";
 import { Panel } from "../controls/panel.js";
@@ -10,7 +9,7 @@ import type { Call } from "../trace/call-tree.js";
 import type { Sources } from "./source.js";
 import { CodeThatRan } from "./code-that-ran.js";
 import { CallExtras } from "./call-extras.js";
-import { tokenRows, tokensTitle } from "./call-code.js";
+import { timingPart, tokensPart } from "./call-figures.js";
 
 interface Props {
   readonly run: RunSummary;
@@ -32,6 +31,24 @@ function noOutput(call: Call) {
   return "No output: the call " + (call.status === "failed" ? "failed" : "did not finish") + ".";
 }
 
+function failureLine(failure: string) {
+  return (
+    <div className="flex items-start gap-1.5 font-semibold text-bad">
+      <Icon name="failed" className="mt-0.5" />
+      <span>{failure}</span>
+    </div>
+  );
+}
+
+function writeLine(wrote: string) {
+  return (
+    <div className="flex items-center gap-2 font-semibold text-warn">
+      <Icon name="write" />
+      {wrote}
+    </div>
+  );
+}
+
 /**
  * The selected call as the design's panel shows it: its name and status, how it failed and what it wrote, its input
  * and output, when it ran, the tokens an inference call reported and the code it ran, then what else the trace holds.
@@ -48,18 +65,8 @@ export function CallPanel({ run, call, root, incompleteTail, sources, load }: Pr
         </h2>
         <RunStatus status={call.status} />
       </div>
-      {failure && (
-        <div className="flex items-start gap-1.5 font-semibold text-bad">
-          <Icon name="failed" className="mt-0.5" />
-          <span>{failure}</span>
-        </div>
-      )}
-      {wrote && (
-        <div className="flex items-center gap-2 font-semibold text-warn">
-          <Icon name="write" />
-          {wrote}
-        </div>
-      )}
+      {failure && failureLine(failure)}
+      {wrote && writeLine(wrote)}
       <div className="grid grid-cols-2 gap-3">
         <Part title="Input">
           <JsonBlock payload={call.input} />
@@ -68,30 +75,8 @@ export function CallPanel({ run, call, root, incompleteTail, sources, load }: Pr
           <JsonBlock payload={call.output} none={none} />
         </Part>
       </div>
-      <Part title="Timing">
-        <span>{timingText(call, root, Date.now())}</span>
-        {call.retries.map((reason, index) => (
-          <span key={index} className="text-[12.5px] text-muted-foreground">
-            Asked the model again: {reason}
-          </span>
-        ))}
-      </Part>
-      {call.usage && (
-        <Part title={tokensTitle(call.usage)}>
-          <table className="max-w-[360px] border-separate border-spacing-0 overflow-clip rounded-lg border bg-card">
-            <tbody>
-              {tokenRows(call.usage).map(([label, value]) => (
-                <tr key={label} className="[&:last-child>*]:border-b-0">
-                  <th scope="row" className="border-b border-hairline px-2.5 py-1 text-left font-medium">
-                    {label}
-                  </th>
-                  <td className="border-b border-hairline px-2.5 py-1 text-right font-mono text-[12.5px]">{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Part>
-      )}
+      {timingPart(call, root)}
+      {call.usage && tokensPart(call.usage)}
       <CodeThatRan {...{ run, call, sources, load }} />
       <CallExtras call={call} test={run.test === true} incompleteTail={incompleteTail} />
     </Panel>
