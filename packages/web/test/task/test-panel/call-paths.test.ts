@@ -22,7 +22,9 @@ test("ten tasks that each may call the others stop at the ceiling, which is said
     tools: names.filter(other => other !== name).map(target => ({ alias: target.slice(5), target })),
   }));
   const first = mesh[0];
-  if (!first) throw new Error("No mesh");
+  if (!first) {
+    throw new Error("No mesh");
+  }
   const listed = callPaths(first, mesh, contracts, []);
   expect(listed.rows).toHaveLength(pathCeiling);
   expect(listed.cut).toBe(true);

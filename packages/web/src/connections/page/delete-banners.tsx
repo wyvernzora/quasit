@@ -19,7 +19,9 @@ export function Refused({ text }: { readonly text: string }) {
 
 /** In the delete's place until the tasks are read: that they are being read, or that they could not be. */
 export function TasksUnread({ failed, onRetry }: { readonly failed: boolean; readonly onRetry: () => void }) {
-  if (!failed) return <p className="text-muted-foreground">Reading the tasks…</p>;
+  if (!failed) {
+    return <p className="text-muted-foreground">Reading the tasks…</p>;
+  }
   return (
     <p role="alert" className="flex flex-wrap items-center gap-2.5 text-bad">
       The tasks could not be read, so it is not known whether a task uses it.

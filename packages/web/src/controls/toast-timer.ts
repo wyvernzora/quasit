@@ -18,11 +18,12 @@ export function toastTimer(close: () => void, ms = toastMs) {
   };
   const start = () => {
     stop();
-    if (holds.size === 0)
+    if (holds.size === 0) {
       timer = setTimeout(() => {
         timer = undefined;
         close();
       }, ms);
+    }
   };
   return {
     /** A toast was shown, or replaced the one shown. */
@@ -32,7 +33,9 @@ export function toastTimer(close: () => void, ms = toastMs) {
       if (on) {
         holds.add(by);
         stop();
-      } else if (holds.delete(by)) start();
+      } else if (holds.delete(by)) {
+        start();
+      }
     },
     /** The toast is gone. */
     closed: () => {

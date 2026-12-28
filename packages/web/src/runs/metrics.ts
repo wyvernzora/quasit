@@ -57,15 +57,21 @@ export interface Tile {
  * with no run after one with some is down 100%.
  */
 function change({ runs, previousRuns }: RunStats, before: string) {
-  if (runs && !previousRuns) return "None in " + before;
+  if (runs && !previousRuns) {
+    return "None in " + before;
+  }
   const percent = previousRuns ? Math.round(((runs - previousRuns) / previousRuns) * 100) : 0;
-  if (percent === 0) return "Same as " + before;
+  if (percent === 0) {
+    return "Same as " + before;
+  }
   return (percent > 0 ? "Up " : "Down ") + String(Math.abs(percent)) + "% on " + before;
 }
 
 /** The failures as a share of the runs. */
 function share(failed: number, runs: number) {
-  if (!failed) return "No failures";
+  if (!failed) {
+    return "No failures";
+  }
   const percent = runs ? (failed / runs) * 100 : 0;
   return (percent < 0.1 ? "Under 0.1%" : percent.toFixed(1) + "%") + " of runs";
 }

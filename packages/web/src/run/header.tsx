@@ -59,9 +59,13 @@ export function RunPageHeader({ run, input }: Props) {
   const again = runAgain(run, input, starting);
   const look = statusLook(run.status);
   const start = () => {
-    if (starting) return;
+    if (starting) {
+      return;
+    }
     void rerun(run, input?.value).then(outcome => {
-      if ("runId" in outcome && stillOn(run.runId, location.hash)) location.hash = runHash(outcome.runId);
+      if ("runId" in outcome && stillOn(run.runId, location.hash)) {
+        location.hash = runHash(outcome.runId);
+      }
     });
   };
   return (

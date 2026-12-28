@@ -43,10 +43,14 @@ export function attentionStore({ load, now, visible, storage }: Needs) {
   const listeners = new Set<() => void>();
   const set = (next: Attention) => {
     state = next;
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
   };
   const read = () => {
-    if (reading) return;
+    if (reading) {
+      return;
+    }
     reading = true;
     const since = dayStart(now());
     load().then(
@@ -73,7 +77,9 @@ export function attentionStore({ load, now, visible, storage }: Needs) {
     start() {
       read();
       const timer = setInterval(() => {
-        if (visible()) read();
+        if (visible()) {
+          read();
+        }
       }, attentionMs);
       return () => {
         clearInterval(timer);
@@ -82,7 +88,9 @@ export function attentionStore({ load, now, visible, storage }: Needs) {
     /** Mark the failed runs listed now as seen and say how many they were. */
     markSeen() {
       const listed = unseen(state);
-      if (listed.length === 0) return 0;
+      if (listed.length === 0) {
+        return 0;
+      }
       // Another page of this browser may have marked newer runs since this one read: its time is never lowered.
       const seen = Math.max(seenTime(listed), keptSeen() ?? -Infinity);
       storage.setItem(seenKey, JSON.stringify(seen));

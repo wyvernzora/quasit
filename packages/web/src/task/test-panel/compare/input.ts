@@ -13,9 +13,12 @@ function values(
   into = new Map<string, { path: string; value: unknown }>(),
 ) {
   const object = typeof value === "object" && value !== null && !Array.isArray(value);
-  if (!object || (path.length && !Object.keys(value).length))
+  if (!object || (path.length && !Object.keys(value).length)) {
     return into.set(JSON.stringify(path), { path: path.join("."), value });
-  for (const [key, inner] of Object.entries(value)) values(inner, [...path, key], into);
+  }
+  for (const [key, inner] of Object.entries(value)) {
+    values(inner, [...path, key], into);
+  }
   return into;
 }
 

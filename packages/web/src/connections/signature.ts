@@ -11,8 +11,12 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 /** A schema's `type` as written: one name, or several joined by `|`. */
 function typeOf(schema: Record<string, unknown>) {
   const { type } = schema;
-  if (typeof type === "string") return type;
-  if (Array.isArray(type) && type.length > 0 && type.every(each => typeof each === "string")) return type.join(" | ");
+  if (typeof type === "string") {
+    return type;
+  }
+  if (Array.isArray(type) && type.length > 0 && type.every(each => typeof each === "string")) {
+    return type.join(" | ");
+  }
   return undefined;
 }
 
@@ -30,19 +34,29 @@ export function signature(schema: unknown): string {
 }
 
 function brief(schema: unknown, depth: number): string {
-  if (!isObject(schema)) return "{…}";
+  if (!isObject(schema)) {
+    return "{…}";
+  }
   const { properties, required, items } = schema;
   if (isObject(properties)) {
     const entries = Object.entries(properties);
-    if (entries.length === 0) return "{}";
-    if (depth >= depthShown) return "{…}";
+    if (entries.length === 0) {
+      return "{}";
+    }
+    if (depth >= depthShown) {
+      return "{…}";
+    }
     const listed: unknown[] = Array.isArray(required) ? required : [];
     const fields = entries
       .slice(0, propertiesShown)
       .map(([name, property]) => name + (listed.includes(name) ? "" : "?") + ": " + brief(property, depth + 1));
-    if (entries.length > propertiesShown) fields.push("…");
+    if (entries.length > propertiesShown) {
+      fields.push("…");
+    }
     return "{ " + fields.join("; ") + " }";
   }
-  if (schema.type === "array" && isObject(items)) return (depth >= depthShown ? "…" : brief(items, depth + 1)) + "[]";
+  if (schema.type === "array" && isObject(items)) {
+    return (depth >= depthShown ? "…" : brief(items, depth + 1)) + "[]";
+  }
   return typeOf(schema) ?? "{…}";
 }

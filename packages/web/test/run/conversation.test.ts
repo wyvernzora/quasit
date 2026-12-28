@@ -8,7 +8,9 @@ import { corrected, inProgress } from "../support/traces.js";
 
 const classify = (events: Parameters<typeof callTree>[0], status: string): Call => {
   const found = findCall(callTree(events, status), "classify");
-  if (!found) throw new Error("Missing the classifier");
+  if (!found) {
+    throw new Error("Missing the classifier");
+  }
   return found;
 };
 

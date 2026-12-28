@@ -28,7 +28,9 @@ const drivers: Readonly<Record<string, string>> = { mcp: "MCP", http: "HTTP" };
 
 /** What a tool is, in words: the server's own, or a connection's by its driver. */
 export function toolLabel(call: Call) {
-  if (call.driver === "host") return "Built-in tool";
+  if (call.driver === "host") {
+    return "Built-in tool";
+  }
   return (drivers[call.driver] ?? call.driver) + " tool of " + connectionOf(call);
 }
 
@@ -37,15 +39,25 @@ export function toolLabel(call: Call) {
  * types, a hidden value as such wherever it is, and an object or array `maxDepth` levels down as `…`.
  */
 function shape(value: unknown, hidden: readonly JsonPath[], path: JsonPath = []): string {
-  if (isHidden(hidden, path)) return "redacted";
-  if (path.length >= maxDepth && typeof value === "object" && value !== null) return "…";
-  if (value === null) return "null";
+  if (isHidden(hidden, path)) {
+    return "redacted";
+  }
+  if (path.length >= maxDepth && typeof value === "object" && value !== null) {
+    return "…";
+  }
+  if (value === null) {
+    return "null";
+  }
   if (Array.isArray(value)) {
     const members = [...new Set(value.map((item, index) => shape(item, hidden, [...path, String(index)])))];
-    if (!members.length) return "[]";
+    if (!members.length) {
+      return "[]";
+    }
     return (members.length === 1 ? (members[0] ?? "") : "(" + members.join(" | ") + ")") + "[]";
   }
-  if (typeof value !== "object") return typeof value;
+  if (typeof value !== "object") {
+    return typeof value;
+  }
   const fields = Object.entries(value as Record<string, unknown>).map(
     ([key, item]) => key + ": " + shape(item, hidden, [...path, key]),
   );

@@ -106,7 +106,9 @@ test("a call of a target the panel pinned reads Pinned, also when the server ans
   const pinned = new Set(["kv/get", "kv/del", "kv/put"]);
   const word = (name: string) => {
     const call = calls.get(name);
-    if (!call) throw new Error("No call " + name);
+    if (!call) {
+      throw new Error("No call " + name);
+    }
     return [answeredWord(call, pinned), modeWord(call, pinned)];
   };
   expect(word("kv/get")).toEqual(["Pinned", "Pinned"]);
@@ -115,6 +117,8 @@ test("a call of a target the panel pinned reads Pinned, also when the server ans
   // A pinned target's call with another input was made or refused, not answered.
   expect(word("kv/del")).toEqual([undefined, "Live"]);
   expect(word("kv/put")).toEqual([undefined, "Refused"]);
-  if (!top) throw new Error("No root");
+  if (!top) {
+    throw new Error("No root");
+  }
   expect(modeWord(top, pinned)).toBe("Live");
 });

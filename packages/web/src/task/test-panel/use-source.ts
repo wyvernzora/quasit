@@ -24,9 +24,13 @@ const isRun = (answer: unknown): answer is RunAnswer =>
  */
 export const loadSource = (runId: string) =>
   get<unknown>(runPath(runId)).then(answer => {
-    if (!isRun(answer)) throw new TypeError("The answer is not a run.");
+    if (!isRun(answer)) {
+      throw new TypeError("The answer is not a run.");
+    }
     const source = runSource(answer);
-    if (source.input === undefined) throw new TypeError("The run recorded no input.");
+    if (source.input === undefined) {
+      throw new TypeError("The run recorded no input.");
+    }
     return source;
   });
 
@@ -41,7 +45,9 @@ export function useTestSource(task: string, take: (source: Source) => void) {
   const taken = read.data ?? nothing;
   const ready = read.data !== undefined && source?.pending === true;
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     take(taken);
     settled(task, "pending");
   }, [ready, taken]);

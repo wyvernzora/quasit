@@ -13,8 +13,12 @@ export type Outcome<T> = { readonly data: T } | { readonly error: string };
  * failure keeps the answer before it only when that answer is for the same key.
  */
 export function settle<T>(previous: PollState<T>, key: string, latest: boolean, outcome: Outcome<T>): PollState<T> {
-  if (!latest) return previous;
-  if ("data" in outcome) return { key, data: outcome.data };
+  if (!latest) {
+    return previous;
+  }
+  if ("data" in outcome) {
+    return { key, data: outcome.data };
+  }
   return previous.key === key ? { ...previous, error: outcome.error } : { key, error: outcome.error };
 }
 
@@ -33,7 +37,9 @@ export function requestLog() {
   const pending = new Map<number, string>();
   return {
     begin(key: string, force: boolean) {
-      if (!force && last === key && [...pending.values()].includes(key)) return undefined;
+      if (!force && last === key && [...pending.values()].includes(key)) {
+        return undefined;
+      }
       last = key;
       pending.set(++latest, key);
       return latest;

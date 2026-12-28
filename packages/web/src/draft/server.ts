@@ -18,7 +18,9 @@ export async function readDraft(): Promise<DraftBase | "off"> {
     const answer = await get<{ readonly version: number; readonly overlay: Record<string, string | null> }>("/draft");
     return { version: answer.version, overlay: new Map(Object.entries(answer.overlay)) };
   } catch (error) {
-    if (off(error)) return "off";
+    if (off(error)) {
+      return "off";
+    }
     throw error;
   }
 }

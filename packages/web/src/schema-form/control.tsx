@@ -37,7 +37,7 @@ interface Props {
 /** A field's control: a select of its enum's members by their index, a number, a checkbox, a text, or a JSON text. */
 export function SchemaControl({ field, name, value, error, onChange }: Props) {
   const aria = invalid(name, error);
-  if (typeof value === "boolean")
+  if (typeof value === "boolean") {
     return (
       <input
         {...aria}
@@ -49,11 +49,14 @@ export function SchemaControl({ field, name, value, error, onChange }: Props) {
         }}
       />
     );
-  if (field.kind === "raw") return <JsonText name={name} value={value} error={error} onChange={onChange} />;
+  }
+  if (field.kind === "raw") {
+    return <JsonText name={name} value={value} error={error} onChange={onChange} />;
+  }
   const change = (event: { target: { value: string } }) => {
     onChange(event.target.value);
   };
-  if (field.kind === "enum")
+  if (field.kind === "enum") {
     return (
       <select {...aria} className={control + " max-w-[260px]"} value={value} onChange={change}>
         {(field.optional || value === "") && <option value="">—</option>}
@@ -64,6 +67,7 @@ export function SchemaControl({ field, name, value, error, onChange }: Props) {
         ))}
       </select>
     );
+  }
   return (
     <input
       {...aria}

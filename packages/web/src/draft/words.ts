@@ -19,8 +19,12 @@ export const revertFailure = (error: unknown) =>
  * Published while there are no changes, else the draft, which holds the file or does not.
  */
 export function barStatus(changed: boolean, holds: boolean, saving: boolean) {
-  if (saving) return "Saving to the draft…";
-  if (!changed) return "Published. Editing starts a draft.";
+  if (saving) {
+    return "Saving to the draft…";
+  }
+  if (!changed) {
+    return "Published. Editing starts a draft.";
+  }
   return holds ? "Draft, holds this file" : "Draft, does not hold this file";
 }
 
@@ -37,7 +41,9 @@ const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sho
  * browser's time zone, "c41a9e2, 12 Dec, 17:05", with the year in another year; just the commit when git read no date.
  */
 export function publishedSub(commit: string, committedAt: number | undefined, now: number) {
-  if (!committedAt) return shortCommit(commit);
+  if (!committedAt) {
+    return shortCommit(commit);
+  }
   const sameYear = new Date(committedAt).getFullYear() === new Date(now).getFullYear();
   return (
     shortCommit(commit) + ", " + (sameYear ? day : dayOfYear).format(committedAt) + ", " + time.format(committedAt)

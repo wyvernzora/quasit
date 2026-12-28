@@ -59,7 +59,9 @@ const two = (value: number) => String(value).padStart(2, "0");
  */
 export function daySum(runs: number, failed: number, failedAt?: number) {
   const total = count(runs) + (runs === 1 ? " run" : " runs") + " in the last 24 hours";
-  if (runs === 0) return total + ".";
+  if (runs === 0) {
+    return total + ".";
+  }
   const at = failed === 1 && failedAt !== undefined ? new Date(failedAt) : undefined;
   return (
     total +

@@ -38,24 +38,31 @@ const under = (path: string, at: string) => path === at || path.startsWith(at + 
 function about(path: string, workflows: readonly Workflow[]): Pick<AttentionRow, "kind" | "subject" | "open"> {
   if (path.startsWith(connections)) {
     const name = path.slice(connections.length).split("/")[0] ?? "";
-    if (name === "") return { kind: "Problem: connection", subject: "—" };
+    if (name === "") {
+      return { kind: "Problem: connection", subject: "—" };
+    }
     const href = "#connections/" + encodeURIComponent(name);
     return { kind: "Problem: connection", subject: name, open: { text: "Open " + name, href } };
   }
   if (path.startsWith(workflowsAt)) {
     const index = /^(\d+)(?:\/|$)/.exec(path.slice(workflowsAt.length))?.[1];
     const workflow = index === undefined ? undefined : workflows[Number(index)];
-    if (workflow === undefined) return { kind: "Problem: workflow", subject: "—" };
+    if (workflow === undefined) {
+      return { kind: "Problem: workflow", subject: "—" };
+    }
     const href = workflowHash(workflow.id, "config");
     return { kind: "Problem: workflow", subject: workflow.name, open: { text: "Open " + workflow.name, href } };
   }
-  if (under(path, "/settings/server/onFailure"))
+  if (under(path, "/settings/server/onFailure")) {
     return {
       kind: "Problem: failure task",
       subject: "Task told about failures",
       open: { text: "Open Settings", href: "#settings" },
     };
-  if (under(path, "/workspace")) return { kind: "Problem: workspace", subject: "The workspace" };
+  }
+  if (under(path, "/workspace")) {
+    return { kind: "Problem: workspace", subject: "The workspace" };
+  }
   return { kind: "Problem: server", subject: "—" };
 }
 

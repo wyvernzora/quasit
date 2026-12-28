@@ -11,7 +11,9 @@ export function runsRoute(first: string | undefined, second: string | undefined,
   const params = new URLSearchParams(query);
   const workflow = params.get("workflow");
   const status = filterStatuses.find(each => each === params.get("status"));
-  if (!first) return { view: "runs", ...(workflow && { workflow }), ...(status && { status }) };
+  if (!first) {
+    return { view: "runs", ...(workflow && { workflow }), ...(status && { status }) };
+  }
   return { view: "runs", runId: first, invocationId: second === "" ? undefined : second };
 }
 

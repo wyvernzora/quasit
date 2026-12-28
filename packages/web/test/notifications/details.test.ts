@@ -109,13 +109,18 @@ function reader(bad: readonly string[] = []) {
     (runId: string) =>
       new Promise<RunAnswer>((resolve, reject) => {
         waiting.push(() => {
-          if (bad.includes(runId)) reject(new Error("404"));
-          else resolve(failed([{ ...root, name: "t/" + runId }, fail("root", "timeout")]));
+          if (bad.includes(runId)) {
+            reject(new Error("404"));
+          } else {
+            resolve(failed([{ ...root, name: "t/" + runId }, fail("root", "timeout")]));
+          }
         });
       }),
   );
   const settle = async () => {
-    for (const answer of waiting.splice(0)) answer();
+    for (const answer of waiting.splice(0)) {
+      answer();
+    }
     await vi.advanceTimersByTimeAsync(0);
   };
   return { it: detailReader(load), load, settle };

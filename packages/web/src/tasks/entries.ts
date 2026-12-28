@@ -106,8 +106,14 @@ export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told
 export function shows(row: TaskRow, usage: Usage) {
   const started = row.started.length > 0;
   const called = row.callers.length > 0;
-  if (usage === "started") return started;
-  if (usage === "called") return called;
-  if (usage === "unused") return !started && !called && !row.told;
+  if (usage === "started") {
+    return started;
+  }
+  if (usage === "called") {
+    return called;
+  }
+  if (usage === "unused") {
+    return !started && !called && !row.told;
+  }
   return true;
 }

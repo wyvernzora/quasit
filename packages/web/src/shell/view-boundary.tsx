@@ -24,7 +24,9 @@ export class ViewBoundary extends Component<Props, BoundaryState> {
 
   override render() {
     const { error } = this.state;
-    if (error === undefined) return this.props.children;
+    if (error === undefined) {
+      return this.props.children;
+    }
     return (
       <Page label="Error">
         <PageHeader title="This screen could not be shown" />

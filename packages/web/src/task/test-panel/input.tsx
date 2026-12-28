@@ -30,7 +30,9 @@ export function TestInput({ task, source, input, error, setInput, unpin, shown }
   const text = useRef<HTMLTextAreaElement>(null);
   const focus = shown && source?.focus === true;
   useEffect(() => {
-    if (!focus) return;
+    if (!focus) {
+      return;
+    }
     text.current?.focus();
     settled(task, "focus");
   }, [focus]);
@@ -45,7 +47,9 @@ export function TestInput({ task, source, input, error, setInput, unpin, shown }
         value={source?.choice ?? "typed"}
         onChange={event => {
           if (event.target.value === "typed") {
-            if (chooseTyped(task)) unpin();
+            if (chooseTyped(task)) {
+              unpin();
+            }
           } else if (source) {
             openFromRun(task, source.runId);
             say(openedText(source.runId), "info");

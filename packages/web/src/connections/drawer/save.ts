@@ -33,9 +33,15 @@ const reopen = " Close this form and open it again to edit the current version."
  */
 function conflict(answer: SettingsAnswer, name: string, stored: ConnectionEntry | undefined): EntryRefusal | undefined {
   const there = connectionNamed(answer.settings, name);
-  if (sameJson(there, stored)) return undefined;
-  if (stored === undefined) return { errors: { name: "A connection named " + name + " already exists." } };
-  if (there === undefined) return { refused: name + " was deleted on the server, so these changes were not saved." };
+  if (sameJson(there, stored)) {
+    return undefined;
+  }
+  if (stored === undefined) {
+    return { errors: { name: "A connection named " + name + " already exists." } };
+  }
+  if (there === undefined) {
+    return { refused: name + " was deleted on the server, so these changes were not saved." };
+  }
   return {
     refused: name + " changed on the server since this form was opened, so these changes were not saved." + reopen,
   };
@@ -80,8 +86,9 @@ export async function startSave(
   opened?: Opened,
 ): Promise<SaveResult> {
   const { answer, busy } = settings.state;
-  if (answer === undefined || busy !== undefined)
+  if (answer === undefined || busy !== undefined) {
     return { refused: "The settings are being read or written. Save again in a moment." };
+  }
   const seen = { sent: 0, reread: false };
   const write: WriteSettings = async body => {
     seen.sent += 1;
@@ -91,7 +98,10 @@ export async function startSave(
   };
   const result = await saveConnection({ answer, write }, form, opened);
   const stored = "saved" in result;
-  if ("unknown" in result || (stored && seen.sent > 0 && !result.added)) void reads.refresh();
-  else if (!stored && seen.reread) reads.refreshRest();
+  if ("unknown" in result || (stored && seen.sent > 0 && !result.added)) {
+    void reads.refresh();
+  } else if (!stored && seen.reread) {
+    reads.refreshRest();
+  }
   return result;
 }

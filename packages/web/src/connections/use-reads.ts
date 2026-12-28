@@ -28,12 +28,16 @@ function useLoad<T>(path: string) {
     setState(previous => ({ ...previous, busy: true }));
     return get<T>(path).then(
       data => {
-        if (request === latest.current) setState({ data, busy: false });
+        if (request === latest.current) {
+          setState({ data, busy: false });
+        }
         return { data };
       },
       (error: unknown) => {
         const outcome = { error: describe(error) };
-        if (request === latest.current) setState(previous => ({ ...previous, ...outcome, busy: false }));
+        if (request === latest.current) {
+          setState(previous => ({ ...previous, ...outcome, busy: false }));
+        }
         return outcome;
       },
     );
@@ -59,7 +63,9 @@ export function useConnectionReads(settings: SettingsStore, opened: string | und
     void contracts.load();
   };
   useEffect(() => {
-    if (opened !== undefined) refreshRest();
+    if (opened !== undefined) {
+      refreshRest();
+    }
   }, [opened]);
   return { secrets, contracts, tasks, refresh, refreshRest };
 }

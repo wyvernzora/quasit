@@ -12,14 +12,26 @@ const day = (at: number) => new Date(at).setHours(0, 0, 0, 0);
  * "07:00 tomorrow" or "24 Dec 07:00", in the browser's time zone, and a dash when the server gives no time.
  */
 export function nextRunText(status: Starter["status"], nextAt: number | undefined, now: number) {
-  if (status === "off") return "Off";
-  if (status === "broken") return "Blocked";
-  if (nextAt === undefined) return "—";
+  if (status === "off") {
+    return "Off";
+  }
+  if (status === "broken") {
+    return "Blocked";
+  }
+  if (nextAt === undefined) {
+    return "—";
+  }
   const seconds = Math.max(0, Math.ceil((nextAt - now) / 1000));
-  if (seconds < 60) return "in " + String(seconds) + " s";
+  if (seconds < 60) {
+    return "in " + String(seconds) + " s";
+  }
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return "in " + String(minutes) + " min";
+  if (minutes < 60) {
+    return "in " + String(minutes) + " min";
+  }
   const days = Math.round((day(nextAt) - day(now)) / 86_400_000);
-  if (days === 0) return clock.format(nextAt);
+  if (days === 0) {
+    return clock.format(nextAt);
+  }
   return days === 1 ? clock.format(nextAt) + " tomorrow" : date.format(nextAt) + " " + clock.format(nextAt);
 }

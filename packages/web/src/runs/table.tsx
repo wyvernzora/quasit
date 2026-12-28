@@ -28,14 +28,17 @@ export function WordsText({ words }: { readonly words: Words }) {
 /** A run's version: its commit in the code face, the violet draft mark for a test run under an overlay, or a dash. */
 export function VersionText({ run }: { readonly run: RunSummary }) {
   const version = versionOf(run);
-  if (version === undefined) return "—";
-  if ("draft" in version)
+  if (version === undefined) {
+    return "—";
+  }
+  if ("draft" in version) {
     return (
       <span className="inline-flex items-center gap-1.5 font-semibold text-draft-ink">
         <Icon name="draft" />
         Draft
       </span>
     );
+  }
   return <span className="font-mono text-[12.5px]">{version.commit}</span>;
 }
 

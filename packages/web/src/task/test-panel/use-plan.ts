@@ -55,8 +55,11 @@ export function useTestPlan(task: string) {
     /** Set a target's mode, pinning it as the offer does; a target mocked for the first time answers `{}`. */
     setMode: (target: string, mode: TestMode) => {
       const fresh = mode === "mocked" && !mocks.has(target);
-      if (mode === "pinned") pin([target]);
-      else change(new Map(modes).set(target, mode), fresh ? new Map(mocks).set(target, "{}") : mocks);
+      if (mode === "pinned") {
+        pin([target]);
+      } else {
+        change(new Map(modes).set(target, mode), fresh ? new Map(mocks).set(target, "{}") : mocks);
+      }
     },
     setMock: (target: string, text: string) => {
       change(modes, new Map(mocks).set(target, text));

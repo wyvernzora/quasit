@@ -26,9 +26,12 @@ const muted = "text-muted-foreground";
  * the reason the task list gives.
  */
 export function TaskHistory({ task, commit, shown, wanted }: Props) {
-  if (commit === undefined)
+  if (commit === undefined) {
     return <p className={muted}>The server runs the working tree, so this task has no published commits.</p>;
-  if (task.unlisted !== undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  }
+  if (task.unlisted !== undefined) {
+    return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  }
   return <Commits name={task.name} dir={task.path} shown={shown} wanted={wanted} />;
 }
 

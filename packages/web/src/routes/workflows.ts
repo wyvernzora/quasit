@@ -12,9 +12,12 @@ export type WorkflowTab = (typeof workflowTabs)[number];
 export function workflowsRoute(first: string | undefined, second: string | undefined, query: URLSearchParams): Route {
   const folder = query.get("folder");
   const filed = folder === null ? {} : { folder };
-  if (!first) return { view: "workflows", ...filed };
-  if (first !== "new")
+  if (!first) {
+    return { view: "workflows", ...filed };
+  }
+  if (first !== "new") {
     return { view: "workflows", id: first, wfTab: workflowTabs.find(tab => tab === second) ?? "runs" };
+  }
   const task = query.get("task");
   const copy = query.get("copy");
   return { view: "workflows", id: "new", ...filed, ...(task && { task }), ...(copy && { copy }) };

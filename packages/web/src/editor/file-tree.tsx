@@ -20,7 +20,9 @@ export function FileTree({ base, overlay, setOverlay, selected, onSelect }: Prop
   const paths = [...new Set([...Object.keys(base), ...changed.keys()])].sort();
   const add = () => {
     const path = prompt("Path of the new file, such as tasks/support/triage/task.yaml");
-    if (!path) return;
+    if (!path) {
+      return;
+    }
     const text = path.endsWith(".yaml") ? "description: \n" : "\n";
     try {
       setOverlay(current => create(base, current, path, text));
@@ -30,7 +32,9 @@ export function FileTree({ base, overlay, setOverlay, selected, onSelect }: Prop
     }
   };
   const discard = () => {
-    if (confirm("Discard every change kept in this browser?")) setOverlay(() => ({}));
+    if (confirm("Discard every change kept in this browser?")) {
+      setOverlay(() => ({}));
+    }
   };
   return (
     <section className="files">

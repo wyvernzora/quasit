@@ -10,8 +10,9 @@ interface Props {
 
 /** Why a save did not write: the workflow changed on the server since the form read it, or it is gone. */
 export function ConflictNote({ name, conflict, onLoad }: Props) {
-  if (conflict === "gone")
+  if (conflict === "gone") {
     return <FieldError>{name} was deleted on the server, so these changes were not saved.</FieldError>;
+  }
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2.5">
       <FieldError>{name} changed on the server since this form was opened, so these changes were not saved.</FieldError>

@@ -25,7 +25,9 @@ export type SecretState =
 /** How the server holds the secret `name`, by `GET /secrets`. */
 export function secretState(secrets: SecretsAnswer, name: string): SecretState {
   const found = secrets.secrets.find(secret => secret.name === name);
-  if (found === undefined) return { state: "missing" };
+  if (found === undefined) {
+    return { state: "missing" };
+  }
   return found.unreadable ? { state: "unreadable" } : { state: "set", updatedAt: found.updatedAt };
 }
 
@@ -59,15 +61,25 @@ export function connectionState(
   checking: boolean,
 ): ConnectionState {
   const problem = connectionProblem(problems, name);
-  if (problem) return { state: "broken", reason: reasons.get(problem.code) ?? problem.message, problem };
-  if (checking) return { state: "checking" };
-  if (contracts === undefined) return { state: "unknown" };
+  if (problem) {
+    return { state: "broken", reason: reasons.get(problem.code) ?? problem.message, problem };
+  }
+  if (checking) {
+    return { state: "checking" };
+  }
+  if (contracts === undefined) {
+    return { state: "unknown" };
+  }
   return contracts.unreachable.includes(name) ? { state: "broken", reason: "Not answering" } : { state: "working" };
 }
 
 /** The Tools cell: how many tools the connection lists, "…" while checking, a dash when broken or unknown. */
 export function toolsText(state: ConnectionState, contracts: ContractsAnswer | undefined, name: string) {
-  if (state.state === "checking") return "…";
-  if (state.state !== "working" || contracts === undefined) return "—";
+  if (state.state === "checking") {
+    return "…";
+  }
+  if (state.state !== "working" || contracts === undefined) {
+    return "—";
+  }
   return String(connectionTools(contracts, name).length);
 }

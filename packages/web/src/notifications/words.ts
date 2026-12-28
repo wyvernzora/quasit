@@ -37,9 +37,15 @@ const counted = (count: number, one: string, many: string) => String(count) + " 
 export function chipText(rows: readonly AttentionRow[]) {
   const problems = rows.filter(row => row.problem).length;
   const runs = rows.length - problems;
-  if (problems > 0 && runs > 0) return String(rows.length) + " need attention";
-  if (problems > 0) return counted(problems, "problem", "problems");
-  if (runs > 0) return counted(runs, "failed run", "failed runs");
+  if (problems > 0 && runs > 0) {
+    return String(rows.length) + " need attention";
+  }
+  if (problems > 0) {
+    return counted(problems, "problem", "problems");
+  }
+  if (runs > 0) {
+    return counted(runs, "failed run", "failed runs");
+  }
   return "All clear";
 }
 

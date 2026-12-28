@@ -8,8 +8,9 @@ export const addedText = (name: string) =>
 
 /** The toast once the tools of a connection just added are listed: how many, or that it did not answer. */
 export function listedText(name: string, state: ConnectionState, tools: number) {
-  if (state.state === "broken")
+  if (state.state === "broken") {
     return name + " was added but did not answer" + (state.problem ? ": " + state.reason : "") + ".";
+  }
   return (
     name +
     " works: " +
@@ -58,7 +59,9 @@ const unsetWords: Readonly<Record<SecretPlace, readonly [string, string]>> = {
 /** A secret's state in words: set, and when but in the list, in the words of a commit's date, or in amber why not. */
 export function secretText(secret: SecretState, now: number, place: SecretPlace) {
   if (secret.state === "set") {
-    if (place === "list") return { text: "Set" };
+    if (place === "list") {
+      return { text: "Set" };
+    }
     const when = committedText(secret.updatedAt, now).replace(/^Today/, "today");
     return { text: "Set " + when + (place === "drawer" ? "." : "") };
   }
@@ -72,20 +75,25 @@ export function brokenLines(
   state: ConnectionState,
   secret: string | undefined,
 ): readonly [string, string] {
-  if (state.state !== "broken") return ["", ""];
+  if (state.state !== "broken") {
+    return ["", ""];
+  }
   const { problem } = state;
-  if (problem === undefined)
+  if (problem === undefined) {
     return ["The service does not answer", "The server asked " + name + " for its tools and got no answer."];
-  if (problem.code === "secret_missing")
+  }
+  if (problem.code === "secret_missing") {
     return [
       "The secret is not set",
       "The server can’t reach this service: its secret " + (secret ?? "") + " is not set.",
     ];
-  if (problem.code === "secret_unreadable")
+  }
+  if (problem.code === "secret_unreadable") {
     return [
       "The secret cannot be read",
       "The server holds a value for " + (secret ?? "") + " that it cannot decrypt. Set it again.",
     ];
+  }
   return [problem.message, ""];
 }
 

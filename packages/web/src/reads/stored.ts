@@ -10,7 +10,9 @@ export type Accepts<T> = (value: unknown) => value is T;
  * browser kept cannot stop a screen from showing.
  */
 export function storedValue<T>(text: string | null, initial: T, accepts: Accepts<T>): T {
-  if (text === null) return initial;
+  if (text === null) {
+    return initial;
+  }
   try {
     const value: unknown = JSON.parse(text);
     return accepts(value) ? value : initial;

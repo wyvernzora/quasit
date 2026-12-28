@@ -43,10 +43,12 @@ const muted = "px-3 py-2.5 text-muted-foreground";
  */
 export function CodeView({ task, commit, files, check, found, taskPaths }: Props) {
   const draft = useDraftState();
-  if (task.path === undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  if (task.path === undefined) {
+    return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  }
   const { path } = task;
   const strip = <ProblemsStrip task={{ ...task, path }} check={check} found={found} />;
-  if (draft.status === "read" || (draft.status === "unread" && draft.error !== undefined))
+  if (draft.status === "read" || (draft.status === "unread" && draft.error !== undefined)) {
     return (
       <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
         <DraftCode
@@ -59,6 +61,7 @@ export function CodeView({ task, commit, files, check, found, taskPaths }: Props
         {strip}
       </section>
     );
+  }
   const file = files.data && codeFile(task, files.data.files);
   const body =
     files.error !== undefined ? (

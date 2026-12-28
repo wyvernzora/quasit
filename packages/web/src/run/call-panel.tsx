@@ -23,8 +23,12 @@ interface Props {
 
 /** Why a call has no output, in the design's words. */
 function noOutput(call: Call) {
-  if (call.status === "succeeded") return undefined;
-  if (call.status === "running") return "Still running.";
+  if (call.status === "succeeded") {
+    return undefined;
+  }
+  if (call.status === "running") {
+    return "Still running.";
+  }
   return "No output: the call " + (call.status === "failed" ? "failed" : "did not finish") + ".";
 }
 

@@ -26,8 +26,9 @@ export async function removeConnection(
   const secret = connectionNamed(answer.settings, name)?.auth?.secret;
   const outcome = await write(removalBody(answer, name));
   let after: SettingsAnswer;
-  if ("answer" in outcome) after = outcome.answer;
-  else if (outcome.error instanceof ApiError)
+  if ("answer" in outcome) {
+    after = outcome.answer;
+  } else if (outcome.error instanceof ApiError) {
     return {
       refused:
         outcome.error.status === 409
@@ -36,15 +37,18 @@ export async function removeConnection(
             ? outcome.error.message
             : describe(outcome.error),
     };
-  else if (
+  } else if (
     outcome.reread &&
     "answer" in outcome.reread &&
     connectionNamed(outcome.reread.answer.settings, name) === undefined
-  )
+  ) {
     after = outcome.reread.answer;
-  else return { refused: unansweredText(outcome.reread) };
-  if (secret !== undefined && otherUsers(after.settings, name, secret).length === 0)
+  } else {
+    return { refused: unansweredText(outcome.reread) };
+  }
+  if (secret !== undefined && otherUsers(after.settings, name, secret).length === 0) {
     await deleteSecret(secret).catch(() => undefined);
+  }
   return { removed: true };
 }
 
@@ -53,7 +57,11 @@ export async function removeConnection(
  * to read them again when it failed, else the published tasks that bind the connection `name`, none offering the delete.
  */
 export function deleteGate(tasks: Loaded<TasksAnswer>, name: string): "reading" | "failed" | readonly string[] {
-  if (tasks.busy) return "reading";
-  if (tasks.error !== undefined) return "failed";
+  if (tasks.busy) {
+    return "reading";
+  }
+  if (tasks.error !== undefined) {
+    return "failed";
+  }
   return tasks.data === undefined ? "reading" : boundBy(tasks.data.tasks, name);
 }

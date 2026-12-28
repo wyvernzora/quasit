@@ -28,10 +28,18 @@ const muted = "text-muted-foreground";
 
 /** A workflow's Code tab: its task's file, read-only, under which other workflows a change to it reaches. */
 export function WorkflowCode({ workflow, workflows, task, files, error, onRetry }: Props) {
-  if (error !== undefined) return <ReadFailure what="The files" error={error} onRetry={onRetry} />;
-  if (files === undefined) return <p className={muted}>Reading the files…</p>;
-  if (task === undefined) return <p className={muted}>The server lists no task named {workflow.task}.</p>;
-  if (task.unlisted !== undefined) return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  if (error !== undefined) {
+    return <ReadFailure what="The files" error={error} onRetry={onRetry} />;
+  }
+  if (files === undefined) {
+    return <p className={muted}>Reading the files…</p>;
+  }
+  if (task === undefined) {
+    return <p className={muted}>The server lists no task named {workflow.task}.</p>;
+  }
+  if (task.unlisted !== undefined) {
+    return <p className={muted}>{unlistedText(task.unlisted)}</p>;
+  }
   const file = codeFile(task, files.files);
   const others = othersText(workflows, workflow);
   return (

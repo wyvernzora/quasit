@@ -23,10 +23,18 @@ export function testReadiness(
   { status, error: unread, saving, failure }: Pick<DraftState, "status" | "error" | "saving" | "failure">,
   check?: { readonly error?: string; readonly current: boolean },
 ): Readiness {
-  if (status === "unread") return unread === undefined ? "draft reading" : "draft failed";
-  if (failure !== undefined) return "draft unsaved";
-  if (saving) return "draft saving";
-  if (check?.error !== undefined) return "failed";
+  if (status === "unread") {
+    return unread === undefined ? "draft reading" : "draft failed";
+  }
+  if (failure !== undefined) {
+    return "draft unsaved";
+  }
+  if (saving) {
+    return "draft saving";
+  }
+  if (check?.error !== undefined) {
+    return "failed";
+  }
   return check === undefined || check.current ? "read" : "reading";
 }
 
@@ -48,7 +56,9 @@ export function useCheck(key: string | undefined, draft: Pick<DraftState, "statu
   const body = key === undefined ? undefined : checkBody(draft);
   const text = JSON.stringify(body);
   useEffect(() => {
-    if (key === undefined) return;
+    if (key === undefined) {
+      return;
+    }
     const last = before.current;
     before.current = { key, status: draft.status };
     check.want(body, last?.key === key && last.status === draft.status, key);

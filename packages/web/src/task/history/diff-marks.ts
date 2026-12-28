@@ -30,17 +30,25 @@ export function changedSpans(lines: readonly DiffLine[]): [number, number][][] {
   const spans = lines.map((): [number, number][] => []);
   for (let start = 0; start < lines.length;) {
     let middle = start;
-    while (lines[middle]?.kind === "del") middle++;
+    while (lines[middle]?.kind === "del") {
+      middle++;
+    }
     let end = middle;
-    while (lines[end]?.kind === "add") end++;
+    while (lines[end]?.kind === "add") {
+      end++;
+    }
     for (let pair = 0; pair < Math.min(middle - start, end - middle); pair++) {
       const [old, now] = [start + pair, middle + pair];
       let [at, to] = [0, 0];
       for (const part of wordChanges(lines[old]?.text ?? "", lines[now]?.text ?? "") ?? []) {
         const size = part.value.length;
-        if (part.removed) spans[old]?.push([at, (at += size)]);
-        else if (part.added) spans[now]?.push([to, (to += size)]);
-        else [at, to] = [at + size, to + size];
+        if (part.removed) {
+          spans[old]?.push([at, (at += size)]);
+        } else if (part.added) {
+          spans[now]?.push([to, (to += size)]);
+        } else {
+          [at, to] = [at + size, to + size];
+        }
       }
     }
     start = Math.max(end, start + 1);

@@ -21,7 +21,9 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, 
   const read = useCallback(
     (force: boolean) => {
       const request = log.begin(key, force);
-      if (request === undefined) return;
+      if (request === undefined) {
+        return;
+      }
       readFor.current = key;
       const settled = (outcome: Outcome<T>) => {
         const latest = log.end(request);
@@ -39,14 +41,20 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, 
     [key],
   );
   useEffect(() => {
-    if (!reads(ms, active)) return;
+    if (!reads(ms, active)) {
+      return;
+    }
     if (ms === 0) {
-      if (readFor.current !== key) read(false);
+      if (readFor.current !== key) {
+        read(false);
+      }
       return;
     }
     read(false);
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") read(false);
+      if (document.visibilityState === "visible") {
+        read(false);
+      }
     }, ms);
     return () => {
       clearInterval(timer);

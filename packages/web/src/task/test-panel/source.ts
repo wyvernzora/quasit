@@ -24,9 +24,14 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 const change = (task: string, source: TestSource | undefined) => {
-  if (source) sources.set(task, source);
-  else sources.delete(task);
-  for (const listener of listeners) listener();
+  if (source) {
+    sources.set(task, source);
+  } else {
+    sources.delete(task);
+  }
+  for (const listener of listeners) {
+    listener();
+  }
 };
 
 /** The run `task`'s panel was opened from, none until one is. */
@@ -47,14 +52,18 @@ export function openFromRun(task: string, runId: string) {
  */
 export function chooseTyped(task: string) {
   const source = sources.get(task);
-  if (source) change(task, source.pending ? undefined : { ...source, choice: "typed" });
+  if (source) {
+    change(task, source.pending ? undefined : { ...source, choice: "typed" });
+  }
   return source?.pending === true;
 }
 
 /** The run's input and answers were taken into the panel, or its input took the focus. */
 export function settled(task: string, what: "pending" | "focus") {
   const source = sources.get(task);
-  if (source?.[what]) change(task, { ...source, [what]: false });
+  if (source?.[what]) {
+    change(task, { ...source, [what]: false });
+  }
 }
 
 /** The source of `task`'s panel, for a component, which renders again when it changes. */

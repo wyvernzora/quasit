@@ -48,7 +48,9 @@ export function useSettings(screen: string | undefined) {
     );
   // `state` is this render's, so a reopen while a request is in flight starts none and answers nothing.
   const reload = () => {
-    if (!mayRead(state)) return undefined;
+    if (!mayRead(state)) {
+      return undefined;
+    }
     setState(reading);
     return load();
   };
@@ -56,7 +58,9 @@ export function useSettings(screen: string | undefined) {
   // it, failed or not, only opening a screen that shows the document reads it.
   const first = useRef(true);
   useEffect(() => {
-    if (screen !== undefined || first.current) void reload();
+    if (screen !== undefined || first.current) {
+      void reload();
+    }
     first.current = false;
   }, [screen]);
   /**
@@ -89,7 +93,9 @@ export function failedWrite(
 ): WriteOutcome | Promise<WriteOutcome> {
   const outcome = { error };
   setState(previous => ({ answer: previous.answer, ...(rereads(outcome) && { busy: "reading" as const }) }));
-  if (!rereads(outcome)) return outcome;
+  if (!rereads(outcome)) {
+    return outcome;
+  }
   return load().then(after => ({ error, reread: after }));
 }
 

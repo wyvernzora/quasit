@@ -75,7 +75,11 @@ export function jsonLines(value: unknown, redacted: readonly JsonPath[] = []): J
  * its place, or that nothing was recorded. A recorded `null` is a value like any other.
  */
 export function payloadShown(payload: Payload | undefined) {
-  if (payload?.redacted) return { value: null, redacted: [[]] };
-  if (payload === undefined || !("value" in payload)) return { none: "Nothing was recorded." };
+  if (payload?.redacted) {
+    return { value: null, redacted: [[]] };
+  }
+  if (payload === undefined || !("value" in payload)) {
+    return { none: "Nothing was recorded." };
+  }
   return { value: payload.value, redacted: payload.redactedPaths ?? [] };
 }

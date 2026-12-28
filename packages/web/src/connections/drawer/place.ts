@@ -20,7 +20,9 @@ export const drawerShown = (drawer: DrawerAt | undefined, active: boolean, conne
 
 /** The drawer's close: nothing while a save is in flight, so that its completion always finds its own drawer. */
 export const closer = (saving: boolean, onClose: () => void) => () => {
-  if (!saving) onClose();
+  if (!saving) {
+    onClose();
+  }
 };
 
 /** The connection a drawer opens on: the entry the document holds for `editing`, none to add one. */

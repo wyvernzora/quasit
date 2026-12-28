@@ -17,10 +17,13 @@ export function runAgain(
   readonly title?: string;
   readonly note?: string;
 } {
-  if (run.origin === "request" && run.test) return { enabled: false };
+  if (run.origin === "request" && run.test) {
+    return { enabled: false };
+  }
   if (run.origin === "request") {
-    if (input?.value !== undefined && !input.redactedPaths?.length)
+    if (input?.value !== undefined && !input.redactedPaths?.length) {
       return starting ? { enabled: false, title: "Starting it again…" } : { enabled: true };
+    }
     return { enabled: false, title: "This run's input was not kept whole, so it cannot be run again." };
   }
   const by = run.origin === "trigger" ? run.workflow?.name : run.failedRun && shortRun(run.failedRun);

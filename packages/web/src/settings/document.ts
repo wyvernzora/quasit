@@ -46,7 +46,9 @@ export const workflowProblem = (problems: readonly Problem[], index: number) =>
 
 /** How a row reads: switched on and running, switched off, or switched on and broken, which runs nothing. */
 export function rowStatus(workflow: Workflow, problem: Problem | undefined) {
-  if (!workflow.enabled) return "off";
+  if (!workflow.enabled) {
+    return "off";
+  }
   return problem ? "broken" : "on";
 }
 

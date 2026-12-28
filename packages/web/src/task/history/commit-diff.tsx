@@ -35,11 +35,15 @@ export function CommitDiff({ task, dir, commit, base }: Props) {
   const [all, setAll] = useState<string>();
   const { data } = read;
   const changes = useMemo(() => data && "files" in data && changedFiles(task, dir, ...data.files), [task, dir, data]);
-  if (data && "unloadable" in data) return <p className="text-bad">{unloadableText(data, commit, base)}</p>;
-  if (!changes)
+  if (data && "unloadable" in data) {
+    return <p className="text-bad">{unloadableText(data, commit, base)}</p>;
+  }
+  if (!changes) {
     return <Reading what={"The files of " + shortCommit(commit)} error={read.error} onRetry={read.reload} />;
-  if (changes.length === 0)
+  }
+  if (changes.length === 0) {
     return <p className="text-muted-foreground">This commit changed none of the task files the server reads.</p>;
+  }
   const { shown, hidden } = cut(changes, all === key);
   return (
     <>

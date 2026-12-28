@@ -26,7 +26,9 @@ export function useConnectionDelete(name: string, settings: SettingsStore, reads
   const gate = deleteGate(reads.tasks, name);
   const confirm = () => {
     const { answer } = settings.state;
-    if (answer === undefined || settings.state.busy !== undefined) return;
+    if (answer === undefined || settings.state.busy !== undefined) {
+      return;
+    }
     const at = location.hash;
     void removeConnection(settings.write, deleteSecret, answer, name).then(result => {
       void reads.refresh();

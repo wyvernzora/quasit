@@ -27,7 +27,9 @@ interface Props {
 function useTaskNames(active: boolean) {
   const [read, setRead] = useState(false);
   const tasks = usePoll(() => get<TasksAnswer>("/tasks"), listRefreshMs, active && !read, "tasks");
-  if (!read && tasks.data !== undefined) setRead(true);
+  if (!read && tasks.data !== undefined) {
+    setRead(true);
+  }
   return tasks.data?.tasks.map(task => task.name) ?? [];
 }
 
@@ -40,8 +42,9 @@ export function RunsList({ active, workflow, status, workflows }: Props) {
   const [period, setPeriod] = useState<Period>("24h");
   const named = workflow !== undefined || status !== undefined;
   useEffect(() => {
-    if (named)
+    if (named) {
       setFilters({ ...anyRun, ...(workflow !== undefined && { workflow }), ...(status !== undefined && { status }) });
+    }
   }, [workflow, status]);
   const statsAt = statsPath(filters, period);
   const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
@@ -50,7 +53,9 @@ export function RunsList({ active, workflow, status, workflows }: Props) {
   const change = (next: Partial<RunFilters>) => {
     setFilters({ ...filters, ...next });
     // Once changed, the filters are no longer the runs the address named, so naming them again applies.
-    if (named) location.hash = "#runs";
+    if (named) {
+      location.hash = "#runs";
+    }
   };
   const unfiltered = Object.entries(anyRun).every(([key, value]) => filters[key as keyof RunFilters] === value);
   return (

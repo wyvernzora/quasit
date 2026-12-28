@@ -10,10 +10,14 @@ function reaches(tasks: ReadonlyMap<string, TaskEntry>, start: string, name: str
   const seen = new Set<string>();
   const queue = [start];
   for (let task = queue.shift(); task !== undefined; task = queue.shift()) {
-    if (seen.has(task)) continue;
+    if (seen.has(task)) {
+      continue;
+    }
     seen.add(task);
     const targets = tasks.get(task)?.tools.map(tool => tool.target) ?? [];
-    if (targets.some(target => inNamespace(target, name))) return true;
+    if (targets.some(target => inNamespace(target, name))) {
+      return true;
+    }
     queue.push(...targets.filter(target => tasks.has(target)));
   }
   return false;

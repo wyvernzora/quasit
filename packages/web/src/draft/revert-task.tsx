@@ -32,7 +32,9 @@ export function RevertTask({ task, published, className }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const say = useSay();
   const count = ownFiles(useDraftState().files, task.path, published).length;
-  if (count === 0) return null;
+  if (count === 0) {
+    return null;
+  }
   const words = revertTaskWords(task.name, count);
   return (
     <>

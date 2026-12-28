@@ -27,7 +27,9 @@ export function checker(send: (body: object) => Promise<CheckAnswer>, changed: (
   let timer: ReturnType<typeof setTimeout> | undefined;
   const go = () => {
     clearTimeout(timer);
-    if (wanted === undefined) return;
+    if (wanted === undefined) {
+      return;
+    }
     if (inFlight) {
       due = true;
       return;
@@ -45,7 +47,9 @@ export function checker(send: (body: object) => Promise<CheckAnswer>, changed: (
       )
       .finally(() => {
         [inFlight, settled] = [false, pair];
-        if (due || wanted !== pair) go();
+        if (due || wanted !== pair) {
+          go();
+        }
         changed();
       });
   };
@@ -53,11 +57,16 @@ export function checker(send: (body: object) => Promise<CheckAnswer>, changed: (
     /** Check `body` in `scope`, after typing pauses when `typing`, or nothing for none; one already wanted is not sent again. */
     want: (body: object | undefined, typing: boolean, scope = "") => {
       const pair = pairOf(body, scope);
-      if (pair === wanted) return;
+      if (pair === wanted) {
+        return;
+      }
       wanted = pair;
       clearTimeout(timer);
-      if (pair !== undefined && typing) timer = setTimeout(go, delayMs);
-      else go();
+      if (pair !== undefined && typing) {
+        timer = setTimeout(go, delayMs);
+      } else {
+        go();
+      }
       changed();
     },
     /** Check what is wanted again, as after a failure; no answer is current until one sent from now on answers. */

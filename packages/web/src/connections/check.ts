@@ -34,7 +34,9 @@ export function checkText(
   reads: { readonly contracts: Read; readonly settings: Read; readonly secrets: Read; readonly tasks: Read },
 ) {
   const unread = (["contracts", "settings", "secrets", "tasks"] as const).filter(what => failed(reads[what]));
-  if (unread.length === 0) return checkedText(at, name, state, secret);
+  if (unread.length === 0) {
+    return checkedText(at, name, state, secret);
+  }
   const listed = unread
     .map(what => "the " + what)
     .join(", ")

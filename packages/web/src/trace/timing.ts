@@ -4,7 +4,9 @@ import type { Call } from "./call-tree.js";
 
 /** How long a call took, or has taken so far while it runs; undefined for one that never finished. */
 export function callMs(call: Call, now: number) {
-  if (call.durationMs !== undefined) return call.durationMs;
+  if (call.durationMs !== undefined) {
+    return call.durationMs;
+  }
   return call.status === "running" ? Math.max(0, now - call.startedAt) : undefined;
 }
 

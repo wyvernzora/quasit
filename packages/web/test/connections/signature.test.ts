@@ -75,6 +75,8 @@ test("the whole line is cut at 160 characters with …", () => {
 
 test("20,000 nested arrays return a signature rather than throw", () => {
   let schema: object = { type: "string" };
-  for (let level = 0; level < 20_000; level++) schema = { type: "array", items: schema };
+  for (let level = 0; level < 20_000; level++) {
+    schema = { type: "array", items: schema };
+  }
   expect(signature(schema)).toBe("…[][][][]");
 });

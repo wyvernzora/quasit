@@ -78,10 +78,11 @@ function fakeDeadline() {
 function server(ms?: number, body = "{}") {
   vi.stubGlobal("fetch", (_path: string, init?: RequestInit) => {
     return new Promise<Response>((resolve, reject) => {
-      if (ms !== undefined)
+      if (ms !== undefined) {
         setTimeout(() => {
           resolve(new Response(body, { status: 200 }));
         }, ms);
+      }
       init?.signal?.addEventListener("abort", () => {
         reject(init.signal?.reason as Error);
       });

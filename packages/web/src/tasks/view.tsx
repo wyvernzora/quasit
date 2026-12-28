@@ -32,7 +32,9 @@ export function TasksView({ active, at, settings }: Props) {
   // The first read is the one the hook makes when the view mounts.
   const mounted = useRef(false);
   useEffect(() => {
-    if (active && mounted.current) tasks.reload();
+    if (active && mounted.current) {
+      tasks.reload();
+    }
     mounted.current = true;
   }, [active]);
   const { answer, error: settingsError } = settings.state;
@@ -40,7 +42,9 @@ export function TasksView({ active, at, settings }: Props) {
   const row = rows?.find(({ task }) => task.name === at.task);
   const draft = useDraftState();
   useEffect(() => {
-    if (at.task !== undefined && draftState().status !== "off") void loadDraft();
+    if (at.task !== undefined && draftState().status !== "off") {
+      void loadDraft();
+    }
   }, [at.task]);
   const deleted = row !== undefined && deletesTask(draft.files, row.task.path);
   const paths = (tasks.data?.tasks ?? []).flatMap(({ path }) => (path === undefined ? [] : [path]));

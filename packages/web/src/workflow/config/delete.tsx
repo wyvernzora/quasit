@@ -32,12 +32,16 @@ export function DeleteConfirm({ workflow, settings, onFailed, onKeep }: Props) {
   const say = useSay();
   const remove = () => {
     const { answer } = settings.state;
-    if (answer === undefined || settings.state.busy !== undefined) return;
+    if (answer === undefined || settings.state.busy !== undefined) {
+      return;
+    }
     const sent = location.hash;
     void settings.write(deleteBody(answer, workflow.id)).then(outcome => {
-      if ("error" in outcome && unanswered(outcome.error)) say(unansweredText(outcome.reread), "info");
-      else if ("error" in outcome) onFailed(refusal(outcome.error));
-      else {
+      if ("error" in outcome && unanswered(outcome.error)) {
+        say(unansweredText(outcome.reread), "info");
+      } else if ("error" in outcome) {
+        onFailed(refusal(outcome.error));
+      } else {
         goFrom(sent, folderHash(workflow.folder ?? ""));
         say("Deleted workflow " + workflow.name + ". Its runs stay in Runs. Its task is unchanged.");
       }

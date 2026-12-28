@@ -4,9 +4,15 @@ import type { WorkflowDraft } from "./form.js";
 
 /** Whether two JSON values are equal, whatever the order of their objects' keys. */
 export function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
   const left = Object.entries(a);
   const right = new Map(Object.entries(b));
   return left.length === right.size && left.every(([key, value]) => right.has(key) && sameJson(value, right.get(key)));
@@ -27,9 +33,13 @@ const owned = (workflow: object) =>
  * nothing in its way.
  */
 export function conflictOf(answer: SettingsAnswer, base: WorkflowDraft): "changed" | "gone" | undefined {
-  if (base.id === undefined) return undefined;
+  if (base.id === undefined) {
+    return undefined;
+  }
   const stored = answer.settings.workflows.find(workflow => workflow.id === base.id);
-  if (stored === undefined) return "gone";
+  if (stored === undefined) {
+    return "gone";
+  }
   return sameJson(owned(stored), owned(base)) ? undefined : "changed";
 }
 
@@ -40,7 +50,9 @@ export function conflictOf(answer: SettingsAnswer, base: WorkflowDraft): "change
  */
 export function storedAs(answer: SettingsAnswer, written: WorkflowDraft) {
   const { id } = written;
-  if (id === undefined) return undefined;
+  if (id === undefined) {
+    return undefined;
+  }
   return answer.settings.workflows.find(each => each.id === id && sameJson(owned(each), owned(written)))?.id;
 }
 
@@ -49,8 +61,11 @@ export function overStored(stored: Workflow, written: WorkflowDraft): WorkflowDr
   const merged = new Map<string, unknown>(Object.entries(stored));
   const values = new Map<string, unknown>(Object.entries(written));
   for (const key of formOwns) {
-    if (values.has(key)) merged.set(key, values.get(key));
-    else merged.delete(key);
+    if (values.has(key)) {
+      merged.set(key, values.get(key));
+    } else {
+      merged.delete(key);
+    }
   }
   return Object.fromEntries(merged) as unknown as WorkflowDraft;
 }

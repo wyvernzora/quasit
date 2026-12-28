@@ -119,9 +119,10 @@ test("a poll's settings are what its source declares under settings", () => {
 test("each keyword the server's check of a fixed input does not take makes the object one JSON text", () => {
   const keywords = ["$ref", "const", "enum", "allOf", "anyOf", "oneOf", "not", "if", "then", "else", "dependencies"];
   const more = ["dependentRequired", "dependentSchemas", "patternProperties", "propertyNames", "minProperties"];
-  for (const keyword of [...keywords, ...more, "maxProperties"])
+  for (const keyword of [...keywords, ...more, "maxProperties"]) {
     expect(
       fieldsOf({ type: "object", properties: { mode: {} }, additionalProperties: false, [keyword]: 1 }, undefined),
       keyword,
     ).toBeUndefined();
+  }
 });

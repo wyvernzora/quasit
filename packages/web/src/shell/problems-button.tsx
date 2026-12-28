@@ -11,7 +11,9 @@ import { problemsLabel } from "./problems.js";
  */
 export function ProblemsButton({ problems = [] }: { readonly problems?: readonly Problem[] | undefined }) {
   const label = problemsLabel(problems.length);
-  if (label === undefined) return null;
+  if (label === undefined) {
+    return null;
+  }
   return (
     <ConsoleButton
       look="warning"

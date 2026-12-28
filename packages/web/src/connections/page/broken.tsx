@@ -20,7 +20,9 @@ interface Props {
 /** A line with the secret's name in it set in the monospace face, as the design sets a name in a sentence. */
 function WithName({ text, secret }: { readonly text: string; readonly secret: string | undefined }) {
   const at = secret === undefined || secret === "" ? -1 : text.indexOf(secret);
-  if (at < 0 || secret === undefined) return <span>{text}</span>;
+  if (at < 0 || secret === undefined) {
+    return <span>{text}</span>;
+  }
   return (
     <span>
       {text.slice(0, at)}

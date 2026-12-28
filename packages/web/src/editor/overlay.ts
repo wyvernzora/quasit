@@ -64,7 +64,9 @@ export function remove(files: Files, overlay: Overlay, path: string): Overlay {
 
 /** Add a file, which must not exist under the overlay yet. */
 export function create(files: Files, overlay: Overlay, path: string, text: string): Overlay {
-  if (path in overlaid(files, overlay)) throw new Error("A file " + path + " exists already");
+  if (path in overlaid(files, overlay)) {
+    throw new Error("A file " + path + " exists already");
+  }
   return edit(files, overlay, path, text);
 }
 
@@ -89,7 +91,9 @@ export function sent(files: Files, overlay: Overlay): Sent | undefined {
  */
 export function afterSave(files: Files, overlay: Overlay, saved: Sent): Overlay {
   const kept = Object.entries(overlay).flatMap(([path, entry]): [string, Entry][] => {
-    if (!(path in saved)) return [[path, entry]];
+    if (!(path in saved)) {
+      return [[path, entry]];
+    }
     return entry.text === saved[path] ? [] : [[path, { text: entry.text, base: current(files, path) }]];
   });
   return prune(Object.fromEntries(kept));

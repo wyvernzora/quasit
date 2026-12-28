@@ -25,7 +25,9 @@ const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 /** A slice's start as its tooltip names it, in the browser's time zone: a time of day, a weekday, or a date. */
 function when(from: string, period: Period) {
   const at = new Date(from);
-  if (period === "1h" || period === "24h") return two(at.getHours()) + ":" + two(at.getMinutes());
+  if (period === "1h" || period === "24h") {
+    return two(at.getHours()) + ":" + two(at.getMinutes());
+  }
   return period === "7d" ? weekday.format(at) : date.format(at);
 }
 
@@ -34,9 +36,15 @@ function when(from: string, period: Period) {
  * hours, every day's weekday for 7 days and every fifth day's date for 30 days; an empty label elsewhere.
  */
 export function axisLabel(from: string, period: Period, index: number) {
-  if (period === "7d") return when(from, period);
-  if (period === "30d") return index % 5 === 0 ? when(from, period) : "";
-  if (index % 3 !== 0) return "";
+  if (period === "7d") {
+    return when(from, period);
+  }
+  if (period === "30d") {
+    return index % 5 === 0 ? when(from, period) : "";
+  }
+  if (index % 3 !== 0) {
+    return "";
+  }
   return period === "24h" ? two(new Date(from).getHours()) : when(from, period);
 }
 

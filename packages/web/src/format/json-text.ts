@@ -10,12 +10,20 @@ const shownEntries = 2;
  */
 export function inlineJson(value: unknown, redacted: readonly JsonPath[] = []): string {
   const text = (item: unknown, path: JsonPath): string => {
-    if (isHidden(redacted, path)) return "redacted";
-    if (typeof item !== "object" || item === null) return item === undefined ? "null" : JSON.stringify(item);
+    if (isHidden(redacted, path)) {
+      return "redacted";
+    }
+    if (typeof item !== "object" || item === null) {
+      return item === undefined ? "null" : JSON.stringify(item);
+    }
     const list = Array.isArray(item);
     const keys = Object.keys(item);
-    if (!keys.length) return list ? "[]" : "{}";
-    if (path.length > (list ? 1 : 0)) return list ? "[…]" : "{…}";
+    if (!keys.length) {
+      return list ? "[]" : "{}";
+    }
+    if (path.length > (list ? 1 : 0)) {
+      return list ? "[…]" : "{…}";
+    }
     const entries = keys.slice(0, shownEntries).map(key => {
       const inner = text((item as Record<string, unknown>)[key], [...path, key]);
       return list ? inner : key + ": " + inner;

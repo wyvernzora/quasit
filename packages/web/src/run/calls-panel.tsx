@@ -51,7 +51,9 @@ export function CallsPanel({ calls, selected, onSelect, note }: Props) {
           const index = rows.findIndex((_, row) => elements.current[row] === event.target);
           const to = index < 0 ? undefined : treeMove(rows.length, index, event.key);
           const row = to === undefined ? undefined : rows[to];
-          if (to === undefined || !row) return;
+          if (to === undefined || !row) {
+            return;
+          }
           event.preventDefault();
           elements.current[to]?.focus();
           onSelect(row.call.id);

@@ -16,7 +16,9 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem], [role=alertdialog] button")];
   const at = items.indexOf(document.activeElement as HTMLElement);
   const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
-  if (next === undefined || items.length === 0) return;
+  if (next === undefined || items.length === 0) {
+    return;
+  }
   event.preventDefault();
   items[(next + items.length) % items.length]?.focus();
 }
@@ -32,17 +34,25 @@ export function VersionMenu() {
   const draft = useDraftState();
   const [open, setOpen] = useState(false);
   const [opens, setOpens] = useState(0);
-  if (error !== undefined) return <span className="text-destructive">Version unknown: {error}</span>;
-  if (data === undefined) return null;
+  if (error !== undefined) {
+    return <span className="text-destructive">Version unknown: {error}</span>;
+  }
+  if (data === undefined) {
+    return null;
+  }
   const { draft: changed, failed, label, sub } = buttonWords(draft, data);
   return (
     <Popover
       open={open}
       onOpenChange={next => {
         setOpen(next);
-        if (!next) return;
+        if (!next) {
+          return;
+        }
         setOpens(opens + 1);
-        if (draft.status !== "off") void loadDraft();
+        if (draft.status !== "off") {
+          void loadDraft();
+        }
       }}
     >
       <PopoverTrigger

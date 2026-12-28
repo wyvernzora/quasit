@@ -27,10 +27,14 @@ export const resultCaption = (n: number, { run }: RunAnswer, draft = false) =>
  * run that succeeded, is still running, or recorded no failure.
  */
 export function stoppedLine({ run, events }: RunAnswer) {
-  if (run.status === "succeeded" || run.status === "running") return undefined;
+  if (run.status === "succeeded" || run.status === "running") {
+    return undefined;
+  }
   const calls = callTree(events, run.status);
   const failed = firstFailed(calls);
-  if (failed) return "Stopped: " + failedCallText(failed);
+  if (failed) {
+    return "Stopped: " + failedCallText(failed);
+  }
   const error = runError(events, calls);
   return error === undefined ? undefined : endedText(error);
 }
@@ -62,7 +66,9 @@ export function endText(n: number, answer: RunAnswer) {
  * answer; none for a call that ran, was made or was refused.
  */
 export function answeredWord(call: Call, pinned: ReadonlySet<string>) {
-  if (call.mode !== "pinned" && call.mode !== "mocked") return undefined;
+  if (call.mode !== "pinned" && call.mode !== "mocked") {
+    return undefined;
+  }
   return pinned.has(call.name) || call.mode === "pinned" ? "Pinned" : "Mocked";
 }
 
