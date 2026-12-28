@@ -1,16 +1,15 @@
-import { codes, QuasitError } from "@quasit/core";
-
 import { advance } from "./advance.js";
 import { blobs } from "./blobs.js";
-import { writeCommit } from "./commit/write.js";
+import { git } from "./command.js";
 import type { CommitRequest } from "./commit/fields.js";
-import { commits, type CommitSummary } from "./history.js";
+import { writeCommit } from "./commit/write.js";
 import { differing } from "./differing.js";
-import { git, GitError } from "./command.js";
+import { commits, type CommitSummary } from "./history.js";
 import { locate } from "./locate.js";
-import { names } from "./names.js";
-import { full } from "./object-name.js";
-import { entries } from "./tree.js";
+import { nameResolver } from "./names.js";
+import { fullNameOf } from "./object-name.js";
+import { holdsCommit, isAncestor, isShallow } from "./store.js";
+import { treeEntries } from "./tree.js";
 
 export interface TreeEntry {
   /** The octal mode `ls-tree` prints, such as `100644`, `040000`, `120000` or `160000`. */
@@ -55,48 +54,27 @@ export async function gitRepository(path: string): Promise<GitRepository> {
 export async function gitDirectory(directory: string): Promise<GitRepository> {
   // A prefix of a longer name is no full name, so each repository takes only its own length.
   const format = (await git(directory, ["rev-parse", "--show-object-format"])).stdout.toString("utf8").trim();
-  const length = format === "sha256" ? 64 : 40;
-  const named = (commit: string) => {
-    if (full(commit).length !== length) throw new QuasitError(codes.invalid, "Expected a full object name: " + commit);
-    return commit;
-  };
-  const { resolve, branch } = names(directory, named);
+  const fullName = fullNameOf(format === "sha256" ? 64 : 40);
+  const { resolve, branch } = nameResolver(directory, fullName);
   const repository: GitRepository = {
     directory,
     resolve,
     branch,
-    async holds(commit) {
-      // An object git cannot read, or a borrowed store that is gone, also reads as missing, but only with an error.
-      const { stdout, stderr } = await git(directory, ["cat-file", "--batch-check"], named(commit) + "\n");
-      const error = stderr.toString("utf8").trim();
-      if (error) throw new GitError(codes.invalid, "git cat-file: " + String(error.split("\n")[0]));
-      // The type is the object's own, so a tag's name is not taken for the commit it points at.
-      return stdout.toString("utf8").startsWith(commit + " commit ");
-    },
-    async isAncestor(ancestor, descendant) {
-      const commits = await Promise.all([resolve(ancestor), resolve(descendant)]);
-      const { status, stderr } = await git(directory, ["merge-base", "--is-ancestor", ...commits], "", [0, 1]);
-      // A clean "no" is silent; git 2.39 also exits 1 when it cannot read a commit on the way.
-      const text = stderr.toString("utf8").trim();
-      if (status === 1 && text) throw new GitError(codes.invalid, "git merge-base: " + String(text.split("\n")[0]));
-      return status === 0;
-    },
-    async shallow() {
-      const { stdout } = await git(directory, ["rev-parse", "--is-shallow-repository"]);
-      return stdout.toString("utf8").trim() === "true";
-    },
+    holds: commit => holdsCommit(directory, fullName, commit),
+    isAncestor: (ancestor, descendant) => isAncestor(directory, resolve, ancestor, descendant),
+    shallow: () => isShallow(directory),
     async tree(commit, path) {
-      return entries(directory, named(commit), path);
+      return treeEntries(directory, fullName(commit), path);
     },
     async read(commit, paths) {
-      return blobs(directory, named(commit), paths);
+      return blobs(directory, fullName(commit), paths);
     },
     async differing(from, to, paths) {
-      return differing(directory, named(from), named(to), paths);
+      return differing(directory, fullName(from), fullName(to), paths);
     },
-    commits: async (from, count, path) => commits(directory, named(from), count, path),
-    commit: request => writeCommit(repository, named, request),
-    advance: (ref, from, to) => advance(repository, named, ref, from, to),
+    commits: async (from, count, path) => commits(directory, fullName(from), count, path),
+    commit: request => writeCommit(repository, fullName, request),
+    advance: (ref, from, to) => advance(repository, fullName, { ref, from, to }),
   };
   return repository;
 }

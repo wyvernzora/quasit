@@ -3,17 +3,18 @@ import { codes, QuasitError } from "@quasit/core";
 import { git, GitError } from "./command.js";
 
 /** What a ref or object name names in one git directory: its commit, and the local branch it is, if any. */
-export function names(directory: string, named: (commit: string) => string) {
+export function nameResolver(directory: string, fullName: (commit: string) => string) {
   async function resolve(name: string) {
     // No ref name or object name holds a colon; git reads one as the index or a path in a tree.
-    if (name.includes(":"))
+    if (name.includes(":")) {
       throw new QuasitError(
         codes.invalid,
         "Not a commit: " + JSON.stringify(name) + ": a colon names an index entry or a tree path",
       );
+    }
     try {
       const { stdout } = await git(directory, ["rev-parse", "--verify", "--end-of-options", name + "^{commit}"]);
-      return named(stdout.toString("utf8").trim());
+      return fullName(stdout.toString("utf8").trim());
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new GitError(codes.invalid, "Not a commit: " + JSON.stringify(name) + ": " + reason);

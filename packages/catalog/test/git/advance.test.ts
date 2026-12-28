@@ -89,11 +89,12 @@ describe("advance", () => {
       [second, tag],
       [tag, first],
       [second, "0".repeat(40)],
-    ])
+    ]) {
       await expect(repository.advance("refs/heads/main", from ?? "", to ?? "")).rejects.toMatchObject({
         code: codes.invalid,
         message: expect.stringMatching(/^Not a commit: /) as unknown,
       });
+    }
     await expect(repository.advance("refs/heads/main", second, "main")).rejects.toThrow(
       "Expected a full object name: main",
     );
@@ -175,7 +176,9 @@ describe("advance", () => {
   ] as const)("refuses a repository whose config defines a %s hook, bare: %s", async (event, bare) => {
     const fixed = await history();
     const root = bare ? join(await scratch(), "bare.git") : fixed.root;
-    if (bare) git(fixed.root, "clone", "-q", "--bare", fixed.root, root);
+    if (bare) {
+      git(fixed.root, "clone", "-q", "--bare", fixed.root, root);
+    }
     const markers = join(await scratch(), "markers");
     await mkdir(markers);
     // An included file defines the hook, so the refusal sees what git reads through an include.
@@ -183,8 +186,11 @@ describe("advance", () => {
     await writeFile(included, `[hook "evil"]\n\tcommand = touch '${markers}/ran'\n\tevent = ${event}\n`);
     git(root, "config", "include.path", included);
     // Arm the fixture: plain git runs the hook, past a core.hooksPath that names no hooks.
-    if (event === "post-index-change") git(root, "-c", "core.hooksPath=/dev/null", "read-tree", fixed.first);
-    else git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.first);
+    if (event === "post-index-change") {
+      git(root, "-c", "core.hooksPath=/dev/null", "read-tree", fixed.first);
+    } else {
+      git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.first);
+    }
     expect(await readdir(markers)).toEqual(["hooks.config", "ran"]);
     await rm(join(markers, "ran"));
     const state = () => [git(root, "count-objects", "-v"), git(root, "for-each-ref")];

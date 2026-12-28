@@ -19,8 +19,9 @@ async function repository(...options: string[]) {
 async function change(root: string, files: Record<string, string | null>) {
   for (const [path, text] of Object.entries(files)) {
     const file = join(root, path);
-    if (text === null) await rm(file, { recursive: true, force: true });
-    else {
+    if (text === null) {
+      await rm(file, { recursive: true, force: true });
+    } else {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, text);
     }
@@ -199,11 +200,13 @@ describe("differing", () => {
       "0".repeat(40),
       git(root, "rev-parse", from + "^{tree}"),
       git(root, "rev-parse", from + ":" + yaml),
-    ])
+    ]) {
       for (const [a, b] of [
         [name, from],
         [from, name],
-      ] as const)
+      ] as const) {
         await expect(repo.differing(a, b, [yaml])).rejects.toBeInstanceOf(GitError);
+      }
+    }
   });
 });
