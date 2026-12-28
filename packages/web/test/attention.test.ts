@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { RunSummary } from "../src/api.js";
 import {
   attentionLimit,
+  badgeText,
   capped,
   cappedWords,
   dayStart,
@@ -72,6 +73,12 @@ test("the read is capped only when all 100 runs it answered need attention", () 
     "Showing the newest 100 failed runs of today.",
   );
   expect(cappedWords.link).toBe("failed runs");
+});
+
+test("the badge shows the count, and nothing at zero", () => {
+  expect(badgeText(0)).toBeUndefined();
+  expect(badgeText(1)).toBe("1");
+  expect(badgeText(12)).toBe("12");
 });
 
 test("marking as seen keeps the newest start and says how many, one or many", () => {

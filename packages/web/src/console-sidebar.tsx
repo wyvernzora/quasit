@@ -1,9 +1,11 @@
+import { badgeText } from "./attention.js";
 import { cn } from "./components/ui/utils.js";
 import { useStored } from "./hooks.js";
 import { Icon } from "./icon.js";
 import type { IconName } from "./icons.js";
 import type { Route } from "./route.js";
 import { isBoolean } from "./stored.js";
+import { useAttentionCount } from "./use-attention.js";
 
 interface Section {
   readonly view: Route["view"];
@@ -33,12 +35,19 @@ const mark = (
   </svg>
 );
 
+interface Props {
+  readonly view: Route["view"];
+  /** How many problems the server reports, which the Notifications entry counts with the failed runs. */
+  readonly problems: number;
+}
+
 /**
  * The console's sections, dark in either colour scheme. Each is a link to its address, so it can also open in a new
  * tab, and the one in view is marked as the current page. It folds to its icons, and stays folded across a reload.
  */
-export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
+export function ConsoleSidebar({ view, problems }: Props) {
   const [folded, setFolded] = useStored("quasit.sidebar.folded", false, isBoolean);
+  const badge = badgeText(useAttentionCount(problems));
   return (
     <nav
       aria-label="Console"
@@ -64,6 +73,11 @@ export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
         >
           <Icon name={icon} />
           {!folded && <span>{label}</span>}
+          {!folded && section === "notifications" && badge !== undefined && (
+            <span className="ml-auto rounded-[9px] bg-sidebar-primary px-[7px] py-px text-[11.5px] text-sidebar-primary-foreground">
+              {badge}
+            </span>
+          )}
         </a>
       ))}
       <div className="flex-1" />

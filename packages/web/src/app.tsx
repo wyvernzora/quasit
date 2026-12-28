@@ -50,7 +50,7 @@ export function App() {
     <ToastProvider>
       <div className="flex h-svh overflow-hidden bg-sidebar">
         <IconSprite />
-        <ConsoleSidebar view={at.view} />
+        <ConsoleSidebar view={at.view} problems={problems?.length ?? 0} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
           <ConsoleHeader notice={notice} problems={problems} />
           <main className="min-h-0 flex-1 overflow-auto rounded-[14px] bg-page dark:border">
