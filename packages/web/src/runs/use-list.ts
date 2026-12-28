@@ -14,6 +14,15 @@ interface RunPage {
   readonly next?: string;
 }
 
+/** The newest answer, else the last one while it is for the same filters. */
+function useShownPage(newest: RunPage | undefined, base: string) {
+  const [last, setLast] = useState<{ readonly base: string; readonly page: RunPage }>();
+  if (newest && last?.page !== newest) {
+    setLast({ base, page: newest });
+  }
+  return newest ?? (last?.base === base ? last.page : undefined);
+}
+
 /**
  * The runs the filters let through, newest first: the newest 50, read again every `ms` while `active`, or once with
  * `ms` 0. `more` shows 50 more, each read being one request for every row shown, so the list is always one answer of
@@ -29,11 +38,7 @@ export function useRunList(filters: RunFilters, active: boolean, ms = listRefres
   const limit = rows.base === base ? rows.limit : pageSize;
   const path = listPath(filters, limit);
   const newest = usePoll(() => get<RunPage>(path), ms, active, path);
-  const [last, setLast] = useState<{ readonly base: string; readonly page: RunPage }>();
-  if (newest.data && last?.page !== newest.data) {
-    setLast({ base, page: newest.data });
-  }
-  const page = newest.data ?? (last?.base === base ? last.page : undefined);
+  const page = useShownPage(newest.data, base);
   const more = () => {
     setRows({ base, limit: moreRows(limit) });
   };
