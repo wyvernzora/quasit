@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { ClientError, isObject, requestServer } from "../server/request.js";
 
-import { checkoutGit, fields } from "./git.js";
+import { checkoutGit, fields, rawDiffEntries } from "./git.js";
 import { overlayPath } from "./overlay-path.js";
 
 export type Overlay = Record<string, string | null>;
@@ -12,25 +12,28 @@ export type Overlay = Record<string, string | null>;
 export async function serverCommit(server: string) {
   const answer = await requestServer(server, "/commit", { timeoutMs: 30_000 });
   const commit = isObject(answer) ? answer.commit : null;
-  if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)))
+  if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))) {
     return commit;
+  }
   throw new ClientError("The server's answer is not a commit");
 }
 
 /** The real path of `checkout` when it is the top of a git checkout, or undefined otherwise. */
 export async function checkoutRoot(checkout: string) {
-  const top = await checkoutGit(checkout, ["rev-parse", "--show-toplevel"], [128]);
+  const toplevel = await checkoutGit(checkout, ["rev-parse", "--show-toplevel"], [128]);
   const root = await realpath(checkout).catch(() => undefined);
   // Only git's final newline is taken off, since a path may end in a space.
-  return root !== undefined && top?.toString("utf8").replace(/\n$/, "") === root ? root : undefined;
+  return root !== undefined && toplevel?.toString("utf8").replace(/\n$/, "") === root ? root : undefined;
 }
 
 /**
  * A regular file's text, or undefined for anything else, such as a symbolic link, which the server would refuse. The
  * bytes are decoded as the catalog decodes them, so a file that is not UTF-8 fails the command, naming it.
  */
-async function text(path: string) {
-  if (!(await lstat(path).catch(() => undefined))?.isFile()) return undefined;
+async function regularFileText(path: string) {
+  if (!(await lstat(path).catch(() => undefined))?.isFile()) {
+    return undefined;
+  }
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readFile(path));
   } catch {
@@ -47,32 +50,34 @@ const isCase = (path: string) => path.split("/").at(-2) === "cases";
  * `null` for a deleted file. A case left out is never read. A submodule that differs cannot be sent, and is a warning.
  */
 export async function difference(checkout: string, commit: string, warn: (line: string) => void, cases: boolean) {
-  const short = commit.slice(0, 12);
+  const shortCommit = commit.slice(0, 12);
   const root = await checkoutRoot(checkout);
   if (root === undefined) {
-    warn(`${checkout} is not the top of a git checkout, so the server runs its commit ${short} unchanged`);
+    warn(`${checkout} is not the top of a git checkout, so the server runs its commit ${shortCommit} unchanged`);
     return {};
   }
-  if ((await checkoutGit(root, ["cat-file", "-e", commit + "^{commit}"], [1, 128])) === undefined)
-    throw new ClientError(`The checkout does not hold the server's commit ${short}: fetch it, then try again`);
+  if ((await checkoutGit(root, ["cat-file", "-e", commit + "^{commit}"], [1, 128])) === undefined) {
+    throw new ClientError(`The checkout does not hold the server's commit ${shortCommit}: fetch it, then try again`);
+  }
   const sent = (path: string) => overlayPath(path) && (cases || !isCase(path));
   const overlay: Overlay = {};
-  const raw = fields(
-    (await checkoutGit(root, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", commit, "--"])) ?? Buffer.of(),
-  );
-  for (let at = 0; at + 1 < raw.length; at += 2) {
-    const [modes = "", path = ""] = [raw[at], raw[at + 1]];
-    if (/(^|\s|:)160000\s/.test(modes))
+  const diff = await checkoutGit(root, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", commit, "--"]);
+  for (const { modes, path } of rawDiffEntries(diff)) {
+    if (/(^|\s|:)160000\s/.test(modes)) {
       warn(`The submodule ${path} differs from the server's commit and cannot be sent`);
-    else if (sent(path)) {
-      const changed = modes.endsWith(" D") ? null : await text(join(root, path));
-      if (changed !== undefined) overlay[path] = changed;
+    } else if (sent(path)) {
+      const changed = modes.endsWith(" D") ? null : await regularFileText(join(root, path));
+      if (changed !== undefined) {
+        overlay[path] = changed;
+      }
     }
   }
   const untracked = await checkoutGit(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", "tasks"]);
-  for (const path of fields(untracked ?? Buffer.of()).filter(sent)) {
-    const added = await text(join(root, path));
-    if (added !== undefined) overlay[path] = added;
+  for (const path of fields(untracked).filter(sent)) {
+    const added = await regularFileText(join(root, path));
+    if (added !== undefined) {
+      overlay[path] = added;
+    }
   }
   return overlay;
 }
@@ -92,7 +97,9 @@ export function taskFiles(overlay: Overlay) {
  */
 export async function checkoutOverlay(server: string, checkout: string, warn: (line: string) => void) {
   const commit = await serverCommit(server);
-  if (commit === undefined) return undefined;
+  if (commit === undefined) {
+    return undefined;
+  }
   // A case is left out before it is read, so one that is no text cannot fail a command that does not send it.
   return taskFiles(await difference(checkout, commit, warn, false));
 }

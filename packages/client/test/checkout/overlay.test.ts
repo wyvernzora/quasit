@@ -39,10 +39,16 @@ async function commitServer(named: object, refusal?: readonly [number, object]) 
     request.on("end", () => {
       const send = (status: number, body: unknown) =>
         response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-      if (request.url === "/commit") return void send(200, named);
-      if (request.method === "GET") return void send(200, done);
+      if (request.url === "/commit") {
+        return void send(200, named);
+      }
+      if (request.method === "GET") {
+        return void send(200, done);
+      }
       bodies.push(JSON.parse(text));
-      if (refusal) return void send(...refusal);
+      if (refusal) {
+        return void send(...refusal);
+      }
       send(request.url === "/runs" ? 202 : 200, request.url === "/runs" ? { runId: "r1" } : clean);
     });
   });
@@ -51,7 +57,9 @@ async function commitServer(named: object, refusal?: readonly [number, object]) 
   onTestFinished(async () => {
     server.closeAllConnections();
     server.close();
-    if (server.listening) await once(server, "close");
+    if (server.listening) {
+      await once(server, "close");
+    }
   });
   return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, bodies };
 }
@@ -150,8 +158,9 @@ test("a changed task file that is not UTF-8 fails the command, naming it, and no
 test("check, run and test leave out a case that is not UTF-8 before anything reads it", async () => {
   const { root, deployed } = await changedCheckout();
   await mkdir(join(root, "tasks/staged/cases"));
-  for (const name of ["changed", "untracked"])
+  for (const name of ["changed", "untracked"]) {
     await writeFile(join(root, `tasks/staged/cases/${name}.json`), Buffer.from([0x7b, 0xff, 0x7d]));
+  }
   // Added to the index, so git names it among the files that differ from the server's commit.
   git(root, "add", "tasks/staged/cases/changed.json");
   const { url, bodies } = await commitServer({ commit: deployed });
@@ -237,13 +246,14 @@ test("a directory that is not the top of a checkout is a warning, and no overlay
   const plain = await scratch();
   await symlink(join(root, "tasks"), join(plain, "tasks"));
   const { url, bodies } = await commitServer({ commit: deployed });
-  for (const workspace of [plain, join(root, "tasks")])
+  for (const workspace of [plain, join(root, "tasks")]) {
     expect(await capture(checkCommand, ["--server", url, "--workspace", workspace])).toMatchObject({
       status: 0,
       error: [
         `${workspace} is not the top of a git checkout, so the server runs its commit ${deployed.slice(0, 12)} unchanged`,
       ],
     });
+  }
   expect(bodies).toEqual([{}, {}]);
 });
 

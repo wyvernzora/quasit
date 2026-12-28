@@ -31,5 +31,15 @@ export function checkoutGit(checkout: string, args: readonly string[], quiet: re
   });
 }
 
-/** The NUL-separated fields of `-z` output. */
-export const fields = (output: Buffer) => output.toString("utf8").split("\0").slice(0, -1);
+/** The NUL-separated fields of `-z` output, none when a quiet status gave no output. */
+export const fields = (output: Buffer | undefined) => (output ?? Buffer.of()).toString("utf8").split("\0").slice(0, -1);
+
+/** The entries of `diff --raw -z` output: the field of modes and status, then the path. */
+export function rawDiffEntries(output: Buffer | undefined) {
+  const raw = fields(output);
+  const entries: { readonly modes: string; readonly path: string }[] = [];
+  for (let index = 0; index + 1 < raw.length; index += 2) {
+    entries.push({ modes: raw[index] ?? "", path: raw[index + 1] ?? "" });
+  }
+  return entries;
+}
