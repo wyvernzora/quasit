@@ -90,8 +90,12 @@ test("Promise.allSettled returns the other results and the failed call's code, a
   const names = new Map<string, string>();
   const outcomes: [string | undefined, string][] = [];
   for (const event of trace?.events ?? []) {
-    if (event.type === "started") names.set(event.invocationId, event.name);
-    if (event.type === "finished") outcomes.push([names.get(event.invocationId), event.status]);
+    if (event.type === "started") {
+      names.set(event.invocationId, event.name);
+    }
+    if (event.type === "finished") {
+      outcomes.push([names.get(event.invocationId), event.status]);
+    }
   }
   expect(outcomes.toSorted()).toEqual([
     ["bad", "failed"],

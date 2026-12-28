@@ -151,8 +151,9 @@ test("distinguishes oversized JSON messages from malformed tool arguments", asyn
     large,
   );
   await expect(engine.invoke("root", { invalid: true })).rejects.toMatchObject({ code: codes.invalid });
-  for (const input of [large, {}, { output: true }, { reply: true }])
+  for (const input of [large, {}, { output: true }, { reply: true }]) {
     await expect(engine.invoke("root", input)).rejects.toMatchObject(nativeLimit);
+  }
   expect(execute).toHaveBeenCalledTimes(1);
 });
 

@@ -95,7 +95,9 @@ test("identical parallel child calls have independent guests and match replies d
         contract,
         async execute(input, signal) {
           seen.push(input);
-          if (seen.length === 2) both.resolve(undefined);
+          if (seen.length === 2) {
+            both.resolve(undefined);
+          }
           await both.promise;
           // Worker startup order can differ from the order of the two opens.
           const child = open.mock.calls.filter(([, contract]) => contract.name === "nested");
@@ -154,6 +156,7 @@ test("rejects unsupported or malformed artifacts and non-object output", async (
   const old = { ...root, manifest: { ...root.manifest, name: "old" }, artifact: { ...root.artifact, version: 2 } };
   const engine = engineFor([root, invalid, old]);
   await expect(engine.invoke("old", {})).rejects.toMatchObject({ code: codes.unavailable });
-  for (const name of ["invalid", "root"])
+  for (const name of ["invalid", "root"]) {
     await expect(engine.invoke(name, {})).rejects.toMatchObject({ code: codes.invalid });
+  }
 });
