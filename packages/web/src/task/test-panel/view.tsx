@@ -12,11 +12,12 @@ import { TestCallRows } from "./call-rows.js";
 import { TestFooter } from "./footer.js";
 import { TestInput } from "./input.js";
 import { modeCounts } from "./modes.js";
-import { TestOffer } from "./offer.js";
+import { sourceOffer } from "./offer.js";
 import { offerable } from "./pins.js";
 import { TestResults } from "./results.js";
 import { readStatus, testPlan } from "./run.js";
-import { refusalText, startTest, useTests } from "./store.js";
+import { runOnKey, testRunner } from "./start.js";
+import { useTests } from "./store.js";
 import { useTestPlan } from "./use-plan.js";
 import { useTestSource } from "./use-source.js";
 
@@ -54,45 +55,23 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
     ...{ contracts: readStatus(contracts), source: waiting },
   });
   const pinned = new Set([...modes].filter(([, mode]) => mode === "pinned").map(([target]) => target));
-  const run = () => {
-    if (plan.disabled || plan.body === undefined) return;
-    setRefusal(undefined);
-    void startTest(task.name, plan.body, pinned).then(outcome => {
-      if (outcome && "error" in outcome) setRefusal(refusalText(outcome.error, task.name));
-    });
-  };
+  const run = testRunner({ task: task.name, plan, pinned, setRefusal });
   return (
     <aside
       aria-label="Test panel"
       className="min-h-0 overflow-auto border-l border-border bg-muted"
-      onKeyDown={event => {
-        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
-        event.preventDefault();
-        // A held key repeats; it starts one test, not one for each repeat answered before the next.
-        if (!event.repeat) run();
-      }}
+      onKeyDown={runOnKey(run)}
     >
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[16px] font-bold">Test</h2>
-          <TestAgainst commit={commit} />
-        </div>
+        {panelHeading(commit)}
         <TestInput task={task.name} {...{ source, input, setInput, unpin, shown }} error={plan.inputError} />
         <TestCallRows
           {...{ paths, contracts, modes, mocks, setMode, setMock, recorded, pin }}
           runId={source?.runId}
           mockErrors={plan.mockErrors}
         >
-          {source && (
-            <TestOffer
-              runId={source.runId}
-              targets={offerable(rows ?? [], recorded, pins)}
-              reading={status === "reading"}
-              error={read.error}
-              onRetry={read.reload}
-              onPin={pin}
-            />
-          )}
+          {source &&
+            sourceOffer({ runId: source.runId, targets: offerable(rows ?? [], recorded, pins), status, read, pin })}
         </TestCallRows>
         <TestFooter plan={plan} counts={modeCounts(rows ?? [], modes, recorded)} refusal={refusal} onRun={run} />
         {tests.length > 0 && <TestResults tests={tests} shown={shown} />}
@@ -100,3 +79,10 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
     </aside>
   );
 }
+
+const panelHeading = (commit: string | undefined) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <h2 className="text-[16px] font-bold">Test</h2>
+    <TestAgainst commit={commit} />
+  </div>
+);

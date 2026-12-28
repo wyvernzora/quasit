@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 
 import { ApiError } from "../../../src/api/client.js";
 import type { TestMode } from "../../../src/task/test-panel/modes.js";
-import { jsonObject, readStatus, testPlan } from "../../../src/task/test-panel/run.js";
+import { jsonObject } from "../../../src/task/test-panel/json-object.js";
+import { readStatus, testPlan } from "../../../src/task/test-panel/run.js";
 import { refusalText } from "../../../src/task/test-panel/store.js";
 import { callPaths } from "../../../src/task/test-panel/call-paths.js";
 import type { TaskEntry } from "../../../src/tasks/entries.js";

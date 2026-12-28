@@ -1,14 +1,12 @@
 import { modes as looks } from "../../run/call-extras.js";
 import { cn } from "../../components/ui/utils.js";
-import { ConsoleButton } from "../../controls/button.js";
-import { errorId } from "../../controls/field-id.js";
-import { control, FieldError, invalid } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 
 import type { CallPath } from "./call-paths.js";
 import type { RecordedAnswers } from "./recorded.js";
-import { blockedBy, modeChoices, type Modes, modeOf, type RowIndex, rowText, type TestMode } from "./modes.js";
+import { blockedBy, type Modes, modeOf, type RowIndex, rowText, type TestMode } from "./modes.js";
 import { pinText } from "./pins.js";
+import { mockField, modeSelect, pinButton } from "./call-controls.js";
 
 interface Props {
   readonly row: CallPath;
@@ -39,8 +37,7 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, 
   const mode = modeOf(row, modes);
   const look = blocked ? { icon: "off" as const, tone: "text-muted-foreground" } : looks[mode];
   const pinned = recorded && pinText(recorded, runId, row.node.task !== undefined);
-  const { text, warn } = rowText(row, index, modes, pinned, pins);
-  const field = "mock " + row.key;
+  const { text, warn } = rowText(row, { index, modes, pinned, pins });
   return (
     <div className="flex flex-col gap-1 border-t border-hairline py-[7px]" style={{ paddingLeft: row.depth * 16 }}>
       <div className="flex items-center gap-2">
@@ -54,49 +51,12 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, 
         {blocked ? (
           <span className="text-[12.5px] font-semibold text-muted-foreground">Not reached</span>
         ) : (
-          <select
-            aria-label={"Mode for " + row.key}
-            className={cn(control, "min-h-[30px] px-1.5 py-0.5 font-bold")}
-            value={mode}
-            onChange={event => {
-              setMode(target, event.target.value as TestMode);
-            }}
-          >
-            {modeChoices(row, recorded !== undefined).map(choice => (
-              <option key={choice} value={choice}>
-                {looks[choice].word}
-              </option>
-            ))}
-          </select>
+          modeSelect({ row, mode, recorded: recorded !== undefined, setMode })
         )}
       </div>
       <span className={cn("text-[12.5px] text-muted-foreground", warn && "font-semibold text-warn")}>{text}</span>
-      {recorded && !blocked && mode !== "pinned" && (
-        <ConsoleButton
-          small
-          aria-label={"Pin the recorded answer for " + row.key}
-          className="self-start"
-          onClick={onPin}
-        >
-          <Icon name="pinned" />
-          Pin recorded answer
-        </ConsoleButton>
-      )}
-      {mode === "mocked" && !blocked && (
-        <>
-          <input
-            {...invalid(field, error)}
-            aria-label={"Mocked answer for " + row.key}
-            spellCheck={false}
-            className={cn(control, "border-dashed font-mono text-[12px]")}
-            value={mock}
-            onChange={event => {
-              setMock(target, event.target.value);
-            }}
-          />
-          {error !== undefined && <FieldError id={errorId(field)}>{error}</FieldError>}
-        </>
-      )}
+      {recorded && !blocked && mode !== "pinned" && pinButton(row, onPin)}
+      {mode === "mocked" && !blocked && mockField({ row, mock, error, setMock })}
     </div>
   );
 }

@@ -43,7 +43,9 @@ export function blockedBy(row: CallPath, index: RowIndex, modes: Modes, pins = n
   const parent = (of: CallPath) => (of.parent === undefined ? undefined : index.get(of.parent));
   for (let above = parent(row); above; above = parent(above)) {
     const mode = modeOf(above, modes);
-    if (mode !== "live" && (mode !== "pinned" || fixedAnswer(pins.get(above.node.target)))) return above;
+    if (mode !== "live" && (mode !== "pinned" || fixedAnswer(pins.get(above.node.target)))) {
+      return above;
+    }
   }
   return undefined;
 }
@@ -58,42 +60,55 @@ export function reachedRows(rows: readonly CallPath[], modes: Modes, pins = none
 const whose = ({ node }: CallPath) =>
   node.builtIn ? "built-in storage" : node.target.slice(0, Math.max(node.target.indexOf("/"), 0));
 
+/** What a row's sentence is worded against: the rows by key, the modes, and the answers pinned targets give. */
+export interface RowContext {
+  readonly index: RowIndex;
+  readonly modes: Modes;
+  /** For a pinned row, what it answers. */
+  readonly pinned?: string | undefined;
+  readonly pins?: RecordedAnswers;
+}
+
 /**
  * The sentence under a row, in the design's words, and whether it warns: that the run never reaches it, that it calls
  * back into a task above it, or what its mode does; for a pinned row, `pinned` says what it answers.
  */
-export function rowText(row: CallPath, index: RowIndex, modes: Modes, pinned = "", pins = none) {
+export function rowText(row: CallPath, { index, modes, pinned = "", pins = none }: RowContext) {
   const blocked = blockedBy(row, index, modes, pins);
-  if (blocked) return { text: "Not reached: " + blocked.node.title + " is " + modeOf(blocked, modes) + "." };
-  if (row.loop) return { text: "Calls back into a task already above it." };
-  const mode = modeOf(row, modes);
-  if (mode === "pinned") return { text: pinned };
-  if (mode === "mocked") return { text: "Answers what you write:" };
-  if (mode === "refused") return { text: "Refused. The run stops if it makes this call." };
-  if (row.node.task !== undefined)
+  if (blocked) {
+    return { text: "Not reached: " + blocked.node.title + " is " + modeOf(blocked, modes) + "." };
+  }
+  if (row.loop) {
+    return { text: "Calls back into a task already above it." };
+  }
+  return modeText(row, modeOf(row, modes), pinned);
+}
+
+/** What a row's mode does, for a row the run reaches. */
+function modeText(row: CallPath, mode: TestMode, pinned: string): { text: string; warn?: boolean } {
+  if (mode === "pinned") {
+    return { text: pinned };
+  }
+  if (mode === "mocked") {
+    return { text: "Answers what you write:" };
+  }
+  if (mode === "refused") {
+    return { text: "Refused. The run stops if it makes this call." };
+  }
+  if (row.node.task !== undefined) {
     return { text: row.prompt ? "Runs the prompt with the model." : "Runs the task’s code." };
-  if (row.writes) return { text: "Live: this changes " + whose(row) + " for real.", warn: true };
+  }
+  if (row.writes) {
+    return { text: "Live: this changes " + whose(row) + " for real.", warn: true };
+  }
   return { text: "Live: reads " + whose(row) + "." };
 }
 
 /** How many rows the run can reach in each mode; a row under a task that does not run counts in none. */
 export function modeCounts(rows: readonly CallPath[], modes: Modes, pins = none): Readonly<Record<TestMode, number>> {
   const counts = { live: 0, pinned: 0, mocked: 0, refused: 0 };
-  for (const { mode } of reachedRows(rows, modes, pins)) counts[mode] += 1;
+  for (const { mode } of reachedRows(rows, modes, pins)) {
+    counts[mode] += 1;
+  }
   return counts;
-}
-
-/**
- * What a reload keeps of the modes: only the mocked answers, so that a reload never leaves a write armed. A target
- * with a kept answer is mocked again, and every other is a task that runs or a tool that is refused.
- */
-export function keptAnswers(mocks: ReadonlyMap<string, string>, modes: Modes): Record<string, string> {
-  return Object.fromEntries([...mocks].filter(([target]) => modes.get(target) === "mocked"));
-}
-
-/** The answers a reload starts from, which were kept by their own targets only, and their modes: each mocked. */
-export function fromKept(answers: Readonly<Record<string, string>>) {
-  const mocks: ReadonlyMap<string, string> = new Map(Object.entries(answers));
-  const modes: Modes = new Map([...mocks.keys()].map(target => [target, "mocked"]));
-  return { mocks, modes };
 }

@@ -1,23 +1,13 @@
-import { parsed } from "../../schema-form/values.js";
 import type { Readiness } from "../../draft/check.js";
 
 import type { CallPath } from "./call-paths.js";
 import { modeOf, type Modes, reachedRows } from "./modes.js";
-import type { RecordedAnswers } from "./recorded.js";
+import type { Entry, RecordedAnswers } from "./recorded.js";
 import { pinnedAnswers } from "./pins.js";
 import { draftRetry, unread } from "./wait.js";
-
-type JsonObject = Record<string, unknown>;
-
-const isObject = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** A JSON text that must hold an object, as a test's input and a mocked answer must, or why it is refused. */
-export function jsonObject(text: string): { value: JsonObject } | { error: string } {
-  const value = parsed(text);
-  if (typeof value === "string") return { error: value };
-  return isObject(value.value) ? { value: value.value } : { error: "Must be a JSON object." };
-}
+import { jsonObject } from "./json-object.js";
+import { addMockAnswers } from "./mock-answers.js";
+import { planNote, planWarns, runLabel } from "./plan-words.js";
 
 /** Where a read the plan waits for stands. */
 export type ReadStatus = "read" | "reading" | "failed";
@@ -49,9 +39,6 @@ export const readStatus = ({ data, error }: { readonly data?: unknown; readonly 
 
 const unique = (names: readonly string[]) => [...new Set(names)];
 
-/** A count with its noun, plural unless it is one. */
-const plural = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
-
 /**
  * What a test of the panel's plan would send and how the run button shows it. Only the tools of rows the run can
  * reach are live, each named once. Every pinned target is sent what its run recorded and every mocked one its
@@ -68,41 +55,31 @@ export function testPlan({ task, rows, modes, mocks, input, errors, starting, re
   const liveTools = reached.filter(({ row, mode }) => mode === "live" && row.node.task === undefined);
   const live = unique(liveTools.map(({ row }) => row.node.target));
   const writes = unique(liveTools.filter(({ row }) => row.writes).map(({ row }) => row.node.target));
-  const mockErrors = new Map<string, string>();
-  for (const row of rows) {
-    const { target } = row.node;
-    if (modeOf(row, modes) !== "mocked" || answers.has(target)) continue;
-    const answer = jsonObject(mocks.get(target) ?? "{}");
-    if ("value" in answer) answers.set(target, [{ output: answer.value }]);
-    else mockErrors.set(target, answer.error);
-  }
+  const mockErrors = addMockAnswers({ rows, modes, mocks, answers });
   const typed = jsonObject(input);
   const inputError = "error" in typed ? typed.error : undefined;
   const bad = inputError !== undefined || mockErrors.size > 0;
-  const reads = live.length - writes.length;
-  const note =
-    waiting ??
-    (errors > 0
-      ? "Fix the errors first."
-      : bad
-        ? "Fix the input first."
-        : writes.length
-          ? writes.join(", ") + " will change real data."
-          : reads
-            ? plural(reads, "live read") + ", no live writes."
-            : "No live calls outside Quasit.");
+  const facts = { waiting, errors, bad, writes, reads: live.length - writes.length };
+  const note = planNote(facts);
   return {
-    label: writes.length ? "Run test with " + plural(writes.length, "live write") : "Run test",
+    label: runLabel(writes),
     risk: writes.length > 0,
     disabled: waiting !== undefined || errors > 0 || bad || starting,
     note,
-    warn: waiting === undefined && errors === 0 && !bad && writes.length > 0,
+    warn: planWarns(facts),
     inputError,
     mockErrors,
     retry: draftRetry(status),
-    body:
-      waiting === undefined && mockErrors.size === 0 && "value" in typed
-        ? { task, input: typed.value, test: { live, answers: Object.fromEntries(answers) } }
-        : undefined,
+    body: waiting === undefined && mockErrors.size === 0 ? testBody({ task, typed, live, answers }) : undefined,
   };
 }
+
+interface Tested {
+  readonly task: string;
+  readonly typed: ReturnType<typeof jsonObject>;
+  readonly live: readonly string[];
+  readonly answers: ReadonlyMap<string, readonly Entry[]>;
+}
+
+const testBody = ({ task, typed, live, answers }: Tested) =>
+  "value" in typed ? { task, input: typed.value, test: { live, answers: Object.fromEntries(answers) } } : undefined;

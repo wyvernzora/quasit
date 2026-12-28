@@ -46,36 +46,56 @@ function canonical(value: unknown): string {
  */
 export function runSource({ run, events }: RunAnswer): Source {
   const calls = flatCalls(callTree(events, run.status));
-  const byInput = new Map<string, Map<string, { input: unknown; output: unknown }>>();
+  const byInput: ByInput = new Map();
   const below = calls.filter(({ depth }) => depth > 0).map(({ call }) => call);
-  // The tree lists a caller's calls before the next call of its own caller, and two calls may start in the same
-  // millisecond; where each call's first start stands in the trace puts them in order.
+  const started = startOrder(events);
+  for (const call of below.sort((a, b) => (started.get(a.id) ?? 0) - (started.get(b.id) ?? 0))) {
+    recordCall(byInput, call);
+  }
+  return { input: calls[0]?.call.input?.value, recorded: recordedEntries(byInput) };
+}
+
+/** Each target's recorded calls, by their inputs as canonical text. */
+type ByInput = Map<string, Map<string, { input: unknown; output: unknown }>>;
+
+type Call = ReturnType<typeof flatCalls>[number]["call"];
+
+// The tree lists a caller's calls before the next call of its own caller, and two calls may start in the same
+// millisecond; where each call's first start stands in the trace puts them in order.
+function startOrder(events: RunAnswer["events"]) {
   const started = new Map<string, number>();
   events.forEach((event, at) => {
     if (event.type === "started" && !started.has(event.invocationId)) {
       started.set(event.invocationId, at);
     }
   });
-  for (const call of below.sort((a, b) => (started.get(a.id) ?? 0) - (started.get(b.id) ?? 0))) {
-    if (call.status !== "succeeded" || !call.input || !("value" in call.input)) {
-      continue;
-    }
-    if (!call.output || !("value" in call.output)) {
-      continue;
-    }
-    const seen = byInput.get(call.name) ?? new Map<string, { input: unknown; output: unknown }>();
-    const key = canonical(call.input.value);
-    if (!seen.has(key)) {
-      seen.set(key, { input: call.input.value, output: call.output.value });
-    }
-    byInput.set(call.name, seen);
+  return started;
+}
+
+/** Records a call that finished with an input and an output, unless its input already answers its target. */
+function recordCall(byInput: ByInput, call: Call) {
+  if (call.status !== "succeeded" || !call.input || !("value" in call.input)) {
+    return;
   }
+  if (!call.output || !("value" in call.output)) {
+    return;
+  }
+  const seen = byInput.get(call.name) ?? new Map<string, { input: unknown; output: unknown }>();
+  const key = canonical(call.input.value);
+  if (!seen.has(key)) {
+    seen.set(key, { input: call.input.value, output: call.output.value });
+  }
+  byInput.set(call.name, seen);
+}
+
+/** The entries a pin sends by target: one answer for any input when one input was recorded, else each by its input. */
+function recordedEntries(byInput: ByInput) {
   const recorded = new Map<string, readonly Entry[]>();
   for (const [target, seen] of byInput) {
     const distinct = [...seen.values()];
     recorded.set(target, distinct.length === 1 ? distinct.map(({ output }) => ({ output })) : distinct);
   }
-  return { input: calls[0]?.call.input?.value, recorded };
+  return recorded;
 }
 
 /** Whether a pin's entries are one fixed answer, which answers a call with any input. */

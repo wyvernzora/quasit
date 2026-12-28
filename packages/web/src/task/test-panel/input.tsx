@@ -27,38 +27,13 @@ interface Props {
  */
 export function TestInput({ task, source, input, error, setInput, unpin, shown }: Props) {
   const say = useSay();
-  const text = useRef<HTMLTextAreaElement>(null);
-  const focus = shown && source?.focus === true;
-  useEffect(() => {
-    if (!focus) {
-      return;
-    }
-    text.current?.focus();
-    settled(task, "focus");
-  }, [focus]);
+  const text = useFocusOnOpen(task, shown && source?.focus === true);
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={fieldId("test-source")} className="font-semibold">
         Input
       </label>
-      <select
-        id={fieldId("test-source")}
-        className={control}
-        value={source?.choice ?? "typed"}
-        onChange={event => {
-          if (event.target.value === "typed") {
-            if (chooseTyped(task)) {
-              unpin();
-            }
-          } else if (source) {
-            openFromRun(task, source.runId);
-            say(openedText(source.runId), "info");
-          }
-        }}
-      >
-        <option value="typed">Typed</option>
-        {source && <option value="run">From run {shortRun(source.runId)}</option>}
-      </select>
+      {sourceSelect({ task, source, unpin, say })}
       <textarea
         ref={text}
         {...invalid("test-input", error)}
@@ -73,5 +48,48 @@ export function TestInput({ task, source, input, error, setInput, unpin, shown }
       />
       {error !== undefined && <FieldError id={errorId("test-input")}>{error}</FieldError>}
     </div>
+  );
+}
+
+/** The text's ref, which takes the focus once `focus` is set, as opening the panel from a run asks. */
+function useFocusOnOpen(task: string, focus: boolean) {
+  const text = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!focus) {
+      return;
+    }
+    text.current?.focus();
+    settled(task, "focus");
+  }, [focus]);
+  return text;
+}
+
+interface SourceSelect {
+  readonly task: string;
+  readonly source: TestSource | undefined;
+  readonly unpin: () => void;
+  readonly say: ReturnType<typeof useSay>;
+}
+
+function sourceSelect({ task, source, unpin, say }: SourceSelect) {
+  return (
+    <select
+      id={fieldId("test-source")}
+      className={control}
+      value={source?.choice ?? "typed"}
+      onChange={event => {
+        if (event.target.value === "typed") {
+          if (chooseTyped(task)) {
+            unpin();
+          }
+        } else if (source) {
+          openFromRun(task, source.runId);
+          say(openedText(source.runId), "info");
+        }
+      }}
+    >
+      <option value="typed">Typed</option>
+      {source && <option value="run">From run {shortRun(source.runId)}</option>}
+    </select>
   );
 }

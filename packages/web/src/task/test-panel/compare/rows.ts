@@ -1,12 +1,7 @@
 import type { RunAnswer } from "../../../api/client.js";
-import { callName, outcomeLine } from "../../../trace/call-facts.js";
 import { pathCeiling } from "../call-paths.js";
-import { runError } from "../../../trace/failure.js";
-import { shortName } from "../../../tasks/sets.js";
-import { modeWord, stoppedLine } from "../outcome.js";
-import { type Call, callTree } from "../../../trace/call-tree.js";
-import { sameJson } from "../../../workflow/config/conflict.js";
 
+import { callsOf, missing, same } from "./calls.js";
 import { changedInput } from "./input.js";
 
 /** A test as the comparison reads it: its run, and the targets pinned when it started. */
@@ -23,56 +18,6 @@ export interface CompareRow {
   readonly differs: boolean;
 }
 
-/** A cell of a call: the row it is in, what it shows, and how it ended, which two calls are compared by. */
-interface Side {
-  readonly label: string;
-  readonly text: string;
-  readonly end: readonly unknown[];
-}
-
-/**
- * A test's calls by their path of targets from the root and their position among the calls of the same path, each
- * with that path as the run page names its targets, a task by its last segment; below the root, a call shows its
- * mode, then its output in brief or how it failed, when the result tree's line under the call shows either. A run that failed before any call shows how in the root's row,
- * as its result does, and ended with its status and error.
- */
-function callsOf({ answer, pinned }: Compared) {
-  const calls = new Map<string, Side>();
-  const seen = new Map<string, number>();
-  const walk = (call: Call, path: string, label: string, depth: number) => {
-    const at = seen.get(path) ?? 0;
-    seen.set(path, at + 1);
-    const line = outcomeLine(call);
-    const text = depth ? modeWord(call, pinned) + (line ? ": " + line : "") : line;
-    calls.set(path + "\n" + String(at), {
-      label,
-      text,
-      end: [call.status, call.error, call.errorText, call.output?.value],
-    });
-    for (const child of call.children) {
-      const [inner, named] = depth
-        ? [path + " › " + child.name, label + " › " + callName(child)]
-        : [child.name, callName(child)];
-      walk(child, inner, named, depth + 1);
-    }
-  };
-  const { run, events } = answer;
-  const roots = callTree(events, run.status);
-  for (const root of roots) {
-    walk(root, root.name, callName(root), 0);
-  }
-  const end = [run.status, runError(events, roots)];
-  if (!roots.length) {
-    calls.set(run.task + "\n0", { label: shortName(run.task), text: stoppedLine(answer) ?? "", end });
-  }
-  return calls;
-}
-
-const missing = "Not called";
-
-/** Whether two calls ended alike: the same status and the same output or error. */
-const same = (x: Side | undefined, y: Side | undefined) => x !== undefined && y !== undefined && sameJson(x.end, y.end);
-
 /**
  * Two tests side by side, as the design compares them: a row per input value that differs, then a row per call that
  * either made, matched by path and position, a call one test did not make showing that it was not called. At most
@@ -87,11 +32,13 @@ export function compareTests(a: Compared, b: Compared) {
     b: show(right),
     differs: true,
   }));
-  const [ca, cb] = [callsOf(a), callsOf(b)];
-  const calls = [...new Set([...ca.keys(), ...cb.keys()])].map(id => {
-    const [x, y] = [ca.get(id), cb.get(id)];
-    const key = (x ?? y)?.label ?? "";
-    return { key, a: x?.text ?? missing, b: y?.text ?? missing, differs: !same(x, y) };
+  const callsA = callsOf(a);
+  const callsB = callsOf(b);
+  const calls = [...new Set([...callsA.keys(), ...callsB.keys()])].map(id => {
+    const callA = callsA.get(id);
+    const callB = callsB.get(id);
+    const key = (callA ?? callB)?.label ?? "";
+    return { key, a: callA?.text ?? missing, b: callB?.text ?? missing, differs: !same(callA, callB) };
   });
   const rows = [...inputs, ...calls];
   const root = calls[0];
