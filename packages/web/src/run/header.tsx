@@ -6,13 +6,11 @@ import { Icon } from "../controls/icon.js";
 import { PageHeader } from "../controls/page-header.js";
 import { statusLook } from "../runs/status.js";
 import { runHash, taskHash } from "../routes/hashes.js";
-import { formatDuration } from "../format/durations.js";
-import { shortRun, startedByLine, startedText, versionOf } from "../runs/words.js";
-import { shortName } from "../tasks/sets.js";
-import { TextLink } from "../controls/text-link.js";
+import { shortRun } from "../runs/words.js";
 
 import { StartTest } from "./start-test.js";
 import { runAgain } from "./again.js";
+import { SubLine } from "./sub-line.js";
 import { rerun, stillOn, useRerunFailure, useRerunning } from "./rerun.js";
 
 interface Props {
@@ -21,26 +19,29 @@ interface Props {
   readonly input: Payload | undefined;
 }
 
-/** The run's sub-line: its task, who started it, when, how long it took and the version it ran. */
-function SubLine({ run }: { readonly run: RunSummary }) {
-  const now = Date.now();
-  const by = startedByLine(run);
-  const version = versionOf(run);
-  const took = run.endedAt ?? (run.status === "running" ? now : undefined);
-  const parts = [
-    startedText(run.startedAt, now),
-    ...(took === undefined ? [] : ["took " + formatDuration(Math.max(0, took - run.startedAt))]),
-    ...(version === undefined ? [] : ["draft" in version ? "a draft" : "commit " + version.commit]),
-  ];
+function rerunAndOpen(run: RunSummary, input: Payload | undefined) {
+  void rerun(run, input?.value).then(outcome => {
+    if ("runId" in outcome && stillOn(run.runId, location.hash)) {
+      location.hash = runHash(outcome.runId);
+    }
+  });
+}
+
+function headerActions(run: RunSummary, again: ReturnType<typeof runAgain>, start: () => void) {
   return (
     <>
-      <span title={run.task}>{shortName(run.task)}</span> · {by.text}
-      {by.run !== undefined && (
-        <TextLink href={runHash(by.run)} title={by.run}>
-          {shortRun(by.run)}
-        </TextLink>
-      )}
-      {parts.map(part => " · " + part).join("")}
+      <ConsoleButton
+        onClick={() => {
+          location.hash = taskHash(run.task);
+        }}
+      >
+        <Icon name="task" />
+        Open task
+      </ConsoleButton>
+      <StartTest run={run} />
+      <ConsoleButton disabled={!again.enabled} title={again.title} onClick={start}>
+        Run again
+      </ConsoleButton>
     </>
   );
 }
@@ -62,11 +63,7 @@ export function RunPageHeader({ run, input }: Props) {
     if (starting) {
       return;
     }
-    void rerun(run, input?.value).then(outcome => {
-      if ("runId" in outcome && stillOn(run.runId, location.hash)) {
-        location.hash = runHash(outcome.runId);
-      }
-    });
+    rerunAndOpen(run, input);
   };
   return (
     <>
@@ -79,22 +76,7 @@ export function RunPageHeader({ run, input }: Props) {
             {look.word}
           </Chip>
         }
-        actions={
-          <>
-            <ConsoleButton
-              onClick={() => {
-                location.hash = taskHash(run.task);
-              }}
-            >
-              <Icon name="task" />
-              Open task
-            </ConsoleButton>
-            <StartTest run={run} />
-            <ConsoleButton disabled={!again.enabled} title={again.title} onClick={start}>
-              Run again
-            </ConsoleButton>
-          </>
-        }
+        actions={headerActions(run, again, start)}
         sub={<SubLine run={run} />}
       />
       {error !== undefined && <p className="text-bad">{error}</p>}

@@ -29,6 +29,36 @@ export function WriteChip() {
   );
 }
 
+function headLine(call: Call, look: ReturnType<typeof statusLook>, now: number) {
+  return (
+    <span className="flex items-center gap-2">
+      <Icon name={look.icon} className={look.tone} />
+      <Icon name={callKind(call)} className="text-muted-foreground" />
+      <span className="font-mono text-[12.5px] font-semibold" title={call.name}>
+        {callName(call)}
+      </span>
+      {writes(call) && <WriteChip />}
+      <span className={cn("text-[12.5px] font-semibold", look.tone)}>{look.word}</span>
+      <span className="flex-1" />
+      <span className="text-[12.5px] text-muted-foreground">{callTime(call, now)}</span>
+    </span>
+  );
+}
+
+function outcomeWithBar(call: Call, bar: ReturnType<typeof timingBar>) {
+  return (
+    <span className="flex items-center gap-2 pl-6">
+      <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">{outcomeLine(call)}</span>
+      <span aria-hidden="true" className="relative h-1.5 w-[90px] flex-none rounded-[3px] bg-hairline">
+        <span
+          className="absolute inset-y-0 rounded-[3px] bg-muted-foreground"
+          style={{ left: `${String(bar.left)}%`, width: `${String(bar.width)}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
 /**
  * One call of the tree as the design draws it: its status, what it targets and its name, a write chip, the status
  * word and how long it took; under it its output in brief or how it failed, and a bar of when it ran in the run.
@@ -51,26 +81,8 @@ export function CallTreeRow({ call, depth, root, now, span, selected, tabStop, o
         selected && "bg-selected shadow-[inset_0_0_0_1.5px_var(--ring)] hover:bg-selected",
       )}
     >
-      <span className="flex items-center gap-2">
-        <Icon name={look.icon} className={look.tone} />
-        <Icon name={callKind(call)} className="text-muted-foreground" />
-        <span className="font-mono text-[12.5px] font-semibold" title={call.name}>
-          {callName(call)}
-        </span>
-        {writes(call) && <WriteChip />}
-        <span className={cn("text-[12.5px] font-semibold", look.tone)}>{look.word}</span>
-        <span className="flex-1" />
-        <span className="text-[12.5px] text-muted-foreground">{callTime(call, now)}</span>
-      </span>
-      <span className="flex items-center gap-2 pl-6">
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">{outcomeLine(call)}</span>
-        <span aria-hidden="true" className="relative h-1.5 w-[90px] flex-none rounded-[3px] bg-hairline">
-          <span
-            className="absolute inset-y-0 rounded-[3px] bg-muted-foreground"
-            style={{ left: `${String(bar.left)}%`, width: `${String(bar.width)}%` }}
-          />
-        </span>
-      </span>
+      {headLine(call, look, now)}
+      {outcomeWithBar(call, bar)}
     </button>
   );
 }

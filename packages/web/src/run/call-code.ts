@@ -49,18 +49,24 @@ function shape(value: unknown, hidden: readonly JsonPath[], path: JsonPath = [])
     return "null";
   }
   if (Array.isArray(value)) {
-    const members = [...new Set(value.map((item, index) => shape(item, hidden, [...path, String(index)])))];
-    if (!members.length) {
-      return "[]";
-    }
-    return (members.length === 1 ? (members[0] ?? "") : "(" + members.join(" | ") + ")") + "[]";
+    return arrayShape(value, hidden, path);
   }
   if (typeof value !== "object") {
     return typeof value;
   }
-  const fields = Object.entries(value as Record<string, unknown>).map(
-    ([key, item]) => key + ": " + shape(item, hidden, [...path, key]),
-  );
+  return objectShape(value as Record<string, unknown>, hidden, path);
+}
+
+function arrayShape(value: readonly unknown[], hidden: readonly JsonPath[], path: JsonPath) {
+  const members = [...new Set(value.map((item, index) => shape(item, hidden, [...path, String(index)])))];
+  if (!members.length) {
+    return "[]";
+  }
+  return (members.length === 1 ? (members[0] ?? "") : "(" + members.join(" | ") + ")") + "[]";
+}
+
+function objectShape(value: Record<string, unknown>, hidden: readonly JsonPath[], path: JsonPath) {
+  const fields = Object.entries(value).map(([key, item]) => key + ": " + shape(item, hidden, [...path, key]));
   return fields.length ? "{ " + fields.join("; ") + " }" : "{}";
 }
 
