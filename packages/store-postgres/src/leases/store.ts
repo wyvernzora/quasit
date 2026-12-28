@@ -45,20 +45,24 @@ export function postgresLeaseStore(db: Queryable, now: () => number = () => Date
       // Copied before any wait, so a caller that changes its array afterwards changes nothing.
       const given = [...keys];
       validText(...given);
-      if (!given.length) return [];
+      if (!given.length) {
+        return [];
+      }
       const { rows } = await queued(() => {
-        const at = now();
+        const claimedAt = now();
         // No claim wins more keys than it names, and a larger limit would not fit the integer parameter.
-        return db.query(claimKeys, [at, given, Math.min(limit, given.length), at + ttlSeconds * 1000]);
+        return db.query(claimKeys, [claimedAt, given, Math.min(limit, given.length), claimedAt + ttlSeconds * 1000]);
       });
-      const won = new Set((rows as { key: string }[]).map(row => row.key));
+      const wonKeys = new Set((rows as { key: string }[]).map(row => row.key));
       // Only the first of equal keys can have won.
-      return given.map(key => won.delete(key));
+      return given.map(key => wonKeys.delete(key));
     },
     async release(keys) {
       const given = [...keys];
       validText(...given);
-      if (given.length) await queued(() => db.query(releaseKeys, [given]));
+      if (given.length) {
+        await queued(() => db.query(releaseKeys, [given]));
+      }
     },
   };
 }
