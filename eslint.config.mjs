@@ -14,6 +14,7 @@ const standardPackages = [
   'connections',
   'driver-http',
   'driver-mcp',
+  'catalog',
 ];
 
 // `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
