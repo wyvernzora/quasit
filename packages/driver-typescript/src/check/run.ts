@@ -5,7 +5,6 @@ import { codes, QuasitError } from "@quasit/core";
 
 import type { CheckedTask, CheckTask } from "./job.js";
 
-/** How long a check may take and how much memory its worker may hold before it is stopped. */
 export interface CheckLimits {
   readonly timeoutMs: number;
   /** The worker's V8 heap for long-lived objects, in MiB. */
@@ -26,17 +25,7 @@ export async function checkTasks(
 ): Promise<CheckedTask[]> {
   signal.throwIfAborted();
   const { promise, resolve, reject } = Promise.withResolvers<CheckedTask[]>();
-  // A converter can print a schema's text, so the worker's output goes nowhere.
-  const worker = new Worker(new URL("./worker.js", import.meta.url), {
-    workerData: tasks,
-    env: {},
-    execArgv: [],
-    stdout: true,
-    stderr: true,
-    resourceLimits: { maxOldGenerationSizeMb: memoryMb },
-  });
-  worker.stdout.resume();
-  worker.stderr.resume();
+  const worker = startWorker(tasks, memoryMb);
   const stop = (code: QuasitError["code"]) => {
     reject(new QuasitError(code, "The check stopped: " + code));
   };
@@ -60,4 +49,19 @@ export async function checkTasks(
     listener[Symbol.dispose]();
     await worker.terminate();
   }
+}
+
+function startWorker(tasks: readonly CheckTask[], memoryMb: number) {
+  // A converter can print a schema's text, so the worker's output goes nowhere.
+  const worker = new Worker(new URL("./worker.js", import.meta.url), {
+    workerData: tasks,
+    env: {},
+    execArgv: [],
+    stdout: true,
+    stderr: true,
+    resourceLimits: { maxOldGenerationSizeMb: memoryMb },
+  });
+  worker.stdout.resume();
+  worker.stderr.resume();
+  return worker;
 }

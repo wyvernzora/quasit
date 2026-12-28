@@ -2,15 +2,15 @@ import ts from "typescript";
 
 import { onlyBody } from "./same-file-call.js";
 
-type Written = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
+type WrittenFunction = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
 
-const elsewhereMessage =
+const notWrittenHereMessage =
   "The default export is a function written in this file: a function declaration, a function or arrow expression, " +
   "or a `const` that holds one, so that the function that runs is the one checked";
 const contextMessage =
   "The default export's second parameter is typed `Context`, so that its `tools` are used only by naming a tool";
 
-const rest = ({ valueDeclaration }: ts.Symbol) =>
+const isRestParameter = ({ valueDeclaration }: ts.Symbol) =>
   valueDeclaration !== undefined && ts.isParameter(valueDeclaration) && valueDeclaration.dotDotDotToken !== undefined;
 
 type Wrapper = ts.ParenthesizedExpression | ts.AssertionExpression | ts.SatisfiesExpression | ts.NonNullExpression;
@@ -21,7 +21,7 @@ const isWrapper = (node: ts.Node): node is Wrapper =>
   ts.isSatisfiesExpression(node) ||
   ts.isNonNullExpression(node);
 
-const isWritten = (node: ts.Node): node is Written =>
+const isWrittenFunction = (node: ts.Node): node is WrittenFunction =>
   ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node);
 
 /**
@@ -29,40 +29,56 @@ const isWritten = (node: ts.Node): node is Written =>
  * since the check refuses an assignment to one, or a `const` of `file`, its initializer. A `let`, an import, a
  * function declared twice or anything else could be another at run time.
  */
-function held(file: ts.SourceFile, symbol: ts.Symbol | undefined, seen: Set<ts.Node>) {
+function heldValue(file: ts.SourceFile, symbol: ts.Symbol | undefined, visited: Set<ts.Node>) {
   const declaration = symbol?.valueDeclaration;
-  if (declaration?.getSourceFile() !== file || seen.has(declaration)) return undefined;
-  seen.add(declaration);
-  if (ts.isFunctionDeclaration(declaration)) return onlyBody(symbol);
+  if (declaration?.getSourceFile() !== file || visited.has(declaration)) {
+    return undefined;
+  }
+  visited.add(declaration);
+  if (ts.isFunctionDeclaration(declaration)) {
+    return onlyBody(symbol);
+  }
   const constant = ts.isVariableDeclaration(declaration) && ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const;
   return constant ? declaration.initializer : undefined;
 }
 
 /** The function `from` can only be, through wrappers and names, when it is one written in `file`. */
-function written(checker: ts.TypeChecker, file: ts.SourceFile, from: ts.Node | undefined, seen: Set<ts.Node>) {
+function writtenFunction(
+  checker: ts.TypeChecker,
+  file: ts.SourceFile,
+  from: ts.Node | undefined,
+  visited: Set<ts.Node>,
+) {
   let node = from;
   // A loop, since a name can stand for another any number of times over.
-  while (node && !isWritten(node)) {
-    if (isWrapper(node)) node = node.expression;
-    else node = ts.isIdentifier(node) ? held(file, checker.getSymbolAtLocation(node), seen) : undefined;
+  while (node && !isWrittenFunction(node)) {
+    if (isWrapper(node)) {
+      node = node.expression;
+    } else {
+      node = ts.isIdentifier(node) ? heldValue(file, checker.getSymbolAtLocation(node), visited) : undefined;
+    }
   }
   return node;
 }
 
 /** The function `exported`, the default export of `file`, runs as, however the export is written. */
-function implementation(checker: ts.TypeChecker, file: ts.SourceFile, exported: ts.Symbol) {
+function exportedFunction(checker: ts.TypeChecker, file: ts.SourceFile, exported: ts.Symbol) {
   const [declaration] = exported.declarations ?? [];
-  const seen = new Set<ts.Node>();
-  if (declaration && ts.isExportAssignment(declaration)) return written(checker, file, declaration.expression, seen);
+  const visited = new Set<ts.Node>();
+  if (declaration && ts.isExportAssignment(declaration)) {
+    return writtenFunction(checker, file, declaration.expression, visited);
+  }
   const local = declaration && ts.isExportSpecifier(declaration);
   const symbol = local ? checker.getExportSpecifierLocalTargetSymbol(declaration) : exported;
-  return written(checker, file, held(file, symbol, seen), seen);
+  return writtenFunction(checker, file, heldValue(file, symbol, visited), visited);
 }
 
 /** Whether `signature` types a second parameter, when it has one, exactly as `context`, and neither of its first two is a rest. */
-function typed(checker: ts.TypeChecker, signature: ts.Signature, context: ts.Type) {
+function typesContext(checker: ts.TypeChecker, signature: ts.Signature, context: ts.Type) {
   const [first, second] = signature.getParameters();
-  if ((first && rest(first)) || (second && rest(second))) return false;
+  if ((first && isRestParameter(first)) || (second && isRestParameter(second))) {
+    return false;
+  }
   return second === undefined || checker.getTypeOfSymbol(second) === context;
 }
 
@@ -76,10 +92,14 @@ function typed(checker: ts.TypeChecker, signature: ts.Signature, context: ts.Typ
 export function exportProblem(checker: ts.TypeChecker, file: ts.SourceFile, context: ts.Type) {
   const module = checker.getSymbolAtLocation(file);
   const exported = module && checker.getExportsOfModule(module).find(({ name }) => name === "default");
-  if (!exported) return undefined;
-  const runs = implementation(checker, file, exported);
-  const own = runs && checker.getSignatureFromDeclaration(runs);
-  if (!own) return elsewhereMessage;
-  const signatures = [own, ...checker.getTypeOfSymbol(exported).getCallSignatures()];
-  return signatures.every(signature => typed(checker, signature, context)) ? undefined : contextMessage;
+  if (!exported) {
+    return undefined;
+  }
+  const runs = exportedFunction(checker, file, exported);
+  const signature = runs && checker.getSignatureFromDeclaration(runs);
+  if (!signature) {
+    return notWrittenHereMessage;
+  }
+  const signatures = [signature, ...checker.getTypeOfSymbol(exported).getCallSignatures()];
+  return signatures.every(each => typesContext(checker, each, context)) ? undefined : contextMessage;
 }

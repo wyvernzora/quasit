@@ -8,17 +8,25 @@ import { typeCheck } from "./program.js";
 export async function checkJob(tasks: readonly CheckTask[]): Promise<CheckedTask[]> {
   const generated = await Promise.all(tasks.map(task => declarations(task).catch(() => undefined)));
   const typed = tasks.flatMap((task, index) => {
-    const found = generated[index];
-    return found ? [{ index, source: task.source, declarations: found.text }] : [];
+    const declared = generated[index];
+    return declared ? [{ index, source: task.source, declarations: declared.text }] : [];
   });
   const checked = typeCheck(typed);
   return tasks.map((_, index) => {
-    const found = generated[index];
-    const at = typed.findIndex(entry => entry.index === index);
-    return found
-      ? { declarations: found.text, untyped: found.untyped, problems: [], references: [], ...checked[at] }
+    const declared = generated[index];
+    const checkedIndex = typed.findIndex(entry => entry.index === index);
+    return declared
+      ? {
+          declarations: declared.text,
+          untyped: declared.untyped,
+          problems: [],
+          references: [],
+          ...checked[checkedIndex],
+        }
       : { untyped: [], problems: [], references: [] };
   });
 }
 
-if (parentPort) parentPort.postMessage(await checkJob(workerData as readonly CheckTask[]));
+if (parentPort) {
+  parentPort.postMessage(await checkJob(workerData as readonly CheckTask[]));
+}

@@ -12,8 +12,9 @@ const assignedMessage =
 /** The symbol the identifier `name` stands for as a value, also as the shorthand `{ name }` of an object literal. */
 function valueSymbol(checker: ts.TypeChecker, name: ts.Identifier) {
   const { parent } = name;
-  if (ts.isShorthandPropertyAssignment(parent) && parent.name === name)
+  if (ts.isShorthandPropertyAssignment(parent) && parent.name === name) {
     return checker.getShorthandAssignmentValueSymbol(parent);
+  }
   return checker.getSymbolAtLocation(name);
 }
 
@@ -24,8 +25,12 @@ function valueSymbol(checker: ts.TypeChecker, name: ts.Identifier) {
  * that takes `any`, behind the name the reading follows.
  */
 export function scopeProblem(checker: ts.TypeChecker, file: ts.SourceFile, name: ts.Identifier) {
-  if (name.text === "eval" || name.text === "arguments") return scopeMessage;
-  if (!assignedTo(name)) return undefined;
+  if (name.text === "eval" || name.text === "arguments") {
+    return scopeMessage;
+  }
+  if (!assignedTo(name)) {
+    return undefined;
+  }
   const declarations = valueSymbol(checker, name)?.declarations ?? [];
   const declared = declarations.some(each => ts.isFunctionDeclaration(each) && each.getSourceFile() === file);
   return declared ? assignedMessage : undefined;

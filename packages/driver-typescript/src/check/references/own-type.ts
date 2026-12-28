@@ -33,7 +33,7 @@ const ownKinds = [
   kind.VoidExpression,
   kind.DeleteExpression,
 ];
-const own = new Set<ts.SyntaxKind>(ownKinds);
+const ownKindSet = new Set<ts.SyntaxKind>(ownKinds);
 
 /**
  * Binary operators that give a number, a bigint, a string or a boolean, or `any` when TypeScript cannot tell, and never
@@ -75,11 +75,11 @@ const valuedKinds = [
   kind.InstanceOfKeyword,
   kind.InKeyword,
 ];
-const valued = new Set<ts.SyntaxKind>(valuedKinds);
+const valuedKindSet = new Set<ts.SyntaxKind>(valuedKinds);
 
 /**
  * Whether the kind of `node` alone shows that its type is not one the analysis looks for, so the checker is not asked:
  * computing the type of each part of a long or deep expression can cost far more than checking the whole file.
  */
 export const ownType = (node: ts.Node) =>
-  own.has(node.kind) || (ts.isBinaryExpression(node) && valued.has(node.operatorToken.kind));
+  ownKindSet.has(node.kind) || (ts.isBinaryExpression(node) && valuedKindSet.has(node.operatorToken.kind));
