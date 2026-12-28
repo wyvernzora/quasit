@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import { ConsoleButton } from "../controls/button.js";
 import { useSay } from "../controls/toast.js";
@@ -38,16 +38,9 @@ export function RevertTask({ task, published, className }: Props) {
   const words = revertTaskWords(task.name, count);
   return (
     <>
-      <ConsoleButton
-        ref={button}
-        small
-        className={className}
-        onClick={() => {
-          setAsking(true);
-        }}
-      >
-        Revert task
-      </ConsoleButton>
+      {revertTaskButton(button, className, () => {
+        setAsking(true);
+      })}
       {asking && (
         <RevertConfirm
           words={words}
@@ -67,5 +60,18 @@ export function RevertTask({ task, published, className }: Props) {
         />
       )}
     </>
+  );
+}
+
+/** The Revert task button, which asks first. */
+function revertTaskButton(
+  button: RefObject<HTMLButtonElement | null>,
+  className: string | undefined,
+  onAsk: () => void,
+) {
+  return (
+    <ConsoleButton ref={button} small className={className} onClick={onAsk}>
+      Revert task
+    </ConsoleButton>
   );
 }

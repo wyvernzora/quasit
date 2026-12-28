@@ -4,7 +4,7 @@ import { shortName } from "../tasks/sets.js";
 import type { DraftFiles } from "./server.js";
 
 /** A draft's files with the page's changed texts laid over them by path, none taking a path out of the draft. */
-export function laid(overlay: DraftFiles, wants: ReadonlyMap<string, string | undefined>): DraftFiles {
+export function layTexts(overlay: DraftFiles, wants: ReadonlyMap<string, string | undefined>): DraftFiles {
   const files = new Map(overlay);
   for (const [path, text] of wants) {
     if (text === undefined) {

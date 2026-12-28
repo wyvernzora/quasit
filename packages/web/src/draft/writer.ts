@@ -1,12 +1,44 @@
-import { laid, type Revert, without } from "./overlay.js";
-import { storeOnce } from "./request.js";
-import { revertFailure, writeFailure } from "./words.js";
+import type { Revert } from "./overlay.js";
+import { dropReverted } from "./texts.js";
 import type { DraftBase } from "./server.js";
+import { off, overlayOf, pending, pump, type WriterOptions, type WriterState, writerState } from "./write-state.js";
 
 /** What the writer heard from the server: a draft it answered with, or that it keeps none. */
 export type News = "answered" | "off";
 
-const none: DraftBase = { version: 0, overlay: new Map() };
+/** Keep `text` for `path`, none taking it out, and write it once typing pauses. */
+function typeText(state: WriterState, options: WriterOptions, path: string, text: string | undefined) {
+  const { changed } = options;
+  state.touched.set(path, text);
+  if (!state.sending) {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      pump(state, options);
+    }, options.delayMs);
+  }
+  changed();
+}
+
+/** Take the reverted texts out of those to write, and write the revert after any in flight. */
+function revertWith(state: WriterState, options: WriterOptions, revert: Revert, done: () => void) {
+  const { changed } = options;
+  const files = overlayOf(state);
+  dropReverted(revert, files, state.touched, state.carried);
+  state.reverts = [...state.reverts, { revert, done }];
+  changed();
+  pump(state, options);
+}
+
+/** Take the draft as read, unless something is pending, or keep none of it on a server that keeps none. */
+function take(state: WriterState, options: WriterOptions, read: DraftBase | "off") {
+  const { changed } = options;
+  if (read === "off") {
+    off(state, options);
+    changed();
+  } else if (!pending(state)) {
+    state.base = read;
+  }
+}
 
 /**
  * The page's writes to the draft, one request at a time, `delayMs` after typing pauses or at once for a revert. A file
@@ -15,86 +47,29 @@ const none: DraftBase = { version: 0, overlay: new Map() };
  * and sends nothing until the next change or `retry`. `changed` hears of each change, `heard` of each answer.
  */
 export function draftWriter(changed: () => void, heard: (news: News) => void, delayMs = 1000) {
-  let base = none;
-  const touched = new Map<string, string | undefined>();
-  let carried = new Map<string, string | undefined>();
-  let reverts: { readonly revert: Revert; readonly done: () => void }[] = [];
-  let sending = false;
-  let failure: string | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const overlay = () => laid(without(base.overlay, reverts), touched);
-  const pending = () => sending || touched.size > 0 || reverts.length > 0;
-  const fail = (error: unknown) => {
-    sending = false;
-    failure = reverts.length > 0 ? revertFailure(error) : writeFailure(error);
-    changed();
-  };
-  const off = () => {
-    clearTimeout(timer);
-    base = none;
-    reverts = [];
-    failure = undefined;
-    touched.clear();
-    heard("off");
-  };
-  const pump = (): void => {
-    clearTimeout(timer);
-    if (sending || (reverts.length === 0 && touched.size === 0)) return;
-    sending = true;
-    failure = undefined;
-    changed();
-    const taken = reverts;
-    carried = new Map(touched);
-    storeOnce(files => laid(without(files, taken), carried), taken.length > 0 ? undefined : base).then(stored => {
-      sending = false;
-      if (stored === "off") off();
-      else {
-        reverts = reverts.slice(taken.length);
-        for (const { done } of taken) done();
-        for (const [path, text] of carried) if (touched.get(path) === text) touched.delete(path);
-        base = stored.draft;
-        heard("answered");
-        pump();
-      }
-      changed();
-    }, fail);
-  };
+  const state = writerState();
+  const options = { changed, heard, delayMs };
   return {
     /** Whether anything is pending, a text, a revert or a write; why the last write failed; whether a revert waits. */
-    state: () => ({ saving: pending(), failure, reverting: reverts.length > 0 }),
-    overlay,
+    state: () => ({ saving: pending(state), failure: state.failure, reverting: state.reverts.length > 0 }),
+    overlay: () => overlayOf(state),
     /** The page's text of the file at `path`, written once typing pauses; a text equal to Published's takes it out. */
     type: (path: string, text: string, published: string | undefined) => {
-      touched.set(path, text === published ? undefined : text);
-      if (!sending) {
-        clearTimeout(timer);
-        timer = setTimeout(pump, delayMs);
-      }
-      changed();
+      typeText(state, options, path, text === published ? undefined : text);
     },
     /**
      * Revert what `revert` takes out of the draft as it is read, with every text still to write, then `done`. A write in
      * flight no longer carries the texts it covers, so its retry does not store them and its answer settles none typed after.
      */
     revert: (revert: Revert, done: () => void) => {
-      const files = overlay();
-      for (const path of [...touched.keys()]) {
-        if (revert(path, files)) {
-          touched.delete(path);
-          carried.delete(path);
-        }
-      }
-      reverts = [...reverts, { revert, done }];
-      changed();
-      pump();
+      revertWith(state, options, revert, done);
     },
-    retry: pump,
+    retry: () => {
+      pump(state, options);
+    },
     /** Take the draft as read, unless something is pending; a server that keeps no draft leaves nothing. */
     take: (read: DraftBase | "off") => {
-      if (read === "off") {
-        off();
-        changed();
-      } else if (!pending()) base = read;
+      take(state, options, read);
     },
   };
 }

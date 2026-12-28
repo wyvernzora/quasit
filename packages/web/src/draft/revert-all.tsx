@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 
 import { ConsoleButton } from "../controls/button.js";
 import { useSay } from "../controls/toast.js";
@@ -42,6 +42,13 @@ export function RevertAll({ count, tasks, close }: Props) {
       />
     );
   }
+  return revertAllItem(cancelled, () => {
+    setAsking(true);
+  });
+}
+
+/** The menu item that asks, taking the focus back when the question was cancelled. */
+function revertAllItem(cancelled: RefObject<boolean>, onAsk: () => void) {
   return (
     <div className="mt-1 border-t border-hairline px-1 pt-2 pb-0.5">
       <ConsoleButton
@@ -53,9 +60,7 @@ export function RevertAll({ count, tasks, close }: Props) {
         }}
         role="menuitem"
         small
-        onClick={() => {
-          setAsking(true);
-        }}
+        onClick={onAsk}
       >
         Revert all changes…
       </ConsoleButton>
