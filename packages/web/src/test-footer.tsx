@@ -15,7 +15,7 @@ interface Props {
   readonly onRun: () => void;
 }
 
-const order: readonly TestMode[] = ["live", "mocked", "refused"];
+const order: readonly TestMode[] = ["live", "pinned", "mocked", "refused"];
 
 /**
  * The test panel's footer, which stays in view as the panel scrolls: the rows in each mode, the run button, in the

@@ -85,7 +85,7 @@ export function TestResults({ tests, shown }: Props) {
       </div>
       {failure && <ReadFailure what="The run" error={failure.error} onRetry={failure.retry} />}
       {selected && (!failure || answers.has(selected.runId)) && (
-        <TestResultView key={selected.runId} n={selected.n} answer={answers.get(selected.runId)} />
+        <TestResultView key={selected.runId} test={selected} answer={answers.get(selected.runId)} />
       )}
     </section>
   );

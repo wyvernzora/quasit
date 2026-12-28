@@ -11,6 +11,7 @@ import { runHash, taskHash } from "./route.js";
 import { formatDuration } from "./row-text.js";
 import { shortRun, startedByLine, startedText, versionOf } from "./run-words.js";
 import { shortName } from "./task-sets.js";
+import { StartTest } from "./start-test.js";
 import { TextLink } from "./text-link.js";
 
 interface Props {
@@ -45,7 +46,8 @@ function SubLine({ run }: { readonly run: RunSummary }) {
 
 /**
  * The top of a run's page: the breadcrumb back to the runs, the run's short ID with its status, the sub-line, and the
- * buttons that open its task and run it again. Running again starts a run of the same task with the same input and
+ * buttons that open its task, open its task's test panel with this run's input and answers, which sends nothing, and
+ * run it again. Running again starts a run of the same task with the same input and
  * opens it while the run's page is still in view; the button is disabled while that request is in flight, also after
  * leaving the page and opening it again, so one press starts one run. What a request that started no run failed with
  * is shown under the header, also when the page was left and opened again while it waited.
@@ -82,6 +84,7 @@ export function RunPageHeader({ run, input }: Props) {
               <Icon name="task" />
               Open task
             </ConsoleButton>
+            <StartTest run={run} />
             <ConsoleButton disabled={!again.enabled} title={again.title} onClick={start}>
               Run again
             </ConsoleButton>

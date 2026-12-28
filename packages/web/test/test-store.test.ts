@@ -8,7 +8,7 @@ afterEach(() => {
 
 test("tests are numbered on from the page's first, newest first, and only the last five are kept", () => {
   for (const runId of ["a", "b", "c", "d", "e", "f", "g"]) addTest("t/keep", runId);
-  expect(testsOf("t/keep")).toEqual([
+  expect(testsOf("t/keep").map(({ n, runId }) => ({ n, runId }))).toEqual([
     { n: 7, runId: "g" },
     { n: 6, runId: "f" },
     { n: 5, runId: "e" },
@@ -38,7 +38,13 @@ test("a second start while the first waits for its answer sends nothing", async 
   expect(await first).toEqual({ runId: "r1" });
   expect(await second).toBeUndefined();
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(testsOf("t/once")).toEqual([{ n: 1, runId: "r1" }]);
+  expect(testsOf("t/once")).toEqual([{ n: 1, runId: "r1", pinned: new Set() }]);
+});
+
+test("a started test keeps the targets pinned when it started", async () => {
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ runId: "r3" }), { status: 202 })));
+  await startTest("t/pinned", {}, new Set(["kv/get"]));
+  expect(testsOf("t/pinned")).toEqual([{ n: 1, runId: "r3", pinned: new Set(["kv/get"]) }]);
 });
 
 test("a refused start keeps no test and lets the next one through", async () => {

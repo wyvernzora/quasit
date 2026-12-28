@@ -1,7 +1,11 @@
 import type { CallPath } from "./call-paths.js";
+import { fixedAnswer, type RecordedAnswers } from "./recorded.js";
 
-/** How a test run answers a call: it runs or is made for real, it gets the answer written for it, or it is refused. */
-export type TestMode = "live" | "mocked" | "refused";
+/**
+ * How a test run answers a call: it runs or is made for real, it gets the answer a run recorded for it, it gets the
+ * answer written for it, or it is refused.
+ */
+export type TestMode = "live" | "pinned" | "mocked" | "refused";
 
 /**
  * The mode chosen for each target. The server sets a mode per target, so every row of one target shares it. A map, as
@@ -9,9 +13,14 @@ export type TestMode = "live" | "mocked" | "refused";
  */
 export type Modes = ReadonlyMap<string, TestMode>;
 
-/** The modes a row offers: a task runs or is answered; a tool may also be refused. */
-export const modeChoices = (row: CallPath): readonly TestMode[] =>
-  row.node.task === undefined ? ["live", "mocked", "refused"] : ["live", "mocked"];
+/**
+ * The modes a row offers: a task runs or is answered; a tool may also be refused. Only a target the test's run
+ * `recorded` an answer for can be pinned.
+ */
+export const modeChoices = (row: CallPath, recorded = false): readonly TestMode[] =>
+  (["live", "pinned", "mocked", "refused"] as const).filter(
+    mode => (mode !== "pinned" || recorded) && (mode !== "refused" || row.node.task === undefined),
+  );
 
 /** A row's mode: the one chosen for its target, else a task runs and a tool is refused, as the server does. */
 export function modeOf(row: CallPath, modes: Modes): TestMode {
@@ -24,17 +33,25 @@ export type RowIndex = ReadonlyMap<string, CallPath>;
 
 export const rowIndex = (rows: readonly CallPath[]): RowIndex => new Map(rows.map(row => [row.key, row]));
 
-/** The first task above a row that does not run, so that the run never reaches the row; none when every one runs. */
-export function blockedBy(row: CallPath, index: RowIndex, modes: Modes): CallPath | undefined {
+const none: RecordedAnswers = new Map();
+
+/**
+ * The first task above a row that does not run, so that the run never reaches the row; none when every one runs. A
+ * mocked task does not run, nor one pinned to one fixed answer; one pinned by input runs for a call with another.
+ */
+export function blockedBy(row: CallPath, index: RowIndex, modes: Modes, pins = none): CallPath | undefined {
   const parent = (of: CallPath) => (of.parent === undefined ? undefined : index.get(of.parent));
-  for (let above = parent(row); above; above = parent(above)) if (modeOf(above, modes) !== "live") return above;
+  for (let above = parent(row); above; above = parent(above)) {
+    const mode = modeOf(above, modes);
+    if (mode !== "live" && (mode !== "pinned" || fixedAnswer(pins.get(above.node.target)))) return above;
+  }
   return undefined;
 }
 
 /** The rows a run can reach, each with its mode. */
-export function reachedRows(rows: readonly CallPath[], modes: Modes) {
+export function reachedRows(rows: readonly CallPath[], modes: Modes, pins = none) {
   const index = rowIndex(rows);
-  return rows.filter(row => !blockedBy(row, index, modes)).map(row => ({ row, mode: modeOf(row, modes) }));
+  return rows.filter(row => !blockedBy(row, index, modes, pins)).map(row => ({ row, mode: modeOf(row, modes) }));
 }
 
 /** The connection a tool belongs to as the sentences name it: the server's own storage, or its namespace. */
@@ -43,13 +60,14 @@ const whose = ({ node }: CallPath) =>
 
 /**
  * The sentence under a row, in the design's words, and whether it warns: that the run never reaches it, that it calls
- * back into a task above it, or what its mode does.
+ * back into a task above it, or what its mode does; for a pinned row, `pinned` says what it answers.
  */
-export function rowText(row: CallPath, index: RowIndex, modes: Modes): { text: string; warn?: true } {
-  const blocked = blockedBy(row, index, modes);
+export function rowText(row: CallPath, index: RowIndex, modes: Modes, pinned = "", pins = none) {
+  const blocked = blockedBy(row, index, modes, pins);
   if (blocked) return { text: "Not reached: " + blocked.node.title + " is " + modeOf(blocked, modes) + "." };
   if (row.loop) return { text: "Calls back into a task already above it." };
   const mode = modeOf(row, modes);
+  if (mode === "pinned") return { text: pinned };
   if (mode === "mocked") return { text: "Answers what you write:" };
   if (mode === "refused") return { text: "Refused. The run stops if it makes this call." };
   if (row.node.task !== undefined)
@@ -59,9 +77,9 @@ export function rowText(row: CallPath, index: RowIndex, modes: Modes): { text: s
 }
 
 /** How many rows the run can reach in each mode; a row under a task that does not run counts in none. */
-export function modeCounts(rows: readonly CallPath[], modes: Modes): Readonly<Record<TestMode, number>> {
-  const counts = { live: 0, mocked: 0, refused: 0 };
-  for (const { mode } of reachedRows(rows, modes)) counts[mode] += 1;
+export function modeCounts(rows: readonly CallPath[], modes: Modes, pins = none): Readonly<Record<TestMode, number>> {
+  const counts = { live: 0, pinned: 0, mocked: 0, refused: 0 };
+  for (const { mode } of reachedRows(rows, modes, pins)) counts[mode] += 1;
   return counts;
 }
 
