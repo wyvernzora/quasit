@@ -4,6 +4,7 @@ import { checkMaxBytes, checkRoute, type CheckRoute } from "./api-check.js";
 import { commitRoute, type DeployedCommit } from "./api-commit.js";
 import { draftPaths, draftsRoute } from "./api-drafts.js";
 import { fail, failure } from "./api-failure.js";
+import { documentRoute } from "./document-route.js";
 import { filesRoute } from "./api-files.js";
 import { apiGuard } from "./api-guard.js";
 import { historyRoute } from "./api-history.js";
@@ -58,7 +59,7 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   app.get("/contracts", async c => c.json(await routes.contracts()));
   commitRoute(app, source, loadTimeoutMs);
   const paths: [string, string][] = [...runPaths, ["/contracts", "GET, HEAD"], ["/commit", "GET, HEAD"]];
-  paths.push(serverRoute(app));
+  paths.push(serverRoute(app), documentRoute(app));
   if (routes.check) {
     checkRoute(app, routes.check, routes.log, routes.track);
     paths.push(["/check", "POST"]);
