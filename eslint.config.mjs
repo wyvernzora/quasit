@@ -32,6 +32,8 @@ export default defineConfig(
     'examples/**/*.ts',
     // Generated from the API document by packages/api's generate script; the document is what is reviewed.
     'packages/api/src/generated/',
+    // What its check generates to compare, and the copy its test runs the script in; both are removed afterwards.
+    'packages/api/.generate-check*/',
   ]),
   js.configs.recommended,
   {

@@ -17,4 +17,4 @@ coverage/
 **/history/*/run.tmp
 **/history/*/trace.jsonl
 examples/**/types.d.ts
-/packages/api/.generate-check/
+/packages/api/.generate-check*/

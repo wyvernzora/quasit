@@ -26,8 +26,9 @@ its literals so that no generated file holds a value. A type the package exports
 generates again into `.generate-check/`, which it removes afterwards, and fails when the result
 differs from `src/generated/` or holds no types, so a document changed without generating, a
 generated file edited by hand, or a generator that failed is caught. It leaves `src/generated/` as
-it is, so the check fails again until the files are generated and committed. Run `generate` after every
-change to `openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`.
+it is, so the check fails again until the files are generated. Run `generate` after every change to
+`openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`. An interrupted
+check can leave `.generate-check/` behind, which Git and ESLint ignore and the next check removes.
 
 ## Adding an operation
 
