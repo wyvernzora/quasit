@@ -30,9 +30,12 @@ export async function testCommand(
   }
   try {
     const workspace = values.workspace ?? process.cwd();
-    return await replayCases(values.server, await findCases(workspace), named, output, warn =>
-      checkoutOverlay(values.server, workspace, warn),
-    );
+    return await replayCases(values.server, {
+      found: await findCases(workspace),
+      named,
+      output,
+      overlay: warn => checkoutOverlay(values.server, workspace, warn),
+    });
   } catch (error) {
     output.error(error instanceof ClientError ? printable(error.message) : "The cases could not be run");
     return 1;

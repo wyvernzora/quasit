@@ -46,8 +46,8 @@ async function publish(
     );
   // The cases the draft publishes, as it holds them, and not as the checkout may hold them by now.
   const cases = await publishedCases(root, commit, overlay);
-  if ((await replayCases(server, cases, [], output, () => Promise.resolve(taskFiles(overlay)))) !== 0)
-    throw new ClientError("A saved case failed, so nothing was published");
+  const replay = { found: cases, named: [], output, overlay: () => Promise.resolve(taskFiles(overlay)) };
+  if ((await replayCases(server, replay)) !== 0) throw new ClientError("A saved case failed, so nothing was published");
   const version = await writeDraft(server, {
     name: draft,
     version: await draftVersion(server, draft),

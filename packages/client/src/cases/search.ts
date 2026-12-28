@@ -3,7 +3,8 @@ import { basename, dirname, join, relative, sep } from "node:path";
 
 import type { Case } from "@quasit/catalog";
 
-import { checkTaskName, readCaseFile } from "./files.js";
+import { readCaseFile } from "./files.js";
+import { checkTaskName } from "./manifest.js";
 
 /** A case file found, with the task it belongs to, its name and how to read it, rejecting with why it is no case. */
 export interface FoundCase {
@@ -28,13 +29,19 @@ const isFile = async (path: string) => (await lstat(path).catch(() => undefined)
 export async function findCases(workspace: string): Promise<FoundCase[]> {
   const found: FoundCase[] = [];
   // The workspace's real path, as git reads it: `link/..` names the directory above the link's target, not above `link`.
-  const top = join(await realpath(workspace).catch(() => workspace), "tasks");
-  if (!(await isDirectory(top))) return found;
-  for (const entry of await readdir(top, { recursive: true, withFileTypes: true })) {
+  const tasksRoot = join(await realpath(workspace).catch(() => workspace), "tasks");
+  if (!(await isDirectory(tasksRoot))) {
+    return found;
+  }
+  for (const entry of await readdir(tasksRoot, { recursive: true, withFileTypes: true })) {
     const directory = dirname(entry.parentPath);
-    if (!entry.isFile() || !entry.name.endsWith(".json") || basename(entry.parentPath) !== "cases") continue;
-    if (directory === top || !(await isFile(join(directory, "task.yaml")))) continue;
-    const task = relative(top, directory).split(sep).join("/");
+    if (!entry.isFile() || !entry.name.endsWith(".json") || basename(entry.parentPath) !== "cases") {
+      continue;
+    }
+    if (directory === tasksRoot || !(await isFile(join(directory, "task.yaml")))) {
+      continue;
+    }
+    const task = relative(tasksRoot, directory).split(sep).join("/");
     const path = join(entry.parentPath, entry.name);
     const read = async () => {
       await checkTaskName(directory, task);
