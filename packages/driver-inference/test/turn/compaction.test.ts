@@ -38,7 +38,9 @@ test("charges every summary attempt and reports provider retries without countin
   const session = await runtime.createSession(config);
   const usage: Extract<Update, { type: "usage" }>[] = [];
   const onUpdate = (event: Update) => {
-    if (event.type === "usage") usage.push(event);
+    if (event.type === "usage") {
+      usage.push(event);
+    }
   };
   provider.setResponses([
     submit(),

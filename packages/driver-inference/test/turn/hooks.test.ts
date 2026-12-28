@@ -5,10 +5,10 @@ import { createAgentSession, ModelRuntime, SessionManager, SettingsManager } fro
 import { codes, QuasitError } from "@quasit/core";
 
 import { createBudget } from "../../src/turn/budget.js";
-import { installHooks } from "../../src/turn/hooks.js";
+import { installHooks } from "../../src/turn/hooks/install.js";
 import { sessionRequests } from "../../src/provider/requests.js";
 import { resources } from "../../src/pi/resources.js";
-import { createTools } from "../../src/turn/tools.js";
+import { createTools } from "../../src/turn/tools/loadout.js";
 import type { Turn } from "../../src/driver/runtime.js";
 import { config } from "../support/fixture.js";
 
@@ -21,7 +21,9 @@ async function fixture() {
   runtime.registerNativeProvider(fauxProvider().provider);
   const requests = sessionRequests(runtime);
   const model = runtime.getModel("faux", "faux-1");
-  if (!model) throw new Error("Missing faux model");
+  if (!model) {
+    throw new Error("Missing faux model");
+  }
   const { session } = await createAgentSession({
     modelRuntime: requests.modelRuntime,
     model,
@@ -54,8 +56,15 @@ async function fixture() {
     turn.update,
     abort,
   );
-  const tools = createTools({ ...config, tools: [] }, new Map(), turn, budget, vi.fn());
-  const install = () => installHooks(session, requests, turn, budget, tools, "current").cleanup;
+  const tools = createTools({
+    options: { ...config, tools: [] },
+    validators: new Map(),
+    turn,
+    budget,
+    finish: vi.fn(),
+  });
+  const install = () =>
+    installHooks({ session, requests, turn, budget, loadout: tools, instructions: "current" }).cleanup;
   return { session, install, turn, abort, budget, controller };
 }
 
@@ -96,13 +105,20 @@ test.each(["deadline", "turns", "cancelled"])(
     const subscribe = vi.spyOn(session, "subscribe");
     const restore = install();
     const notify = subscribe.mock.calls[0]?.[0];
-    if (!notify) throw new Error("Missing session listener");
-    if (reason === "deadline")
+    if (!notify) {
+      throw new Error("Missing session listener");
+    }
+    if (reason === "deadline") {
       turn.checkDeadline = () => {
         throw new QuasitError(codes.timeout, "expired");
       };
-    if (reason === "turns") budget.beginRequest();
-    if (reason === "cancelled") controller.abort();
+    }
+    if (reason === "turns") {
+      budget.beginRequest();
+    }
+    if (reason === "cancelled") {
+      controller.abort();
+    }
     const start = () => {
       notify({ type: "compaction_start", reason: "threshold" });
     };
@@ -110,7 +126,9 @@ test.each(["deadline", "turns", "cancelled"])(
     expect(start).not.toThrow();
     expect(turn.update).not.toHaveBeenCalled();
     expect(abort).toHaveBeenCalledTimes(reason === "cancelled" ? 0 : 1);
-    if (reason !== "cancelled") expect(budget.failure?.code).toBe(reason === "deadline" ? codes.timeout : codes.limit);
+    if (reason !== "cancelled") {
+      expect(budget.failure?.code).toBe(reason === "deadline" ? codes.timeout : codes.limit);
+    }
     restore();
   },
 );

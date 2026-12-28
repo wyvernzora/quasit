@@ -1,53 +1,38 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
-import { codes, type compileSchema, QuasitError } from "@quasit/core";
+import type { compileSchema, JsonObject } from "@quasit/core";
 
 import { type Limits } from "../driver/limits.js";
 import { type Result } from "../driver/result.js";
 import type { SessionRequests } from "../provider/requests.js";
 import type { Turn, BoundOptions } from "../driver/runtime.js";
-import { isProviderAuthFailure } from "../provider/auth.js";
 
 import { createBudget } from "./budget.js";
+import { settledResult, turnFailure } from "./outcome.js";
 import { reminder } from "./submission.js";
-import { createTools } from "./tools.js";
-import { installHooks } from "./hooks.js";
+import { createTools } from "./tools/loadout.js";
+import { installHooks } from "./hooks/install.js";
 
-function authError() {
-  return new QuasitError(codes.provider, "Provider authentication failed. Check the provider credentials.");
+export interface BoundSession {
+  session: AgentSession;
+  requests: SessionRequests;
+  options: BoundOptions;
+  limits: Limits;
+  validators: Map<string, ReturnType<typeof compileSchema>>;
 }
 
-/**
- * Drive a single prompt through Pi, including any structured corrections.
- * Reuse the conversation for retries and restore the previous hooks before returning.
- */
-export async function runTurn(
-  session: AgentSession,
-  requests: SessionRequests,
-  options: BoundOptions,
-  limits: Limits,
-  validators: Map<string, ReturnType<typeof compileSchema>>,
-  turn: Turn,
-): Promise<Result> {
-  const { autoCompactionEnabled } = session;
-  // Pi otherwise runs a threshold summary even after a terminating tool.
-  // Re-enable preflight compaction for the next explicit prompt.
-  function finish() {
-    if (autoCompactionEnabled) session.setAutoCompactionEnabled(false);
-  }
+/** Reuse the conversation for retries and restore the previous hooks before returning. */
+export async function runTurn(bound: BoundSession, turn: Turn): Promise<Result> {
+  const { session, requests, options, limits, validators } = bound;
+  const finish = compactionStopper(session);
   const { signal, outputSchema } = turn;
   const budget = createBudget(limits, turn.update, () => {
     finish();
     void session.abort();
   });
-  const loadout = createTools(options, validators, turn, budget, finish);
-  const instructions = [
-    options.instructions ?? "Complete the requested task.",
-    outputSchema !== undefined ? reminder : "",
-  ]
-    .join("\n")
-    .trim();
-  const { cleanup, usage, observer } = installHooks(session, requests, turn, budget, loadout, instructions);
+  const loadout = createTools({ options, validators, turn, budget, finish });
+  const instructions = instructionsFor(options, outputSchema);
+  const hooks = installHooks({ session, requests, turn, budget, loadout, instructions });
   try {
     turn.invocation?.recordMessage?.({ role: "system", text: instructions });
     let prompt = turn.prompt;
@@ -58,39 +43,32 @@ export async function runTurn(
       await session.prompt(prompt, { expandPromptTemplates: false });
       signal.throwIfAborted();
       budget.checkFailure();
-      const { last, submitted } = loadout;
-      if (submitted) return { type: "structured", output: structuredClone(submitted), ...usage.summary() };
-      if (last?.stopReason === "error") {
-        if (observer.failure === "model")
-          throw new QuasitError(
-            codes.unavailable,
-            "Model unavailable at the provider. Check the model ID and account access.",
-          );
-        if (observer.failure === "auth") throw authError();
+      const result = settledResult(loadout, hooks, outputSchema);
+      if (result) {
+        return result;
       }
-      if (last?.stopReason !== "stop") throw new QuasitError(codes.provider, "Model did not complete the turn");
-      if (outputSchema === undefined)
-        return {
-          type: "text",
-          ...usage.summary(),
-          text: last.content
-            .filter(c => c.type === "text")
-            .map(c => c.text)
-            .join(""),
-        };
-
       prompt = reminder;
     }
   } catch (error) {
-    signal.throwIfAborted();
-    if (isProviderAuthFailure(error)) {
-      turn.providerAuthFailure?.();
-      throw budget.failure ?? authError();
-    }
-    throw (
-      budget.failure ?? (error instanceof QuasitError ? error : new QuasitError(codes.provider, "Model request failed"))
-    );
+    throw turnFailure(error, turn, budget);
   } finally {
-    cleanup();
+    hooks.cleanup();
   }
+}
+
+// Pi otherwise runs a threshold summary even after a terminating tool.
+// Re-enable preflight compaction for the next explicit prompt.
+function compactionStopper(session: AgentSession) {
+  const { autoCompactionEnabled } = session;
+  return function finish() {
+    if (autoCompactionEnabled) {
+      session.setAutoCompactionEnabled(false);
+    }
+  };
+}
+
+function instructionsFor(options: BoundOptions, outputSchema: JsonObject | undefined) {
+  return [options.instructions ?? "Complete the requested task.", outputSchema !== undefined ? reminder : ""]
+    .join("\n")
+    .trim();
 }

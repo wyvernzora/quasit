@@ -19,7 +19,7 @@ import {
 import { createBudget } from "../../src/turn/budget.js";
 import { defaults } from "../../src/driver/limits.js";
 import type { Turn } from "../../src/driver/runtime.js";
-import { createTools } from "../../src/turn/tools.js";
+import { createTools } from "../../src/turn/tools/loadout.js";
 import { config, setup, tool } from "../support/fixture.js";
 import { answer, classifier, output, query, submit } from "../support/engine.js";
 
@@ -43,8 +43,12 @@ const fake: TaskDriver = {
   open: (_, contract, invocation) =>
     Promise.resolve({
       async run() {
-        if (contract.name === "relay") return invocation.call("deny", {});
-        if (contract.name === "bad") return { category: "unknown" };
+        if (contract.name === "relay") {
+          return invocation.call("deny", {});
+        }
+        if (contract.name === "bad") {
+          return { category: "unknown" };
+        }
         await new Promise(resolve => {
           invocation.signal.addEventListener("abort", resolve);
         });
@@ -93,8 +97,9 @@ async function engineWith(first: HostTool["execute"], limits?: TaskRevision["man
 function reading(results: string[], reply: ReturnType<typeof message>) {
   return (context: Context) => {
     const last = context.messages.at(-1);
-    if (last?.role === "toolResult")
+    if (last?.role === "toolResult") {
       results.push((last.isError ? "error: " : "") + last.content.map(c => (c.type === "text" ? c.text : "")).join(""));
+    }
     return reply;
   };
 }
@@ -103,7 +108,9 @@ function finishes(events: readonly RunEvent[] = []) {
   const names = new Map<string, string>();
   const ended: Record<string, unknown>[] = [];
   for (const event of events) {
-    if (event.type === "started") names.set(event.invocationId, event.name);
+    if (event.type === "started") {
+      names.set(event.invocationId, event.name);
+    }
     if (event.type === "finished") {
       const { status, error, errorText } = event;
       ended.push({
@@ -250,7 +257,9 @@ test("a direct run reports only a ToolError thrown by the tool itself, never one
     reading(results, message("done")),
   ]);
   const lookup = tool(args => {
-    if (args.kind === "bare") throw new ToolError(reported);
+    if (args.kind === "bare") {
+      throw new ToolError(reported);
+    }
     throw new QuasitError(codes.tool, "private", { cause: new ToolError("nested-only") });
   });
   await expect(runtime.run({ ...config, prompt: "go", tools: [lookup] })).resolves.toMatchObject({ text: "done" });
@@ -282,7 +291,13 @@ function preparedCall(turn: Pick<Turn, "signal" | "invocation" | "call">) {
   const budget = createBudget(defaults, update, () => undefined);
   const bound = { ...tool(() => ({})), validate: compileSchema(object, "/input") };
   const validators = new Map([["lookup", bound.validate]]);
-  const loadout = createTools({ ...config, tools: [bound] }, validators, full, budget, () => undefined);
+  const loadout = createTools({
+    options: { ...config, tools: [bound] },
+    validators,
+    turn: full,
+    budget,
+    finish: () => undefined,
+  });
   const request = call("lookup", {});
   loadout.inspect(message(request));
   return { execute: () => loadout.tools[0]?.execute(request.id), update };

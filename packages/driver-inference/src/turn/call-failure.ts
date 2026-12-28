@@ -7,7 +7,9 @@ import { codes, QuasitError, reportedError, ToolError } from "@quasit/core";
  */
 export function failedCall(error: unknown, engine: boolean) {
   const text = engine || error instanceof ToolError ? reportedError(error) : undefined;
-  if (text) return new Error(text);
+  if (text) {
+    return new Error(text);
+  }
   const code = engine && error instanceof QuasitError ? error.code : codes.tool;
   return new Error(`Tool failed (${code}). Its outcome may be unknown.`);
 }
