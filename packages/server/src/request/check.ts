@@ -72,14 +72,15 @@ export function checkedOperation(handler: unknown) {
  * `checked(operationId)` makes a middleware that checks a request's path and query parameters and its JSON body
  * against what the document declares for that operation, and answers `400 { code: "invalid", message }` when they
  * break it. A request it lets through carries its parameters, each read as its schema's type, for
- * `checkedParameters`. What a schema cannot say stays in the route. The schemas are compiled when a route asks for its
- * middleware, so an unknown operation fails start-up, and once per operation.
+ * `checkedParameters`. What a schema cannot say stays in the route. With `refused`, each refusal's message is also
+ * given to it, so a route can log the refusals it would have logged itself. The schemas are compiled when a route asks
+ * for its middleware, so an unknown operation fails start-up, and once per operation.
  */
 export function requestChecks(document: ApiDocument) {
   const ajv = validator(document);
   const names = declaredNames(document);
   const compiled = new Map<string, { parts: ValidateFunction; body: ValidateFunction | undefined }>();
-  return (operationId: string): MiddlewareHandler => {
+  return (operationId: string, refused?: (message: string) => void): MiddlewareHandler => {
     const found = find(document, operationId);
     const body = bodySchema(found);
     const validate = compiled.get(operationId) ?? {
@@ -95,6 +96,7 @@ export function requestChecks(document: ApiDocument) {
         c.set("checkedParameters", parameters);
         return next();
       }
+      refused?.(message);
       return c.json({ code: "invalid", ...(message && { message }) }, 400);
     };
     held.set(middleware, operationId);

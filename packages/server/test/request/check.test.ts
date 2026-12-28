@@ -106,6 +106,19 @@ test("a refusal names what the document names and array indexes, never a key the
   expect(await put("/things/abc?tag=t", '{"version":1,"tags":["a",5]}')).toEqual(invalid("body/tags/1 must be string"));
 });
 
+test("a refusal's message is given to the route's reporter, and nothing is given for a request let through", async () => {
+  const reported: string[] = [];
+  const app = new Hono().put(
+    "/things/:id",
+    checked("replaceThing", message => reported.push(message)),
+    c => c.json({ ok: true }),
+  );
+  const headers = { "content-type": "application/json" };
+  await app.request("/things/abc?tag=t", { method: "PUT", body: '{"version":-1}', headers });
+  await app.request("/things/abc?tag=t", { method: "PUT", body: '{"version":1}', headers });
+  expect(reported).toEqual(["body/version must be >= 0"]);
+});
+
 test("an operation the document does not have fails when its middleware is made", () => {
   expect(() => checked("replaceNothing")).toThrow("No operation replaceNothing in the API document");
 });
