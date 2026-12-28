@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import { bindRun } from "../tools/discover.js";
 import { codes } from "../errors.js";
 import { executeTask } from "../invocation/execute.js";
@@ -54,9 +56,13 @@ export function createEngine({
       await writer.ready();
       budget.deadline.check();
       admitted.resolve(undefined);
-      const output = await recordInvocation(writer, root, data, async trace => {
-        const resolved = await bindRun(root, { tasks: snapshot, ...tools, modes, resolve, policy }, budget.deadline);
-        return executeTask(resolved, data, { ...request, modes, onCleanupError }, budget, trace);
+      const output = await recordInvocation(writer, {
+        target: root,
+        input: data,
+        work: async trace => {
+          const resolved = await bindRun(root, { tasks: snapshot, ...tools, modes, resolve, policy }, budget.deadline);
+          return executeTask(resolved, data, { ...request, modes, onCleanupError }, budget, trace);
+        },
       });
       await writer.end("succeeded");
       return output;

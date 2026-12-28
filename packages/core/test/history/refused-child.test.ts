@@ -21,7 +21,9 @@ async function refused(
   let failure: unknown;
   const { engine } = fixture(
     async ({ call }, name) => {
-      if (name !== "root") return {};
+      if (name !== "root") {
+        return {};
+      }
       const written = call("write", {});
       failure = await call("child", args).catch((error: unknown) => error);
       expect(failure).toMatchObject({ code });
@@ -75,7 +77,9 @@ it.each([
   const append = store.append.bind(store);
   // The refused call's start is stored only once everything else the run does at once has happened.
   store.append = async (id, event) => {
-    if (event.type === "started" && event.name === "child") await new Promise(resolve => setImmediate(resolve));
+    if (event.type === "started" && event.name === "child") {
+      await new Promise(resolve => setImmediate(resolve));
+    }
     await append(id, event);
   };
   const { events, finish } = await refused(child, { text: "x".repeat(8) }, code, 8, undefined, store);
@@ -96,7 +100,9 @@ it("never records an input its callee refuses for a call whose caller returns wh
   const store = inMemoryRunStore();
   const { engine } = fixture(
     ({ call }, name) => {
-      if (name !== "root") return Promise.resolve({});
+      if (name !== "root") {
+        return Promise.resolve({});
+      }
       // The write holds the one slot, and the root returns with both calls still open.
       void call("write", {}).catch(() => undefined);
       void call("child", secret).catch(() => undefined);
@@ -122,7 +128,9 @@ it("keeps a refused call behind an earlier sibling that still waits, in the orde
   const store = inMemoryRunStore();
   const { engine } = fixture(
     async ({ call }, name) => {
-      if (name !== "root") return {};
+      if (name !== "root") {
+        return {};
+      }
       // The write holds the one slot, the first child waits for it, and the second is refused while it waits.
       const made = [call("write", {}), call("child", { text: "ok" }), call("child", secret)];
       await Promise.allSettled(made);

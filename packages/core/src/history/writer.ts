@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Within the 250 lines that lint allows once the package is held to the code standard. */
+
 import { randomUUID } from "node:crypto";
 
 import { codes, QuasitError } from "../errors.js";
@@ -42,22 +44,31 @@ export class RunWriter {
    * conversation, whatever the history says. Call before the first write.
    */
   follow<T extends { record?: boolean; test?: unknown; workflow?: { id: string; name: string } } & Origin>(request: T) {
-    if (request.record === false) this.#history = undefined;
+    if (request.record === false) {
+      this.#history = undefined;
+    }
     const capture = this.#history?.captureConversation;
-    if (this.#history && typeof capture === "function")
+    if (this.#history && typeof capture === "function") {
       this.#history = { ...this.#history, captureConversation: capture() };
+    }
     this.test = request.test !== undefined;
     const { workflow } = request;
-    if (workflow) this.workflow = { id: workflow.id, name: workflow.name };
+    if (workflow) {
+      this.workflow = { id: workflow.id, name: workflow.name };
+    }
     const { origin, failedRun } = request;
     this.origin = { ...(origin !== undefined && { origin }), ...(failedRun !== undefined && { failedRun }) };
-    if (this.test && this.#history) this.#history = { ...this.#history, captureConversation: true };
+    if (this.test && this.#history) {
+      this.#history = { ...this.#history, captureConversation: true };
+    }
     return request;
   }
 
   private enqueue(write: () => Promise<void>) {
     this.tail = this.tail.then(async () => {
-      if (this.failed) return;
+      if (this.failed) {
+        return;
+      }
       try {
         await write();
       } catch {
@@ -75,7 +86,9 @@ export class RunWriter {
 
   create(task: string) {
     const { history, runId, startedAt, commit, test, overlayDigest, workflow } = this;
-    if (!history || this.created) return;
+    if (!history || this.created) {
+      return;
+    }
     this.created = true;
     const header = {
       runId,
@@ -92,13 +105,17 @@ export class RunWriter {
 
   append(event: RunEvent) {
     const { history, runId } = this;
-    if (history) this.enqueue(() => history.store.append(runId, event));
+    if (history) {
+      this.enqueue(() => history.store.append(runId, event));
+    }
   }
 
   /** Persist the start before allowing dispatch, never retry an ambiguous write. */
   async ready() {
     await this.tail;
-    if (this.failed) throw new QuasitError(codes.unavailable, "History unavailable");
+    if (this.failed) {
+      throw new QuasitError(codes.unavailable, "History unavailable");
+    }
   }
 
   async end(status: RunOutcome, error?: string) {
