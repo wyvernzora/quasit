@@ -187,3 +187,29 @@ test("every property of an answer is required, except the ones a server may leav
   );
   expect(found.sort()).toEqual([...optional].sort());
 });
+
+/** The object schemas that hold what the document does not describe: the document itself, events and free input. */
+const open = [
+  "/components/schemas/RunEvent",
+  "/components/schemas/Tool/properties/input",
+  "/components/schemas/Tool/properties/output",
+  "/components/schemas/Trigger/properties/with",
+  "/components/schemas/Workflow/properties/input",
+  "/paths/~1openapi.json/get/responses/200/content/application~1json/schema",
+  "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/info",
+  "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/paths",
+];
+
+/** Where the document declares an object without saying what else it may hold, as JSON Pointers. */
+function leftOpen(value: unknown, at: string): string[] {
+  if (!isSchema(value)) return [];
+  const here = value.type === "object" && !("additionalProperties" in value) ? [at] : [];
+  const inner = Object.entries(value).flatMap(([key, held]) =>
+    leftOpen(held, `${at}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`),
+  );
+  return [...here, ...inner];
+}
+
+test("every object says what else it may hold, except the ones that hold what the document does not describe", () => {
+  expect(leftOpen(apiDocument, "").sort()).toEqual(open);
+});
