@@ -18,6 +18,15 @@ const tokenHours = 192;
  * reads: they never call a task, a tool or a model.
  */
 export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hours"]) {
+  listRoute(app, reader);
+  // Before `/runs/:runId`, which would otherwise answer it. The engine's run IDs are UUIDs, so none is `stats`.
+  statsRoute(app, reader);
+  // Before `/runs/:runId` too, and no run ID is `tokens` either.
+  tokensRoute(app, tokens);
+  runRoute(app, reader);
+}
+
+function listRoute(app: Hono, reader: RunReader) {
   app.get("/runs", checked("listRuns"), async c => {
     const query = listQuery(checkedParameters(c).query);
     if (!query) {
@@ -32,7 +41,9 @@ export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hou
     }
     return c.json(runPage(runs, query));
   });
-  // Before `/runs/:runId`, which would otherwise answer it. The engine's run IDs are UUIDs, so none is `stats`.
+}
+
+function statsRoute(app: Hono, reader: RunReader) {
   app.get("/runs/stats", checked("readRunStats"), async c => {
     // `checked` has held each parameter to the document, so the query is the parameters the document describes.
     const tally = statsTally(statsQuery(c.req.query()), Date.now());
@@ -43,7 +54,9 @@ export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hou
     }
     return c.json(tally.answer());
   });
-  // Before `/runs/:runId` too, and no run ID is `tokens` either.
+}
+
+function tokensRoute(app: Hono, tokens: TokensKeeper["hours"]) {
   app.get("/runs/tokens", checked("readTokenCounts"), async c => {
     // The document lists no parameter, which a schema cannot make refuse the ones it does not name.
     if (new URL(c.req.url).search !== "") {
@@ -57,6 +70,9 @@ export function runReads(app: Hono, reader: RunReader, tokens: TokensKeeper["hou
     }
     return c.json({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), hours });
   });
+}
+
+function runRoute(app: Hono, reader: RunReader) {
   app.get("/runs/:runId", checked("readRun"), async c => {
     const trace = await reader.read(c.req.param("runId"));
     if (!trace) {
