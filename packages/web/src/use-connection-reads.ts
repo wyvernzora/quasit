@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { describe, get } from "./api.js";
+import { readAll } from "./connection-check.js";
 import type { SecretsAnswer } from "./connection-state.js";
 import type { ContractsAnswer } from "./may-call.js";
 import type { Outcome } from "./poll-state.js";
@@ -42,17 +43,15 @@ function useLoad<T>(path: string) {
 /**
  * What the connections screens read beside the settings: the secrets the server keeps, the tools a run could call now
  * with the connections that did not answer, and the tasks that bind them. They are read each time `opened` changes to
- * a value other than `undefined`, and with the settings again on `refresh`, after each write; never on a timer.
+ * a value other than `undefined`, with the settings again on `refresh`, which answers what came of each, and without
+ * them on `refreshRest`, for when a write's `409` has read the settings again already; never on a timer.
  */
 export function useConnectionReads(settings: SettingsStore, opened: string | undefined) {
   const secrets = useLoad<SecretsAnswer>("/secrets");
   const contracts = useLoad<ContractsAnswer>("/contracts");
   const tasks = useLoad<TasksAnswer>("/tasks");
-  const refresh = () => {
-    void secrets.load();
-    void tasks.load();
-    return Promise.all([settings.reload(), contracts.load()]);
-  };
+  const refresh = () =>
+    readAll({ settings: settings.reload, contracts: contracts.load, secrets: secrets.load, tasks: tasks.load });
   const refreshRest = () => {
     void secrets.load();
     void tasks.load();

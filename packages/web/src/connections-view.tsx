@@ -2,8 +2,12 @@ import { useEffect, useState } from "react";
 
 import { ConnectionDrawer } from "./connection-drawer.js";
 import { ConnectionList } from "./connection-list.js";
+import { ConnectionPage } from "./connection-page.js";
+import { connectionNamed } from "./connections.js";
 import { type DrawerAt, drawerShown } from "./drawer-place.js";
-import type { Route } from "./route.js";
+import { Page, PageHeader } from "./page-header.js";
+import { connectionHash, type Route } from "./route.js";
+import { TextLink } from "./text-link.js";
 import { useConnectionReads } from "./use-connection-reads.js";
 import type { SettingsStore } from "./use-settings.js";
 import { ViewBoundary } from "./view-boundary.js";
@@ -16,8 +20,9 @@ interface Props {
 }
 
 /**
- * The connections: the list, and the drawer that adds or edits one. The drawer is let go when the screen is left or
- * another connection's page opened, so coming back opens none.
+ * The connections: the list, which stays mounted under a connection's page, the page the route names, and the drawer
+ * that adds or edits one. The drawer is let go when the screen is left or another connection's page opened, so coming
+ * back opens none.
  */
 function ConnectionsView({ active, at, settings }: Props) {
   const reads = useConnectionReads(settings, active ? (at.connection ?? "") : undefined);
@@ -32,15 +37,44 @@ function ConnectionsView({ active, at, settings }: Props) {
   const close = () => {
     setDrawer(undefined);
   };
+  const { answer } = settings.state;
+  const entry = at.connection === undefined ? undefined : connectionNamed(answer?.settings, at.connection);
   return (
     <>
-      <ConnectionList
-        settings={settings}
-        reads={reads}
-        onAdd={() => {
-          open(undefined);
-        }}
-      />
+      <div hidden={at.connection !== undefined}>
+        <ConnectionList
+          settings={settings}
+          reads={reads}
+          onAdd={() => {
+            open(undefined);
+          }}
+        />
+      </div>
+      {at.connection !== undefined && entry === undefined && (
+        <Page label={"Connection " + at.connection}>
+          <PageHeader title={answer ? "Connection not found" : "Connection " + at.connection} />
+          <p>
+            {answer
+              ? "The settings have no connection named " + at.connection + ". "
+              : settings.state.error === undefined
+                ? "Reading the connections… "
+                : "The settings could not be read: " + settings.state.error + ". "}
+            <TextLink href={connectionHash()}>Back to the connections</TextLink>
+          </p>
+        </Page>
+      )}
+      {at.connection !== undefined && entry !== undefined && (
+        <ConnectionPage
+          key={at.connection}
+          name={at.connection}
+          entry={entry}
+          settings={settings}
+          reads={reads}
+          onEdit={toSecret => {
+            open(at.connection, toSecret);
+          }}
+        />
+      )}
       {shown && (
         <ConnectionDrawer
           editing={shown.editing}

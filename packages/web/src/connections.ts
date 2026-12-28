@@ -55,6 +55,9 @@ export const inNamespace = (target: string, name: string) => target.startsWith(n
 export const connectionTools = (contracts: ContractsAnswer, name: string): readonly Tool[] =>
   contracts.tools.filter(tool => tool.kind === "connection" && inNamespace(tool.name, name));
 
+/** Whether a tool only reads: when its contract says so in so many words; any other tool counts as one that writes. */
+export const readsOnly = (tool: Tool) => (tool.readOnly as unknown) === true;
+
 /** The tools of the connection that `GET /contracts` names as listed with a contract that cannot be compiled. */
 export const unusableTools = (contracts: ContractsAnswer, name: string) =>
   contracts.unusable.filter(target => inNamespace(target, name));

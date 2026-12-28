@@ -38,7 +38,7 @@ export function useConnectionSave(
   useEffect(() => document.getElementById(fieldId(focus.key))?.focus(), [focus]);
   const mounted = useMounted();
   const listed = (name: string) =>
-    void reads.refresh().then(([read, contracts]) => {
+    void reads.refresh().then(({ settings: read, contracts }) => {
       if (!("data" in contracts)) return;
       const problems = read && "answer" in read ? read.answer.problems : [];
       const state = connectionState(name, problems, contracts.data, false);

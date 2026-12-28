@@ -44,3 +44,38 @@ export function secretText(secret: SecretState, now: number, place: SecretPlace)
   const [missing, unreadable] = unsetWords[place];
   return { text: secret.state === "missing" ? missing : unreadable, warn: true };
 }
+
+/** The first two lines of the panel of a broken connection, by why it is broken. */
+export function brokenLines(
+  name: string,
+  state: ConnectionState,
+  secret: string | undefined,
+): readonly [string, string] {
+  if (state.state !== "broken") return ["", ""];
+  const { problem } = state;
+  if (problem === undefined)
+    return ["The service does not answer", "The server asked " + name + " for its tools and got no answer."];
+  if (problem.code === "secret_missing")
+    return [
+      "The secret is not set",
+      "The server can’t reach this service: its secret " + (secret ?? "") + " is not set.",
+    ];
+  if (problem.code === "secret_unreadable")
+    return [
+      "The secret cannot be read",
+      "The server holds a value for " + (secret ?? "") + " that it cannot decrypt. Set it again.",
+    ];
+  return [problem.message, ""];
+}
+
+/** The toast of Check again: that the connection works, or the panel's first line, lower-cased. */
+export function checkedText(at: string, name: string, state: ConnectionState, secret: string | undefined) {
+  const [first] = brokenLines(name, state, secret);
+  const line = first.replace(/\.$/, "");
+  return (
+    "Checked again at " +
+    at +
+    ": " +
+    (line === "" ? name + " works." : line.charAt(0).toLowerCase() + line.slice(1) + ".")
+  );
+}

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { ConnectionState } from "../src/connection-state.js";
-import { addedText, listedText, savedText, secretText } from "../src/connection-words.js";
+import { addedText, brokenLines, checkedText, listedText, savedText, secretText } from "../src/connection-words.js";
 
 const broken = (code: string, message = "The name is taken by the task tickets."): ConnectionState => ({
   state: "broken",
@@ -40,4 +40,31 @@ test("a secret reads Set in the list, set when in the details and the drawer, an
     text: "Cannot be read on the server. Set it again.",
     warn: true,
   });
+});
+
+test("the broken panel says why by cause, and Check again says it in its first line", () => {
+  expect(brokenLines("pager", notAnswering, undefined)).toEqual([
+    "The service does not answer",
+    "The server asked pager for its tools and got no answer.",
+  ]);
+  expect(brokenLines("survey", broken("secret_missing"), "survey-token")).toEqual([
+    "The secret is not set",
+    "The server can’t reach this service: its secret survey-token is not set.",
+  ]);
+  expect(brokenLines("survey", broken("secret_unreadable"), "survey-token")).toEqual([
+    "The secret cannot be read",
+    "The server holds a value for survey-token that it cannot decrypt. Set it again.",
+  ]);
+  expect(brokenLines("tickets", broken("taken_by_task"), undefined)).toEqual([
+    "The name is taken by the task tickets.",
+    "",
+  ]);
+  expect(brokenLines("tickets", { state: "working" }, undefined)).toEqual(["", ""]);
+  expect(checkedText("09:15", "pager", notAnswering, undefined)).toBe(
+    "Checked again at 09:15: the service does not answer.",
+  );
+  expect(checkedText("09:15", "tickets", broken("taken_by_task"), undefined)).toBe(
+    "Checked again at 09:15: the name is taken by the task tickets.",
+  );
+  expect(checkedText("09:15", "pager", { state: "working" }, undefined)).toBe("Checked again at 09:15: pager works.");
 });
