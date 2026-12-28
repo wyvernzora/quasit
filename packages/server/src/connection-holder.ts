@@ -35,12 +35,12 @@ export function connectionHolder(secrets: Secrets) {
    * and its secrets answer as they did, else a new one. What the last check built and `next` does not take up is
    * closed, as nothing has used it.
    */
-  function slotsOf(connections: JsonObject) {
+  function slotsOf(connections: JsonObject, lookup: Secrets = secrets) {
     const next = new Map<string, Slot>();
     for (const [name, value] of Object.entries(connections)) {
       const entry = value as JsonObject;
-      const held = [slots.get(name), trial.get(name)].find(slot => slot && builtFrom(slot, entry, secrets));
-      next.set(name, held ?? buildSlot(name, entry, secrets));
+      const held = [slots.get(name), trial.get(name)].find(slot => slot && builtFrom(slot, entry, lookup));
+      next.set(name, held ?? buildSlot(name, entry, lookup));
     }
     for (const [name, { built }] of trial)
       if (next.get(name)?.built !== built && !(built instanceof ConnectionProblem))
@@ -53,9 +53,15 @@ export function connectionHolder(secrets: Secrets) {
     acquire: () => lease(offered.using, offered.sources, offered.broken),
     /** The names of the working connections. */
     names: () => offered.names,
-    /** The problems `connections` would have over `deployed`. Changes nothing that runs. */
-    problems(connections: JsonObject, deployed: Deployed) {
-      const next = slotsOf(connections);
+    /**
+     * The problems `connections` would have over `deployed` once the secrets `setting` hold their values, so that what
+     * it builds is taken up by the write that sets them. Changes nothing that runs.
+     */
+    problems(connections: JsonObject, deployed: Deployed, setting: ReadonlyMap<string, string>) {
+      const next = slotsOf(connections, name => {
+        const value = setting.get(name);
+        return value === undefined ? secrets(name) : { value };
+      });
       trial = new Map([...next].filter(([name, slot]) => slots.get(name) !== slot));
       return problemsOf(next, deployed);
     },

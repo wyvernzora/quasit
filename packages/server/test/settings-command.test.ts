@@ -123,6 +123,20 @@ test("apply replaces the whole document, so what the file leaves out is gone", a
   expect(got.json).toEqual({ version: 2, settings, problems: [] });
 });
 
+test("apply sends a file's secrets as part of the document, which the server refuses, so nothing is set", async () => {
+  const to = await apiServer(files);
+  const output = { log: vi.fn(), error: vi.fn() };
+  const path = await file(JSON.stringify({ ...sent, secrets: env }));
+  const status = await settingsCommand(["apply", path, "--server", `http://127.0.0.1:${String(to.port)}`], output);
+  expect({ status, log: output.log.mock.calls, error: output.error.mock.calls }).toEqual({
+    status: 1,
+    log: [],
+    error: [['The server answered 400 invalid: "Unknown field in /settings"']],
+  });
+  expect((await call(to.port, "GET", "/settings")).json).toMatchObject({ version: 0 });
+  expect((await call(to.port, "GET", "/secrets")).json).toEqual({ enabled: true, secrets: [] });
+});
+
 test("the quasit executable runs the client's settings command", async () => {
   const main = fileURLToPath(new URL("../dist/main.js", import.meta.url));
   const child = spawn(process.execPath, [main, "settings"], { stdio: ["ignore", "pipe", "pipe"] });

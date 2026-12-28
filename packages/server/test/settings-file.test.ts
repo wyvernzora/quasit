@@ -155,6 +155,11 @@ test.each<[string, string | undefined, (file: string) => string]>([
     file => `${file}: Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /connections/tickets-api/auth/secret`,
   ],
   [
+    "secrets beside the document, which a settings write carries apart from it",
+    yaml + `secrets: { tickets-token: ${secret} }\n`,
+    file => `${file}: Unknown field in /`,
+  ],
+  [
     "a publisher whose name forges an email",
     "server: { publisher: { name: Ops <a@b>, email: ops@example.invalid } }\n",
     file => `${file}: Expected no control character, < or > at /server/publisher/name`,

@@ -1,10 +1,19 @@
 import { expect, test, vi } from "vitest";
 
-import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader, type TaskCatalog } from "@quasit/core";
+import {
+  codes,
+  type Engine,
+  inMemoryKeyValueStore,
+  inMemoryRunStore,
+  inMemorySecretStore,
+  runReader,
+  type TaskCatalog,
+} from "@quasit/core";
 
 import { apiApp } from "../src/api-app.js";
 import { connectionGate } from "../src/connection-gate.js";
 import { connectionHolder } from "../src/connection-holder.js";
+import { secretKeeper } from "../src/secret-keeper.js";
 import { serverGate } from "../src/server-gate.js";
 import { settingsKeeper } from "../src/settings-keeper.js";
 import { settingsParts } from "../src/settings-parts.js";
@@ -122,4 +131,40 @@ test("a store that cannot be read or written is answered 503 unavailable", async
   vi.spyOn(store, "get").mockRejectedValueOnce(new Error("connection terminated"));
   expect(await ask("PUT", write)).toEqual([503, { code: codes.unavailable }]);
   expect(await ask("PUT", write)).toMatchObject([200, { version: 1 }]);
+});
+
+test("a write that sets secrets on a server that keeps none is refused as secrets_off and writes nothing", async () => {
+  const ask = settingsApp();
+  const auth = { header: "Authorization", secret: "tickets-token" };
+  const connections = { "tickets-api": { driver: "http", baseUrl: "https://tickets.example.invalid", auth } };
+  const secrets = { "tickets-token": "fake-value-1" };
+  const off = { code: "secrets_off", message: "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets" };
+  expect(await ask("PUT", JSON.stringify({ version: 0, settings: { connections }, secrets }))).toEqual([403, off]);
+  expect(await ask("GET")).toMatchObject([200, { version: 0 }]);
+  expect(await ask("PUT", JSON.stringify({ version: 0, settings: {}, secrets: {} }))).toMatchObject([
+    200,
+    { version: 1 },
+  ]);
+  expect(await ask("PUT", JSON.stringify({ version: 1, settings: {} }))).toMatchObject([200, { version: 2 }]);
+});
+
+test("of two writes on one version that set one secret, one applies, and the secret holds the winner's value", async () => {
+  const keeper = settingsKeeper(inMemoryKeyValueStore());
+  const secrets = await secretKeeper(inMemorySecretStore());
+  const notifier = { send: vi.fn(), watch: vi.fn() };
+  const connections = connectionGate(connectionHolder(secrets.lookup), vi.fn(), notifier);
+  const parts = settingsParts(connections, serverGate({}, vi.fn(), vi.fn()));
+  const deployed = () => Promise.resolve({ tasks: new Map(), mounts: [] });
+  const host = { keeper, deployed, parts, log: vi.fn(), notifier, run: vi.fn(), secrets: secrets.store };
+  const gate = workflowGate(host, { version: 0, settings: { workflows: [], connections: {}, server: {} } });
+  const auth = { header: "Authorization", secret: "tickets-token" };
+  const entry = { driver: "http", baseUrl: "https://tickets.example.invalid", auth };
+  const settings = { workflows: [], connections: { "tickets-api": entry }, server: {} };
+  const values = ["fake-value-1", "fake-value-2"];
+  // Made in the same tick, so that writes that did not wait for each other would both read version 0.
+  const written = await Promise.all(values.map(value => gate.write(0, settings, new Map([["tickets-token", value]]))));
+  expect(written.filter(answer => answer === "conflict")).toHaveLength(1);
+  const winner = written.findIndex(answer => typeof answer === "object" && "stored" in answer);
+  expect(secrets.lookup("tickets-token")).toEqual({ value: values[winner] });
+  expect((await keeper.read()).version).toBe(1);
 });

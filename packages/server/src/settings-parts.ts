@@ -26,9 +26,12 @@ export function settingsParts(connections: ConnectionGate, server: ServerGate) {
     reconnect() {
       if (last) connections.apply(last.settings.connections, last.deployed);
     },
-    /** The first rule a write from `before` to `after` breaks in these parts over `deployed`, if any. */
-    refusal: (before: Settings, after: Settings, deployed: Deployed) =>
-      connections.refusal(before.connections, after.connections, deployed) ??
+    /**
+     * The first rule a write from `before` to `after` breaks in these parts over `deployed`, if any, with the secrets
+     * `setting` that it sets counted as held.
+     */
+    refusal: (before: Settings, after: Settings, deployed: Deployed, setting: ReadonlyMap<string, string>) =>
+      connections.refusal(before.connections, after.connections, deployed, setting) ??
       server.refusal(before.server, after.server, deployed),
     /** What cannot be used now, by path, code and rule, which quote no value. */
     problems: () => [...connections.problems(), ...server.problems()],

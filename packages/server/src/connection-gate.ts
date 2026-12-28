@@ -31,14 +31,19 @@ export function connectionGate(holder: ConnectionHolder, log: (entry: LogEntry) 
     /**
      * The rule a write from the connections `before` to `after` breaks over `deployed`, if any: removing a connection
      * that a deployed task binds a tool of, or a connection that is new or changed and would be broken. A broken one
-     * sent back unchanged breaks nothing.
+     * sent back unchanged breaks nothing. The secrets `setting` that the write sets count as held.
      */
-    refusal(before: JsonObject, after: JsonObject, deployed: Deployed): string | undefined {
+    refusal(
+      before: JsonObject,
+      after: JsonObject,
+      deployed: Deployed,
+      setting: ReadonlyMap<string, string>,
+    ): string | undefined {
       const removed = Object.keys(before).find(name => !Object.hasOwn(after, name) && bound(name, deployed.tasks));
       if (removed !== undefined)
         return `A deployed task binds a tool of the connection at ${connectionsPath}/${removed}`;
       const changed = ({ name }: ConnectionProblem) => !isDeepStrictEqual(before[name], after[name]);
-      return holder.problems(after, deployed).find(changed)?.message;
+      return holder.problems(after, deployed, setting).find(changed)?.message;
     },
     /** The broken connections, by path, code and rule, which quote no value. */
     problems: () => broken.map(({ path, code, message }) => ({ path, code, message })),
