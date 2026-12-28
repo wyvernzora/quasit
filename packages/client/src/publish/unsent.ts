@@ -1,14 +1,20 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { checkoutGit, fields } from "../checkout/git.js";
+import { checkoutGit, fields, rawDiffEntries } from "../checkout/git.js";
 import { overlayPath } from "../checkout/overlay-path.js";
 import { ClientError } from "../server/request.js";
 
 /** The most paths the refusal names, so the line stays readable however much differs. */
-const named = 10;
+const mostPathsNamed = 10;
 
-const isRegular = async (path: string) => (await lstat(path).catch(() => undefined))?.isFile() === true;
+const isRegularFile = async (path: string) => (await lstat(path).catch(() => undefined))?.isFile() === true;
+
+/** Whether a tracked file's mode differs, since a draft holds only text. */
+function modeChanged(modes: string) {
+  const [before = "", after = ""] = modes.slice(1).split(" ");
+  return before !== "000000" && !modes.endsWith(" D") && before !== after;
+}
 
 /**
  * The paths under `tasks/` of the checkout at `root` that differ from `commit` in a way a draft cannot carry, sorted: a
@@ -16,24 +22,21 @@ const isRegular = async (path: string) => (await lstat(path).catch(() => undefin
  * a symbolic link, and a tracked file whose mode differs, since a draft holds only text. An untracked file that is
  * executable is not found: its text is sent, and the commit writes it as an ordinary file.
  */
-async function unsent(root: string, commit: string) {
+async function unsentPaths(root: string, commit: string) {
   const found = new Set<string>();
   const diff = ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", commit, "--", "tasks"];
-  const raw = fields((await checkoutGit(root, diff)) ?? Buffer.of());
-  for (let at = 0; at + 1 < raw.length; at += 2) {
-    const [modes = "", path = ""] = [raw[at], raw[at + 1]];
-    const [before = "", after = ""] = modes.slice(1).split(" ");
+  for (const { modes, path } of rawDiffEntries(await checkoutGit(root, diff))) {
     const deleted = modes.endsWith(" D");
-    if (
-      !overlayPath(path) ||
-      (!deleted && !(await isRegular(join(root, path)))) ||
-      (before !== "000000" && !deleted && before !== after)
-    )
+    if (!overlayPath(path) || (!deleted && !(await isRegularFile(join(root, path)))) || modeChanged(modes)) {
       found.add(path);
+    }
   }
   const untracked = await checkoutGit(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", "tasks"]);
-  for (const path of fields(untracked ?? Buffer.of()))
-    if (!overlayPath(path) || !(await isRegular(join(root, path)))) found.add(path);
+  for (const path of fields(untracked)) {
+    if (!overlayPath(path) || !(await isRegularFile(join(root, path)))) {
+      found.add(path);
+    }
+  }
   return [...found].sort();
 }
 
@@ -42,12 +45,14 @@ async function unsent(root: string, commit: string) {
  * would otherwise be dropped or sent as something else, so that the commit published is not the checkout.
  */
 export async function refuseUnsent(root: string, commit: string) {
-  const paths = await unsent(root, commit);
-  if (!paths.length) return;
-  const more = paths.length > named ? `, and ${String(paths.length - named)} more` : "";
+  const paths = await unsentPaths(root, commit);
+  if (!paths.length) {
+    return;
+  }
+  const more = paths.length > mostPathsNamed ? `, and ${String(paths.length - mostPathsNamed)} more` : "";
   throw new ClientError(
     `A draft cannot carry these changes under tasks/: ${paths
-      .slice(0, named)
+      .slice(0, mostPathsNamed)
       .map(path => JSON.stringify(path))
       .join(", ")}${more}. Such changes reach the server only as a commit in its repository that a pull deploys`,
   );
