@@ -230,6 +230,17 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
   number of different case files run, and a reload empties it. A fix would drop the results whose
   case no listing shows.
+- **A saved case cannot be made, deleted or renamed from the console.** A task's Test tab lists and
+  runs its cases, and the Code tab edits their text, also the name shown for one, but neither makes a
+  case file, takes one away or gives it another file name. `quasit run --save-case` on the command
+  line makes one in a checkout; one saved by mistake has to be removed there. A fix would save a test
+  from the test panel and let the draft delete the file, which its overlay already can.
+- **The draft's cases are not listed while Published's files cannot be read.** The Test tab then
+  shows the failure alone, though the draft may hold cases. The server refuses that read while any
+  deployed task does not load, so a draft that repairs such a task cannot be tested with its cases
+  in the console before it is published. The list is made in
+  `packages/web/src/task/cases/use-cases.ts`. A fix would list the draft's cases under the failure,
+  as the Code tab does its files.
 
 ## Build
 
