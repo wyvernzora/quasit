@@ -1,7 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 
-import { openPostgres } from "@quasit/store-postgres";
-
+import { openPostgres } from "../../src/store/open/postgres.js";
 import { asAdmin, limits, withPostgres } from "../support/store/database.js";
 import { serveCommand } from "../../src/serve/command.js";
 import { fakeInference, serverWorkspace } from "../support/server-workspace.js";

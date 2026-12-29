@@ -1,5 +1,4 @@
-import { openPostgres } from "@quasit/store-postgres";
-
+import { openPostgres } from "../../../dist/store/open/postgres.js";
 import type { LibraryOptions } from "../../../dist/durable/library.js";
 import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";

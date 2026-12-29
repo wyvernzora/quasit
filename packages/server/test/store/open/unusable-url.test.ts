@@ -6,9 +6,11 @@ import { expect, it } from "vitest";
 /** `pg` throws for this port before it listens to its socket, so no connection is ever attempted. */
 const url = "postgres://quasit@127.0.0.1/quasit?port=90000";
 
+const built = new URL("../../../dist/store/open/postgres.js", import.meta.url).href;
+
 /** Open in a process of its own, which reports how the open settled and what it left behind, then exits by itself. */
 async function openAlone(options: object) {
-  const program = `import { openPostgres } from ${JSON.stringify(import.meta.resolve("@quasit/store-postgres"))};
+  const program = `import { openPostgres } from ${JSON.stringify(built)};
     const started = performance.now();
     const outcome = await openPostgres(${JSON.stringify(url)}, ${JSON.stringify(options)}).then(
       () => "opened",

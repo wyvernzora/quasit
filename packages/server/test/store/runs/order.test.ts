@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import type { RunEvent } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../../src/store/open/postgres.js";
 import { asAdmin, limits, withPostgres } from "../../support/store/database.js";
 
 withPostgres("append order", url => {

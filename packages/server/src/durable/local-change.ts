@@ -1,7 +1,7 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
 import { NodePostgresDataSource } from "@dbos-inc/node-pg-datasource";
 
-import type { Queryable } from "@quasit/store-postgres";
+import type { Queryable } from "../store/queryable.js";
 
 import { isSafeFailure, safeFailure } from "./safe-failure.js";
 

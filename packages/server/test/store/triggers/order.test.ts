@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
-import { postgresTriggerStore, type Queryable } from "@quasit/store-postgres";
+
+import type { Queryable } from "../../../src/store/queryable.js";
+import { postgresTriggerStore } from "../../../src/store/triggers/store.js";
 
 it("still makes the next write for a trigger when the one before it fails", async () => {
   const written: unknown[] = [];

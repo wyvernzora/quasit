@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { applySchema, postgresKeyValueStore } from "@quasit/store-postgres";
-
+import { postgresKeyValueStore } from "../../../src/store/key-values/store.js";
+import { applySchema } from "../../../src/store/schema.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("key-value stores that write at once", url => {

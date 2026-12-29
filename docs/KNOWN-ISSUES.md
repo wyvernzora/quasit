@@ -91,7 +91,7 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
-  `quasit_task_revisions` (`packages/store-postgres/src/task-revisions/store.ts`), so the table only
+  `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
 
 ## Console

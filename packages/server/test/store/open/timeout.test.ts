@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../../src/store/open/postgres.js";
 import { databaseUrl, limits, openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("the statement timeout", (url, database) => {

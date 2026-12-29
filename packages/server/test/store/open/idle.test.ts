@@ -1,7 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 
-import { openPostgres } from "@quasit/store-postgres";
-
+import { openPostgres } from "../../../src/store/open/postgres.js";
 import { asAdmin, limits, withPostgres } from "../../support/store/database.js";
 
 withPostgres("an idle pool connection", (url, database) => {

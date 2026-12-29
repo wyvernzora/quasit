@@ -1,8 +1,10 @@
 import { NodePostgresDataSource } from "@dbos-inc/node-pg-datasource";
 
 import { codes, QuasitError } from "@quasit/core";
-import { postgresKeyValueStore, postgresLeaseStore, type Queryable } from "@quasit/store-postgres";
 
+import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
+import { postgresLeaseStore } from "../../../dist/store/leases/store.js";
+import type { Queryable } from "../../../dist/store/queryable.js";
 import { localChange } from "../../../dist/durable/local-change.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 import { asAdmin } from "../store/admin.ts";

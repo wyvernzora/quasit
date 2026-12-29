@@ -1,7 +1,9 @@
 import { describe, onTestFinished } from "vitest";
 
-import { openPostgres, postgresKeyValueStore, postgresLeaseStore, postgresSecretStore } from "@quasit/store-postgres";
-
+import { postgresKeyValueStore } from "../../src/store/key-values/store.js";
+import { postgresLeaseStore } from "../../src/store/leases/store.js";
+import { openPostgres } from "../../src/store/open/postgres.js";
+import { postgresSecretStore } from "../../src/store/secrets/store.js";
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
 import { readOnlyCallsContract } from "../../../../test/contracts/read-only-calls.js";

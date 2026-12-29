@@ -4,8 +4,7 @@ import { DBOSJSON } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { createSystemDatabase } from "@dbos-inc/dbos-sdk/internal/system_database";
 import { GlobalLogger } from "@dbos-inc/dbos-sdk/internal/telemetry/logs";
 
-import type { Queryable } from "@quasit/store-postgres";
-
+import type { Queryable } from "../../store/queryable.js";
 import { applicationName, type LibrarySettings } from "../library.js";
 
 export interface RunsDatabase {

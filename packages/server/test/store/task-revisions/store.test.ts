@@ -2,8 +2,10 @@ import type { Pool, PoolClient } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { codes, type TaskRevision } from "@quasit/core";
-import { applySchema, postgresTaskRevisionStore, type Queryable } from "@quasit/store-postgres";
 
+import type { Queryable } from "../../../src/store/queryable.js";
+import { applySchema } from "../../../src/store/schema.js";
+import { postgresTaskRevisionStore } from "../../../src/store/task-revisions/store.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 const revisionOf = (character: string) => character.repeat(64);

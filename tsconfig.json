@@ -38,9 +38,6 @@
       "path": "./packages/server"
     },
     {
-      "path": "./packages/store-postgres"
-    },
-    {
       "path": "./packages/web"
     }
   ]

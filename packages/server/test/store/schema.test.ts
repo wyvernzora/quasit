@@ -1,7 +1,6 @@
 import { it } from "vitest";
 
-import { openPostgres } from "@quasit/store-postgres";
-
+import { openPostgres } from "../../src/store/open/postgres.js";
 import { databaseUrl, limits, openPool, withPostgres } from "../support/store/database.js";
 
 withPostgres("opening a database whose schema is up to date", (url, database) => {

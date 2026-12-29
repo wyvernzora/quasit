@@ -2,8 +2,8 @@ import { Client } from "pg";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { QuasitError } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../../src/store/open/postgres.js";
 import { asAdmin, limits, withPostgres } from "../../support/store/database.js";
 
 /** Resolve to whether `promise` settles within `ms`. */

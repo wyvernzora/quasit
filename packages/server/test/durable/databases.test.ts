@@ -1,7 +1,6 @@
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { openPostgres } from "@quasit/store-postgres";
-
+import { openPostgres } from "../../src/store/open/postgres.js";
 import { asAdmin, createDatabase, databaseUrl, limits, randomName } from "../support/store/database.js";
 import { testDatabaseUrl } from "../support/store/database-url.js";
 import { durableProcess } from "../support/durable/child.ts";

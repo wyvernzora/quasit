@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 
 import { codes, QuasitError, type RunEvent } from "@quasit/core";
-import { postgresRunStore, type Queryable } from "@quasit/store-postgres";
+
+import type { Queryable } from "../../../src/store/queryable.js";
+import { postgresRunStore } from "../../../src/store/runs/store.js";
 
 const retry = (reason: string): RunEvent => ({ type: "retry", at: 1, invocationId: "root", reason });
 

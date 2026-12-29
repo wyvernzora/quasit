@@ -3,8 +3,8 @@ import { createPgConfig } from "@electric-sql/pglite/node-postgres";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { applySchema, postgresSecretStore } from "@quasit/store-postgres";
-
+import { applySchema } from "../../../src/store/schema.js";
+import { postgresSecretStore } from "../../../src/store/secrets/store.js";
 import { secretStoreContract } from "../../../../../test/contracts/secret-store.js";
 import { asSecretStore } from "../../support/store/as-secret-store.js";
 

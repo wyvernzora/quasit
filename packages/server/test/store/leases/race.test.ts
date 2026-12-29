@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { applySchema, postgresLeaseStore } from "@quasit/store-postgres";
-
+import { postgresLeaseStore } from "../../../src/store/leases/store.js";
+import { applySchema } from "../../../src/store/schema.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("lease stores that share a database", url => {

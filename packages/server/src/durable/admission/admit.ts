@@ -1,7 +1,7 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
 import { codes, QuasitError, type TaskRevision, type TaskSnapshot } from "@quasit/core";
-import type { TaskRevisionStore } from "@quasit/store-postgres";
 
+import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 /** The test plan is one the caller has checked. Only a test run may have an overlay. */

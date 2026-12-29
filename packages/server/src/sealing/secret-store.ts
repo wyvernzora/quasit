@@ -1,5 +1,6 @@
 import type { ListedSecret, SecretStore } from "@quasit/core";
-import type { StoredSecrets } from "@quasit/store-postgres";
+
+import type { StoredSecrets } from "../store/secrets/store.js";
 
 import { seal, unseal } from "./jwe.js";
 

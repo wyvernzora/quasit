@@ -13,8 +13,8 @@ import {
   type TriggerStore,
 } from "@quasit/core";
 import { type LogEntry, openServer } from "@quasit/server";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../src/store/open/postgres.js";
 import { parseYaml } from "../../src/settings/parse-yaml.js";
 
 import { call, putSecrets } from "./api-workspace.js";

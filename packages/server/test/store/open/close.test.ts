@@ -3,8 +3,8 @@ import { Socket } from "node:net";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { codes, QuasitError } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../../src/store/open/postgres.js";
 import { limits, withPostgres } from "../../support/store/database.js";
 import { openRelay } from "../../support/store/relay.js";
 

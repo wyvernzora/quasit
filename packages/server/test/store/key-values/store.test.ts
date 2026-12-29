@@ -4,7 +4,10 @@ import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { codes, QuasitError } from "@quasit/core";
-import { applySchema, postgresKeyValueStore, type Queryable } from "@quasit/store-postgres";
+
+import { postgresKeyValueStore } from "../../../src/store/key-values/store.js";
+import type { Queryable } from "../../../src/store/queryable.js";
+import { applySchema } from "../../../src/store/schema.js";
 
 // PGlite serves one session, so the tests share one Client.
 let pglite: PGlite;

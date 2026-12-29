@@ -32,9 +32,6 @@
       "path": "../driver-typescript"
     },
     {
-      "path": "../store-postgres"
-    },
-    {
       "path": "../web"
     }
   ]

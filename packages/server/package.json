@@ -30,18 +30,17 @@
     "@quasit/driver-inference": "workspace:*",
     "@quasit/driver-mcp": "workspace:*",
     "@quasit/driver-typescript": "workspace:*",
-    "@quasit/store-postgres": "workspace:*",
     "@quasit/web": "workspace:*",
     "ajv": "8.20.0",
     "croner": "11.1.0",
     "hono": "4.13.27",
     "jose": "6.3.1",
+    "pg": "8.23.1",
     "yaml": "2.9.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
-    "@types/pg": "8.23.1",
-    "pg": "8.23.1"
+    "@types/pg": "8.23.1"
   },
   "bin": {
     "quasit": "./dist/main.js"

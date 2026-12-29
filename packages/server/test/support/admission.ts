@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 import { gitCatalog, gitRepository } from "@quasit/catalog";
 import type { TaskRevision, TaskSnapshot } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
-import { applySchema, postgresTaskRevisionStore, type TaskRevisionStore } from "@quasit/store-postgres";
+
+import { applySchema } from "../../src/store/schema.js";
+import { postgresTaskRevisionStore, type TaskRevisionStore } from "../../src/store/task-revisions/store.js";
 
 import { openPool, withPostgres } from "./store/database.js";
 import { binding, manifest } from "./check-workspace.js";

@@ -12,8 +12,8 @@ import {
   type SecretStore,
   type TriggerStore,
 } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../store/open/postgres.js";
 import { sealedSecretStore } from "../sealing/secret-store.js";
 import { encryptionKey } from "../secrets/encryption-key.js";
 

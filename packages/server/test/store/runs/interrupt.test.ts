@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { applySchema, postgresRunStore } from "@quasit/store-postgres";
-
+import { postgresRunStore } from "../../../src/store/runs/store.js";
+import { applySchema } from "../../../src/store/schema.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("interrupting unfinished runs", url => {

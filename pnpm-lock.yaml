@@ -200,9 +200,6 @@ importers:
       '@quasit/driver-typescript':
         specifier: workspace:*
         version: link:../driver-typescript
-      '@quasit/store-postgres':
-        specifier: workspace:*
-        version: link:../store-postgres
       '@quasit/web':
         specifier: workspace:*
         version: link:../web
@@ -218,6 +215,9 @@ importers:
       jose:
         specifier: 6.3.1
         version: 6.3.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       yaml:
         specifier: 2.9.0
         version: 2.9.0
@@ -225,22 +225,6 @@ importers:
       '@electric-sql/pglite':
         specifier: 0.6.3
         version: 0.6.3
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-
-  packages/store-postgres:
-    dependencies:
-      '@quasit/core':
-        specifier: workspace:*
-        version: link:../core
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-    devDependencies:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1

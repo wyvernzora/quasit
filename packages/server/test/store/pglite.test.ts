@@ -4,15 +4,13 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { codes, QuasitError } from "@quasit/core";
-import {
-  applySchema,
-  postgresKeyValueStore,
-  postgresLeaseStore,
-  postgresRunStore,
-  postgresTriggerStore,
-  type Queryable,
-} from "@quasit/store-postgres";
 
+import { postgresKeyValueStore } from "../../src/store/key-values/store.js";
+import { postgresLeaseStore } from "../../src/store/leases/store.js";
+import type { Queryable } from "../../src/store/queryable.js";
+import { postgresRunStore } from "../../src/store/runs/store.js";
+import { applySchema } from "../../src/store/schema.js";
+import { postgresTriggerStore } from "../../src/store/triggers/store.js";
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
 import { runStoreContract } from "../../../../test/contracts/run-store.js";

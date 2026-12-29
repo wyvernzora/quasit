@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
-import { openPostgres } from "@quasit/store-postgres";
 
+import { openPostgres } from "../../src/store/open/postgres.js";
 import {
   asAdmin,
   createDatabase,

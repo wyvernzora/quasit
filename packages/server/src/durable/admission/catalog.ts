@@ -1,6 +1,6 @@
 import { codes, inMemoryCatalog, QuasitError, type TaskCatalog } from "@quasit/core";
-import type { TaskRevisionStore } from "@quasit/store-postgres";
 
+import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 /** The tasks a run was admitted with and no others, as the workspace held them then. Rejects unless all are stored. */
