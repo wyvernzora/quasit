@@ -2504,8 +2504,9 @@ read from the configuration, and no run that it serves goes through them.
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
   library stopped, since another attempt may own the run by then. What is recorded after a close began
   is stored until all of the run has stopped.
-- **The journal's ceilings.** They follow from the most bytes that core lets a value of the run have,
-  `L`: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
+- **The journal's ceilings.** They follow from `L`, the most bytes that core lets a value of the run
+  have, or the bytes of the root's input when that is more, since core records the input before it
+  charges it: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
   Core counts the text of `JSON.stringify`, where `-0` is one byte short, and at most every second
   byte of a value is such a zero. The 65,536 bytes hold two texts of 1,024 characters of at most 6
   bytes each and 50,000 bytes for the path and the names: those of the target and its driver, and the
