@@ -87,18 +87,6 @@ export const via: Sender = async (path, request) =>
     }),
   );
 
-/** A request to a path of the API. */
-export const request = <T>(path: string, init: RequestInit = {}) => via(path, init) as Promise<T>;
-
-/** `GET` a path of the API. */
-export const get = <T>(path: string) => request<T>(path);
-
-const json = (method: string, body: unknown) => ({ method, headers, body: JSON.stringify(body) });
-
-/** `POST` or `PUT` JSON to a path of the API. */
-export const post = <T>(path: string, body: unknown) => request<T>(path, json("POST", body));
-export const put = <T>(path: string, body: unknown) => request<T>(path, json("PUT", body));
-
 /** Whether a request failed with no answer, at its deadline or cut off: a write that fails so may have applied. */
 export const unanswered = (error: unknown) => !(error instanceof ApiError);
 

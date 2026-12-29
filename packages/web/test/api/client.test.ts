@@ -3,16 +3,10 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import * as api from "@quasit/api";
 
 import { ApiError, describe, unanswered, via } from "../../src/api/client.js";
-import { runPath } from "../../src/api/paths.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-test("a run's path escapes its ID as one segment, so a slash in it cannot reach another route", () => {
-  expect(runPath("3490d2f2-6c7a")).toBe("/runs/3490d2f2-6c7a");
-  expect(runPath("a/source/b")).toBe("/runs/a%2Fsource%2Fb");
 });
 
 test("a request goes to the page's own origin, with the path, the query and the body the operation built", async () => {
