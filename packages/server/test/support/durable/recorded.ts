@@ -41,10 +41,13 @@ export const record = (database: string, id: string, what: string) =>
   asAdmin("INSERT INTO executed (run, what) VALUES ($1, $2)", database, [id, what]);
 
 export async function released(id: string, database: string) {
-  while ((await asAdmin("SELECT FROM held WHERE run = $1", database, [id])).rowCount) {
+  while (await isHeld(database, id)) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
+
+export const isHeld = async (database: string, id: string) =>
+  (await asAdmin("SELECT FROM held WHERE run = $1", database, [id])).rowCount !== 0;
 
 export const hold = (database: string, id: string) => asAdmin("INSERT INTO held VALUES ($1)", database, [id]);
 
@@ -66,6 +69,13 @@ export async function allExecuted(database: string) {
 export async function storedRun(database: string, id: string) {
   const { rows } = await asAdmin("SELECT * FROM dbos.workflow_status WHERE workflow_uuid = $1", database, [id]);
   return rows[0] as Record<string, unknown> | undefined;
+}
+
+/** The number and the name of each step the library has stored of the run. */
+export async function storedSteps(database: string, id: string) {
+  const query = "SELECT function_id, function_name FROM dbos.operation_outputs WHERE workflow_uuid = $1 ORDER BY 1";
+  const { rows } = await asAdmin(query, database, [id]);
+  return (rows as { function_id: number; function_name: string }[]).map(row => [row.function_id, row.function_name]);
 }
 
 /** How many launches the database has marked as neither closed nor healthy. */

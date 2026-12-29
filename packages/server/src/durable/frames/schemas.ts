@@ -78,6 +78,7 @@ const envelope = {
 
 const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
+  discovery: closed({ at: time, listing: { type: "array", maxItems: 0 } }),
   open: closed({ at: time, name: text, driver: text }, callOptions),
   result: tagged("status", [closed(success), closed(failure, { errorText: text })]),
   close: tagged("status", [closed(success), closed(failure)]),

@@ -33,6 +33,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     { task: "jobs/one", input: value, test: {}, snapshot: { commit: sha256.slice(24), ...snapshot } },
     { task: "jobs/one", input: value, test, snapshot: { commit: sha256, overlayDigest: sha256, ...snapshot } },
   ],
+  discovery: [{ at, listing: [] }],
   open: [
     { at, name: "kv/get", driver: "host" },
     {
@@ -141,6 +142,7 @@ it.each([
 });
 
 it.each([
+  ["discovery", { at, listing: ["sentinel"] }],
   ["open", { sentinel: 1 }],
   ["open", { at, name: { sentinel: 1 }, driver: "host" }],
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],

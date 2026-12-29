@@ -35,9 +35,17 @@ export interface RetryBody {
   readonly reason: (typeof retryReasons)[number];
 }
 
+/** What the sources of tools listed when the run began. */
+export interface DiscoveryBody {
+  readonly at: number;
+  /** Always empty so far: no run asks its sources before its first call yet. */
+  readonly listing: readonly [];
+}
+
 /** The body of each kind of frame. */
 export interface FrameBodies {
   readonly envelope: EnvelopeBody;
+  readonly discovery: DiscoveryBody;
   readonly open: Recorded<"open">;
   readonly result: Recorded<"result">;
   readonly close: Recorded<"close">;

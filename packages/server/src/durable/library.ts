@@ -89,6 +89,16 @@ export async function refuseCancelled(id: string) {
   await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
 }
 
+/** The names of the steps the run has saved, by their number from 0. */
+export async function savedSteps(id: string) {
+  const database = DBOSExecutor.globalInstance?.systemDatabase;
+  if (!database) {
+    throw new Error("The library is not launched");
+  }
+  const steps = await database.getAllOperationResults(id, undefined, undefined, false);
+  return new Map(steps.map(({ function_id, function_name }) => [function_id, function_name ?? ""]));
+}
+
 /**
  * The library reads DBOS__CLOUD and DBOS__APPID when it is loaded, and no option of a launch overrides them. Its logger,
  * also used without a launch, exports telemetry if the first is set.

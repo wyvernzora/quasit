@@ -2416,8 +2416,8 @@ read from the configuration, and no run goes through them.
   always shorter than its sealed string. A ceiling bounds the text that is stored, not the work done
   before a refusal. Whoever seals or opens a frame names its ceiling. The encoded text can be longer
   than what it came from, since a number such as `1e20` is written out in 21 digits.
-- **Frames.** Each record is a frame of one kind: a run's `envelope`, a call's `open`, `result` or
-  `close`, a `message` and a `retry`. An `open`, a `result` and a `close` hold what core records at
+- **Frames.** Each record is a frame of one kind: a run's `envelope` and `discovery`, a call's `open`,
+  `result` or `close`, a `message` and a `retry`. An `open`, a `result` and a `close` hold what core records at
   that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
   that is when the call was issued, for a `close` when the task ended. A frame is checked against its
   kind's schema when it is written and when it is read. A refusal names the rule that was broken and
@@ -2431,6 +2431,27 @@ read from the configuration, and no run goes through them.
   of one lineage with the same subject have the same digest. The digest's key is derived from the key
   that sealed the run's envelope, so a replay finds the same names after another key became the
   current one, as long as the ring still has the first.
+- **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's
+  steps. The run's first step, 0, is its discovery, what the sources of its tools list, which is
+  always recorded and still always empty. Core's position `n` is step `n + 1`. The journal reads the
+  names of the saved steps before anything else, and refuses those that do not begin with the
+  discovery with core's `ReplayError`. A record is refused outside its own run, where the library
+  would do its work and keep nothing.
+- **The journal's ceilings.** They follow from the most bytes that core lets a value of the run have,
+  `L`: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
+  Core counts the text of `JSON.stringify`, where `-0` is one byte short, and at most every second
+  byte of a value is such a zero. The 65,536 bytes hold two texts of 1,024 characters of at most 6
+  bytes each and leave more than 50,000 for the path and the names: those of the target and its driver,
+  and the revision. That room is in bytes of the JSON text, escapes included: a driver's name of 15,000
+  NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
+  record, with these exceptions:
+  - The path and the names take more than their room. The run ends as `record_too_large`.
+  - A value is nested deeper than the 998 levels there is room for in a frame. The run ends as
+    `record_invalid`, for an output after the tool did its work.
+  - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
+    is derived, not tested.
+  - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of
+    the launch that reads it, so one that is now over it ends the run as `record_too_large`.
 - **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and
   no other content: no message of its own, stack, cause or payload. The code is kept from the
   server's own failures and from any `Error` named `SafeFailure` that has a code of the list, because

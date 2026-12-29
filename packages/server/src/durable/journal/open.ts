@@ -1,0 +1,57 @@
+import { type Journal, ReplayError } from "@quasit/core";
+
+import type { FrameBodies } from "../frames/kinds.js";
+import type { KeyRing } from "../key-ring.js";
+import { savedSteps } from "../library.js";
+import { stepNames } from "../step-name.js";
+
+import { ceilingsFor } from "./ceilings.js";
+import { recordFrame } from "./record.js";
+
+/** The version of the form in which the server writes a run's steps. */
+const stepEpoch = 1;
+
+/** The first step of every run. Core's position `n` is the library's step `n + 1`. */
+const discoveryName = `${String(stepEpoch)}:discovery`;
+
+export interface RunRecording {
+  /** The run that calls. No run is forked, so it is also the lineage of the run's records. */
+  readonly id: string;
+  readonly keys: KeyRing;
+  /** The key that sealed the run's envelope. */
+  readonly keyId: string;
+  /** The most bytes any value of the run may have, as core counts them. */
+  readonly maxBytes: number;
+}
+
+/**
+ * The journal of the run that calls, which must not have recorded a step before. What earlier attempts saved is read
+ * first, and refused with a `ReplayError` unless it begins with the run's discovery.
+ */
+export async function openJournal({ id, keys, keyId, maxBytes }: RunRecording): Promise<Journal> {
+  const steps = await savedSteps(id);
+  if (steps.size > 0 && steps.get(0) !== discoveryName) {
+    throw new ReplayError("The saved steps do not begin with the run's discovery");
+  }
+  steps.delete(0);
+  const ceilings = ceilingsFor(maxBytes);
+  const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
+  const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
+  const discoveredAt = Date.now();
+  await recordFrame(
+    discoveryName,
+    { kind: "discovery", path: "0" },
+    () => Promise.resolve({ at: discoveredAt, listing: [] }),
+    sealing,
+  );
+  return {
+    saved: new Map(Array.from(steps, ([step, name]) => [step - 1, name])),
+    name: step => nameOf({ epoch: stepEpoch, ...step }),
+    record: (_position, name, { kind, path }, write) => {
+      // Now, since the write waits for the call's turn.
+      const at = Date.now();
+      const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
+      return recordFrame(name, { kind, path }, timed, sealing);
+    },
+  };
+}
