@@ -504,7 +504,8 @@ not be read; the server gives no date for the others. An empty
 cell shows a dash. With no row to show, the table reads **No tasks match**, then
 "Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
 task." for the unused across all tasks. A task that does not load has a
-row too, last in its set, with why as its description and a dash as its kind.
+row too, last in its set, with why as its description, the file named as in the
+[Code tab](#a-tasks-page) and then the error, and a dash as its kind.
 
 ### The working state's tasks
 

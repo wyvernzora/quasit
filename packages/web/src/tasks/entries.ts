@@ -2,7 +2,7 @@ import type { ListedTask, WorkspaceTasks } from "@quasit/api";
 
 import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "../settings/document.js";
 
-/** A task that does not load, described by the server's message and without a driver. */
+/** A task that does not load, described by why and without a driver. */
 interface UnloadedTask extends Pick<ListedTask, "name" | "description" | "tools"> {
   readonly path: string;
   readonly driver?: never;

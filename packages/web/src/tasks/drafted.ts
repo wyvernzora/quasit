@@ -1,5 +1,6 @@
 import { deletesTask, ownerCounts } from "../draft/overlay.js";
 import type { DraftFiles } from "../draft/server.js";
+import { loadErrorText } from "../task/code/problems.js";
 
 import { directoryOf, nameAt } from "./directory.js";
 import type { TaskEntry, TasksAnswer } from "./entries.js";
@@ -12,10 +13,12 @@ export const pathsOf = (tasks: readonly { readonly path?: string | undefined }[]
   tasks.flatMap(({ path }) => (path === undefined ? [] : [path]));
 
 /** The tasks with that of a directory whose task does not load after the last of its set, or after all of them. */
-function placed(tasks: readonly TaskEntry[], { path, message }: TasksAnswer["unloaded"][number]) {
+function placed(tasks: readonly TaskEntry[], unloaded: TasksAnswer["unloaded"][number]) {
+  const { path } = unloaded;
   const name = nameAt(path);
   const last = tasks.findLastIndex(task => setOf(task.name) === setOf(name));
-  return tasks.toSpliced(last < 0 ? tasks.length : last + 1, 0, { name, path, description: message, tools: [] });
+  const entry = { name, path, description: loadErrorText(unloaded), tools: [] };
+  return tasks.toSpliced(last < 0 ? tasks.length : last + 1, 0, entry);
 }
 
 /** What an answer lists: its tasks, and last in its set each that does not load. */

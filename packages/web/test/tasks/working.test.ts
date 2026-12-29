@@ -128,11 +128,11 @@ test("a manifest that stops loading leaves every other task current, and is a ta
   typed("tasks/b/task.yaml", "driver: [", undefined);
   await pause();
   const current = { ...taskAt("tasks/a"), description: "Described anew" };
-  requests[2]?.send(answerOf([current], { path: "tasks/b", message: "Flow sequence" }));
+  requests[2]?.send(answerOf([current], { path: "tasks/b", message: "tasks/b/task.yaml: Flow sequence" }));
   await settle();
   expect(rows()).toEqual([
     ["a", "Described anew"],
-    ["b", "Flow sequence"],
+    ["b", "b/task.yaml: Flow sequence"],
   ]);
   expect(workingState().error).toBeUndefined();
   typed("tasks/b/task.yaml", "driver: typescript", undefined);
@@ -145,8 +145,10 @@ test("a manifest that stops loading leaves every other task current, and is a ta
 test("what describes the deployed commit is told no tasks while one of them does not load", async () => {
   const { publishedTasks } = await page();
   const broken = publishedTasks();
-  requests[0]?.send(answerOf([taskAt("tasks/a")], { path: "tasks/b", message: "tasks/b/task.yaml: Invalid YAML" }));
-  await expect(broken).rejects.toThrow("tasks/b/task.yaml: Invalid YAML");
+  requests[0]?.send(
+    answerOf([taskAt("tasks/a")], { path: "tasks/b", message: "3604fa611eaa:tasks/b/task.yaml: Invalid YAML" }),
+  );
+  await expect(broken).rejects.toThrow(/^b\/task\.yaml: Invalid YAML$/);
   const whole = publishedTasks();
   requests[1]?.answer("tasks/a");
   expect((await whole).tasks).toEqual([taskAt("tasks/a")]);

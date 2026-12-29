@@ -106,6 +106,12 @@ export const elsewhereText = (count: number) =>
 export const diagnosticPlace = ({ file, line }: Diagnostic, path: string) =>
   shortName(path) + file.slice(path.length) + (line === undefined ? "" : ":" + String(line));
 
+/** Why a task does not load, in words: the file and the error, without the commit the server read it at. */
+export function loadErrorText(unloaded: Unloaded) {
+  const found = loadDiagnostic(unloaded);
+  return diagnosticPlace(found, unloaded.path) + ": " + found.message;
+}
+
 /** A place in one of a task's files, by the file's path in the task, and its line when it is known. */
 export interface FilePlace {
   readonly name: string;

@@ -8,6 +8,7 @@ import {
   isNote,
   listCurrent,
   loadDiagnostic,
+  loadErrorText,
   markedLines,
   problemPlace,
   problemsHeading,
@@ -108,6 +109,13 @@ test("why a task does not load is worded as the check words it, at its file and 
   expect(loadDiagnostic({ path, message: path + "/task.yaml: Missing manifest" })).toEqual({
     ...{ file: path + "/task.yaml", code: "invalid", message: "Missing manifest" },
   });
+});
+
+test("why a task does not load names the file as the bar does, and never the commit it was read at", () => {
+  expect(loadErrorText(unloaded)).toBe("sum/task.yaml:3: Invalid YAML (BAD_INDENT) at line 3, column 1");
+  expect(loadErrorText({ path, message: path + "/task.yaml: Missing manifest" })).toBe(
+    "sum/task.yaml: Missing manifest",
+  );
 });
 
 test("a task that does not load shows its own error when the check stopped at another that does not", () => {

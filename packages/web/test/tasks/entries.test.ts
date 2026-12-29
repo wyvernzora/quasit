@@ -32,7 +32,7 @@ const task = (name: string, targets: string[] = []): ListedTask => ({
 const unloaded = (name: string): TaskEntry => ({
   name,
   path: "tasks/" + name,
-  description: "Invalid YAML",
+  description: "new/task.yaml: Invalid YAML",
   tools: [],
 });
 
@@ -119,7 +119,10 @@ test("the failure task is the one the server settings name, and none when they n
 });
 
 test("an address leads to the task of its name, whether it loads or not, or to nothing", () => {
-  const answer = answerOf([task("ops/a"), task("solo")], { path: "tasks/ops/deep/new", message: "Invalid YAML" });
+  const answer = answerOf([task("ops/a"), task("solo")], {
+    path: "tasks/ops/deep/new",
+    message: "tasks/ops/deep/new/task.yaml: Invalid YAML",
+  });
   const rows = taskRows(entriesOf(answer), undefined, []);
   expect(rowInView(rows, "ops/a")?.task).toBe(answer.tasks[0]);
   expect(rowInView(rows, "ops/deep/new")?.task).toEqual(unloaded("ops/deep/new"));

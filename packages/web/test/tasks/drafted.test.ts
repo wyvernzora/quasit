@@ -16,16 +16,17 @@ const answer = (...paths: string[]) => answerOf(paths.map(taskAt));
 const published = answer("tasks/ops/a", "tasks/ops/b", "tasks/z");
 const files = (entries: Record<string, string | null>) => new Map(Object.entries(entries));
 
-const broken = (...paths: string[]) => paths.map(path => ({ path, message: path + "/task.yaml: Invalid YAML" }));
+const broken = (...paths: string[]) =>
+  paths.map(path => ({ path, message: "3604fa611eaa:" + path + "/task.yaml: Invalid YAML" }));
 
-test("a directory whose task does not load is last in its set, or last of all, with the server's message", () => {
+test("a directory whose task does not load is last in its set, or last of all, with its file and the error", () => {
   const data = { ...published, unloaded: broken("tasks/ops/new", "tasks/solo") };
   const shown = shownTasks({ data, published }, files({ "tasks/ops/new/task.yaml": "{", "tasks/z/task.ts": "t" }));
   expect(shown?.tasks.map(({ name }) => name)).toEqual(["ops/a", "ops/b", "ops/new", "z", "solo"]);
   expect(shown?.tasks[2]).toEqual({
     name: "ops/new",
     path: "tasks/ops/new",
-    description: "tasks/ops/new/task.yaml: Invalid YAML",
+    description: "new/task.yaml: Invalid YAML",
     tools: [],
   });
   expect(shown?.marks).toEqual(
