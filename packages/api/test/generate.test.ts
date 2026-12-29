@@ -11,10 +11,17 @@ const packageRoot = join(import.meta.dirname, "..");
 const copy = join(packageRoot, ".generate-check-test");
 const document = join(copy, "openapi.yaml");
 const generatedType = join(copy, "src", "generated", "types", "failure.ts");
+const generatedClient = join(copy, "src", "generated", "client.ts");
 
 beforeEach(async () => {
   await rm(copy, { recursive: true, force: true });
-  for (const part of ["openapi.yaml", "orval.config.mjs", "scripts", join("src", "generated")]) {
+  for (const part of [
+    "openapi.yaml",
+    "orval.config.mjs",
+    "scripts",
+    join("src", "generated"),
+    join("src", "send.ts"),
+  ]) {
     await cp(join(packageRoot, part), join(copy, part), { recursive: true });
   }
 });
@@ -37,16 +44,24 @@ test("the check passes on what the document generates", { timeout: slow }, async
   expect(await generate("--check")).toBe(0);
 });
 
-test(
-  "the check fails on a generated file edited by hand, every time, and leaves the edit",
+test.each([
+  ["type", generatedType],
+  ["client", generatedClient],
+])(
+  "the check fails on a generated %s edited by hand, every time, and leaves the edit",
   { timeout: slow },
-  async () => {
-    await appendFile(generatedType, "// edited\n");
-    const edited = await readFile(generatedType, "utf8");
+  async (_, file) => {
+    await appendFile(file, "// edited\n");
+    const edited = await readFile(file, "utf8");
     expect([await generate("--check"), await generate("--check")]).toEqual([1, 1]);
-    expect(await readFile(generatedType, "utf8")).toBe(edited);
+    expect(await readFile(file, "utf8")).toBe(edited);
   },
 );
+
+test("the check fails on a generated file that is missing", { timeout: slow }, async () => {
+  await rm(generatedClient);
+  expect(await generate("--check")).toBe(1);
+});
 
 test("the check fails on a document changed without generating", { timeout: slow }, async () => {
   await appendFile(document, "x-changed: true\n");
@@ -59,4 +74,17 @@ test("generating from a document the generator cannot read fails", { timeout: sl
   expect(broken).not.toBe(text);
   await writeFile(document, broken);
   expect(await generate()).toBe(1);
+});
+
+// orval succeeds with each of these configurations.
+test.each([
+  ["types", "schemas: './src/generated/types',", "", generatedClient],
+  ["a client", "/client.ts'", "/client.tsx'", generatedType],
+])("generating without writing %s fails", { timeout: slow }, async (_, setting, changed, stillWritten) => {
+  const configuration = join(copy, "orval.config.mjs");
+  const text = await readFile(configuration, "utf8");
+  expect(text).toContain(setting);
+  await writeFile(configuration, text.replace(setting, changed));
+  expect(await generate()).toBe(1);
+  await expect(readFile(stillWritten, "utf8")).resolves.toContain("export");
 });

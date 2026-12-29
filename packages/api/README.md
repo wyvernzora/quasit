@@ -6,7 +6,18 @@ it, never the reverse.
 
 The package exports the document as `apiDocument`, an object parsed from the YAML when it is
 generated, so nothing parses YAML at run time, the TypeScript types of the parts of it that code
-reads, and, of the types generated from it, only those the server uses so far.
+reads, a function for every operation, and, of the types generated from it, only those that other
+packages use so far.
+
+## Call an operation
+
+Each operation is a function named by its `operationId`, such as `readRun(runId, { via })`. It
+resolves with what `via` resolves with, typed as the operation's answer, which nothing checks. The
+caller gives `via(url, request)`: it gets the operation's path with its query, without an origin, and
+the `RequestInit`, and sends them. The origin, the deadline, the redirects and which statuses fail,
+and how, are its to settle, and a call without it rejects. A path parameter is put in the URL as it
+is, not encoded, and a `POST` without a body, `pullWorkspace` or `runWorkflow`, names no
+`Content-Type`, without which the server refuses it.
 
 ## Lint and generate
 
@@ -19,13 +30,13 @@ corepack pnpm --filter @quasit/api run generate
 The lint runs with its update notice and telemetry off, so it writes nothing outside the
 repository and asks no registry.
 
-`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON, and
-`types/`, the types [orval](https://orval.dev) generates, types only, with each enum as a union of
-its literals so that no generated file holds a value. A type the package exports is named in
-`src/index.ts`. The generated files are committed. `corepack pnpm run check` lints the document,
-generates again into `.generate-check/`, which it removes afterwards, and fails when the result
-differs from `src/generated/` or holds no types, so a document changed without generating, a
-generated file edited by hand, or a generator that failed is caught. It leaves `src/generated/` as
+`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON, and,
+with [orval](https://orval.dev), `types/`, which holds types only, with each enum as a union of its
+literals, and `client.ts`, the functions, which send through the hand-written
+[`src/send.ts`](src/send.ts). A function or type the package exports is named in `src/index.ts`. The
+generated files are committed. `generate` fails when it wrote no types or no client. `corepack pnpm
+run check` lints the document, generates again into `.generate-check/`, which it removes afterwards,
+and fails when that fails or the result differs from `src/generated/`. It leaves `src/generated/` as
 it is, so the check fails again until the files are generated. Run `generate` after every change to
 `openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`. An interrupted
 check can leave `.generate-check/` behind, which Git and ESLint ignore and the next check removes.

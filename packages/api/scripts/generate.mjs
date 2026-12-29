@@ -31,8 +31,10 @@ async function generate(into) {
   await rm(generated, { recursive: true, force: true });
   await mkdir(generated, { recursive: true });
   await writeFile(join(generated, 'openapi.json'), JSON.stringify(document, null, 2) + '\n');
-  // orval reads the configuration's paths from `into`, so the document is there too.
-  if (into !== root) await copyFile(join(root, 'openapi.yaml'), join(into, 'openapi.yaml'));
+  // orval reads the configuration's paths from `into`, so what it reads is there too.
+  if (into !== root)
+    for (const path of ['openapi.yaml', join('src', 'send.ts')])
+      await copyFile(join(root, path), join(into, path));
   await generateTypes(join(root, 'orval.config.mjs'), into);
   return snapshot(generated);
 }
@@ -47,9 +49,9 @@ const check = process.argv.includes('--check');
 const written = await generate(check ? scratch : root).finally(
   () => check && rm(scratch, { recursive: true, force: true }),
 );
-// orval reports a failure without throwing, so a run that wrote no types failed.
-if (![...written.keys()].some((path) => path.startsWith('types/')))
-  fail('The generator wrote no types.');
+// orval reports a failure without throwing, so a run that wrote no types or no client failed.
+const wroteTypes = [...written.keys()].some((path) => path.startsWith('types/'));
+if (!wroteTypes || !written.has('client.ts')) fail('The generator wrote no types or no client.');
 else if (check) {
   const committed = await snapshot(join(root, 'src', 'generated'));
   const paths = new Set([...written.keys(), ...committed.keys()]);
