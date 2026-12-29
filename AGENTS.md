@@ -11,7 +11,7 @@ Read [README.md](README.md) for setup and [docs/DESIGN.md](docs/DESIGN.md) for t
 
 ## Code standard
 
-New code in every package follows this standard. `eslint.config.mjs` lists the packages already held to it.
+Every package follows this standard, and `eslint.config.mjs` enforces its limits.
 
 - Group `src/` into directories by area. A file does not repeat its directory's name. `test/` mirrors `src/`, and helpers shared by several tests go in `test/support/`.
 - A function does one thing at one level of abstraction: it names steps or does one of them, not both.

@@ -7,22 +7,6 @@ import tseslint from 'typescript-eslint';
 
 import quasit from './build/eslint/index.mjs';
 
-// The packages held to the code standard that AGENTS.md states. Add a package here once it meets it.
-const standardPackages = [
-  'driver-typescript',
-  'driver-inference',
-  'connections',
-  'driver-http',
-  'driver-mcp',
-  'catalog',
-  'store-postgres',
-  'client',
-  'api',
-  'core',
-  'server',
-  'web',
-];
-
 // `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
 // is written anywhere, so a swap is refused too.
 const packedAssignment = Array.from({ length: 16 }, (_, index) => index + 1)
@@ -74,28 +58,19 @@ export default defineConfig(
     files: ['packages/*/src/**/*.ts', 'packages/*/src/**/*.tsx'],
     plugins: { quasit },
     rules: {
-      'max-lines': ['error', { max: 100, skipBlankLines: true }],
+      'max-lines': ['error', { max: 250, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }],
+      'max-depth': ['error', 3],
+      'max-params': ['error', 4],
+      complexity: ['error', 10],
       'quasit/no-deep-inline-props': 'error',
       'quasit/no-large-inline-construct-instantiation': 'error',
       'quasit/no-single-use-constants-module': 'error',
     },
   },
   {
-    files: standardPackages.map((name) => `packages/${name}/src/**/*.{ts,tsx}`),
-    rules: {
-      'max-lines': ['error', { max: 250, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }],
-      'max-depth': ['error', 3],
-      'max-params': ['error', 4],
-      complexity: ['error', 10],
-    },
-  },
-  {
     // Before the entry point block, which keeps its own `no-restricted-syntax` for `src/index.ts`.
-    files: standardPackages.flatMap((name) => [
-      `packages/${name}/src/**`,
-      `packages/${name}/test/**`,
-    ]),
+    files: ['packages/*/src/**', 'packages/*/test/**'],
     rules: {
       curly: ['error', 'all'],
       'no-restricted-syntax': [
