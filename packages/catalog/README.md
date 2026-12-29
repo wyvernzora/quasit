@@ -90,6 +90,9 @@ that every package that reads or writes a case judges it alike, and never loads 
 - `caseText(case)` is the text a case is written as: indented JSON with a final newline, its
   members in the order above and an empty `live` or `answers` left out.
 
+`@quasit/catalog/case` exports the rule by itself: it imports no `node:` module and no other
+package, so a browser can load it, which the package's main entry point does not allow.
+
 ## Mounts
 
 A service can keep a directory of tasks, laid out exactly like `tasks/`, in its own repository. An

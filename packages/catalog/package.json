@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./case": {
+      "types": "./dist/case/index.d.ts",
+      "default": "./dist/case/index.js"
     }
   },
   "scripts": {
