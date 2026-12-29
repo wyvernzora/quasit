@@ -1,3 +1,4 @@
+import type { EdgeDecorator } from "../bind/tools.js";
 import { ceilingsOf } from "../budget/limits.js";
 import { RunBudget } from "../budget/run.js";
 import { QuasitError } from "../errors.js";
@@ -20,7 +21,14 @@ import { engineTools } from "./run-setup.js";
 export type EvaluationHost = Pick<
   EngineOptions,
   "tasks" | "drivers" | "tools" | "sources" | "policy" | "limits" | "onCleanupError"
->;
+> & {
+  /**
+   * Called once for each binding that the policy granted of a host tool, those that no call will use included. A saved
+   * or refused call, and one that the test plan answers, does not execute what it answers. A tool that a test run bound
+   * without its source is never passed to it.
+   */
+  readonly decorateEdge?: EdgeDecorator;
+};
 
 export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
   /** Stops the evaluation. It gives a call that this cuts off no outcome. */
@@ -68,7 +76,8 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
   async function runRoot(budget: RunBudget) {
     budget.tighten(root.task.manifest.limits);
     budget.charge("maxBytes", bytes);
-    const target = await bindRun(root, { tasks, ...tools, modes, resolve, policy: host.policy }, budget.deadline);
+    const { policy, decorateEdge } = host;
+    const target = await bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
     return runTask(evaluation, { path, target, budget }, data);
   }
 

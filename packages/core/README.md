@@ -349,6 +349,12 @@ const { result, settled } = evaluateRun(
 );
 ```
 
+The host may also give `decorateEdge`, a function of the calling task, a binding and the host tool
+that it leads to. The calls of that one binding then run the `execute` of the tool it returns. All else
+of the returned tool is ignored, and other bindings of the same tool keep their own. It is not asked
+for a task, nor for a tool that a test run bound without its source. A call that the journal or the
+test plan answers executes nothing.
+
 Every call takes its positions in the journal when the task issues it, in that order: an open and a
 result for a host tool, an open for a task, whose close takes its position when the task ends. The
 root is opened first and closed last. The calls of a run are made one at a time, whatever

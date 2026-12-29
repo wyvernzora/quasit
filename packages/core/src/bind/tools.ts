@@ -14,6 +14,12 @@ export type ToolTarget = { kind: "task"; revision: string; contract: Contract } 
 /** Authorize a specific edge of the pinned call graph. Only an explicit true grants it. */
 export type ToolPolicy = (caller: TaskRevision, binding: ToolBinding, target: ToolTarget) => boolean;
 
+/**
+ * Stands between one binding and the host tool it leads to. Only the `execute` of what it answers is used, for the calls
+ * of this binding alone.
+ */
+export type EdgeDecorator = (caller: TaskRevision, binding: ToolBinding, tool: HostTool) => HostTool;
+
 export function hostRegistry(tools: readonly HostTool[]) {
   const hosts = new Map<string, HostTool>();
   for (const tool of tools) {
@@ -58,10 +64,21 @@ export type HostBinding = ReturnType<typeof bindHost> & {
 };
 export type BoundTool = (BoundTask | HostBinding) & { readonly pin?: Pin; readonly mode?: CallMode };
 
+/** The target as this one binding calls it. The bound target itself is shared by every binding of it. */
+function decorated(bound: BoundTool, caller: TaskRevision, binding: ToolBinding, decorate: EdgeDecorator): BoundTool {
+  if ("task" in bound || "unlisted" in bound.tool) {
+    return bound;
+  }
+  const { tool } = bound;
+  const own = decorate(caller, structuredClone(binding), { ...tool, contract: structuredClone(tool.contract) });
+  return { ...bound, tool: { ...tool, execute: own.execute.bind(own) } };
+}
+
 interface RunBindings extends EdgeRun {
   resolve(name: string): ReturnType<typeof resolveTask>;
   /** The source that listed a host tool for this run, if any. */
   origin?(name: string): string | undefined;
+  readonly decorateEdge?: EdgeDecorator | undefined;
 }
 
 /** Resolve the entire reachable graph before opening any execution, including unused branches. */
@@ -82,7 +99,8 @@ export function bindTools(root: ReturnType<typeof resolveTask>, run: RunBindings
       const { descriptor, granted, host } = bindEdge(task, binding, bindings, run);
       const bound = cache.get(target) ?? (host ? bindHost(host, run.origin?.(target)) : visit(run.resolve(target)));
       cache.set(target, bound);
-      bindings.set(binding.alias, pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier));
+      const edge = run.decorateEdge ? decorated(bound, task, granted, run.decorateEdge) : bound;
+      bindings.set(binding.alias, pinBinding(edge, granted, descriptor.contract.input, host?.schemaTier));
     }
     path.delete(name);
     return { ...resolved, bindings };

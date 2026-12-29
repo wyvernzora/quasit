@@ -38,7 +38,7 @@ export { evaluateRun, type EvaluatedRun, type EvaluationHandle, type EvaluationH
 export { type Journal, type JournalBodies, journalProtocol, type JournalStep, ReplayError } from "./journal/port.js";
 export type { CallOpening, CallOutcome, Refusal } from "./journal/port.js";
 export type { Answer, CallMode, TestPlan } from "./test-run/plan.js";
-export { compileContract, type ToolPolicy, type ToolTarget } from "./bind/tools.js";
+export { compileContract, type EdgeDecorator, type ToolPolicy, type ToolTarget } from "./bind/tools.js";
 export { type BindingCheck, type BindingChecks, checkBindings } from "./bind/check.js";
 export { namespace, sourceTools, type ToolSource } from "./tools/source.js";
 export { pinSchema } from "./bind/pin.js";
