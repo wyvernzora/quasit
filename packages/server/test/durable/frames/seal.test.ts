@@ -185,11 +185,14 @@ it.each([
 
 const wrongLimits = Object.keys(limits).flatMap(name => [0.5, "1", 2 ** 53].map(wrong => [name, wrong] as const));
 
-it.each(wrongLimits)("an envelope whose limit %s is %o is refused", async (name, wrong) => {
-  const body = { task: "a", input: {}, limits: { ...limits, [name]: wrong }, snapshot };
-  const refused = await openRefusal(await sealAnything({ ...head, kind: "envelope", body }, "envelope"), "envelope");
-  expect(refused.message).toContain(`/limits/properties/${name}/`);
-});
+it.each([...wrongLimits, ["maxBytes", 67_108_865] as const])(
+  "an envelope whose limit %s is %o is refused",
+  async (name, wrong) => {
+    const body = { task: "a", input: {}, limits: { ...limits, [name]: wrong }, snapshot };
+    const refused = await openRefusal(await sealAnything({ ...head, kind: "envelope", body }, "envelope"), "envelope");
+    expect(refused.message).toContain(`/limits/properties/${name}/`);
+  },
+);
 
 it("a frame is checked as it is stored, without a member that its text leaves out", async () => {
   const own = {

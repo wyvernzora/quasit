@@ -1,0 +1,52 @@
+import { expect, it } from "vitest";
+
+import { codes } from "@quasit/core";
+
+import { admitting, calling, withRevisions } from "../../support/admission.js";
+
+const most = 67_108_864;
+const files = calling("jobs/root", "root");
+
+/** An input whose text takes this many bytes. */
+const inputOf = (bytes: number) => ({ text: "x".repeat(bytes - '{"text":""}'.length) });
+
+withRevisions("a run too large for its journal", stored => {
+  it("may have a maxBytes of 64 MiB", async () => {
+    const { limits } = await admitting(files, stored().store, { limits: { maxBytes: most } });
+    expect(limits.maxBytes).toBe(most);
+  });
+
+  it("is refused for a maxBytes of one more", async () => {
+    await expect(admitting(files, stored().store, { limits: { maxBytes: most + 1 } })).rejects.toMatchObject({
+      name: "QuasitError",
+      code: codes.invalid,
+      message: "The limit maxBytes is 67108865. A durable run can have at most 67108864",
+    });
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  const refusal = {
+    name: "QuasitError",
+    code: codes.invalid,
+    message: "The input cannot be recorded in 67108864 bytes: record_too_large",
+  };
+
+  it("may have an input of 64 MiB, whatever its limits", async () => {
+    const input = inputOf(most);
+    const envelope = await admitting(files, stored().store, { input, limits: { maxBytes: 1 } });
+    // Compared as one value, since a difference in so long a text would be printed.
+    expect(envelope.input.text === input.text).toBe(true);
+  });
+
+  it("is refused for an input of one byte more", async () => {
+    await expect(admitting(files, stored().store, { input: inputOf(most + 1) })).rejects.toMatchObject(refusal);
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is refused for an input that is over only as it is recorded, with the sign of a zero", async () => {
+    const input = { ...inputOf(most - '"zero":0,'.length), zero: -0 };
+    expect(Buffer.byteLength(JSON.stringify(input))).toBe(most);
+    await expect(admitting(files, stored().store, { input })).rejects.toMatchObject(refusal);
+    expect(await stored().rows()).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 
 import { codes, type TaskLimits } from "@quasit/core";
 
+import { maxRunBytes } from "../journal/ceilings.js";
 import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
@@ -76,7 +77,7 @@ const limits = closed({
   maxToolCalls: limit,
   maxModelRequests: limit,
   maxTokens: limit,
-  maxBytes: limit,
+  maxBytes: { ...count, maximum: maxRunBytes },
 } satisfies Record<keyof TaskLimits, Schema>);
 const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
 const withoutOverlay = { type: "object", properties: { overlayDigest: false } };

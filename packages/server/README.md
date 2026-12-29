@@ -555,7 +555,8 @@ launch can give the run the same. A task's manifest still lowers them as the run
 yet.
 
 A request that is refused stores nothing. An overlay without a test plan is refused, and so is an unknown
-task. A run is also refused, by any task that it reaches and whatever a test plan would answer, for:
+task. So are a `maxBytes` over 67,108,864, which is core's default, and an input whose text takes more
+than that, whatever the limits: the run's records could not be sure to hold them. A run is also refused, by any task that it reaches and whatever a test plan would answer, for:
 
 - **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
   these. A task of such a name is a task like any other.
@@ -2507,7 +2508,7 @@ read from the configuration, and no run that it serves goes through them.
   record, with these exceptions:
   - The path and the names take more than their room. The run ends as `record_too_large`.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
-    is derived, not tested.
+    is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
   - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of
     the launch that reads it, so one that is now over it ends the run as `record_too_large`.
 - **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and

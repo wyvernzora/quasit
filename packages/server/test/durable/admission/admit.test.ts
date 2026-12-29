@@ -64,6 +64,22 @@ withRevisions("admitting a run", stored => {
     expect(later.limits.maxDepth).toBe(4);
   });
 
+  it("answers what it was given at the call, also when the caller changes that meanwhile", async () => {
+    const { root, head } = await repository(graph);
+    const catalog = await catalogAt(root, head);
+    const input = { list: [1] };
+    const test = { live: ["kv/get"] };
+    const snapshot = () => {
+      input.list.push(2);
+      test.live.push("kv/list");
+      return catalog.snapshot();
+    };
+    const envelope = await admitRun({ ...catalog, snapshot }, stored().store, { ...request, input, test });
+    expect(envelope.input).toEqual({ list: [1] });
+    expect(envelope.test).toEqual({ live: ["kv/get"] });
+    expect(await stored().rows()).toEqual(envelope.snapshot.tasks.toSorted());
+  });
+
   it("refuses a limit that is none and keeps nothing", async () => {
     const admission = admitting(graph, stored().store, { limits: { maxTokens: -1 } });
     await expect(admission).rejects.toMatchObject({ code: codes.invalid, message: "Invalid limit: maxTokens" });

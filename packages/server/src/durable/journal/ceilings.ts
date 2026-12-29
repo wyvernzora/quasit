@@ -1,3 +1,6 @@
+/** The most that a durable run's `maxBytes` may be, and the most bytes that the text of its input may have. */
+export const maxRunBytes = 67_108_864;
+
 /**
  * Room for all of a record but the values of the run, in bytes of its JSON text, escapes included. A message and what a
  * tool reported are at most 1,024 characters each, and no character takes more than 6 bytes, so two of them leave more

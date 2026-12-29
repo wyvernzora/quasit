@@ -1,9 +1,11 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
-import { codes, limitsFor, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
+import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
 import { writingTools } from "../../engine/tools/writers.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
+
+import { admittedLimits, refuseLargeInput } from "./sizes.js";
 
 /** The one task driver that the host of durable runs has. */
 const durableDriver = "typescript";
@@ -22,12 +24,16 @@ type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits"> & {
 export async function admitRun(
   catalog: OverlayCatalog,
   revisions: TaskRevisionStore,
-  { task, input, test, overlay, limits: ceilings }: RunRequest,
+  { task, overlay, limits: ceilings, input: callerInput, test: callerPlan }: RunRequest,
 ): Promise<EnvelopeBody> {
+  // The caller can change its own while admission waits.
+  const input = structuredClone(callerInput);
+  const test = structuredClone(callerPlan);
   if (overlay && !test) {
     throw new QuasitError(codes.invalid, "An overlay needs a test plan");
   }
-  const limits = limitsFor(ceilings);
+  const limits = admittedLimits(ceilings);
+  refuseLargeInput(input);
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
