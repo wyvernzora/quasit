@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import type { CheckAnswer } from "../api/check.js";
-import { CodeEditor, type Mark } from "../code/editor.js";
+import { CodeEditor } from "../code/editor.js";
+import type { Mark } from "../code/marks.js";
 
 import { fileActions } from "./file-actions.js";
 import { conflicting, edit, type Files, type Overlay } from "./overlay.js";
