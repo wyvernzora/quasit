@@ -88,7 +88,7 @@ bundled with the page, Latin only, so the page loads no font from another origin
 each font's SIL Open Font License beside it in `dist/page/assets/`. The icons are one SVG sprite in
 `src/controls/icons.ts`, drawn by `src/controls/icon.tsx`. The components are copied into `src/components/ui/` as
 shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
-from the 100-line cap and the project's own lint rules. The screens share the console's page pieces
+from the file-length limit and the project's own lint rules. The screens share the console's page pieces
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
 tables. The tasks and runs screens use these and the theme's colours only. The editor keeps its own
 style sheet, `src/page.css`, and stays light in either scheme.
