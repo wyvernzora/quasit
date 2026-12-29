@@ -13,3 +13,13 @@ export function refused(work: () => unknown) {
   expect(thrown).toBeInstanceOf(RecordRefusal);
   return thrown as RecordRefusal;
 }
+
+/** The refusal that `work` rejects with. */
+export async function refusal(work: Promise<unknown>) {
+  const thrown: unknown = await work.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(thrown).toBeInstanceOf(RecordRefusal);
+  return thrown as RecordRefusal;
+}
