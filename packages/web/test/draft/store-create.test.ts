@@ -21,7 +21,7 @@ async function creating(meanwhile: () => void = () => undefined) {
   const store = await import("../../src/draft/store.js");
   await store.loadDraft();
   meanwhile();
-  const ended = store.createFiles(new Map(Object.entries(mine))).then(
+  const ended = store.writeFiles(new Map(Object.entries(mine))).then(
     () => "created",
     () => "refused",
   );
@@ -41,13 +41,13 @@ test("a new task's files are written at once, in one write, over what the draft 
 });
 
 test("a creation beside a write in flight is refused, sends nothing and loses no typed text", async () => {
-  const { typed, createFiles } = await creating();
+  const { typed, writeFiles } = await creating();
   server.puts[0]?.answer();
   await settle();
   typed("tasks/y/task.ts", "typed", undefined);
   await vi.advanceTimersByTimeAsync(1000);
   typed("tasks/y/task.ts", "typed again", undefined);
-  const beside = createFiles(new Map([["tasks/z/task.ts", "z"]])).then(
+  const beside = writeFiles(new Map([["tasks/z/task.ts", "z"]])).then(
     () => "created",
     (refused: unknown) => (refused as Error).message,
   );

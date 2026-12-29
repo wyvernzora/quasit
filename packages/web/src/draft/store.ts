@@ -125,10 +125,13 @@ export const typed = (path: string, text: string, published: string | undefined)
   writer.type(path, text, published);
 };
 
-/** Write a new task's `texts`, by path, into the draft; a failure rejects, and the draft is read again. */
-export const createFiles = async (texts: ReadonlyMap<string, string>) => {
+/**
+ * Write `texts`, by path, into the draft at once, none taking its path out of it; a failure rejects, leaves nothing to
+ * write, and the draft is read again.
+ */
+export const writeFiles = async (texts: ReadonlyMap<string, string | undefined>) => {
   try {
-    await writer.create(texts);
+    await writer.write(texts);
   } catch (failed) {
     void loadDraft();
     throw failed;

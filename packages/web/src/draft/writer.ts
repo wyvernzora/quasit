@@ -23,7 +23,7 @@ function typeText(state: WriterState, options: WriterOptions, path: string, text
  * Write `texts` over the draft known, once and whatever the answer, then what was typed or reverted meanwhile. Never
  * beside a write in flight, which rejects.
  */
-async function create(state: WriterState, options: WriterOptions, texts: ReadonlyMap<string, string>) {
+async function writeOnce(state: WriterState, options: WriterOptions, texts: ReadonlyMap<string, string | undefined>) {
   if (state.sending) {
     throw new Error("The draft is being saved");
   }
@@ -84,8 +84,8 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
     type: (path: string, text: string, published: string | undefined) => {
       typeText(state, options, path, text === published ? undefined : text);
     },
-    /** Write new files into the draft as it is known, in one request; a refusal rejects and leaves nothing to write. */
-    create: (texts: ReadonlyMap<string, string>) => create(state, options, texts),
+    /** Write `texts` into the draft as it is known, in one request; a refusal rejects and leaves nothing to write. */
+    write: (texts: ReadonlyMap<string, string | undefined>) => writeOnce(state, options, texts),
     /**
      * Revert what `revert` takes out of the draft as it is read, with every text still to write, then `done`. A write in
      * flight no longer carries the texts it covers, so its retry does not store them and its answer settles none typed after.

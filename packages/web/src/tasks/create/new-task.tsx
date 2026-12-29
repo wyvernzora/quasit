@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
 import { useSay } from "../../controls/toast.js";
-import { createFiles, useDraftState } from "../../draft/store.js";
+import { writeFiles, useDraftState } from "../../draft/store.js";
 import { codeHash } from "../../routes/hashes.js";
 import { useWorkingTasks } from "../working.js";
 
@@ -71,7 +71,7 @@ function useCreate(set: string) {
   return (name: string, kind: Kind) => {
     const task = fullName(set, name);
     const from = location.hash;
-    createFiles(newFiles(task, kind)).then(
+    writeFiles(newFiles(task, kind)).then(
       () => {
         if (location.hash !== from) {
           say(createdText(task), "draft");
