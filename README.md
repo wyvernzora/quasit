@@ -45,7 +45,6 @@ The [tickets example](examples/tickets/README.md) routes a support ticket throug
 | [`@quasit/driver-inference`](packages/driver-inference/README.md)   | Task driver that runs a `task.md` prompt through Pi                         |
 | [`@quasit/driver-http`](packages/driver-http/README.md)             | Connection driver that publishes one HTTP `request` tool                    |
 | [`@quasit/driver-mcp`](packages/driver-mcp/README.md)               | Connection driver that publishes the tools an MCP server lists              |
-| [`@quasit/store-postgres`](packages/store-postgres/README.md)       | Run and trigger stores on a Postgres server                                 |
 | [`@quasit/server`](packages/server/README.md)                       | The `quasit serve` host that holds one engine for a workspace               |
 | [`@quasit/client`](packages/client/README.md)                       | The command-line client of the server's HTTP API, such as `quasit list`     |
 | [`@quasit/web`](packages/web/README.md)                             | The web page the server serves, a run viewer and a task editor              |
@@ -63,7 +62,7 @@ QUASIT_TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:55432/postgres
 docker rm -f quasit-pg-test
 ```
 
-The command builds the workspace, runs Vitest and the retention test, and checks ESLint and Prettier. The database tests [create what they need](packages/store-postgres/README.md#tests) on that server and drop it afterwards. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The retention test runs in its own process (`corepack pnpm run test:retention`). It runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
+The command builds the workspace, runs Vitest and the retention test, and checks ESLint and Prettier. The database tests [create what they need](packages/server/README.md#tests) on that server and drop it afterwards. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The retention test runs in its own process (`corepack pnpm run test:retention`). It runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
 
 Use `corepack pnpm --filter @quasit/driver-inference run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 
