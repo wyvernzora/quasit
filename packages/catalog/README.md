@@ -320,6 +320,19 @@ that is not a case is listed as it is, while one whose bytes are no text an over
 such as an empty file or one that is not UTF-8, is left out; an overlay may still replace or
 delete it. A symbolic link is left out too, and nothing it points at is read.
 
+`overlaid(overlay, { unloaded: true })`, and `overlaidCommit` given the same as `options`, load every
+task that does load, for a caller that lists them while one is broken: the snapshot then holds
+`unloaded`, each directory under `tasks/` whose own task does not load, as `{ path, message }` sorted
+by `path`, the directory from the workspace root, with the message any other load would reject with
+at that directory. Such a failure is what is wrong with one task: a file missing or unreadable, a
+manifest that does not parse, names a task inside a mount's namespace or names an unknown driver, two
+implementations, or an implementation its driver refuses. Everything else still rejects: `tasks/` or
+`mounts.yaml` unreadable, a symbolic link or a directory name the walk refuses, a task of a mount
+that does not load, two tasks of one name, an overlay the catalog refuses, a case beside no task, or
+a git command that fails. An unloaded directory's name counts in no check on the others, and a case
+the overlay writes beside its broken task is accepted. Without the option the first such directory
+rejects the load, and the snapshot has no `unloaded`.
+
 ```ts
 const overlay = parseOverlay(await request.json(), formats);
 const { tasks, files } = await catalog.overlaid(overlay);

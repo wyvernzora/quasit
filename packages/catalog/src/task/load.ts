@@ -37,6 +37,12 @@ export interface LoadedTask {
   readonly files: readonly TaskFile[];
 }
 
+/** A directory whose own task does not load, and why. */
+export interface UnloadedDirectory {
+  readonly path: string;
+  readonly message: string;
+}
+
 function refuseTwoImplementations(formats: Formats, files: Set<string>) {
   const found = [...new Set(Object.values(formats).map(entry => entry.file))].filter(name => files.has(name));
   if (found.length > 1) {
@@ -99,13 +105,26 @@ export function markerFiles(formats: Formats) {
 
 /**
  * Walk the tasks directory at the root of `tree` and load every task in it, named under the mount's namespace if any.
- * Without a mount, no task may be named inside one of the `mounted` namespaces.
+ * Without a mount, no task may be named inside one of the `mounted` namespaces. A directory whose task does not load
+ * rejects, or is added to `unloaded` when that is given, while a failure of the walk itself always rejects.
  */
-export async function collect({ formats, markers }: LoadFormats, tree: Tree, scope: WalkScope = {}) {
+export async function collect(
+  { formats, markers }: LoadFormats,
+  tree: Tree,
+  scope: WalkScope,
+  unloaded?: UnloadedDirectory[],
+) {
   const { source, root } = tree;
   const tasks: LoadedTask[] = [];
   for await (const entry of directories(source, root, markers)) {
-    tasks.push(await loadTask(formats, source, entry, scope));
+    try {
+      tasks.push(await loadTask(formats, source, entry, scope));
+    } catch (error) {
+      if (!unloaded) {
+        throw error;
+      }
+      unloaded.push({ path: entry.name, message: errorMessage(error) });
+    }
   }
   return tasks;
 }

@@ -2,12 +2,12 @@ import { codes, QuasitError, type TaskCatalog, type TaskSnapshot } from "@quasit
 
 import type { Overlay } from "../overlay/parse.js";
 import { overlayTasks, refuseStrayCases } from "../overlay/roots.js";
-import { collect, errorMessage, type LoadFormats } from "../task/load.js";
+import { collect, errorMessage, type LoadedTask, type LoadFormats, type UnloadedDirectory } from "../task/load.js";
 import { listedOnce, type Tree } from "../task/source.js";
 import { overlaidCases, type OverlaidOptions } from "../case/overlaid.js";
 
 import { loadedWorkspace, type Placed } from "./placed.js";
-import { parseMounts } from "./mounts.js";
+import { type Mount, parseMounts } from "./mounts.js";
 
 /** A snapshot that also names the namespaces `mounts.yaml` mounted, so a host can check them against its own names. */
 export interface WorkspaceSnapshot extends TaskSnapshot, Placed {
@@ -50,11 +50,28 @@ async function labelErrors<T>(label: string, work: () => Promise<T>): Promise<T>
   }
 }
 
+async function mountedTasks(load: LoadFormats, workspace: Workspace, mounts: readonly Mount[]) {
+  const tasks: LoadedTask[] = [];
+  for (const mount of mounts) {
+    const tree = await labelErrors(workspace.label("mounts.yaml"), () => workspace.mount(mount.path));
+    tasks.push(...(await labelErrors(workspace.label(mount.path), () => collect(load, tree, { mount }))));
+  }
+  return tasks;
+}
+
+/** The directories a walk of tasks/ found no loadable task in, by their paths from the workspace root, sorted. */
+function byRootPath(unloaded: readonly UnloadedDirectory[]) {
+  return unloaded
+    .map(({ path, message }): UnloadedDirectory => ({ path: "tasks/" + path, message }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
 /**
  * Load the workspace's own tasks from tasks/, then those of every mount that `mounts.yaml` names, finding tasks by
  * the markers of `load`. The files of each task are kept by its name, as the load read them, and with `options.cases`
- * the case files of the workspace's own tasks. An overlay changes only tasks/; `mounts.yaml` and the mounts are read
- * from the workspace itself.
+ * the case files of the workspace's own tasks. With `options.unloaded` one of its own directories whose task does not
+ * load is named beside the tasks instead of refusing them all, and takes part in no check on them. An overlay changes
+ * only tasks/; `mounts.yaml` and the mounts are read from the workspace itself.
  */
 export async function loadWorkspace(
   load: LoadFormats,
@@ -79,18 +96,23 @@ export async function loadWorkspace(
   if (applied) {
     tree = overlayTasks(applied, namespaces, base);
   }
-  const tasks = await labelErrors(label, () => collect(load, tree, { mounted: namespaces }));
-  if (applied) {
-    await refuseStrayCases(applied, tasks, base);
-  }
+  const unloaded: UnloadedDirectory[] = [];
+  const tasks = await labelErrors(label, () =>
+    collect(load, tree, { mounted: namespaces }, options.unloaded ? unloaded : undefined),
+  );
   // Only the workspace's own tasks have cases an overlay can reach.
   const directories = tasks.map(({ path }) => path);
-  for (const mount of mounts) {
-    const mounted = await labelErrors(file, () => workspace.mount(mount.path));
-    tasks.push(...(await labelErrors(workspace.label(mount.path), () => collect(load, mounted, { mount }))));
+  if (applied) {
+    // A case beside a broken task is no stray one: its directory already says what is wrong.
+    await refuseStrayCases(applied, [...directories, ...unloaded.map(({ path }) => path)], base);
   }
+  tasks.push(...(await mountedTasks(load, workspace, mounts)));
   const cases = options.cases
     ? await labelErrors(label, () => overlaidCases(workspace, directories, overlay))
     : undefined;
-  return { ...loadedWorkspace(tasks, mounts), ...(cases && { cases }) };
+  return {
+    ...loadedWorkspace(tasks, mounts),
+    ...(cases && { cases }),
+    ...(options.unloaded && { unloaded: byRootPath(unloaded) }),
+  };
 }

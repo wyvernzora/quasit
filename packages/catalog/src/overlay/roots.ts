@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import type { LoadedTask, TaskFile } from "../task/load.js";
+import type { TaskFile, UnloadedDirectory } from "../task/load.js";
 import type { Tree } from "../task/source.js";
 import type { WorkspaceCatalog, WorkspaceSnapshot } from "../workspace/load.js";
 import type { OverlaidOptions } from "../case/overlaid.js";
@@ -18,6 +18,11 @@ export interface OverlaidSnapshot extends WorkspaceSnapshot {
   readonly directories: ReadonlyMap<string, string>;
   /** With `OverlaidOptions.cases`, the text of each case file of the workspace's own tasks, by its path, sorted. */
   readonly cases?: ReadonlyMap<string, string>;
+  /**
+   * With `OverlaidOptions.unloaded`, each of the workspace's own directories whose task does not load, by its path from
+   * the workspace root, sorted.
+   */
+  readonly unloaded?: readonly UnloadedDirectory[];
 }
 
 /** A catalog that can also load its workspace under an overlay, afresh each time and without keeping it. */
@@ -73,7 +78,7 @@ async function baseHoldsTask(base: Tree, directory: string, markers: readonly st
 
 /**
  * Refuse a case path of the overlay beside no task, naming its path by `label` as a load names a file. A written case
- * must lie beside one of `tasks`, the workspace's own as loaded under the overlay: the walk would take its `cases/` for
+ * must lie in one of `held`, the directories below tasks/ that hold a task under the overlay: the walk would take its `cases/` for
  * a namespace, where a file is ignored, or for a task without a manifest. A deletion removes a file of the base, the
  * tree below tasks/ without the overlay, which is a case exactly when its directory holds a task there, so that a task
  * can go with its cases; any other path is no case of a task, such as a file of a task in a directory named `cases`,
@@ -81,10 +86,10 @@ async function baseHoldsTask(base: Tree, directory: string, markers: readonly st
  */
 export async function refuseStrayCases(
   { overlay, markers, label }: AppliedOverlay,
-  tasks: readonly LoadedTask[],
+  held: readonly string[],
   base: Tree,
 ) {
-  const directories = new Set(tasks.map(({ path }) => "tasks/" + path));
+  const directories = new Set(held.map(path => "tasks/" + path));
   for (const [path, text] of overlay) {
     const directory = caseDirectory(path);
     if (directory === undefined) {

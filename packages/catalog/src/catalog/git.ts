@@ -32,8 +32,8 @@ export async function loadCommit(
     throw new QuasitError(codes.invalid, root + ": " + errorMessage(error));
   }
   await catalog.snapshot();
-  const { mounts, files, directories, cases } = loaded;
-  return { catalog, mounts, files, directories, ...(cases && { cases }) };
+  const { mounts, files, directories, cases, unloaded } = loaded;
+  return { catalog, mounts, files, directories, ...(cases && { cases }), ...(unloaded && { unloaded }) };
 }
 
 /**

@@ -7,6 +7,11 @@ import type { Workspace } from "../workspace/load.js";
 export interface OverlaidOptions {
   /** Read the case files of the workspace's own tasks, as `OverlaidSnapshot.cases`. */
   readonly cases?: boolean;
+  /**
+   * Leave out each of the workspace's own directories whose task does not load, and name them as
+   * `OverlaidSnapshot.unloaded`, where any other load rejects at the first.
+   */
+  readonly unloaded?: boolean;
 }
 
 /**

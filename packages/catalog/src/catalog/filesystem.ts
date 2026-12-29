@@ -27,13 +27,7 @@ export function filesystemCatalog(formats: Formats, workspace = process.cwd()): 
       }
       throw new QuasitError(codes.invalid, join(base, "tasks") + ": " + errorMessage(error));
     }
-    return {
-      ...(await inMemoryCatalog(loaded.tasks).snapshot()),
-      mounts: loaded.mounts,
-      files: loaded.files,
-      directories: loaded.directories,
-      ...(loaded.cases && { cases: loaded.cases }),
-    };
+    return { ...loaded, ...(await inMemoryCatalog(loaded.tasks).snapshot()) };
   }
   return {
     async snapshot() {

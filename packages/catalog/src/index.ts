@@ -13,5 +13,5 @@ export { overlayFile, overlayPath, overlayPaths } from "./overlay/path.js";
 export { gitRepository, type GitRepository, type TreeEntry } from "./git/repository.js";
 export { trigger } from "./manifest/requests.js";
 export { taskSources } from "./catalog/task-sources.js";
-export type { TaskFile } from "./task/load.js";
+export type { TaskFile, UnloadedDirectory } from "./task/load.js";
 export type { WorkspaceCatalog, WorkspaceSnapshot } from "./workspace/load.js";
