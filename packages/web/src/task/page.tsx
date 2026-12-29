@@ -19,6 +19,7 @@ import { TaskContract } from "./contract/panel.js";
 import { TaskLimits } from "./limits/panel.js";
 import { useManifestFile } from "./manifest/file.js";
 import { TaskOverview } from "./overview.js";
+import { type TaskReads, useTaskReads } from "./reads.js";
 import { taskTabs, unloadedTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
 import { TaskWorkflows } from "./workflows.js";
@@ -50,13 +51,10 @@ export function TaskPage(props: Props) {
   const last = useRef<TaskTab>(undefined);
   const { tab, runs: polled, address } = pageParts(at, { unloaded, last: last.current }, active);
   last.current = tab;
-  useEffect(() => {
-    if (address !== undefined) {
-      location.replace(address);
-    }
-  }, [address]);
+  useReplacedAddress(address);
   const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, polled);
+  const reads = useTaskReads({ task, commit, code: active && tab === "code" });
   const cases = useTaskCases(task, commit, tab === "test");
   const workflows = taskWorkflowRows(settings.state.answer, task.name)?.length;
   const goTo = (next: string) => {
@@ -68,7 +66,7 @@ export function TaskPage(props: Props) {
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
         {unloaded ? unloadedTabs : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
         {overviewTab(props)}
-        {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
+        {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code", reads })}
         <TabsContent value="test" className="flex flex-col gap-3.5">
           <TaskCases {...{ task, commit, cases }} />
         </TabsContent>
@@ -82,6 +80,15 @@ export function TaskPage(props: Props) {
       </Tabs>
     </Page>
   );
+}
+
+/** Replace the address with `address`, when the page's names no tab and has to. */
+function useReplacedAddress(address: string | undefined) {
+  useEffect(() => {
+    if (address !== undefined) {
+      location.replace(address);
+    }
+  }, [address]);
 }
 
 /** The Overview tab: what starts the task and what it may call, then the parts of its `task.yaml`. */
@@ -138,6 +145,7 @@ interface CodeTab extends Pick<Props, "tasks" | "commit" | "settings"> {
   readonly task: TaskEntry;
   readonly file: string | undefined;
   readonly shown: boolean;
+  readonly reads: TaskReads;
 }
 
 /** The Code tab, which stays mounted while another is in view, so that the editor keeps its place. */
