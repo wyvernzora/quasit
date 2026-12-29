@@ -99,6 +99,14 @@ export function taskRows(tasks: readonly TaskEntry[], settings: Settings | undef
   }));
 }
 
+/**
+ * The row of the task `name`; or, once a change of its manifest named it otherwise, or it was read or no longer is, that
+ * of the task now in the directory of `last`, the task last shown under that name.
+ */
+export const rowInView = (rows: readonly TaskRow[], name: string | undefined, last: TaskEntry | undefined) =>
+  rows.find(({ task }) => task.name === name) ??
+  (last?.path !== undefined && last.name === name ? rows.find(({ task }) => task.path === last.path) : undefined);
+
 /** Who starts a task in words: the workflows, else "Told about failures" for the failure task, else a dash. */
 export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told ? "Told about failures" : "—");
 

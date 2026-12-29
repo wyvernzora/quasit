@@ -32,7 +32,6 @@ export function VersionMenu() {
   const { answer, error } = usePublished();
   const draft = useDraftState();
   const [open, setOpen] = useState(false);
-  const [opens, setOpens] = useState(0);
   if (error !== undefined) {
     return <span className="text-destructive">Version unknown: {error}</span>;
   }
@@ -44,17 +43,13 @@ export function VersionMenu() {
       open={open}
       onOpenChange={next => {
         setOpen(next);
-        if (!next) {
-          return;
-        }
-        setOpens(opens + 1);
-        if (draft.status !== "off") {
+        if (next && draft.status !== "off") {
           void loadDraft();
         }
       }}
     >
       {versionTrigger(buttonWords(draft, answer))}
-      {versionContent(answer, draft, opens, () => {
+      {versionContent(answer, draft, () => {
         setOpen(false);
       })}
     </Popover>
@@ -83,8 +78,8 @@ function versionTrigger({ draft: changed, failed, label, sub }: ReturnType<typeo
   );
 }
 
-/** The menu: the version's entries, read again each time it opens. */
-function versionContent(answer: CommitAnswer, draft: DraftState, opens: number, onClose: () => void) {
+/** The menu: the version's entries. */
+function versionContent(answer: CommitAnswer, draft: DraftState, onClose: () => void) {
   return (
     <PopoverContent
       role="menu"
@@ -95,7 +90,7 @@ function versionContent(answer: CommitAnswer, draft: DraftState, opens: number, 
       onKeyDown={moveFocus}
       className="flex max-h-[calc(var(--radix-popover-content-available-height)-12px)] w-[340px] flex-col rounded-lg border-field p-1.5 shadow-[0_14px_32px_rgba(15,17,21,.24),0_2px_6px_rgba(15,17,21,.12)] dark:bg-secondary dark:shadow-[0_14px_32px_rgba(0,0,0,.6)]"
     >
-      <VersionItems answer={answer} draft={draft} opens={opens} close={onClose} />
+      <VersionItems answer={answer} draft={draft} close={onClose} />
     </PopoverContent>
   );
 }

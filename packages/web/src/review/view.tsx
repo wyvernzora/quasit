@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 
-import { get } from "../api/client.js";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { Panel, PanelTitle } from "../controls/panel.js";
 import { ReadFailure, Reading } from "../controls/read-failure.js";
 import { loadDraft, useDraftState } from "../draft/store.js";
-import { useRead } from "../reads/use-read.js";
 import type { SettingsStore } from "../settings/use-document.js";
-import type { TasksAnswer } from "../tasks/entries.js";
+import { reloadTasks, useWorkingTasks } from "../tasks/working.js";
 import { readPublished, usePublished } from "../version/published.js";
 
 import { ReviewBody } from "./body.js";
@@ -19,18 +17,15 @@ import { reviewed } from "./reviewed.js";
 
 const rereadDraft = () => void loadDraft();
 
-/** What the review stands on: the deployed commit, its tasks and the draft, which is read again as the screen opens. */
+/** What the review stands on: the deployed commit, the tasks and the draft, which is read again as the screen opens. */
 function useReview() {
   const published = usePublished();
-  const tasks = useRead(() => get<TasksAnswer>("/tasks"), "tasks");
+  const tasks = useWorkingTasks();
   const draft = useDraftState();
   useEffect(rereadDraft, []);
   const commit = published.answer?.commit;
-  const review = useMemo(
-    () => reviewed(commit, draft, tasks),
-    [commit, tasks.data, tasks.error, draft.status, draft.files],
-  );
-  return { published, tasks, draft, review };
+  const review = useMemo(() => reviewed(commit, draft, tasks), [commit, tasks, draft.status, draft.files]);
+  return { published, tasks: { ...tasks, reload: reloadTasks }, draft, review };
 }
 
 /**

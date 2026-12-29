@@ -2,7 +2,7 @@ import type { RunSummary } from "../api/client.js";
 import { TableHeader } from "../components/ui/table.js";
 import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
-import { Icon } from "../controls/icon.js";
+import { DraftMarkText } from "../draft/mark.js";
 import { runHash, taskHash } from "../routes/hashes.js";
 import { shortName } from "../tasks/sets.js";
 import { TextLink } from "../controls/text-link.js";
@@ -32,12 +32,7 @@ export function VersionText({ run }: { readonly run: RunSummary }) {
     return "—";
   }
   if ("draft" in version) {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-semibold text-draft-ink">
-        <Icon name="draft" />
-        Draft
-      </span>
-    );
+    return <DraftMarkText>Draft</DraftMarkText>;
   }
   return <span className="font-mono text-[12.5px]">{version.commit}</span>;
 }

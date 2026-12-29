@@ -2,7 +2,7 @@ import { type FilesAnswer, get } from "../api/client.js";
 import type { ContractsAnswer } from "../tasks/may-call.js";
 import type { Route } from "../routes/hashes.js";
 import { type SettingsAnswer, workflowProblem } from "../settings/document.js";
-import type { TasksAnswer } from "../tasks/entries.js";
+import { publishedTasks } from "../tasks/working.js";
 import { draftHolder, useHeldDraft } from "../workflow/config/use-draft.js";
 import { firstFailure, pageReads, useRead } from "../reads/use-read.js";
 import type { SettingsStore } from "../settings/use-document.js";
@@ -82,7 +82,7 @@ function workflowInView(answer: SettingsAnswer | undefined, id: string | undefin
 
 /** The tasks, the files and the tools they may call, read again each time a page opens. */
 function usePageReads(opened: string | undefined) {
-  const tasks = useRead(() => get<TasksAnswer>("/tasks"), opened);
+  const tasks = useRead(publishedTasks, opened);
   const files = useRead(() => get<FilesAnswer>("/files"), opened);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), opened);
   return { tasks, files, contracts };

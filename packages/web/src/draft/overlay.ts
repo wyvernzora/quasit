@@ -1,3 +1,4 @@
+import { unreadName } from "../tasks/directory.js";
 import { ownerOf } from "../task/code/problems.js";
 import { shortName } from "../tasks/sets.js";
 
@@ -26,15 +27,13 @@ export const without = (files: DraftFiles, reverts: readonly { readonly revert: 
 const manifest = "/task.yaml";
 
 /**
- * The task directories of the working state: Published's `published`, and each whose manifest the draft adds; a task
- * the draft deletes stays, so that it can be reverted.
+ * The directories that own files: Published's `published`, and each whose manifest the draft holds, as a text or as a
+ * deletion; a task the draft deletes stays, so that it can be reverted.
  */
 export const workingTasks = (published: readonly string[], files: DraftFiles) => [
   ...new Set([
     ...published,
-    ...[...files].flatMap(([path, text]) =>
-      typeof text === "string" && path.endsWith(manifest) ? [path.slice(0, -manifest.length)] : [],
-    ),
+    ...[...files.keys()].flatMap(path => (path.endsWith(manifest) ? [path.slice(0, -manifest.length)] : [])),
   ]),
 ];
 
@@ -54,8 +53,18 @@ export const taskRevert =
 export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
   path !== undefined && overlay.get(path + "/task.yaml") === null;
 
-/** Whether a draft's `paths` hold a task's manifest, whose calls the test panel lists as Published has them. */
-export const changesManifest = (paths: readonly string[]) => paths.some(path => path.endsWith("/task.yaml"));
+/** How many of a draft's `files` each task of the working state owns, by its path, those that own none left out. */
+export function ownerCounts(files: DraftFiles, published: readonly string[]) {
+  const working = workingTasks(published, files);
+  const counts = new Map<string, number>();
+  for (const file of files.keys()) {
+    const owner = ownerOf(file, working);
+    if (owner !== undefined) {
+      counts.set(owner, (counts.get(owner) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
 
 /**
  * How many of a draft's `files` are the task's at `path`, Published's tasks being at `published`; none while the draft
@@ -66,21 +75,14 @@ export const taskChanges = (files: DraftFiles, path: string | undefined, publish
 
 /**
  * The header menu's rows for a draft's `files`: each task of the working state that owns any, by name, with how many it
- * owns, a task the draft adds named by its directory under `tasks/` and not `listed`; and how many no task owns.
+ * owns, a task not among `tasks` by its `unreadName`; and how many no task owns.
  */
 export function changedTasks(files: DraftFiles, tasks: readonly { name: string; path?: string }[]) {
   const listed = new Map(tasks.flatMap(({ name, path }) => (path === undefined ? [] : [[path, name] as const])));
-  const working = workingTasks([...listed.keys()], files);
-  const owners = [...files.keys()].map(each => ownerOf(each, working));
-  const rows = working
-    .map(path => ({
-      name: listed.get(path) ?? path.replace(/^tasks\//, ""),
-      count: owners.filter(owner => owner === path).length,
-      listed: listed.has(path),
-    }))
-    .filter(({ count }) => count > 0)
+  const rows = [...ownerCounts(files, [...listed.keys()])]
+    .map(([path, count]) => ({ name: listed.get(path) ?? unreadName(path), count }))
     .sort((one, other) => one.name.localeCompare(other.name));
-  return { rows, other: owners.filter(owner => owner === undefined).length };
+  return { rows, other: files.size - rows.reduce((owned, { count }) => owned + count, 0) };
 }
 
 /**

@@ -7,6 +7,13 @@ function TabCount({ count }: { readonly count: number | undefined }) {
   );
 }
 
+/** The row of a task whose manifest could not be read: its files alone can be shown. */
+export const codeTabAlone = (
+  <PageTabs>
+    <PageTab value="code">Code</PageTab>
+  </PageTabs>
+);
+
 /** The row of a task's tabs, Runs and Workflows with their counts. */
 export function taskTabs(runs: number | undefined, workflows: number | undefined) {
   return (

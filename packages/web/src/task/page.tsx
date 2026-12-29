@@ -2,30 +2,31 @@ import { useState } from "react";
 
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
-import { type TaskTab, taskHash } from "../routes/hashes.js";
+import { type Route, taskHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { readFailure } from "../tasks/sets.js";
 import type { TaskEntry, TaskRow } from "../tasks/entries.js";
-import { listRefreshMs, type RunList, taskRunCount, useRunList } from "../runs/use-list.js";
+import { listRefreshMs, taskRunCount, useRunList } from "../runs/use-list.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
 import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { TaskHistory } from "./history/tab.js";
 import { TaskOverview } from "./overview.js";
-import { taskTabs } from "./tab-row.js";
+import { codeTabAlone, taskTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
 import { TaskWorkflows } from "./workflows.js";
 import { taskWorkflowRows } from "./workflow-rows.js";
 
 interface Props {
   readonly row: TaskRow;
+  /** Whether the task is only a directory of the draft whose manifest could not be read, which has no tab but Code. */
+  readonly unread: boolean;
   readonly tasks: readonly TaskEntry[];
   /** The commit the tasks were read at, when the server runs one. */
   readonly commit: string | undefined;
-  readonly tab: TaskTab;
-  /** The commit the History tab selects, when the address names one. */
-  readonly selected: string | undefined;
+  /** Where the address points: the tab, and the commit the History tab selects. */
+  readonly at: Route;
   /** Whether the tasks view is shown, which is when the page's lists refresh. */
   readonly active: boolean;
   readonly settings: SettingsStore;
@@ -36,14 +37,10 @@ interface Props {
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-
-export function TaskPage({ row, tasks, commit, tab, selected, active, settings, error, changed }: Props) {
+export function TaskPage({ row, unread, tasks, commit, at, active, settings, error, changed }: Props) {
   const { task } = row;
-  const problems = settings.state.answer?.problems ?? [];
-  const [filters, setFilters] = useState<RunFilters>({ ...anyRun, task: task.name });
-  // One list serves the tab and its count: read on its interval while the tab is shown, and once on Overview.
-  const list = useRunList(filters, active, tab === "runs" ? listRefreshMs : 0);
-  const runs = taskRunCount(list, filters, task.name);
+  const tab = shownTab(at, unread);
+  const runs = usePageRuns(task.name, active, tab === "runs");
   return (
     <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
       <TaskHeader task={task} commit={commit} changed={changed} />
@@ -55,33 +52,46 @@ export function TaskPage({ row, tasks, commit, tab, selected, active, settings, 
         }}
         className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
       >
-        {taskTabs(runs, taskWorkflowRows(settings.state.answer, task.name)?.length)}
+        {unread ? codeTabAlone : taskTabs(runs.count, taskWorkflowRows(settings.state.answer, task.name)?.length)}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
-        <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
-          <TaskCode task={task} tasks={tasks} commit={commit} shown={active && tab === "code"} problems={problems} />
-        </TabsContent>
-        {runsTab({ filters, setFilters, list, settings })}
+        {codeTab({ task, tasks, commit, settings, shown: active && tab === "code" })}
+        {runsTab(runs, settings)}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
         </TabsContent>
         <TabsContent value="history">
-          <TaskHistory task={task} commit={commit} shown={active} wanted={selected} />
+          <TaskHistory key={task.name} task={task} commit={commit} shown={active} wanted={at.commit} />
         </TabsContent>
       </Tabs>
     </Page>
   );
 }
 
-interface RunsTab {
-  readonly filters: RunFilters;
-  readonly setFilters: (filters: RunFilters) => void;
-  readonly list: RunList;
-  readonly settings: SettingsStore;
+const shownTab = (at: Route, unread: boolean): TaskTab => (unread ? "code" : (at.tab ?? "overview"));
+
+/** The task's runs: one list for the tab and its count, read on its interval while the tab is shown, else once. */
+function usePageRuns(task: string, active: boolean, shown: boolean) {
+  const [typed, setFilters] = useState<RunFilters>(anyRun);
+  const filters = { ...typed, task };
+  const list = useRunList(filters, active, shown ? listRefreshMs : 0);
+  return { filters, setFilters, list, count: taskRunCount(list, filters, task) };
 }
 
-function runsTab({ filters, setFilters, list, settings }: RunsTab) {
+interface CodeTab extends Pick<Props, "tasks" | "commit" | "settings"> {
+  readonly task: TaskEntry;
+  readonly shown: boolean;
+}
+
+/** The Code tab, which stays mounted while another is in view, so that the editor keeps its place. */
+const codeTab = ({ settings, ...code }: CodeTab) => (
+  <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
+    <TaskCode {...code} problems={settings.state.answer?.problems ?? []} />
+  </TabsContent>
+);
+
+function runsTab({ filters, setFilters, list }: ReturnType<typeof usePageRuns>, settings: SettingsStore) {
   const workflows = settings.state.answer?.settings.workflows ?? [];
   return (
     <TabsContent value="runs" className="flex flex-col gap-3.5">

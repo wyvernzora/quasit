@@ -17,6 +17,8 @@ export interface DraftState {
   /** The version the server gave the draft as last read or written. */
   readonly version: number;
   readonly files: DraftFiles;
+  /** The files the server is known to hold, without what the page has not stored: the same map while they are. */
+  readonly stored: DraftFiles;
   readonly error: string | undefined;
   readonly saving: boolean;
   readonly failure: string | undefined;
@@ -54,11 +56,12 @@ const writer = draftWriter(changed, news => {
 
 /** The draft as it stands now. */
 export function draftState(): DraftState {
-  snapshot ??= { status, error, ...writer.state(), files: writer.overlay() };
+  snapshot ??= { status, error, ...writer.state(), files: writer.overlay(), stored: writer.stored() };
   return snapshot;
 }
 
-const subscribe = (listener: () => void) => {
+/** Hear of each change of the draft, until the function it returns is called. */
+export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };

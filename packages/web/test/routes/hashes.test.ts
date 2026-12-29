@@ -6,6 +6,7 @@ import {
   copyHash,
   folderHash,
   newWorkflowHash,
+  renamedHash,
   route,
   runHash,
   setHash,
@@ -130,4 +131,13 @@ test("a hash names a new workflow, with the folder and the task it was opened fo
   expect(copyHash("a b")).toBe("#workflows/new?copy=a+b");
   expect(route(copyHash("a b"))).toEqual({ view: "workflows", id: "new", copy: "a b" });
   expect(route("#workflows/new?task=")).toEqual({ view: "workflows", id: "new" });
+});
+
+test("a renamed task's address keeps its tab and what follows it", () => {
+  expect(renamedHash("#tasks/ops%2Fa/history/c1", "ops/a", "ops/b")).toBe("#tasks/ops%2Fb/history/c1");
+  expect(renamedHash("#tasks/ops%2Fa/code/cases/a.json", "ops/a", "ops/b")).toBe("#tasks/ops%2Fb/code/cases/a.json");
+  expect(renamedHash("#tasks/ops%2Fa", "ops/a", "ops/b")).toBe("#tasks/ops%2Fb");
+  // The same name, and a task that is gone, leave the address alone.
+  expect(renamedHash("#tasks/ops%2Fa", "ops/a", "ops/a")).toBeUndefined();
+  expect(renamedHash("#tasks/ops%2Fa", "ops/a", undefined)).toBeUndefined();
 });

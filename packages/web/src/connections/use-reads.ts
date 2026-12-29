@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { describe, get } from "../api/client.js";
 import type { ContractsAnswer } from "../tasks/may-call.js";
 import type { Outcome } from "../reads/poll-state.js";
-import type { TasksAnswer } from "../tasks/entries.js";
+import { publishedTasks } from "../tasks/working.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
 import type { SecretsAnswer } from "./state.js";
@@ -17,16 +17,16 @@ export interface Loaded<T> {
 }
 
 /**
- * A read of `path` that starts on `load` and answers what it came to. Only the latest read settles the state, so an
+ * A read that starts on `load` and answers what it came to. Only the latest read settles the state, so an
  * answer that a later read overtook is dropped; a failure keeps the answer before it.
  */
-function useLoad<T>(path: string) {
+function useLoad<T>(read: () => Promise<T>) {
   const [state, setState] = useState<Loaded<T>>({ busy: false });
   const latest = useRef(0);
   const load = (): Promise<Outcome<T>> => {
     const request = ++latest.current;
     setState(previous => ({ ...previous, busy: true }));
-    return get<T>(path).then(
+    return read().then(
       data => {
         if (request === latest.current) {
           setState({ data, busy: false });
@@ -52,9 +52,9 @@ function useLoad<T>(path: string) {
  * them on `refreshRest`, for when a write's `409` has read the settings again already; never on a timer.
  */
 export function useConnectionReads(settings: SettingsStore, opened: string | undefined) {
-  const secrets = useLoad<SecretsAnswer>("/secrets");
-  const contracts = useLoad<ContractsAnswer>("/contracts");
-  const tasks = useLoad<TasksAnswer>("/tasks");
+  const secrets = useLoad(() => get<SecretsAnswer>("/secrets"));
+  const contracts = useLoad(() => get<ContractsAnswer>("/contracts"));
+  const tasks = useLoad(publishedTasks);
   const refresh = () =>
     readAll({ settings: settings.reload, contracts: contracts.load, secrets: secrets.load, tasks: tasks.load });
   const refreshRest = () => {

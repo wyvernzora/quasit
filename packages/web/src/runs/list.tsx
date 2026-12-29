@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { get } from "../api/client.js";
 import { usePoll } from "../reads/hooks.js";
 import { Page, PageHeader } from "../controls/page-header.js";
-import type { TasksAnswer } from "../tasks/entries.js";
+import { publishedTasks } from "../tasks/working.js";
 
 import { MetricsPanel } from "./metrics-panel.js";
 import { RunFilterBar } from "./filter-bar.js";
@@ -26,7 +26,7 @@ interface Props {
 /** The tasks' names for the Task filter, read while the list is shown, again on its interval until a read succeeds. */
 function useTaskNames(active: boolean) {
   const [read, setRead] = useState(false);
-  const tasks = usePoll(() => get<TasksAnswer>("/tasks"), listRefreshMs, active && !read, "tasks");
+  const tasks = usePoll(publishedTasks, listRefreshMs, active && !read, "tasks");
   if (!read && tasks.data !== undefined) {
     setRead(true);
   }

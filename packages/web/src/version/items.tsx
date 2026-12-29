@@ -10,8 +10,6 @@ import { type CommitAnswer, versionText } from "./commit.js";
 export interface Props {
   readonly answer: CommitAnswer;
   readonly draft: DraftState;
-  /** How many times the menu was opened, the tasks being read again each time. */
-  readonly opens: number;
   readonly close: () => void;
 }
 
@@ -20,7 +18,7 @@ export interface Props {
  * write or a revert could not be stored and why the draft could not be read, each with Try again, then the draft's
  * changes by task, or that there are none.
  */
-export function VersionItems({ answer, draft, opens, close }: Props) {
+export function VersionItems({ answer, draft, close }: Props) {
   const { label, commit } = versionText(answer);
   const sub = answer.commit === undefined ? commit : publishedSub(answer.commit, answer.committedAt, Date.now());
   return (
@@ -47,7 +45,7 @@ export function VersionItems({ answer, draft, opens, close }: Props) {
       )}
       {draft.status === "read" &&
         (draft.files.size > 0 ? (
-          <Changes answer={answer} draft={draft} opens={opens} close={close} />
+          <Changes draft={draft} close={close} />
         ) : (
           <p className="px-2.5 pt-1 pb-2 text-[12.5px] text-muted-foreground">
             No changes. Editing a task’s code starts a draft.

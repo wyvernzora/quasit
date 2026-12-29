@@ -82,8 +82,8 @@ export function emptyText(set: string, usage: Usage) {
 }
 
 /**
- * What the tasks screens say when the tasks could not be read: the server's message, and when tasks read before are
- * still shown, that they may be out of date.
+ * What the tasks screens say when the tasks could not be read: the server's message, and when any tasks are shown, that
+ * they may not be up to date.
  */
-export const readFailure = (error: string, stale: boolean) =>
-  "The tasks could not be read: " + error + (stale ? ". The tasks shown were read before and may be out of date." : "");
+export const readFailure = (error: string, shown: boolean) =>
+  "The tasks could not be read: " + error + (shown ? ". The tasks shown may not be up to date." : "");

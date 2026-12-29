@@ -74,9 +74,9 @@ test("an empty list says nothing in the set matches, or across all tasks that ev
   expect(emptyText("", "all")).toBeUndefined();
 });
 
-test("a failed read of the tasks says so, and that the tasks still shown may be out of date", () => {
+test("a failed read of the tasks says so, and that the tasks still shown may not be up to date", () => {
   expect(readFailure("Service unavailable", false)).toBe("The tasks could not be read: Service unavailable");
   expect(readFailure("Service unavailable", true)).toBe(
-    "The tasks could not be read: Service unavailable. The tasks shown were read before and may be out of date.",
+    "The tasks could not be read: Service unavailable. The tasks shown may not be up to date.",
   );
 });

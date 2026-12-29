@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { type FilesAnswer, get } from "../../api/client.js";
 import { testReadiness, useCheck } from "../../draft/check.js";
+import { workingTasks } from "../../draft/overlay.js";
 import { type DraftState, loadDraft, useDraftState } from "../../draft/store.js";
+import { pathsOf } from "../../tasks/drafted.js";
 import type { ContractsAnswer } from "../../tasks/may-call.js";
 import type { Problem } from "../../settings/document.js";
 import { TaskTestPanel } from "../test-panel/view.js";
@@ -37,14 +39,17 @@ export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });
-  const paths = tasks.flatMap(each => (each.path === undefined ? [] : [each.path]));
+  const paths = pathsOf(tasks);
   const unread = draftUnread(draft);
   const found =
-    check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, paths) : noProblems;
+    check.data && task.path !== undefined
+      ? taskDiagnostics(check.data.diagnostics, task.path, workingTasks(paths, draft.files))
+      : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
       <CodeView task={task} commit={commit} files={files} check={unread ?? check} found={found} taskPaths={paths} />
       <TaskTestPanel
+        key={task.name}
         task={task}
         tasks={tasks}
         commit={commit}

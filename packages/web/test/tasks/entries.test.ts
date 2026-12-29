@@ -5,6 +5,7 @@ import {
   calledBy,
   failureTask,
   kindText,
+  rowInView,
   shows,
   startedBy,
   startedText,
@@ -100,4 +101,25 @@ test("the failure task is the one the server settings name, and none when they n
   expect(failureTask({ workflows: [], server: {} })).toBeUndefined();
   expect(failureTask({ workflows: [] })).toBeUndefined();
   expect(failureTask(undefined)).toBeUndefined();
+});
+
+test("a task its manifest renames keeps its row in view by its directory, under the name the address still has", () => {
+  const before = task("ops/a");
+  const renamed = { ...before, name: "ops/better" };
+  const rows = taskRows([task("ops/b"), renamed], undefined, []);
+  expect(rowInView(rows, "ops/a", before)?.task).toBe(renamed);
+  expect(rowInView(rows, "ops/better", before)?.task).toBe(renamed);
+  // Another address than the last task's names a task that is not there.
+  expect(rowInView(rows, "ops/c", before)).toBeUndefined();
+  expect(rowInView(rows, "ops/a", undefined)).toBeUndefined();
+});
+
+test("a name leads to the task so named alone, and a marked one to the directory whose manifest was not read", () => {
+  const unread = { ...task("ops/new"), name: "ops/~new" };
+  const rows = taskRows([task("ops/b"), unread], undefined, []);
+  expect(rowInView(rows, "ops/new", undefined)).toBeUndefined();
+  expect(rowInView(rows, "ops/~new", undefined)?.task).toBe(unread);
+  expect(rowInView(rows, "ops/~b", undefined)).toBeUndefined();
+  // The page stays open as its manifest is read.
+  expect(rowInView(taskRows([task("ops/new")], undefined, []), "ops/~new", unread)?.task.name).toBe("ops/new");
 });

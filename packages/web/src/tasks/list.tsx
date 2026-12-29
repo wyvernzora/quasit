@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { Note, PanelTitle } from "../controls/panel.js";
 
+import type { DraftMark } from "./drafted.js";
 import { emptyText, inSet, readFailure } from "./sets.js";
 import { TaskSetsPanel } from "./sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./entries.js";
@@ -24,9 +25,10 @@ interface Listed {
   readonly usage: Usage;
   readonly setUsage: (usage: Usage) => void;
   readonly shown: readonly TaskRow[];
+  readonly marks: Props["marks"];
 }
 
-function listed({ rows, set, usage, setUsage, shown }: Listed) {
+function listed({ rows, set, usage, setUsage, shown, marks }: Listed) {
   if (rows.length === 0) {
     return <Note title="The workspace has no tasks." />;
   }
@@ -41,7 +43,7 @@ function listed({ rows, set, usage, setUsage, shown }: Listed) {
           {shown.length === 0 ? (
             <Note title="No tasks match">{emptyText(set, usage)}</Note>
           ) : (
-            <TaskTable rows={shown} />
+            <TaskTable rows={shown} marks={marks} />
           )}
         </section>
       </div>
@@ -74,6 +76,8 @@ function usageSelect(usage: Usage, setUsage: (usage: Usage) => void) {
 interface Props {
   /** The rows once the tasks are read. */
   readonly rows: readonly TaskRow[] | undefined;
+  /** What the draft makes of the tasks it holds files of, by path; none while it changes nothing. */
+  readonly marks: ReadonlyMap<string, DraftMark> | undefined;
   /** The set the list is narrowed to, "" for all tasks. */
   readonly set: string;
   /** The server's refusal to list the tasks; the rows read before it, if any, are still shown. */
@@ -83,7 +87,7 @@ interface Props {
 }
 
 /** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */
-export function TaskList({ rows, set, error, settingsError }: Props) {
+export function TaskList({ rows, marks, set, error, settingsError }: Props) {
   const [usage, setUsage] = useState<Usage>("all");
   const shown = rows?.filter(row => inSet(row.task.name, set) && shows(row, usage)) ?? [];
   return (
@@ -92,12 +96,12 @@ export function TaskList({ rows, set, error, settingsError }: Props) {
       {settingsError && <p className="text-muted-foreground">The workflows could not be read: {settingsError}</p>}
       {error !== undefined && (
         <Note title={readFailure(error, rows !== undefined)} alert>
-          The problems button in the header lists what the server reports.
+          {marks ? undefined : "The problems button in the header lists what the server reports."}
         </Note>
       )}
       {rows === undefined
         ? error === undefined && <p className="text-muted-foreground">Reading the tasks…</p>
-        : listed({ rows, set, usage, setUsage, shown })}
+        : listed({ rows, set, usage, setUsage, shown, marks })}
     </Page>
   );
 }

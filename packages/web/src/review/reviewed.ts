@@ -1,19 +1,19 @@
 import type { DraftState } from "../draft/store.js";
-import type { TaskEntry, TasksAnswer } from "../tasks/entries.js";
+import { owningTasks } from "../tasks/drafted.js";
+import type { TaskEntry } from "../tasks/entries.js";
+import type { WorkingTasks } from "../tasks/working.js";
 
 import { changedPaths, type Owned } from "./owners.js";
 
-/** The deployed tasks as last read, or why they could not be, and how to read them again. */
-export interface TasksRead {
-  readonly data?: TasksAnswer;
-  readonly error?: string;
+/** The working state's tasks as last read, or why they could not be, and how to read them again. */
+export interface TasksRead extends Pick<WorkingTasks, "data" | "published" | "error"> {
   readonly reload: () => void;
 }
 
 /** What the review is drawn from. */
 export interface Reviewed {
   readonly commit: string;
-  /** The deployed tasks, none when they could not be read. */
+  /** The tasks that own the changed paths, those the draft deletes included, none when they could not be read. */
   readonly listed: readonly TaskEntry[] | undefined;
   /** The draft's changed paths, sorted, with their owners. */
   readonly owned: readonly Owned[];
@@ -26,10 +26,11 @@ export interface Reviewed {
 export function reviewed(
   commit: string | undefined,
   { status, files }: Pick<DraftState, "status" | "files">,
-  { data, error }: Omit<TasksRead, "reload">,
+  tasks: Omit<TasksRead, "reload">,
 ): Reviewed | undefined {
-  if (commit === undefined || status !== "read" || (data === undefined && error === undefined)) {
+  if (commit === undefined || status !== "read" || (tasks.data === undefined && tasks.error === undefined)) {
     return undefined;
   }
-  return { commit, listed: data?.tasks, owned: changedPaths(files, data?.tasks ?? []) };
+  const listed = tasks.data && owningTasks(tasks, files);
+  return { commit, listed, owned: changedPaths(files, listed ?? []) };
 }

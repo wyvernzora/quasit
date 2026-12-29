@@ -1,23 +1,20 @@
 import { Page, PageHeader } from "../controls/page-header.js";
+import type { DraftFiles } from "../draft/server.js";
 import { RevertTask } from "../draft/revert-task.js";
 import { TextLink } from "../controls/text-link.js";
 
-import type { TaskEntry, TasksAnswer } from "./entries.js";
-
-export interface TasksRead {
-  readonly data?: TasksAnswer;
-  readonly error?: string;
-}
+import { deletedTasks } from "./drafted.js";
+import type { WorkingTasks } from "./working.js";
 
 interface Missing {
   readonly name: string;
-  readonly tasks: TasksRead;
-  /** The task, when the draft deletes its manifest. */
-  readonly deletedTask: TaskEntry | undefined;
+  readonly tasks: WorkingTasks;
+  readonly files: DraftFiles;
   readonly paths: readonly string[];
 }
 
-export function missingTaskPage({ name, tasks, deletedTask, paths }: Missing) {
+export function missingTaskPage({ name, tasks, files, paths }: Missing) {
+  const deletedTask = deletedTasks(tasks, files).find(task => task.name === name);
   return (
     <Page label={"Task " + name}>
       <PageHeader title={tasks.data ? "No such task" : "Task " + name} />
@@ -34,7 +31,7 @@ export function missingTaskPage({ name, tasks, deletedTask, paths }: Missing) {
   );
 }
 
-function missingText(name: string, tasks: TasksRead, deleted: boolean) {
+function missingText(name: string, tasks: WorkingTasks, deleted: boolean) {
   if (deleted) {
     return "The draft deletes the task " + name + ". ";
   }

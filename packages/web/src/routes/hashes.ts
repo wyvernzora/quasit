@@ -106,6 +106,10 @@ export function runHash(runId: string, invocationId?: string) {
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
 
+/** The hash of the same place on a task's page, `hash` naming it `before`, once the task is named `name`, if it is. */
+export const renamedHash = (hash: string, before: string, name: string | undefined) =>
+  name === undefined || name === before ? undefined : [taskHash(name), ...hash.split("/").slice(2)].join("/");
+
 /** The hash of a task's History tab with one of its commits selected. */
 export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 

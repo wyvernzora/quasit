@@ -58,6 +58,8 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
       reverting: state.reverts.length > 0,
     }),
     overlay: () => overlayOf(state),
+    /** The files the server is known to hold, the same map until it answers with others. */
+    stored: () => state.base.overlay,
     /** The page's text of the file at `path`, written once typing pauses; a text equal to Published's takes it out. */
     type: (path: string, text: string, published: string | undefined) => {
       typeText(state, options, path, text === published ? undefined : text);

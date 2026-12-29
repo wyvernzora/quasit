@@ -28,7 +28,11 @@ const workflows: Workflow[] = [
 ];
 
 test("a draft is reviewed over tasks that could not be read: directories own its files and no workflow is named", () => {
-  const review = reviewed(commit, draft, { error: "invalid: tasks/helpdesk/triage/task.yaml: Expected a mapping" });
+  const review = reviewed(commit, draft, {
+    data: undefined,
+    published: undefined,
+    error: "invalid: tasks/helpdesk/triage/task.yaml: Expected a mapping",
+  });
   const { owned = [], listed } = review ?? {};
   expect(reviewSub(commit, owned)).toBe("On top of Published 0123456 · 2 changed files in route, triage");
   expect(messagePrefill(owned)).toBe("Update 2 files");
@@ -41,15 +45,34 @@ test("a draft is reviewed over tasks that could not be read: directories own its
   );
 });
 
+test("a task the draft deletes is told apart from the task around it also while Published's tasks are unknown", () => {
+  const files = new Map([
+    ["tasks/a/task.ts", "a1"],
+    ["tasks/a/b/task.yaml", null],
+    ["tasks/a/b/task.ts", null],
+  ]);
+  const read = { data: { tasks: [{ ...triage, name: "a", path: "tasks/a" }] }, published: undefined };
+  const { owned = [] } = reviewed(commit, { ...draft, files }, read) ?? {};
+  expect(owned.map(({ label }) => label)).toEqual(["b/task.ts", "b/task.yaml", "a/task.ts"]);
+});
+
 test("tasks that were read own their files, and their workflows are named", () => {
-  const { owned = [], listed } = reviewed(commit, draft, { data: { tasks: [triage] } }) ?? {};
+  const { owned = [], listed } = reviewed(commit, draft, { data: { tasks: [triage] }, published: undefined }) ?? {};
   expect(reviewSub(commit, owned)).toBe("On top of Published 0123456 · 2 changed files in sorting, route");
   expect(reachedWorkflows(workflows, listed, owned)).toEqual(["sort-new"]);
 });
 
 test("there is no review until the commit and the draft are read and the read of the tasks has ended", () => {
-  const read = { data: { tasks: [triage] } };
+  const read = { data: { tasks: [triage] }, published: undefined };
   expect(reviewed(undefined, draft, read)).toBeUndefined();
   expect(reviewed(commit, { ...draft, status: "unread" }, read)).toBeUndefined();
-  expect(reviewed(commit, draft, {})).toBeUndefined();
+  expect(reviewed(commit, draft, { data: undefined, published: undefined })).toBeUndefined();
+});
+
+test("a task the draft deletes still owns its files, and its workflows are named", () => {
+  const deleting = { ...draft, files: new Map([["tasks/helpdesk/triage/task.yaml", null]]) };
+  const read = { data: { tasks: [] }, published: { tasks: [triage] } };
+  const { owned = [], listed } = reviewed(commit, deleting, read) ?? {};
+  expect(owned.map(({ task }) => task)).toEqual(["support/sorting"]);
+  expect(reachedWorkflows(workflows, listed, owned)).toEqual(["sort-new"]);
 });

@@ -18,7 +18,8 @@ export interface PublishedState {
 let state: PublishedState = { round: 0 };
 const listeners = new Set<() => void>();
 
-const subscribe = (listener: () => void) => {
+/** Hear of each change of what is shown, until the function it returns is called. */
+export const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
