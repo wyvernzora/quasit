@@ -22,7 +22,6 @@ const usage = {
   complete: true,
 } as const;
 const value = { b: [0, null], a: "text" };
-const digest = "A".repeat(43);
 const sha256 = "0123456789abcdef".repeat(4);
 const snapshot = { tasks: [sha256] };
 const test = { live: ["kv/*"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
@@ -38,7 +37,6 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     { at, name: "kv/get", driver: "host" },
     {
       at,
-      queuedAt: at - 1,
       name: "jobs/two",
       driver: "typescript",
       revision: "r1",
@@ -50,12 +48,12 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   ],
   result: [
     { at, status: "succeeded", output: value },
-    { at, status: "failed", error: "tool", errorText: "what the tool said" },
-    { at, status: "cancelled", error: "cancelled" },
+    { at, status: "failed", error: "tool", message: "Tool failed: a", errorText: "what the tool said" },
+    { at, status: "cancelled", error: "cancelled", message: "" },
   ],
   close: [
-    { at, status: "succeeded", output: value, usage },
-    { at, status: "failed", error: "limit", usage: { input: 1, complete: false } },
+    { at, status: "succeeded", output: value },
+    { at, status: "failed", error: "limit", message: "Task failed: a" },
   ],
   message: [
     { at, message: { role: "system", text: "a" } },
@@ -75,7 +73,6 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     { at, message: { role: "tool", callId: "1", name: "kv", text: "c", isError: false } },
   ],
   retry: [retry],
-  end: [{ at, calls: 0, resultDigest: digest }],
 };
 const cases = (Object.keys(bodies) as FrameKind[]).flatMap(kind => bodies[kind].map(body => [kind, body] as const));
 
@@ -94,6 +91,34 @@ it.each(cases)("a frame of kind %s comes back as it was", async (kind, body) => 
   const text = (of: unknown) => encodeJson(of as Json, 10_000);
   expect(text(opened)).toBe(text(body));
 });
+
+const zeros = { positive: 0, negative: -0, listed: [-0, 0] };
+const text = '\ud800 \u0000 \u001f " \\ \u2028 é 😀';
+const message = "\u0000".repeat(1024);
+
+it.each<[string, FrameKind, object]>([
+  ["an open", "open", { at, name: text, driver: "host", input: { zeros, [text]: text } }],
+  ["the open of a refused call", "open", { at, name: "a", driver: "host" }],
+  ["the open of a call with an input that is no object", "open", { at, name: "a", driver: "host", input: [-0] }],
+  ["a result", "result", { at, status: "succeeded", output: { zeros, [text]: text } }],
+  ["a refused call's result", "result", { at, status: "failed", error: "limit", message }],
+  ["a failed call's result", "result", { at, status: "failed", error: "tool", message, errorText: text }],
+  ["a close", "close", { at, status: "succeeded", output: { zeros, [text]: text } }],
+])("%s comes back exactly, to the sign of a zero and a lone surrogate", async (_, kind, body) => {
+  const sealed = await sealFrame({ kind, path }, body as never, sealing);
+  expectIdentical(await openFrame(sealed, { kind, path }, sealing), body);
+});
+
+function expectIdentical(opened: unknown, given: unknown) {
+  if (typeof given !== "object" || given === null) {
+    expect(Object.is(opened, given), `${String(opened)} is ${String(given)}`).toBe(true);
+    return;
+  }
+  expect(Object.keys(opened as object)).toEqual(Object.keys(given));
+  for (const [key, member] of Object.entries(given)) {
+    expectIdentical((opened as Record<string, unknown>)[key], member);
+  }
+}
 
 it("a frame does not open as another kind, at another path or for another lineage", async () => {
   const sealed = await sealFrame({ kind: "open", path }, { at, name: "a", driver: "host" }, sealing);
@@ -120,18 +145,19 @@ it.each([
   ["open", { at, name: { sentinel: 1 }, driver: "host" }],
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],
   ["open", { at, name: "a", driver: "host", readOnly: false }],
-  ["open", { at, name: "a", driver: "host", input: "sentinel" }],
+  ["open", { at, name: "a", driver: "host", queuedAt: at }],
   ["result", { at, status: "sentinel" }],
   ["result", { at, status: "succeeded" }],
   ["result", { at, status: "succeeded", output: {}, error: "tool" }],
-  ["result", { at, status: "failed", error: "sentinel" }],
-  ["close", { at, status: "failed", error: "tool", errorText: "sentinel" }],
-  ["close", { at, status: "succeeded", output: {}, usage: { complete: true } }],
+  ["result", { at, status: "succeeded", output: "sentinel" }],
+  ["result", { at, status: "failed", error: "sentinel", message: "" }],
+  ["result", { at, status: "failed", error: "tool" }],
+  ["result", { at, status: "failed", error: "tool", message: "sentinel".repeat(129) }],
+  ["close", { at, status: "failed", error: "tool", message: "", errorText: "sentinel" }],
+  ["close", { at, status: "succeeded", output: {}, usage }],
   ["message", { at, message: { role: "sentinel" } }],
   ["message", { at, message: { role: "assistant", content: [{ type: "sentinel" }], stopReason: "stop" } }],
   ["retry", { at, reason: "sentinel" }],
-  ["end", { at, calls: -1, resultDigest: digest }],
-  ["end", { at, calls: 1, resultDigest: "sentinel" }],
   ["envelope", { task: "sentinel", input: {} }],
   ["envelope", { task: "sentinel", input: {}, snapshot: { ...snapshot, overlayDigest: sha256 } }],
   ["envelope", { task: "a", input: {}, snapshot: { tasks: [sha256, "sentinel"] } }],

@@ -11,6 +11,8 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const text = { type: "string" };
 const json = { type: "object" };
+/** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
+const anyJson = {};
 const time = { type: "number" };
 const flag = { const: true };
 const count = { type: "integer", minimum: 0 };
@@ -41,7 +43,12 @@ const usage = {
 };
 
 const success = { at: time, status: { const: "succeeded" }, output: json };
-const failure = { at: time, status: { enum: ["failed", "cancelled"] }, error: { enum: Object.values(codes) } };
+const failure = {
+  at: time,
+  status: { enum: ["failed", "cancelled"] },
+  error: { enum: Object.values(codes) },
+  message: { type: "string", maxLength: 1024 },
+};
 
 const part = tagged("type", [
   closed({ type: { const: "text" }, text }),
@@ -54,12 +61,11 @@ const message = tagged("role", [
 ]);
 
 const callOptions = {
-  queuedAt: time,
   revision: text,
   readOnly: flag,
   mode: { enum: ["pinned", "mocked", "live", "refused"] },
   unlisted: flag,
-  input: json,
+  input: anyJson,
 };
 
 const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
@@ -74,10 +80,9 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
   open: closed({ at: time, name: text, driver: text }, callOptions),
   result: tagged("status", [closed(success), closed(failure, { errorText: text })]),
-  close: tagged("status", [closed(success, { usage }), closed(failure, { usage })]),
+  close: tagged("status", [closed(success), closed(failure)]),
   message: closed({ at: time, message }),
   retry: closed({ at: time, reason: { enum: retryReasons } }),
-  end: closed({ at: time, calls: count, resultDigest: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" } }),
 };
 
 export const isFrameKind = (kind: string) => Object.hasOwn(bodies, kind);

@@ -2417,9 +2417,11 @@ read from the configuration, and no run goes through them.
   before a refusal. Whoever seals or opens a frame names its ceiling. The encoded text can be longer
   than what it came from, since a number such as `1e20` is written out in 21 digits.
 - **Frames.** Each record is a frame of one kind: a run's `envelope`, a call's `open`, `result` or
-  `close`, a `message`, a `retry` and the run's `end`. It is checked against its kind's schema when
-  it is written and when it is read. A refusal names the rule that was broken and quotes nothing of
-  the frame.
+  `close`, a `message` and a `retry`. An `open`, a `result` and a `close` hold what core records at
+  that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
+  that is when the call was issued, for a `close` when the task ended. A frame is checked against its
+  kind's schema when it is written and when it is read. A refusal names the rule that was broken and
+  quotes nothing of the frame.
 - **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
   subject, which reveals nothing of it. The versions are the server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that

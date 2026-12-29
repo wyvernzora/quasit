@@ -58,7 +58,7 @@ const carrying = (carrier: Carrier) => async (envelope: unknown) => {
       fail(text);
     } catch (error) {
       const errorText = (error as Error).message;
-      return carrier.write(lineage, resultHead, { at, status: "failed", error: "tool", errorText });
+      return carrier.write(lineage, resultHead, { at, status: "failed", error: "tool", message: text, errorText });
     }
   });
   const third = step(() => {
