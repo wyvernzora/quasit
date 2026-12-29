@@ -171,6 +171,16 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   has been read again. Typing that older text back and saving then closes the field without a
   request or a word, and the draft keeps the newer one. Typing any other text first, or reverting
   the task, gets around it. A fix would compare with the file once it has been read.
+- **A cancelled replay goes on running on the server.** The server cannot stop a run, so cancelling
+  the replay of a saved case in the page only stops watching it. Cancelling and starting again
+  several times leaves several runs going at once, and the server has no cap on them. Each keeps
+  using the server, and an inference session when its task opens one, until it ends or its own time
+  limit ends it. A fix would cancel the run on the server, once runs can be cancelled.
+- **Results of cases that are gone are kept for the life of the page.** The page keeps the last
+  result of each saved case it ran by the case's path, with the draft's files it was computed on
+  (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
+  number of different case files run, and a reload empties it. A fix would drop the results whose
+  case no listing shows.
 
 ## Build
 
