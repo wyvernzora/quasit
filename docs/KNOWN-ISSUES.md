@@ -329,9 +329,14 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 - **A field in error may already have changed the draft.** The Limits panel writes at every keystroke
   that reads (`packages/web/src/task/limits/edit.ts`). With `30s` cleared and `45` typed, the field
   shows `45` with an error while the draft has no `timeoutMs`; `1m30s` typed over the old time shows
-  an error while the draft holds 60000, and `1.5` in a count while it holds 1. It bites whoever leaves
-  the field like that: the draft's review shows what the draft holds, and so does the field, without
-  the error, when the tab is shown again. A fix would write when the field is left.
+  an error while the draft holds 60000, and `1.5` in a count while it holds 1. The Contract panel does
+  the same with every text that is a YAML mapping (`packages/web/src/task/contract/edit.ts`): with
+  `type: object` typed and then `x: [` under it, the box shows both lines with an error while the
+  draft holds `x:` without a value under the first, since that was a mapping before the `[`. A box in
+  error also keeps its text when that schema is changed
+  elsewhere, and its next keystroke that parses writes over that change. It bites whoever leaves the
+  field like that: the draft's review shows what the draft holds, and so does the field, without the
+  error, when the tab is shown again. A fix would write when the field is left.
 - **Clearing a limit can take more than its line, or be refused.** With the limit go a comment that
   stands alone between its key and its number, the anchor of its key (`&key timeoutMs: 5`), which the
   panel accepts though it refuses an anchored number, and the file's byte-order mark when `limits` is
@@ -341,13 +346,68 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   it is refused, in words that say the file has no limits that can be changed here, though changing
   the number works. It bites files written by hand in these ways. A fix, in
   `packages/web/src/manifest/limits.ts`, would keep those parts, and word that refusal for what it is.
+- **A comment under a schema in flow style can be lost.** In `input: { type: object }` with an indented
+  comment on the next line, the comment is no part of the schema. Once a change moves the schema below
+  its key, the comment reads as the schema's last line, though the box does not show it yet. The next
+  keystroke in the box still starts from the file as it was; one made after an edit of another box or
+  panel does not, and takes the comment out. The move also cuts the spaces at the end of a comment on
+  the key's own line: `input: {} # hello   ` becomes `input: # hello`. It bites a file with such
+  comments, edited so. A fix would keep the comment below apart when the schema moves, in
+  `packages/web/src/manifest/contract.ts`, and the spaces in `places.ts` beside it.
+- **Some YAML cannot stand in the Contract panel's boxes.** A schema that ends in a text written as
+  `|+`, with blank lines after it, is refused when typed, and the panel shows no boxes when the file
+  has it. An anchor typed over a schema whose key has one is refused too. The error says that the text
+  cannot stand in the file, not which part of it. It bites whoever writes such YAML, which the Code
+  tab takes. A fix would give those blank lines to the schema in
+  `packages/web/src/manifest/places.ts`.
+- **A schema put back after its key left the draft goes at the file's end.** With `input` deleted in
+  the Code tab and Published's schema typed into the empty box, the file has the same content in
+  another order, so it stays in the draft. It bites whoever does that; reverting the task gives the
+  file back. A fix would put the key where Published has it.
+- **A missing schema cannot be added to every `task.yaml`.** Where the file ends in the marker `...`,
+  or its top-level keys are all indented, a schema typed into the empty box is refused, since its key
+  would go on a line of its own at the file's end. The error, "This cannot stand in task.yaml as it is
+  written.", blames the text typed, which is sound. It bites files written so; the Code tab takes the
+  change. A fix, in `packages/web/src/manifest/contract.ts`, would put the key after the last one, as
+  deep as that.
+- **The Contract panel's chip takes a key without a value for a missing one.** Both show as an empty
+  box, and the chip compares what the boxes show (`packages/web/src/task/contract/edit.ts`): a draft
+  that only adds `output:` to the file reads "Same as Published, in draft". It bites whoever adds or
+  removes such a key in the Code tab. A fix would also compare which keys the files have.
+- **The Limits and Contract panels are missing while any published task is broken.** The server
+  answers no deployed files while a deployed task does not load, and both panels then show only that
+  the files could not be read, on every task's page, also when the draft holds the task's `task.yaml`
+  (`packages/web/src/task/manifest/file.tsx`). It bites until the broken task is repaired, which the
+  Code tab, which shows the draft's file, still allows. A fix would show the panels over the draft's
+  file, under the failure, as the Code tab does.
+- **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
+  line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
+  for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes
+  and says to edit the file in the Code tab. A comment after a schema that begins with a tab is left
+  out of the box and stays when the schema is cut. A fix would tell a comment from a text's line by the
+  parsed document.
+- **The box for a whole `task.yaml` goes away while it is typed in.** The Contract panel shows it only
+  while the file does not parse, so the keystroke that repairs the file replaces it by the two boxes,
+  and the focus is lost. It also writes every line break as the file's first one, so a file that mixes
+  them has more lines changed than were typed in. It bites whoever repairs a file there and types on.
+  A fix would keep the box until the focus leaves it.
+- **A server without `--overlays` does not say that a schema breaks a rule.** It goes on listing
+  Published's tasks while the draft holds `type: strin`, so nothing stands under the Contract panel's
+  boxes and the page keeps every tab. It bites a server with drafts started so. A fix would have the
+  server check a draft it does not run.
+- **The line named for one indented too far differs from the server's.** For a `properties:` one space
+  deeper than the `type: object` above it, the Contract panel names its line, and the page's header
+  and the Code tab, which show the server's message, name the line above, where the YAML library sees
+  the fault begin. It bites whoever compares the two. A fix would choose the line in
+  `packages/catalog/src/manifest/yaml.ts` as `packages/web/src/manifest/document.ts` does.
 - **The forms change a `task.yaml` that the server refuses for a number that is not finite.** With
-  `tools: .inf` in the file, the Limits panel and the description's field read and change it, while
-  the server's reader refuses it (`packages/catalog/src/manifest/yaml.ts`). Where the server lists
-  the draft's tasks it bites only in the moment after such a number is typed in the Code tab: once
-  the tasks have been read again, the task does not load and its page has neither form. A server with
-  drafts and without `--overlays` goes on listing Published's tasks, so there the forms stay and
-  change the file for as long as the draft holds the number. A fix would refuse such a number in
+  `tools: .inf` in the file, the Limits panel, the Contract panel and the description's field read and
+  change it, while the server's reader refuses it (`packages/catalog/src/manifest/yaml.ts`). Where the
+  server lists the draft's tasks, the task no longer loads once they have been read again: the
+  description has no field then, and the two panels go on changing the file, with the server's reason
+  under the Contract panel's boxes. A server with drafts and without `--overlays` goes on listing
+  Published's tasks, so there all three stay and nothing says why the file is refused. It bites
+  whoever types such a number in the Code tab. A fix would refuse it in
   `packages/web/src/manifest/document.ts`.
 - **A limit's field that was just cleared goes away when the window loses the focus.** The field of a
   limit other than the timeout stays without its limit only while it has the focus, and another
@@ -356,9 +416,9 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   clears a field and looks the new number up elsewhere. A fix would keep the field until the focus
   goes to another part of the page.
 - **A task's page over a working tree reads every file twice.** It reads them for the task's cases
-  and again for the Limits panel each time the Overview tab is shown, though there the panel is
-  read-only. A commit's files are read once and shared; a working tree has no commit to keep them
-  by. It bites a large workspace served without `--ref`. A fix would hand the panel what
+  and again for the Limits and Contract panels each time the Overview tab is shown, though there both
+  are read-only. A commit's files are read once and shared; a working tree has no commit to keep them
+  by. It bites a large workspace served without `--ref`. A fix would hand the panels what
   `packages/web/src/task/cases/use-cases.ts` has read.
 
 ## Build
