@@ -444,6 +444,52 @@ history cannot be written fails or is refused as with any history store, `GET /r
 At shutdown the database closes last, after the engine has drained and the connections have
 closed, so cancelled runs and notifications record their outcomes.
 
+## Durable runs
+
+`src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
+its journal in Postgres, so that a run outlives the process that started it. The server does not
+use it yet: every run described in this document is started as before.
+
+`openDurableRuns` launches the library on a database and is given one function, the body of every
+run, which gets the run's ID and its input, a string, and answers a string. The library creates its
+tables in the schema `dbos`, and the database too if there is none. A process has the library open
+once at a time.
+
+- `start` puts a run on the queue under an ID the caller chose and resolves once it is committed. An
+  ID in use answers `existing` and changes nothing. A run has a timeout, which counts from when it is
+  first taken off the queue, and flat attributes, which `list` reads and filters by without reading
+  an input or a result.
+- The library looks at the queue from its launch on, so it may take runs off it before `ready()`,
+  but none begins before that: until then those taken wait, holding a place and using up their
+  timeout. One the library has cancelled by then does not begin. The library looks for passed
+  timeouts about once a second, so a run can still begin, and end, shortly after its own.
+- A run that a process left unfinished is taken up again under its ID by the next launch. Steps that
+  completed are not executed again. After 100 such recoveries the library gives the run up. Each
+  launch that takes a run off the queue counts, one that closes before `ready()` included.
+- `engineEpoch` says what an unfinished run can be replayed by, and does not depend on the commit of
+  the tasks. A process executes only runs of its own epoch. `listOtherEpochs` lists the unfinished
+  runs of the others, which stay as they are for a process of theirs, except that the library
+  cancels a run whose timeout has passed whatever its epoch. The queue's settings are stored once,
+  for every epoch, and each launch writes its own: two processes running at once would both follow
+  those of the later launch.
+- `close` refuses starts, results and lists, takes nothing more off the queue, waits up to the grace
+  it is given for the runs that have begun and cancels none: one still running stays pending for the
+  next launch, unless its timeout passes during the wait. So does one taken off the queue just as
+  the close began: it does not begin, but after `ready()` the library waits for it, so such a close
+  takes its whole grace. The grace is therefore best finite: a longer one is cut to the library's
+  longest timer, about 24.8 days. It counts from when the library's look at the queue that was under
+  way has ended, which a slow database delays.
+- A body still executing when the grace ends goes on until the process ends. Once the close has
+  ended the library refuses its later steps. If the same process launches again and takes the run
+  up, a step that the new body has not completed yet still executes in the old one and only its
+  result is refused, so it may be executed twice.
+
+The library's hosted services, enterprise features and telemetry export are off, and none of its
+environment variables decides anything. It connects to the database server only: each launch first
+connects to the database `postgres` there, to see whether the one it is given exists, and then to
+that one. If the login has no access to `postgres`, the library writes a warning and the launch goes
+on. The library writes nothing below a warning to the console.
+
 ## Health check
 
 With `--health-port <n>`, a port from 0 to 65535, the server answers HTTP on that port, and the
