@@ -367,7 +367,9 @@ failure of <run>"), when, how long it took, and the commit or "a draft". A run t
 error before its first call says so under the header with the error's code, the only part of it
 the trace keeps. **Open task** opens the
 task's page. **Start a test from this run** opens the task's Code tab with the run in its test
-panel, as [the panel](#tasks) takes one, and a toast says that nothing has run. **Run again** posts the root's input to `POST /runs` for the same task and opens the
+panel, as [the panel](#tasks) takes one, and a toast says that nothing has run; it is disabled, its tooltip
+saying why, while the [working state](#the-working-states-tasks) has no such task or the task does
+not load. **Run again** posts the root's input to `POST /runs` for the same task and opens the
 new run if the run's page is still in view when the answer comes; it is enabled only for a run a
 person started by hand, not a test, whose input the trace recorded whole, and disabled while its
 request is in flight, also after leaving the run's page and opening it again, so one press starts one run. With no answer from the
