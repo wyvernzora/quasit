@@ -302,7 +302,7 @@ it("does not begin a call of a task past its deadline, though its driver still r
   };
   const made = world({ root });
   const slow = hostTool("t/a", (_input, signal) => setTimeout(1000, {}, { signal, ref: false }));
-  const revisions = family.map(one => limited(one, { timeoutMs: 40 }));
+  const revisions = family.map(one => limited(one, { timeoutMs: 300 }));
   const { result, journal } = attempt({ ...made, revisions, tools: [slow, ...(made.tools ?? []).slice(1)] });
   await expect(result).rejects.toMatchObject({ code: codes.timeout });
   expect(outline(journal.records).slice(-2)).toEqual(["4 result 0/1 cancelled", "5 close 0 failed"]);
