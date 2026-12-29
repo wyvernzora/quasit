@@ -252,22 +252,6 @@ test("no control the server or the checkout sent reaches the terminal", async ()
   ]);
 });
 
-test("a case of a directory whose manifest names another task fails, and the others still run", async () => {
-  const workspace = await directory({
-    "tasks/a/task.yaml": "name: b\ndescription: x\n",
-    "tasks/a/cases/x.json": "{}",
-    "tasks/c/task.yaml": yaml,
-    "tasks/c/cases/x.json": "{}",
-  });
-  const { url, bodies } = await casesServer(() => succeeded({}));
-  expect(await capture(testCommand, ["--server", url, "--workspace", workspace])).toEqual({
-    status: 1,
-    log: ["FAIL a x", `  The task.yaml in ${join(workspace, "tasks/a")} names another task than "a"`, "ok c x"],
-    error: [],
-  });
-  expect(bodies.map(({ task }) => task)).toEqual(["c"]);
-});
-
 test("a case nested deeper than a case may nest fails alone, and the others still run", async () => {
   const deep = "[".repeat(10_000) + "]".repeat(10_000);
   const workspace = await directory({

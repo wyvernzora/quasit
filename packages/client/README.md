@@ -4,8 +4,8 @@ The command-line client of the server's [HTTP API](../server/README.md#http-api)
 operation is an operation of the server, so the client holds no logic of its own: a command sends
 requests and prints the answers, `check` also writes the answer's generated types, `run` waits
 for the run it starts and `publish` replays the saved cases before it pushes the checkout's changes. The `quasit` executable of [`@quasit/server`](../server/README.md)
-runs the client's commands, and the package depends on Node, on `yaml`, which reads the `name` of
-a task's manifest and a settings file, on [`@quasit/api`](../api/README.md), whose generated
+runs the client's commands, and the package depends on Node, on `yaml`, which reads a settings
+file, on [`@quasit/api`](../api/README.md), whose generated
 functions make its requests, and on [`@quasit/catalog`](../catalog/README.md), whose rule for a case
 file it reads and writes cases by, so the client and the server judge a case alike.
 
@@ -108,9 +108,7 @@ told and answered, and a refused call shows as a call with `mode: "refused"` tha
 
 `--workspace` names the root of a checkout of the workspace and defaults to the current directory.
 It is read to find a case and to [send its changes](#send-a-checkouts-changes). A task's cases are found by its directory, `tasks/<task>/`,
-when it holds a `task.yaml`, and a case of a directory whose manifest gives
-another `name` is refused, since it would run that other task; a manifest that is not YAML is left
-to the server, which refuses it. No directory from the workspace
+when it holds a `task.yaml`, which the client does not read. No directory from the workspace
 down to the case file, nor the file, may be a symbolic link, so no case is read or written outside
 the workspace. The URL rule, the refusal of a redirect and the failure
 lines of `list` apply to every request, and a usage error prints the command's usage line.
@@ -193,8 +191,8 @@ case names, waited for as `run` waits. It passes when the run succeeded and, whe
 Each case prints one line, `ok <task> <name>` or `FAIL <task> <name>`, and a failure prints its
 reasons below it, indented: the run that failed with its failure code and the target of the first
 call that failed, the expected and the actual output, each with its keys sorted, or why the case
-file could not be used. Whatever goes wrong with one case, such as a malformed file, one nested
-deeper than a case may nest or a directory whose manifest names another task, fails that case only. A task or
+file could not be used. Whatever goes wrong with one case, such as a malformed file or one nested
+deeper than a case may nest, fails that case only. A task or
 case name holding a character JSON escapes is printed JSON-quoted, a failure code is printed only
 when it has the API's shape, and every control in a reason is escaped, so nothing from the server
 or the checkout acts on the terminal. The command exits with
@@ -327,8 +325,7 @@ failure at any of them prints one line on stderr, exits with status 1 and sends 
    [`test`](#replay-the-cases) with no task named does, and prints the same lines on stdout. These
    are the cases of the commit with the difference over them, each beside a `task.yaml` and none
    inside the `cases/` of a task, where the server finds no task, read as
-   the push holds them, the difference's text or the commit's, with the manifest the push holds
-   too: a case file the checkout changes after the difference was computed is not read again, and
+   the push holds them, the difference's text or the commit's: a case file the checkout changes after the difference was computed is not read again, and
    an ignored one, which the push does not carry, is not replayed. A committed file that is not
    UTF-8 fails its case with
    `The file "<path>" of the commit <first 12 characters> could not be read as UTF-8 text`. A case

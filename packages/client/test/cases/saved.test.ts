@@ -267,15 +267,3 @@ test("--save-case into a task directory that is a symbolic link is refused befor
   expect(fetching).not.toHaveBeenCalled();
   expect(await readdir(join(outside, "tasks/a/b"))).toEqual(["task.yaml"]);
 });
-
-test("--save-case into a directory whose manifest names another task is refused before the run starts", async () => {
-  const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
-  const workspace = await directory({ "tasks/a/b/task.yaml": "name: other\ndescription: x\n" });
-  expect(await capture(runCommand, ["a/b", "--workspace", workspace, "--save-case", "x"])).toEqual({
-    status: 1,
-    log: [],
-    error: [`The task.yaml in ${join(workspace, "tasks/a/b")} names another task than "a/b"`],
-  });
-  expect(fetching).not.toHaveBeenCalled();
-  expect(await readdir(join(workspace, "tasks/a/b"))).toEqual(["task.yaml"]);
-});

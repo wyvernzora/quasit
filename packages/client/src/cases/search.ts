@@ -4,7 +4,6 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import type { Case } from "@quasit/catalog";
 
 import { readCaseFile } from "./files.js";
-import { checkTaskName } from "./manifest.js";
 
 /** A case file found, with the task it belongs to, its name and how to read it, rejecting with why it is no case. */
 export interface FoundCase {
@@ -43,11 +42,7 @@ export async function findCases(workspace: string): Promise<FoundCase[]> {
     }
     const task = relative(tasksRoot, directory).split(sep).join("/");
     const path = join(entry.parentPath, entry.name);
-    const read = async () => {
-      await checkTaskName(directory, task);
-      return readCaseFile(path);
-    };
-    found.push({ task, name: entry.name.slice(0, -".json".length), read });
+    found.push({ task, name: entry.name.slice(0, -".json".length), read: () => readCaseFile(path) });
   }
   return found.sort(caseOrder);
 }

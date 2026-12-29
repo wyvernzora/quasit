@@ -6,8 +6,6 @@ import { type Case, caseName, caseText, parseCase } from "@quasit/catalog";
 
 import { ClientError } from "../server/request.js";
 
-import { checkTaskName } from "./manifest.js";
-
 /** A segment of a task name as the catalog accepts one, so a name cannot leave `tasks/` either. */
 const taskNameSegment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 
@@ -31,9 +29,8 @@ const isRealFile = async (path: string) => {
 };
 
 /**
- * The directory of the task `task` in the workspace at `workspace`, `tasks/<task>`, when it holds a `task.yaml` whose
- * manifest names that task. No component below the workspace may be a symbolic link, so a case is never read or
- * written outside it.
+ * The directory of the task `task` in the workspace at `workspace`, `tasks/<task>`, when it holds a `task.yaml`.
+ * No component below the workspace may be a symbolic link, so a case is never read or written outside it.
  */
 export async function taskDirectory(workspace: string, task: string) {
   const parts = task.split("/");
@@ -47,7 +44,6 @@ export async function taskDirectory(workspace: string, task: string) {
       throw new ClientError(step + " is a symbolic link or no directory");
     }
   }
-  await checkTaskName(directory, task);
   return directory;
 }
 

@@ -122,36 +122,22 @@ test("an input file holding a number too large to be finite is refused before an
   expect(fetching).not.toHaveBeenCalled();
 });
 
-test("a case of a directory whose manifest names another task is refused and nothing is sent", async () => {
+test("a case of a directory whose manifest is not YAML is sent, since the server refuses it", async () => {
   const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
-  const workspace = await directory({
-    "tasks/a/task.yaml": "name: b\ndescription: x\n",
-    "tasks/a/cases/x.json": "{}",
-    "tasks/c/task.yaml": "name: c\ndescription: x\n",
-    "tasks/c/cases/x.json": "{}",
-    "tasks/d/task.yaml": "name: [\n",
-    "tasks/d/cases/x.json": "{}",
-  });
-  const failing = async (name: string) =>
-    (await capture(runCommand, [name, "--case", "x", "--workspace", workspace])).error;
-  expect(await failing("a")).toEqual([`The task.yaml in ${join(workspace, "tasks/a")} names another task than "a"`]);
-  expect(fetching).not.toHaveBeenCalled();
-  // A manifest that names its own task is read as usual, and the run is sent, as it is for a manifest that is not YAML,
-  // which the server refuses.
-  await failing("c");
+  const workspace = await directory({ "tasks/d/task.yaml": "driver: [\n", "tasks/d/cases/x.json": "{}" });
+  await capture(runCommand, ["d", "--case", "x", "--workspace", workspace]);
   expect(fetching).toHaveBeenCalledTimes(1);
-  await failing("d");
-  expect(fetching).toHaveBeenCalledTimes(2);
 });
 
-test("a manifest naming another task is refused even when its keys collide under YAML's default schema", async () => {
-  const fetching = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sent"));
-  // The catalog reads keys as text, so "01" and "1" are two properties of task b, not one key given twice.
-  const manifest = "name: b\ndescription: x\ninput:\n  type: object\n  properties:\n    01: {}\n    1: {}\n";
-  const workspace = await directory({ "tasks/a/task.yaml": manifest, "tasks/a/cases/x.json": "{}" });
-  const { error } = await capture(runCommand, ["a", "--case", "x", "--workspace", workspace]);
-  expect(error).toEqual([`The task.yaml in ${join(workspace, "tasks/a")} names another task than "a"`]);
-  expect(fetching).not.toHaveBeenCalled();
+test("a case is run of the task its directory names, whatever name its manifest gives", async () => {
+  const workspace = await directory({
+    "tasks/a/b/task.yaml": "name: other\ndescription: x\n",
+    "tasks/a/b/cases/x.json": "{}",
+  });
+  const { url, bodies } = await runServer([[200, run("succeeded")]]);
+  const args = ["a/b", "--case", "x", "--server", url, "--workspace", workspace];
+  expect(await capture(runCommand, args)).toMatchObject({ status: 0, error: ["Started the run r1"] });
+  expect(bodies).toEqual([{ task: "a/b", input: {}, test: {} }]);
 });
 
 test.each([

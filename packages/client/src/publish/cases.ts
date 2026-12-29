@@ -3,7 +3,6 @@ import { join } from "node:path";
 import type { Overlay } from "@quasit/api";
 
 import { caseOf } from "../cases/files.js";
-import { checkManifestName } from "../cases/manifest.js";
 import { caseOrder, type FoundCase } from "../cases/search.js";
 import { checkoutGit, fields } from "../checkout/git.js";
 import { markers } from "../checkout/overlay-path.js";
@@ -27,12 +26,7 @@ export async function publishedCases(root: string, commit: string, overlay: Over
     if (saved === undefined) {
       continue;
     }
-    const { directory, task, name } = saved;
-    const read = async () => {
-      checkManifestName(await text(directory + "/task.yaml"), join(root, directory), task);
-      return caseOf(await text(path), join(root, path));
-    };
-    found.push({ task, name, read });
+    found.push({ ...saved, read: async () => caseOf(await text(path), join(root, path)) });
   }
   return found.sort(caseOrder);
 }
@@ -74,7 +68,7 @@ function publishedText(root: string, commit: string, files: PublishedFiles) {
   };
 }
 
-/** The task directory, task and name of the saved case at `path`, when the catalog's walk finds it there. */
+/** The task and name of the saved case at `path`, when the catalog's walk finds it there. */
 function savedCaseOf(path: string, files: PublishedFiles) {
   const parts = path.split("/");
   const directory = parts.slice(0, -2).join("/");
@@ -84,7 +78,7 @@ function savedCaseOf(path: string, files: PublishedFiles) {
   if (!files.has(directory + "/task.yaml") || insideTaskCases(parts.slice(0, -2), files)) {
     return undefined;
   }
-  return { directory, task: parts.slice(1, -2).join("/"), name: (parts.at(-1) ?? "").slice(0, -".json".length) };
+  return { task: parts.slice(1, -2).join("/"), name: (parts.at(-1) ?? "").slice(0, -".json".length) };
 }
 
 const holdsTask = (directory: string, files: PublishedFiles) => markers.some(file => files.has(directory + "/" + file));

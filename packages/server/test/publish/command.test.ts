@@ -267,19 +267,6 @@ test.each([
   expect(got).toMatchObject({ status: 0, log: ["ok echo old", expect.any(String) as string] });
 });
 
-test("a pushed task.yaml that names another task fails the replay of its directory's cases", async () => {
-  const p = await publishing(echoCase("old", "first"));
-  await put(p.checkout, { "tasks/echo/task.yaml": echoing("first")["tasks/echo/task.yaml"] + "name: elsewhere\n" });
-  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
-  const directory = join(await realpath(p.checkout), "tasks/echo");
-  expect(got).toEqual({
-    status: 1,
-    log: ["FAIL echo old", `  The task.yaml in ${directory} names another task than "echo"`],
-    error: ["A saved case failed, so nothing was published"],
-  });
-  expect([await changed(p.port), p.branch()]).toEqual([{}, p.head]);
-});
-
 test("a saved case that fails stops the publish before anything is sent", async () => {
   const p = await publishing(echoCase("old", "first"));
   await put(p.checkout, echoing("second"));
