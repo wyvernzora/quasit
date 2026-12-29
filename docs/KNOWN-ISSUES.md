@@ -258,11 +258,45 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
   number of different case files run, and a reload empties it. A fix would drop the results whose
   case no listing shows.
-- **A saved case cannot be made, deleted or renamed from the console.** A task's Test tab lists and
-  runs its cases, and the Code tab edits their text, also the name shown for one, but neither makes a
-  case file, takes one away or gives it another file name. `quasit run --save-case` on the command
-  line makes one in a checkout; one saved by mistake has to be removed there. A fix would save a test
-  from the test panel and let the draft delete the file, which its overlay already can.
+- **A saved case cannot be deleted or renamed from the console.** The test panel saves one and the
+  Code tab edits its text, also the name shown for it, but neither takes the file away or gives it
+  another file name, so one saved by mistake has to be removed in a checkout once it is published. A
+  fix would let the draft delete the file, which its overlay already can.
+- **A test saved as a case keeps a mock as the answers it gave.** A case of a run holds an answer on
+  its recorded input for each call (`packages/catalog/src/case/recording.ts`), so a mock that
+  answered any input is saved for the inputs the test saw. After the task changed what it
+  asks, where the mock would have answered, a replay refuses a tool and runs a task, a prompt task on
+  its model. A fix would save the fixed answer, which a case file can hold.
+- **The test panel answers more than a replay of the case it was opened from.** An only answer of a
+  target is pinned for any input (`packages/web/src/task/test-panel/case-source.ts`), so that it
+  holds while the input is edited, where a replay refuses a tool called with another input than the
+  answer names, or runs the task. A task that asks something else can then succeed in the panel and
+  fail as a case. A fix would keep the answer's input until the test's input is edited.
+- **The console does not say what a saved case leaves out.** A call that failed and was caught has no
+  answer in the case, and of two answers to one input only the first is kept.
+  `quasit run --save-case` warns of both; the test panel saves without a word
+  (`packages/web/src/task/test-panel/save/save.ts`), and the replay may then end differently. A fix
+  would show the warnings in the form.
+- **A save can replace a case that was deployed a moment before.** The test panel picks a file name
+  that neither the draft nor the files it has just read hold
+  (`packages/web/src/task/test-panel/save/save.ts`). When a pull adds a case under that name between
+  this read and the write, the page still remembers the old commit and the write carries the draft's
+  version only, which a pull leaves as it is, so the draft then changes the new case to the saved one.
+  Publishing a draft that held nothing else makes that final, and the review shows it as a change; one
+  that held other files is refused as stale until it is rebased. A publish from elsewhere moves the
+  draft's version on, and the save is refused. A fix would have the write name the deployed commit it
+  expects.
+- **A test can appear in a test panel that was cleared after it was started.** A new test, a panel
+  opened from a run and **Open in test panel** on the Test tab clear the listed tests, but a test
+  whose start the server has not answered yet is listed once it does
+  (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with. It bites when
+  the server is slow to answer. A fix would drop an answer for a list cleared since.
+- **A case made of a run with a hidden value expects `null` in its place.** A capture that hides part
+  of a value records `null` there and the path in `redactedPaths`, which `recordedCase`
+  (`packages/catalog/src/case/recording.ts`) does not read, for the console and for
+  `quasit run --save-case` alike. The replay is then given the `null` or fails on it. The server
+  captures everything (`packages/server/src/engine/settled.ts`), so it bites only once capture can be
+  narrowed. A fix would refuse to make a case of a run with a hidden value.
 - **The draft's cases are not listed while Published's files cannot be read.** The Test tab then
   shows the failure alone, though the draft may hold cases. The server refuses that read while any
   deployed task does not load, so a draft that repairs such a task cannot be tested with its cases
@@ -333,7 +367,7 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   `{"a":1,"\\":1}` and then `{"a":1,"\n":1}` gives the second object the first one's key. It bites
   data with escaped keys on such a release. A fix would raise the lowest version in `engines` to one
   shown to be free of it.
-- **Every build of the console warns about its size.** The script is about 1,240 kB, over the 1,024 kB
+- **Every build of the console warns about its size.** The script is about 1,370 kB, over the 1,024 kB
   set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
   would split the script or raise the limit.
 
