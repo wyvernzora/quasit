@@ -340,6 +340,11 @@ own algorithms with the remaining primitives. This environment makes no replay o
 scheduling guarantee.
 
 Tool closures capture a private callback and a fixed slot. Each call gets its own reply ID.
+Once the entry point has run as far as it can, and again after each reply, the worker reports that the
+guest waits, unless the entry point has settled. The report follows every call made before it and
+reaches the `drained` option, which a task's run connects to
+[`Invocation.drained`](../core/README.md#evaluating-a-run-against-a-journal). A served run has none
+and ignores the report.
 Only JSON text crosses the data boundary. The encoder rejects non-finite numbers, accessors, sparse
 arrays and other non-JSON data. It captures built-ins before evaluating the module.
 

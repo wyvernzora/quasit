@@ -25,9 +25,9 @@ export interface Reply {
 interface MessageFailure {
   failure: "bridge" | "limit";
 }
-/** `failed` names the call whose failure ended the task. */
+/** `failed` names the call whose failure ended the task. `drained` comes after the calls the guest has made. */
 export type Report =
-  "ready" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
+  "ready" | "drained" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
 
 export const maxBytes = 1024 * 1024;
 

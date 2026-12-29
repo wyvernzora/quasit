@@ -6,7 +6,7 @@ import type { executionBudget } from "./budget.js";
 import { dispatch } from "./dispatch.js";
 import { SandboxError } from "./error.js";
 import type { Reply, Report, Request } from "./messages.js";
-import type { SandboxTool } from "./options.js";
+import type { SandboxOptions, SandboxTool } from "./options.js";
 import type { SandboxOutcome } from "./outcome.js";
 
 export interface SandboxHost {
@@ -14,6 +14,7 @@ export interface SandboxHost {
   readonly outcome: SandboxOutcome;
   readonly budget: ReturnType<typeof executionBudget>;
   readonly tools: SandboxTool[];
+  readonly drained: SandboxOptions["drained"];
   /** Whether the run goes on, after stopping it when a limit has passed. */
   readonly running: () => boolean;
   readonly failures: Map<number, unknown>;
@@ -42,6 +43,10 @@ function receive(host: SandboxHost, report: Report) {
   if (report === "ready") {
     host.budget.startGuest();
     host.worker.postMessage("start");
+    return;
+  }
+  if (report === "drained") {
+    host.drained?.();
     return;
   }
   if ("failed" in report) {

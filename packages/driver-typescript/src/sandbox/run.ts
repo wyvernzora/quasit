@@ -14,7 +14,7 @@ import { listen } from "./reports.js";
 /** One fresh worker and WASM instance. Always wait for exit before returning. */
 export async function runSandbox(options: SandboxOptions): Promise<Json> {
   const started = performance.now();
-  const { signal } = options;
+  const { signal, drained } = options;
   if (signal !== undefined && !(signal instanceof AbortSignal)) {
     throw new SandboxError("invalid");
   }
@@ -42,7 +42,7 @@ export async function runSandbox(options: SandboxOptions): Promise<Json> {
   const budget = executionBudget(started + timeoutMs, cpuMs, () => worker.performance.eventLoopUtilization().active);
   const running = () => stillRunning(outcome, budget, signal);
   resources.use(setInterval(running, Math.min(10, cpuMs, timeoutMs)));
-  listen({ worker, outcome, budget, tools, running, failures: new Map(), replyBytesLeft: job.maxToolBytes });
+  listen({ worker, outcome, budget, tools, drained, running, failures: new Map(), replyBytesLeft: job.maxToolBytes });
   return await outcome.promise;
 }
 

@@ -10,7 +10,17 @@ import { bridge } from "./bridge.js";
 import { callFailures, type CallFailures } from "./call-failures.js";
 import { bootstrap } from "./bootstrap.js";
 
+interface Guest {
+  readonly vm: QuickJS;
+  readonly port: MessagePort;
+  readonly run: JSValueHandle;
+  readonly failures: CallFailures;
+}
+
 type Settled = Awaited<ReturnType<QuickJS["resolvePromise"]>>;
+
+/** What `promiseState` is until the promise settles. */
+const pendingState = 0;
 
 async function execute(port: MessagePort, job: Job): Promise<Report> {
   const failures = callFailures();
@@ -24,7 +34,7 @@ async function execute(port: MessagePort, job: Job): Promise<Report> {
   port.postMessage("ready" satisfies Report);
   await once(port, "message");
   port.on("message", channel.deliver);
-  return await runModule(vm, job.source, run, failed);
+  return await runModule({ vm, port, run, failures: failed }, job.source);
 }
 
 function createVm(job: Job, failures: CallFailures) {
@@ -50,7 +60,7 @@ function frozenClock(startedAt: number) {
   });
 }
 
-async function runModule(vm: QuickJS, source: string, run: JSValueHandle, failures: CallFailures): Promise<Report> {
+async function runModule({ vm, port, run, failures }: Guest, source: string): Promise<Report> {
   using module = vm.evalCode(source, "task.mjs", EvalFlags.TYPE_MODULE);
   vm.executePendingJobs();
   const exports = await vm.resolvePromise(module);
@@ -61,7 +71,20 @@ async function runModule(vm: QuickJS, source: string, run: JSValueHandle, failur
   using result = vm.callFunction(run, vm.undefined, main);
   const settled = vm.resolvePromise(result);
   vm.executePendingJobs();
-  return outcomeReport(await settled, failures);
+  const report = () => {
+    // Once its promise has settled, the task is returning and waits for nothing.
+    if (result.promiseState === pendingState) {
+      port.postMessage("drained" satisfies Report);
+    }
+  };
+  report();
+  // Listeners run in the order they were added, so a reply is delivered and its jobs have run before this one.
+  port.on("message", report);
+  try {
+    return outcomeReport(await settled, failures);
+  } finally {
+    port.off("message", report);
+  }
 }
 
 function outcomeReport(output: Settled, failures: CallFailures): Report {

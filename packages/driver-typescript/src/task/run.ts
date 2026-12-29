@@ -51,7 +51,8 @@ export async function runTask(run: TaskRun, input: JsonObject): Promise<JsonObje
   // before that rejection can reach the guest, so the task fails with it and cannot catch it.
   try {
     const limits = { ...ceilings, timeoutMs, ...toolCaps(ceilings, remaining) };
-    const output = await runSandbox({ source, input, signal, tools: boundTools(invocation), limits });
+    const { drained } = invocation;
+    const output = await runSandbox({ source, input, signal, drained, tools: boundTools(invocation), limits });
     return taskOutput(output);
   } catch (error) {
     throw engineError(error);

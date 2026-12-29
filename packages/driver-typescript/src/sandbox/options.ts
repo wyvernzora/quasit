@@ -8,6 +8,8 @@ export interface SandboxOptions {
   input: Json;
   tools?: Readonly<Record<string, SandboxTool>>;
   signal?: AbortSignal;
+  /** Called when the guest has made every call it can and its entry point has not settled: at first, and after each reply. */
+  drained?: (() => void) | undefined;
   limits?: {
     cpuMs?: number;
     timeoutMs?: number;
