@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 
 import { describe } from "../api/client.js";
 
@@ -20,50 +20,77 @@ export function usePoll<T>(load: () => Promise<T>, ms: number, active: boolean, 
   const readFor = useRef<string>(undefined);
   const read = useCallback(
     (force: boolean) => {
-      const request = log.begin(key, force);
-      if (request === undefined) {
-        return;
-      }
-      readFor.current = key;
-      const settled = (outcome: Outcome<T>) => {
-        const latest = log.end(request);
-        setState(previous => settle(previous, key, latest, outcome));
-      };
-      loader.current().then(
-        data => {
-          settled({ data });
-        },
-        (error: unknown) => {
-          settled({ error: describe(error) });
-        },
-      );
+      startRead({ log, key, force, readFor, loader, setState });
     },
     [key],
   );
-  useEffect(() => {
-    if (!reads(ms, active)) {
-      return;
-    }
-    if (ms === 0) {
-      if (readFor.current !== key) {
-        read(false);
-      }
-      return;
-    }
-    read(false);
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        read(false);
-      }
-    }, ms);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [read, ms, active, key]);
+  useEffect(() => poll({ read, ms, active, key, readFor }), [read, ms, active, key]);
   const reload = useCallback(() => {
     read(true);
   }, [read]);
   return { ...(state.key === key ? state : {}), reload };
+}
+
+/** A read about to start: the log of requests, the key, whether it is forced, and where its answer goes. */
+interface ReadStart<T> {
+  readonly log: ReturnType<typeof requestLog>;
+  readonly key: string;
+  readonly force: boolean;
+  readonly readFor: RefObject<string | undefined>;
+  readonly loader: RefObject<() => Promise<T>>;
+  readonly setState: Dispatch<SetStateAction<PollState<T>>>;
+}
+
+/** Start a read for `key` unless the log refuses it, and settle the state with its outcome. */
+function startRead<T>({ log, key, force, readFor, loader, setState }: ReadStart<T>) {
+  const request = log.begin(key, force);
+  if (request === undefined) {
+    return;
+  }
+  readFor.current = key;
+  const settled = (outcome: Outcome<T>) => {
+    const latest = log.end(request);
+    setState(previous => settle(previous, key, latest, outcome));
+  };
+  loader.current().then(
+    data => {
+      settled({ data });
+    },
+    (error: unknown) => {
+      settled({ error: describe(error) });
+    },
+  );
+}
+
+/** How a poll reads: the read, its interval, whether it is active, the key, and the key last read. */
+interface PollPlan {
+  readonly read: (force: boolean) => void;
+  readonly ms: number;
+  readonly active: boolean;
+  readonly key: string;
+  readonly readFor: RefObject<string | undefined>;
+}
+
+/** Read as the plan says, returning what stops the interval when there is one. */
+function poll({ read, ms, active, key, readFor }: PollPlan) {
+  if (!reads(ms, active)) {
+    return;
+  }
+  if (ms === 0) {
+    if (readFor.current !== key) {
+      read(false);
+    }
+    return;
+  }
+  read(false);
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") {
+      read(false);
+    }
+  }, ms);
+  return () => {
+    clearInterval(timer);
+  };
 }
 
 /**
