@@ -91,7 +91,17 @@ that every package that reads or writes a case judges it alike, and never loads 
   members in the order above and an empty `live` or `answers` left out.
 
 `@quasit/catalog/case` exports the rule by itself: it imports no `node:` module and no other
-package, so a browser can load it, which the package's main entry point does not allow.
+package, so a browser can load it, which the package's main entry point does not allow. It also
+exports how a case is replayed, so that every client replays and judges one alike:
+
+- `replayBody(task, case)` is the body of `POST /runs` that replays the case: its input and its
+  answers, and nothing live, whatever its `live` names.
+- `caseVerdict(case, ended)` is `{ status: "passed" }` when the run that ended succeeded and, when
+  the case has `expect`, its root output equals that. Otherwise it is
+  `{ status: "failed", got }`, where `got` is the `output` the run gave, or the `error` code it
+  failed with and the `target` of the first call that failed.
+- `canonical(value)` is a JSON value's text by which two are compared, as the engine compares a
+  recorded call's input: the order of keys does not count.
 
 ## Mounts
 

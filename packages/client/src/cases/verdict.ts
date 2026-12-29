@@ -1,49 +1,23 @@
-import type { CallStarted, Overlay, ReadRun200, RunEvent, RunSummary } from "@quasit/api";
+import type { Overlay } from "@quasit/api";
+import { canonical, type Case, type CaseGot, caseVerdict, replayBody } from "@quasit/catalog/case";
 
-import { canonical } from "../json/canonical.js";
 import { startRun, waitForRun } from "../runs/answer.js";
 import { ClientError } from "../server/request.js";
 
 import type { FoundCase } from "./search.js";
 import { checkCaseName } from "./files.js";
 
-/** Why a replayed run fails its case: the failure code and the first call that failed, or the outputs that differ. */
-function verdict({ run, events }: ReadRun200, expected: object | undefined) {
-  const [root] = events.filter(event => event.type === "started");
-  if (run.status !== "succeeded") {
-    return [failureReason(run, events, root)];
+/** Why the run `runId` fails its case: the failure code and the first call that failed, or the outputs that differ. */
+function reasons(runId: string, got: CaseGot, expected: Case["expect"]) {
+  if ("error" in got) {
+    // Only a code of the API's own shape is printed, so no control the server sent reaches the terminal.
+    const withCode = typeof got.error === "string" && /^[a-z_]{1,64}$/.test(got.error) ? " with " + got.error : "";
+    const atTarget = got.target === undefined ? "" : " at " + JSON.stringify(got.target);
+    return [`The run ${runId} failed${withCode}${atTarget}`];
   }
-  if (expected === undefined) {
-    return [];
-  }
-  return outputReasons(run, events, root, expected);
-}
-
-function failureReason(run: RunSummary, events: readonly RunEvent[], root: CallStarted | undefined) {
-  // Only a code of the API's own shape is printed, so no control the server sent reaches the terminal.
-  const code = events.find(event => event.type === "ended")?.error ?? run.status;
-  const withCode = typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? " with " + code : "";
-  const failedCall = events
-    .filter(event => event.type === "finished")
-    .find(event => event.status === "failed" && event.invocationId !== root?.invocationId);
-  const target = events
-    .filter(event => event.type === "started")
-    .find(event => event.invocationId === failedCall?.invocationId)?.name;
-  const atTarget = target === undefined ? "" : " at " + JSON.stringify(target);
-  return `The run ${run.runId} failed${withCode}${atTarget}`;
-}
-
-function outputReasons(run: RunSummary, events: readonly RunEvent[], root: CallStarted | undefined, expected: object) {
-  const end = events
-    .filter(event => event.type === "finished")
-    .find(event => event.invocationId === root?.invocationId);
-  const actual = end?.output?.value;
   // Both print with their keys sorted, as the comparison reads them, so the two lines line up.
-  const expectedText = canonical(expected);
-  const actualText = actual === undefined ? "none" : canonical(actual);
-  return expectedText === actualText
-    ? []
-    : [`The run ${run.runId} gave another output`, "expected " + expectedText, "actual   " + actualText];
+  const actual = got.output === undefined ? "none" : canonical(got.output);
+  return [`The run ${runId} gave another output`, "expected " + canonical(expected), "actual   " + actual];
 }
 
 /**
@@ -53,10 +27,11 @@ function outputReasons(run: RunSummary, events: readonly RunEvent[], root: CallS
 export async function replayCase(server: string, { task, name, read }: FoundCase, overlay?: Overlay) {
   try {
     checkCaseName(name);
-    const { input, answers, expect } = await read();
-    const test = Object.keys(answers).length > 0 ? { answers } : {};
-    const runId = await startRun(server, { task, input, test, ...(overlay && { overlay }) });
-    return verdict(await waitForRun(server, runId), expect);
+    const saved = await read();
+    const runId = await startRun(server, { ...replayBody(task, saved), ...(overlay && { overlay }) });
+    const ended = await waitForRun(server, runId);
+    const verdict = caseVerdict(saved, ended);
+    return verdict.status === "passed" ? [] : reasons(ended.run.runId, verdict.got, saved.expect);
   } catch (error) {
     // Whatever goes wrong with one case fails that case alone.
     return [error instanceof ClientError ? error.message : "The case could not be replayed"];

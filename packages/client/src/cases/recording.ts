@@ -1,7 +1,6 @@
 import type { CallFinished, CallStarted, ReadRun200 } from "@quasit/api";
-import type { Case, CaseAnswer } from "@quasit/catalog";
+import { canonical, type Case, type CaseAnswer } from "@quasit/catalog/case";
 
-import { canonical } from "../json/canonical.js";
 import { ClientError } from "../server/request.js";
 
 type Warn = (line: string) => void;
