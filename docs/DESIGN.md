@@ -635,8 +635,8 @@ What starts a task on its own is a [workflow](#workflows) in the
 settings, never a file.
 
 The server reads a workspace in one of two modes. It writes a repository
-only by a publish when `--publish` is set, and a working tree only by a
-save when `--save` is set.
+only by a publish when `--publish` is set, and never writes a working
+tree.
 Loading a task never executes its code. Names and targets
 never select files.
 
