@@ -226,6 +226,24 @@ must name a host, a user and a database and have no query; its port defaults to 
 from the URL alone; what else the driver reads, such as `PGPASSWORD`, `PGOPTIONS`, `PGSSLMODE` or its
 password file, it still reads.
 
+The tests that launch the durable execution library, under `packages/server/test/durable/`, run as
+a Vitest project of their own, `durable`, in as many processes as `vitest.config.mjs` allows, one for
+now and at most four. Each process launches the library once, on a database it creates and drops, and
+holds at most 6 sessions on it: 4 of the library's and 2 of its data source.
+
+A run that is killed or fails can leave databases and login roles behind. So can a durable worker whose
+database the server refuses to drop, which Vitest does not report. The name of each is one of four
+beginnings, an underscore and 12 hexadecimal digits:
+
+```sql
+SELECT 'database' AS kind, datname AS name FROM pg_database
+  WHERE datname ~ '^(quasit_(test|latin1)|planted_database)_[0-9a-f]{12}$'
+UNION ALL SELECT 'role', rolname FROM pg_roles WHERE rolname ~ '^planted_user_[0-9a-f]{12}$';
+```
+
+Drop those that no other run is using, with `DROP DATABASE <name>` and then `DROP ROLE <name>`. Postgres
+refuses to drop a database while anything is connected to it, and a role while it owns a database.
+
 ```sh
 docker run -d --name quasit-pg-test -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:55432:5432 postgres:19
 QUASIT_TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:55432/postgres corepack pnpm run check
