@@ -1235,8 +1235,9 @@ paths:
         `closed` or `workspace_busy`. A request refused before a pull starts, as for its body, is
         neither logged so nor notified. The operation takes no body: a body is read up to 1,024
         bytes and may be nothing or a JSON object with no key, with JSON whitespace around it;
-        anything else, whitespace alone included, is refused `400` `invalid` with no message. A
-        server started without a ref serves no pull and answers `404`.
+        anything else, whitespace alone included, is refused `400` `invalid` with no message. The
+        request is `application/json` even when it carries nothing: without that `Content-Type` it
+        is refused `415`. A server started without a ref serves no pull and answers `404`.
       responses:
         '200':
           description: The commit deployed now.
