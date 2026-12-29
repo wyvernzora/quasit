@@ -135,6 +135,42 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   read. On a working tree, a task repaired on disk can also show its old error as current for the
   moment between the check's answer and the list's. A fix would word the strip for a list that
   cannot be read (`packages/web/src/task/code/problems.ts`).
+- **A publish from another window closes an open description field.** A save after it is refused, the
+  console reads the draft again and finds the new commit, and the task's page is made anew: the field
+  is gone with the text typed into it, and nothing says that it was not saved. It bites when another
+  window publishes while a description is being typed. The reset is in
+  `packages/web/src/draft/store.ts` and `packages/web/src/tasks/working.ts`; a fix would keep the
+  typed text outside the page, or say in a toast that it was not saved.
+- **A description of several lines is edited as one line.** The field in a task's header shows its
+  line breaks as spaces, and saving a change writes it so. It bites a description written as a block
+  or with line breaks in quotes; the Code tab still edits it as it is. A fix would give such a
+  description a field of several lines.
+- **A pull while a description is saved can put the older `task.yaml` into the draft.** Saving reads
+  Published's files and then writes the changed one. A pull between the two goes unnoticed while the
+  draft holds no file: the write does not say which commit its text was read at, the server takes
+  it, and the page learns of the new commit only from the answer to that write. The draft then holds
+  the earlier commit's `task.yaml` with the new description, and publishing it takes back what the
+  pull changed in that file. It bites in the moment between the read and the write
+  (`packages/web/src/task/description/save.ts`). A fix would send that commit with the write and have
+  the server refuse another.
+- **A revert that fails during a save leaves the description changed.** A description is saved, the
+  draft is reverted while that write is on its way, the write is accepted and the revert refused,
+  as it is while the workspace is busy. The field says the description was not changed; the server's
+  draft holds it, and the revert waits to be sent again. A fix would word that case for what is
+  stored.
+- **The pencil of a description can take the focus when its task loads again.** Once a description
+  field has closed, its pencil is to take the focus back, and that stays so until the focus leaves
+  the pencil. When no pencil is there to lose it, a pencil made later takes the focus from wherever
+  it went meanwhile: the field was closed while the task did not load, or the task stopped loading
+  while the pencil held the focus. Both need a `task.yaml` broken while the field or its pencil has
+  the focus, as from another window (`packages/web/src/task/description/line.tsx`). A fix would give
+  the pencil the focus only at the moment the field closes.
+- **A description typed back to what the header shows is not saved.** A field that holds the text it
+  opened with only closes, so that a field nobody typed in takes back nothing. The header can show
+  an older text than the file holds: after a save whose answer was lost, or until the list of tasks
+  has been read again. Typing that older text back and saving then closes the field without a
+  request or a word, and the draft keeps the newer one. Typing any other text first, or reverting
+  the task, gets around it. A fix would compare with the file once it has been read.
 
 ## Build
 
