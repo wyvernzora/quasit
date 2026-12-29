@@ -897,7 +897,32 @@ numbers, such as `{ timeoutMs: 5000 }` or one with an anchor, shows no fields, a
 edit it in the Code tab.
 
 Published's files are those the page reads for the task's cases. A working tree has no commit to keep
-them by, so on one the panel reads them again each time the tab is shown.
+them by, so on one they are read again, once for this panel and the next, each time the tab is shown.
+
+#### Editing a task's contract
+
+The **Contract** panel under it has a box for each schema in the same file, **Input** and **Output**,
+which shows the YAML of that key without the file's indentation, comments among it, and is empty
+when the file does not have the key. A chip tells whether the contract is Published's or changed in the
+draft. Two lines say who passes the input and who reads the result: the tasks that call this one, by
+name up to eight, or else workflows and tests, and the run.
+
+Every keystroke that leaves a YAML mapping in a box goes into the draft as one in a limit's field
+does. An empty box, a text that is no mapping and one that does not parse, whose line is named, stay in
+the box with an error and are not written. A schema that breaks a rule of the manifest, such as
+`type: strin`, is written: the task no longer loads, and the server's reason stands under the boxes as
+under the task's name. While the whole file does not parse, one box, **task.yaml**, holds all of it,
+with the line at fault under it, and every keystroke in it is written. A change made elsewhere shows
+in a box at once, unless that holds a text in error. On a server that keeps no draft the boxes are
+disabled.
+
+Only that key's YAML changes in the file, a comment after its last line that is indented as the schema
+is included. A schema in flow style, such as `{ type: object }`, stays beside its key while it is one
+flow mapping, and otherwise moves to the lines below; a key the file does not have goes at its end,
+unless the file ends in `...` or is indented as a whole, where it is refused. A text typed back to
+Published's gets the bytes it has there. A file that is one flow mapping, or has a key written as
+`? input`, shows no boxes, and the panel says to edit it in the Code tab; an edit that would change
+another part of the file, or could not be read back, is refused with an error in the box.
 
 ## Connections
 

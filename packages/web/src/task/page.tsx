@@ -15,7 +15,9 @@ import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { pageParts } from "./parts.js";
 import { TaskHistory } from "./history/tab.js";
-import { ManifestPanels } from "./manifest/panels.js";
+import { TaskContract } from "./contract/panel.js";
+import { TaskLimits } from "./limits/panel.js";
+import { useManifestFile } from "./manifest/file.js";
 import { TaskOverview } from "./overview.js";
 import { taskTabs, unloadedTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
@@ -89,6 +91,22 @@ const overviewTab = ({ row, tasks, commit }: Props) => (
     {row.task.path !== undefined && <ManifestPanels row={row} path={row.task.path} commit={commit} />}
   </TabsContent>
 );
+
+interface ManifestPanelsProps extends Pick<Props, "row" | "commit"> {
+  /** The task's directory. */
+  readonly path: string;
+}
+
+/** The panels that show parts of a task's `task.yaml` and, on a server that keeps a draft, change them there. */
+function ManifestPanels({ row, path, commit }: ManifestPanelsProps) {
+  const file = useManifestFile(path + "/task.yaml", commit);
+  return (
+    <>
+      <TaskLimits task={row.task.name} file={file} />
+      <TaskContract row={row} file={file} commit={commit} />
+    </>
+  );
+}
 
 /** What stands over the tabs: the header, why the tasks could not be read again, and the Test tab's note. */
 const pageTop = ({ row: { task }, commit, changed, error }: Props, tab: TaskTab) => (
