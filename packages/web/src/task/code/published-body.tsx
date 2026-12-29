@@ -1,22 +1,28 @@
+import { useEffect, useRef } from "react";
+
 import type { FilesAnswer } from "../../api/client.js";
 import { CodeLines } from "../../code/blocks.js";
 import { ReadFailure } from "../../controls/read-failure.js";
 
-import type { codeFile } from "./implementation.js";
+import { missingFileText, type TaskFile } from "./files.js";
 import { isNote, markedLines, type TaskProblems } from "./problems.js";
 import type { ReadState } from "./view.js";
 
 export const muted = "px-3 py-2.5 text-muted-foreground";
 
-interface Published {
+export interface Published {
   readonly files: ReadState<FilesAnswer>;
-  readonly file: ReturnType<typeof codeFile> | undefined;
+  readonly file: TaskFile | undefined;
+  /** The file the address names. */
+  readonly wanted: string | undefined;
   readonly found: TaskProblems;
-  readonly path: string;
+  /** The line to show in the file, which `onShown` hears of once it is. */
+  readonly goTo: number | undefined;
+  readonly onShown: () => void;
 }
 
 /** The code of a task's Code tab as Published has it, or why it is not shown. */
-export function publishedBody({ files, file, found, path }: Published) {
+export function publishedBody({ files, file, wanted, found, goTo, onShown }: Published) {
   if (files.error !== undefined) {
     return (
       <div className="px-3 py-2.5">
@@ -28,16 +34,33 @@ export function publishedBody({ files, file, found, path }: Published) {
     return <p className={muted}>Reading the files…</p>;
   }
   if (file === undefined) {
-    return <p className={muted}>The workspace has no task.ts or task.md for this task.</p>;
+    return <p className={muted}>{missingFileText(wanted)}</p>;
   }
+  return <PublishedLines key={file.path} {...{ file, found, goTo, onShown }} />;
+}
+
+interface Lines extends Pick<Published, "found" | "goTo" | "onShown"> {
+  readonly file: TaskFile;
+}
+
+function PublishedLines({ file, found, goTo, onShown }: Lines) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (goTo !== undefined) {
+      host.current?.firstElementChild?.children[goTo - 1]?.scrollIntoView({ block: "center" });
+      onShown();
+    }
+  }, [goTo]);
   return (
-    <CodeLines
-      lines={file.text.split("\n")}
-      path={file.name}
-      marked={markedLines(
-        found.own.filter(each => !isNote(each)),
-        path + "/" + file.name,
-      )}
-    />
+    <div ref={host}>
+      <CodeLines
+        lines={file.text.split("\n")}
+        path={file.name}
+        marked={markedLines(
+          found.own.filter(each => !isNote(each)),
+          file.path,
+        )}
+      />
+    </div>
   );
 }

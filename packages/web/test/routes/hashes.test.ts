@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  codeHash,
   commitHash,
   connectionHash,
   copyHash,
@@ -140,4 +141,16 @@ test("a renamed task's address keeps its tab and what follows it", () => {
   // The same name, and a task that is gone, leave the address alone.
   expect(renamedHash("#tasks/ops%2Fa", "ops/a", "ops/a")).toBeUndefined();
   expect(renamedHash("#tasks/ops%2Fa", "ops/a", undefined)).toBeUndefined();
+});
+
+test("a task's address names a file of its Code tab by its path in the task, each segment escaped", () => {
+  const code = { view: "tasks", task: "ops/a", tab: "code" };
+  expect(codeHash("ops/a")).toBe("#tasks/ops%2Fa/code");
+  expect(route(codeHash("ops/a"))).toEqual(code);
+  expect(codeHash("ops/a", "cases/late one?.json")).toBe("#tasks/ops%2Fa/code/cases/late%20one%3F.json");
+  expect(route(codeHash("ops/a", "cases/late one?.json"))).toEqual({ ...code, file: "cases/late one?.json" });
+  expect(route("#tasks/ops%2Fa/code/cases%2Fa.json")).toEqual({ ...code, file: "cases/a.json" });
+  expect(route("#tasks/ops%2Fa/code/")).toEqual(code);
+  // Only the Code tab names a file.
+  expect(route("#tasks/ops%2Fa/runs/task.yaml")).toEqual({ ...code, tab: "runs" });
 });

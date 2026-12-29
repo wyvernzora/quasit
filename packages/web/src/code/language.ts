@@ -3,16 +3,14 @@ import { markdown } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
 import type { Extension } from "@codemirror/state";
 
-/** The language of a task file, by its extension: TypeScript, YAML or Markdown. */
-export function language(path: string): Extension {
-  if (path.endsWith(".ts")) {
-    return [javascript({ typescript: true })];
-  }
-  if (path.endsWith(".yaml")) {
-    return [yaml()];
-  }
-  if (path.endsWith(".md")) {
-    return [markdown()];
-  }
-  return [];
-}
+const languages = new Map<string, () => Extension>([
+  ["ts", () => javascript({ typescript: true })],
+  ["js", () => javascript()],
+  ["json", () => javascript()],
+  ["yaml", () => yaml()],
+  ["yml", () => yaml()],
+  ["md", () => markdown()],
+]);
+
+/** The editor's support for a file's language, by its extension; none for a file shown as plain text. */
+export const language = (path: string): Extension => languages.get(path.slice(path.lastIndexOf(".") + 1))?.() ?? [];

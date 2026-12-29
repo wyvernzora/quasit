@@ -1,31 +1,43 @@
-import type { CheckAnswer, Diagnostic } from "../../api/check.js";
+import type { Diagnostic } from "../../api/check.js";
 import { Icon } from "../../controls/icon.js";
 import { ReadFailure, Reading } from "../../controls/read-failure.js";
-import { taskHash } from "../../routes/hashes.js";
+import { codeHash } from "../../routes/hashes.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { TextLink } from "../../controls/text-link.js";
 
-import { aboutManifest, diagnosticPlace, elsewhereText, isNote, stripHeading, type TaskProblems } from "./problems.js";
-import type { ReadState } from "./view.js";
+import {
+  diagnosticPlace,
+  elsewhereText,
+  type FilePlace,
+  isNote,
+  problemPlace,
+  stripHeading,
+  type TaskProblems,
+} from "./problems.js";
+import type { CheckRead } from "./view.js";
 
 interface Props {
   readonly task: TaskEntry & { readonly path: string };
-  /**
-   * The check, whether its answer is of exactly the text shown, whether it failed as the server takes no files, and
-   * what could not be read when not the check.
-   */
-  readonly check: ReadState<CheckAnswer> & {
-    readonly current: boolean;
-    readonly off?: boolean;
-    readonly what?: string;
-  };
+  readonly check: CheckRead;
   /** What the check found that is the task's own, and how many errors lie elsewhere. */
   readonly found: TaskProblems;
+  /** How the address names one of the task's files. */
+  readonly addressOf: (name: string) => string | undefined;
+  /** Shows a place of the file the address is about to name, or names already. */
+  readonly onGo: (place: FilePlace) => void;
 }
 
-/** One problem as the design's strip lists it: its icon, "Error" or "Note", where it is and the server's message. */
-function ProblemRow({ diagnostic, task }: { readonly diagnostic: Diagnostic; readonly task: Props["task"] }) {
+interface RowProps extends Pick<Props, "task" | "addressOf" | "onGo"> {
+  readonly diagnostic: Diagnostic;
+}
+
+/**
+ * One problem as the design's strip lists it: its icon, "Error" or "Note", where it is and the server's message, as a
+ * link to its file.
+ */
+function ProblemRow({ diagnostic, task, addressOf, onGo }: RowProps) {
   const note = isNote(diagnostic);
+  const place = problemPlace(diagnostic, task.path);
   const words = (
     <>
       <strong>{note ? "Note" : "Error"}</strong>{" "}
@@ -36,13 +48,15 @@ function ProblemRow({ diagnostic, task }: { readonly diagnostic: Diagnostic; rea
   return (
     <div className="flex min-h-[30px] flex-wrap items-center gap-2">
       <Icon name={note ? "broken" : "failed"} className={note ? "text-warn" : "text-bad"} />
-      {aboutManifest(diagnostic, task.path) ? (
-        <TextLink href={taskHash(task.name) + "/overview"} className="font-medium no-underline">
-          {words}
-        </TextLink>
-      ) : (
-        <span className="font-medium">{words}</span>
-      )}
+      <TextLink
+        href={codeHash(task.name, addressOf(place.name))}
+        className="font-medium no-underline"
+        onClick={() => {
+          onGo(place);
+        }}
+      >
+        {words}
+      </TextLink>
     </div>
   );
 }
@@ -50,10 +64,10 @@ function ProblemRow({ diagnostic, task }: { readonly diagnostic: Diagnostic; rea
 /**
  * The Problems strip under the code: what `POST /check` found that is the task's own, then a muted row for the errors
  * elsewhere in the workspace; or that it is being read, or why it could not be, with a button that checks again. Over
- * an answer for other text than is shown it says the check is being read, never a count. A row about the manifest
- * opens the Overview tab.
+ * an answer for other text than is shown it says the check is being read, never a count. A row opens the
+ * file it names at its line.
  */
-export function ProblemsStrip({ task, check, found }: Props) {
+export function ProblemsStrip({ task, check, found, addressOf, onGo }: Props) {
   const heading = stripHeading(check.current, found);
   const failed =
     check.error === undefined ? undefined : check.off ? (
@@ -78,7 +92,7 @@ export function ProblemsStrip({ task, check, found }: Props) {
             <h3 className="text-[13px] font-bold text-ink-2">{heading}</h3>
           )}
           {found.own.map((diagnostic, index) => (
-            <ProblemRow key={index} diagnostic={diagnostic} task={task} />
+            <ProblemRow key={index} {...{ diagnostic, task, addressOf, onGo }} />
           ))}
           {found.elsewhere > 0 && (
             <p className="flex min-h-[30px] items-center gap-2 text-muted-foreground">

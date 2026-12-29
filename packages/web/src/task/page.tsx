@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
-import { type Route, taskHash, type TaskTab } from "../routes/hashes.js";
+import { codeHash, type Route, taskHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { readFailure } from "../tasks/sets.js";
 import type { TaskEntry, TaskRow } from "../tasks/entries.js";
@@ -40,6 +40,7 @@ interface Props {
 export function TaskPage({ row, unread, tasks, commit, at, active, settings, error, changed }: Props) {
   const { task } = row;
   const tab = shownTab(at, unread);
+  const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, active, tab === "runs");
   return (
     <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
@@ -48,7 +49,7 @@ export function TaskPage({ row, unread, tasks, commit, at, active, settings, err
       <Tabs
         value={tab}
         onValueChange={next => {
-          location.hash = taskHash(task.name) + "/" + next;
+          location.hash = next === "code" ? codeHash(task.name, file) : taskHash(task.name) + "/" + next;
         }}
         className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
       >
@@ -56,7 +57,7 @@ export function TaskPage({ row, unread, tasks, commit, at, active, settings, err
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
-        {codeTab({ task, tasks, commit, settings, shown: active && tab === "code" })}
+        {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
         {runsTab(runs, settings)}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
@@ -71,6 +72,15 @@ export function TaskPage({ row, unread, tasks, commit, at, active, settings, err
 
 const shownTab = (at: Route, unread: boolean): TaskTab => (unread ? "code" : (at.tab ?? "overview"));
 
+/** The file the Code tab shows, which it keeps while another tab is in view. */
+function useCodeFile(at: Route, tab: TaskTab) {
+  const last = useRef<string>(undefined);
+  if (tab === "code") {
+    last.current = at.file;
+  }
+  return last.current;
+}
+
 /** The task's runs: one list for the tab and its count, read on its interval while the tab is shown, else once. */
 function usePageRuns(task: string, active: boolean, shown: boolean) {
   const [typed, setFilters] = useState<RunFilters>(anyRun);
@@ -81,6 +91,7 @@ function usePageRuns(task: string, active: boolean, shown: boolean) {
 
 interface CodeTab extends Pick<Props, "tasks" | "commit" | "settings"> {
   readonly task: TaskEntry;
+  readonly file: string | undefined;
   readonly shown: boolean;
 }
 

@@ -14,6 +14,9 @@ interface Props {
   /** The problems to mark, each at its line. */
   readonly marks: readonly Mark[];
   readonly label: string;
+  /** The line to show, which `onShown` hears of once it is, so that asking for it again shows it again. */
+  readonly goTo: number | undefined;
+  readonly onShown: () => void;
   readonly onChange: (text: string) => void;
 }
 
@@ -31,7 +34,7 @@ const fill = EditorView.theme({
  * from outside, such as a revert or the draft read again, replaces its state when the two differ, history included,
  * so that Undo never brings back a text the page no longer holds; the page's echo of what was typed replaces nothing.
  */
-export function DraftEditor({ path, text, marks, label, onChange }: Props) {
+export function DraftEditor({ path, text, marks, label, goTo, onShown, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const extensions = useRef<Extension>(undefined);
@@ -60,6 +63,12 @@ export function DraftEditor({ path, text, marks, label, onChange }: Props) {
     }
     followText({ view: current, text, marks, extensions: extensions.current });
   }, [text, shown]);
+  useEffect(() => {
+    if (view.current && goTo !== undefined) {
+      showLine(view.current, goTo);
+      onShown();
+    }
+  }, [goTo]);
   return <div ref={host} className="h-full min-h-0" />;
 }
 
@@ -77,6 +86,13 @@ function editorExtensions({ path, label, changed }: Setup) {
   });
   const named = EditorView.contentAttributes.of({ "aria-label": label });
   return [basicSetup, language(path), lintGutter(), fill, named, listener];
+}
+
+/** The line scrolled to the middle with the cursor at its start, and the focus in the editor. */
+function showLine(view: EditorView, line: number) {
+  const { from } = place(view, { line, message: "" });
+  view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+  view.focus();
 }
 
 interface Followed {

@@ -1,6 +1,5 @@
 import { unreadName } from "../tasks/directory.js";
 import { ownerOf } from "../task/code/problems.js";
-import { shortName } from "../tasks/sets.js";
 
 import type { DraftFiles } from "./server.js";
 
@@ -83,33 +82,4 @@ export function changedTasks(files: DraftFiles, tasks: readonly { name: string; 
     .map(([path, count]) => ({ name: listed.get(path) ?? unreadName(path), count }))
     .sort((one, other) => one.name.localeCompare(other.name));
   return { rows, other: files.size - rows.reduce((owned, { count }) => owned + count, 0) };
-}
-
-/**
- * The file a task's Code tab shows: its `task.ts`, else its `task.md`, at its `path`, its text the draft's when the
- * draft holds it, else Published's; none when the draft deletes it and Published has no other. Also whether the draft
- * holds it, and Published's text of it, which a change equal to it takes out of the draft.
- */
-export function shownFile(
-  name: string,
-  path: string,
-  published: Readonly<Record<string, string>>,
-  overlay: DraftFiles,
-) {
-  for (const file of ["task.ts", "task.md"]) {
-    const at = path + "/" + file;
-    const before = Object.hasOwn(published, at) ? published[at] : undefined;
-    const text = overlay.has(at) ? overlay.get(at) : before;
-    if (typeof text === "string") {
-      return {
-        label: shortName(name) + "/" + file,
-        name: file,
-        path: at,
-        text,
-        holds: overlay.has(at),
-        published: before,
-      };
-    }
-  }
-  return undefined;
 }

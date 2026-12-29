@@ -55,8 +55,17 @@ export const elsewhereText = (count: number) =>
 export const diagnosticPlace = ({ file, line }: Diagnostic, name: string, path: string) =>
   shortName(name) + file.slice(path.length) + (line === undefined ? "" : ":" + String(line));
 
-/** Whether a diagnostic is about the task's manifest, whose row opens the Overview tab. */
-export const aboutManifest = ({ file }: Diagnostic, path: string) => file === path + "/task.yaml";
+/** A place in one of a task's files, by the file's path in the task, and its line when it is known. */
+export interface FilePlace {
+  readonly name: string;
+  readonly line: number | undefined;
+}
+
+/** Where a row about the task at `path` leads: the file its diagnostic names, at its line. */
+export const problemPlace = ({ file, line }: Diagnostic, path: string): FilePlace => ({
+  name: file.slice(path.length + 1),
+  line,
+});
 
 /** The lines of the file `path` that a diagnostic names, which the code marks. */
 export const markedLines = (diagnostics: readonly Diagnostic[], path: string) =>

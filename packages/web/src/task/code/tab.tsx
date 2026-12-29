@@ -4,7 +4,8 @@ import { type FilesAnswer, get } from "../../api/client.js";
 import { testReadiness, useCheck } from "../../draft/check.js";
 import { workingTasks } from "../../draft/overlay.js";
 import { type DraftState, loadDraft, useDraftState } from "../../draft/store.js";
-import { pathsOf } from "../../tasks/drafted.js";
+import { owningPaths } from "../../tasks/drafted.js";
+import { useWorkingTasks } from "../../tasks/working.js";
 import type { ContractsAnswer } from "../../tasks/may-call.js";
 import type { Problem } from "../../settings/document.js";
 import { TaskTestPanel } from "../test-panel/view.js";
@@ -19,6 +20,8 @@ interface Props {
   readonly tasks: readonly TaskEntry[];
   /** The commit the tasks were read at, when the server runs one. */
   readonly commit: string | undefined;
+  /** The file the address names, by its path in the task; the implementation when it names none. */
+  readonly file: string | undefined;
   /** Whether the tab is in view. */
   readonly shown: boolean;
   /** The settings' problems, which say which connections are broken. */
@@ -26,28 +29,26 @@ interface Props {
 }
 
 /**
- * A task's Code tab: its implementation over the Problems strip, beside the test panel. The files, the tools and the
+ * A task's Code tab: one of its files over the Problems strip, beside the test panel. The files, the tools and the
  * check are read when the tab is first shown and again when the commit the server runs changes, or when a read that
  * failed is tried again; never on a timer. A working tree, which has no commit, changes on disk unseen, so on one they
  * are also read again each time the tab is shown again. The check is of the working state, made again as it changes;
  * while the draft could not be read, the strip and the test panel say so.
  */
-export function TaskCode({ task, tasks, commit, shown, problems }: Props) {
+export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) {
   const key = useOpened(shown) ? (commit ?? "") : undefined;
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });
-  const paths = pathsOf(tasks);
+  const owners = workingTasks(owningPaths(useWorkingTasks(), draft.files), draft.files);
   const unread = draftUnread(draft);
   const found =
-    check.data && task.path !== undefined
-      ? taskDiagnostics(check.data.diagnostics, task.path, workingTasks(paths, draft.files))
-      : noProblems;
+    check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, owners) : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView task={task} commit={commit} files={files} check={unread ?? check} found={found} taskPaths={paths} />
+      <CodeView {...{ task, commit, files, found }} check={unread ?? check} wanted={file} />
       <TaskTestPanel
         key={task.name}
         task={task}

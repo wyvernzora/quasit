@@ -21,6 +21,8 @@ export interface Route {
   /** The set the task list is narrowed to. */
   readonly set?: string;
   readonly tab?: TaskTab;
+  /** The file a task's Code tab shows, by its path in the task's directory; its implementation without one. */
+  readonly file?: string;
   /** The commit a task's History tab selects. */
   readonly commit?: string;
   readonly runId?: string | undefined;
@@ -41,7 +43,7 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after `/history`, or with `?set=<set>`, `#files`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
  * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
@@ -51,9 +53,9 @@ export function route(hash: string): Route {
     return { view: "runs" };
   }
   const { query } = parsed;
-  const [view, first, second, third] = parsed.segments;
+  const [view, first, second, ...rest] = parsed.segments;
   if (view === "tasks") {
-    return tasksRoute({ first, second, third }, query);
+    return tasksRoute({ first, second, rest }, query);
   }
   if (view === "workflows") {
     return workflowsRoute(first, second, new URLSearchParams(query));
@@ -105,6 +107,10 @@ export function runHash(runId: string, invocationId?: string) {
 
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
+
+/** The hash of a task's Code tab, showing the file at the path `file` in the task, or its implementation without one. */
+export const codeHash = (name: string, file?: string) =>
+  [taskHash(name), "code", ...(file === undefined ? [] : file.split("/").map(encodeURIComponent))].join("/");
 
 /** The hash of the same place on a task's page, `hash` naming it `before`, once the task is named `name`, if it is. */
 export const renamedHash = (hash: string, before: string, name: string | undefined) =>

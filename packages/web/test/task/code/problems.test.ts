@@ -2,11 +2,11 @@ import { expect, test } from "vitest";
 
 import type { Diagnostic } from "../../../src/api/check.js";
 import {
-  aboutManifest,
   diagnosticPlace,
   elsewhereText,
   isNote,
   markedLines,
+  problemPlace,
   problemsHeading,
   stripHeading,
   taskDiagnostics,
@@ -72,9 +72,9 @@ test("a row names its file as the bar does, with its line when it has one", () =
   expect(diagnosticPlace(at(path + "/task.yaml"), "helpdesk/sum", path)).toBe("sum/task.yaml");
 });
 
-test("only a diagnostic of the manifest opens the Overview tab", () => {
-  expect(aboutManifest(at(path + "/task.yaml"), path)).toBe(true);
-  expect(aboutManifest(at(path + "/task.ts"), path)).toBe(false);
+test("a row leads to the file it names in the task, at its line when it has one", () => {
+  expect(problemPlace(at(path + "/task.yaml", 8), path)).toEqual({ name: "task.yaml", line: 8 });
+  expect(problemPlace(at(path + "/cases/a.json"), path)).toEqual({ name: "cases/a.json", line: undefined });
 });
 
 test("the code marks the lines its own file's diagnostics name", () => {
