@@ -1,11 +1,10 @@
 import type { ReadRun200 } from "@quasit/api";
-import { caseText, parseCase } from "@quasit/catalog";
+import { caseText, parseCase, recordedCase } from "@quasit/catalog/case";
 
 import { printable } from "../json/printable.js";
 import { ClientError } from "../server/request.js";
 
 import { writeCase } from "./files.js";
-import { recordedCase } from "./recording.js";
 
 /**
  * Save the case that replays a run that succeeded, printing each warning and then where it was written. A case the
@@ -19,7 +18,11 @@ export async function saveCase(answer: ReadRun200, directory: string, name: stri
   const warn = (line: string) => {
     output.error(printable(line));
   };
-  const saved = recordedCase(answer, warn);
+  const recorded = recordedCase(answer, warn);
+  if ("fault" in recorded) {
+    throw new ClientError(recorded.fault);
+  }
+  const saved = recorded.case;
   const checked = parseCase(caseText(saved));
   if ("fault" in checked) {
     throw new ClientError("The case breaks the rule of a case, so no case was saved: " + checked.fault);

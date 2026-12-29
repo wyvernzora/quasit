@@ -1,21 +1,6 @@
 import { canonical } from "./canonical.js";
 import type { Case, JsonObject } from "./file.js";
-
-/** An event of a run's trace, as far as a verdict reads it. */
-interface TraceEvent {
-  readonly type: string;
-  readonly invocationId?: string;
-  readonly name?: string;
-  readonly status?: string;
-  readonly output?: { readonly value?: JsonObject };
-  readonly error?: string;
-}
-
-/** A run that has ended, with its trace, as `GET /runs/<runId>` answers it. */
-export interface EndedRun {
-  readonly run: { readonly status: string };
-  readonly events: readonly TraceEvent[];
-}
+import type { EndedRun, TraceEvent } from "./trace.js";
 
 /**
  * What a run gave in place of what its case expects: its root output, none when the trace records none, or the code it

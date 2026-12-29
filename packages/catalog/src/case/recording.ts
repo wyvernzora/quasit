@@ -1,11 +1,15 @@
-import type { CallFinished, CallStarted, ReadRun200 } from "@quasit/api";
-import { canonical, type Case, type CaseAnswer } from "@quasit/catalog/case";
-
-import { ClientError } from "../server/request.js";
+import { canonical } from "./canonical.js";
+import type { Case, CaseAnswer } from "./file.js";
+import type { EndedRun, TraceEvent } from "./trace.js";
 
 type Warn = (line: string) => void;
 
-const unrecorded = () => new ClientError("The trace does not hold the inputs and outputs a case needs");
+const unrecorded = { fault: "The trace does not hold the inputs and outputs a case needs" };
+
+/** The start of a call, which names the call and its target. */
+type CallStarted = TraceEvent & { readonly invocationId: string; readonly name: string };
+
+const isStart = (event: TraceEvent): event is CallStarted => event.type === "started";
 
 /**
  * Whether a call that ran is replayed by running it again: a TypeScript task call, whose own calls are recorded. Every
@@ -20,27 +24,39 @@ const runsAgain = (start: CallStarted) =>
  * one recorded answer per call that a replay answers, on the input the trace records, which has the binding's `with`
  * merged in. A call that failed has no output to record and is left out with a warning, which says so when a call of
  * an equal input answers it on replay, as is a second answer for an input already recorded. Calls beneath an answered
- * call never happen when it is answered, so they are left out.
+ * call never happen when it is answered, so they are left out. A trace that lacks what the case needs, such as a
+ * redacted output, gives the reason in place of the case.
  */
-export function recordedCase({ events, incompleteTail }: ReadRun200, warn: Warn): Case {
-  if (incompleteTail === true) {
-    throw unrecorded();
-  }
-  const finished = new Map(events.flatMap(event => (event.type === "finished" ? [[event.invocationId, event]] : [])));
-  const starts = events.filter(event => event.type === "started");
-  const [root] = starts;
-  const output = root && finished.get(root.invocationId)?.output?.value;
-  if (!root?.input?.value || root.parentId !== undefined || !output) {
-    throw unrecorded();
+export function recordedCase(
+  { events, incompleteTail }: EndedRun,
+  warn: Warn,
+): { readonly case: Case } | { readonly fault: string } {
+  const finished = new Map(events.filter(({ type }) => type === "finished").map(event => [event.invocationId, event]));
+  const [root, ...calls] = events.filter(isStart);
+  const values = incompleteTail === true ? undefined : rootValues(root, finished);
+  if (!values) {
+    return unrecorded;
   }
   // No prototype, so a target such as `constructor` is a key like any other.
   const recorded: RecordedAnswers = {
     answers: Object.create(null) as Record<string, CaseAnswer[]>,
     outputs: new Map(),
   };
-  const failed = recordCalls(starts.slice(1), finished, recorded, warn);
+  const failed = recordCalls(calls, finished, recorded, warn);
+  if (!failed) {
+    return unrecorded;
+  }
   warnFailedCalls(failed, recorded.outputs, warn);
-  return { input: root.input.value, live: [], answers: recorded.answers, expect: output };
+  return { case: { input: values.input, live: [], answers: recorded.answers, expect: values.output } };
+}
+
+type Finished = ReadonlyMap<string | undefined, TraceEvent>;
+
+/** The input and the output of the run's own task, none when the trace does not hold both. */
+function rootValues(root: CallStarted | undefined, finished: Finished) {
+  const input = root?.input?.value;
+  const output = finished.get(root?.invocationId)?.output?.value;
+  return input && output && root.parentId === undefined ? { input, output } : undefined;
 }
 
 /** The answers of a case by target, and the canonical output first recorded for each target and canonical input. */
@@ -51,13 +67,8 @@ interface RecordedAnswers {
 
 const callKey = (name: string, input: unknown) => JSON.stringify([name, canonical(input)]);
 
-/** Record an answer for each call a replay answers, and return the calls that failed. */
-function recordCalls(
-  calls: readonly CallStarted[],
-  finished: ReadonlyMap<string, CallFinished>,
-  recorded: RecordedAnswers,
-  warn: Warn,
-) {
+/** Record an answer for each call a replay answers, and return the calls that failed, or none when one is not recorded. */
+function recordCalls(calls: readonly CallStarted[], finished: Finished, recorded: RecordedAnswers, warn: Warn) {
   const covered = new Set<string>();
   const failed: CallStarted[] = [];
   for (const start of calls) {
@@ -68,23 +79,25 @@ function recordCalls(
       continue;
     } else if (end?.status !== "succeeded") {
       failed.push(start);
-    } else {
+    } else if (recordAnswer(recorded, start, end, warn)) {
       covered.add(start.invocationId);
-      recordAnswer(recorded, start, end, warn);
+    } else {
+      return undefined;
     }
   }
   return failed;
 }
 
+/** Record the answer of one call, unless its input has one, and return whether the trace holds what that takes. */
 function recordAnswer(
   { answers, outputs }: RecordedAnswers,
   { name, input }: CallStarted,
-  end: CallFinished,
+  end: TraceEvent,
   warn: Warn,
 ) {
   const result = end.output?.value;
   if (!input?.value || !result) {
-    throw unrecorded();
+    return false;
   }
   const key = callKey(name, input.value);
   const earlier = outputs.get(key);
@@ -96,6 +109,7 @@ function recordAnswer(
       `Warning: ${JSON.stringify(name)} answered one input differently in two calls, and the case answers both with the first`,
     );
   }
+  return true;
 }
 
 function warnFailedCalls(failed: readonly CallStarted[], outputs: ReadonlyMap<string, string>, warn: Warn) {

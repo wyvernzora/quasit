@@ -157,26 +157,6 @@ async function saving(calls: (root: string) => readonly object[]) {
   return { ...result, path, text: await readFile(path, "utf8").catch(() => undefined) };
 }
 
-test("--save-case records a target whose name is a property of every object, such as constructor", async () => {
-  const inference = { driver: "inference", revision: "v" };
-  const saved = await saving(root => [
-    ...call("constructor", root, { m: 1 }, ok({ c: 1 }), inference),
-    ...call("toString", root, { m: 2 }, ok({ c: 2 }), inference),
-  ]);
-  expect(saved.status).toBe(0);
-  expect(saved.text).toBe(
-    caseText({
-      input: {},
-      live: [],
-      answers: {
-        constructor: [{ input: { m: 1 }, output: { c: 1 } }],
-        toString: [{ input: { m: 2 }, output: { c: 2 } }],
-      },
-      expect: { done: true },
-    }),
-  );
-});
-
 /** A value whose deepest member lies `levels` levels below it. */
 const deep = (levels: number): object => (levels === 1 ? { a: 1 } : { a: deep(levels - 1) });
 

@@ -145,7 +145,8 @@ an overlay carries; the server checks each target and answer when the case runs.
 
 `run --save-case <name>` writes, after a run that succeeded, the case that replays it with nothing
 live, as `cases/<name>.json` of the task, replacing a case of that name. Its `input` is the run's
-input, its `expect` the root output, and it has no `live`. Its `answers` are built from the trace,
+input, its `expect` the root output, and it has no `live`. Its `answers` are built from the trace by
+the [catalog](../catalog/README.md#case-files),
 on the input each target received, the binding's `with` merged in, whatever the call's mode was:
 
 - One recorded entry for each call of a host tool, of a connection tool, of an inference task and

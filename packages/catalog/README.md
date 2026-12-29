@@ -92,8 +92,12 @@ that every package that reads or writes a case judges it alike, and never loads 
 
 `@quasit/catalog/case` exports the rule by itself: it imports no `node:` module and no other
 package, so a browser can load it, which the package's main entry point does not allow. It also
-exports how a case is replayed, so that every client replays and judges one alike:
+exports how a case is made of a run and how one is replayed, so that every client does both alike:
 
+- `recordedCase(ended, warn)` is `{ case }`, the case that replays a run that succeeded, as the
+  client's README [describes](../client/README.md#save-a-case), or `{ fault }`, a sentence, when the
+  trace does not hold the inputs and outputs a case needs. `warn` is called with a sentence for each
+  call the case cannot answer as the run did. The caller checks the case by `parseCase`.
 - `replayBody(task, case)` is the body of `POST /runs` that replays the case: its input and its
   answers, and nothing live, whatever its `live` names.
 - `caseVerdict(case, ended)` is `{ status: "passed" }` when the run that ended succeeded and, when
