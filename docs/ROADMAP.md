@@ -445,6 +445,12 @@ These wait until a workflow needs them or the migration is complete.
   that updating a bundle needs no pull.
 - **API access** — Put the API behind something that authenticates, or authenticate it,
   before it leaves loopback.
+- **Concurrent editing** — Work out, as one design, every way an edit and a publish, or two
+  editors, can meet on the one draft: writes from two pages, text typed while a publish or a
+  rebase is under way, and a deploy under an open page. Today each of these is settled on its
+  own, by the draft's version, the server's lock and a second read in the console, and the
+  console's README lists what that leaves open. An enhancement for after the console's first
+  version.
 
 ### Monitor provider sign-in health
 
