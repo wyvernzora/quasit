@@ -1,10 +1,11 @@
-import { type JsonObject, limitsFor } from "@quasit/core";
+import type { JsonObject } from "@quasit/core";
 
 import { evaluatingBody } from "../../../dist/durable/evaluation.js";
 import { openFrame, sealFrame } from "../../../dist/durable/frames/seal.js";
 import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
+import { bare } from "./bare.ts";
 import { builtRing } from "./built-ring.ts";
 import { events, prepared } from "./world.ts";
 
@@ -13,7 +14,7 @@ const sealingFor = (id: string) => ({ keys: builtRing, lineage: id, maxBytes: 1_
 
 /** The input of a run that evaluates a task. `maxBytes` in the task's own input is the run's limit. */
 export const envelopeOf = (id: string, task: string, input: JsonObject) =>
-  sealFrame(envelopeHead, { task, input, limits: limitsFor(), snapshot: { tasks: [] } }, sealingFor(id));
+  sealFrame(envelopeHead, { task, input, ...bare }, sealingFor(id));
 
 export const isEnvelope = (input: string) => input.startsWith("{");
 

@@ -1,4 +1,46 @@
-import type { ConversationMessage, JournalBodies, JsonObject, TaskLimits, TestPlan } from "@quasit/core";
+import type {
+  Contract,
+  ConversationMessage,
+  JournalBodies,
+  JsonObject,
+  SchemaTier,
+  TaskLimits,
+  TestPlan,
+} from "@quasit/core";
+
+/** All of a tool but what executes it, so that a saved call can be checked once the tool has changed or is gone. */
+export interface StoredTool {
+  readonly contract: Contract;
+  readonly driver: string;
+  readonly schemaTier: SchemaTier;
+  readonly readOnly?: true;
+}
+
+/** What the policy answered for one binding: of a task by its revision, and of its tools by the alias. */
+export interface Grant {
+  readonly callerRevision: string;
+  readonly alias: string;
+  /** What the binding led to then. */
+  readonly target: string;
+  readonly allowed: boolean;
+}
+
+/** The connection that a source of tools was when the run was admitted. */
+export interface SourcePin {
+  readonly name: string;
+  /** Null when no connection of that name worked. None that is added later is taken for it. */
+  readonly identity: string | null;
+}
+
+/** What the run may use, as the server had it when the run was admitted. */
+export interface Terms {
+  /** The host's own tools that the run's tasks bind. */
+  readonly hosts: readonly StoredTool[];
+  /** One for each binding of a task or of one of these tools. */
+  readonly grants: readonly Grant[];
+  /** The sources that every other binding would be of. */
+  readonly sources: readonly SourcePin[];
+}
 
 /** The run's frozen inputs. */
 export interface EnvelopeBody {
@@ -15,6 +57,7 @@ export interface EnvelopeBody {
     /** The revisions of the tasks that the run can reach. */
     readonly tasks: readonly string[];
   };
+  readonly terms: Terms;
 }
 
 /**

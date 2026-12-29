@@ -7,25 +7,13 @@ import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { type FrameKind, retryReasons } from "./kinds.js";
+import { closed, distinct, flag, json, type Schema, sha256, text } from "./parts.js";
+import { terms } from "./terms.js";
 
-type Schema = Readonly<Record<string, unknown>>;
-
-const text = { type: "string" };
-const json = { type: "object" };
 /** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
 const anyJson = {};
 const time = { type: "number" };
-const flag = { const: true };
 const count = { type: "integer", minimum: 0 };
-const sha256 = { type: "string", pattern: "^[0-9a-f]{64}$" };
-
-/** An object of these members and no other, each required unless `optional` holds it. */
-const closed = (required: Schema, optional: Schema = {}) => ({
-  type: "object",
-  additionalProperties: false,
-  required: Object.keys(required),
-  properties: { ...required, ...optional },
-});
 
 /** The one schema whose `tag` the value has, so that a refusal names that schema's rule. */
 const tagged = (tag: string, oneOf: readonly Schema[]) => ({
@@ -82,7 +70,7 @@ const limits = closed({
 const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
 const withoutOverlay = { type: "object", properties: { overlayDigest: false } };
 const envelope = {
-  ...closed({ task: text, input: json, limits, snapshot }, { test: json }),
+  ...closed({ task: text, input: json, limits, snapshot, terms }, { test: json }),
   // Tasks read under an overlay are for a test run alone.
   anyOf: [{ required: ["test"], properties: { test: true } }, { properties: { snapshot: withoutOverlay } }],
 };
@@ -99,7 +87,7 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
 
 export const isFrameKind = (kind: string) => Object.hasOwn(bodies, kind);
 
-const ajv = new Ajv2020({ strict: true, discriminator: true });
+const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct] });
 
 const compile = (kind: FrameKind) =>
   ajv.compile(

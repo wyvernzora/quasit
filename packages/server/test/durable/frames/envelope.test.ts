@@ -5,11 +5,13 @@ import { limitsFor } from "@quasit/core";
 import { envelopeText, maxEnvelopeBytes, openEnvelope, sealEnvelope } from "../../../src/durable/frames/envelope.js";
 import { frameVersion } from "../../../src/durable/frames/seal.js";
 import { sealRecord } from "../../../src/durable/sealed-record.js";
+import { bare } from "../../support/durable/bare.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
 import { refusal } from "../../support/durable/refused.js";
 
 const sealing = { keys: fakeRing, lineage: "run-1" };
 const body = {
+  ...bare,
   task: "jobs/one",
   input: { text: "more than one byte" },
   limits: limitsFor({ maxBytes: 1 }),
@@ -21,7 +23,7 @@ it("an envelope opens without its run's limits being known, however low they are
 });
 
 it("an envelope of the earlier version does not open", async () => {
-  expect(frameVersion).toBe(2);
+  expect(frameVersion).toBe(3);
   const place = { lineage: "run-1", path: "0", kind: "envelope", version: frameVersion };
   const text = envelopeText(body);
   const seal = (version: number) => sealRecord(text, { ...place, version }, { keys: fakeRing, maxBytes: 10_000 });

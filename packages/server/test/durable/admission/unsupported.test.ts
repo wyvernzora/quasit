@@ -35,6 +35,18 @@ withRevisions("a run that reaches a tool that writes", stored => {
     expect(await stored().rows()).toEqual([]);
   });
 
+  it("is refused as a test run whose plan answers a task below which one is used", async () => {
+    const files = {
+      ...calling("jobs/root", "root", ["jobs/step"]),
+      ...calling("jobs/step", "step", ["jobs/deep"]),
+      ...calling("jobs/deep", "deep", ["lease/claim"]),
+    };
+    const test = { answers: { "jobs/step": [{ output: {} }], "jobs/deep": [{ output: {} }] } };
+    const admission = admitting(files, stored().store, { test });
+    await expect(admission).rejects.toMatchObject(refusalOf("jobs/deep", "lease/claim"));
+    expect(await stored().rows()).toEqual([]);
+  });
+
   it("is admitted when the tools only read, or when only a task that it does not reach writes", async () => {
     const files = {
       ...calling("jobs/root", "root", ["kv/get", "kv/list"]),

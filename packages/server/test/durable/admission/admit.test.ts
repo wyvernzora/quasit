@@ -7,6 +7,7 @@ import { taskFormats } from "@quasit/server";
 import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import {
+  admissionHost,
   admitting,
   calling,
   catalogAt,
@@ -27,15 +28,16 @@ const limits: TaskLimits = {
   maxTokens: 100_000_000,
   maxBytes: 67_108_864,
 };
+const terms: unknown = expect.objectContaining({ sources: [] });
 const request = { task: "jobs/root", input: { b: 1, a: 2 } };
 
 withRevisions("admitting a run", stored => {
   it("names and keeps the tasks the root reaches, over a cycle too, and no other", async () => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
-    const envelope = await admitRun(catalog, stored().store, request);
+    const envelope = await admitRun(admissionHost(catalog, stored().store), request);
     const tasks = revisionsOf(await catalog.snapshot(), reachable);
-    expect(envelope).toStrictEqual({ ...request, limits, snapshot: { commit: head, tasks } });
+    expect(envelope).toStrictEqual({ ...request, limits, snapshot: { commit: head, tasks }, terms });
     expect(await stored().rows()).toEqual(tasks.toSorted());
   });
 
@@ -44,12 +46,12 @@ withRevisions("admitting a run", stored => {
     const catalog = await catalogAt(root, head);
     const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
     const test = { live: ["kv/*"] };
-    const envelope = await admitRun(catalog, stored().store, { ...request, test, overlay });
+    const envelope = await admitRun(admissionHost(catalog, stored().store), { ...request, test, overlay });
     // The step no longer calls `jobs/deep`.
     const names = reachable.filter(name => name !== "jobs/deep");
     const tasks = revisionsOf(await catalog.overlaid(overlay), names);
     const snapshot = { commit: head, overlayDigest: overlayDigest(overlay), tasks };
-    expect(envelope).toStrictEqual({ ...request, test, limits, snapshot });
+    expect(envelope).toStrictEqual({ ...request, test, limits, snapshot, terms });
     expect(tasks).not.toEqual(revisionsOf(await catalog.snapshot(), names));
     expect(await stored().rows()).toEqual(tasks.toSorted());
   });
@@ -74,10 +76,36 @@ withRevisions("admitting a run", stored => {
       test.live.push("kv/list");
       return catalog.snapshot();
     };
-    const envelope = await admitRun({ ...catalog, snapshot }, stored().store, { ...request, input, test });
+    const envelope = await admitRun(admissionHost({ ...catalog, snapshot }, stored().store), {
+      ...request,
+      input,
+      test,
+    });
     expect(envelope.input).toEqual({ list: [1] });
     expect(envelope.test).toEqual({ live: ["kv/get"] });
     expect(await stored().rows()).toEqual(envelope.snapshot.tasks.toSorted());
+  });
+
+  it("takes no terms from whoever asks for the run", async () => {
+    const { root, head } = await repository(calling("jobs/root", "root", ["kv/get"]));
+    const host = admissionHost(await catalogAt(root, head), stored().store);
+    const grant = { callerRevision: "0".repeat(64), alias: "tool0", target: "kv/get", allowed: true };
+    const asked = { ...request, terms: { hosts: [], grants: [grant], sources: [] }, policy: () => true };
+    const envelope = await admitRun(host, asked);
+    // Its binding does not pin the namespace.
+    expect(envelope.terms.grants.map(({ allowed }) => allowed)).toEqual([false]);
+    expect(envelope.terms).toStrictEqual((await admitRun(host, request)).terms);
+  });
+
+  it("refuses a run whose policy throws, and keeps nothing", async () => {
+    const { root, head } = await repository(graph);
+    const broken = new Error("the policy is broken");
+    const policy = () => {
+      throw broken;
+    };
+    const host = admissionHost(await catalogAt(root, head), stored().store, { policy });
+    await expect(admitRun(host, request)).rejects.toBe(broken);
+    expect(await stored().rows()).toEqual([]);
   });
 
   it("refuses a limit that is none and keeps nothing", async () => {
@@ -91,7 +119,7 @@ withRevisions("admitting a run", stored => {
     const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
     const catalog = await catalogAt(root, head);
     const reads = [vi.spyOn(catalog, "snapshot"), vi.spyOn(catalog, "overlaid")];
-    const admitting = admitRun(catalog, stored().store, { ...request, overlay });
+    const admitting = admitRun(admissionHost(catalog, stored().store), { ...request, overlay });
     await expect(admitting).rejects.toMatchObject({ code: codes.invalid, message: "An overlay needs a test plan" });
     expect(reads.map(read => read.mock.calls.length)).toEqual([0, 0]);
     expect(await stored().rows()).toEqual([]);
@@ -99,7 +127,10 @@ withRevisions("admitting a run", stored => {
 
   it("refuses a task that the workspace does not hold and keeps nothing", async () => {
     const { root, head } = await repository(graph);
-    const admitting = admitRun(await catalogAt(root, head), stored().store, { ...request, task: "jobs/none" });
+    const admitting = admitRun(admissionHost(await catalogAt(root, head), stored().store), {
+      ...request,
+      task: "jobs/none",
+    });
     await expect(admitting).rejects.toMatchObject({ code: codes.unavailable, message: "Unknown task: jobs/none" });
     expect(await stored().rows()).toEqual([]);
   });
@@ -108,7 +139,7 @@ withRevisions("admitting a run", stored => {
     const { root, head } = await repository(graph);
     const failure = new Error("not kept");
     const store = { ...stored().store, keep: () => Promise.reject(failure) };
-    await expect(admitRun(await catalogAt(root, head), store, request)).rejects.toBe(failure);
+    await expect(admitRun(admissionHost(await catalogAt(root, head), store), request)).rejects.toBe(failure);
   });
 
   it("reads one snapshot of a workspace that moves with each", async () => {
@@ -121,7 +152,7 @@ withRevisions("admitting a run", stored => {
       snapshot: () => (asked++ === 0 ? first : later).snapshot(),
       overlaid: overlay => later.overlaid(overlay),
     };
-    const { snapshot } = await admitRun(moving, stored().store, request);
+    const { snapshot } = await admitRun(admissionHost(moving, stored().store), request);
     const tasks = revisionsOf(await first.snapshot(), reachable);
     expect(asked).toBe(1);
     expect(snapshot).toStrictEqual({ commit: head, tasks });
@@ -131,9 +162,9 @@ withRevisions("admitting a run", stored => {
   it("answers equal envelopes and keeps each revision once, for repeats and at once", async () => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
-    const admit = () => admitRun(catalog, stored().store, request);
+    const admit = () => admitRun(admissionHost(catalog, stored().store), request);
     const tasks = revisionsOf(await catalog.snapshot(), reachable);
-    const envelope = { ...request, limits, snapshot: { commit: head, tasks } };
+    const envelope = { ...request, limits, snapshot: { commit: head, tasks }, terms };
     await expect(Promise.all([admit(), admit()])).resolves.toStrictEqual([envelope, envelope]);
     await expect(admit()).resolves.toStrictEqual(envelope);
     expect(await stored().rows()).toEqual(tasks.toSorted());

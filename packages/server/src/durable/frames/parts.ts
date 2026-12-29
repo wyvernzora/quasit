@@ -1,0 +1,30 @@
+/** The parts that the schemas of frames are made of. */
+export type Schema = Readonly<Record<string, unknown>>;
+
+export const text = { type: "string" };
+export const json = { type: "object" };
+export const flag = { const: true };
+export const sha256 = { type: "string", pattern: "^[0-9a-f]{64}$" };
+
+/** An object of these members and no other, each required unless `optional` holds it. */
+export const closed = (required: Schema, optional: Schema = {}) => ({
+  type: "object",
+  additionalProperties: false,
+  required: Object.keys(required),
+  properties: { ...required, ...optional },
+});
+
+/** A list of which no two items have the same values at all of `keys`, each a member or the path to one. */
+export const listOf = (items: Schema, ...keys: readonly string[]) => ({ type: "array", items, distinct: keys });
+
+const valueAt = (item: unknown, key: string) =>
+  key.split("/").reduce((value, member) => (value as Record<string, unknown> | undefined)?.[member], item);
+
+/** The keyword of `listOf`, for Ajv. */
+export const distinct = {
+  keyword: "distinct",
+  type: "array",
+  schemaType: "array",
+  validate: (keys: readonly string[], items: readonly unknown[]) =>
+    new Set(items.map(item => JSON.stringify(keys.map(key => valueAt(item, key))))).size === items.length,
+} as const;

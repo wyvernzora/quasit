@@ -554,6 +554,23 @@ defaults with the ceilings that the caller gives over them, as they were at admi
 launch can give the run the same. A task's manifest still lowers them as the run goes. Nothing reads them
 yet.
 
+It holds the run's terms too, which are what the run may use, as the server had it at admission. The
+server's own tools, policy and connections make them, and nothing of the request does:
+
+- **The host's own tools** that the run's tasks bind, each with its whole contract, its driver, its schema
+  tier and whether it says that it only reads, so that a saved call can be checked after the tool changed.
+- **What the [policy](../core/README.md#tool-grants) answered** for each binding of a task or of one of these
+  tools, denials included. An answer belongs to the revision of the calling task and the alias, so two
+  aliases of one tool can differ.
+- **The connection behind each other source** that a binding names, as a fingerprint of its name, driver,
+  URL as it is written, header and secret's name. Neither the order of the keys nor the secret's value
+  counts, and none of these is in the envelope itself. It is null for a source that had no working
+  connection, and one that is added later is not taken for it. What a source lists is not asked, so
+  nothing is decided of its tools yet.
+
+A binding to a name that is neither, or that both a task and a tool have, has no answer and fails when the
+run binds it. `refuseOtherTerms` refuses terms that are not exactly those of the run's tasks.
+
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
 more than that: the run's records could not be sure to hold them. So is an envelope that
@@ -565,7 +582,7 @@ refused, whatever a test plan would answer, for any of these that it can reach:
 - **A task of another driver** than `typescript`, inference included, since durable runs have only that one.
 - **Names too long for a record**: a call whose path, target, driver and revision could together take more
   than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and
-  the tasks' tools. Of a tool that is no task only the name counts, since its driver is not known yet.
+  the tasks' tools. Of a source's tool only the name counts, since its driver is not known yet.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure.
@@ -2482,11 +2499,11 @@ read from the configuration, and no run that it serves goes through them.
   that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
   that is when the call was issued, for a `close` when the task ended. A frame is checked against its
   kind's schema when it is written and when it is read. A refusal names the rule that was broken and
-  quotes nothing of the frame. All kinds share one schema version, now 2, and a frame of another
+  quotes nothing of the frame. All kinds share one schema version, now 3, and a frame of another
   version does not open.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
-  input and as much again for all else, which is above all the test plan and the list of revisions.
+  input and as much again for all else, which is above all the test plan, the revisions and the terms.
 - **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
   subject, which reveals nothing of it. The versions are the server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that
@@ -2514,7 +2531,7 @@ read from the configuration, and no run that it serves goes through them.
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
   record, with these exceptions:
   - The path and the names take more than their room. The run ends as `record_too_large`. Admission refuses
-    what it can foresee of this, which is all but the driver of a tool that is no task.
+    what it can foresee of this, which is all but the driver of a source's tool.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
   - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of

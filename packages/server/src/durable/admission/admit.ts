@@ -7,9 +7,16 @@ import type { EnvelopeBody } from "../frames/kinds.js";
 import { reachedTasks } from "./graph.js";
 import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
+import { currentTerms, type TermsHost } from "./terms.js";
+
+/** What a run is admitted by, all of it the server's own. */
+export interface AdmissionHost extends TermsHost {
+  readonly catalog: OverlayCatalog;
+  readonly revisions: TaskRevisionStore;
+}
 
 /** The test plan is one the caller has checked. Only a test run may have an overlay. */
-type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits"> & {
+type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits" | "terms"> & {
   readonly overlay?: Overlay;
   /** The host's own ceilings, over core's defaults. */
   readonly limits?: Partial<TaskLimits>;
@@ -17,11 +24,10 @@ type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits"> & {
 
 /**
  * Read the workspace once, keep the tasks that the run can reach, and answer what the run is to be started with. It
- * then executes those tasks, whatever becomes of the workspace.
+ * then executes those tasks, whatever becomes of the workspace, on the terms that the server has now.
  */
 export async function admitRun(
-  catalog: OverlayCatalog,
-  revisions: TaskRevisionStore,
+  { catalog, revisions, ...host }: AdmissionHost,
   { task, overlay, limits: ceilings, input: callerInput, test: callerPlan }: RunRequest,
 ): Promise<EnvelopeBody> {
   // The caller can change its own while admission waits.
@@ -34,9 +40,11 @@ export async function admitRun(
   refuseLargeInput(input);
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
-  refuseLongNames(reached, tasks, limits.maxDepth);
+  const terms = currentTerms({ reached, tasks }, host);
+  const drivers = new Map(terms.hosts.map(({ contract, driver }) => [contract.name, driver]));
+  refuseLongNames({ reached, tasks }, limits.maxDepth, target => drivers.get(target));
   const listed = reached.map(({ revision }) => revision);
-  const envelope = { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed } };
+  const envelope = { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed }, terms };
   refuseUnsealable(envelope);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
   await revisions.keep(reached);

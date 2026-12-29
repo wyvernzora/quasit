@@ -4,6 +4,7 @@ import { codes } from "@quasit/core";
 
 import { envelopeText, maxEnvelopeBytes } from "../../../src/durable/frames/envelope.js";
 import { admitting, calling, withRevisions } from "../../support/admission.js";
+import { toolOf } from "../../support/durable/graph.js";
 
 const most = 67_108_864;
 const files = calling("jobs/root", "root");
@@ -49,6 +50,22 @@ withRevisions("a run too large for its journal", stored => {
     expect(Buffer.byteLength(JSON.stringify(input))).toBe(most);
     await expect(admitting(files, stored().store, { input })).rejects.toMatchObject(refusal);
     expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is refused for a tool whose contract does not fit its envelope", async () => {
+    const bound = calling("jobs/root", "root", ["own/tool"]);
+    const { contract } = toolOf("own/tool");
+    const describing = (description: string) => ({
+      tools: [toolOf("own/tool", { contract: { ...contract, description } })],
+    });
+    const small = await admitting(bound, stored().store, {}, describing(""));
+    await stored().delete(small.snapshot.tasks[0] ?? "");
+    const left = maxEnvelopeBytes - Buffer.byteLength(envelopeText(small));
+    const refused = admitting(bound, stored().store, {}, describing("x".repeat(left + 1)));
+    await expect(refused).rejects.toMatchObject({ code: codes.invalid });
+    expect(await stored().rows()).toEqual([]);
+    const { terms } = await admitting(bound, stored().store, {}, describing("x".repeat(left)));
+    expect(terms.hosts).toHaveLength(1);
   });
 
   it("may have a plan that fills its envelope, and is refused for one byte more", async () => {

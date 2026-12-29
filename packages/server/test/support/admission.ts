@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach } from "vitest";
 
 import { gitCatalog, gitRepository } from "@quasit/catalog";
-import type { TaskRevision, TaskSnapshot } from "@quasit/core";
+import { inMemoryKeyValueStore, inMemoryLeaseStore, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
-import { admitRun } from "../../src/durable/admission/admit.js";
+import { type AdmissionHost, admitRun } from "../../src/durable/admission/admit.js";
+import { keyValueTools } from "../../src/engine/tools/key-value.js";
+import { leaseTools } from "../../src/engine/tools/lease.js";
+import { toolPolicy } from "../../src/engine/tools/policy.js";
 import { applySchema } from "../../src/store/schema.js";
 import { postgresTaskRevisionStore, type TaskRevisionStore } from "../../src/store/task-revisions/store.js";
 
@@ -70,14 +73,29 @@ export const graph = {
 export const catalogAt = async (root: string, commit: string) =>
   gitCatalog(taskFormats, await gitRepository(root), commit);
 
+/** The server's own tools and policy, without a connection unless `given` has some. */
+export const admissionHost = (
+  catalog: AdmissionHost["catalog"],
+  revisions: TaskRevisionStore,
+  given: Partial<AdmissionHost> = {},
+): AdmissionHost => ({
+  catalog,
+  revisions,
+  tools: [...leaseTools(inMemoryLeaseStore()), ...keyValueTools(inMemoryKeyValueStore())],
+  policy: toolPolicy,
+  connections: { identity: () => null },
+  ...given,
+});
+
 /** Admit a run of `jobs/root` from a repository of its own that holds `files`. */
 export async function admitting(
   files: Record<string, string>,
   store: TaskRevisionStore,
-  given: Partial<Parameters<typeof admitRun>[2]> = {},
+  given: Partial<Parameters<typeof admitRun>[1]> = {},
+  own: Partial<AdmissionHost> = {},
 ) {
   const { root, head } = await repository(files);
-  return admitRun(await catalogAt(root, head), store, { task: "jobs/root", input: {}, ...given });
+  return admitRun(admissionHost(await catalogAt(root, head), store, own), { task: "jobs/root", input: {}, ...given });
 }
 
 /** Admit a run of `task` once `jobs/root` and the `jobs/step` it calls are as `change` makes them, as no file can. */
@@ -91,7 +109,8 @@ export async function admittingChanged(
   const catalog = await catalogAt(root, head);
   const loaded = await catalog.snapshot();
   const tasks = new Map([...loaded.tasks.values()].map(change).map(changed => [changed.manifest.name, changed]));
-  return admitRun({ ...catalog, snapshot: () => Promise.resolve({ ...loaded, tasks }) }, store, { task, input: {} });
+  const changedCatalog = { ...catalog, snapshot: () => Promise.resolve({ ...loaded, tasks }) };
+  return admitRun(admissionHost(changedCatalog, store), { task, input: {} });
 }
 
 /** The snapshot's tasks of these names. */

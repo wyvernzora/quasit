@@ -1,0 +1,88 @@
+import { isDeepStrictEqual } from "node:util";
+
+import { codes, type HostTool, namespace, QuasitError, type ToolPolicy, type ToolTarget } from "@quasit/core";
+
+import type { ConnectionHolder } from "../../connections/holder.js";
+import type { Grant, StoredTool, Terms } from "../frames/kinds.js";
+import { RecordRefusal, refusalCodes } from "../refusal.js";
+
+import { type Edge, edgesOf, type Graph } from "./graph.js";
+
+/** What the server has when it admits a run. None of it comes from whoever asks for the run. */
+export interface TermsHost {
+  readonly tools: readonly HostTool[];
+  readonly policy: ToolPolicy;
+  readonly connections: Pick<ConnectionHolder, "identity">;
+}
+
+/** All of a tool but what executes it, in one form for equal tools. */
+export function storedTool({ contract, driver = "host", schemaTier = "strict", readOnly }: HostTool): StoredTool {
+  const { name, description, input, output } = structuredClone(contract);
+  return {
+    contract: { name, description, input, output },
+    driver,
+    schemaTier,
+    ...(readOnly === true && { readOnly }),
+  };
+}
+
+/** What the policy answers now for one binding of what it was found to lead to. */
+export function decide(policy: ToolPolicy, { caller, binding }: Edge, target: ToolTarget): Grant {
+  const { alias } = binding;
+  const answer: unknown = policy(caller, structuredClone(binding), structuredClone(target));
+  return { callerRevision: caller.revision, alias, target: binding.target, allowed: answer === true };
+}
+
+/** What the run may use, as the server has it now. What a source has is not known before the run asks it. */
+export function currentTerms(graph: Graph, { tools, policy, connections }: TermsHost): Terms {
+  const registry = toolsByName(tools);
+  const { hosts, resolved, unresolved } = edgesOf(graph, name => registry.has(name));
+  const targetOf = (name: string): ToolTarget => {
+    const tool = registry.get(name);
+    return tool ? { kind: "host", contract: tool.contract } : taskTarget(graph, name);
+  };
+  // A name beside the host's own tools is one they lack, and no connection's.
+  const own = new Set(Array.from(registry.keys(), namespace));
+  const sources = namespacesOf(unresolved).filter(name => !own.has(name));
+  return {
+    hosts: hosts.flatMap(name => registry.get(name) ?? []),
+    grants: resolved.map(edge => decide(policy, edge, targetOf(edge.binding.target))),
+    sources: sources.map(name => ({ name, identity: connections.identity(name) })),
+  };
+}
+
+function toolsByName(tools: readonly HostTool[]) {
+  const registry = new Map(tools.map(tool => [tool.contract.name, storedTool(tool)]));
+  if (registry.size !== tools.length) {
+    throw new QuasitError(codes.invalid, "Duplicate host tool");
+  }
+  return registry;
+}
+
+function taskTarget({ tasks }: Graph, target: string): ToolTarget {
+  const task = tasks.get(target);
+  if (!task) {
+    throw new QuasitError(codes.internal, "Unresolved target: " + target);
+  }
+  const { name, description, input, output } = task.manifest;
+  return { kind: "task", revision: task.revision, contract: { name, description, input, output } };
+}
+
+/** The sources that the targets would be of, each once. */
+export const namespacesOf = (edges: readonly Edge[]) => [
+  ...new Set(edges.flatMap(({ binding }) => namespace(binding.target) ?? [])),
+];
+
+/** Refuse terms that are not those of this graph: each binding that leads somewhere has its own decision, and no other. */
+export function refuseOtherTerms(graph: Graph, { hosts, grants, sources }: Terms) {
+  const stored = new Set(hosts.map(({ contract }) => contract.name));
+  const pinned = new Set(sources.map(({ name }) => name));
+  const { hosts: named, resolved, unresolved } = edgesOf(graph, name => stored.has(name));
+  const expected = [named, resolved.map(edgeKey), namespacesOf(unresolved).filter(name => pinned.has(name))];
+  if (!isDeepStrictEqual([[...stored], grants.map(grantKey), [...pinned]], expected)) {
+    throw new RecordRefusal(refusalCodes.invalid, "the terms are of other tasks");
+  }
+}
+
+export const edgeKey = ({ caller, binding }: Edge) => [caller.revision, binding.alias, binding.target];
+export const grantKey = ({ callerRevision, alias, target }: Grant) => [callerRevision, alias, target];

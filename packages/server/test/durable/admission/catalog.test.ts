@@ -10,7 +10,16 @@ import { taskFormats } from "@quasit/server";
 import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import { admittedCatalog } from "../../../src/durable/admission/catalog.js";
-import { calling, catalogAt, graph, only, reachable, revisionsOf, withRevisions } from "../../support/admission.js";
+import {
+  admissionHost,
+  calling,
+  catalogAt,
+  graph,
+  only,
+  reachable,
+  revisionsOf,
+  withRevisions,
+} from "../../support/admission.js";
 import { repository } from "../../support/ref-workspace.js";
 import { put } from "../../support/server-workspace.js";
 
@@ -28,7 +37,7 @@ withRevisions("the catalog of an admitted run", stored => {
   it("holds the tasks as they were, after they changed and the repository is gone", async () => {
     const { root, head } = await repository(graph);
     const before = await (await catalogAt(root, head)).snapshot();
-    const envelope = await admitRun(await catalogAt(root, head), stored().store, request);
+    const envelope = await admitRun(admissionHost(await catalogAt(root, head), stored().store), request);
     await put(root, { ...calling("jobs/root", "later", ["jobs/step"]), ...calling("jobs/step", "later") });
     const later = await (await catalogAt(root, commit(root))).snapshot();
     expect(later.tasks.get("jobs/step")).not.toEqual(before.tasks.get("jobs/step"));
@@ -42,7 +51,7 @@ withRevisions("the catalog of an admitted run", stored => {
     const catalog = await catalogAt(root, head);
     const overlay = parseOverlay({ ...calling("jobs/deep", "only in the overlay") }, taskFormats);
     const expected = only(await catalog.overlaid(overlay), reachable);
-    const envelope = await admitRun(catalog, stored().store, { ...request, test: {}, overlay });
+    const envelope = await admitRun(admissionHost(catalog, stored().store), { ...request, test: {}, overlay });
     await rm(root, { recursive: true });
     const snapshot = await (await admittedCatalog(stored().store, envelope)).snapshot();
     expect(snapshot).toStrictEqual({ commit: head, overlayDigest: overlayDigest(overlay), tasks: expected });
@@ -55,7 +64,10 @@ withRevisions("the catalog of an admitted run", stored => {
       ...calling("jobs/step", "step"),
     });
     const loaded = await catalogAt(root, head);
-    const admitted = await admittedCatalog(stored().store, await admitRun(loaded, stored().store, request));
+    const admitted = await admittedCatalog(
+      stored().store,
+      await admitRun(admissionHost(loaded, stored().store), request),
+    );
     const answer = await output(admitted, request.input);
     expect(answer).toEqual({ says: 'a "quoted" é', of: [{ says: "step", of: [] }] });
     expect(answer).toEqual(await output(loaded, request.input));
@@ -65,8 +77,8 @@ withRevisions("the catalog of an admitted run", stored => {
   it("is refused if a revision is not stored, which another run's does not depend on", async () => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
-    const envelope = await admitRun(catalog, stored().store, request);
-    const other = await admitRun(catalog, stored().store, { ...request, task: "jobs/other" });
+    const envelope = await admitRun(admissionHost(catalog, stored().store), request);
+    const other = await admitRun(admissionHost(catalog, stored().store), { ...request, task: "jobs/other" });
     const [step = ""] = revisionsOf(await catalog.snapshot(), ["jobs/step"]);
     await stored().delete(step);
     await expect(admittedCatalog(stored().store, envelope)).rejects.toMatchObject({
