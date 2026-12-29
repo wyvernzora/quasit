@@ -122,6 +122,34 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
+- **A durable run is refused for names that a manifest's own depth limit would never let it record.**
+  Admission counts the deepest path that a call can have under the host's `maxDepth`
+  (`packages/server/src/durable/admission/names.ts`) and ignores a lower one in a manifest. It bites a
+  task that binds a name of nearly 50,000 bytes below a manifest whose `maxDepth` is too low for the
+  call to be made or recorded there. A fix would carry the manifests' limits along the walk.
+- **An input nested deeper than core reads is admitted, or refused for its size.** Core reads 256
+  levels. With 257 to 998, admission stores the run's revisions and answers, and core refuses the input
+  at launch with "Expected JSON data". From 999 levels on the refusal says that the run or its input
+  cannot be recorded in so many bytes, though its size is not the cause, and a few thousand levels
+  exhaust the stack as the input is copied, so admission fails with a `RangeError`. A test plan can do
+  that too. A fix would check the nesting by core's own rule before
+  `packages/server/src/durable/admission/admit.ts` copies anything.
+- **An input with a number that is not finite is admitted with `null` in its place.** A number beyond a
+  double's range, as `1e400` in a request's JSON, is read as `Infinity`. Core refuses such an input, but
+  admission only measures the input's JSON text, where the number stands as `null`
+  (`packages/server/src/durable/admission/sizes.ts`), so it stores the run's revisions and answers an
+  envelope whose sealed text holds `null` there. A fix would check the input by core's own rule for
+  JSON data before admission copies anything, which would settle the nesting above too.
+- **Admitting a very large input blocks the server.** Admission copies the input and then writes it out
+  twice, on the server's one thread. 64 MiB of one-digit numbers took 4.9 seconds, and the process grew
+  from 0.6 to 3.6 GiB. An input of many small values near the bound is the worst; one string of 64 MiB
+  held the thread for about a tenth of a second. A fix would bound the input where the request is read,
+  well below the journal's ceiling.
+- **A host tool that writes is refused only once it is on the list.** `writers.ts` in
+  `packages/server/src/engine/tools/` names the writers by hand, and its test builds the tools from the
+  two factories of today. A writer from another factory in `packages/server/src/engine/open.ts` would
+  be admitted to a durable run. A fix would have every host tool declare whether it only reads, as
+  `kv/get` and `kv/list` do, and refuse the rest.
 
 ## Console
 
