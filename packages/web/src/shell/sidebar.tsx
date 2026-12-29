@@ -7,6 +7,8 @@ import type { Route } from "../routes/hashes.js";
 import { isBoolean } from "../reads/stored.js";
 import { useAttentionCount } from "../notifications/use-attention.js";
 
+import { foldToggle, row } from "./fold-toggle.js";
+
 interface Section {
   readonly view: Route["view"];
   readonly label: string;
@@ -23,8 +25,6 @@ const sections: readonly Section[] = [
   { view: "connections", label: "Connections", icon: "conn" },
   { view: "settings", label: "Settings", icon: "gear" },
 ];
-
-const row = "flex min-h-[38px] items-center gap-2.5 rounded-md px-2.5";
 
 /** The product's mark: a Q drawn in the sidebar's white. */
 const mark = (
@@ -60,46 +60,40 @@ export function ConsoleSidebar({ view, problems }: Props) {
         {mark}
         {!folded && <span className="text-[18px] font-bold tracking-[-0.01em]">Quasit</span>}
       </div>
-      {sections.map(({ view: section, label, icon }) => (
-        <a
-          key={section}
-          href={"#" + section}
-          aria-label={label}
-          aria-current={section === view ? "page" : undefined}
-          className={cn(
-            row,
-            section === view ? "bg-sidebar-accent font-bold text-sidebar-accent-foreground" : "hover:bg-sidebar-hover",
-          )}
-        >
-          <Icon name={icon} />
-          {!folded && <span>{label}</span>}
-          {!folded && section === "notifications" && badge !== undefined && (
-            <span className="ml-auto rounded-[9px] bg-sidebar-primary px-[7px] py-px text-[11.5px] text-sidebar-primary-foreground">
-              {badge}
-            </span>
-          )}
-        </a>
-      ))}
+      {sections.map(section => sectionLink(section, { view, folded, badge }))}
       <div className="flex-1" />
-      <label
-        title="Fold or unfold the sidebar"
-        className={cn(
-          row,
-          "relative cursor-pointer hover:bg-sidebar-hover has-focus-visible:outline-3 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring has-focus-visible:outline-solid",
-        )}
-      >
-        <input
-          type="checkbox"
-          aria-label="Fold sidebar"
-          checked={folded}
-          onChange={event => {
-            setFolded(event.target.checked);
-          }}
-          className="pointer-events-none absolute m-0 size-px opacity-0"
-        />
-        <Icon name="fold" className={cn(folded && "-scale-x-100")} />
-        {!folded && <span>Fold sidebar</span>}
-      </label>
+      {foldToggle(folded, setFolded)}
     </nav>
+  );
+}
+
+/** A section's link, marked while in view, folded to its icon, Notifications with its badge. */
+function sectionLink(
+  { view: section, label, icon }: Section,
+  {
+    view,
+    folded,
+    badge,
+  }: { readonly view: Route["view"]; readonly folded: boolean; readonly badge: string | undefined },
+) {
+  return (
+    <a
+      key={section}
+      href={"#" + section}
+      aria-label={label}
+      aria-current={section === view ? "page" : undefined}
+      className={cn(
+        row,
+        section === view ? "bg-sidebar-accent font-bold text-sidebar-accent-foreground" : "hover:bg-sidebar-hover",
+      )}
+    >
+      <Icon name={icon} />
+      {!folded && <span>{label}</span>}
+      {!folded && section === "notifications" && badge !== undefined && (
+        <span className="ml-auto rounded-[9px] bg-sidebar-primary px-[7px] py-px text-[11.5px] text-sidebar-primary-foreground">
+          {badge}
+        </span>
+      )}
+    </a>
   );
 }
