@@ -47,15 +47,15 @@ export interface Tool {
 }
 
 /**
- * A refusal, with the code the API answered, the catalog's message when it gave one, and the `error` it named when it
- * gave one, such as the code a failed poll's source answered.
+ * A refusal, with the code the API answered, the catalog's message when it gave one, and what else its body held, such
+ * as the code a failed poll's source answered or the paths a publish was refused for.
  */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string | undefined,
-    readonly error?: string,
+    readonly details: Readonly<Record<string, unknown>> = {},
   ) {
     super(message ?? code);
   }
@@ -75,8 +75,8 @@ async function answer<T>(response: Response): Promise<T> {
   if (response.ok) {
     return body as T;
   }
-  const { code = "internal", message, error } = (body ?? {}) as { code?: string; message?: string; error?: unknown };
-  throw new ApiError(response.status, code, message, typeof error === "string" ? error : undefined);
+  const { code = "internal", message, ...details } = (body ?? {}) as { code?: string; message?: string };
+  throw new ApiError(response.status, code, message, details);
 }
 
 /** A request to the API on the page's origin, failed when no whole answer comes by its deadline, as a write too. */

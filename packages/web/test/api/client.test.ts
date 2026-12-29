@@ -62,6 +62,13 @@ test("an empty body reads as nothing when OK, and as a refusal coded internal wh
   expect(refused).toMatchObject({ status: 503, code: "internal", message: "internal" });
 });
 
+test("a refusal keeps what its body held beside the code and the message", async () => {
+  const body = { code: "stale", message: "Moved", paths: ["tasks/a/task.ts"] };
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json(body, { status: 409 })));
+  const refused = await post("/draft/publish", {}).catch((error: unknown) => error);
+  expect(refused).toMatchObject({ code: "stale", message: "Moved", details: { paths: ["tasks/a/task.ts"] } });
+});
+
 /** A clock the test moves: the deadline's signal aborts when the fake timers pass its time. */
 function fakeDeadline() {
   vi.useFakeTimers();

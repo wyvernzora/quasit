@@ -4,6 +4,7 @@ import { addAnswer, type Answer } from "../editor/answers.js";
 import { useStored } from "../reads/hooks.js";
 import { IconSprite } from "../controls/icon.js";
 import { emptyPlan, type TestPlan } from "../editor/test-panel.js";
+import { FlightDialog } from "../review/flight/dialog.js";
 import { ToastProvider } from "../controls/toast.js";
 import { useDraftsOff } from "../draft/store.js";
 import { shownRoute } from "../routes/hashes.js";
@@ -57,6 +58,7 @@ export function App() {
           </ConsoleMain>
         </div>
       </div>
+      <FlightDialog />
     </ToastProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { workingTasks } from "../draft/overlay.js";
 import type { DraftFiles } from "../draft/server.js";
-import { changedFiles } from "../draft/words.js";
+import { changedFiles, fileCount } from "../draft/words.js";
 import { shortCommit } from "../runs/words.js";
 import { ownerOf } from "../task/code/problems.js";
 import { shortName } from "../tasks/sets.js";
@@ -65,3 +65,13 @@ export const reviewSub = (commit: string, owned: readonly Owned[]) =>
       changedFiles(owned.length) +
       " in " +
       ownerNames(owned).join(", ");
+
+/** The commit message a publish starts with: the task it updates, how many, or how many files when no task owns any. */
+export function messagePrefill(owned: readonly Owned[]) {
+  const tasks = [...new Set(owned.flatMap(({ task }) => task ?? []))];
+  const [first] = tasks;
+  if (first === undefined) {
+    return "Update " + fileCount(owned.length);
+  }
+  return "Update " + (tasks.length === 1 ? shortName(first) : String(tasks.length) + " tasks");
+}

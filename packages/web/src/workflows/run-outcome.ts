@@ -14,7 +14,7 @@ function refusalText(error: unknown, workflow: Workflow) {
     return mayHaveStartedText(workflow.name);
   }
   const { name } = workflow;
-  const { status, code } = error;
+  const { status, code, details } = error;
   if (status === 404) {
     return name + " is no longer in the server's settings, so it did not run.";
   }
@@ -22,13 +22,14 @@ function refusalText(error: unknown, workflow: Workflow) {
     return conflictText(error, name) ?? name + " did not run: " + describe(error);
   }
   if (status === 502 && code === "poll_failed") {
+    const source = typeof details.error === "string" ? details.error : "an error";
     return (
       "Polled " +
       shortName(workflow.trigger.source) +
       " for " +
       name +
       ", but the poll failed with " +
-      (error.error ?? "an error") +
+      source +
       ". No run started."
     );
   }

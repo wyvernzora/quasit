@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 import { describe } from "../api/client.js";
-import { followCommit } from "../version/published.js";
+import { followCommit, readPublished } from "../version/published.js";
 
 import { taskRevert } from "./overlay.js";
 import { draftWriter } from "./writer.js";
-import { type DraftFiles, readDraft } from "./server.js";
+import { type DraftFiles, type DraftRead, readDraft } from "./server.js";
 
 /**
  * The draft as the page knows it: whether it was read yet, or the server keeps none; its files as the page has them,
@@ -14,6 +14,8 @@ import { type DraftFiles, readDraft } from "./server.js";
  */
 export interface DraftState {
   readonly status: "unread" | "off" | "read";
+  /** The version the server gave the draft as last read or written. */
+  readonly version: number;
   readonly files: DraftFiles;
   readonly error: string | undefined;
   readonly saving: boolean;
@@ -69,32 +71,36 @@ export const useDraftsOff = () => useSyncExternalStore(subscribe, () => status =
 
 /**
  * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.
- * A failed read keeps what was read before and says why. Settles once the page also shows the commit the draft is on,
- * or has asked the server for it.
+ * A failed read keeps what was read before and says why. A draft with changes keeps its `base` through a pull, so no
+ * read of it tells that another commit was deployed: each is followed by one of the commit, and settles after it, on
+ * what this read answered, whatever was applied since, or nothing when it read none.
  */
-export async function loadDraft() {
+export async function loadDraft(): Promise<DraftRead | "off" | { readonly error: string } | undefined> {
   if (writer.state().saving) {
-    return;
+    return undefined;
   }
   const read = ++clock;
   const answer = await readDraft().catch((failed: unknown) => ({ error: describe(failed) }));
-  if (read < applied) {
-    return;
+  if (read > applied) {
+    applied = read;
+    apply(answer);
   }
-  applied = read;
-  if (answer === "off") {
-    writer.take(answer);
-  } else if ("error" in answer) {
+  await readPublished();
+  return answer;
+}
+
+/** Take what a read of the draft answered, none newer having been applied. */
+function apply(answer: DraftRead | "off" | { readonly error: string }) {
+  if (answer !== "off" && "error" in answer) {
     error = answer.error;
   } else {
     writer.take(answer);
-    status = "read";
-    error = undefined;
+    if (answer !== "off") {
+      status = "read";
+      error = undefined;
+    }
   }
   changed();
-  if (answer !== "off" && !("error" in answer)) {
-    await followCommit(answer.base);
-  }
 }
 
 /** Text typed into the file at `path`, whose text in Published is `published`, none when Published has no such file. */

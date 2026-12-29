@@ -1,0 +1,67 @@
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
+
+import { ConsoleButton } from "../../controls/button.js";
+
+import { closeUnconfirmed } from "./publish.js";
+import { type Dialog, useFlight } from "./store.js";
+import { dialogWords } from "./words.js";
+
+/**
+ * While a publish is in flight or not confirmed, a modal dialog that holds the whole page still: nothing behind it can
+ * be typed in, pressed or reached, so the draft cannot change under the request. Escape does not close it.
+ */
+export function FlightDialog() {
+  const { dialog } = useFlight();
+  return dialog && <BlockingDialog dialog={dialog} />;
+}
+
+function BlockingDialog({ dialog }: { readonly dialog: Dialog }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  const { title, body } = dialogWords(dialog);
+  const reading = "reading" in dialog && dialog.reading;
+  useLayoutEffect(() => {
+    const shown = box.current;
+    shown?.showModal();
+    return () => {
+      shown?.close();
+    };
+  }, []);
+  // A button that turns off or goes would leave the focus on the page behind.
+  useEffect(() => {
+    (box.current?.querySelector<HTMLElement>("button:enabled") ?? box.current)?.focus();
+  }, [dialog.kind, reading]);
+  return (
+    <dialog
+      ref={box}
+      tabIndex={-1}
+      aria-labelledby={id}
+      // Chrome closes a dialog on a second Escape though `cancel` is prevented, but not one that nothing may close.
+      closedby="none"
+      onCancel={event => {
+        event.preventDefault();
+      }}
+      className="m-auto max-w-[420px] rounded-md border-[1.5px] border-draft bg-card p-4 text-foreground outline-none backdrop:bg-black/30"
+    >
+      <div id={id} aria-live="polite" className="flex flex-col gap-2">
+        <strong>{title}</strong>
+        {body !== undefined && <span>{body}</span>}
+      </div>
+      {"again" in dialog && dialogButtons(dialog)}
+    </dialog>
+  );
+}
+
+/** What can be done about a publish not confirmed, off while the draft is read for it. */
+const dialogButtons = ({ kind, reading, again }: Extract<Dialog, { again: () => void }>) => (
+  <div className="mt-3 flex gap-2">
+    <ConsoleButton look="publish" disabled={reading} onClick={again}>
+      {kind === "unknown" ? "Try again" : "Check again"}
+    </ConsoleButton>
+    {kind === "unconfirmed" && (
+      <ConsoleButton disabled={reading} onClick={closeUnconfirmed}>
+        Close
+      </ConsoleButton>
+    )}
+  </div>
+);

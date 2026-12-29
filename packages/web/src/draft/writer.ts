@@ -50,8 +50,13 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
   const state = writerState();
   const options = { changed, heard, delayMs };
   return {
-    /** Whether anything is pending, a text, a revert or a write; why the last write failed; whether a revert waits. */
-    state: () => ({ saving: pending(state), failure: state.failure, reverting: state.reverts.length > 0 }),
+    /** The version known; whether a text, a revert or a write is pending; why the last write failed; whether a revert waits. */
+    state: () => ({
+      version: state.base.version,
+      saving: pending(state),
+      failure: state.failure,
+      reverting: state.reverts.length > 0,
+    }),
     overlay: () => overlayOf(state),
     /** The page's text of the file at `path`, written once typing pauses; a text equal to Published's takes it out. */
     type: (path: string, text: string, published: string | undefined) => {

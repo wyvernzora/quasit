@@ -13,18 +13,22 @@ interface Props {
   readonly draft: DraftState;
   readonly owned: readonly Owned[];
   readonly ownerOf: (path: string) => Owned;
+  /** The check that refused the last publish, shown in place of the panel's own. */
+  readonly refused: CheckFound | undefined;
 }
 
 /**
  * The Check panel: `POST /check` of the draft's files through the checker a task's Code tab uses, made when the panel
  * is shown and again once typing pauses as the files change, one at a time.
  */
-export function CheckPanel({ commit, draft, owned, ownerOf }: Props) {
+export function CheckPanel({ commit, draft, owned, ownerOf, refused }: Props) {
   const check = useCheck(commit, draft);
   return (
     <Panel role="region" aria-label="Check">
       <PanelTitle>Check</PanelTitle>
-      {check.error !== undefined ? (
+      {refused !== undefined ? (
+        checkResult(refused, owned, ownerOf)
+      ) : check.error !== undefined ? (
         checkFailure(check.error, check.off, check.reload)
       ) : check.data === undefined || !check.current ? (
         <Reading what="The check" error={undefined} onRetry={check.reload} />

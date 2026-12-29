@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 
 import { ApiError } from "../../src/api/client.js";
 import {
+  barStatus,
+  blockedText,
   buttonWords,
   notStored,
   revertFailure,
@@ -104,4 +106,10 @@ test("a revert that could not be stored says so, on the header button too", () =
   );
   expect(notStored(true)).toBe("Revert not stored");
   expect(notStored(false)).toBe("Change not saved");
+});
+
+test("a draft with anything unsent or failed says why it cannot be published, in the Code tab's words", () => {
+  expect(blockedText({ saving: false, failure: undefined })).toBeUndefined();
+  expect(blockedText({ saving: true, failure: undefined })).toBe(barStatus(true, true, true));
+  expect(blockedText({ saving: true, failure: "It failed." })).toBe("It failed.");
 });

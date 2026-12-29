@@ -14,13 +14,20 @@ export const revertFailure = (error: unknown) =>
   "The revert could not be stored. " +
   (unanswered(error) ? "The server did not answer." : refusedText(describe(error)));
 
+/** While a change is on its way to the server. */
+export const savingText = "Saving to the draft…";
+
+/** Why a draft cannot be published as it stands, in the Code tab's words, or none when all of it is stored. */
+export const blockedText = ({ failure, saving }: Pick<DraftState, "failure" | "saving">) =>
+  failure ?? (saving ? savingText : undefined);
+
 /**
  * The Code tab's bar for a file that can be edited: that a change is being saved, or the version the file is,
  * Published while there are no changes, else the draft, which holds the file or does not.
  */
 export function barStatus(changed: boolean, holds: boolean, saving: boolean) {
   if (saving) {
-    return "Saving to the draft…";
+    return savingText;
   }
   if (!changed) {
     return "Published. Editing starts a draft.";

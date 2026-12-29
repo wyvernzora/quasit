@@ -13,6 +13,17 @@ export interface DraftBase {
   readonly overlay: DraftFiles;
 }
 
+/** The last publish the server recorded: the commit it made and the version of the draft it published. */
+export interface Publication {
+  readonly commit: string;
+  readonly version: number;
+}
+
+/** The draft as read, with its last publish when it had one. */
+export interface DraftRead extends DraftBase {
+  readonly published?: Publication;
+}
+
 /** A server that keeps no draft: one that refuses the route with `publish_off`, or, without it, answers `404`. */
 const off = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.code === "publish_off");
 
@@ -21,13 +32,14 @@ interface DraftAnswer {
   readonly version: number;
   readonly base: string;
   readonly overlay: Readonly<Record<string, string | null>>;
+  readonly published?: Publication;
 }
 
 /** The server's draft, which always exists, or `off` on a server that keeps none. */
-export async function readDraft(): Promise<DraftBase | "off"> {
+export async function readDraft(): Promise<DraftRead | "off"> {
   try {
-    const { version, base, overlay } = await get<DraftAnswer>("/draft");
-    return { version, base, overlay: new Map(Object.entries(overlay)) };
+    const { overlay, ...draft } = await get<DraftAnswer>("/draft");
+    return { ...draft, overlay: new Map(Object.entries(overlay)) };
   } catch (error) {
     if (off(error)) {
       return "off";

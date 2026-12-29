@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDrafts, settle } from "../support/fake-drafts.js";
+import { fakePublisher } from "../support/fake-publisher.js";
 
 /** `GET /commit` requests the server took and has not answered. */
 let reads: { answer: (commit: string) => void; fail: () => void }[];
@@ -162,4 +163,86 @@ test("a read, a write and a revert of the draft on another commit than the one s
   server.reads[0]?.answer();
   await settle();
   expect(shown()).toBe("c3");
+});
+
+test("a pull under a draft with changes, which keeps its base, is followed at the next read of the draft", async () => {
+  const server = fakePublisher({ version: 4, base: "c0", overlay: { "a/task.ts": "a1" } });
+  const { publishedState, readPublished } = await page();
+  const { loadDraft } = await import("../../src/draft/store.js");
+  await readPublished();
+  await loadDraft();
+  server.commit = "c1";
+  await loadDraft();
+  expect(publishedState()).toEqual({ answer: { commit: "c1" }, round: 1 });
+});
+
+test("each read of the draft is followed by one read of the commit, and a write only when it names another", async () => {
+  const server = fakePublisher({ version: 4, base: "c0", overlay: { "a/task.ts": "a1" } });
+  const { publishedState, readPublished } = await page();
+  const { loadDraft, typed } = await import("../../src/draft/store.js");
+  await readPublished();
+  const before = publishedState();
+  server.requests.length = 0;
+  await loadDraft();
+  await loadDraft();
+  expect(server.requests).toEqual(["GET /draft", "GET /commit", "GET /draft", "GET /commit"]);
+  expect(publishedState()).toBe(before);
+  server.requests.length = 0;
+  typed("a/task.ts", "a2", "a0");
+  await vi.advanceTimersByTimeAsync(1000);
+  server.writes[0]?.settle({ status: 200, body: { version: 5, base: "c0" } });
+  await settle();
+  expect(server.requests).toEqual(["PUT /draft"]);
+  typed("a/task.ts", "a3", "a0");
+  await vi.advanceTimersByTimeAsync(1000);
+  server.writes[1]?.settle({ status: 200, body: { version: 6, base: "c1" } });
+  await settle();
+  expect(server.requests).toEqual(["PUT /draft", "PUT /draft", "GET /commit"]);
+});
+
+test("reads of the draft at once read the commit one at a time", async () => {
+  const server = fakePublisher({ version: 4, base: "c0", overlay: { "a/task.ts": "a1" } });
+  const { publishedState } = await page();
+  const { loadDraft } = await import("../../src/draft/store.js");
+  server.holdCommit = true;
+  void loadDraft();
+  await settle();
+  void loadDraft();
+  void loadDraft();
+  await settle();
+  expect(server.commits).toHaveLength(1);
+  server.commits[0]?.settle({ status: 200, body: { commit: "c0" } });
+  await settle();
+  expect(server.commits).toHaveLength(2);
+  server.commits[1]?.settle({ status: 200, body: { commit: "c1" } });
+  await settle();
+  expect(server.commits).toHaveLength(2);
+  expect(publishedState().answer).toEqual({ commit: "c1" });
+});
+
+test("the reads of the draft that a revert and a refused write make are each followed by one of the commit", async () => {
+  const held = { version: 4, base: "c0", overlay: { "a/task.ts": "a1", "b/task.ts": "b1" } };
+  const server = fakePublisher(held);
+  const { publishedState, readPublished } = await page();
+  const { loadDraft, revertTask, typed } = await import("../../src/draft/store.js");
+  await readPublished();
+  await loadDraft();
+  server.requests.length = 0;
+  server.commit = "c1";
+  revertTask("a", ["a"], () => undefined);
+  await settle();
+  expect(server.requests.toSorted()).toEqual(["GET /commit", "GET /draft", "PUT /draft"]);
+  expect(publishedState().answer).toEqual({ commit: "c1" });
+  server.writes[0]?.settle({ status: 200, body: { version: 5, base: "c1" } });
+  await settle();
+  server.requests.length = 0;
+  server.commit = "c2";
+  typed("b/task.ts", "b2", "b0");
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(server.requests).toEqual(["PUT /draft"]);
+  server.draftReads = ["no answer"];
+  server.writes[1]?.settle({ status: 409, body: { code: "conflict" } });
+  await settle();
+  expect(server.requests).toEqual(["PUT /draft", "GET /draft", "GET /commit"]);
+  expect(publishedState().answer).toEqual({ commit: "c2" });
 });

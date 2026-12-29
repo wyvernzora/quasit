@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { changedPaths, reviewSub } from "../../src/review/owners.js";
+import { changedPaths, messagePrefill, reviewSub } from "../../src/review/owners.js";
 
 const tasks = [
   { name: "helpdesk/triage", path: "tasks/helpdesk/triage" },
@@ -54,4 +54,14 @@ test("a file is labelled from its task's last segment, a task the draft adds inc
     "top.md": "",
   }).map(({ label }) => label);
   expect(labels).toEqual(["lib/c.ts", "fresh/sub/b.ts", "fresh/task.yaml", "triage/cases/a.json", "top.md"]);
+});
+
+test("the commit message starts with the task the files are of, how many tasks, or how many files of none", () => {
+  const triage = { "tasks/helpdesk/triage/task.ts": "a", "tasks/helpdesk/triage/task.md": "b" };
+  const other = { "tasks/fresh/task.ts": "c" };
+  expect(messagePrefill(owned(triage))).toBe("Update triage");
+  expect(messagePrefill(owned({ ...triage, ...other }))).toBe("Update triage");
+  expect(messagePrefill(owned({ ...triage, "tasks/helpdesk/triage/notes/task.ts": "d" }))).toBe("Update 2 tasks");
+  expect(messagePrefill(owned({ ...other, "README.md": "e" }))).toBe("Update 2 files");
+  expect(messagePrefill(owned(other))).toBe("Update 1 file");
 });

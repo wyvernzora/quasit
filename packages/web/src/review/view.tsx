@@ -11,7 +11,10 @@ import type { TasksAnswer } from "../tasks/entries.js";
 import { readPublished, usePublished } from "../version/published.js";
 
 import { ReviewBody } from "./body.js";
+import { standing, useFlight } from "./flight/store.js";
+import { useFlightFocus } from "./flight/use-focus.js";
 import { changedPaths, reviewSub } from "./owners.js";
+import { RefusalBox } from "./refusal-box.js";
 
 const rereadDraft = () => void loadDraft();
 
@@ -38,6 +41,8 @@ export function DraftReview({ settings }: { readonly settings: SettingsStore }) 
   const review = useReview();
   const { draft, commit, listed, owned } = review;
   const title = useRef<HTMLHeadingElement>(null);
+  const refusal = standing(useFlight(), draft.version);
+  useFlightFocus("title", title);
   const ready = commit !== undefined && listed !== undefined && owned !== undefined;
   return (
     <Page label="Draft review">
@@ -48,7 +53,10 @@ export function DraftReview({ settings }: { readonly settings: SettingsStore }) 
         <>
           {draft.error !== undefined && <ReadFailure what="The draft" error={draft.error} onRetry={rereadDraft} />}
           {owned.length === 0 ? (
-            nothingToPublish
+            <>
+              {refusal && <RefusalBox refusal={refusal} />}
+              {nothingToPublish}
+            </>
           ) : (
             <ReviewBody
               commit={commit}
@@ -56,6 +64,7 @@ export function DraftReview({ settings }: { readonly settings: SettingsStore }) 
               tasks={listed}
               draft={draft}
               owned={owned}
+              refusal={refusal}
               focusTitle={() => title.current?.focus()}
             />
           )}

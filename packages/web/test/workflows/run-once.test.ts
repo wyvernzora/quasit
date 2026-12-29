@@ -87,7 +87,7 @@ test("a failed poll keeps the source's error code beside the refusal's", async (
     Promise.resolve(new Response(JSON.stringify({ code: "poll_failed", error: "tool" }), { status: 502 })),
   );
   const refused = await runOnce(poll);
-  expect("error" in refused && refused.error).toEqual(new ApiError(502, "poll_failed", undefined, "tool"));
+  expect("error" in refused && refused.error).toEqual(new ApiError(502, "poll_failed", undefined, { error: "tool" }));
 });
 
 test("running once posts an empty JSON object to the workflow's route and settles on the answer or the refusal", async () => {
