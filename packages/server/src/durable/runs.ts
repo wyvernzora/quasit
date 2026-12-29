@@ -1,6 +1,9 @@
-import { defaults, type LibraryOptions, type LibrarySettings } from "./library.js";
+import { heldRuns } from "./held.js";
+import { defaults, ignoreCloudEnvironment, type LibraryOptions, type LibrarySettings } from "./library.js";
 import type { RunAttributes, RunFilter, RunRecord } from "./records.js";
 import { launchRuns } from "./running.js";
+import { openDatabase } from "./start-up/database.js";
+import { type Hold, reasonToHold, type StartUpOptions } from "./start-up/decision.js";
 import type { RunBody } from "./workflow.js";
 
 export type { RunAttributes, RunFilter, RunRecord };
@@ -14,8 +17,12 @@ export interface RunStart {
   readonly attributes: RunAttributes;
 }
 
+export type RunsState = { readonly status: "running" } | ({ readonly status: "held" } & Hold);
+
 export interface DurableRuns {
-  /** Let runs begin. Those taken off the queue earlier have waited for this. */
+  /** Held runs are not executed, and starts and results are refused, until another process launches the library. */
+  readonly state: RunsState;
+  /** Let runs begin. Those taken off the queue earlier have waited for this. Does nothing while they are held. */
   ready(): void;
   /** Resolves once the run is committed. An ID in use is `existing`: its run is left as it is, whatever the input. */
   start(run: RunStart): Promise<"started" | "existing">;
@@ -40,22 +47,40 @@ const release = () => {
   isOpen = false;
 };
 
-/** Launch the library on the database, which gets its tables if it has none. No run begins before `ready()`. */
-export async function openDurableRuns(options: LibraryOptions & { readonly body: RunBody }): Promise<DurableRuns> {
+/**
+ * Launch the library on the database, which gets its tables if it has none, or hold the runs if a launch is not safe.
+ * No run begins before `ready()`.
+ */
+export async function openDurableRuns(
+  options: LibraryOptions & StartUpOptions & { readonly body: RunBody },
+): Promise<DurableRuns> {
   if (isOpen) {
     throw new Error("This process already has durable runs open");
   }
-  const { body, ...given } = options;
+  const { body, hold = false, ...given } = options;
   const settings: LibrarySettings = { ...defaults, ...given };
   if (settings.epoch === "") {
     // The library would take DBOS__APPVERSION for it.
     throw new Error("The epoch of durable runs is empty");
   }
   isOpen = true;
+  ignoreCloudEnvironment();
   try {
-    return await launchRuns({ settings, body, release });
+    const held = reasonToHold({ hold });
+    return await (held ? holdRuns(settings, held) : launchRuns({ settings, body, release }));
   } catch (error) {
     release();
     throw error;
   }
+}
+
+async function holdRuns(settings: LibrarySettings, hold: Hold) {
+  const database = await openDatabase(settings);
+  try {
+    await database.createTables();
+  } catch (error) {
+    await database.close();
+    throw error;
+  }
+  return heldRuns({ database, epoch: settings.epoch, hold, release });
 }

@@ -4,6 +4,7 @@ import { openPostgres } from "@quasit/store-postgres";
 
 import type { LibraryOptions } from "../../../dist/durable/library.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
+import type { StartUpOptions } from "../../../dist/durable/start-up/decision.js";
 import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
 
 import { applicationData } from "./greeting.ts";
@@ -20,7 +21,7 @@ export const sessionsPerWorker = librarySessions + applicationSessions;
 const graceMs = 5_000;
 
 /** What a test may change about a launch. */
-export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency">;
+export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency"> & StartUpOptions;
 
 /** Why this process opens no worker: the library keeps its runtime in globals, so it has one, or failed to launch one. */
 let refusal: Error | undefined;

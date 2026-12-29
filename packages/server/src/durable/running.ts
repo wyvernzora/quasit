@@ -39,6 +39,7 @@ function launchedRuns(
   refuseClosed: () => void,
 ): Omit<DurableRuns, "ready" | "close"> {
   return {
+    state: { status: "running" },
     async start(run) {
       refuseClosed();
       return enqueue(run, epoch);

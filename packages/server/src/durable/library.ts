@@ -55,7 +55,6 @@ export function libraryConfig({ url, epoch, sessions }: Omit<LibrarySettings, "c
 
 /** Launch the library, which begins recovery and dispatch before this returns. What a failed launch opened is closed. */
 export async function launchLibrary(settings: LibrarySettings) {
-  ignoreCloudEnvironment();
   DBOS.setConfig(libraryConfig(settings));
   runQueueSetup.settings = settings;
   try {
@@ -67,13 +66,13 @@ export async function launchLibrary(settings: LibrarySettings) {
   }
 }
 
-/** The longest wait the library takes: that of a timer. */
-const longestGraceMs = 2 ** 31 - 1;
+/** The longest wait of a timer, and so of the library. */
+const longestTimerMs = 2 ** 31 - 1;
 
 /** Stop dispatch, wait up to `graceMs` for what is running, then let go of the database. Nothing is cancelled. */
 export function shutDownLibrary(graceMs: number) {
   // The library refuses what is out of range, NaN included, and then stays launched.
-  const workflowCompletionTimeoutMS = Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
+  const workflowCompletionTimeoutMS = Math.min(Math.max(graceMs || 0, 0), longestTimerMs);
   return DBOS.shutdown({ workflowCompletionTimeoutMS });
 }
 
@@ -82,9 +81,13 @@ export async function refuseCancelled(id: string) {
   await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
 }
 
-/** The library reads DBOS__CLOUD and DBOS__APPID when it is loaded, and no option of a launch overrides them. */
-function ignoreCloudEnvironment() {
+/**
+ * The library reads DBOS__CLOUD and DBOS__APPID when it is loaded, and no option of a launch overrides them. Its logger,
+ * also used without a launch, exports telemetry if the first is set.
+ */
+export function ignoreCloudEnvironment() {
   globalParams.dbosCloud = false;
+  globalParams.enableOTLP = false;
   globalParams.appID = "";
 }
 

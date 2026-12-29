@@ -450,10 +450,10 @@ closed, so cancelled runs and notifications record their outcomes.
 its journal in Postgres, so that a run outlives the process that started it. The server does not
 use it yet: every run described in this document is started as before.
 
-`openDurableRuns` launches the library on a database and is given one function, the body of every
-run, which gets the run's ID and its input, a string, and answers a string. The library creates its
-tables in the schema `dbos`, and the database too if there is none. A process has the library open
-once at a time.
+`openDurableRuns` launches the library on a database, unless it [holds the runs](#held-runs) instead.
+It is given one function, the body of every run, which gets the run's ID and its input, a string, and
+answers a string. The library creates its tables in the schema `dbos`, and the database too if there
+is none. A process has the library open once at a time.
 
 - `start` puts a run on the queue under an ID the caller chose and resolves once it is committed. An
   ID in use answers `existing` and changes nothing. A run has a timeout, which counts from when it is
@@ -489,10 +489,25 @@ once at a time.
   result is refused, so it may be executed twice.
 
 The library's hosted services, enterprise features and telemetry export are off, and none of its
-environment variables decides anything. It connects to the database server only: each launch first
-connects to the database `postgres` there, to see whether the one it is given exists, and then to
-that one. If the login has no access to `postgres`, the library writes a warning and the launch goes
-on. The library writes nothing below a warning to the console.
+environment variables decides anything. It connects to the database server only: to the database it is
+given and, to see whether that exists, to `postgres`. If the login has no access to `postgres`, the
+library writes a warning each time and goes on. The library writes nothing below a warning to the
+console.
+
+### Held runs
+
+With the option `hold`, for an operator to look at the runs while nothing executes, `openDurableRuns`
+creates what tables are missing in the database but does not launch the library. `state` says whether
+the runs are `running` or `held` and, if held, the `reason`, which is `requested`, and the IDs of the
+`runs` concerned, which are none.
+
+While they are held, no run is taken off the queue, recovered or executed, so none loses an attempt
+however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `start` and
+`result` are refused with an error that says why the runs are held, and `ready` does nothing. The
+library does not look for passed timeouts either, but they go on counting: a run whose timeout passed
+meanwhile is cancelled after the next launch.
+
+Held runs do not start to run in the same process: restart without `hold`.
 
 ## Health check
 
