@@ -59,6 +59,7 @@ export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) 
           tasks={tasks}
           commit={commit}
           contracts={contracts}
+          published={files.data?.files}
           check={testReadiness(draft, task.path === undefined ? undefined : check)}
           problems={problems}
           errors={found.errors}

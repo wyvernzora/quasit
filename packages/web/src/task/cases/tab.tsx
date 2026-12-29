@@ -7,12 +7,20 @@ import { Help, Note } from "../../controls/panel.js";
 import { Reading } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
 import { useDraftState } from "../../draft/store.js";
+import { codeHash } from "../../routes/hashes.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
+import { openFromCase, openNew } from "../test-panel/source.js";
+import { clearTests } from "../test-panel/store.js";
 
 import { CasesTable } from "./table.js";
 import type { useTaskCases } from "./use-cases.js";
 import { casesNote, ranText, runAllLabel } from "./words.js";
+
+/** Show the task's Code tab, which holds its test panel. */
+const showPanel = (task: string) => {
+  location.hash = codeHash(task);
+};
 
 /** What cases are and what their results are for, over the tabs. */
 export function CasesNote({ commit }: { readonly commit: string | undefined }) {
@@ -39,15 +47,16 @@ export function TaskCases({ task, commit, cases: { list, error, reload, markOf }
   if (list === undefined) {
     return <Reading what="The files" error={error} onRetry={reload} />;
   }
-  return <CasesRead cases={list} markOf={markOf} commit={commit} />;
+  return <CasesRead task={task.name} cases={list} markOf={markOf} commit={commit} />;
 }
 
 interface ReadProps extends Pick<Props, "commit"> {
+  readonly task: string;
   readonly cases: readonly SavedCase[];
   readonly markOf: Props["cases"]["markOf"];
 }
 
-function CasesRead({ cases, markOf, commit }: ReadProps) {
+function CasesRead({ task, cases, markOf, commit }: ReadProps) {
   const say = useSay();
   const draft = useDraftState();
   const { run, waiting, off } = useCaseRuns();
@@ -58,13 +67,7 @@ function CasesRead({ cases, markOf, commit }: ReadProps) {
   };
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <ConsoleButton disabled={off || !cases.some(canRun)} onClick={onRunAll}>
-          <Icon name="play" />
-          {runAllLabel(cases)}
-        </ConsoleButton>
-        {waiting !== undefined && <Help>{waiting}</Help>}
-      </div>
+      {tabButtons({ task, cases, off, waiting, onRunAll })}
       {cases.length === 0 ? (
         <Note title="No saved cases">Save one with quasit run --save-case on the command line.</Note>
       ) : (
@@ -75,8 +78,39 @@ function CasesRead({ cases, markOf, commit }: ReadProps) {
           onRun={saved => {
             run([saved]);
           }}
+          onOpen={opened => {
+            clearTests(task);
+            openFromCase(task, opened);
+            showPanel(task);
+          }}
         />
       )}
     </>
   );
 }
+
+interface TabButtons extends Pick<ReadProps, "task" | "cases"> {
+  readonly off: boolean;
+  /** Why no case may start now, when the draft keeps one from it. */
+  readonly waiting: string | undefined;
+  readonly onRunAll: () => void;
+}
+
+/** The buttons over the table: run every case, and a new test in the test panel. */
+const tabButtons = ({ task, cases, off, waiting, onRunAll }: TabButtons) => (
+  <div className="flex flex-wrap items-center gap-2">
+    <ConsoleButton disabled={off || !cases.some(canRun)} onClick={onRunAll}>
+      <Icon name="play" />
+      {runAllLabel(cases)}
+    </ConsoleButton>
+    <ConsoleButton
+      onClick={() => {
+        openNew(task);
+        showPanel(task);
+      }}
+    >
+      New test in the test panel
+    </ConsoleButton>
+    {waiting !== undefined && <Help>{waiting}</Help>}
+  </div>
+);

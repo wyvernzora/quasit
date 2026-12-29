@@ -2,7 +2,7 @@ import type { CallPath } from "./call-paths.js";
 import { fixedAnswer, type RecordedAnswers } from "./recorded.js";
 
 /**
- * How a test run answers a call: it runs or is made for real, it gets the answer a run recorded for it, it gets the
+ * How a test run answers a call: it runs or is made for real, it gets the answer a run or a case recorded for it, it gets the
  * answer written for it, or it is refused.
  */
 export type TestMode = "live" | "pinned" | "mocked" | "refused";
@@ -15,7 +15,7 @@ export type Modes = ReadonlyMap<string, TestMode>;
 
 /**
  * The modes a row offers: a task runs or is answered; a tool may also be refused. Only a target the test's run
- * `recorded` an answer for can be pinned.
+ * or case `recorded` an answer for can be pinned.
  */
 export const modeChoices = (row: CallPath, recorded = false): readonly TestMode[] =>
   (["live", "pinned", "mocked", "refused"] as const).filter(
@@ -37,7 +37,7 @@ const none: RecordedAnswers = new Map();
 
 /**
  * The first task above a row that does not run, so that the run never reaches the row; none when every one runs. A
- * mocked task does not run, nor one pinned to one fixed answer; one pinned by input runs for a call with another.
+ * mocked task does not run, nor one pinned to a fixed answer; one pinned by input alone runs for a call with another.
  */
 export function blockedBy(row: CallPath, index: RowIndex, modes: Modes, pins = none): CallPath | undefined {
   const parent = (of: CallPath) => (of.parent === undefined ? undefined : index.get(of.parent));

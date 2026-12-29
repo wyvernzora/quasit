@@ -3,18 +3,18 @@ import { useState } from "react";
 import { useStored } from "../../reads/hooks.js";
 import { isKeptTest, type KeptTest } from "../../reads/stored.js";
 
-import type { Source } from "./recorded.js";
+import { newTest, type Source } from "./recorded.js";
 import { fromKept, keptAnswers } from "./kept.js";
 import type { Modes, TestMode } from "./modes.js";
-import { pinAll, takeRun, unpinAll } from "./pins.js";
+import { pinAll, takeSource, unpinAll } from "./pins.js";
 
 const empty: KeptTest = { input: "{}", answers: {} };
 
 /**
  * What a task's test panel holds as typed: the input, the mode of each target and the answer written for each. The
  * input and the answers of the mocked targets are kept in `localStorage` per task;
- * the modes are not, so after a reload a target is mocked when its answer was kept, and otherwise a task runs and a
- * tool is refused. Neither are the targets pinned since a run was chosen, whose answers come from that run.
+ * the modes are not, so after a reload or a return to the task's page a target is mocked when its answer was kept, and
+ * otherwise a task runs and a tool is refused. Neither are the targets pinned since a run or a case was chosen, whose answers come from it.
  */
 export function useTestPlan(task: string) {
   const [kept, setKept] = useStored<KeptTest>("quasit.test." + task, empty, isKeptTest);
@@ -52,15 +52,15 @@ function planActions({ kept, setKept, modes, mocks, pins, setPins, change }: Pla
     mocks,
     pins,
     pin,
-    /** Set every pinned target to its default again, once the run their answers come from is dropped. */
+    /** Set every pinned target to its default again, once what their answers come from is dropped. */
     unpin: () => {
       const next = unpinAll({ modes, pins });
       setPins(next.pins);
       change(next.modes, mocks);
     },
-    /** Take a chosen run's input and answers, as `takeRun` says. */
-    takeRun: (source: Source) => {
-      const taken = takeRun(source, mocks);
+    /** Take the input and answers of what was chosen, as `takeSource` says; a new test keeps no answer typed before. */
+    take: (source: Source) => {
+      const taken = takeSource(source, source === newTest ? undefined : mocks);
       setPins(taken.pins);
       change(taken.modes, taken.mocks, taken.input ?? kept.input);
     },

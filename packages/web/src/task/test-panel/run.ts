@@ -29,9 +29,9 @@ export interface Plan {
   readonly contracts: ReadStatus;
   /** The draft settled for what a test sends and, for a task with a path, `POST /check` current for the text shown. */
   readonly check: Readiness;
-  /** The answers recorded by the run the panel was opened from, which the pinned targets are sent. */
+  /** The answers of the run or case the panel was opened from, which the pinned targets are sent. */
   readonly recorded: RecordedAnswers;
-  /** `GET /runs/<id>` of a run chosen whose input and answers are not taken yet, none when no run waits for that. */
+  /** What was chosen and is not taken yet: `GET /runs/<id>` of a run; none when nothing waits to be taken. */
   readonly source: ReadStatus | undefined;
 }
 

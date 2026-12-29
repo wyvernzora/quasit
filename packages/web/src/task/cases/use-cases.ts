@@ -1,11 +1,10 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 
-import { savedCases } from "../../cases/list.js";
+import { useSavedCases } from "../../cases/use-saved-cases.js";
 import { draftMark } from "../../cases/words.js";
 import { useDraftState } from "../../draft/store.js";
 import { useRead } from "../../reads/use-read.js";
 import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
-import { useWorkingTasks } from "../../tasks/working.js";
 import { publishedFiles } from "../history/commit-files.js";
 
 /**
@@ -25,10 +24,6 @@ export function useTaskCases(task: TaskEntry, commit: string | undefined, shown:
     }
   }, [shown]);
   const draft = useDraftState().files;
-  const tasks = useWorkingTasks();
-  const list = useMemo(
-    () => (path === undefined || data === undefined ? undefined : savedCases(path, { published: data, draft, tasks })),
-    [path, data, draft, tasks],
-  );
+  const list = useSavedCases(path, data);
   return { list, error, reload, markOf: (file: string) => draftMark(file, draft, data ?? {}) };
 }

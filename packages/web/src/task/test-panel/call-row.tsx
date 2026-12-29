@@ -19,18 +19,23 @@ interface Props {
   readonly error: string | undefined;
   readonly setMode: (target: string, mode: TestMode) => void;
   readonly setMock: (target: string, text: string) => void;
-  /** The entries a pin sends by target, as the panel's source run recorded them, and the run's ID. */
+  /** The entries a pin sends by target, and the ID of the run that recorded them, none when a case holds them. */
   readonly pins: RecordedAnswers;
-  readonly runId: string;
+  readonly runId: string | undefined;
   readonly onPin: () => void;
 }
+
+/** Whether a row offers the answer the source run recorded; a case's are pinned as it is taken. */
+const offersPin = ({ row, pins, runId }: Props, mode: TestMode) =>
+  runId !== undefined && mode !== "pinned" && pins.has(row.node.target);
 
 /**
  * One call path of the test panel as the design draws it, indented by its depth: the mode's icon, the target and its
  * kind, the mode of its target, which every row of that target shares, or that the run never reaches it; what that
- * mode does; the button that pins the answer its run recorded; and for a mocked target the answer it gets.
+ * mode does; the button that pins the answer the source run recorded; and for a mocked target the answer it gets.
  */
-export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, pins, runId, onPin }: Props) {
+export function TestCallRow(props: Props) {
+  const { row, index, modes, mock, error, setMode, setMock, pins, runId, onPin } = props;
   const { target, title, sub } = row.node;
   const recorded = pins.get(target);
   const blocked = blockedBy(row, index, modes, pins) !== undefined;
@@ -57,7 +62,7 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, 
       <span className={cn("text-[12.5px] text-muted-foreground empty:hidden", warn && "font-semibold text-warn")}>
         {text}
       </span>
-      {recorded && !blocked && mode !== "pinned" && pinButton(row, onPin)}
+      {!blocked && offersPin(props, mode) && pinButton(row, onPin)}
       {mode === "mocked" && !blocked && mockField({ row, mock, error, setMock })}
     </div>
   );

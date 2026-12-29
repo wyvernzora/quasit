@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { recordedMocks, runSource } from "../../../src/task/test-panel/recorded.js";
+import { fixedAnswer, recordedMocks, runSource } from "../../../src/task/test-panel/recorded.js";
 import { type CallSpec, runOf } from "../../support/test-runs.js";
 
 // helpdesk/triage calls route, which calls classify while triage, meanwhile, calls classify itself and reads kv/get.
@@ -103,4 +103,15 @@ test("a recorded target, mocked, starts with its first recorded answer as JSON",
   expect(mocks.get("helpdesk/classify")).toBe('{"category":"x"}');
   expect(mocks.get("__proto__")).toBe('{"a":1}');
   expect(mocks.has("kv/set")).toBe(false);
+});
+
+test("a pin answers any input when one of its entries is a fixed answer", () => {
+  const keyed = { input: { a: 1 }, output: {} };
+  expect([[{ output: {} }], [keyed, { output: {} }], [keyed], [], undefined].map(fixedAnswer)).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
 });

@@ -5,13 +5,19 @@ import type { RunAnswer } from "../../api/client.js";
 import { flatCalls } from "../../trace/tree-rows.js";
 import { type Call, callTree } from "../../trace/call-tree.js";
 
-/** The entries a pin sends of the run the test panel was opened from, by target, as `runSource` finds them. */
+import type { Modes } from "./modes.js";
+
+/** The entries a pin sends of what the test panel was opened from, by target, as `runSource` finds a run's. */
 export type RecordedAnswers = ReadonlyMap<string, TestAnswer[]>;
 
-/** What a test takes from a run: the root's input, when it was recorded, and the entries a pin sends, by target. */
+/**
+ * What a test takes from a run or a saved case: the root's input, when it was recorded, the entries a pin sends, by
+ * target, and the modes a case sets, none for a run.
+ */
 export interface Source {
   readonly input: TestAnswer["input"];
   readonly recorded: RecordedAnswers;
+  readonly modes?: Modes;
 }
 
 /**
@@ -71,10 +77,13 @@ function recordedEntries(byInput: ByInput) {
   return recorded;
 }
 
-/** Whether a pin's entries are one fixed answer, which answers a call with any input. */
-export const fixedAnswer = (entries: TestAnswer[] | undefined) =>
-  entries?.length === 1 && entries[0] !== undefined && !("input" in entries[0]);
+/** What a new test takes: the input and the modes a panel starts with. */
+export const newTest: Source = { input: {}, recorded: new Map() };
 
-/** The answer a target starts with when it is mocked after its run was chosen: the first it recorded, as JSON. */
+/** Whether a pin's entries hold a fixed answer, so that they answer a call with any input. */
+export const fixedAnswer = (entries: readonly TestAnswer[] | undefined) =>
+  entries?.some(entry => !("input" in entry)) === true;
+
+/** The answer a target starts with when it is mocked after its run or case was chosen: the first it recorded, as JSON. */
 export const recordedMocks = (recorded: RecordedAnswers): ReadonlyMap<string, string> =>
   new Map([...recorded].flatMap(([target, [first]]) => (first ? [[target, JSON.stringify(first.output)]] : [])));

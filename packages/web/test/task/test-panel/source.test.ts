@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 
-import { chooseTyped, openedText, openFromRun, settled, sourceOf } from "../../../src/task/test-panel/source.js";
+import {
+  chooseTyped,
+  openedText,
+  openFromCase,
+  openFromRun,
+  openNew,
+  settled,
+  sourceOf,
+  tookCaseBefore,
+} from "../../../src/task/test-panel/source.js";
 import { addTest, testsOf } from "../../../src/task/test-panel/store.js";
 
 const runId = "7f3a9c2e-0000-4000-8000-000000000000";
@@ -60,4 +69,38 @@ test("opening a panel from a run, or choosing the run again, removes the task's 
   expect(testsOf("t/clear")).toEqual([]);
   addTest("t/clear", "e");
   expect(testsOf("t/clear").map(({ n, runId }) => ({ n, runId }))).toEqual([{ n: 4, runId: "e" }]);
+});
+
+const opened = { file: "late.json", saved: { input: { a: 1 }, live: [], answers: {} } };
+
+test("a case taken after a run drops the run and keeps the listed tests, and Typed keeps what it pinned", () => {
+  openFromRun("t/case", runId);
+  addTest("t/case", "a");
+  openFromCase("t/case", opened);
+  expect(sourceOf("t/case")).toEqual({ opened, choice: "case", pending: true, focus: true });
+  expect(testsOf("t/case")).toHaveLength(1);
+  settled("t/case", "pending");
+  expect(chooseTyped("t/case")).toBe(false);
+  expect(sourceOf("t/case")).toEqual({ opened, choice: "typed", pending: false, focus: true });
+});
+
+test("a new test drops the source and the listed tests, and takes the focus", () => {
+  openFromCase("t/new", opened);
+  addTest("t/new", "a");
+  openNew("t/new");
+  expect(sourceOf("t/new")).toEqual({ choice: "typed", pending: true, focus: true });
+  expect(testsOf("t/new")).toEqual([]);
+});
+
+test("a panel took a case before only once the case is taken and while it is the one chosen", () => {
+  expect(tookCaseBefore("t/left")).toBe(false);
+  openFromCase("t/left", opened);
+  expect(tookCaseBefore("t/left")).toBe(false);
+  settled("t/left", "pending");
+  expect(tookCaseBefore("t/left")).toBe(true);
+  chooseTyped("t/left");
+  expect(tookCaseBefore("t/left")).toBe(false);
+  openFromRun("t/left", runId);
+  settled("t/left", "pending");
+  expect(tookCaseBefore("t/left")).toBe(false);
 });

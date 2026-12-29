@@ -663,7 +663,8 @@ The test panel runs the task once as a test run of `POST /runs`, which history r
 run. A chip beside its title names what a test runs against: the published commit or the working
 tree, or, on violet, "against the draft" while the draft has changes. **Input** is a JSON object,
 `{}` at first, under a select of where it comes from: **Typed**,
-or **From run** when the panel was opened from a run. **Calls this run can make** has a row per path
+**From run** when the panel was opened from a run, and **From case** with each saved case of the
+task that parses. **Calls this run can make** has a row per path
 through what the task may call, a called task's own targets nested under it, a task already above
 itself on its path drawn once more with "Calls back into a task already above it." and not
 followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
@@ -671,7 +672,7 @@ says that a tool not listed is refused and a task not listed runs. The rows are 
 [working state's](#the-working-states-tasks) manifests'. The server sets a
 mode per target, so every row of one target shares its select: a task
 is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
-target the source run recorded an answer for may also be **Pinned**. A row says
+target the source run or case holds an answer for may also be **Pinned**. A row says
 what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
 say it only reads; a task that does not load reads "Does not load" in place of its kind, and its row
 does not say what running it does; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
@@ -720,6 +721,15 @@ nothing else; choosing the run again removes the listed tests and takes its inpu
 anew. The source run is held only while the page is loaded, so a reload returns to
 typed input. A test's call that was pinned reads **Pinned** in its results.
 
+Choosing a saved case takes its input, pins every target it answers and sets the tools it names in
+`live`, by name or as `<prefix>/*`, live, but for one it also answers; every other call goes back to
+its default mode. The tests listed under **Results** stay, and a source run goes with its option. A
+target's only answer in the case answers any input, as a run's does, and several are sent as the
+case has them. A row pinned from a case names no run. Typing in the input turns the select back to
+**Typed** and leaves the modes. The panel keeps what it took when the case's file changes or goes,
+and the select reads **Typed** once it is gone. Leaving the task's page leaves the case: on return
+the input is as it was, and the select and the modes are as after a reload.
+
 Once two tests have started, **Compare** sets two of them side by side, the newest two at first and
 again after each new test. It says which input value changed and whether the result did, or how
 many calls answered differently with the same input, then lists each input value that differs, told
@@ -742,8 +752,11 @@ judged. **Run** replays the case
 as a test run with nothing live, over the draft's files when it holds any, and **Run all 3 cases**
 replays those that parse one after another, then says in a toast how many passed; each replay that
 starts is recorded as a run. A case that does not parse goes by its file, says "Does not parse" and is skipped. While a case
-runs every button is off, and they are off too while the draft is unread, being saved or not stored,
-in the test panel's words. Leaving the tab stops the waiting, and no further case starts, but the
+runs **Run** and **Run all** are off, and they are off too while the draft is unread, being saved or
+not stored, in the test panel's words. **Open in test panel**, off for a case that does not parse, removes the
+tests listed there and shows the Code tab with the panel opened from the case, its input focused;
+**New test in the test panel**, never off, does so with a panel as it first is. Both leave the tab,
+also while cases run. Leaving the tab stops the waiting, and no further case starts, but the
 server ends the run it began. A result is kept while the page is loaded and reads as not run again
 once the case's text, the commit or the draft is no longer what it ran on; a change of another case
 in the draft leaves it, unless the server refused the run. With no cases the tab says that the

@@ -19,7 +19,7 @@ interface Props {
   readonly mockErrors: ReadonlyMap<string, string>;
   readonly setMode: (target: string, mode: TestMode) => void;
   readonly setMock: (target: string, text: string) => void;
-  /** The entries a pin sends of the run the panel was opened from, by target, and its ID. */
+  /** The entries a pin sends, by target, and the ID of the run the panel was opened from, none when it was not. */
   readonly recorded: RecordedAnswers;
   readonly runId: string | undefined;
   readonly pin: (targets: readonly string[]) => void;
@@ -47,7 +47,7 @@ export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMo
             key={row.key}
             {...{ row, index, modes, setMode, setMock }}
             pins={run.recorded}
-            runId={run.runId ?? ""}
+            runId={run.runId}
             onPin={() => {
               run.pin([row.node.target]);
             }}

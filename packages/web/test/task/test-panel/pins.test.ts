@@ -11,7 +11,7 @@ import {
   pinAll,
   pinnedAnswers,
   pinText,
-  takeRun,
+  takeSource,
   unpinAll,
 } from "../../../src/task/test-panel/pins.js";
 import { rowsOf } from "../../support/task-code.js";
@@ -75,8 +75,20 @@ test("a pinned row says what it answers, once recorded or as recorded for severa
   expect(pinText(several, runId, {})).toBe(
     "Answers 2 calls as recorded in 7f3a9c2e. A call with another input is refused.",
   );
+  // A fixed answer beside them answers any other input.
+  const fixed = [...several, { output: {} }];
+  expect(pinText(fixed, runId, {})).toBe("Answers 3 calls as recorded in 7f3a9c2e.");
   // A task that does not load cannot run, whatever the input.
   expect(pinText(several, runId, { task: "a/b", unloaded: true })).toBe("Answers 2 calls as recorded in 7f3a9c2e.");
+});
+
+test("a row pinned from a case names no run", () => {
+  expect(pinText(once({ category: "billing" }), undefined, {})).toBe('Answers category: "billing".');
+  const several = [
+    { input: { a: 1 }, output: {} },
+    { input: { a: 2 }, output: {} },
+  ];
+  expect(pinText(several, undefined, {})).toBe("Answers 2 calls as recorded. A call with another input is refused.");
 });
 
 test("a pinned target is sent its entries, and one with nothing recorded is missing", () => {
@@ -91,13 +103,13 @@ test("a pinned target is sent its entries, and one with nothing recorded is miss
 const none = new Map<string, string>();
 
 test("choosing a run takes its input pretty printed, the default modes, no pins, and its answers to mock with", () => {
-  const taken = takeRun({ input: { ticket: { id: 1 } }, recorded }, none);
+  const taken = takeSource({ input: { ticket: { id: 1 } }, recorded }, none);
   expect(taken.input).toBe('{\n  "ticket": {\n    "id": 1\n  }\n}');
   expect(taken.modes.size).toBe(0);
   expect(taken.pins.size).toBe(0);
   expect([...taken.mocks.keys()]).toEqual([...recorded.keys()]);
   expect(taken.mocks.get("kv/get")).toBe('{"found":true}');
-  expect(takeRun({ input: undefined, recorded: new Map() }, none).input).toBeUndefined();
+  expect(takeSource({ input: undefined, recorded: new Map() }, none).input).toBeUndefined();
 });
 
 test("choosing a run replaces the answers typed for the targets it recorded only", () => {
@@ -107,7 +119,7 @@ test("choosing a run replaces the answers typed for the targets it recorded only
     string
   >;
   const held = new Map(Object.entries(typed));
-  const taken = takeRun({ input: {}, recorded: new Map([["kv/get", once({ found: true })]]) }, held);
+  const taken = takeSource({ input: {}, recorded: new Map([["kv/get", once({ found: true })]]) }, held);
   expect([...taken.mocks]).toEqual([
     ["kv/get", '{"found":true}'],
     ["loops/ping", '{"a":1}'],
@@ -115,6 +127,19 @@ test("choosing a run replaces the answers typed for the targets it recorded only
   ]);
   // Every mode is the default again, so none of them is an answer a reload keeps.
   expect(keptAnswers(taken.mocks, taken.modes)).toEqual({});
+});
+
+test("a case's modes are taken with what it pins, and no answer typed for another target as a new test starts", () => {
+  const modes = new Map<string, TestMode>([
+    ["kv/set", "live"],
+    ["kv/get", "pinned"],
+  ]);
+  const source = { input: {}, recorded: new Map([["kv/get", once({ found: true })]]), modes };
+  const taken = takeSource(source, new Map([["crm/put", "{}"]]));
+  expect([...taken.modes]).toEqual([...modes]);
+  expect([...taken.pins]).toEqual(["kv/get"]);
+  expect([...taken.mocks.keys()]).toEqual(["crm/put", "kv/get"]);
+  expect(takeSource(source).mocks.has("crm/put")).toBe(false);
 });
 
 test("dropping the run sets each pinned target to its default and keeps every other mode", () => {

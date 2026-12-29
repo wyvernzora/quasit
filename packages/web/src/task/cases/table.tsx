@@ -9,6 +9,7 @@ import { ConsoleButton } from "../../controls/button.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../../controls/data-table.js";
 import { Icon } from "../../controls/icon.js";
 import { RunStatus } from "../../runs/status-mark.js";
+import type { OpenedCase } from "../test-panel/source.js";
 
 import { caseRow } from "./row.js";
 
@@ -25,10 +26,14 @@ interface Props {
   /** Whether no case may start now. */
   readonly off: boolean;
   readonly onRun: (saved: SavedCase) => void;
+  readonly onOpen: (opened: OpenedCase) => void;
 }
 
-/** A task's saved cases, one row each: its name and file, what it expects, its last result and a button that runs it. */
-export function CasesTable({ cases, markOf, off, onRun }: Props) {
+/**
+ * A task's saved cases, one row each: its name and file, what it expects, its last result and buttons that run it and
+ * open it in the test panel.
+ */
+export function CasesTable({ cases, markOf, ...actions }: Props) {
   return (
     <DataTable>
       <TableHeader>
@@ -42,19 +47,19 @@ export function CasesTable({ cases, markOf, off, onRun }: Props) {
       </TableHeader>
       <DataBody>
         {cases.map(saved => (
-          <CaseRow key={saved.path} saved={saved} mark={markOf(saved.path)} off={off} onRun={onRun} />
+          <CaseRow key={saved.path} saved={saved} mark={markOf(saved.path)} {...actions} />
         ))}
       </DataBody>
     </DataTable>
   );
 }
 
-interface RowProps extends Pick<Props, "off" | "onRun"> {
+interface RowProps extends Pick<Props, "off" | "onRun" | "onOpen"> {
   readonly saved: SavedCase;
   readonly mark: DraftMark;
 }
 
-function CaseRow({ saved, mark, off, onRun }: RowProps) {
+function CaseRow({ saved, mark, ...actions }: RowProps) {
   const result = useSyncExternalStore(subscribe, () => resultOf(saved));
   const { title, sub, expects, status, last, got } = caseRow(saved, result, mark);
   return (
@@ -78,20 +83,39 @@ function CaseRow({ saved, mark, off, onRun }: RowProps) {
           </SubLine>
         )}
       </Cell>
-      <Cell>
-        <ConsoleButton
-          small
-          aria-label={"Run case " + saved.file}
-          disabled={off || !canRun(saved)}
-          onClick={() => {
-            onRun(saved);
-          }}
-        >
-          <Icon name="play" />
-          Run
-        </ConsoleButton>
-      </Cell>
+      <Cell>{rowButtons({ saved, ...actions })}</Cell>
     </DataRow>
+  );
+}
+
+function rowButtons({ saved, off, onRun, onOpen }: Omit<RowProps, "mark">) {
+  const { file, parsed } = saved;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      <ConsoleButton
+        small
+        aria-label={"Run case " + file}
+        disabled={off || !canRun(saved)}
+        onClick={() => {
+          onRun(saved);
+        }}
+      >
+        <Icon name="play" />
+        Run
+      </ConsoleButton>
+      <ConsoleButton
+        small
+        aria-label={"Open in test panel: case " + file}
+        disabled={!canRun(saved)}
+        onClick={() => {
+          if ("case" in parsed) {
+            onOpen({ file, saved: parsed.case });
+          }
+        }}
+      >
+        Open in test panel
+      </ConsoleButton>
+    </span>
   );
 }
 
