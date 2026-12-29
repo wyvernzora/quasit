@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import { admitting, calling, withRevisions } from "../../support/admission.js";
+import { admitting, admittingChanged, calling, withRevisions } from "../../support/admission.js";
+import { inference } from "../../support/server-workspace.js";
 
 const refusalOf = (task: string, writer: string) => ({
   name: "QuasitError",
@@ -52,5 +53,40 @@ withRevisions("a run that reaches a tool that writes", stored => {
     const { snapshot } = await admitting(reading, stored().store);
     expect(snapshot.tasks).toHaveLength(3);
     expect(await stored().rows()).toEqual(snapshot.tasks.toSorted());
+  });
+});
+
+withRevisions("a run that reaches a task of another driver", stored => {
+  const model = { "tasks/jobs/model/task.yaml": inference("faux/faux-1"), "tasks/jobs/model/task.md": "Say hello.\n" };
+  const refusal = {
+    name: "QuasitError",
+    code: codes.invalid,
+    message: "Task jobs/model runs on the driver inference. A durable run has only typescript",
+  };
+
+  it("is refused when it starts with that task", async () => {
+    await expect(admitting(model, stored().store, { task: "jobs/model" })).rejects.toMatchObject(refusal);
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is refused when a task two levels down is one", async () => {
+    const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step", ["jobs/model"]) };
+    await expect(admitting({ ...files, ...model }, stored().store)).rejects.toMatchObject(refusal);
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is refused for a driver that the workspace does not know either", async () => {
+    const admission = admittingChanged(task => {
+      const driver = task.manifest.name === "jobs/step" ? "python" : task.manifest.driver;
+      return { ...task, manifest: { ...task.manifest, driver } };
+    }, stored().store);
+    const message = "Task jobs/step runs on the driver python. A durable run has only typescript";
+    await expect(admission).rejects.toMatchObject({ ...refusal, message });
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is admitted when it does not reach that task", async () => {
+    const { snapshot } = await admitting({ ...calling("jobs/root", "root"), ...model }, stored().store);
+    expect(await stored().rows()).toEqual(snapshot.tasks);
   });
 });

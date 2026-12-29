@@ -554,6 +554,7 @@ task. A run is also refused, by any task that it reaches and whatever a test pla
 
 - **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
   these. A task of such a name is a task like any other.
+- **A task of another driver** than `typescript`, inference included, since durable runs have only that one.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an

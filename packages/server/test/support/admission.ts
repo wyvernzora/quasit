@@ -80,6 +80,20 @@ export async function admitting(
   return admitRun(await catalogAt(root, head), store, { task: "jobs/root", input: {}, ...given });
 }
 
+/** Admit a run of `task` once `jobs/root` and the `jobs/step` it calls are as `change` makes them, as no file can. */
+export async function admittingChanged(
+  change: (task: TaskRevision) => TaskRevision,
+  store: TaskRevisionStore,
+  task = "jobs/root",
+) {
+  const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step") };
+  const { root, head } = await repository(files);
+  const catalog = await catalogAt(root, head);
+  const loaded = await catalog.snapshot();
+  const tasks = new Map([...loaded.tasks.values()].map(change).map(changed => [changed.manifest.name, changed]));
+  return admitRun({ ...catalog, snapshot: () => Promise.resolve({ ...loaded, tasks }) }, store, { task, input: {} });
+}
+
 /** The snapshot's tasks of these names. */
 export const only = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
   new Map<string, TaskRevision>([...tasks].filter(([name]) => names.includes(name)));

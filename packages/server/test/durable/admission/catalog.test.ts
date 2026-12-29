@@ -4,8 +4,6 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { overlayDigest, parseOverlay } from "@quasit/catalog";
 import { codes, createEngine, type JsonObject, type TaskCatalog } from "@quasit/core";
-import { SUBMIT } from "@quasit/driver-inference";
-import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 import { taskFormats } from "@quasit/server";
 
@@ -14,14 +12,13 @@ import { admitRun } from "../../../src/durable/admission/admit.js";
 import { admittedCatalog } from "../../../src/durable/admission/catalog.js";
 import { calling, catalogAt, graph, only, reachable, revisionsOf, withRevisions } from "../../support/admission.js";
 import { repository } from "../../support/ref-workspace.js";
-import { inference, put } from "../../support/server-workspace.js";
+import { put } from "../../support/server-workspace.js";
 
 const request = { task: "jobs/root", input: {} };
 
-/** The output of `jobs/root` in an engine of its own over the catalog, whose model submits `{ said: "hello" }`. */
+/** The output of `jobs/root` in an engine of its own over the catalog. */
 async function output(tasks: TaskCatalog, input: JsonObject) {
-  const scripted = await createScriptedDriver([{ name: SUBMIT, arguments: { said: "hello" } }]);
-  const drivers = { typescript: createTypeScriptDriver({ timeoutMs: 30_000 }), inference: scripted };
+  const drivers = { typescript: createTypeScriptDriver({ timeoutMs: 30_000 }) };
   const engine = createEngine({ tasks, drivers, policy: () => true, limits: { timeoutMs: 30_000 } });
   onTestFinished(() => engine.close());
   return (await engine.invoke("jobs/root", input)).output;
@@ -54,15 +51,13 @@ withRevisions("the catalog of an admitted run", stored => {
 
   it("holds tasks that run and answer as the loaded ones do", async () => {
     const { root, head } = await repository({
-      ...calling("jobs/root", 'a "quoted" é', ["jobs/step", "jobs/model"]),
+      ...calling("jobs/root", 'a "quoted" é', ["jobs/step"]),
       ...calling("jobs/step", "step"),
-      "tasks/jobs/model/task.yaml": inference("faux/faux-1", "reasoningEffort: off\n"),
-      "tasks/jobs/model/task.md": "Say hello.\n",
     });
     const loaded = await catalogAt(root, head);
     const admitted = await admittedCatalog(stored().store, await admitRun(loaded, stored().store, request));
     const answer = await output(admitted, request.input);
-    expect(answer).toEqual({ says: 'a "quoted" é', of: [{ says: "step", of: [] }, { said: "hello" }] });
+    expect(answer).toEqual({ says: 'a "quoted" é', of: [{ says: "step", of: [] }] });
     expect(answer).toEqual(await output(loaded, request.input));
     expect(await admitted.snapshot()).toStrictEqual({ commit: head, tasks: (await loaded.snapshot()).tasks });
   });
