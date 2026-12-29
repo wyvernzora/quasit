@@ -394,7 +394,7 @@ a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read, or with `--ref`
 before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, six tables whose statements are idempotent, so an empty database
+the server applies the schema, seven tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.

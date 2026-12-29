@@ -94,7 +94,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ## Schema
 
-`applySchema(db)` creates six tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates seven tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -104,17 +104,17 @@ for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
-Unix epoch, null for an entry that never expires) and `quasit_secrets` (one row per secret name,
+Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,
 with a string as `text` and the time of its last write in milliseconds since the Unix
-epoch).
-Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which
+epoch) and `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task).
+Events, trigger states, key-value values and tasks are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an
 idempotent statement cannot make to an existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
 `postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
-`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, now?)` and `applySchema(db)` take any `Queryable`,
-such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
+`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, now?)`, `postgresTaskRevisionStore(db)`
+and `applySchema(db)` take any `Queryable`, such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
 set no timeouts.
 
 ## Behaviour
@@ -200,6 +200,14 @@ NUL character is refused as `unavailable`, and a lone surrogate reads back as U+
 must seal a secret first, as the [server](../server/README.md#secrets) does, which makes a
 [SecretStore](../core/README.md#secrets) of this table. Like the lease store, it reads time only
 from its `now`. Each operation is one statement.
+
+### Task revisions
+
+`postgresTaskRevisionStore` keeps loaded tasks by their revision, which is a hash of all that the task
+was loaded from. `keep` inserts those that are not there and leaves a stored one as it is, so it can be
+repeated and raced. `read` gives the ones that are stored and leaves out the others. Each is one
+statement. Nothing deletes a row yet, so the table grows by every distinct revision ever kept.
+`openPostgres` does not return this store.
 
 ## Tests
 
