@@ -71,6 +71,8 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   end: closed({ at: time, calls: count, resultDigest: { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" } }),
 };
 
+export const isFrameKind = (kind: string) => Object.hasOwn(bodies, kind);
+
 const ajv = new Ajv2020({ strict: true, discriminator: true });
 
 const compile = (kind: FrameKind) =>
