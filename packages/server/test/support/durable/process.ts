@@ -15,6 +15,7 @@ import { fakeClock } from "./clock.ts";
 import { greeting } from "./greeting.ts";
 import { begun } from "./recorded.ts";
 import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
+import { events } from "./world.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
 let worker: (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void> }) | undefined;
@@ -153,6 +154,7 @@ const commands = {
     );
   },
   begun: () => begun,
+  events: () => events,
   latestEpoch: async () => (await DBOS.getLatestApplicationVersion()).versionName,
   greet,
   greetMany: (count: string) => Promise.all(Array.from({ length: Number(count) }, (_, index) => greet(String(index)))),

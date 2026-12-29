@@ -1,4 +1,4 @@
-import { ConfiguredInstance, DBOS, type DBOSConfig } from "@dbos-inc/dbos-sdk";
+import { ConfiguredInstance, DBOS, type DBOSConfig, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
@@ -88,6 +88,10 @@ export function shutDownLibrary(graceMs: number) {
 export async function refuseCancelled(id: string) {
   await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
 }
+
+/** Whether the library threw it to stop a run that was cancelled or that another execution owns now. It is no outcome. */
+export const stopsRun = (error: unknown) =>
+  error instanceof LibraryError.DBOSWorkflowCancelledError || error instanceof LibraryError.DBOSWorkflowConflictError;
 
 /** The names of the steps the run has saved, by their number from 0. */
 export async function savedSteps(id: string) {

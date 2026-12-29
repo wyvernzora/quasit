@@ -1,3 +1,4 @@
+import { AsyncResource } from "node:async_hooks";
 import { setImmediate, setTimeout } from "node:timers/promises";
 
 import {
@@ -11,19 +12,22 @@ import {
   ToolError,
 } from "@quasit/core";
 
-import { isHeld, record } from "./recorded.ts";
+import { isHeld, record, released } from "./recorded.ts";
 
 const object = { type: "object" };
 
-/** What the first tool is called with, which a later process can be told to change. */
+/** What a tool is called with, which a later process can be told to change. */
 const argument = process.env.QUASIT_TEST_ARGUMENT ?? "as before";
 
 /** What happened in this process to the runs it evaluated, in order. */
 export const events: string[] = [];
 
+/** A context outside any run. */
+const elsewhere = new AsyncResource("elsewhere");
+
 type Handler = (invocation: Invocation, input: JsonObject) => Promise<JsonObject>;
 
-const handlers: Record<string, Handler> = {
+const handlersOf = (database: string, id: string): Record<string, Handler> => ({
   /** Goes on whatever its calls end with. */
   async root({ call }, { text }) {
     const answers = [];
@@ -33,8 +37,23 @@ const handlers: Record<string, Handler> = {
     return { text, answers } as JsonObject;
   },
   nested: ({ call }, input) => call("inner", input),
+  /** Issues all its calls at once. */
+  async parallel({ call }, { text }) {
+    const inputs: [string, JsonObject][] = [
+      ["first", { text } as JsonObject],
+      ["second", { text } as JsonObject],
+      ["inner", { text, argument } as JsonObject],
+    ];
+    return { text, answers: await Promise.all(inputs.map(([alias, input]) => call(alias, input))) } as JsonObject;
+  },
   failing: ({ call }, input) => call("fail", input),
-};
+  detached: ({ call }, input) => elsewhere.runInAsyncScope(() => call("inner", input)),
+  /** Makes its call only once its run is not held. */
+  async waiting({ call }, input) {
+    await released(id, database);
+    return call("inner", input);
+  },
+});
 
 function task(name: string, targets: string[]): TaskRevision {
   const tools = targets.map(target => ({ alias: target, target }));
@@ -42,7 +61,16 @@ function task(name: string, targets: string[]): TaskRevision {
   return { revision: "r-" + name, manifest, artifact: { version: 1, payload: {} } };
 }
 
-const tasks = [task("root", ["first", "nested", "second"]), task("nested", ["inner"]), task("failing", ["fail"])];
+const tasks = [
+  task("root", ["first", "nested", "second"]),
+  task("nested", ["inner"]),
+  task("parallel", ["first", "second", "inner"]),
+  task("failing", ["fail"]),
+  task("waiting", ["inner"]),
+  task("detached", ["inner"]),
+  // Its records have room for its revision only under a larger limit than a run may be given.
+  { ...task("oversized", []), revision: "r".repeat(85_000) },
+];
 
 /** Report as a sandbox does: once all that the task does after its first turn, or after a reply, is done. */
 function reporting(invocation: Invocation): Invocation {
@@ -58,7 +86,7 @@ function reporting(invocation: Invocation): Invocation {
   };
 }
 
-const driver: TaskDriver = {
+const driverOf = (handlers: Record<string, Handler>): TaskDriver => ({
   versions: [1],
   open: (_artifact, { name }, invocation) =>
     Promise.resolve({
@@ -72,7 +100,7 @@ const driver: TaskDriver = {
       },
     }),
   close: () => Promise.resolve(),
-};
+});
 
 /** Tools that note each execution in the database. The second does not end while its run is held, unless it is stopped. */
 function toolsOf(database: string, id: string): HostTool[] {
@@ -100,6 +128,7 @@ function toolsOf(database: string, id: string): HostTool[] {
 
 /** What a run of `task` is evaluated with. */
 export function prepared(database: string, id: string, run: EvaluatedRun, maxBytes = 1_000_000) {
-  const host = { tasks: inMemoryCatalog(tasks), drivers: { fake: driver }, policy: () => true, limits: { maxBytes } };
+  const drivers = { fake: driverOf(handlersOf(database, id)) };
+  const host = { tasks: inMemoryCatalog(tasks), drivers, policy: () => true, limits: { maxBytes } };
   return { host: { ...host, tools: toolsOf(database, id) }, run };
 }

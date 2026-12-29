@@ -6,6 +6,8 @@ import { expect, vi } from "vitest";
 
 import { asAdmin } from "../../../store-postgres/test/database.js";
 import { clearRun, envelopeHead, inTheClear, resultHead, sealed, sealedRun } from "../support/durable/carrying.ts";
+import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
+import { storedSteps } from "../support/durable/recorded.ts";
 import { durableTest } from "../support/durable/test.ts";
 
 /** The columns of the library's schema, whatever their type, that hold the text in any row. */
@@ -80,6 +82,36 @@ durableTest("a run leaves what it handled in none of the library's tables and lo
   expect(await sealed.read(id, resultHead, answered?.output)).toMatchObject({ status: "succeeded", output: { text } });
   expect(await sealed.read(id, resultHead, failed?.output)).toMatchObject({ status: "failed", errorText: text });
   expect(thrown?.error).toMatchObject({ name: "SafeFailure", code: "internal" });
+});
+
+durableTest("an evaluated run leaves neither its values nor its messages in any of them", async ({ durable }) => {
+  const runs = durable.runs();
+  runs.ready();
+  const text = `sentinel-${randomUUID()}`;
+  const start = async (task: string, limits: { maxBytes?: number } = {}) => {
+    const id = randomUUID();
+    const input = await envelopeOf(id, task, { text, ...limits });
+    await runs.start({ id, input, timeoutMs: 600_000, attributes: {} });
+    return id;
+  };
+  const log = await logged(async () => {
+    const answered = await start("root");
+    expect(await outputOf(answered, await runs.result(answered))).toMatchObject({ text });
+    expect(await storedSteps(durable.database, answered)).toHaveLength(11);
+    const failed = await start("failing");
+    await expect(runs.result(failed)).rejects.toThrow("tool");
+    expect(await storedSteps(durable.database, failed)).toHaveLength(5);
+    await expect(runs.result(await start("detached"))).rejects.toThrow("internal");
+    await expect(runs.result(await start("oversized", { maxBytes: 10_000 }))).rejects.toThrow("record_too_large");
+  });
+  expect(await columnsHolding(text, durable.database)).toEqual([]);
+  // The messages of a failed call and of a failed task.
+  expect(await columnsHolding("Tool failed", durable.database)).toEqual([]);
+  expect(await columnsHolding("Task failed", durable.database)).toEqual([]);
+  for (const code of ["tool", "record_outside_run", '"code":"record_too_large"']) {
+    expect(log).toContain(code);
+  }
+  expect(log).not.toContain(text);
 });
 
 durableTest("the same run in the clear leaves it in each of them", async ({ durable }) => {

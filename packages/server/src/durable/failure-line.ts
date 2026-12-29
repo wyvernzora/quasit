@@ -1,0 +1,40 @@
+import { QuasitError, ReplayError } from "@quasit/core";
+
+import type { LogEntry } from "../triggers/run.js";
+
+import { OutsideRunError } from "./journal/record.js";
+import { refusalCodes } from "./refusal.js";
+import { type SafeCode, safeFailure } from "./safe-failure.js";
+
+const refusalReasons: Partial<Record<SafeCode, string>> = {
+  [refusalCodes.tooLarge]: "a record is over its ceiling",
+  [refusalCodes.keyMissing]: "the key of a record is not in the ring",
+  [refusalCodes.unreadable]: "a record was changed, moved or cut short",
+  [refusalCodes.invalid]: "a record does not have the shape of its kind or is nested too deeply",
+  [refusalCodes.mismatch]: "a record is of another kind, version or path",
+} satisfies Record<(typeof refusalCodes)[keyof typeof refusalCodes], string>;
+
+/**
+ * The line for the server's log on an error that ended a run and is not the run's own outcome, which has none. Nothing
+ * of the error's own text is in it, except core's on a replay, which names only a position, a kind and a path.
+ */
+export function failureLine(runId: string, error: unknown): LogEntry | undefined {
+  if (error instanceof QuasitError) {
+    return undefined;
+  }
+  if (error instanceof ReplayError) {
+    return { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId, reason: error.message };
+  }
+  return { level: "error", msg: "run not evaluated", runId, ...causeOf(error) };
+}
+
+function causeOf(error: unknown) {
+  if (error instanceof OutsideRunError) {
+    return { code: "record_outside_run", reason: "a call or a drained report came from outside the run's context" };
+  }
+  const { code } = safeFailure(error);
+  const reason = refusalReasons[code];
+  return reason === undefined
+    ? { code: "evaluation_failed", reason: "an unexpected error, such as one of the database" }
+    : { code, reason };
+}

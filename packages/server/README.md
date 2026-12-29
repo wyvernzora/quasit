@@ -493,6 +493,44 @@ given and, to see whether that exists, to `postgres`. If the login has no access
 library writes a warning each time and goes on. The library writes nothing below a warning to the
 console.
 
+### Evaluated runs
+
+`evaluatingBody` makes a body that evaluates a task with core's
+[`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) over the
+[journal](#durable-journal-records) in the run's own steps. The run's input is its sealed envelope, and
+its result a sealed `close` with the root's output. The body asks a function that it is given for the
+tasks, tools and limits to evaluate the run with, each time the run is taken up. That function must
+record no step.
+
+The run's `maxBytes` has to be the same at every launch. A saved record is read under the ceiling of
+the launch that reads it, and core counts a saved value against the limit of the launch that repeats
+it. So a run that is taken up with a lower limit can end where it would have gone on: as
+`record_too_large`, as `limit`, or as `internal` with a replay difference.
+
+- A run that fails ends with its code, once its tasks and tools have stopped.
+- A run that is no longer the evaluation its journal holds ends as `internal`, before any new tool runs.
+  The body then logs `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` with the
+  `runId` and a `reason`. That names the first step that differs by its position, kind and path. It names
+  none when the saved steps do not begin with the discovery, or when the evaluation ends without
+  reaching all of them. The library stores only `internal`.
+- A run that any other error ends, such as a refused record or a failure of the database, is logged as
+  `{"level":"error","msg":"run not evaluated",...}` with the `runId`, a `code` and a `reason` from a
+  fixed list. The code is the refusal's, `record_outside_run` or `evaluation_failed`. For the last two
+  the library stores `internal`.
+- A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
+  cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
+  once all of it has stopped, but the library still waits for it, so the close takes its whole grace.
+- The body notices a cancel, and the run's own timeout, only at its next record. A call whose result is
+  already being recorded goes on to its end, and that record begins when the call is made, not when its
+  tool begins. So a call that still waits for its turn begins its tool after `cancel` has answered.
+  Nothing may be served from these runs until a cancel also stops what has not begun.
+- The library's own errors, for a run that was cancelled or that another execution took over, pass
+  through the body as they are. Neither is stored as a failure or logged by the body.
+- A driver has to make each call and each `drained` report in the asynchronous context of the run, which
+  the library knows a run by. What matters is the context the call or report itself is made in. One made
+  in another ends the run as `internal` when it makes core enter a record there: core records a call in
+  the context of whoever makes it, and starts the next waiting call in the context of whoever reports.
+
 ### Admission
 
 `admitRun` answers the envelope that a run is to be started with: the task, its input, the plan of a test
@@ -2396,7 +2434,7 @@ A durable execution library stores whatever a workflow receives, what each of it
 what either throws, in the clear, in its own tables and so in the database's log and backups.
 `src/durable/` holds what a run has to hand it instead: one sealed string, or a small value that
 says nothing of the run's content. Nothing in the server uses these modules yet: no key for them is
-read from the configuration, and no run goes through them.
+read from the configuration, and no run that it serves goes through them.
 
 - **Sealing.** A record is sealed as a [secret](#secrets) is, as the JSON text of a Flattened JWE. A
   ring holds the keys by name: its current key seals, and any older one it still has opens what it

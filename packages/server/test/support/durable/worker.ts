@@ -8,6 +8,7 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
 
 import { changingBody, isChangeScript } from "./changing.ts";
+import { evaluatedBody, isEnvelope } from "./evaluated.ts";
 import { recordedBody, recordTables } from "./recorded.ts";
 
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
@@ -60,7 +61,9 @@ export async function reopenDurableWorker(database: string, options: LaunchOptio
   const url = databaseUrl(database);
   const recorded = recordedBody(database);
   const changing = changingBody(database);
-  const body: RunBody = (id, input) => (isChangeScript(input) ? changing : recorded)(id, input);
+  const evaluated = evaluatedBody(database);
+  const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
+  const body: RunBody = (id, input, closing) => bodyOf(input)(id, input, closing);
   const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
   let runs: DurableRuns = await launch();
   return {

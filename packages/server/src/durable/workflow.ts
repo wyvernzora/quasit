@@ -2,8 +2,11 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import { refuseCancelled } from "./library.js";
 
-/** What a run does with its input. It may call the library's steps, and is called again when the run is recovered. */
-export type RunBody = (id: string, input: string) => Promise<string>;
+/**
+ * What a run does with its input. It may call the library's steps, and is called again when the run is recovered.
+ * `closing` aborts when the runs begin to close.
+ */
+export type RunBody = (id: string, input: string, closing: AbortSignal) => Promise<string>;
 
 /** The library finds the workflow of a stored run by this name. */
 export const runWorkflowName = "run";
@@ -15,29 +18,33 @@ export const runWorkflowName = "run";
 export const maxRecoveryAttempts = 100;
 
 /** What the launch does with a run the library hands it. Set before each launch; a run keeps the one it began under. */
-let execute: RunBody;
+let execute: (id: string, input: string) => Promise<string>;
+
+/** Never settles, so that the run is still pending when the process ends and the next launch takes it up. */
+export const stayPending = () => new Promise<never>(() => undefined);
 
 /** Give the workflow its body, before a launch, and return what lets runs begin and what lets no more begin. */
 export function hostRuns(body: RunBody) {
   const { promise: ready, resolve } = Promise.withResolvers<undefined>();
-  let isClosing = false;
+  const closing = new AbortController();
+  const { signal } = closing;
   execute = async (id, input) => {
     await ready;
-    if (!isClosing) {
+    if (!signal.aborted) {
       await refuseCancelled(id);
     }
-    // Also a close that began while that was asked. Such a run waits, and so stays pending.
-    if (isClosing) {
-      await new Promise(() => undefined);
+    // Also a close that began while that was asked.
+    if (signal.aborted) {
+      await stayPending();
     }
-    return body(id, input);
+    return body(id, input, signal);
   };
   return {
     letRunsBegin: () => {
       resolve(undefined);
     },
     letNoMoreBegin: () => {
-      isClosing = true;
+      closing.abort();
     },
   };
 }
