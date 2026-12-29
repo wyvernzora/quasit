@@ -89,6 +89,5 @@ export async function openEngine(opening: EngineHost): Promise<OpenedEngine> {
 
 function checkRouteOf(host: ServerHost, checking: WorkspaceCheck & { readonly limits: CheckLimits }): CheckRoute {
   const { timeoutMs } = checking.limits;
-  const save = host.save === true && { save: host.workspace };
-  return { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs, ...save };
+  return { overlays: host.overlays === true, check: workspaceChecker(checking), timeoutMs };
 }

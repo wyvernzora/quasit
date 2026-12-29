@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 /** The longest grace in whole seconds that a Node timer can wait. */
 const maxGraceSeconds = 2147483;
 
 const valued = ["--workspace", "--ref", "--settings", "--grace-seconds", "--health-port", "--api-port"];
-const bare = ["--memory", "--overlays", "--save", "--publish"];
+const bare = ["--memory", "--overlays", "--publish"];
 
 export type ServeOptions = NonNullable<ReturnType<typeof parse>>;
 
@@ -84,7 +84,6 @@ function optionsOf(flags: ReadonlyMap<string, string>, { workspace, grace, ref, 
     ...(flags.has("--memory") && { memory: true }),
     ...(settings !== undefined && { settings: resolve(settings) }),
     ...(flags.has("--overlays") && { overlays: true }),
-    ...(flags.has("--save") && { save: true }),
     ...(flags.has("--publish") && { publish: true }),
     ...(port !== undefined && { healthPort: Number(port) }),
     ...(apiPort !== undefined && { apiPort: Number(apiPort) }),

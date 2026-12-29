@@ -10,7 +10,6 @@ import type { ServerHost } from "../server/host.js";
 import type { LogEntry } from "../triggers/run.js";
 import type { Scheduler } from "../triggers/scheduler.js";
 import type { ServerGate } from "../settings/server-gate.js";
-import { settingsAgain } from "../settings/again.js";
 import type { SettingsKeeper, StoredSettings } from "../settings/keeper.js";
 import { settingsParts } from "../settings/parts.js";
 import { workflowGate, type WorkflowHost } from "../workflows/gate.js";
@@ -82,9 +81,21 @@ export function serverDeployment(deploying: Deploying) {
   const gated = workflowGate({ ...deploying, deployed, run, parts }, deploying.stored);
   const states = workflowStates(gated.workflows, deploying.stores.triggers, deploying.scheduler);
   const workflows = { ...gated, states, runOnce: workflowRun(gated, deployed, deploying.scheduler) };
-  const again = settingsAgain(workflows, parts, deployed, deploying.closing);
+  /** As a settings write does, shutdown or not, since shutdown waits for every write before the connections close. */
+  const reconnect = () =>
+    workflows.queue.run(() => {
+      parts.reconnect();
+      return Promise.resolve();
+    });
   if (repository === undefined || host.ref === undefined || now.commit === undefined) {
-    return { pull: undefined, drain: workflows.queue.drain, workflows, connections: gate, source: undefined, ...again };
+    return {
+      pull: undefined,
+      drain: workflows.queue.drain,
+      workflows,
+      connections: gate,
+      source: undefined,
+      reconnect,
+    };
   }
   const commits = commitDeployment({
     ...deploying,
@@ -96,5 +107,5 @@ export function serverDeployment(deploying: Deploying) {
       tasks = next;
     },
   });
-  return { ...commits, workflows, connections: gate, ...again };
+  return { ...commits, workflows, connections: gate, reconnect };
 }

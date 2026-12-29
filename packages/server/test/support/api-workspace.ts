@@ -17,7 +17,7 @@ export async function apiServer(
   files: Record<string, string> = echo,
   driver?: Awaited<ReturnType<ServerHost["inference"]>>,
   secrets: Record<string, string> = {},
-  settings: Partial<Pick<ServerHost, "overlays" | "save" | "checkLimits" | "healthPort">> = {},
+  settings: Partial<Pick<ServerHost, "overlays" | "checkLimits" | "healthPort">> = {},
 ) {
   const workspace = await serverWorkspace(files);
   const fake = fakeInference();

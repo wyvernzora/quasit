@@ -41,8 +41,8 @@ export async function openServer(host: ServerHost): Promise<Server> {
   const kept = { loaded, recorded, branch, server, keeper: settings, stored, keyValues: stores.lockedKeyValues };
   const joined = { check: check.check, scheduler: () => scheduler, secrets: secrets.store };
   const deployment = serverDeployment({ ...deploying, ...kept, ...joined });
-  const { workflows, pull, source, reread, reconnect } = deployment;
-  const routed = { keeper: settings, workflows, reread, reconnect, secrets: secrets.store };
+  const { workflows, pull, source, reconnect } = deployment;
+  const routed = { keeper: settings, workflows, reconnect, secrets: secrets.store };
   const own = { reader, notifier, log, maxBytes, contracts, check, settings: routed, tokens: tokens.hours };
   const api = apiListener(host.apiPort, { engine: counted, tasks: catalog, ...own }, pull, source);
   // Marked as late as possible, because a report is lost if start-up fails after its run was marked.

@@ -20,10 +20,6 @@ export interface FilesRoute {
   readonly overlays: boolean;
   /** How long reading the workspace may take, a check's deadline unless given. */
   readonly timeoutMs?: number;
-  /** The working tree that `POST /files` writes into, as `--save` allows. Without it, a save is refused. */
-  readonly save?: string;
-  /** Work out the settings again over the tasks a save has written, which never rejects. */
-  readonly saved?: () => Promise<void>;
   /** On a server that runs a commit, what `GET /files?commit=` reads. */
   readonly source?: DeployedCommit | undefined;
 }
@@ -32,24 +28,14 @@ export interface FilesRoute {
  * What `read` makes of the workspace, waited for within a check's deadline and while the client stays, or the code
  * of a refusal it answers instead. The catalog's read cannot be stopped, so one past the deadline runs on and is
  * dropped. A workspace the catalog refuses is answered with the catalog's message, as an overlay it refuses is, but a
- * repository that cannot be read is `unavailable`, without git's. With `saved` the files are read back after a save has
- * written, so any failure is the server's own.
+ * repository that cannot be read is `unavailable`, without git's.
  */
-export async function workspaceAnswer(
-  c: Context,
-  route: FilesRoute,
-  read: () => Promise<object | string>,
-  saved = false,
-) {
+export async function workspaceAnswer(c: Context, route: FilesRoute, read: () => Promise<object | string>) {
   const { timeoutMs = checkLimits.timeoutMs } = route;
   try {
     const answer = await bounded(Date.now() + timeoutMs, c.req.raw.signal, () => readable(read));
     return typeof answer === "string" ? fail(c, answer) : c.json(answer);
   } catch (error) {
-    // After a save has written, a failure to read the files back must not read as a refusal that wrote nothing.
-    if (saved) {
-      return fail(c, codes.internal);
-    }
     if (error instanceof QuasitError && error.code === codes.invalid) {
       return c.json({ code: error.code, message: error.message }, 400);
     }
@@ -57,17 +43,17 @@ export async function workspaceAnswer(
   }
 }
 
-/** The workspace's task files, with whether overlays and saves are allowed. */
-export function filesAnswer(c: Context, route: FilesRoute, saved = false) {
+/** The workspace's task files, with whether overlays are allowed. */
+function filesAnswer(c: Context, route: FilesRoute) {
   const { overlaid, overlays } = route;
-  const read = async () => ({ ...(await workspaceTree(overlaid)), overlays, save: route.save !== undefined });
-  return workspaceAnswer(c, route, read, saved);
+  const read = async () => ({ ...(await workspaceTree(overlaid)), overlays });
+  return workspaceAnswer(c, route, read);
 }
 
 /**
  * The task files of `commit`, the deployed commit or an ancestor of it, read as `GET /files` reads the deployed
- * commit's and as a run's source is read at its commit, afresh and kept by nothing. Nothing can be saved to an old
- * commit, so the answer has no flags. Any other name is `not_found`, without saying which kind it was.
+ * commit's and as a run's source is read at its commit, afresh and kept by nothing. No request lays an overlay over an
+ * old commit, so the answer has no `overlays`. Any other name is `not_found`, without saying which kind it was.
  */
 function filesAtAnswer(c: Context, route: FilesRoute, source: DeployedCommit, commit: string) {
   const read = async () => {

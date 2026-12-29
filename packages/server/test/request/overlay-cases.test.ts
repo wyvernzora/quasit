@@ -57,15 +57,15 @@ test("a check and a test run refuse a case beside no task with the catalog's mes
   expect(await ran(port, overlay)).toEqual({ status: 400, json: { code: "invalid", message: stray } });
 });
 
-test("a check and a save refuse a case nested deeper than a case may nest, quoting none of it", async () => {
-  const { port } = await apiServer(files, undefined, {}, { overlays: true, save: true });
+test("a check and a task listing refuse a case nested deeper than a case may nest, quoting none of it", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
   const deep = '{"input":' + '{"a":'.repeat(6000) + "1" + "}".repeat(6001);
   const overlay = JSON.stringify({ overlay: { "tasks/echo/cases/deep.json": deep } });
   const refused = {
     code: "invalid",
     message: 'Overlay "tasks/echo/cases/deep.json": Not a case: Expected at most 128 nested levels',
   };
-  for (const path of ["/check", "/files"]) {
+  for (const path of ["/check", "/tasks"]) {
     const got = await call(port, "POST", path, overlay);
     expect([path, got.status, got.json]).toEqual([path, 400, refused]);
   }

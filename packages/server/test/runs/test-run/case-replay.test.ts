@@ -6,7 +6,13 @@ import { expect, test, vi } from "vitest";
 import { parseCase } from "@quasit/catalog";
 import { type RunAnswer, runCommand, testCommand } from "@quasit/client";
 
-import { caseServer, caseWorkspace, captured, fixtureConnection, unreachableModel } from "../support/case-workspace.js";
+import {
+  caseServer,
+  caseWorkspace,
+  captured,
+  fixtureConnection,
+  unreachableModel,
+} from "../../support/case-workspace.js";
 
 // Every run here starts TypeScript workers and the scripted classifier, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });

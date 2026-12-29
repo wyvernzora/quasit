@@ -11,9 +11,6 @@ import { documented, documentPath } from "../support/api-document.js";
 /** The routes of the web page, which answer HTML and redirects, not the API's JSON. */
 const page = ["GET /", "GET /ui", "GET /ui/*"];
 
-/** The API's routes the document does not describe yet. */
-const undocumented = ["POST /files"];
-
 /**
  * The app with every optional route on, and the secret store on unless `secretStore` is false. Nothing is called: only
  * the routes it registers are read.
@@ -21,7 +18,7 @@ const undocumented = ["POST /files"];
 function everyRoute(secretStore = true) {
   const routes = {
     tasks: { overlaid: () => undefined },
-    check: { overlays: true, save: "/workspace" },
+    check: { overlays: true },
     settings: { workflows: {}, secrets: secretStore ? {} : undefined },
     page: "/page",
     maxBytes: () => 1,
@@ -30,15 +27,14 @@ function everyRoute(secretStore = true) {
   return apiApp(routes, () => true, {} as Pull, source);
 }
 
-test("the server's API routes are exactly the documented operations and the ones not documented yet", () => {
+test("the server's API routes are exactly the documented operations", () => {
   const served = new Set(
     everyRoute()
       .routes.filter(({ method }) => method !== "ALL")
       .map(({ method, path }) => `${method} ${documentPath(path)}`),
   );
   const described = documented.map(({ method, path }) => `${method} ${path}`);
-  expect(described.filter(route => undocumented.includes(route))).toEqual([]);
-  expect([...served].filter(route => !page.includes(route)).sort()).toEqual([...described, ...undocumented].sort());
+  expect([...served].filter(route => !page.includes(route)).sort()).toEqual(described.sort());
 });
 
 /**

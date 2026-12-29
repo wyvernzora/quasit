@@ -18,8 +18,6 @@ export interface CheckRoute {
   readonly check: (overlay: Overlay, signal: AbortSignal) => Promise<CheckAnswer>;
   /** A check's deadline in milliseconds, which also bounds the load under a test run's overlay. */
   readonly timeoutMs?: number;
-  /** The working tree that a checked overlay is saved into, as `--save` allows. */
-  readonly save?: string;
 }
 
 /**

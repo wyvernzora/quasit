@@ -55,18 +55,24 @@ test("answers the files and cases of the workspace's own tasks by their paths, r
   const first = await call(port, "GET", "/files");
   expect(first.status).toBe(200);
   expect(first.headers["cache-control"]).toBe("no-store");
-  expect(first.json).toEqual({ files: sorted(own), overlays: false, save: false });
+  expect(first.json).toEqual({ files: sorted(own), overlays: false });
   expect(Object.keys((first.json as { files: object }).files)).toEqual(Object.keys(sorted(own)));
   const changed = code.replace("...input", "...input, changed: true");
   const added = { "tasks/added/task.yaml": manifest, "tasks/added/task.ts": code, "tasks/added/cases/a.json": "{}\n" };
   await put(workspace, { "tasks/support/echo/task.ts": changed, ...added });
   const files = sorted({ ...own, "tasks/support/echo/task.ts": changed, ...added });
-  expect((await call(port, "GET", "/files")).json).toEqual({ files, overlays: false, save: false });
+  expect((await call(port, "GET", "/files")).json).toEqual({ files, overlays: false });
 });
 
 test("says that overlays are allowed when the server allows them", async () => {
   const { port } = await apiServer(own, undefined, {}, { overlays: true });
-  expect((await call(port, "GET", "/files")).json).toEqual({ files: sorted(own), overlays: true, save: false });
+  expect((await call(port, "GET", "/files")).json).toEqual({ files: sorted(own), overlays: true });
+});
+
+test("POST is answered 405 with Allow: GET, HEAD, since no request writes the working tree", async () => {
+  const { port } = await apiServer(own, undefined, {}, { overlays: true });
+  const got = await call(port, "POST", "/files", JSON.stringify({ overlay: { "tasks/daily/task.ts": null } }));
+  expect([got.status, got.headers.allow, got.json]).toEqual([405, "GET, HEAD", { code: "method_not_allowed" }]);
 });
 
 test("answers a workspace the catalog refuses with the catalog's message", async () => {
@@ -93,6 +99,5 @@ test("with --ref answers the files of the deployed commit and names it, whatever
     files: sorted(own),
     commit: head,
     overlays: false,
-    save: false,
   });
 });

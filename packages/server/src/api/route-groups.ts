@@ -9,7 +9,6 @@ import { historyRoute } from "../workspace/routes/history.js";
 import { publishRoute } from "../publish/route.js";
 import { pullRoute } from "../pull/route.js";
 import { runPaths, runRoutes } from "../runs/route.js";
-import { saveRoute } from "../save/route.js";
 import { secretPaths, secretsRoute } from "../secrets/route.js";
 import { settingsPaths, settingsRoute } from "../settings/route.js";
 import { sourcePath, sourceRoute } from "../runs/source.js";
@@ -55,15 +54,12 @@ export function workspaceRoutes({ app, routes, overlays, loadTimeoutMs, source }
   if (!(routes.check && overlaid)) {
     return [];
   }
-  const { save } = routes.check;
   const timeout = loadTimeoutMs !== undefined && { timeoutMs: loadTimeoutMs };
-  const saved = routes.settings?.reread && { saved: routes.settings.reread };
-  const files = { overlaid, overlays, ...timeout, ...(save !== undefined && { save }), ...saved, source };
+  const files = { overlaid, overlays, ...timeout, source };
   filesRoute(app, files);
   tasksRoute(app, files);
-  saveRoute(app, files);
   const paths: RoutePaths = [
-    ["/files", "GET, HEAD, POST"],
+    ["/files", "GET, HEAD"],
     ["/tasks", "GET, HEAD, POST"],
   ];
   if (source) {

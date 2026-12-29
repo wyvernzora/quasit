@@ -15,6 +15,4 @@ export type ReadWorkspaceFiles200 = {
   commit?: string;
   /** Whether a request may carry an overlay, as `--overlays` allows; absent with `commit` given. */
   overlays?: boolean;
-  /** Whether files may be saved, as `--save` allows; absent with `commit` given. */
-  save?: boolean;
 };

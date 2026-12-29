@@ -96,13 +96,9 @@ function stopped(write: Write, database: { readonly lost: boolean }) {
 }
 
 /** A listener that is not asked for has an undefined port, which is left out of the line. */
-function readyEntry(
-  server: Server,
-  workspace: string,
-  settings: Pick<ServeOptions, "ref" | "overlays" | "save" | "publish">,
-) {
+function readyEntry(server: Server, workspace: string, settings: Pick<ServeOptions, "ref" | "overlays" | "publish">) {
   const { commit, tasks, workflows, history, healthPort, apiPort } = server;
-  const { ref, overlays, save, publish } = settings;
-  const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays, save };
+  const { ref, overlays, publish } = settings;
+  const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays };
   return { ...ready, publish, healthPort, apiPort };
 }

@@ -21,8 +21,6 @@ export interface SettingsRoute {
     /** Tick the workflow with this ID once now. */
     readonly runOnce: (id: string) => Promise<RunOnce>;
   };
-  /** Work out the settings again over the tasks a save has written. Never rejects. */
-  readonly reread?: () => Promise<void>;
   /** Build the connections again over the tasks the server runs, with a secret just set or deleted. */
   readonly reconnect: () => Promise<void>;
   /**

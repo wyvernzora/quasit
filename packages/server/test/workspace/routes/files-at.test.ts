@@ -41,7 +41,7 @@ test("answers the task files an ancestor of the deployed commit held, and the de
   expect(await files(port, head)).toEqual([200, { files: sorted(first), commit: head }]);
   expect(await files(port, next)).toEqual([200, { files: sorted({ ...second, ...added }), commit: next }]);
   const now = await call(port, "GET", "/files");
-  expect(now.json).toEqual({ files: sorted({ ...second, ...added }), commit: next, overlays: false, save: false });
+  expect(now.json).toEqual({ files: sorted({ ...second, ...added }), commit: next, overlays: false });
   expect(await files(port, head, "HEAD")).toEqual([200, ""]);
 });
 

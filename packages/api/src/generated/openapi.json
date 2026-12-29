@@ -740,7 +740,7 @@
       "get": {
         "operationId": "readWorkspaceFiles",
         "summary": "Read the text of every task file and case file an overlay may replace, now or at an earlier commit",
-        "description": "Answers the text of each task's `task.yaml`, its implementation file and its saved case files, keyed by the path an overlay names each with and sorted by path, as a run started now would read them: from the working tree, or from the deployed commit, which `commit` then names. These are exactly the files an overlay may replace. A mounted task's files, a task in a namespace named `cases` and every other file are left out, and a case file is read as text and never checked. With `commit`, it answers the same files as that commit held them, without `overlays` and `save`, since nothing can be saved to an old commit. The files are read afresh for each request, with the checks every load gets, and kept by nothing. The answer waits for the read at most a check's deadline and no longer once the client goes away; the read itself runs on and its result is dropped. The answer has no bound of its own on the number of files or their bytes. A parameter given more than once is refused, and parameters the route does not know are ignored.\n",
+        "description": "Answers the text of each task's `task.yaml`, its implementation file and its saved case files, keyed by the path an overlay names each with and sorted by path, as a run started now would read them: from the working tree, or from the deployed commit, which `commit` then names. These are exactly the files an overlay may replace. A mounted task's files, a task in a namespace named `cases` and every other file are left out, and a case file is read as text and never checked. With `commit`, it answers the same files as that commit held them, without `overlays`, since no request lays an overlay over an old commit. The files are read afresh for each request, with the checks every load gets, and kept by nothing. The answer waits for the read at most a check's deadline and no longer once the client goes away; the read itself runs on and its result is dropped. The answer has no bound of its own on the number of files or their bytes. A parameter given more than once is refused, and parameters the route does not know are ignored.\n",
         "parameters": [
           {
             "name": "commit",
@@ -778,19 +778,7 @@
                     "overlays": {
                       "type": "boolean",
                       "description": "Whether a request may carry an overlay, as `--overlays` allows; absent with `commit` given.\n"
-                    },
-                    "save": {
-                      "type": "boolean",
-                      "description": "Whether files may be saved, as `--save` allows; absent with `commit` given."
                     }
-                  },
-                  "dependentRequired": {
-                    "overlays": [
-                      "save"
-                    ],
-                    "save": [
-                      "overlays"
-                    ]
                   }
                 }
               }

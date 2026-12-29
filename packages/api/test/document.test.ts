@@ -131,7 +131,6 @@ const optional = [
   "listRuns.200.next",
   "readWorkspaceFiles.200.commit",
   "readWorkspaceFiles.200.overlays",
-  "readWorkspaceFiles.200.save",
   "WorkspaceTasks.commit",
   "ListedTask.path",
   "ListedTask.unlisted",

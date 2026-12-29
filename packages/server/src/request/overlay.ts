@@ -39,17 +39,6 @@ export function overlaysAllowed(allowed: boolean, { amongOthers = false } = {}):
 }
 
 /**
- * The overlay a request body carries as its `overlay` member, an empty one without it, or the answer that refuses it.
- * Without `--overlays` a body with the member is refused as `overlays_off` before the overlay is read.
- */
-export function requestOverlay(c: Context, body: Readonly<Record<string, unknown>>, allowed: boolean) {
-  if (Object.hasOwn(body, "overlay") && !allowed) {
-    return fail(c, "overlays_off");
-  }
-  return catalogOverlay(c, body.overlay);
-}
-
-/**
  * An overlay by the catalog's rules, an empty one when none is given, or the answer that refuses it with the catalog's
  * message, which names the path at fault and quotes nothing else.
  */

@@ -10,7 +10,7 @@ import { echo, serverWorkspace } from "../support/server-workspace.js";
 const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 
 const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--save] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
 test("quasit serve stays up until SIGTERM and then exits 0", async () => {
   const workspace = await serverWorkspace(echo);

@@ -6,11 +6,6 @@ export interface ApiOptions {
    */
   readonly overlays?: boolean;
   /**
-   * Let `POST /files` write a checked overlay into the working tree. A server that runs a commit, with `ref`, has no
-   * working tree to write, so start-up refuses both.
-   */
-  readonly save?: boolean;
-  /**
    * Keep one draft of changed task files on the deployed commit, which the HTTP API reads and writes at `/draft`.
    * Only with `ref`: a server that reads a working tree has no deployed commit, so start-up refuses it without one.
    */

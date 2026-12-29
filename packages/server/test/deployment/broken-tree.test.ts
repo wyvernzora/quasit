@@ -34,11 +34,15 @@ interface Settings {
   problems: { path: string; code: string; message: string }[];
 }
 const settings = async (port: number) => (await call(port, "GET", "/settings")).json as Settings;
+/** Each workflow's state: one the scheduler runs has a next tick. */
+const workflowStates = async (port: number) =>
+  ((await call(port, "GET", "/workflows/state")).json as { workflows: object[] }).workflows;
 
-test("a working tree that does not load at start-up starts with the problem, and a run works once the file is fixed", async () => {
+test("a working tree that does not load at start-up starts with the problem, and works once the file is fixed", async () => {
   const { server, port, entries, workspace } = await apiServer({ ...files, ...bad });
   const message = expect.stringMatching(/^tasks\/bad\/task\.yaml: /) as string;
-  expect((await settings(port)).problems).toEqual([{ path: "/workspace", code: "workspace_invalid", message }, broken]);
+  const { version, settings: document, problems } = await settings(port);
+  expect(problems).toEqual([{ path: "/workspace", code: "workspace_invalid", message }, broken]);
   expect(entries.filter(entry => entry.msg === "workspace broken")).toEqual([
     { level: "error", msg: "workspace broken", code: "workspace_invalid", message },
   ]);
@@ -46,6 +50,12 @@ test("a working tree that does not load at start-up starts with the problem, and
   await expect(server.engine.invoke("echo", { a: 1 })).rejects.toMatchObject({ code: codes.invalid });
   await rm(join(workspace, "tasks/bad"), { recursive: true });
   await expect(server.engine.invoke("echo", { a: 1 })).resolves.toMatchObject({ output: { a: 1 } });
+  // A run reads the tree again, but only a settings write works the settings out again.
+  expect(await workflowStates(port)).toEqual([{ id: yearly.id }]);
+  const stored = await call(port, "PUT", "/settings", JSON.stringify({ version, settings: document }));
+  expect([stored.status, (stored.json as Settings).problems]).toEqual([200, []]);
+  expect((await settings(port)).problems).toEqual([]);
+  expect(await workflowStates(port)).toEqual([{ id: yearly.id, nextAt: expect.any(Number) as number }]);
 });
 
 test("a settings write over a tree that stopped loading is stored and answers the workspace problem first", async () => {
@@ -86,14 +96,6 @@ test("a refused settings write works out again what the tree breaks, so problems
   expect(entries.filter(entry => entry.msg === "workspace broken")).toHaveLength(1);
   await rm(join(workspace, "tasks/bad"), { recursive: true });
   expect((await call(port, "PUT", "/settings", adding)).status).toBe(400);
-  expect((await settings(port)).problems).toEqual([]);
-});
-
-test("a save that repairs the tree works the settings out again before it is answered", async () => {
-  const { port } = await apiServer({ ...files, ...bad }, undefined, {}, { save: true });
-  expect((await settings(port)).problems.map(problem => problem.path)).toEqual(["/workspace", broken.path]);
-  const saved = await call(port, "POST", "/files", JSON.stringify({ overlay: { "tasks/bad/task.yaml": null } }));
-  expect(saved.status).toBe(200);
   expect((await settings(port)).problems).toEqual([]);
 });
 
