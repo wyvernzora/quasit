@@ -1,4 +1,5 @@
 import type { TestAnswer } from "@quasit/api";
+import { canonical } from "@quasit/catalog/case";
 
 import type { RunAnswer } from "../../api/client.js";
 import { flatCalls } from "../../trace/tree-rows.js";
@@ -11,25 +12,6 @@ export type RecordedAnswers = ReadonlyMap<string, TestAnswer[]>;
 export interface Source {
   readonly input: TestAnswer["input"];
   readonly recorded: RecordedAnswers;
-}
-
-/**
- * A JSON value as text in which the order of an object's keys does not count, and `-0` is `0` as `JSON.stringify`
- * writes it, so that two inputs the server takes as equal read as one.
- */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) {
-    return "[" + value.map(canonical).join(",") + "]";
-  }
-  if (typeof value !== "object" || value === null) {
-    return JSON.stringify(value);
-  }
-  const keys = Object.keys(value).sort();
-  return (
-    "{" +
-    keys.map(key => JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key])).join(",") +
-    "}"
-  );
 }
 
 /**
