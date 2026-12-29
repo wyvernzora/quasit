@@ -23,6 +23,14 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   `write` made instead of its stored form. A fix would copy an output through JSON text in
   `packages/core/src/journal/outcome.ts`.
 
+## Drivers
+
+- **A `drained` callback that throws ends the host's process.** The TypeScript driver's sandbox
+  calls the callback it is given from the worker's message handler
+  (`packages/driver-typescript/src/sandbox/reports.ts`), outside the promise that `runSandbox`
+  returns, so a throw there is caught by nothing. Core's own callback does not throw. A fix would
+  fail the run instead.
+
 ## Console
 
 - **A name of `.` or `..` in a request path is not kept on its route.** The console escapes each
@@ -46,3 +54,13 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
   (`packages/web/src/workflows/use-live.ts`) and the overlay sent with a check
   (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
+- **A test of core's journal fails on a very slow machine.** "takes a report while a call of the
+  task is under way, though none of them waits" (`packages/core/test/journal/turns.test.ts`) keeps a
+  tool of 500 ms inside its helpers' bound of one second. It passes with each of its three tasks
+  started 90 ms late and fails with "Still pending after a second" when each starts 200 ms late. A
+  fix would give that test a longer bound.
+- **The drivers' test journals name `-0` and `0` alike.** The journals in
+  `packages/driver-typescript/test/support/journal.ts` and
+  `packages/driver-inference/test/support/journal.ts` name a step with `JSON.stringify`, which loses
+  the sign of a zero, where a journal must give any two steps that differ different names. No test
+  of either driver passes `-0`; one that did would not see the difference.
