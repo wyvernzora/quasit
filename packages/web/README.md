@@ -841,6 +841,36 @@ spelling, as after a text that needed double quotes the old one only happened to
 stays in the draft. A `task.yaml` that does not parse, or whose description is anchored, is not
 changed, and the field says to edit it in the Code tab.
 
+#### Editing a task's limits
+
+Under the overview, the **Limits** panel has a field for each limit in the task's `task.yaml`, as
+[the draft](#the-draft) has the file or else as Published has it; a task without a `path` has no
+such panel. **Timeout per run**, `timeoutMs`, is always there and empty when the file does not set
+it. It shows the time in the largest of `h`, `m`, `s` and `ms` that divides it evenly, and reads a
+whole number with one of them, such as `30s`. Every other limit the file sets follows under its key
+and holds a whole number; one the file does not set can only be added in the Code tab. The panel
+does not say what the server allows, which a file can only lower.
+
+Every keystroke that reads as another number goes into the draft as text typed into the file does in
+the Code tab, and the file leaves the draft once its text is Published's again. A change that starts a
+draft says "Started a draft. Your change to <task> is in it; Published is unchanged." A text that does
+not read stays in the field with an error and is not written; the draft then holds what the field last
+read as. Clearing a field takes the limit out,
+and `limits` with the last one; the field of a limit other than the timeout then goes once the focus
+leaves it. On a server that keeps no draft the fields are disabled.
+
+Only that limit changes in the file: its number is replaced, a new one gets a line under the last,
+or under a new `limits` at the end of the file, and one taken out takes its line, with a comment on
+that line. Typing a number into a field just cleared brings the line back with its comment, the number
+in plain digits when it is another or was spelled otherwise, as `3e4`; Published's number typed again
+then leaves the file changed. A `task.yaml`
+that does not parse, or whose `limits` is anything but a block mapping of known limits to whole
+numbers, such as `{ timeoutMs: 5000 }` or one with an anchor, shows no fields, and the panel says to
+edit it in the Code tab.
+
+Published's files are those the page reads for the task's cases. A working tree has no commit to keep
+them by, so on one the panel reads them again each time the tab is shown.
+
 ## Connections
 
 The connections screen, `#connections`, lists the connections of the

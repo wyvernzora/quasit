@@ -15,6 +15,7 @@ import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { pageParts } from "./parts.js";
 import { TaskHistory } from "./history/tab.js";
+import { TaskLimits } from "./limits/panel.js";
 import { TaskOverview } from "./overview.js";
 import { codeTabAlone, taskTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
@@ -62,9 +63,7 @@ export function TaskPage(props: Props) {
       {pageTop(props, tab)}
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
         {unloaded ? codeTabAlone : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
-        <TabsContent value="overview" className="flex flex-col gap-3.5">
-          <TaskOverview row={row} tasks={tasks} />
-        </TabsContent>
+        {overviewTab(props)}
         {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
         <TabsContent value="test" className="flex flex-col gap-3.5">
           <TaskCases {...{ task, commit, cases }} />
@@ -80,6 +79,14 @@ export function TaskPage(props: Props) {
     </Page>
   );
 }
+
+/** The Overview tab: what starts the task and what it may call, then its limits. */
+const overviewTab = ({ row, tasks, commit }: Props) => (
+  <TabsContent value="overview" className="flex flex-col gap-3.5">
+    <TaskOverview row={row} tasks={tasks} />
+    <TaskLimits task={row.task} commit={commit} />
+  </TabsContent>
+);
 
 /** What stands over the tabs: the header, why the tasks could not be read again, and the Test tab's note. */
 const pageTop = ({ row: { task }, commit, changed, error }: Props, tab: TaskTab) => (

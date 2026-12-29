@@ -27,3 +27,7 @@ export function filesOnce(read: (commit: string) => Promise<Files>) {
 export const { filesOf: commitFiles, forget: forgetCommitFiles } = filesOnce(commit =>
   api.readWorkspaceFiles({ commit }, { via }).then(answer => answer.files),
 );
+
+/** Published's files, a commit's from what the page keeps of it; a working tree has no commit to keep them by. */
+export const publishedFiles = (commit: string | undefined): Promise<Files> =>
+  commit === undefined ? api.readWorkspaceFiles({}, { via }).then(answer => answer.files) : commitFiles(commit);
