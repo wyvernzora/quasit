@@ -2,6 +2,7 @@ import type { TestAnswer } from "@quasit/api";
 
 import { brief } from "../../trace/call-facts.js";
 import { shortRun } from "../../runs/words.js";
+import type { CallNode } from "../../tasks/may-call.js";
 
 import type { CallPath } from "./call-paths.js";
 import { type RecordedAnswers, recordedMocks, type Source } from "./recorded.js";
@@ -30,15 +31,19 @@ export const offerHelp = (runId: string) =>
 
 /**
  * What a pinned row says it answers: the one answer recorded, in brief, or how many calls are answered as recorded and
- * what the server does with a call given another input, which a task runs and a tool is refused.
+ * what the server does with a call given another input, which a task runs and a tool is refused; nothing of that for a
+ * task that does not load, which cannot run.
  */
-export function pinText(entries: TestAnswer[], runId: string, task: boolean) {
+export function pinText(entries: TestAnswer[], runId: string, node: Pick<CallNode, "task" | "unloaded">) {
   const run = shortRun(runId);
   if (entries.length === 1) {
     return "Answers " + brief(entries[0]?.output) + ", recorded in " + run + ".";
   }
-  const other = task ? "runs the task." : "is refused.";
-  return "Answers " + String(entries.length) + " calls as recorded in " + run + ". A call with another input " + other;
+  const answers = "Answers " + String(entries.length) + " calls as recorded in " + run + ".";
+  if (node.unloaded) {
+    return answers;
+  }
+  return answers + " A call with another input " + (node.task === undefined ? "is refused." : "runs the task.");
 }
 
 /**

@@ -62,19 +62,21 @@ test("the offer counts targets, and its sentence names the run as the run screen
 });
 
 test("a pinned row says what it answers, once recorded or as recorded for several inputs", () => {
-  expect(pinText(once({ category: "billing", urgency: "high" }), runId, true)).toBe(
+  expect(pinText(once({ category: "billing", urgency: "high" }), runId, { task: "a/b" })).toBe(
     'Answers category: "billing", urgency: "high", recorded in 7f3a9c2e.',
   );
   const several = [
     { input: { a: 1 }, output: {} },
     { input: { a: 2 }, output: {} },
   ];
-  expect(pinText(several, runId, true)).toBe(
+  expect(pinText(several, runId, { task: "a/b" })).toBe(
     "Answers 2 calls as recorded in 7f3a9c2e. A call with another input runs the task.",
   );
-  expect(pinText(several, runId, false)).toBe(
+  expect(pinText(several, runId, {})).toBe(
     "Answers 2 calls as recorded in 7f3a9c2e. A call with another input is refused.",
   );
+  // A task that does not load cannot run, whatever the input.
+  expect(pinText(several, runId, { task: "a/b", unloaded: true })).toBe("Answers 2 calls as recorded in 7f3a9c2e.");
 });
 
 test("a pinned target is sent its entries, and one with nothing recorded is missing", () => {

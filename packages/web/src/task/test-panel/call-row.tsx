@@ -36,7 +36,7 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, 
   const blocked = blockedBy(row, index, modes, pins) !== undefined;
   const mode = modeOf(row, modes);
   const look = blocked ? { icon: "off" as const, tone: "text-muted-foreground" } : looks[mode];
-  const pinned = recorded && pinText(recorded, runId, row.node.task !== undefined);
+  const pinned = recorded && pinText(recorded, runId, row.node);
   const { text, warn } = rowText(row, { index, modes, pinned, pins });
   return (
     <div className="flex flex-col gap-1 border-t border-hairline py-[7px]" style={{ paddingLeft: row.depth * 16 }}>
