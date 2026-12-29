@@ -587,7 +587,7 @@ connections:
   service are deleted.
 - **Secrets.** A connection names a static secret that the server keeps,
   set through its API and never read back, and never one from the host's
-  environment. In the database each value is sealed with AES-256-GCM under
+  environment. In the database each value is sealed as a JWE under
   a key the host gives at start-up, without which the store is off. The
   encryption protects the database, its dumps and its backups. It does not
   protect a secret from whoever can reach the API: that client chooses

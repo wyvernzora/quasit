@@ -406,8 +406,8 @@ trace=$(api "$server" "/runs/$run_id") || fail "GET /runs/$run_id failed"
 echo "$trace" | jq -e '.run.status == "succeeded"' >/dev/null || fail "run $run_id did not succeed: $trace"
 [ "$(docker exec "$server" cat /tmp/seen)" = "$value" ] || fail "the stub did not receive the secret as its header"
 sealed=$(docker exec "$database" psql --host 127.0.0.1 --username postgres --dbname secrets -Atc \
-  "SELECT name, length(sealed), position(convert_to('smoke-made-up', 'UTF8') in sealed) FROM quasit_secrets")
-[ "$sealed" = "smoke-key|$((12 + ${#value} + 16))|0" ] || fail "the stored row is '$sealed', not one sealed value"
+  "SELECT name, value::jsonb ? 'ciphertext', position('smoke-made-up' in value) FROM quasit_secrets")
+[ "$sealed" = "smoke-key|t|0" ] || fail "the stored row is '$sealed', not one sealed value"
 { docker logs "$server" 2>&1; echo "$trace"; api "$server" /secrets; api "$server" /settings; } |
   grep -F smoke-made-up >/dev/null && fail "a log line or answer quotes the secret"
 pass "a secret set through the API is stored sealed and sent as the header of run $run_id, quoted nowhere"

@@ -2276,15 +2276,21 @@ With `--memory` the values are kept in memory, in the clear, and are gone when t
 its connections that name a secret start broken until it is set. That server neither needs nor
 reads `QUASIT_ENCRYPTION_KEY`.
 
-With a database, the values are kept in it, each encrypted with AES-256-GCM under the key that
-`QUASIT_ENCRYPTION_KEY` holds as standard base64 of exactly 32 bytes, such as the output of
-`openssl rand -base64 32`, as the [store](../store-postgres/README.md#secrets) describes. The
-executable reads the variable once, before the server is loaded or reads its options, and deletes it
-from `process.env`, so no child process inherits it and no code that reads `process.env` sees it.
-The deletion does not erase the process's initial environment: on Linux, code in the server's own
-process and other processes of its user can still read the key through `/proc/<pid>/environ`. A
-sandboxed task has no file access, so it cannot. The key is a secret like `DATABASE_URL`: no log
-line, message or answer quotes it.
+With a database, the values are kept in it, each sealed by `src/sealing/` as a Flattened JWE
+([RFC 7516](https://www.rfc-editor.org/rfc/rfc7516)), which the `jose` library writes and opens, and
+stored as its JSON text. The text is encrypted with `A256GCM` under a content key made for it alone,
+which is wrapped with `A256KW` under the server's key. The protected header is `alg`, `enc` and
+`kid`, the key's name, here `secrets`; a JWE with any other header or algorithm does not open. The
+secret's name is the context, the JWE's additional authenticated data, so a value moved under
+another name does not open. The database keeps the string and knows nothing of what it is.
+
+The key is what `QUASIT_ENCRYPTION_KEY` holds as standard base64 of exactly 32 bytes, such as the
+output of `openssl rand -base64 32`. The executable reads the variable once, before the server is
+loaded or reads its options, and deletes it from `process.env`, so no child process inherits it and
+no code that reads `process.env` sees it. The deletion does not erase the process's initial
+environment: on Linux, code in the server's own process and other processes of its user can still
+read the key through `/proc/<pid>/environ`. A sandboxed task has no file access, so it cannot. The
+key is a secret like `DATABASE_URL`: no log line, message or answer quotes it.
 
 - Set to anything else, including the empty string, a line break or the URL-safe alphabet, it
   fails start-up with `QUASIT_ENCRYPTION_KEY is not the base64 of exactly 32 bytes`, and the
@@ -2293,8 +2299,8 @@ line, message or answer quotes it.
   `enabled: false` and lists no secret, and `PUT` and `DELETE` answer `403`
   `{ "code": "secrets_off", "message": "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets" }`
   before the request is checked or its body read.
-- A stored value that does not decrypt with the key, because it was written under another key or
-  its row was changed, is listed as `unreadable` and fails nothing else. Setting it again repairs
+- A stored value that does not open with the key, because it was written under another key or
+  what it holds was changed, is listed as `unreadable` and fails nothing else. Setting it again repairs
   it. There is no key rotation: changing the key means setting every value again.
 
 The encryption protects the values in the database, its dumps and its backups. It does not protect

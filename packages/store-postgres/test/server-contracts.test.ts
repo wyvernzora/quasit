@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { describe, onTestFinished } from "vitest";
 
 import { openPostgres, postgresKeyValueStore, postgresLeaseStore, postgresSecretStore } from "@quasit/store-postgres";
@@ -12,6 +10,7 @@ import { secretStoreContract } from "../../../test/contracts/secret-store.js";
 import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
 
 import { asAdmin, limits, openPool, withPostgres } from "./database.js";
+import { asSecretStore } from "./secrets/as-secret-store.js";
 
 withPostgres("the stores on a Postgres server", (url, database) => {
   async function open() {
@@ -74,7 +73,7 @@ withPostgres("the stores on a Postgres server", (url, database) => {
       onTestFinished(() => pool.end());
       let clock = 1_000_000;
       return {
-        store: postgresSecretStore(pool, randomBytes(32), () => clock),
+        store: asSecretStore(postgresSecretStore(pool, () => clock)),
         advance(ms) {
           clock += ms;
         },

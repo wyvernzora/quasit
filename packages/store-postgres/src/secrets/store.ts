@@ -1,46 +1,36 @@
-import type { ListedSecret, SecretStore } from "@quasit/core";
-
 import { guarded } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
-import { seal, unseal } from "./seal.js";
+const upsertSecret = `INSERT INTO quasit_secrets (name, value, updated_at) VALUES ($1, $2, $3)
+ON CONFLICT (name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`;
 
-const upsertSecret = `INSERT INTO quasit_secrets (name, sealed, updated_at) VALUES ($1, $2, $3)
-ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at`;
-
-interface SecretRow {
+/** One string by name. What it means is the caller's matter, and so is keeping it from being a secret in the clear. */
+export interface StoredSecret {
   readonly name: string;
-  readonly sealed: Buffer;
-  readonly updated_at: number;
+  readonly value: string;
+  /** Milliseconds since the Unix epoch. */
+  readonly updatedAt: number;
 }
 
-/** Whether `sealed` opens with `key` under `name`. What it holds stays inside, so a listing never has a value to carry. */
-const opens = (key: Uint8Array, name: string, sealed: Buffer) => unseal(key, name, sealed) !== undefined;
+export interface StoredSecrets {
+  /** Every row, in code point order of its name. */
+  list(): Promise<StoredSecret[]>;
+  /** Store the string under the name, replacing any earlier one. */
+  set(name: string, value: string): Promise<void>;
+  /** Remove the name. A name that holds nothing is not an error. */
+  delete(name: string): Promise<void>;
+}
 
-/**
- * Keeps each value sealed with `key`, 32 bytes for AES-256-GCM, so the database, its dumps and its backups hold no value
- * in the clear. A value that does not open with `key` lists as `unreadable`. Reads time only from `now`.
- */
-export function postgresSecretStore(db: Queryable, key: Uint8Array, now: () => number = Date.now): SecretStore {
-  if (key.length !== 32) {
-    throw new Error("The secret key is not 32 bytes");
-  }
-  // Copied, so a caller that later clears or reuses its buffer does not change the key.
-  const ownKey = Buffer.from(key);
+/** Keeps the strings as Postgres keeps text, sealing none. Reads time only from `now`. */
+export function postgresSecretStore(db: Queryable, now: () => number = Date.now): StoredSecrets {
   return {
     async list() {
-      const listing = db.query('SELECT name, sealed, updated_at FROM quasit_secrets ORDER BY name COLLATE "C"');
-      const { rows } = await guarded(listing);
-      return (rows as SecretRow[]).map(({ name, sealed, updated_at: updatedAt }): ListedSecret =>
-        opens(ownKey, name, sealed) ? { name, updatedAt } : { name, updatedAt, unreadable: true },
-      );
-    },
-    async values() {
-      const { rows } = await guarded(db.query("SELECT name, sealed FROM quasit_secrets"));
-      return new Map((rows as SecretRow[]).map(({ name, sealed }) => [name, unseal(ownKey, name, sealed)]));
+      const listing = 'SELECT name, value, updated_at AS "updatedAt" FROM quasit_secrets ORDER BY name COLLATE "C"';
+      const { rows } = await guarded(db.query(listing));
+      return rows as StoredSecret[];
     },
     async set(name, value) {
-      await guarded(db.query(upsertSecret, [name, seal(ownKey, name, value), now()]));
+      await guarded(db.query(upsertSecret, [name, value, now()]));
     },
     async delete(name) {
       await guarded(db.query("DELETE FROM quasit_secrets WHERE name = $1", [name]));

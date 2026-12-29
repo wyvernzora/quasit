@@ -44,10 +44,14 @@ withPostgres("secrets on a Postgres database", (url, database) => {
       204,
     );
     await first.close();
-    const { rows } = await asAdmin("SELECT name, sealed FROM quasit_secrets ORDER BY name", database);
-    const sealed = rows as { name: string; sealed: Buffer }[];
+    const { rows } = await asAdmin("SELECT name, value FROM quasit_secrets ORDER BY name", database);
+    const sealed = rows as { name: string; value: string }[];
     expect(sealed.map(row => row.name)).toEqual(["kept", "token"]);
-    expect(sealed.some(row => row.sealed.includes(Buffer.from("made-up")))).toBe(false);
+    for (const row of sealed) {
+      const { ciphertext = "" } = JSON.parse(row.value) as { ciphertext?: string };
+      expect(Buffer.from(ciphertext, "base64url").length).toBeGreaterThan(0);
+      expect(row.value + Buffer.from(ciphertext, "base64url").toString("latin1")).not.toContain("made-up");
+    }
 
     const again = await open(key);
     const listed = await call(again.port, "GET", "/secrets");

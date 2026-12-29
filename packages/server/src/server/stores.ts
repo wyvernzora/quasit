@@ -14,6 +14,7 @@ import {
 } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
+import { sealedSecretStore } from "../sealing/secret-store.js";
 import { encryptionKey } from "../secrets/encryption-key.js";
 
 import type { ServerHost } from "./host.js";
@@ -90,9 +91,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
       close: () => Promise.resolve(),
     };
   }
-  const db = await stage("The database could not be opened", () =>
-    openPostgres(choice.url, choice.key && { secretKey: choice.key }),
-  );
+  const db = await stage("The database could not be opened", () => openPostgres(choice.url));
   return {
     history: "postgres",
     runs: db.runs,
@@ -100,7 +99,7 @@ export async function openStores(choice: HistoryChoice, triggers: TriggerStore |
     leases: db.leases,
     keyValues: db.keyValues,
     lockedKeyValues: db.lockedKeyValues,
-    secrets: db.secrets,
+    secrets: choice.key && sealedSecretStore(db.secrets, choice.key),
     lost: db.lost,
     close: () => db.close(),
   };

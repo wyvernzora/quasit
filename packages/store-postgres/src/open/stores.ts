@@ -22,10 +22,9 @@ interface PoolSetup {
   readonly lockClient: Client;
   readonly lost: Promise<void>;
   readonly state: LockState;
-  readonly secretKey: Uint8Array | undefined;
 }
 
-export function storesOnPool({ config, sockets, lockClient, lost, state, secretKey }: PoolSetup): PostgresStores {
+export function storesOnPool({ config, sockets, lockClient, lost, state }: PoolSetup): PostgresStores {
   const pool = new Pool(config);
   // An idle connection that fails leaves the pool, and the next query opens another.
   pool.on("error", () => undefined);
@@ -38,7 +37,7 @@ export function storesOnPool({ config, sockets, lockClient, lost, state, secretK
     leases: postgresLeaseStore(pool),
     keyValues: postgresKeyValueStore(pool),
     lockedKeyValues: locked.keyValues,
-    secrets: secretKey && postgresSecretStore(pool, secretKey),
+    secrets: postgresSecretStore(pool),
     lost,
     close() {
       state.closing = true;

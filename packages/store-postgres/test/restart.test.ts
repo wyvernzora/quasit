@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { expect, it } from "vitest";
 
 import type { RunEvent } from "@quasit/core";
@@ -111,18 +109,14 @@ withPostgres("reopening the database", url => {
     }
   });
 
-  it("keeps secrets across close and a new open with the same key, and opens none without one", async () => {
-    const secretKey = randomBytes(32);
-    const before = await openPostgres(url(), { ...limits, secretKey });
-    await before.secrets?.set("tickets-token", "Bearer made-up-restart");
+  it("keeps secrets' strings across close and a new open", async () => {
+    const before = await openPostgres(url(), limits);
+    await before.secrets.set("tickets-token", "made-up-restart");
     await before.close();
 
-    const keyless = await openPostgres(url(), limits);
-    expect(keyless.secrets).toBeUndefined();
-    await keyless.close();
-    const after = await openPostgres(url(), { ...limits, secretKey });
+    const after = await openPostgres(url(), limits);
     try {
-      expect(await after.secrets?.values()).toEqual(new Map([["tickets-token", "Bearer made-up-restart"]]));
+      expect(await after.secrets.list()).toMatchObject([{ name: "tickets-token", value: "made-up-restart" }]);
     } finally {
       await after.close();
     }

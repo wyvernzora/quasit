@@ -2,9 +2,8 @@
 
 `openPostgres(connectionString, options?)` opens a [RunStore](../core/src/store/run.ts), a
 [TriggerStore](../core/src/store/trigger.ts), a [LeaseStore](../core/src/store/lease.ts), a
-[KeyValueStore](../core/src/store/key-value.ts) and, given a key, a
-[SecretStore](../core/src/store/secret.ts) on a Postgres server. It uses `pg` and was tested
-against Postgres 19.
+[KeyValueStore](../core/src/store/key-value.ts) and a table of [secrets](#secrets) on a Postgres
+server. It uses `pg` and was tested against Postgres 19.
 
 ```ts
 import { createEngine } from '@quasit/core';
@@ -79,9 +78,6 @@ seconds.
 | `connectionTimeoutMs` |       5,000 | How long to wait for a new connection                                           |
 | `statementTimeoutMs`  |       5,000 | `statement_timeout` and `idle_in_transaction_session_timeout` for every session |
 
-`secretKey`, 32 bytes, is the AES-256-GCM key of the secret store. Without it `secrets` is
-undefined; see [Secrets](#secrets).
-
 `pg`'s client-side `query_timeout` is one second longer than the statement timeout, so a server
 that stops answering cannot hold a caller forever. The server's own timeout normally fires first.
 
@@ -109,7 +105,7 @@ event, keyed by run ID and sequence number), `quasit_trigger_states` (one row pe
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires) and `quasit_secrets` (one row per secret name,
-with the sealed value as `bytea` and the time of its last write in milliseconds since the Unix
+with a string as `text` and the time of its last write in milliseconds since the Unix
 epoch).
 Events, trigger states and key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
@@ -117,7 +113,7 @@ negative zero, so `-0` reads back as `0`. There is no migration runner: a change
 idempotent statement cannot make to an existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
 
 `postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
-`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, key, now?)` and `applySchema(db)` take any `Queryable`,
+`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, now?)` and `applySchema(db)` take any `Queryable`,
 such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
 set no timeouts.
 
@@ -197,18 +193,13 @@ a range scan.
 
 ### Secrets
 
-The secret store follows the [SecretStore](../core/README.md#secrets) contract. Each value is
-encrypted with AES-256-GCM from `node:crypto` under `secretKey`, with a fresh random 12-byte nonce
-for every write and the secret's name as additional authenticated data, and stored as one `bytea`:
-the nonce, the ciphertext and the 16-byte tag. A value moved under another name, a row that was
-changed or cut short, and a value sealed with another key all fail the tag check, list as
-`unreadable` and are undefined in `values()`; a later `set` of the name replaces it. `list()` opens
-each value only to tell whether it is readable, and returns no value. The key is never stored. There is no key
-rotation: after a change of key every value lists as `unreadable` until it is set again.
-
-The encryption protects the values in the database, its dumps and its backups, which hold no value
-in the clear. It does not protect them from whoever holds the key, nor from the process that
-uses them. Like the lease store, it reads time only from its `now`. Each operation is one statement.
+`postgresSecretStore` keeps a string by name with the time it was set: `list()` gives every row in
+code point order of its name, `set` replaces a row and `delete` removes one. This package neither
+encrypts nor holds a key. It stores the string it is given as Postgres keeps text: one that holds a
+NUL character is refused as `unavailable`, and a lone surrogate reads back as U+FFFD. Its caller
+must seal a secret first, as the [server](../server/README.md#secrets) does, which makes a
+[SecretStore](../core/README.md#secrets) of this table. Like the lease store, it reads time only
+from its `now`. Each operation is one statement.
 
 ## Tests
 
