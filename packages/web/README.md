@@ -5,7 +5,9 @@ It is a client of the server's [HTTP API](../server/README.md#http-api) and hold
 every run, check and write is a request to the server, made by a function of
 [`@quasit/api`](../api/README.md)'s generated client and sent by the page's one sender, `via` in
 `src/api/client.ts`. What it answers has the type generated from the API's document, which the page
-neither converts nor checks.
+neither converts nor checks. The rule of a task's saved cases is the
+[catalog's](../catalog/README.md#case-files), imported from its entry `@quasit/catalog/case` alone,
+the only one a browser can load.
 
 ## Build and run
 
