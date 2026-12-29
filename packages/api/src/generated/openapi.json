@@ -2233,7 +2233,10 @@
         "oneOf": [
           {
             "properties": {
-              "path": true
+              "path": {
+                "type": "string"
+              },
+              "unlisted": false
             },
             "required": [
               "path"
@@ -2241,7 +2244,10 @@
           },
           {
             "properties": {
-              "unlisted": true
+              "unlisted": {
+                "type": "string"
+              },
+              "path": false
             },
             "required": [
               "unlisted"

@@ -13,7 +13,8 @@ import type { ListedTaskUnlisted } from './listedTaskUnlisted.js';
  * A task as `GET /tasks` lists it, with exactly one of `path` and `unlisted`.
  */
 export type ListedTask = ({
-  path: unknown;
+  path: string;
+  unlisted?: never;
 } & {
   /** What a manifest gives as `target` and a workflow as `task`: the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. */
   name: string;
@@ -28,7 +29,8 @@ export type ListedTask = ({
   /** The manifest's bindings, in its order. */
   tools: ListedTaskToolsItem[];
 }) | ({
-  unlisted: unknown;
+  unlisted: string;
+  path?: never;
 } & {
   /** What a manifest gives as `target` and a workflow as `task`: the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. */
   name: string;

@@ -1628,10 +1628,11 @@ components:
                   The names of the input properties the binding's `with` fixes, sorted; absent when it
                   fixes none.
                 items: { type: string }
-      # Each branch names its property again, which the validator's strict mode asks of `required`.
+      # Each branch names its property again, which the validator's strict mode asks of `required`, and
+      # refuses the other's with `false`, which the generated type says as `never`.
       oneOf:
-        - { properties: { path: true }, required: [path] }
-        - { properties: { unlisted: true }, required: [unlisted] }
+        - { properties: { path: { type: string }, unlisted: false }, required: [path] }
+        - { properties: { unlisted: { type: string }, path: false }, required: [unlisted] }
     StartedRun:
       type: object
       description: The run that was admitted.
