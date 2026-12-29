@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { type GitRepository, taskSources } from "@quasit/catalog";
 import {
+  type AssistantPart,
   codes,
   createEngine,
   type Engine,
@@ -9,6 +10,7 @@ import {
   inMemoryRunStore,
   QuasitError,
   RunError,
+  type RunEvent,
   type RunHandle,
   type RunReader,
   runReader,
@@ -256,6 +258,22 @@ test("a body over the byte ceiling is answered 413 limit, with or without a Cont
   ]);
   expect(start).not.toHaveBeenCalled();
   expect((await ask(...post('{"task":"echo"}' + " ".repeat(49)))).status).toBe(202);
+});
+
+test("GET /runs/<runId> answers a hidden payload, a model's text and its malformed call as history holds them", async () => {
+  const started = { type: "started", at: 1, driver: "typescript", name: "echo" } as const;
+  const content: AssistantPart[] = [
+    { type: "text", text: "Looking it up." },
+    { type: "toolCall", id: "c1", name: "lookup", arguments: {}, malformed: true },
+  ];
+  const events: RunEvent[] = [
+    { ...started, invocationId: "i1", position: 0, input: { redacted: true } },
+    { ...started, invocationId: "i2", position: 1, input: { value: { a: [null] }, redactedPaths: [["a", "0"]] } },
+    { type: "message", at: 2, invocationId: "i1", message: { role: "assistant", content, stopReason: "toolUse" } },
+  ];
+  const read = () => Promise.resolve({ ...summary("r1", 1), events });
+  const got = await stubApp({ reader: { ...listing([]), read } }).ask("GET", "/runs/r1");
+  expect(got.json).toEqual({ run: summary("r1", 1), events });
 });
 
 const notInteger = "query/limit must be integer";

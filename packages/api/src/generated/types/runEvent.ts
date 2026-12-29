@@ -6,14 +6,13 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { RunEventType } from './runEventType.js';
+import type { CallFinished } from './callFinished.js';
+import type { CallMessage } from './callMessage.js';
+import type { CallRetried } from './callRetried.js';
+import type { CallStarted } from './callStarted.js';
+import type { RunEnded } from './runEnded.js';
 
 /**
- * One event of a run's trace, exactly as the run history records it. Its other members depend on its `type`, as the core package's run history describes.
+ * One event of a run's trace, exactly as the run history records it, with the members of the schema its `type` names.
  */
-export interface RunEvent {
-  /** When it happened, in milliseconds since the Unix epoch. */
-  at: number;
-  /** What happened. */
-  type: RunEventType;
-}
+export type RunEvent = CallStarted | CallFinished | CallMessage | CallRetried | RunEnded;

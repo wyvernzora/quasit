@@ -29,6 +29,7 @@ export interface RunSummary {
   overlayDigest?: string;
   /** The workflow that started the run, by its ID and its name then. */
   workflow?: RunSummaryWorkflow;
+  /** What started the run, as the server records of each run it starts; absent on one that a program embedding the server started without saying. */
   origin?: RunOrigin;
   /** On a `failure` run, the ID of the run whose failure it reports. */
   failedRun?: string;

@@ -854,7 +854,8 @@ started. Any other run has no `workflow` key. Both include `origin`, what starte
 `request` for a run started through `POST /runs`, a [test run](#test-runs) included, which also has
 `test: true`; `trigger` for a run a workflow's trigger started, which also has `workflow`; and
 `failure` for a run of the [failure task](#failure-notification) that the server started to report a
-failure. Every run this server records has an `origin`, and neither field is worked out from another:
+failure. Every run this server starts and records has an `origin`; one that a program embedding it
+starts through the engine without giving an origin has none. Neither field is worked out from another:
 `origin` is what the server said when it started the run. A `failure` run whose notice names a run,
 `run failed`, `run interrupted`, and `run refused` when it has a `runId`, also has `failedRun`, that
 run's ID, copied from the notice the server built, so a list can name it without reading the run's

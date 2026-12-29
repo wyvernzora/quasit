@@ -2395,7 +2395,8 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/RunOrigin"
+            "$ref": "#/components/schemas/RunOrigin",
+            "description": "What started the run, as the server records of each run it starts; absent on one that a program embedding the server started without saying.\n"
           },
           "failedRun": {
             "type": "string",
@@ -2403,28 +2404,516 @@
           }
         }
       },
+      "RunOutcome": {
+        "type": "string",
+        "description": "How a run or a call ended.",
+        "enum": [
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
       "RunEvent": {
         "type": "object",
-        "description": "One event of a run's trace, exactly as the run history records it. Its other members depend on its `type`, as the core package's run history describes.\n",
+        "description": "One event of a run's trace, exactly as the run history records it, with the members of the schema its `type` names.\n",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CallStarted"
+          },
+          {
+            "$ref": "#/components/schemas/CallFinished"
+          },
+          {
+            "$ref": "#/components/schemas/CallMessage"
+          },
+          {
+            "$ref": "#/components/schemas/CallRetried"
+          },
+          {
+            "$ref": "#/components/schemas/RunEnded"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "EventTime": {
+        "type": "integer",
+        "description": "When it happened, in milliseconds since the Unix epoch."
+      },
+      "InvocationId": {
+        "type": "string",
+        "description": "The ID of the call the event is about, which its `started` event gives it."
+      },
+      "CallStarted": {
+        "type": "object",
+        "description": "A call of a task or a tool started. The first of a trace is of the run's own task.",
+        "additionalProperties": false,
         "required": [
+          "type",
           "at",
-          "type"
+          "invocationId",
+          "position",
+          "name",
+          "driver"
         ],
         "properties": {
-          "at": {
-            "type": "number",
-            "description": "When it happened, in milliseconds since the Unix epoch."
-          },
           "type": {
             "type": "string",
-            "description": "What happened.",
+            "const": "started"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "queuedAt": {
+            "type": "integer",
+            "description": "When the call was made, on one that waited for a slot; `at` is when it left the queue.\n"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "The `invocationId` of the call that made this one, absent on the run's own task."
+          },
+          "position": {
+            "type": "integer",
+            "description": "The call's place among those its caller made, from 0."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the task or the tool."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision of the task. A tool has none."
+          },
+          "driver": {
+            "type": "string",
+            "description": "As `GET /contracts` gives it."
+          },
+          "readOnly": {
+            "type": "boolean",
             "enum": [
-              "started",
-              "finished",
-              "message",
-              "retry",
-              "ended"
+              true
+            ],
+            "description": "The tool declared that it only reads. Its own claim, which nothing enforces."
+          },
+          "mode": {
+            "type": "string",
+            "description": "In a test run, how the call was answered; absent on a task call that ran.",
+            "enum": [
+              "pinned",
+              "mocked",
+              "live",
+              "refused"
             ]
+          },
+          "unlisted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "In a test run, the tool was bound without its connection, which could not list its tools."
+          },
+          "input": {
+            "$ref": "#/components/schemas/Payload",
+            "description": "The call's input, absent when it was over the `maxBytes` of the task it called."
+          }
+        }
+      },
+      "CallFinished": {
+        "type": "object",
+        "description": "A call ended.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "finished"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunOutcome"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Payload",
+            "description": "The call's output, on one that succeeded."
+          },
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, on a call that did not succeed."
+          },
+          "errorText": {
+            "type": "string",
+            "description": "What a tool reported with its failure, when the capture policy lets it be recorded."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage",
+            "description": "The tokens the call itself reported, summed over its attempts, without its children's; absent when it reported none.\n"
+          }
+        }
+      },
+      "CallMessage": {
+        "type": "object",
+        "description": "A message of an inference task's conversation.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "message"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ConversationMessage"
+          }
+        }
+      },
+      "CallRetried": {
+        "type": "object",
+        "description": "An inference task tried its model again.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "reason"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "retry"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why: `provider`, `validation`, `missing`, `batch`, `compaction`, or `other` for a reason history does not know.\n"
+          }
+        }
+      },
+      "RunEnded": {
+        "type": "object",
+        "description": "The run ended. The last event of its trace.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ended"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunOutcome"
+          },
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, on a run that did not succeed."
+          }
+        }
+      },
+      "Payload": {
+        "type": "object",
+        "description": "A recorded input or output, with exactly one of `value` and `redacted`, by what the capture policy lets be recorded.\n",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "object",
+            "description": "What was recorded, with `null` in place of each value the policy hid.",
+            "additionalProperties": true
+          },
+          "redacted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The policy hid the whole of it."
+          },
+          "redactedPaths": {
+            "type": "array",
+            "description": "Where the policy hid a value, each as the keys that lead to it, an array's index as its decimal text; absent when it hid none.\n",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "value": {
+                "type": "object"
+              },
+              "redacted": false
+            },
+            "required": [
+              "value"
+            ]
+          },
+          {
+            "properties": {
+              "redacted": {
+                "type": "boolean"
+              },
+              "value": false,
+              "redactedPaths": false
+            },
+            "required": [
+              "redacted"
+            ]
+          }
+        ]
+      },
+      "TokenUsage": {
+        "type": "object",
+        "description": "Counts of model tokens as a provider reported them. An absent count is unknown.",
+        "additionalProperties": false,
+        "required": [
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "Whether each of the first five counts was reported, for every attempt counted."
+          },
+          "input": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheRead": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheWrite": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalTokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheWrite1h": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `cacheWrite` too."
+          },
+          "reasoning": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `output` too."
+          },
+          "imageOutput": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `output` too."
+          }
+        }
+      },
+      "ConversationMessage": {
+        "type": "object",
+        "description": "What the model was sent or answered, with the members of the schema its `role` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PromptMessage"
+          },
+          {
+            "$ref": "#/components/schemas/AssistantMessage"
+          },
+          {
+            "$ref": "#/components/schemas/ToolMessage"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "role"
+        }
+      },
+      "PromptMessage": {
+        "type": "object",
+        "description": "The instructions, or a prompt sent to the model.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantMessage": {
+        "type": "object",
+        "description": "What the model answered.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "content",
+          "stopReason"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "assistant"
+          },
+          "content": {
+            "type": "array",
+            "description": "Its text and the tool calls it asked for, in its order. A call asked for may not have run.",
+            "items": {
+              "$ref": "#/components/schemas/AssistantPart"
+            }
+          },
+          "stopReason": {
+            "type": "string",
+            "description": "Why the model stopped, as its provider says."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          }
+        }
+      },
+      "AssistantPart": {
+        "type": "object",
+        "description": "A part of a model's answer, with the members of the schema its `type` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TextPart"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallPart"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "TextPart": {
+        "type": "object",
+        "description": "Text of a model's answer.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "text"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ToolCallPart": {
+        "type": "object",
+        "description": "A tool call a model asked for.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "name",
+          "arguments"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "toolCall"
+          },
+          "id": {
+            "type": "string",
+            "description": "The provider's ID of the call. Its reply names it as `callId`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool by the name the model was given."
+          },
+          "arguments": {
+            "type": "object",
+            "description": "The arguments, `{}` on a malformed call.",
+            "additionalProperties": true
+          },
+          "malformed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The model's arguments were no JSON object."
+          }
+        }
+      },
+      "ToolMessage": {
+        "type": "object",
+        "description": "The reply to a tool call the model asked for.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "callId",
+          "name",
+          "text",
+          "isError"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "tool"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The `id` of the call it answers."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool."
+          },
+          "text": {
+            "type": "string"
+          },
+          "isError": {
+            "type": "boolean"
           }
         }
       },

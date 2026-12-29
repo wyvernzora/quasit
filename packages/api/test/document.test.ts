@@ -127,6 +127,31 @@ const optional = [
   "RunSummary.origin",
   "RunSummary.failedRun",
   "readRun.200.incompleteTail",
+  "CallStarted.queuedAt",
+  "CallStarted.parentId",
+  "CallStarted.revision",
+  "CallStarted.readOnly",
+  "CallStarted.mode",
+  "CallStarted.unlisted",
+  "CallStarted.input",
+  "CallFinished.output",
+  "CallFinished.error",
+  "CallFinished.errorText",
+  "CallFinished.usage",
+  "RunEnded.error",
+  "Payload.value",
+  "Payload.redacted",
+  "Payload.redactedPaths",
+  "TokenUsage.input",
+  "TokenUsage.output",
+  "TokenUsage.cacheRead",
+  "TokenUsage.cacheWrite",
+  "TokenUsage.totalTokens",
+  "TokenUsage.cacheWrite1h",
+  "TokenUsage.reasoning",
+  "TokenUsage.imageOutput",
+  "AssistantMessage.usage",
+  "ToolCallPart.malformed",
   "readTaskHistory.200.cursor",
   "listRuns.200.next",
   "readWorkspaceFiles.200.commit",
@@ -211,11 +236,10 @@ test("every property of an answer is required, except the ones a server may leav
   expect([...new Set(found)].sort()).toEqual([...optional].sort());
 });
 
-/** The object schemas that hold what the document does not describe: the document itself, events and free input. */
+/** The object schemas that hold what the document does not describe: the document itself and free input. */
 const open = [
   "/components/schemas/TestAnswer/properties/input",
   "/components/schemas/TestAnswer/properties/output",
-  "/components/schemas/RunEvent",
   "/components/schemas/Tool/properties/input",
   "/components/schemas/Tool/properties/output",
   "/components/schemas/Trigger/properties/with",
@@ -226,11 +250,17 @@ const open = [
   "/paths/~1runs/post/requestBody/content/application~1json/schema/properties/input",
 ];
 
-/** Closed by each schema its `driver` picks: the validator does not count those as evaluated, so it cannot say so. */
-const closedByItsParts = ["/components/schemas/Connection"];
+/** Closed by each schema its tag picks: the validator does not count those as evaluated, so it cannot say so. */
+const closedByItsParts = [
+  "/components/schemas/AssistantPart",
+  "/components/schemas/Connection",
+  "/components/schemas/ConversationMessage",
+  "/components/schemas/RunEvent",
+];
 
 /** Closed by the schema that holds them, which says what else the object may hold beside its `oneOf`. */
 const closedAround = [
+  "/components/schemas/Payload/oneOf/0/properties/value",
   "/paths/~1draft~1publish/post/requestBody/content/application~1json/schema/oneOf/0",
   "/paths/~1draft~1publish/post/requestBody/content/application~1json/schema/oneOf/1",
 ];

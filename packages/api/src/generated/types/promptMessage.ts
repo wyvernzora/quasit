@@ -6,8 +6,12 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { PromptMessageRole } from './promptMessageRole.js';
 
 /**
- * What happened.
+ * The instructions, or a prompt sent to the model.
  */
-export type RunEventType = 'started' | 'finished' | 'message' | 'retry' | 'ended';
+export interface PromptMessage {
+  role: PromptMessageRole;
+  text: string;
+}
