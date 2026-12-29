@@ -43,6 +43,17 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   it was given. No caller passes headers today; one that did would lose them on those requests only.
   A fix would merge the two.
 
+## Command line
+
+- **The command line trusts the shape of a JSON object that a server answers.** It reads an answer by
+  the types generated from the API's document and checks only that the answer is a JSON object, and
+  the pattern of a run ID and of a commit's name. Against a program that answers `POST /runs` with
+  an object without `runId`, `quasit run` says that it started the run `undefined` and reads
+  `/runs/undefined`, since the pattern is tried on the text `undefined`; against one that answers
+  `GET /runs/<id>` with an object without `run`, it says "The run failed" after one read instead of
+  trying again. This server gives neither answer. A fix would check those two members in
+  `packages/client/src/runs/answer.ts`.
+
 ## Tests
 
 - **Some rare paths of the console's sender have no test.** In `packages/web/src/api/client.ts`: a
