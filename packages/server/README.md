@@ -2308,6 +2308,48 @@ them from anyone who can reach the API: such a client cannot read a value back, 
 connection at a URL of its choosing and receive the value in the connection's header, as
 [Trust](#trust) says.
 
+## Durable journal records
+
+A durable execution library stores whatever a workflow receives, what each of its steps returns and
+what either throws, in the clear, in its own tables and so in the database's log and backups.
+`src/durable/` holds what a run has to hand it instead: one sealed string, or a small value that
+says nothing of the run's content. Nothing in the server uses these modules yet: no key for them is
+read from the configuration, and no run goes through them.
+
+- **Sealing.** A record is sealed as a [secret](#secrets) is, as the JSON text of a Flattened JWE. A
+  ring holds the keys by name: its current key seals, and any older one it still has opens what it
+  sealed. The `kid` is the key's name, and the context is the record's lineage, the ID that a run
+  and its forks share, its path, its kind and its schema version, a positive integer. All of these
+  are in the clear in the string. A record does not open once what it holds was changed, it was cut
+  short or it was moved to another of these: it is refused as `record_unreadable`, or as
+  `record_too_large` when it is too long for where it is opened. One whose key name is not in the
+  ring, because the key is gone or the name was changed, is refused as `record_key_missing`.
+- **Encoding.** A record is the text that `JSON.stringify` writes. A value that came through core's
+  `snapshotJson` reads back the same except for the sign of a zero; one that did not may read back
+  differently. A value nested more than 1,000 deep is refused as `record_invalid`.
+- **Ceilings.** They are on the encoded text, in bytes. The least that a value can take is counted
+  before any text is built, and one over its ceiling is refused as `record_too_large`. So is a
+  sealed string: before it is parsed when it is longer than a record at the ceiling can be under the
+  longest key name, and otherwise once it is opened and its text is over the ceiling. A record is
+  always shorter than its sealed string. A ceiling bounds the text that is stored, not the work done
+  before a refusal. Whoever seals or opens a frame names its ceiling. The encoded text can be longer
+  than what it came from, since a number such as `1e20` is written out in 21 digits.
+- **Frames.** Each record is a frame of one kind: a run's `envelope`, a call's `open`, `result` or
+  `close`, a `message`, a `retry` and the run's `end`. It is checked against its kind's schema when
+  it is written and when it is read. A refusal names the rule that was broken and quotes nothing of
+  the frame.
+- **Step names.** A step is stored under its protocol epoch, path, kind and ordinal and a keyed
+  digest of its target, revision, mode and exact input, which reveals none of them. The epoch, a
+  positive integer, the path, the kind and the ordinal are stored in the clear, and two steps of one
+  lineage with the same subject have the same digest. The digest's key is derived from the key that
+  sealed the run's envelope, so a replay finds the same names after another key became the current
+  one, as long as the ring still has the first.
+- **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and
+  no other content: no message of its own, stack, cause or payload. The code is kept from the
+  server's own failures and from any `Error` named `SafeFailure` that has a code of the list, because
+  the library gives a stored failure back as a plain error of that name. Anything else is
+  `internal`. The real failure, when it must be kept, goes into a sealed frame.
+
 ## Mounted tasks
 
 A workspace can mount another repository's directory of tasks, normally a git submodule, under a
