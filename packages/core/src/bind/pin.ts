@@ -81,6 +81,26 @@ export function pinSchema(schema: JsonObject, pins: Json, tier?: SchemaTier): Pi
   }
 }
 
+/** The pinned input of a binding is at fault. The error names only the alias. */
+export class PinError extends QuasitError {
+  constructor(alias: string) {
+    super(codes.invalid, "Invalid pinned input: " + alias);
+  }
+}
+
+/** A binding's own copy, with its pins. Those that are not JSON data are refused. */
+export function copyBinding({ with: pins, ...binding }: ToolBinding): ToolBinding {
+  const copy = structuredClone(binding);
+  if (pins === undefined) {
+    return copy;
+  }
+  try {
+    return { ...copy, with: snapshotJson(pins).data };
+  } catch {
+    throw new PinError(binding.alias);
+  }
+}
+
 /**
  * Check a binding's pins against its target's input schema with the target's own compiler and return the alias's
  * bound tool. The pin lives on a copy, so the cached target and every other alias of it stay as they are. The error
@@ -91,7 +111,7 @@ export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonO
   if (pins === undefined || (isObject(pins) && Object.keys(pins).length === 0)) {
     return bound;
   }
-  const failure = new QuasitError(codes.invalid, "Invalid pinned input: " + binding.alias);
+  const failure = new PinError(binding.alias);
   if ("tool" in bound && "untyped" in bound.tool) {
     // A tool bound without its source and without an expected contract: the values are fixed, unchecked.
     if (!isObject(pins)) {

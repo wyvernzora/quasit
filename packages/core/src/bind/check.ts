@@ -5,7 +5,7 @@ import type { HostTool, SchemaTier } from "../invocation/interface.js";
 import { resolveTask } from "../task/resolve.js";
 import { namespace } from "../tools/source.js";
 
-import { pinBinding } from "./pin.js";
+import { pinBinding, PinError } from "./pin.js";
 import { bindHost, hostRegistry, type ToolPolicy } from "./tools.js";
 import { bindEdge } from "./edge.js";
 
@@ -102,12 +102,11 @@ function checkBinding(workspace: Workspace, task: TaskRevision, binding: ToolBin
     return { status: "unverified" };
   }
   const aliases = new Set(task.manifest.tools?.slice(0, index).map(({ alias }) => alias));
-  const progress = { pin: false };
   try {
-    return bindChecked(workspace, { task, binding, target, aliases }, progress);
+    return bindChecked(workspace, { task, binding, target, aliases });
   } catch (error) {
     const failed = error instanceof QuasitError ? error : new QuasitError(codes.internal, "Binding failed");
-    return { status: "failed", code: failed.code, message: failed.message, pin: progress.pin };
+    return { status: "failed", code: failed.code, message: failed.message, pin: error instanceof PinError };
   }
 }
 
@@ -123,8 +122,8 @@ interface CheckedEdge {
   readonly aliases: ReadonlySet<string>;
 }
 
-/** Bind one edge as a run does. `progress.pin` turns true once only the pins remain to check. */
-function bindChecked(workspace: Workspace, edge: CheckedEdge, progress: { pin: boolean }): BindingCheck {
+/** Bind one edge as a run does. */
+function bindChecked(workspace: Workspace, edge: CheckedEdge): BindingCheck {
   const { tasks, hosts, policy, registry, origin } = workspace;
   const { task, binding, target, aliases } = edge;
   const { descriptor, granted, host } = bindEdge(task, binding, aliases, { tasks, hosts, policy });
@@ -134,7 +133,6 @@ function bindChecked(workspace: Workspace, edge: CheckedEdge, progress: { pin: b
   if (!host && reaches(workspace, target, task.manifest.name)) {
     throw new QuasitError(codes.invalid, "Cyclic tool binding: " + task.manifest.name);
   }
-  progress.pin = true;
   const pinned = pinBinding(bound, granted, descriptor.contract.input, host?.schemaTier);
   const { description, input, output } = descriptor.contract;
   const contract = { name: target, description, input: pinned.pin?.input ?? input, output };

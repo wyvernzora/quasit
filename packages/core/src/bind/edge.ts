@@ -4,6 +4,7 @@ import type { TaskRevision, ToolBinding } from "../task/manifest.js";
 import { codes, QuasitError } from "../errors.js";
 import type { HostTool } from "../invocation/interface.js";
 
+import { copyBinding } from "./pin.js";
 import type { ToolPolicy, ToolTarget } from "./tools.js";
 
 function compatible(binding: ToolBinding, target: ToolTarget) {
@@ -17,7 +18,9 @@ function compatible(binding: ToolBinding, target: ToolTarget) {
 
 function describeTarget(target: string, child: TaskRevision | undefined, host: HostTool | undefined): ToolTarget {
   if (child && !host) {
-    return { kind: "task", revision: child.revision, contract: child.manifest };
+    // The rest of the manifest holds the pins of the child's own bindings, which nothing has checked yet.
+    const { name, description, input, output } = child.manifest;
+    return { kind: "task", revision: child.revision, contract: { name, description, input, output } };
   }
   if (host && !child) {
     return { kind: "host", contract: host.contract };
@@ -34,8 +37,9 @@ export interface EdgeRun {
 
 /**
  * Check one binding of `task` up to the point where its target is bound: the alias, the target's existence, the
- * recorded `revision` and `expected` contract and the policy, in that order. Throws the run's failure. The pins are
- * applied afterwards to the bound target, from `granted`, a copy taken before the policy saw the binding.
+ * recorded `revision` and `expected` contract, that the pins are JSON data, and the policy, in that order. Throws the
+ * run's failure. The pins are applied afterwards to the bound target, from `granted`, a copy taken before the policy
+ * saw the binding.
  */
 export function bindEdge(
   task: TaskRevision,
@@ -54,7 +58,7 @@ export function bindEdge(
     throw new QuasitError(codes.invalid, "Incompatible tool: " + alias);
   }
   // The policy can reach the binding through the caller's manifest too, so the pins come from a copy taken first.
-  const granted = structuredClone(binding);
+  const granted = copyBinding(binding);
   if (run.policy?.(task, structuredClone(granted), structuredClone(descriptor)) !== true) {
     throw new QuasitError(codes.tool, "Tool not granted: " + alias);
   }

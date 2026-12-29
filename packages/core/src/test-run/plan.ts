@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "../errors.js";
 import type { Json, JsonObject } from "../json.js";
+import { snapshotJson } from "../snapshot-json.js";
 
 /** One answer of a test run: a recorded call when it has an `input`, otherwise the fixed answer for any input. */
 export interface Answer {
@@ -52,7 +53,10 @@ function isAnswer(entry: unknown): entry is JsonObject & { output: JsonObject } 
   return isObject(entry) && only(entry, ["input", "output"]) && isObject(entry.output);
 }
 
-/** One target's answers, or undefined when they are not a list of answers with at most one fixed. */
+/**
+ * One target's answers, or undefined when they are not a list of answers with at most one fixed. Throws when an input
+ * or an output is not JSON data.
+ */
 function readAnswers(entries: unknown): Answers | undefined {
   if (!isList(entries)) {
     return undefined;
@@ -63,12 +67,13 @@ function readAnswers(entries: unknown): Answers | undefined {
     if (!isAnswer(entry)) {
       return undefined;
     }
+    const output = snapshotJson(entry.output).data;
     if (entry.input === undefined && fixed === undefined) {
-      fixed = entry.output;
+      fixed = output;
     } else if (isObject(entry.input)) {
-      const key = canonical(entry.input);
+      const key = canonical(snapshotJson(entry.input).data);
       if (!recorded.has(key)) {
-        recorded.set(key, entry.output);
+        recorded.set(key, output);
       }
     } else {
       return undefined;

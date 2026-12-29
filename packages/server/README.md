@@ -543,9 +543,8 @@ task are refused, and nothing is stored.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an
-envelope that admission answered, as it does a test plan or an input nested 1,000 levels deep, which
-`POST /runs` accepts today, so whoever starts runs from admission must treat a refusal to seal as a
-refusal of the request.
+envelope that admission answered, so whoever starts runs from admission must treat a refusal to seal
+as a refusal of the request.
 
 ### Local changes
 
@@ -2484,8 +2483,6 @@ read from the configuration, and no run that it serves goes through them.
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
   record, with these exceptions:
   - The path and the names take more than their room. The run ends as `record_too_large`.
-  - A value is nested deeper than the 998 levels there is room for in a frame. The run ends as
-    `record_invalid`, for an output after the tool did its work.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested.
   - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of

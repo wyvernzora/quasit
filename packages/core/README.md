@@ -9,6 +9,18 @@ the catalog reads its tasks from a commit, the hexadecimal object name of that c
 `inMemoryCatalog(tasks, commit?)` names the commit it is given in every snapshot, and none without
 one.
 
+## Values
+
+Every input and output is JSON data, and a value may nest at most 256 objects and arrays deep,
+counting the outermost as one: `{}` is 1 and `{ "a": [] }` is 2. Anything else, such as a cycle, a
+`Date` or a deeper value, is refused with `invalid` and an error that holds nothing of the value.
+That goes for a run's input, a call's arguments, a binding's pinned values, a tool's result, a
+task's output and the answers of a test run. Only a call's arguments in a recorded message are
+kept as [malformed](#run-history) instead. A driver, a tool, a journal or a run store can therefore
+rely on no value being deeper. The limit is on each value: a record that holds one, such as a
+journal's step or a run's event, adds a few levels of its own. The limit is fixed, and has nothing
+to do with `maxDepth`, which bounds how deeply calls nest.
+
 ## Tool grants
 
 A manifest requests a local alias and target for each tool. For example, a
@@ -75,7 +87,9 @@ root, because removing a property could change what those mean. The schema
 left to the caller must still compile. Otherwise the run fails with `invalid`
 before the root starts. Like any failed run, `invoke` rejects with only that
 code, as `Task invocation failed: invalid`. The alias, the schema and the
-values never reach its caller.
+values never reach its caller. Values that are not [JSON data](#values) fail the same way, before
+the policy is asked. `inMemoryCatalog` copies its tasks before that, so a pin it cannot copy, such
+as a function, fails a run with the copy's own error.
 
 Closing the engine stops admission and waits for outstanding work before closing
 its owned drivers. Pass an abort signal to `invoke` to cancel a run. Drivers
@@ -181,7 +195,8 @@ where a run stops at its first. `drivers`, `tools` and `policy` are what `create
 `listed` maps each source's name to what it listed, as `sourceTools` returns it, or to `undefined`
 for a source that could not be asked. It answers, by task name, one entry per binding in manifest
 order. Each binding is checked on its own with the engine's own steps, in a run's order: the alias,
-the target's existence and uniqueness, `revision` and `expected`, the policy, the target itself (a
+the target's existence and uniqueness, `revision` and `expected`, that the pins are
+[JSON data](#values), the policy, the target itself (a
 task's schemas and driver, a tool's contract, a listed tool's failing as its source), a cycle back
 to the caller, then the pins. An entry is `{ status: "failed", code, message, pin }`, with the code a
 run that binds it fails with and `pin` true when the pinned input is at fault; `{ status: "bound",
@@ -243,8 +258,9 @@ characters as any tool's error text. The text it reads costs bytes like an outpu
 unchanged: the policy, grants and every bind rule apply to the targets of `live` and of `answers`,
 and an answer for a target the run never binds is no error. Only a
 `test` that is absent or `undefined` makes a normal run. Any other value, `null` and `false`
-included, that is not a plan of the shape above with no other member anywhere, or that has two
-entries without `input` for one target, fails the run with `invalid` before it is admitted. Each
+included, that is not a plan of the shape above with no other member anywhere, that has two
+entries without `input` for one target, or that has an input or an output that is not
+[JSON data](#values), fails the run with `invalid` before it is admitted. Each
 option is read once when the run starts, from the options object or its prototypes.
 
 A test run records the conversation of every inference invocation that runs, as if
@@ -515,7 +531,8 @@ operation that threw a `ToolError` carries its text as `errorText` only when the
 policy approves that operation's whole output, which it is asked as
 `{ name, direction: 'output', path: [] }`. Without a policy, or when the policy
 denies or throws, the field is absent. By default, narration and rejected
-submissions stay out of history. Live event and
+submissions stay out of history. A recorded message's call whose arguments are not
+[JSON data](#values) has empty `arguments` and `malformed: true`. Live event and
 cleanup observers are trusted host callbacks and may receive private data.
 
 Match starts, retries and finishes by invocation ID. Position is zero-based

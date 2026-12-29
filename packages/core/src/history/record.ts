@@ -11,7 +11,7 @@ import { reportedError } from "../tools/error.js";
 
 import type { HistoryOptions } from "./options.js";
 import type { RunWriter } from "./writer.js";
-import type { ConversationMessage } from "./conversation.js";
+import { type ConversationMessage, copyMessage } from "./conversation.js";
 import { addUsage } from "./usage.js";
 import { capturePayload, capturesReport } from "./capture.js";
 import { callIdentity } from "./call-identity.js";
@@ -96,7 +96,7 @@ function invocationTrace({ writer, invocationId, tally }: OpenRecord): Invocatio
   return {
     ...(writer.history?.captureConversation === true && {
       recordMessage(message: ConversationMessage) {
-        writer.append({ type: "message", invocationId, at: Date.now(), message: structuredClone(message) });
+        writer.append({ type: "message", invocationId, at: Date.now(), message: copyMessage(message) });
       },
     }),
     child: (to, args, run, queued) =>
