@@ -57,10 +57,17 @@ async function evaluate({ keys, prepare }: Evaluating, id: string, envelope: str
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(host.limits.maxBytes, inputBytes);
-  const journal = await openJournal({ id, keys, keyId: sealingKeyId(envelope), maxBytes });
+  const { journal, revoke } = await openJournal({ id, keys, keyId: sealingKeyId(envelope), maxBytes });
   const { result, settled } = evaluateRun(host, { ...run, signal: closing }, journal);
+  result.catch((error: unknown) => {
+    if (stopsRun(error)) {
+      // Now, since another attempt may begin while the tools of this one are still stopping.
+      revoke();
+    }
+  });
   // Also when the run failed: its tasks and tools may still be stopping.
   await settled;
+  revoke();
   const body = { at: Date.now(), status: "succeeded" as const, output: await result };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });
 }

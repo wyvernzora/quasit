@@ -1,0 +1,79 @@
+import { expect, it } from "vitest";
+
+import { randomName } from "../support/store/database.js";
+import { durableProcess } from "../support/durable/child.ts";
+import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
+import { executed, hold, release, storedRun, storedSteps } from "../support/durable/recorded.ts";
+
+const patience = { timeout: 10_000 };
+const input = { text: "a" };
+const ended = "The attempt at the run that this journal is of has ended";
+
+/** What core would record of a call of `inner`, the first of its task. */
+const call = { protocol: 1, path: "0/0", subject: { target: "inner", input } };
+const open = { step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
+const result = { step: { ...call, kind: "result" }, body: { status: "succeeded", output: { from: "the journal" } } };
+
+/** A process with a run, named `one`, of the task, once `held` are. */
+async function serverRunning(database: string, task: string, held: string[] = []) {
+  const server = durableProcess();
+  await server.ask("open", database);
+  await server.ask("ready");
+  for (const name of held) {
+    await hold(database, name);
+  }
+  await server.ask("start", "one", { input: await envelopeOf("one", task, input) });
+  return server;
+}
+
+it.each([
+  ["succeeded", "nested", "SUCCESS"],
+  ["failed", "failing", "ERROR"],
+])("a record after the evaluation %s is refused and stores nothing", async (_, task, status) => {
+  const database = randomName("quasit_test");
+  const server = await serverRunning(database, task);
+  await expect.poll(() => storedRun(database, "one"), patience).toMatchObject({ status });
+  const saved = await storedSteps(database, "one");
+  await expect(server.ask("record", "", open)).rejects.toThrow(ended);
+  expect(await storedSteps(database, "one")).toEqual(saved);
+});
+
+it("a record from an attempt that the library stopped is refused, also while a tool of it still runs", async () => {
+  const database = randomName("quasit_test");
+  const server = await serverRunning(database, "impatient", ["one", "one deaf"]);
+  await expect.poll(() => executed(database, "one"), patience).toEqual(["deaf"]);
+  const saved = await storedSteps(database, "one");
+  await server.ask("cancel", "one");
+  // The task makes its next call, by which the library stops the run.
+  await release(database, "one");
+  const recorded = () => server.ask("record", "", open).then(() => "recorded", String);
+  await expect.poll(recorded, patience).toContain(ended);
+  expect(await server.ask("events")).toEqual([]);
+  expect(await storedSteps(database, "one")).toEqual(saved);
+  await release(database, "one deaf");
+  await expect.poll(() => server.ask("events"), patience).toHaveLength(2);
+  expect(await storedRun(database, "one")).toMatchObject({ status: "CANCELLED" });
+});
+
+it("a result recorded after a close began is stored until all of the run has stopped, and answers the next launch", async () => {
+  const database = randomName("quasit_test");
+  const server = await serverRunning(database, "waiting", ["one"]);
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(2);
+  const closed = server.ask("closeRuns", "5000");
+  await expect(server.ask("record", "", open)).resolves.toBeUndefined();
+  await expect(server.ask("record", "", result)).resolves.toBeUndefined();
+  const saved = await storedSteps(database, "one");
+  expect(saved).toHaveLength(4);
+  await release(database, "one");
+  await expect.poll(() => server.ask("events"), patience).toEqual(["disposed waiting"]);
+  await expect(server.ask("record", "", open)).rejects.toThrow(ended);
+  await closed;
+  expect(await storedSteps(database, "one")).toEqual(saved);
+  await server.kill();
+
+  const next = durableProcess();
+  await next.ask("reopen", database);
+  await next.ask("ready");
+  expect(await outputOf("one", await next.ask("result", "one"))).toEqual(result.body.output);
+  expect(await executed(database, "one")).toEqual([]);
+});

@@ -49,9 +49,19 @@ const handlersOf = (database: string, id: string): Record<string, Handler> => ({
   failing: ({ call }, input) => call("fail", input),
   detached: ({ call }, input) => elsewhere.runInAsyncScope(() => call("inner", input)),
   /** Makes its call only once its run is not held. */
-  async waiting({ call }, input) {
+  async waiting({ call, drained }, input) {
     await released(id, database);
-    return call("inner", input);
+    const reply = call("inner", input);
+    // The report after the first turn came before there was a call to wait for.
+    drained?.();
+    return reply;
+  },
+  /** Makes its second call once its run is not held, with the first still under way. */
+  async impatient({ call }, input) {
+    const first = call("deaf", input);
+    await released(id, database);
+    await call("inner", input);
+    return first;
   },
 });
 
@@ -67,6 +77,7 @@ const tasks = [
   task("parallel", ["first", "second", "inner"]),
   task("failing", ["fail"]),
   task("waiting", ["inner"]),
+  task("impatient", ["deaf", "inner"]),
   task("detached", ["inner"]),
   // Its records have room for its revision only under a larger limit than a run may be given.
   { ...task("oversized", []), revision: "r".repeat(85_000) },
@@ -123,7 +134,12 @@ function toolsOf(database: string, id: string): HostTool[] {
     return { from: "second", input };
   });
   const fail = tool("fail", ({ text }) => Promise.reject(new ToolError(text as string)));
-  return [echo("first"), echo("inner"), second, fail];
+  /** Does not end while `<run> deaf` is held, whatever its signal says. */
+  const deaf = tool("deaf", async input => {
+    await released(`${id} deaf`, database);
+    return { from: "deaf", input };
+  });
+  return [echo("first"), echo("inner"), second, deaf, fail];
 }
 
 /** What a run of `task` is evaluated with. */

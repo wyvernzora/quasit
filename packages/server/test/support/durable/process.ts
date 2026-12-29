@@ -13,6 +13,7 @@ import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/du
 import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
 import { greeting } from "./greeting.ts";
+import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
 import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 import { events } from "./world.ts";
@@ -153,6 +154,7 @@ const commands = {
       (error: unknown) => `rejected: ${String(error)}`,
     );
   },
+  record: (_: string, given: Parameters<typeof recordInLent>[0]) => recordInLent(given),
   begun: () => begun,
   events: () => events,
   latestEpoch: async () => (await DBOS.getLatestApplicationVersion()).versionName,

@@ -2473,7 +2473,9 @@ read from the configuration, and no run that it serves goes through them.
   always recorded and still always empty. Core's position `n` is step `n + 1`. The journal reads the
   names of the saved steps before anything else, and refuses those that do not begin with the
   discovery with core's `ReplayError`. A record is refused outside its own run, where the library
-  would do its work and keep nothing.
+  would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
+  library stopped, since another attempt may own the run by then. What is recorded after a close began
+  is stored until all of the run has stopped.
 - **The journal's ceilings.** They follow from the most bytes that core lets a value of the run have,
   `L`: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
   Core counts the text of `JSON.stringify`, where `-0` is one byte short, and at most every second

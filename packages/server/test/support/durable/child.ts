@@ -9,6 +9,7 @@ import { asAdmin } from "../store/admin.ts";
 import type { Answer, Command, Request } from "./process.ts";
 
 const entry = fileURLToPath(new URL("./process.ts", import.meta.url));
+const lendJournals = new URL("./lend-journals.ts", import.meta.url).href;
 
 /**
  * Start a process that can open a durable worker, with this one's environment and the variables given. When the test
@@ -18,7 +19,8 @@ const entry = fileURLToPath(new URL("./process.ts", import.meta.url));
  * written to its console.
  */
 export function durableProcess(variables: Record<string, string | undefined> = {}) {
-  const child = fork(entry, { env: { ...process.env, ...variables }, silent: true });
+  const execArgv = [...process.execArgv, "--import", lendJournals];
+  const child = fork(entry, { env: { ...process.env, ...variables }, execArgv, silent: true });
   const written: string[] = [];
   for (const stream of [child.stdout, child.stderr]) {
     stream?.on("data", (chunk: Buffer) => {

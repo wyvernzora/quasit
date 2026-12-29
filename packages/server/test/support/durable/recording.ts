@@ -12,7 +12,8 @@ let use: (journal: Journal) => Promise<void>;
 const recording = DBOS.registerWorkflow(
   async () => {
     const id = String(DBOS.workflowID);
-    await use(await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 100_000 }));
+    const { journal } = await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 100_000 });
+    await use(journal);
   },
   { name: "recording" },
 );

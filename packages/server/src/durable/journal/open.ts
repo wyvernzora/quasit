@@ -6,7 +6,7 @@ import { savedSteps } from "../library.js";
 import { stepNames } from "../step-name.js";
 
 import { ceilingsFor } from "./ceilings.js";
-import { recordFrame } from "./record.js";
+import { OutsideRunError, recordFrame } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
 const stepEpoch = 1;
@@ -25,10 +25,10 @@ export interface RunRecording {
 }
 
 /**
- * The journal of the run that calls, which must not have recorded a step before. What earlier attempts saved is read
- * first, and refused with a `ReplayError` unless it begins with the run's discovery.
+ * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
+ * attempts saved is read first, and refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes }: RunRecording): Promise<Journal> {
+export async function openJournal({ id, keys, keyId, maxBytes }: RunRecording) {
   const steps = await savedSteps(id);
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
@@ -44,14 +44,25 @@ export async function openJournal({ id, keys, keyId, maxBytes }: RunRecording): 
     () => Promise.resolve({ at: discoveredAt, listing: [] }),
     sealing,
   );
-  return {
+  let isRevoked = false;
+  const journal: Journal = {
     saved: new Map(Array.from(steps, ([step, name]) => [step - 1, name])),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
-    record: (_position, name, { kind, path }, write) => {
+    record: async (_position, name, { kind, path }, write) => {
+      if (isRevoked) {
+        throw new OutsideRunError("The attempt at the run that this journal is of has ended");
+      }
       // Now, since the write waits for the call's turn.
       const at = Date.now();
       const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
       return recordFrame(name, { kind, path }, timed, sealing);
+    },
+  };
+  return {
+    journal,
+    /** Refuse every later record: another attempt may own the run now. One under way goes on. */
+    revoke: () => {
+      isRevoked = true;
     },
   };
 }
