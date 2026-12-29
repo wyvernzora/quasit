@@ -16,6 +16,8 @@ export interface DraftState {
   readonly status: "unread" | "off" | "read";
   /** The version the server gave the draft as last read or written. */
   readonly version: number;
+  /** The commit it was made on, as last read or written; the deployed one for a draft without files. */
+  readonly base: string;
   readonly files: DraftFiles;
   /** The files the server is known to hold, without what the page has not stored: the same map while they are. */
   readonly stored: DraftFiles;

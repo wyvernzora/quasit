@@ -29,10 +29,15 @@ interface Props {
   readonly actions?: ReactNode;
   /** The line under the title. */
   readonly sub?: ReactNode;
+  /** What stands under the title in place of `sub`, for a line that changes into something else. */
+  readonly children?: ReactNode;
 }
 
+/** The look of the line under the title. */
+export const subLine = "max-w-[90ch] text-muted-foreground";
+
 /** The top of a screen as the design draws it: the breadcrumb, the title row with its chips and actions, the sub-line. */
-export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions, sub }: Props) {
+export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions, sub, children }: Props) {
   return (
     <header className="flex flex-col gap-1.5">
       {crumbs && (
@@ -68,7 +73,7 @@ export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions,
         {actions && <span className="flex-1" />}
         {actions}
       </div>
-      {sub && <p className="max-w-[90ch] text-muted-foreground">{sub}</p>}
+      {children ?? (sub && <p className={subLine}>{sub}</p>)}
     </header>
   );
 }

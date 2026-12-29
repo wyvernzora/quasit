@@ -70,9 +70,10 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
   const state = writerState();
   const options = { changed, heard, delayMs };
   return {
-    /** The version known; whether a text, a revert or a write is pending; why the last write failed; whether a revert waits. */
+    /** The version known and the commit it is on; whether a text, a revert or a write is pending; why the last write failed; whether a revert waits. */
     state: () => ({
       version: state.base.version,
+      base: state.base.base,
       saving: pending(state),
       failure: state.failure,
       reverting: state.reverts.length > 0,

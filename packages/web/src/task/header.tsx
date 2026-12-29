@@ -6,6 +6,8 @@ import { shortName } from "../tasks/sets.js";
 import { isUnloaded, kindText, type TaskEntry } from "../tasks/entries.js";
 import { unlistedChip } from "../tasks/unlisted.js";
 
+import { TaskDescription } from "./description/line.js";
+
 interface Props {
   readonly task: TaskEntry;
   /** The commit the tasks were read at, when the server runs one. */
@@ -44,7 +46,8 @@ export function TaskHeader({ task, commit, changed }: Props) {
           {task.unlisted !== undefined && <Chip>{unlistedChip(task.unlisted)}</Chip>}
         </>
       }
-      sub={task.description || "No description yet."}
-    />
+    >
+      <TaskDescription task={task} />
+    </PageHeader>
   );
 }

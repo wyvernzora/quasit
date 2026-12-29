@@ -584,7 +584,8 @@ any file, the draft's dashed violet chip, "Draft, 2 changed here" or "Draft, unc
 counting the task's own files, and, for a task without a `path` in
 `GET /tasks`, for the `unlisted` reason it gives instead: **Files from a mount** for a mounted task,
 **In a cases directory** for a task in a directory named `cases`, and **Path too long** for one
-whose path an overlay cannot name; and the description, or **No description yet.** The overview is
+whose path an overlay cannot name; and the description, or **No description yet.**, which
+[can be edited there](#editing-a-tasks-description). The overview is
 one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
 the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
 those whose trigger polls it, a workflow that does both among these alone, then **Told about failures** for the failure task, and then the tasks
@@ -772,6 +773,36 @@ instead, for the reason the chip gives, such as "This task comes from a mount, s
 history are not shown here."
 
 The task list stays mounted under a page and keeps its **Show** choice; one page is mounted at a time.
+
+#### Editing a task's description
+
+On a server that keeps [a draft](#the-draft), once it was read, a pencil beside the description,
+"Edit the description of <task>", shows while the pointer is over the line or the focus is on the
+pencil. A task without a `path` and one that does not load have none. It turns the line into the
+field **Description** with **Save to draft** and **Cancel**; Enter saves, Escape cancels, and either
+way the focus goes back to the pencil. An empty text cannot be saved, as the server refuses a task
+without a description: the field says "Enter a description." The field holds one line, so a
+description of several lines shows its line breaks as spaces, and a change to it is written so.
+
+Saving reads Published's files, which nothing in the header reads before, and writes the
+`task.yaml` the draft holds, or else Published's, into the draft with the new description, in one
+request that is never sent again. The toast says "Changed the description of <task> in the draft. It
+applies when you publish.", after "Started a draft. " when the draft was clean, or "The description
+of <task> is as published again." when the file left the draft; a description the file holds already
+is not written, and the field only closes. An editor open on the file shows the new text as it does
+any change from outside. A field nobody typed in only closes too, whatever the file holds by then.
+The field stays open with its text, says why and leaves nothing to store when the write is refused
+or not answered, when anything typed or reverted is not stored yet, and when the draft changed while
+the files were read or the file did during the write. A refusal that finds another commit deployed
+makes the page anew, and the field goes with it.
+
+Only the description changes in the file: every comment, blank line, quote and line ending elsewhere
+stays as it was. The new text is written plain when it reads back as the same text, else in double
+quotes; single quotes, and double quotes the old text did not need, are kept where they can be.
+Setting the old text back most often gives the same bytes. Where it gives the same value in another
+spelling, as after a text that needed double quotes the old one only happened to have, the file
+stays in the draft. A `task.yaml` that does not parse, or whose description is anchored, is not
+changed, and the field says to edit it in the Code tab.
 
 ## Connections
 
