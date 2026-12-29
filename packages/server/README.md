@@ -547,8 +547,13 @@ run and the workspace it was admitted from. It reads the workspace once and stor
 task that it reaches, each revision once, in the table `quasit_task_revisions` of the server's database.
 The envelope lists those revisions, so the run keeps its tasks when the workspace changes or its
 repository is gone. For a test run with an overlay it stores the tasks as the overlay made them, and the
-envelope holds the overlay's digest rather than its files. An overlay without a test plan and an unknown
-task are refused, and nothing is stored.
+envelope holds the overlay's digest rather than its files.
+
+A request that is refused stores nothing. An overlay without a test plan is refused, and so is an unknown
+task. A run is also refused, by any task that it reaches and whatever a test plan would answer, for:
+
+- **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
+  these. A task of such a name is a task like any other.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an

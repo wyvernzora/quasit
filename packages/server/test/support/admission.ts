@@ -4,11 +4,13 @@ import { gitCatalog, gitRepository } from "@quasit/catalog";
 import type { TaskRevision, TaskSnapshot } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
+import { admitRun } from "../../src/durable/admission/admit.js";
 import { applySchema } from "../../src/store/schema.js";
 import { postgresTaskRevisionStore, type TaskRevisionStore } from "../../src/store/task-revisions/store.js";
 
 import { openPool, withPostgres } from "./store/database.js";
 import { binding, manifest } from "./check-workspace.js";
+import { repository } from "./ref-workspace.js";
 
 interface StoredRevisions {
   readonly store: TaskRevisionStore;
@@ -67,6 +69,16 @@ export const graph = {
 
 export const catalogAt = async (root: string, commit: string) =>
   gitCatalog(taskFormats, await gitRepository(root), commit);
+
+/** Admit a run of `jobs/root` from a repository of its own that holds `files`. */
+export async function admitting(
+  files: Record<string, string>,
+  store: TaskRevisionStore,
+  given: Partial<Parameters<typeof admitRun>[2]> = {},
+) {
+  const { root, head } = await repository(files);
+  return admitRun(await catalogAt(root, head), store, { task: "jobs/root", input: {}, ...given });
+}
 
 /** The snapshot's tasks of these names. */
 export const only = ({ tasks }: TaskSnapshot, names: readonly string[]) =>

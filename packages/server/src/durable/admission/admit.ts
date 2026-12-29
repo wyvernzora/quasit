@@ -4,6 +4,8 @@ import { codes, QuasitError, type TaskRevision, type TaskSnapshot } from "@quasi
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
+import { refuseUnsupported } from "./unsupported.js";
+
 /** The test plan is one the caller has checked. Only a test run may have an overlay. */
 type RunRequest = Omit<EnvelopeBody, "snapshot"> & { readonly overlay?: Overlay };
 
@@ -21,6 +23,7 @@ export async function admitRun(
   }
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
+  refuseUnsupported(reached, tasks);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
   await revisions.keep(reached);
   const listed = reached.map(({ revision }) => revision);
