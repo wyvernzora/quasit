@@ -3,7 +3,8 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { useEffect, useRef } from "react";
 
-import { language, type Mark, place } from "../../code/editor.js";
+import { language } from "../../code/language.js";
+import { type Mark, place } from "../../code/marks.js";
 
 import { outsideState } from "./outside-state.js";
 
