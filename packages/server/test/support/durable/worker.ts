@@ -1,21 +1,20 @@
-import { NodePostgresDataSource } from "@dbos-inc/node-pg-datasource";
-
 import { openPostgres } from "@quasit/store-postgres";
 
 import type { LibraryOptions } from "../../../dist/durable/library.js";
+import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
 import type { StartUpOptions } from "../../../dist/durable/start-up/decision.js";
+import type { RunBody } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
 
-import { applicationData } from "./greeting.ts";
+import { changingBody, isChangeScript } from "./changing.ts";
 import { recordedBody, recordTables } from "./recorded.ts";
 
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
 const librarySessions = 4;
-const applicationSessions = 2;
 
 /** The most sessions one worker holds on its database. */
-export const sessionsPerWorker = librarySessions + applicationSessions;
+export const sessionsPerWorker = librarySessions + localChangePool.max;
 
 /** How long a worker that is shut down lets what is running finish. */
 const graceMs = 5_000;
@@ -59,8 +58,9 @@ export async function openDurableWorker(database: string, options: LaunchOptions
 export async function reopenDurableWorker(database: string, options: LaunchOptions = {}, open = openDurableRuns) {
   refusal = new Error("This process already has a durable worker");
   const url = databaseUrl(database);
-  new NodePostgresDataSource(applicationData, applicationConfig(url));
-  const body = recordedBody(database);
+  const recorded = recordedBody(database);
+  const changing = changingBody(database);
+  const body: RunBody = (id, input) => (isChangeScript(input) ? changing : recorded)(id, input);
   const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
   let runs: DurableRuns = await launch();
   return {
@@ -78,7 +78,5 @@ async function createTables(database: string) {
   await stores.close();
   await asAdmin(recordTables, database);
 }
-
-export const applicationConfig = (url: string) => ({ connectionString: url, max: applicationSessions });
 
 export type DurableWorker = Awaited<ReturnType<typeof openDurableWorker>>;

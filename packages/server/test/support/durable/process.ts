@@ -1,14 +1,16 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { Socket } from "node:net";
+import { type AddressInfo, createServer as createTcpServer, Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
+import { localChange, localChangePool } from "../../../dist/durable/local-change.js";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 
+import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
 import { greeting } from "./greeting.ts";
 import { begun } from "./recorded.ts";
@@ -85,6 +87,9 @@ const commands = {
     await runs().close(10_000);
     return Promise.race([cancelled, Promise.resolve("unsettled")]);
   },
+  killIn,
+  changeOutsideRun: () => localChange("outside", () => Promise.resolve("changed")),
+  delete: (id: string) => DBOS.deleteWorkflow(id),
   state: () => runs().state,
   cancel: (id: string) => runs().cancel(id),
   openFailing: (database: string) => openDurableWorker(database, {}, () => Promise.reject(launchFailure)),
@@ -97,6 +102,15 @@ const commands = {
   /** Launch the library as a login the server refuses. */
   openRefused: async (url: string, options?: LaunchOptions) => {
     await openDurableRuns({ url, body: () => Promise.resolve(""), ...options });
+  },
+  /** Launch while the server that local changes connect to accepts connections and stays silent. */
+  openStalled: async (database: string) => {
+    const silent = createTcpServer().listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    const url = `postgres://nobody@127.0.0.1:${String((silent.address() as AddressInfo).port)}/none`;
+    // The launch would set the URL it is given.
+    Object.defineProperty(localChangePool, "connectionString", { get: () => url, set: () => undefined });
+    await openDurableRuns({ url: databaseUrl(database), body: () => Promise.resolve("") });
   },
   ready: () => {
     runs().ready();

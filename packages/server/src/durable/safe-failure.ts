@@ -21,15 +21,19 @@ export class SafeFailure extends Error {
   }
 }
 
-/** The library gives a stored failure back as a plain error with the name and the code it had. */
-const carriesCode = (error: unknown): error is { readonly code: unknown } =>
-  error instanceof QuasitError ||
-  error instanceof RecordRefusal ||
-  (error instanceof Error && error.name === failureName);
+/** The library gives a stored failure back as a plain error with the name and the message it had, which is its code. */
+export const isSafeFailure = (error: unknown): error is Error => error instanceof Error && error.name === failureName;
+
+function carriedCode(error: unknown): unknown {
+  if (error instanceof QuasitError || error instanceof RecordRefusal) {
+    return error.code;
+  }
+  return isSafeFailure(error) ? error.message : undefined;
+}
 
 function codeOf(error: unknown): SafeCode {
   try {
-    const code = carriesCode(error) ? error.code : undefined;
+    const code = carriedCode(error);
     return safeCodes.find(safe => safe === code) ?? codes.internal;
   } catch {
     // A task may throw anything, also a proxy whose every read throws.
@@ -39,7 +43,7 @@ function codeOf(error: unknown): SafeCode {
 
 /**
  * A new failure with the code of what was thrown, when that is one of this server's own failures or an error named
- * `SafeFailure` with a code of the closed list, and `internal` for anything else. What went wrong, when it must be kept,
+ * `SafeFailure` whose message is a code of the closed list, and `internal` for anything else. What went wrong, when it must be kept,
  * goes into a sealed frame.
  */
 export const safeFailure = (thrown: unknown) => new SafeFailure(codeOf(thrown));

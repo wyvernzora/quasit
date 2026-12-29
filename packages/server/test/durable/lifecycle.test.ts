@@ -3,16 +3,11 @@ import { beforeAll, expect, it, onTestFinished } from "vitest";
 import { asAdmin, randomName } from "../../../store-postgres/test/database.js";
 import { testDatabaseUrl } from "../../../store-postgres/test/database-url.js";
 import { durableProcess } from "../support/durable/child.ts";
+import { sessions } from "../support/durable/sessions.ts";
 import { sessionsPerWorker } from "../support/durable/worker.ts";
 
 // Without a usable URL the file fails once.
 beforeAll(testDatabaseUrl);
-
-/** The sessions clients have on the database. Autovacuum, which starts when it likes, is listed there too. */
-async function sessions(database: string) {
-  const sql = "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend'";
-  return ((await asAdmin(sql, undefined, [database])).rows[0] as { n: number }).n;
-}
 
 async function exists(database: string) {
   return (await asAdmin("SELECT FROM pg_database WHERE datname = $1", undefined, [database])).rowCount === 1;

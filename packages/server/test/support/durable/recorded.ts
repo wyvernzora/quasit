@@ -16,16 +16,14 @@ export const fatal = "fatal";
 
 /** A body of two steps that records each execution in the database, where it outlives the process. */
 export function recordedBody(database: string): RunBody {
-  const record = (id: string, what: string) =>
-    asAdmin("INSERT INTO executed (run, what) VALUES ($1, $2)", database, [id, what]);
   return async (id, input) => {
     begun.push(id);
     const first = async () => {
-      await record(id, "first");
+      await record(database, id, "first");
       return 1;
     };
     const second = async () => {
-      await record(id, "second");
+      await record(database, id, "second");
       await released(id, database);
       return 2;
     };
@@ -38,7 +36,11 @@ export function recordedBody(database: string): RunBody {
   };
 }
 
-async function released(id: string, database: string) {
+/** Note, over a session of its own, that the run executed something. */
+export const record = (database: string, id: string, what: string) =>
+  asAdmin("INSERT INTO executed (run, what) VALUES ($1, $2)", database, [id, what]);
+
+export async function released(id: string, database: string) {
   while ((await asAdmin("SELECT FROM held WHERE run = $1", database, [id])).rowCount) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
@@ -51,6 +53,12 @@ export const release = (database: string, id: string) => asAdmin("DELETE FROM he
 /** The steps the run executed, in order, repeats included. */
 export async function executed(database: string, id: string) {
   const { rows } = await asAdmin("SELECT what FROM executed WHERE run = $1 ORDER BY position", database, [id]);
+  return (rows as { what: string }[]).map(({ what }) => what);
+}
+
+/** What all runs executed, in order, as `<run> <what>`. */
+export async function allExecuted(database: string) {
+  const { rows } = await asAdmin("SELECT run || ' ' || what AS what FROM executed ORDER BY position", database);
   return (rows as { what: string }[]).map(({ what }) => what);
 }
 

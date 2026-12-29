@@ -47,3 +47,9 @@ it("a failure that the library stored and gave back keeps its code", async () =>
   expect(revived).not.toBeInstanceOf(SafeFailure);
   expect(safeFailure(revived).code).toBe("timeout");
 });
+
+it("a failure given back with its name and message alone keeps its code, and any other message is internal", () => {
+  const revived = (message: string) => Object.assign(new Error(message), { name: "SafeFailure" });
+  expect(safeFailure(revived("record_too_large")).code).toBe("record_too_large");
+  expect(safeFailure(revived("sentinel")).code).toBe("internal");
+});
