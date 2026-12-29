@@ -14,30 +14,27 @@ function listedBinding({ alias, target, with: pins = {} }: ToolBinding): ListedT
 
 /**
  * Where `GET /files` lists a task's files: its directory, when an overlay may name its manifest by the rule the files
- * are listed by, else why not. A mounted task lies in its mount's namespace, which the catalog makes its name begin
- * with; any other lies in its directory below tasks/, whatever its manifest names it, which an overlay cannot name
- * when a directory on the way is named `cases` or the path breaks the bounds on a path.
+ * are listed by, else why not. A mounted task's name begins with its mount's namespace; any other task's is its
+ * directory below tasks/, which an overlay cannot name when a directory on the way is named `cases` or the path breaks
+ * the bounds on a path.
  */
-function placed(name: string, directory: string, mounts: readonly string[]): { path: string } | { unlisted: Unlisted } {
+export function placed(name: string, mounts: readonly string[]): { path: string } | { unlisted: Unlisted } {
   if (mounts.some(namespace => name.startsWith(namespace + "/"))) {
     return { unlisted: "mounted" };
   }
+  const directory = "tasks/" + name;
   if (overlayPath(directory + "/task.yaml", taskFormats)) {
     return { path: directory };
   }
-  return { unlisted: directory.split("/").includes("cases") ? "cases" : "long" };
+  return { unlisted: name.split("/").includes("cases") ? "cases" : "long" };
 }
 
 /** Every task of a loaded workspace by name, with what each binds and where its files are listed. */
-export function listedTasks({ tasks, directories, mounts }: OverlaidSnapshot) {
+export function listedTasks({ tasks, mounts }: OverlaidSnapshot) {
   const listed = Array.from(tasks, ([name, { manifest }]): ListedTask => {
-    const directory = directories.get(name);
-    if (directory === undefined) {
-      throw new Error("The catalog placed no directory for the task " + name);
-    }
     const { driver, description } = manifest;
     const tools = (manifest.tools ?? []).map(listedBinding);
-    return { name, driver, description, ...placed(name, directory, mounts), tools };
+    return { name, driver, description, ...placed(name, mounts), tools };
   });
   return listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }

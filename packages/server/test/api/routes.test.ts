@@ -685,7 +685,7 @@ function sourceApp() {
 }
 
 const loads = vi.mocked(taskSources);
-const echo = [{ name: "task.yaml", text: "name: echo\n" }];
+const echo = [{ name: "task.yaml", text: "description: echo\n" }];
 const sources = new Map([["echo", echo]]);
 const read = async (ask: ReturnType<typeof stubApp>["ask"], runId: string) => {
   const { status, json } = await ask("GET", "/runs/" + runId + "/source/echo");

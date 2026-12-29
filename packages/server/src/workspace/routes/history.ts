@@ -5,7 +5,7 @@ import { codes } from "@quasit/core";
 
 import { checked } from "../../request/check.js";
 import { taskFormats } from "../../server/drivers.js";
-import { listedTasks } from "../tasks.js";
+import { placed } from "../tasks.js";
 
 import type { DeployedCommit } from "./commit.js";
 import { type FilesRoute, workspaceAnswer } from "./files.js";
@@ -29,7 +29,7 @@ async function page(repository: GitRepository, from: string, path: string, curso
 
 /**
  * `GET /history?task=<name>` answers the commits reachable from the deployed commit that changed the task's directory
- * at that commit, as `GET /tasks` names it, a page at a time. A task with no directory there, as a mounted task has
+ * at that commit, a page at a time. A task with no directory there, as a mounted task has
  * none in this repository, is `not_found` as an unknown one is. The tasks are read as `GET /files` reads its files, so a
  * commit whose files do not load is refused as it refuses it. A cursor that is neither the deployed commit nor an
  * ancestor of it is `invalid`. Only cursors on the first-parent chain are handed out, but any other ancestor, such as
@@ -38,21 +38,21 @@ async function page(repository: GitRepository, from: string, path: string, curso
 export function historyRoute(app: Hono, route: FilesRoute, source: DeployedCommit) {
   app.get("/history", checked("readTaskHistory"), c => {
     // `checked` has held `task`, which the document requires, and `cursor` to one value each, never empty.
-    const { task, cursor } = c.req.query();
+    const { task = "", cursor } = c.req.query();
     const read = async () => {
       const loaded = await route.overlaid(parseOverlay({}, taskFormats));
       const { commit } = loaded;
-      const path = listedTasks(loaded).find(({ name }) => name === task)?.path;
+      const at = loaded.tasks.has(task) && placed(task, loaded.mounts);
       if (commit === undefined) {
         return codes.unavailable;
       }
-      if (path === undefined) {
+      if (!at || "unlisted" in at) {
         return "not_found";
       }
       if (cursor !== undefined && !(await inHistory(source.repository, cursor, commit))) {
         return codes.invalid;
       }
-      return page(source.repository, commit, path, cursor);
+      return page(source.repository, commit, at.path, cursor);
     };
     return workspaceAnswer(c, route, read);
   });
