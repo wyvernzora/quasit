@@ -9,6 +9,8 @@ import { isUnloaded, type TaskEntry, type TaskRow, type TasksAnswer } from "../t
 import { taskRunCount, useRunList } from "../runs/use-list.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
+import { CasesNote, TaskCases } from "./cases/tab.js";
+import { useTaskCases } from "./cases/use-cases.js";
 import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { pageParts } from "./parts.js";
@@ -38,7 +40,8 @@ interface Props {
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ row, tasks, commit, at, active, settings, error, published, changed }: Props) {
+export function TaskPage(props: Props) {
+  const { row, tasks, commit, at, active, settings, published } = props;
   const { task } = row;
   const unloaded = isUnloaded(task);
   const { tab, runs: polled, address } = pageParts(at, unloaded, active);
@@ -49,22 +52,23 @@ export function TaskPage({ row, tasks, commit, at, active, settings, error, publ
   }, [address]);
   const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, polled);
+  const cases = useTaskCases(task, commit, tab === "test");
+  const workflows = taskWorkflowRows(settings.state.answer, task.name)?.length;
+  const goTo = (next: string) => {
+    location.hash = next === "code" ? codeHash(task.name, file) : taskHash(task.name) + "/" + next;
+  };
   return (
     <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
-      <TaskHeader task={task} commit={commit} changed={changed} />
-      {error !== undefined && <p className="text-bad">{readFailure(error, true)}</p>}
-      <Tabs
-        value={tab}
-        onValueChange={next => {
-          location.hash = next === "code" ? codeHash(task.name, file) : taskHash(task.name) + "/" + next;
-        }}
-        className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
-      >
-        {unloaded ? codeTabAlone : taskTabs(runs.count, taskWorkflowRows(settings.state.answer, task.name)?.length)}
+      {pageTop(props, tab)}
+      <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
+        {unloaded ? codeTabAlone : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
         {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
+        <TabsContent value="test" className="flex flex-col gap-3.5">
+          <TaskCases {...{ task, commit, cases }} />
+        </TabsContent>
         {runsTab(runs, settings)}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
@@ -76,6 +80,15 @@ export function TaskPage({ row, tasks, commit, at, active, settings, error, publ
     </Page>
   );
 }
+
+/** What stands over the tabs: the header, why the tasks could not be read again, and the Test tab's note. */
+const pageTop = ({ row: { task }, commit, changed, error }: Props, tab: TaskTab) => (
+  <>
+    <TaskHeader task={task} commit={commit} changed={changed} />
+    {error !== undefined && <p className="text-bad">{readFailure(error, true)}</p>}
+    {tab === "test" && task.path !== undefined && <CasesNote commit={commit} />}
+  </>
+);
 
 /** The file the Code tab shows, which it keeps while another tab is in view. */
 function useCodeFile(at: Route, tab: TaskTab) {

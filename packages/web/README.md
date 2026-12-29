@@ -578,7 +578,7 @@ the page stays where it is and only the toast says so.
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
 `#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
-segment names a tab, **Overview**, **Code**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
+segment names a tab, **Overview**, **Code**, **Test**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
 server runs (**Published** and its first seven characters) or, while [the draft](#the-draft) changes
@@ -718,6 +718,30 @@ in the row its root call would have had, named by the task, as its result words 
 did not make is "Not called", and a call's row is marked "differs" when the two calls ended
 differently, or for a test that failed before any call, when the status or the error differs. A
 test still running, or whose run could not be read, is not compared. At most 300 rows are listed.
+
+The **Test** tab lists the task's saved cases in the working state by file name, each a file of its
+`cases/`, and the tab counts them, also at 0. Over the tabs a line says so and what the results are
+for: the published commit, the working tree, or the draft while it holds any file. A row has the
+case's name over its file, with ", new in draft" when only the draft has the file and ", changed in
+draft" when it changes Published's; what it expects,
+"Succeeded: " and the output in brief, or "Succeeded" for a case that expects no output; and its last
+result, "Not run yet", "Running", "Passed", or "Failed" over what it got: the output in brief, the
+run's error and the first call that failed, "Got failed after kv/get failed", or why no run was
+judged. **Run** replays the case
+as a test run with nothing live, over the draft's files when it holds any, and **Run all 3 cases**
+replays those that parse one after another, then says in a toast how many passed; each replay that
+starts is recorded as a run. A case that does not parse goes by its file, says "Does not parse" and is skipped. While a case
+runs every button is off, and they are off too while the draft is unread, being saved or not stored,
+in the test panel's words. Leaving the tab stops the waiting, and no further case starts, but the
+server ends the run it began. A result is kept while the page is loaded and reads as not run again
+once the case's text, the commit or the draft is no longer what it ran on; a change of another case
+in the draft leaves it, unless the server refused the run. With no cases the tab says that the
+command line saves one. The cases are read from a commit's files,
+the same read the History tab keeps, once until the page shows
+[another commit](#the-deployed-commit); on a working tree they are read when the page opens and each
+time the tab is shown again after a read that succeeded. When Published's files cannot be read the tab says why, with **Try
+again**, and lists no case, also none the draft holds. A task without a `path` shows why its files
+are not shown.
 
 The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
 runs. One read of the list serves the tab and its count: it is read again every 3 seconds while

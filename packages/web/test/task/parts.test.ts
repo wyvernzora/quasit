@@ -6,7 +6,7 @@ import { pageParts, testedTask } from "../../src/task/parts.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
 import { taskAt } from "../support/fake-tasks.js";
 
-const tabs: readonly TaskTab[] = ["overview", "code", "runs", "workflows", "history"];
+const tabs: readonly TaskTab[] = ["overview", "code", "test", "runs", "workflows", "history"];
 const parts = (tab: TaskTab | undefined, unloaded: boolean) =>
   pageParts({ view: "tasks", task: "a", ...(tab && { tab }) }, unloaded, true);
 

@@ -57,6 +57,7 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   });
   expect(route("#tasks/t/overview")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/code")).toEqual({ view: "tasks", task: "t", tab: "code" });
+  expect(route("#tasks/t/test")).toEqual({ view: "tasks", task: "t", tab: "test" });
   expect(route("#tasks/t/runs")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   expect(route("#tasks/t/workflows")).toEqual({ view: "tasks", task: "t", tab: "workflows" });
   expect(route("#tasks/t/history")).toEqual({ view: "tasks", task: "t", tab: "history" });
@@ -66,7 +67,7 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   // Only the History tab names a commit.
   expect(route("#tasks/t/runs/c1")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   // A tab the page does not have is none, as without one.
-  expect(route("#tasks/t/test")).toEqual({ view: "tasks", task: "t" });
+  expect(route("#tasks/t/tests")).toEqual({ view: "tasks", task: "t" });
   expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t" });
   expect(taskHash("support/route-ticket")).toBe("#tasks/support%2Froute-ticket");
   expect(route(taskHash("a b/c"))).toEqual({ view: "tasks", task: "a b/c" });
