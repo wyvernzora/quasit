@@ -27,17 +27,3 @@ export const shownIn = (field: LimitField, typed: Typed | undefined, amount: num
   typed !== undefined && typed.amount === amount
     ? typed
     : { text: amount === undefined ? "" : field.textOf(amount), amount };
-
-/** The last change a panel wrote: to which limit, and the file's text before the first change to it and after the last. */
-export interface Change {
-  readonly key: LimitKey;
-  readonly before: string;
-  readonly after: string;
-}
-
-/**
- * The text to change for a keystroke in the field of `key`: while the file has what the field's last keystroke left, the
- * one before its first, so that a number cleared and typed again keeps its line and the comment there.
- */
-export const textBefore = (last: Change | undefined, key: LimitKey, text: string) =>
-  last?.key === key && last.after === text ? last.before : text;

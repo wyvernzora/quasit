@@ -15,7 +15,7 @@ import { TaskCode } from "./code/tab.js";
 import { TaskHeader } from "./header.js";
 import { pageParts } from "./parts.js";
 import { TaskHistory } from "./history/tab.js";
-import { TaskLimits } from "./limits/panel.js";
+import { ManifestPanels } from "./manifest/panels.js";
 import { TaskOverview } from "./overview.js";
 import { taskTabs, unloadedTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
@@ -82,11 +82,11 @@ export function TaskPage(props: Props) {
   );
 }
 
-/** The Overview tab: what starts the task and what it may call, then its limits. */
+/** The Overview tab: what starts the task and what it may call, then the parts of its `task.yaml`. */
 const overviewTab = ({ row, tasks, commit }: Props) => (
   <TabsContent value="overview" className="flex flex-col gap-3.5">
     <TaskOverview row={row} tasks={tasks} />
-    <TaskLimits task={row.task} commit={commit} />
+    {row.task.path !== undefined && <ManifestPanels row={row} path={row.task.path} commit={commit} />}
   </TabsContent>
 );
 
