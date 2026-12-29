@@ -1,6 +1,6 @@
-import type { RunEvent } from "../trace/call-tree.js";
+import type { Sender } from "@quasit/api";
 
-import { deadlineMs } from "./paths.js";
+import type { RunEvent } from "../trace/call-tree.js";
 
 /** A run as `GET /runs` and `GET /runs/<runId>` describe it. */
 export interface RunSummary {
@@ -65,7 +65,7 @@ export class ApiError extends Error {
  * A response's answer. Only a body that is not JSON, such as an empty one, reads as nothing; any other failure to read
  * it, such as the deadline firing while it arrives, fails the request.
  */
-async function answer<T>(response: Response): Promise<T> {
+async function answer(response: Response): Promise<unknown> {
   const body: unknown = await response.json().catch((error: unknown) => {
     if (error instanceof SyntaxError) {
       return undefined;
@@ -73,21 +73,43 @@ async function answer<T>(response: Response): Promise<T> {
     throw error;
   });
   if (response.ok) {
-    return body as T;
+    return body;
   }
   const { code = "internal", message, ...details } = (body ?? {}) as { code?: string; message?: string };
   throw new ApiError(response.status, code, message, details);
 }
 
-/** A request to the API on the page's origin, failed when no whole answer comes by its deadline, as a write too. */
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  return answer<T>(await fetch(path, { ...init, signal: AbortSignal.timeout(deadlineMs) }));
-}
+/**
+ * How long the page waits for an answer: past the 60 seconds the server gives a check or a read of the workspace, its
+ * wait in line included. A request that gave up sooner would lose an answer the server was still going to give: a
+ * check is stopped, even one that still waits in line, and what a read finds is dropped.
+ */
+const deadlineMs = 70_000;
+
+const headers = { "Content-Type": "application/json" };
+
+/** The server refuses a `POST` that is not JSON even when it carries no body, and the client gives such a one no type. */
+const untyped = ({ method, body }: RequestInit) => method === "POST" && body === undefined;
+
+/**
+ * What sends every request of the page, given as `via` to a function of the generated client: to the API on the page's
+ * origin, failed when no whole answer comes by its deadline, as a write too.
+ */
+export const via: Sender = async (path, request) =>
+  answer(
+    await fetch(path, {
+      ...request,
+      ...(untyped(request) && { headers }),
+      signal: AbortSignal.timeout(deadlineMs),
+    }),
+  );
+
+/** A request to a path of the API. */
+export const request = <T>(path: string, init: RequestInit = {}) => via(path, init) as Promise<T>;
 
 /** `GET` a path of the API. */
 export const get = <T>(path: string) => request<T>(path);
 
-const headers = { "Content-Type": "application/json" };
 const json = (method: string, body: unknown) => ({ method, headers, body: JSON.stringify(body) });
 
 /** `POST` or `PUT` JSON to a path of the API. */
