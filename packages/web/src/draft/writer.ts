@@ -1,6 +1,6 @@
-import type { Revert } from "./overlay.js";
+import { layTexts, type Revert } from "./overlay.js";
 import { dropReverted } from "./texts.js";
-import type { DraftBase } from "./server.js";
+import { type DraftBase, writeDraft } from "./server.js";
 import { off, overlayOf, pending, pump, type WriterOptions, type WriterState, writerState } from "./write-state.js";
 
 /** What the writer heard from the server: the draft it answered a write with, or that it keeps none. */
@@ -17,6 +17,26 @@ function typeText(state: WriterState, options: WriterOptions, path: string, text
     }, options.delayMs);
   }
   changed();
+}
+
+/**
+ * Write `texts` over the draft known, once and whatever the answer, then what was typed or reverted meanwhile. Never
+ * beside a write in flight, which rejects.
+ */
+async function create(state: WriterState, options: WriterOptions, texts: ReadonlyMap<string, string>) {
+  if (state.sending) {
+    throw new Error("The draft is being saved");
+  }
+  state.sending = true;
+  options.changed();
+  try {
+    state.base = await writeDraft(state.base.version, layTexts(state.base.overlay, texts));
+    options.heard(state.base);
+  } finally {
+    state.sending = false;
+    pump(state, options);
+    options.changed();
+  }
 }
 
 /** Take the reverted texts out of those to write, and write the revert after any in flight. */
@@ -64,6 +84,8 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
     type: (path: string, text: string, published: string | undefined) => {
       typeText(state, options, path, text === published ? undefined : text);
     },
+    /** Write new files into the draft as it is known, in one request; a refusal rejects and leaves nothing to write. */
+    create: (texts: ReadonlyMap<string, string>) => create(state, options, texts),
     /**
      * Revert what `revert` takes out of the draft as it is read, with every text still to write, then `done`. A write in
      * flight no longer carries the texts it covers, so its retry does not store them and its answer settles none typed after.

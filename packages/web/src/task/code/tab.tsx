@@ -22,6 +22,8 @@ interface Props {
   readonly commit: string | undefined;
   /** The file the address names, by its path in the task; the implementation when it names none. */
   readonly file: string | undefined;
+  /** Whether the task can be tested, which it is by its name. */
+  readonly tests: boolean;
   /** Whether the tab is in view. */
   readonly shown: boolean;
   /** The settings' problems, which say which connections are broken. */
@@ -35,31 +37,33 @@ interface Props {
  * are also read again each time the tab is shown again. The check is of the working state, made again as it changes;
  * while the draft could not be read, the strip and the test panel say so.
  */
-export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) {
+export function TaskCode({ task, tasks, commit, file, tests, shown, problems }: Props) {
   const key = useOpened(shown) ? (commit ?? "") : undefined;
   const files = useRead(() => get<FilesAnswer>("/files"), key);
   const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });
-  const owners = workingTasks(owningPaths(useWorkingTasks(), draft.files), draft.files);
+  const owners = workingTasks(owningPaths(useWorkingTasks()), draft.files);
   const unread = draftUnread(draft);
   const found =
     check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, owners) : noProblems;
   return (
-    <div className="-mx-6 grid min-h-0 flex-1 grid-cols-[minmax(50vw,1fr)_minmax(330px,410px)] grid-rows-[minmax(0,1fr)] border-t border-rule">
+    <div className="-mx-6 grid min-h-0 flex-1 grid-flow-col auto-cols-[minmax(330px,410px)] grid-cols-[minmax(50vw,1fr)] grid-rows-[minmax(0,1fr)] border-t border-rule">
       <CodeView {...{ task, commit, files, found }} check={unread ?? check} wanted={file} />
-      <TaskTestPanel
-        key={task.name}
-        task={task}
-        tasks={tasks}
-        commit={commit}
-        contracts={contracts}
-        check={testReadiness(draft, task.path === undefined ? undefined : check)}
-        problems={problems}
-        errors={found.errors}
-        shown={shown}
-      />
+      {tests && (
+        <TaskTestPanel
+          key={task.name}
+          task={task}
+          tasks={tasks}
+          commit={commit}
+          contracts={contracts}
+          check={testReadiness(draft, task.path === undefined ? undefined : check)}
+          problems={problems}
+          errors={found.errors}
+          shown={shown}
+        />
+      )}
     </div>
   );
 }

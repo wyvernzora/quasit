@@ -1,8 +1,16 @@
 import { expect, test } from "vitest";
 
-import { deletedTasks, draftMarks, owningTasks, shownTasks } from "../../src/tasks/drafted.js";
+import {
+  deletedPath,
+  deletedTasks,
+  draftMarks,
+  isAdded,
+  owningPaths,
+  owningTasks,
+  shownTasks,
+} from "../../src/tasks/drafted.js";
 import { taskAt } from "../support/fake-tasks.js";
-import { changedTasks } from "../../src/draft/overlay.js";
+import { changedTasks, taskChanges } from "../../src/draft/overlay.js";
 
 const answer = (...paths: string[]) => ({ tasks: paths.map(taskAt) });
 const published = answer("tasks/ops/a", "tasks/ops/b", "tasks/z");
@@ -107,4 +115,26 @@ test("a task is not marked for the files of a task inside it that the draft dele
   const tasks = answer("tasks/a", "tasks/a/b");
   const draft = stored({ "tasks/a/b/task.yaml": null, "tasks/a/b/task.ts": null });
   expect(shownTasks({ data: tasks, published: tasks, settled: true }, draft)?.marks?.has("tasks/a")).toBe(false);
+});
+
+test("a task read inside another owns its files while Published's tasks are unknown", () => {
+  const paths = owningPaths({ data: answer("tasks/a", "tasks/a/b"), published: undefined });
+  const changes = files({ "tasks/a/b/task.ts": "b1" });
+  expect(taskChanges(changes, "tasks/a", paths)).toBe(0);
+  expect(taskChanges(changes, "tasks/a/b", paths)).toBe(1);
+});
+
+test("a task is only in the draft when Published has none in its directory", () => {
+  expect(isAdded(published, "tasks/new")).toBe(true);
+  expect(isAdded(published, "tasks/z")).toBe(false);
+});
+
+test("the page of a task the draft deletes is found by Published's name, or its marked directory while that is unknown", () => {
+  const known = { published: { tasks: [{ ...taskAt("tasks/a/b"), name: "x" }] } };
+  const draft = files({ "tasks/a/task.ts": "a1", "tasks/a/b/task.yaml": null, "tasks/a/b/task.ts": null });
+  expect(deletedPath("x", known, draft)).toBe("tasks/a/b");
+  // The header's menu names it so.
+  expect(deletedPath("a/~b", { published: undefined }, draft)).toBe("tasks/a/b");
+  expect(deletedPath("a/b", { published: undefined }, draft)).toBeUndefined();
+  expect(deletedPath("~a", { published: undefined }, draft)).toBeUndefined();
 });

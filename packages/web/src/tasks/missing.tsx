@@ -3,33 +3,35 @@ import type { DraftFiles } from "../draft/server.js";
 import { RevertTask } from "../draft/revert-task.js";
 import { TextLink } from "../controls/text-link.js";
 
-import { deletedTasks } from "./drafted.js";
+import { deletedPath } from "./drafted.js";
 import type { WorkingTasks } from "./working.js";
 
 interface Missing {
   readonly name: string;
   readonly tasks: WorkingTasks;
   readonly files: DraftFiles;
-  readonly paths: readonly string[];
 }
 
-export function missingTaskPage({ name, tasks, files, paths }: Missing) {
-  const deletedTask = deletedTasks(tasks, files).find(task => task.name === name);
+export function missingTaskPage({ name, tasks, files }: Missing) {
+  const deleted = deletedPath(name, tasks, files);
   return (
     <Page label={"Task " + name}>
-      <PageHeader title={tasks.data ? "No such task" : "Task " + name} />
+      <PageHeader title={isRead(tasks) ? "No such task" : "Task " + name} />
       <p>
-        {missingText(name, tasks, deletedTask !== undefined)}
+        {missingText(name, tasks, deleted !== undefined)}
         <TextLink href="#tasks">Back to the tasks</TextLink>
       </p>
-      {deletedTask?.path !== undefined && (
+      {deleted !== undefined && (
         <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <RevertTask task={{ name: deletedTask.name, path: deletedTask.path }} published={paths} />
+          <RevertTask task={{ name, path: deleted }} />
         </div>
       )}
     </Page>
   );
 }
+
+/** Whether the tasks are those of the draft as stored, which a new task is in once they are read again. */
+const isRead = ({ data, settled }: WorkingTasks) => data !== undefined && settled;
 
 function missingText(name: string, tasks: WorkingTasks, deleted: boolean) {
   if (deleted) {
@@ -38,5 +40,5 @@ function missingText(name: string, tasks: WorkingTasks, deleted: boolean) {
   if (tasks.error !== undefined) {
     return "The tasks could not be read: " + tasks.error + ". ";
   }
-  return tasks.data ? "The workspace has no task named " + name + ". " : "Reading the tasks… ";
+  return isRead(tasks) ? "The workspace has no task named " + name + ". " : "Reading the tasks… ";
 }

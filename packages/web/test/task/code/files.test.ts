@@ -58,6 +58,8 @@ test("a task the draft deletes inside the directory keeps its files, though the 
   const left = { tasks: deployed.tasks.filter(({ name }) => name !== "helpdesk/triage/notes") };
   const own = taskFiles(task, { published, draft, tasks: { data: left, published: deployed } });
   expect(own.map(({ name }) => name)).toEqual(["task.ts", "task.yaml", "a.md", "cases/late.json"]);
+  // The draft no longer deletes it, and the tasks read since are of when it did.
+  expect(taskFiles(task, { published, draft: new Map(), tasks: { data: left, published: deployed } })).toHaveLength(4);
   const half = new Map([["tasks/helpdesk/triage/notes/task.yaml", null]]);
   expect(taskFiles(task, { published, draft: half, tasks: { data: left, published: deployed } })).toHaveLength(4);
 });

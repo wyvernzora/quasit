@@ -3,7 +3,6 @@ import { type ReactNode, useState } from "react";
 import type { FilesAnswer } from "../../api/client.js";
 import type { CheckAnswer } from "../../api/check.js";
 import { type DraftState, useDraftState } from "../../draft/store.js";
-import { owningPaths } from "../../tasks/drafted.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
 import { useWorkingTasks } from "../../tasks/working.js";
@@ -79,10 +78,7 @@ function FilesView({ task, commit, files, check, found, wanted }: FilesProps) {
   return (
     <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
       {editable(draft) ? (
-        <DraftCode
-          {...{ task, taskPaths: owningPaths(tasks, draft.files), choice, current: check.current }}
-          {...shown}
-        />
+        <DraftCode {...{ task, choice, current: check.current }} {...shown} />
       ) : (
         publishedCode(choice, files.data?.commit ?? commit, shown)
       )}

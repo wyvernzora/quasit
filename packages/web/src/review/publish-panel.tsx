@@ -5,7 +5,6 @@ import { Icon } from "../controls/icon.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { ReadFailure, Reading } from "../controls/read-failure.js";
 import { useSay } from "../controls/toast.js";
-import { changedTasks } from "../draft/overlay.js";
 import { RevertAll } from "../draft/revert-all.js";
 import type { DraftState } from "../draft/store.js";
 import { blockedText } from "../draft/words.js";
@@ -57,12 +56,7 @@ export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal,
           void publish({ message, files: owned.length, workflows: workflows ?? [], labelOf, say });
         }}
       >
-        <RevertAll
-          count={draft.files.size}
-          tasks={listed && changedTasks(draft.files, listed).rows.length}
-          close={focusTitle}
-          inPanel
-        />
+        <RevertAll count={draft.files.size} close={focusTitle} inPanel />
       </PublishSteps>
       {refusal && (
         <RefusalBox refusal={refusal}>

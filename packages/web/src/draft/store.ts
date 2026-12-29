@@ -125,6 +125,16 @@ export const typed = (path: string, text: string, published: string | undefined)
   writer.type(path, text, published);
 };
 
+/** Write a new task's `texts`, by path, into the draft; a failure rejects, and the draft is read again. */
+export const createFiles = async (texts: ReadonlyMap<string, string>) => {
+  try {
+    await writer.create(texts);
+  } catch (failed) {
+    void loadDraft();
+    throw failed;
+  }
+};
+
 /**
  * Revert the task at `path`, Published's tasks being at `published`: every file of the task's in the draft as it is
  * read, stored and unsent alike; `done` once that is stored.

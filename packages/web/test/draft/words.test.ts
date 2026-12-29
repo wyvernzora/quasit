@@ -78,26 +78,26 @@ test("the task header's chip counts the draft's files that are the task's", () =
   expect(draftChip(0)).toBe("Draft, unchanged here");
 });
 
-test("a revert asks first, counting the files and the tasks, and the toast says what it did", () => {
-  expect(revertTaskWords("helpdesk/route", 1)).toEqual({
+test("a revert asks first, counting the files, and the toast says what it did", () => {
+  expect(revertTaskWords("helpdesk/route", 1, false)).toEqual({
     title: "Revert helpdesk/route to Published?",
     body: "Its 1 changed file returns to the published version. This cannot be undone.",
     done: "Reverted helpdesk/route to Published.",
   });
-  expect(revertTaskWords("helpdesk/route", 3).body).toBe(
+  expect(revertTaskWords("helpdesk/new", 2, true)).toEqual({
+    title: "Remove helpdesk/new from the draft?",
+    body: "It is not published, so its 2 files are lost. This cannot be undone.",
+    done: "Removed helpdesk/new from the draft.",
+  });
+  expect(revertTaskWords("helpdesk/route", 3, false).body).toBe(
     "Its 3 changed files return to the published version. This cannot be undone.",
   );
-  expect(revertAllWords(4, 2)).toEqual({
+  expect(revertAllWords(4)).toEqual({
     title: "Revert every change?",
-    body: "4 changed files in 2 tasks return to the published version. This cannot be undone.",
+    body: "The draft's 4 changed files are discarded. This cannot be undone.",
     done: "Reverted all changes.",
   });
-  expect(revertAllWords(1, 1).body).toBe(
-    "1 changed file in 1 task returns to the published version. This cannot be undone.",
-  );
-  expect(revertAllWords(2, undefined).body).toBe(
-    "2 changed files return to the published version. This cannot be undone.",
-  );
+  expect(revertAllWords(1).body).toBe("The draft's 1 changed file is discarded. This cannot be undone.");
 });
 
 test("a revert that could not be stored says so, on the header button too", () => {

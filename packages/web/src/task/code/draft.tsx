@@ -13,8 +13,6 @@ interface Props extends Omit<Parameters<typeof draftBody>[0], "unread"> {
   readonly task: { readonly name: string; readonly path: string };
   /** The bar's name of the file, which chooses another. */
   readonly choice: ReactNode;
-  /** The directories of the tasks that own files, which decide which of them are the task's. */
-  readonly taskPaths: readonly string[];
 }
 
 /**
@@ -24,7 +22,7 @@ interface Props extends Omit<Parameters<typeof draftBody>[0], "unread"> {
  * be read, with a button that tries again; and Revert task while the draft holds a file of the task's. When Published's
  * files could not be read it says so, over the file when the draft holds it.
  */
-export function DraftCode({ task, taskPaths, choice, ...shown }: Props) {
+export function DraftCode({ task, choice, ...shown }: Props) {
   const draft = useDraftState();
   const changed = draft.files.size > 0;
   const unread = draft.status === "unread";
@@ -42,7 +40,7 @@ export function DraftCode({ task, taskPaths, choice, ...shown }: Props) {
         <div className={cn("text-[12.5px] font-semibold text-muted-foreground", changed && "text-draft-ink")}>
           {status}
         </div>
-        <RevertTask task={task} published={taskPaths} className="ml-auto" />
+        <RevertTask task={task} className="ml-auto" />
       </div>
       {shown.files.error !== undefined && (
         <div className="px-3 py-2.5">

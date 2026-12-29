@@ -3,7 +3,7 @@ import type { DraftFiles } from "../draft/server.js";
 import type { DraftState } from "../draft/store.js";
 
 import { unreadName } from "./directory.js";
-import type { TaskEntry } from "./entries.js";
+import type { TaskEntry, TasksAnswer } from "./entries.js";
 import { setOf } from "./sets.js";
 import type { WorkingTasks } from "./working.js";
 
@@ -21,9 +21,17 @@ export function owningTasks(tasks: Pick<WorkingTasks, "data" | "published">, fil
   return [...(tasks.data?.tasks ?? []), ...deleted];
 }
 
-/** The directories that decide which files are a task's, with those whose manifest the draft adds. */
-export const owningPaths = (tasks: Pick<WorkingTasks, "data" | "published">, files: DraftFiles) =>
-  pathsOf(owningTasks(tasks, files));
+/** The directories that decide which files are a task's, with those whose manifest the draft holds. */
+export const owningPaths = ({ data, published }: Pick<WorkingTasks, "data" | "published">) =>
+  pathsOf([...(published?.tasks ?? []), ...(data?.tasks ?? [])]);
+
+/** The directory of the task `name` when the draft deletes it: Published's task, or the one whose `unreadName` it is. */
+export function deletedPath(name: string, tasks: Pick<WorkingTasks, "published">, files: DraftFiles) {
+  const path =
+    deletedTasks(tasks, files).find(task => task.name === name)?.path ??
+    workingTasks([], files).find(each => unreadName(each) === name);
+  return deletesTask(files, path) ? path : undefined;
+}
 
 /** A task of the draft that is not among the tasks read, as its directory tells of it. */
 const unreadTask = (path: string, files: DraftFiles): TaskEntry => ({
@@ -71,6 +79,9 @@ export function shownTasks(working: WorkingTasks, draft: Pick<DraftState, "files
   const tasks = unread.map(path => unreadTask(path, stored)).reduce(placed, read);
   return { tasks, unread: new Set(unread), marks: draftMarks(files, tasks, working.published) };
 }
+
+/** Whether the draft adds the task at `path`, Published having none there. */
+export const isAdded = (published: TasksAnswer, path: string) => !pathsOf(published.tasks).includes(path);
 
 export type DraftMark = "In draft" | "Changed in draft";
 

@@ -8,9 +8,8 @@ import { revertAllWords } from "./words.js";
 import { RevertConfirm } from "./revert-confirm.js";
 
 interface Props {
-  /** How many files the draft changes, and how many tasks own any when the tasks are read. */
+  /** How many files the draft changes. */
   readonly count: number;
-  readonly tasks: number | undefined;
   readonly close: () => void;
   /** Whether it stands in a panel, as a button of the panel's, instead of closing the header's menu. */
   readonly inPanel?: boolean;
@@ -21,11 +20,11 @@ interface Props {
  * is read, every change another window stored meanwhile included, and says so once that is stored. Cancel puts focus
  * back on it.
  */
-export function RevertAll({ count, tasks, close, inPanel = false }: Props) {
+export function RevertAll({ count, close, inPanel = false }: Props) {
   const [asking, setAsking] = useState(false);
   const cancelled = useRef(false);
   const say = useSay();
-  const words = revertAllWords(count, tasks);
+  const words = revertAllWords(count);
   if (asking) {
     return (
       <RevertConfirm

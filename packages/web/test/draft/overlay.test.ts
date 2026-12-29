@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { changedTasks, deletesTask, ownFiles, taskChanges, taskRevert, without } from "../../src/draft/overlay.js";
+import { changedTasks, deletesTask, taskChanges, taskRevert, without } from "../../src/draft/overlay.js";
 
 /** A draft that changes each of `paths`, deleting none. */
 const changes = (...paths: string[]) => new Map(paths.map(path => [path, "changed"]));
@@ -100,7 +100,7 @@ test("a task the draft adds owns its files apart from the task that holds it, wi
     other: 0,
   });
   expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(1);
-  expect(ownFiles(files, "tasks/billing", taskPaths)).toEqual(["tasks/billing/task.ts"]);
+  expect(taskChanges(files, "tasks/billing/refunds", taskPaths)).toBe(2);
   expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/refunds/task.ts", files)).toBe(false);
   expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/task.ts", files)).toBe(true);
 });
@@ -110,6 +110,6 @@ test("a task the draft deletes still owns its files, so that reverting it brings
     ["tasks/billing/task.yaml", null],
     ["tasks/billing/task.ts", null],
   ]);
-  expect(ownFiles(files, "tasks/billing", taskPaths)).toEqual(["tasks/billing/task.yaml", "tasks/billing/task.ts"]);
+  expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(2);
   expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/task.yaml", files)).toBe(true);
 });

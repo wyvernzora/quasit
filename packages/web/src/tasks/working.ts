@@ -15,9 +15,9 @@ export const publishedTasks = () => get<TasksAnswer>("/tasks");
 /** The tasks of the working state, which the page shows wherever it lists or describes tasks. */
 export interface WorkingTasks {
   /** The tasks as last read, or Published's when no read with the draft's changes succeeded at this commit. */
-  readonly data?: TasksAnswer | undefined;
+  readonly data: TasksAnswer | undefined;
   /** Published's own, which tell a task the draft adds from one it changes. */
-  readonly published?: TasksAnswer | undefined;
+  readonly published: TasksAnswer | undefined;
   /** Why the last read failed, while `data` is what was read before. */
   readonly error?: string | undefined;
   /** Whether what is held answers for the files the draft stores now, not for those it stored before. */
@@ -31,7 +31,8 @@ interface Wanted {
   readonly text: string;
 }
 
-let state: WorkingTasks = { settled: false };
+const unread: WorkingTasks = { data: undefined, published: undefined, settled: false };
+let state = unread;
 let asked: Wanted | undefined;
 let latest = 0;
 const listeners = new Set<() => void>();
@@ -98,7 +99,7 @@ function follow() {
     asked = want;
     return;
   }
-  change(sameCommit ? { ...state, settled: false } : { settled: false });
+  change(sameCommit ? { ...state, settled: false } : unread);
   void read(want, want.files.size > 0 ? state.published : undefined);
 }
 

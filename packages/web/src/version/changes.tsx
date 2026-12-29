@@ -51,7 +51,7 @@ export function Changes({ draft, close }: Omit<Props, "answer">) {
             ))}
             {changed.other > 0 && <div className={row}>{rowWords("folder", "Other files", changed.other)}</div>}
           </div>
-          <RevertAll count={draft.files.size} tasks={changed.rows.length} close={close} />
+          <RevertAll count={draft.files.size} close={close} />
         </>
       )}
     </div>

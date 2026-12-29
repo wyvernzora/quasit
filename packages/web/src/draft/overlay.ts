@@ -36,12 +36,6 @@ export const workingTasks = (published: readonly string[], files: DraftFiles) =>
   ]),
 ];
 
-/** Which of a draft's `files` are the task's at `path`: those whose nearest task of the working state it is. */
-export const ownFiles = (files: DraftFiles, path: string, published: readonly string[]) => {
-  const tasks = workingTasks(published, files);
-  return [...files.keys()].filter(each => ownerOf(each, tasks) === path);
-};
-
 /** Reverting the task at `path`: every file of the working state's that the task owns. */
 export const taskRevert =
   (path: string, published: readonly string[]): Revert =>
@@ -70,7 +64,7 @@ export function ownerCounts(files: DraftFiles, published: readonly string[]) {
  * has no changes, as a task's page then shows Published.
  */
 export const taskChanges = (files: DraftFiles, path: string | undefined, published: readonly string[]) =>
-  files.size === 0 ? undefined : path === undefined ? 0 : ownFiles(files, path, published).length;
+  files.size === 0 ? undefined : path === undefined ? 0 : (ownerCounts(files, published).get(path) ?? 0);
 
 /**
  * The header menu's rows for a draft's `files`: each task of the working state that owns any, by name, with how many it

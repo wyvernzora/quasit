@@ -4,6 +4,7 @@ import { Page, PageHeader } from "../controls/page-header.js";
 import { Note, PanelTitle } from "../controls/panel.js";
 
 import type { DraftMark } from "./drafted.js";
+import { NewTask } from "./create/new-task.js";
 import { emptyText, inSet, readFailure } from "./sets.js";
 import { TaskSetsPanel } from "./sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./entries.js";
@@ -92,7 +93,7 @@ export function TaskList({ rows, marks, set, error, settingsError }: Props) {
   const shown = rows?.filter(row => inSet(row.task.name, set) && shows(row, usage)) ?? [];
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" />
+      <PageHeader title="Tasks" actions={<NewTask set={set} />} />
       {settingsError && <p className="text-muted-foreground">The workflows could not be read: {settingsError}</p>}
       {error !== undefined && (
         <Note title={readFailure(error, rows !== undefined)} alert>

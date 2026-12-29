@@ -86,23 +86,35 @@ export function buttonWords(
 /** The header button's second line while a write or a revert of the draft failed, in the bad colour. */
 export const notStored = (reverting: boolean) => (reverting ? "Revert not stored" : "Change not saved");
 
-/** "returns" for one file, "return" for more, after a count of files. */
-const returns = (count: number) => (count === 1 ? " returns" : " return") + " to the published version.";
+/** The question before a task only the draft has is reverted, which removes it, and what the toast says after. */
+const removeTaskWords = (task: string, count: number) => ({
+  title: "Remove " + task + " from the draft?",
+  body:
+    "It is not published, so its " +
+    fileCount(count) +
+    (count === 1 ? " is" : " are") +
+    " lost. This cannot be undone.",
+  done: "Removed " + task + " from the draft.",
+});
 
-/** The question before a task is reverted, and what the toast says after. */
-export const revertTaskWords = (task: string, count: number) => ({
+/** The question before a task Published has is reverted, and what the toast says after. */
+const restoreTaskWords = (task: string, count: number) => ({
   title: "Revert " + task + " to Published?",
-  body: "Its " + changedFiles(count) + returns(count) + " This cannot be undone.",
+  body:
+    "Its " +
+    changedFiles(count) +
+    (count === 1 ? " returns" : " return") +
+    " to the published version. This cannot be undone.",
   done: "Reverted " + task + " to Published.",
 });
 
-/** The question before every change is reverted, counting the tasks that own changed files when known, and the toast after. */
-export const revertAllWords = (count: number, tasks: number | undefined) => ({
+/** What Revert task asks and says of a task only the draft has, `added`, or one Published has. */
+export const revertTaskWords = (task: string, count: number, added: boolean) =>
+  added ? removeTaskWords(task, count) : restoreTaskWords(task, count);
+
+/** The question before every change is reverted, and the toast after. */
+export const revertAllWords = (count: number) => ({
   title: "Revert every change?",
-  body:
-    changedFiles(count) +
-    (tasks === undefined ? "" : " in " + counted(tasks, "task")) +
-    returns(count) +
-    " This cannot be undone.",
+  body: "The draft's " + changedFiles(count) + (count === 1 ? " is" : " are") + " discarded. This cannot be undone.",
   done: "Reverted all changes.",
 });

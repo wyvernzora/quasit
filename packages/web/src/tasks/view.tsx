@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
 
 import { taskChanges } from "../draft/overlay.js";
-import type { DraftFiles } from "../draft/server.js";
-import { draftState, loadDraft, useDraftState } from "../draft/store.js";
+import { focusNearest } from "../draft/revert-task.js";
+import { type DraftState, draftState, loadDraft, useDraftState } from "../draft/store.js";
+import { useSay } from "../controls/toast.js";
 import { type Route, renamedHash } from "../routes/hashes.js";
 import type { SettingsStore } from "../settings/use-document.js";
 import { TaskPage } from "../task/page.js";
 import { usePublished } from "../version/published.js";
 
-import { owningTasks, pathsOf, shownTasks } from "./drafted.js";
+import { createdText, takeCreated } from "./create/created.js";
+import { owningPaths, shownTasks } from "./drafted.js";
 import { rowInView, type TaskEntry, type TaskRow, taskRows } from "./entries.js";
 import { missingTaskPage } from "./missing.js";
 import { TaskList } from "./list.js";
@@ -44,9 +46,7 @@ export function TasksView({ active, at, settings }: Props) {
           settingsError={settingsError}
         />
       </div>
-      {at.task !== undefined && (
-        <OpenTask name={at.task} {...{ at, active, settings, tasks, files: draft.files, shown, rows }} />
-      )}
+      {at.task !== undefined && <OpenTask name={at.task} {...{ at, active, settings, tasks, draft, shown, rows }} />}
     </>
   );
 }
@@ -54,13 +54,14 @@ export function TasksView({ active, at, settings }: Props) {
 interface Open extends Props {
   readonly name: string;
   readonly tasks: WorkingTasks;
-  readonly files: DraftFiles;
+  readonly draft: DraftState;
   readonly shown: ReturnType<typeof shownTasks>;
   readonly rows: readonly TaskRow[] | undefined;
 }
 
 /** The page of the task the address names, or that there is none. */
-function OpenTask({ name, at, active, settings, tasks, files, shown, rows = [] }: Open) {
+function OpenTask({ name, at, active, settings, tasks, draft, shown, rows = [] }: Open) {
+  const { files } = draft;
   const row = useRowInView(rows, name);
   const commit = useShownCommit(tasks);
   useEffect(() => {
@@ -68,9 +69,9 @@ function OpenTask({ name, at, active, settings, tasks, files, shown, rows = [] }
       void loadDraft();
     }
   }, [name]);
-  const paths = pathsOf(owningTasks(tasks, files));
+  useCreatedNews(row?.task.name);
   if (!shown || !row) {
-    return missingTaskPage({ name, tasks, files, paths });
+    return missingTaskPage({ name, tasks, files });
   }
   const { path } = row.task;
   return (
@@ -84,7 +85,8 @@ function OpenTask({ name, at, active, settings, tasks, files, shown, rows = [] }
       active={active}
       settings={settings}
       error={tasks.error}
-      changed={taskChanges(files, path, paths)}
+      published={tasks.published}
+      changed={taskChanges(files, path, owningPaths(tasks))}
     />
   );
 }
@@ -93,6 +95,17 @@ function OpenTask({ name, at, active, settings, tasks, files, shown, rows = [] }
 function useShownCommit({ data }: WorkingTasks) {
   const { answer } = usePublished();
   return data?.commit ?? answer?.commit;
+}
+
+/** Says that a task was created once its page shows it, the focus having gone with the dialog that created it. */
+function useCreatedNews(shown: string | undefined) {
+  const say = useSay();
+  useEffect(() => {
+    if (shown !== undefined && takeCreated(shown)) {
+      say(createdText(shown), "draft");
+      focusNearest();
+    }
+  }, [shown]);
 }
 
 /** The row of the task the address names; as its manifest renames it, its page stays and the address follows. */

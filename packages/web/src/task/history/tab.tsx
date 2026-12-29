@@ -1,15 +1,17 @@
 import { ReadFailure } from "../../controls/read-failure.js";
 import { commitHash } from "../../routes/hashes.js";
-import type { TaskEntry } from "../../tasks/entries.js";
-import { unlistedText } from "../../tasks/unlisted.js";
+import type { TaskEntry, TasksAnswer } from "../../tasks/entries.js";
 
 import { comparedWith, type HistoryState, selection } from "./pages.js";
 import { CommitDiff } from "./commit-diff.js";
 import { HistoryList } from "./list.js";
+import { historySource } from "./source.js";
 import { useHistory } from "./use-pages.js";
 
 interface Props {
   readonly task: TaskEntry;
+  /** Published's tasks, once they are read. */
+  readonly published: TasksAnswer | undefined;
   /** The commit the server runs, `undefined` when it reads a working tree. */
   readonly commit: string | undefined;
   /** Whether the tasks view is shown, the only time the tab reads. */
@@ -20,31 +22,27 @@ interface Props {
 
 const muted = "text-muted-foreground";
 
-/**
- * A task's History tab: the commits that changed its directory, beside what the selected one changed. A server that
- * reads a working tree has no commits, and a task without a `path` has no directory whose commits it could list, for
- * the reason the task list gives.
- */
-export function TaskHistory({ task, commit, shown, wanted }: Props) {
-  if (commit === undefined) {
-    return <p className={muted}>The server runs the working tree, so this task has no published commits.</p>;
+/** A task's History tab: the commits that changed its directory, beside what the selected one changed. */
+export function TaskHistory({ task, published, commit, shown, wanted }: Props) {
+  const source = historySource(task, commit, published);
+  if ("none" in source) {
+    return <p className={muted}>{source.none}</p>;
   }
-  if (task.unlisted !== undefined) {
-    return <p className={muted}>{unlistedText(task.unlisted)}</p>;
-  }
-  return <Commits name={task.name} dir={task.path} shown={shown} wanted={wanted} />;
+  return <Commits name={task.name} {...source} shown={shown} wanted={wanted} />;
 }
 
 interface CommitsProps {
   readonly name: string;
+  /** The task's name in Published, which the draft may have changed. */
+  readonly published: string;
   readonly dir: string;
   readonly shown: boolean;
   readonly wanted: string | undefined;
 }
 
 /** The task's commits, read page by page, and the one selected. */
-function Commits({ name, dir, shown, wanted }: CommitsProps) {
-  const { state, ask } = useHistory(name, shown, wanted);
+function Commits({ name, published, dir, shown, wanted }: CommitsProps) {
+  const { state, ask } = useHistory(published, shown, wanted);
   const index = selection(state, wanted);
   const selected = index === undefined ? undefined : state.commits[index]?.commit;
   const base = index === undefined ? undefined : comparedWith(state, index);

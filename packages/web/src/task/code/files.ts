@@ -53,7 +53,7 @@ export function taskFiles(
   { name: task, path: directory }: { readonly name: string; readonly path: string },
   { published, draft, tasks: read }: FileSources,
 ): TaskFile[] {
-  const tasks = workingTasks(owningPaths(read, draft), draft);
+  const tasks = workingTasks(owningPaths(read), draft);
   const deployed = new Map(Object.entries(published));
   const files = new Map([...deployed, ...draft]);
   const names = [...files.keys()]
