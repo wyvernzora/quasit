@@ -286,8 +286,8 @@ it("takes a report while a call of the task is under way, though none of them wa
   const saved = [...only(records, 0, 1, 2), ...moved];
   expect(outline(saved).slice(3)).toEqual(["5 open 0/1/0", "6 result 0/1/0 succeeded"]);
   // `other` runs out of time while `a` is under way, and the root then waits for `child` alone.
-  const revisions = family.map(one => (one.manifest.name === "other" ? limited(one, { timeoutMs: 60 }) : one));
-  const slow = hostTool("t/a", () => setTimeout(150, {}));
+  const revisions = family.map(one => (one.manifest.name === "other" ? limited(one, { timeoutMs: 250 }) : one));
+  const slow = hostTool("t/a", () => setTimeout(500, {}));
   const made = world(handlers);
   const again = { ...made, revisions, tools: [slow, ...(made.tools ?? []).slice(1)] };
   await expect(attempt(again, saved).result).resolves.toEqual({ ended: ["fulfilled", "rejected"] });
