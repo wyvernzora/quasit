@@ -33,6 +33,8 @@ export interface LibraryOptions {
    * for background jobs.
    */
   readonly sessions?: number;
+  /** How long a query that lists runs or steps may take before the library gives it up. */
+  readonly queryTimeoutMs?: number;
 }
 
 export const defaults = {
@@ -40,18 +42,20 @@ export const defaults = {
   concurrency: 10,
   pollingIntervalMs: 250,
   sessions: 10,
+  queryTimeoutMs: 30_000,
 } as const;
 
 export type LibrarySettings = Required<LibraryOptions>;
 
 /** Local execution only: no Conductor key, enterprise feature or export is configured. */
-export function libraryConfig({ url, epoch, sessions }: Omit<LibrarySettings, "concurrency">) {
+export function libraryConfig({ url, epoch, sessions, queryTimeoutMs }: Omit<LibrarySettings, "concurrency">) {
   return {
     name: applicationName,
     applicationVersion: epoch,
     executorID: executorName,
     systemDatabaseUrl: url,
     systemDatabasePoolSize: sessions,
+    observabilityQueryTimeoutMs: queryTimeoutMs,
     maxConcurrentQueueDispatches: 1,
     enableOTLP: false,
     logLevel: "warn",

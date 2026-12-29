@@ -20,7 +20,7 @@ export const sessionsPerWorker = librarySessions + localChangePool.max;
 const graceMs = 5_000;
 
 /** What a test may change about a launch. */
-export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency"> & StartUpOptions;
+export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency" | "queryTimeoutMs"> & StartUpOptions;
 
 /** Why this process opens no worker: the library keeps its runtime in globals, so it has one, or failed to launch one. */
 let refusal: Error | undefined;
