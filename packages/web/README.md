@@ -2,19 +2,21 @@
 
 The web page that [`quasit serve`](../server/README.md#web-page) serves at `/ui/` on its API port.
 It is a client of the server's [HTTP API](../server/README.md#http-api) and holds no engine logic:
-every run, check and save is a request to the server.
+every run, check and write is a request to the server.
 
 ## Build and run
 
 `corepack pnpm run build` at the root builds the page into `dist/page`, where the server finds it.
-Then serve a workspace with the API and open `http://127.0.0.1:8081/ui/`:
+Then serve a branch of a workspace's git repository with the API and open
+`http://127.0.0.1:8081/ui/`:
 
 ```sh
-node packages/server/dist/main.js serve --workspace <path> --memory --api-port 8081 --overlays --save
+node packages/server/dist/main.js serve --workspace <path> --ref main --publish --overlays --memory --api-port 8081
 ```
 
-Without `--overlays` the editor can check and run the files only as they are saved. Without
-`--save` it cannot save, and says so.
+`--ref` and `--publish` give the server [a draft](#the-draft), without which the page edits no
+task's code, though it still changes the workflows, the connections and their secrets;
+`--overlays` lets it list, check and test the tasks with the draft's changes.
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
@@ -38,10 +40,8 @@ nothing does. Dashboard and Settings are not built yet: each shows its title and
 sidebar**, at the sidebar's foot, folds it to its icons, without the count, and back; the browser's
 `localStorage` keeps the choice across a reload.
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
-The [editor](#editor) has no entry of its own: it is at `#files`, which no screen links to. Nor has
-the [draft's review](#draft-review), at `#draft`, which the header opens. Any other address opens the
-runs. The runs, the tasks, the workflows, the connections and the editor stay
-mounted when another screen is shown, so each keeps what it holds, some of it only until the page
+The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
+other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds, some of it only until the page
 shows [another commit](#the-deployed-commit); the notifications and the draft's review are drawn only while
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
@@ -52,6 +52,8 @@ done.
 A screen that throws while it renders shows the error and **Reload the page** in its place, and only
 there: the sidebar, the header and the other screens stay as they are, and opening another address
 shows its screen again.
+The page shows every text it receives as text: it builds no markup, link or code from a task, a run or
+a message.
 
 The header starts with the version the page shows, read from `GET /commit` when the page loads and
 [followed](#the-deployed-commit) from then on: **Published** and the first seven characters of the commit the server runs, or **Working
@@ -64,17 +66,15 @@ Published, with the commit's first seven characters and the day and time it was 
 Dec, 17:05"; then, on a server that keeps a draft, why a write or a revert could not be stored, with
 **Try again**; then, under **Changed in the draft**, a row per task of the working state that owns
 changed files, by the rule that decides which task a file belongs to, with "1 file" or "3 files" at
-the right, a task `GET /tasks` lists linking to its Code tab and one the draft adds named by its
-directory under `tasks/`; the files no task owns as one **Other files** row; and **Revert all
+the right, linking to its Code tab; the files no task owns as one **Other files** row; and **Revert all
 changes…**. Without changes it says "No changes. Editing a task's code starts a draft." A server
-that keeps no draft shows Published alone. The draft is read again each time the menu opens, and a
-read that failed shows there with **Try again**. The menu stays within the window: its rows scroll
+that keeps no draft shows Published alone. The draft is read again each time the menu opens, and
+while no tasks could be read it says why, with **Try again**. The menu stays within the window: its rows scroll
 and **Revert all changes…** stays under them. Arrow keys, Home and End move between the menu's
 links and buttons, a confirm's buttons included, and Escape or a click outside closes it. Beside it,
 while the draft changes any file, **Review**, solid violet, opens the
 [draft's review](#draft-review). Then comes a box to ask for a change to the code, disabled and marked
-**Planned**, since asking is not available yet. Then comes the page's last notice, such as an answer
-added to the test plan. On the right, when [`GET /settings`](../server/README.md#settings) lists
+**Planned**, since asking is not available yet. On the right, when [`GET /settings`](../server/README.md#settings) lists
 problems, a warning button counts them ("1 problem", "2 problems") and opens the
 [notifications](#notifications) narrowed to them. With no problem it shows nothing. The count comes
 from the settings document, read when the page loads and when the [notifications](#notifications),
@@ -95,8 +95,8 @@ each font's SIL Open Font License beside it in `dist/page/assets/`. The icons ar
 shadcn ships them, changed only in formatting and import paths, so that directory alone is exempt
 from the file-length limit and the project's own lint rules. The screens share the console's page pieces
 built on them: the breadcrumb and title row, tabs, panels, chips, buttons, status marks, links and
-tables. The tasks and runs screens use these and the theme's colours only. The editor keeps its own
-style sheet, `src/page.css`, and stays light in either scheme.
+tables. The tasks and runs screens use these and the theme's colours only, but for a model's
+conversation on a run's page, which has its own rules in `src/page.css`.
 
 ### The deployed commit
 
@@ -111,10 +111,9 @@ version, the settings document with its problems, and every screen, each made an
 an open task's files, check and history, and the files kept of each commit. A publish from this page,
 one from another window and a pull so all end alike, the last two at the page's next read of the
 draft: nothing asks on a timer. A screen made anew drops what it held inside it, such as an open
-drawer with a connection's typed secret, a new workflow's form, the task name typed for the
-[editor](#editor)'s test run or a list's filters. What the console keeps when another screen is shown
-is not a screen's and stays: the draft's texts, a saved workflow's form with what was typed into it,
-and the editor's changes and test plan. An answer with the same commit changes nothing, and so does
+drawer with a connection's typed secret, a new workflow's form or a list's filters. What the console keeps when another screen is shown
+is not a screen's and stays: the draft's texts, and a saved workflow's form with what was typed into
+it. An answer with the same commit changes nothing, and so does
 a read that fails, which the next read of the draft tries again.
 
 ## The draft
@@ -154,20 +153,23 @@ no draft words. While anything typed or reverted is not stored, a pause pending,
 or a failure standing, closing or reloading the page asks first.
 
 A file belongs to the nearest task of the working state that holds it: Published's tasks, each one
-whose `task.yaml` the draft adds, and each one it deletes, which still owns its files so that it can
-be reverted. A task the draft adds inside another is its own, and stays when the other is reverted.
+whose `task.yaml` the draft holds, and so each one it adds and each one it deletes, which still owns
+its files so that it can be reverted. A task the draft adds inside another is its own, and stays when the other is reverted.
 
-**Revert task**, in a task's Code tab bar while the draft holds a file of the task's own, and on the
-page of a task the draft deletes, asks "Revert <task> to Published? Its 1 changed file returns to
-the published version. This cannot be undone." with **Revert task** and **Cancel**. **Revert all
-changes…**, in the header's menu and on the [review](#draft-review), asks "Revert every change? 3 changed files in 2 tasks return to
-the published version. This cannot be undone." with **Revert all** and **Cancel**. Confirmed, a
+**Revert task**, in a task's Code tab bar while the draft holds a file of the task's own, on the
+page of a task the draft deletes, and on that of a new task that could not be stored, asks "Revert <task> to Published? Its 1 changed file returns to
+the published version. This cannot be undone." with **Revert task** and **Cancel**. It is not offered while Published's
+tasks could not be read, as nobody knows then what a revert would leave. For a task only the draft has, which the
+revert removes, it asks "Remove <task> from the draft? It is not published, so its 2 files are lost.
+This cannot be undone." **Revert all
+changes…**, in the header's menu and on the [review](#draft-review), asks "Revert every change? The draft's 3 changed files are
+discarded. This cannot be undone." with **Revert all** and **Cancel**. Confirmed, a
 revert drops the page's texts it covers, waits for a write in flight to be answered, reads the
 draft, takes out of what it read every file of the task, or every file, lays the page's other texts
 over it and writes that over the version read, never a deletion of the draft; a file another window
 added to the task meanwhile goes too, and after a `409` it reads and writes once more, a second
-refusal being a failure. Only once it is stored does the toast say "Reverted <task> to Published."
-or "Reverted all changes." A revert that could not be stored stays pending, is shown as reverted,
+refusal being a failure. Only once it is stored does the toast say "Reverted <task> to Published.",
+"Removed <task> from the draft." or "Reverted all changes." A revert that could not be stored stays pending, is shown as reverted,
 and says so in the header, the menu and the Code tab's bar with **Try again**, which reads and
 writes it again with the texts typed meanwhile. A write in flight when a revert is confirmed may
 already have stored a file the revert covers, which the revert then takes out; refused with a `409`,
@@ -204,7 +206,7 @@ by the check stands, the panel shows that check.
 
 **Publish**'s panel names the workflows of the settings document whose task, or a task it reaches
 through bindings, owns a changed file, switched off or not; a workflow that only polls such a task is
-not named. While the tasks cannot be read, as those of a deployed commit that does not load, the
+not named. While no tasks could be read, as when the deployed commit does not load, the
 panel says why, with **Try again**, and that the workflows are therefore not named; files are then
 counted in their directories, and the rest works, so that a draft that repairs such a commit can be
 published here. The server does not answer such a commit's files either, so the changed files are
@@ -472,7 +474,7 @@ on a daily schedule. **Create workflow, applies now** saves it switched on and o
 
 ## Tasks
 
-The tasks screen, `#tasks`, lists the tasks of [`GET /tasks`](../server/README.md#http-api) beside a
+The tasks screen, `#tasks`, lists the [working state's tasks](#the-working-states-tasks) beside a
 **Task sets** panel. A task's set is its name without the last segment, and every prefix of a set is
 a set too; a task whose name has one segment is in no set. The panel lists **All tasks** and then the
 sets as a tree, each indented under its parent with its last segment, a tile of its first two letters
@@ -487,15 +489,80 @@ task's page, the full name as its tooltip, with the description beneath; the set
 face, as a link to the list narrowed to it; its kind, **TypeScript**, **Prompt** or the driver's own
 name; who starts it, as the workflows of the settings document that start it and those whose trigger
 polls it, marked "(polls)", or **Told about failures** for the failure task; and the other tasks that
-bind it, each by the last segment of its name with the full name as its tooltip. An empty cell shows a dash. With no row to show, the table reads **No tasks match**, then
+bind it, each by the last segment of its name with the full name as its tooltip. While the draft
+changes any file a last column, **Last changed**, marks in the draft's violet a task the draft adds
+"In draft" and one it changes "Changed in draft", or either "In draft" while Published's tasks could
+not be read; the server gives no date for the others. An empty
+cell shows a dash. With no row to show, the table reads **No tasks match**, then
 "Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
 task." for the unused across all tasks. A workspace that does not load is answered `400`: the screen
-shows the server's message, and the header's problems button opens the details. The tasks are read
-when the page loads, each time the screen is opened and when the page shows
-[another commit](#the-deployed-commit), and the settings document is read with them.
+shows the server's message, and the header's problems button opens the details.
+
+### The working state's tasks
+
+The task list, a task's page with its test panel, the header's menu and the
+[draft's review](#draft-review) show the tasks as [the draft](#the-draft) has them: with files in the
+draft, those `POST /tasks` answers for them as the overlay, and otherwise those of
+[`GET /tasks`](../server/README.md#http-api). One store, `src/tasks/working.ts`, reads them for all
+of these: once the draft was first read, or could not be, again when a write or a read of the draft
+leaves other files stored in it, never for text not stored yet, when the page shows
+[another commit](#the-deployed-commit), and each time the tasks screen is opened. An answer for an
+earlier state of the draft is dropped. The runs screen, the workflows and the connections describe
+what is deployed, so they list the tasks of `GET /tasks` whatever the draft holds.
+
+A read that is refused, as when a `task.yaml` no longer parses, leaves the tasks read before in
+place, less any that is neither in Published nor in the stored draft any more, or those of
+`GET /tasks` when none were, and the list and an open task's page say why over them, and that they may
+not be up to date, so the editor stays open on the file to repair. A directory whose `task.yaml` the
+draft holds and that is not among those tasks, as a new task's is once the page was reloaded
+meanwhile, is still listed, last in its set and marked "In draft", also when no tasks could be read
+at all. It goes by its directory's name with a `~` before the last segment, as in `ops/~new`, which
+no task's name can hold, in the list, the header's menu and its address alike: `#tasks/ops%2Fnew` is
+the task so named and nothing else. While its page is open the address follows once it is read, or
+no longer is, except when another commit is deployed meanwhile: the page then says that there is no
+such task until it is opened from the list again. Its description says "The tasks could not be read with it", and its page has the Code
+tab alone, without the test panel, and asks the server nothing by the task's name. After a refresh
+that fails the page goes by the tasks it read before: a task whose manifest is gone from the draft
+since can still be shown owning files, the header menu's link to a task the draft deletes can lead
+to a page that says there is no such task, and **New task** can stay offered on an older list of
+Published's tasks. On a server started without `--overlays` the tasks of `GET /tasks` stay, with a
+sentence that says so.
+
+### New task
+
+On a server that keeps a draft, while the last read of the draft and that of its tasks succeeded, no
+read of the tasks is under way for a draft stored since, everything typed or reverted is stored and
+Published's tasks are known, the list has **New task**, or "New task in <set>" while it is narrowed
+to a set, except a set that holds none of the tasks shown or that a task's files cannot go into. It
+opens a dialog that asks for the **Name** and the **Kind**, TypeScript or Prompt. The name is one
+segment of the task's: letters, digits, hyphens, underscores and dots, not starting with a dot, not
+`cases`, and short enough for the 1,024 bytes a draft allows a file's path. It is refused when a
+task of the working state or of Published has the full name or the directory, when the draft holds a
+file there, when it is a task file's, `task.yaml`, `task.ts` or `task.md`, which can be no directory
+of a task or a set, and when it is the name of a mount. **Create in draft** is off while the name is
+refused; Escape or **Cancel** closes the dialog, and the focus goes back to the button. The dialog
+also closes when **New task** is no longer offered and when the address changes.
+
+Create writes two files into the draft, as typing does but without the pause:
+`tasks/<set>/<name>/task.yaml`, with a placeholder description, an input and an output that are
+empty objects and no tools, and `task.ts`, which returns an empty object, or for a prompt `task.md`,
+one sentence. They are sent in one request, over the draft as the page last knew it, and never
+again: when it is refused or not answered, the page stays where it is and reads the draft
+again, and the tasks when it or the deployed commit is another, and a toast says "The draft was changed elsewhere, and the task <name> was not created."
+after a `409` `conflict`, or else why. Only when something typed or reverted meanwhile is being written is the
+draft not read then: a revert's write begins with a read of its own and a typed text's reads the draft when the server refuses it as a `conflict`, and when that write
+fails otherwise the page shows the draft as it last knew it until the next read. Both pass the check and can be tested with the input `{}`; a
+prompt's manifest names `openai/gpt-4.1`, since it must name a model, so its test needs that model's
+provider. Once the draft is stored the page goes to the new task's Code tab, which says that it is
+reading the tasks until they are read; then a toast says "Created <name> in <set>, in the draft.
+Published is unchanged." When the address is another by then than it was at **Create in draft**,
+the page stays where it is and only the toast says so.
+
+### A task's page
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
-`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
+`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. When the draft
+gives the task another name in its manifest, the page stays and the address follows. A further
 segment names a tab, **Overview**, **Code**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
@@ -517,25 +584,36 @@ segment, and the property names its `with` pins; with nothing it says it is gran
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
 **Show all** with the count.
 
-The **Code** tab fills the page below the tabs with the task's code beside a test panel; each scrolls
-on its own. Over the code a bar names the file, the task's last segment then `task.ts` or `task.md`,
-and the version it is, in the words of the workflow page's Code tab, which it reads the file as; the
-code has line numbers and highlighting, read-only. On a server that keeps a draft, once the draft is
-read, the code is the working state's, as the draft has the file or else as Published has it, in an
+The **Code** tab fills the page below the tabs with one of the task's files beside a test panel; each
+scrolls on its own. Over the file a bar names it, the task's last segment then its path in the
+task's directory, in a select that lists every file of the task in the working state: `task.ts` or
+else `task.md`, its implementation, then `task.yaml`, then the others by path, its saved cases
+included, but not those of a task in a directory inside its own. The address names the file, as in
+`#tasks/<name>/code/cases/late.json`, each segment escaped, and none for the implementation, so the
+browser's Back returns to the file before; a file the task does not have is said to be missing. The
+tab keeps its file while another tab is in view. Files cannot be added, renamed or deleted one by
+one. Beside the name the bar says the version it is, in the words of the workflow page's Code tab;
+the file has line numbers and is highlighted by its extension, `.ts`, `.js`, `.json`, `.yaml`, `.yml`
+or `.md`, read-only. On a server that keeps a draft, once the draft is
+read, the text is the working state's, as the draft has the file or else as Published has it, in an
 editor whose changes go into [the draft](#the-draft); its bar says "Published. Editing starts a
 draft." without changes, else "Draft, holds this file" or "Draft, does not hold this file", on the
 draft's violet, or "Saving to the draft…", or why a write or a revert could not be stored, with
 **Try again**, or, before the draft is first read, why it could not be, with **Try again**; and
-**Revert task** while the draft holds a file of the task's. A task whose `task.yaml` the draft
-deletes is not in the working state, and its page says the draft deletes it, with **Revert task**.
+**Revert task** while the draft holds a file of the task's. When Published's files
+cannot be read the tab says why, with **Try again**, over the files the draft holds, which can still
+be edited. A task whose `task.yaml` the draft
+deletes is not in the working state, and its page says the draft deletes it, with **Revert task**;
+while Published's tasks could not be read the page is at its directory's name with the `~`, as the header's menu links it, without the button.
 Under it, **Problems** lists what
 [`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
 the task with the longest directory that holds its file, since a task's directory may hold other
 tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
 need; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
 how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
-"Note", the file as the bar names it and its line, and the checker's message. A line the task's file
-names in an error is marked red, and a diagnostic of `task.yaml` links to Overview. The check is of
+"Note", the file as the bar names it and its line, and the checker's message. A line of the file
+in view that an error names is marked red, and each row links to the file it names and shows its
+line. The check is of
 the working state: the draft's files as the page has them, changes not yet stored included, sent as
 the overlay, and nothing while there are no changes. It is made again a second after typing pauses,
 one at a time, the newest wanted going once the one in flight answers. Lines are marked only from
@@ -558,8 +636,8 @@ or **From run** when the panel was opened from a run. **Calls this run can make*
 through what the task may call, a called task's own targets nested under it, a task already above
 itself on its path drawn once more with "Calls back into a task already above it." and not
 followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
-says that a tool not listed is refused and a task not listed runs. The rows are Published's
-manifests', so while the draft changes a `task.yaml` a note under them says so. The server sets a
+says that a tool not listed is refused and a task not listed runs. The rows are the
+[working state's](#the-working-states-tasks) manifests'. The server sets a
 mode per target, so every row of one target shares its select: a task
 is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
 target the source run recorded an answer for may also be **Pinned**. A row says
@@ -636,7 +714,9 @@ failure task, or "Nothing uses it yet." when none applies; **New workflow** open
 starts the task, at `#workflows/new?task=<name>`. A read of the settings that fails shows the
 error and **Try again** above what was read before, as the workflows list does.
 
-The **History** tab lists, under **Published commits**, the commits that changed the task's
+The **History** tab of a task only the draft has says that the task is not published yet, and every
+task's that the history can be shown once the tasks of the deployed commit are read, while they are
+not. Any other task's, asked for by the name Published has for its directory, lists, under **Published commits**, the commits that changed the task's
 directory from [`GET /history`](../server/README.md#http-api), newest first: each commit's first
 seven characters, its subject, and its date ("Today 09:15", "12 Dec", with the year in another year). The newest is selected;
 selecting another puts it in the address as `#tasks/<name>/history/<commit>`, so a reload and the
@@ -757,34 +837,3 @@ connection, and then, in a second request, deletes its secret unless another con
 secret another window gives a second connection between the two requests is deleted too, and that
 connection is broken until its secret is typed again. A name the document does not hold says
 "Connection not found" and links back.
-
-## Editor
-
-The editor, at `#files`, lists the workspace's task files from `GET /files` and opens each in CodeMirror, with
-TypeScript, YAML or Markdown highlighting by extension. Changes, new files and deletions are kept
-in the browser's `localStorage` as an overlay over the files on disk, so they survive a reload and
-reach the disk only through Save. Each change keeps the server's text it was made from. Each changed
-file is marked, and can be reverted alone or with all the others.
-
-When the server's file no longer is the text a change was made from, because it changed on disk or
-because another workspace is now served on the same port, the change is marked as a conflict. It is
-left out of Check and Test run, with a note that says so, and Save is disabled until every conflict
-is resolved: **Revert file** drops the change, and **Keep mine** keeps it, made from the server's
-current text. While the files cannot be read from `GET /files`, the page shows the failure and
-Check, Test run and Save are disabled.
-
-- **Check** sends the overlay to `POST /check` and lists the diagnostics, which also mark the code.
-  Selecting one opens its file at its line. The generated `types.d.ts` files open read-only.
-- **Test run** takes the input, the targets to run live, one per line, and the answers as JSON, and
-  starts a test run of the open file's task under the overlay. The input and the answers survive a
-  reload; the live targets do not, so a test run against another workspace calls nothing for real
-  unless asked again. The last five test runs of the session are listed, and each opens its trace in
-  the panel.
-- **Save** writes the overlay into the working tree through `POST /files`. The files it answers are
-  the new base: each change saved as it still is is dropped, and one edited while the save was
-  pending is kept.
-- **Contracts** lists the contracts from `GET /contracts`.
-
-The task of the open file is its directory's path under `tasks/`, or the `name` its
-`task.yaml` gives on a line of its own; the panel lets another name be typed. The page shows every text it receives as text: it builds no markup, link or code
-from a task, a run or a message.
