@@ -97,6 +97,28 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   `result` find a run by its ID alone, also one of another application in the same database; `close`
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
+- **A durable run that cannot read its saved steps keeps its place in the queue.** It waits until the
+  database answers (`packages/server/src/durable/journal/saved-steps.ts`). With as many such runs as
+  the queue has places, 10 by default, no other run begins until then. It bites when the table of
+  steps stays locked or too slow to read while the rest of the database works. The server does not use
+  this code yet. A fix would give up the place while the run waits.
+- **A durable run can end for good on a failure of the database that would have passed.** The
+  library retries a lost connection only for the kinds it knows. A host name that does not resolve
+  at all or a broken pipe is an error of the run. So is a statement the database cancels by its own
+  `statement_timeout` while the run asks whether it was cancelled, and a read of the saved steps that
+  the database's `lock_timeout` ends. The run is then stored as failed, or stays pending with nothing
+  evaluating it until the next launch when that failure cannot be stored either, though no task or
+  tool of it had run. It bites where the database is reached by a name that can stop resolving, or
+  its role has a statement or lock timeout. The server does not use this code yet. A fix would try
+  again after these, as after the query timeout, wherever the query changes nothing.
+- **A durable run resumed while an attempt waits for its saved steps can run a tool twice at once.**
+  Between two tries the waiting attempt only asks whether the run is cancelled, not whether it still
+  owns it. A run that is cancelled and resumed within one pause, up to 90 seconds, is pending again
+  when the old attempt wakes, which then repeats the new attempt's saved steps and begins the first
+  tool that is not saved, while the new attempt may be running the same one; only one result is
+  kept. Nothing in the server resumes a run, and the server does not use this code yet. A fix would
+  compare the run's owner with the attempt's own after each pause
+  (`packages/server/src/durable/journal/saved-steps.ts`).
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
