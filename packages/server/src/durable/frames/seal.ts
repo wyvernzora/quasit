@@ -32,12 +32,16 @@ function sealingOf({ kind, path }: FrameHead<FrameKind>, { keys, lineage, maxByt
 
 /** The one string to store for a frame. A frame that could not be read back is refused here instead. */
 export async function sealFrame<K extends FrameKind>(head: FrameHead<K>, body: FrameBodies[K], sealing: FrameSealing) {
-  const { kind, path } = head;
   const { place, keys, maxBytes } = sealingOf(head, sealing);
+  return sealRecord(frameText(head, body, maxBytes), place, { keys, maxBytes });
+}
+
+/** The text of a frame that can be read back. */
+export function frameText<K extends FrameKind>({ kind, path }: FrameHead<K>, body: FrameBodies[K], maxBytes: number) {
   const text = encodeJson({ kind, version: frameVersion, path, body } as unknown as Json, maxBytes);
   // The text is what is read back, and it can lack a member that the body has.
   checkRules(kind, parsed(text));
-  return sealRecord(text, place, { keys, maxBytes });
+  return text;
 }
 
 /** Undefined for a text that is not JSON. The parser's own error quotes the text, so it goes no further. */

@@ -2484,6 +2484,9 @@ read from the configuration, and no run that it serves goes through them.
   kind's schema when it is written and when it is read. A refusal names the rule that was broken and
   quotes nothing of the frame. All kinds share one schema version, now 2, and a frame of another
   version does not open.
+- **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
+  are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
+  input and as much again for all else, which is above all the test plan and the list of revisions.
 - **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
   subject, which reveals nothing of it. The versions are the server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that
