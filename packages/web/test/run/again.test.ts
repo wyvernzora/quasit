@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { RunSummary } from "../../src/api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { runAgain } from "../../src/run/again.js";
 
 const run = (extra: Partial<RunSummary>): RunSummary => ({

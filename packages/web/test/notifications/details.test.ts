@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { CallFinished, CallStarted, RunEvent } from "@quasit/api";
+
 import type { RunAnswer } from "../../src/api/client.js";
 import { detailReader, detailReads, readingText, runDetail, unreadText } from "../../src/notifications/details.js";
-import type { RunEvent } from "../../src/trace/call-tree.js";
 
 /** A failed run of a workflow, its events in the order given. */
-const failed = (events: object[]): RunAnswer => ({
+const failed = (events: RunEvent[]): RunAnswer => ({
   run: {
     runId: "7f3a9c2e-0000-4000-8000-000000000000",
     task: "helpdesk/triage",
@@ -13,33 +14,36 @@ const failed = (events: object[]): RunAnswer => ({
     status: "failed",
     origin: "trigger",
   },
-  events: events as RunEvent[],
+  events,
 });
-const root = {
+const root: CallStarted = {
   type: "started",
   at: 1,
   invocationId: "root",
+  position: 0,
   name: "helpdesk/triage",
   driver: "typescript",
   revision: "r",
 };
-const tool = (id: string, name: string, more: object = {}) => ({
+const tool = (id: string, name: string, more: Partial<CallStarted> = {}): RunEvent => ({
   type: "started",
   at: 2,
   invocationId: id,
   parentId: "root",
+  position: 0,
   name,
   driver: "http",
   ...more,
 });
-const done = (id: string, more: object = {}) => ({
+const done = (id: string, more: Partial<CallFinished> = {}): RunEvent => ({
   type: "finished",
   at: 3,
   invocationId: id,
   status: "succeeded",
   ...more,
 });
-const fail = (id: string, error: string, more: object = {}) => done(id, { status: "failed", error, ...more });
+const fail = (id: string, error: string, more: Partial<CallFinished> = {}) =>
+  done(id, { status: "failed", error, ...more });
 
 test("a failed run's detail is its first call to fail and the tool's text, as the run page words it", () => {
   const events = [
@@ -91,7 +95,7 @@ test("the detail says a write had completed only when the run page's banner woul
 });
 
 test("a run that failed before its first call says how it ended", () => {
-  const events = [{ type: "ended", at: 1, status: "failed", error: "unavailable" }];
+  const events = [{ type: "ended" as const, at: 1, status: "failed" as const, error: "unavailable" }];
   expect(runDetail(failed(events))).toBe("The run ended with unavailable before its first call.");
 });
 

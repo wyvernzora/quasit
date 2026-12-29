@@ -1,4 +1,6 @@
-import { type ConnectionEntry, connectionNamed } from "../entries.js";
+import type { Connection } from "@quasit/api";
+
+import { connectionNamed } from "../entries.js";
 import type { SettingsAnswer } from "../../settings/document.js";
 import type { ReadOutcome } from "../../settings/workflows-state.js";
 import { sameJson } from "../../workflow/config/conflict.js";
@@ -14,7 +16,7 @@ export const notKnownText = (name: string) =>
 const lookAgain = " Close this form and look at the connection; set its secret again if it does not work.";
 
 /** Whether the document `answer` holds the entry of the connection `name` as `entry`. */
-export const holds = (answer: SettingsAnswer, name: string, entry: ConnectionEntry) =>
+export const holds = (answer: SettingsAnswer, name: string, entry: Connection) =>
   sameJson(connectionNamed(answer.settings, name), entry);
 
 /**

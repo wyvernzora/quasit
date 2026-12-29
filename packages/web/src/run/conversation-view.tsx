@@ -1,5 +1,6 @@
+import type { ConversationMessage } from "@quasit/api";
+
 import { jsonText } from "../format/json-text.js";
-import type { Message } from "../trace/call-tree.js";
 
 import { conversation, type Entry, type Part } from "./conversation.js";
 
@@ -65,7 +66,7 @@ function EntryView({ entry }: { entry: Entry }) {
 }
 
 /** An inference call's conversation in order, each tool call with its reply, each submission with its fate. */
-export function ConversationView({ messages }: { messages: readonly Message[] }) {
+export function ConversationView({ messages }: { messages: readonly ConversationMessage[] }) {
   return (
     <ol className="conversation">
       {conversation(messages).map((entry, index) => (

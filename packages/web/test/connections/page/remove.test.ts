@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 
+import type { ListedTask } from "@quasit/api";
+
 import { deleteGate } from "../../../src/connections/page/remove.js";
-import type { TaskEntry } from "../../../src/tasks/entries.js";
 import { answerOf } from "../../support/fake-tasks.js";
 
-const task = (name: string, target: string): TaskEntry => ({
+const task = (name: string, target: string): ListedTask => ({
   name,
   driver: "inference",
   description: "",

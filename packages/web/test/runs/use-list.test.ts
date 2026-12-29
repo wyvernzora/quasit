@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { RunSummary } from "../../src/api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { anyRun } from "../../src/runs/query.js";
 import { taskRunCount } from "../../src/runs/use-list.js";
 

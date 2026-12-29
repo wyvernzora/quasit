@@ -1,4 +1,6 @@
-import { type ConnectionEntry, connectionNamed } from "../entries.js";
+import type { Connection } from "@quasit/api";
+
+import { connectionNamed } from "../entries.js";
 import { sameJson } from "../../workflow/config/conflict.js";
 import type { SettingsAnswer } from "../../settings/document.js";
 import type { ConnectionReads } from "../use-reads.js";
@@ -17,7 +19,7 @@ export interface SaveDeps {
 /** The connection a form edits, by its name and its entry as the form was opened on it. */
 export interface Opened {
   readonly name: string;
-  readonly entry: ConnectionEntry;
+  readonly entry: Connection;
 }
 
 /**
@@ -32,7 +34,7 @@ const reopen = " Close this form and open it again to edit the current version."
  * Why the entry cannot be written over the document `answer`: it must hold under the name exactly the entry the form
  * was opened on, `stored`, or nothing for a new connection, whoever wrote what it holds instead.
  */
-function conflict(answer: SettingsAnswer, name: string, stored: ConnectionEntry | undefined): EntryRefusal | undefined {
+function conflict(answer: SettingsAnswer, name: string, stored: Connection | undefined): EntryRefusal | undefined {
   const there = connectionNamed(answer.settings, name);
   if (sameJson(there, stored)) {
     return undefined;

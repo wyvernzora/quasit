@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { listRuns, type RunPage } from "../api/runs.js";
+import type { ListRuns200 } from "@quasit/api";
+
+import { listRuns } from "../api/runs.js";
 import { usePoll } from "../reads/hooks.js";
 
 import { anyRun, listQuery, moreRows, pageSize, queryKey, type RunFilters } from "./query.js";
@@ -9,8 +11,8 @@ import { anyRun, listQuery, moreRows, pageSize, queryKey, type RunFilters } from
 export const listRefreshMs = 3000;
 
 /** The newest answer, else the last one while it is for the same filters. */
-function useShownPage(newest: RunPage | undefined, base: string) {
-  const [last, setLast] = useState<{ readonly base: string; readonly page: RunPage }>();
+function useShownPage(newest: ListRuns200 | undefined, base: string) {
+  const [last, setLast] = useState<{ readonly base: string; readonly page: ListRuns200 }>();
   if (newest && last?.page !== newest) {
     setLast({ base, page: newest });
   }

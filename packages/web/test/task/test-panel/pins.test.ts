@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { Entry } from "../../../src/task/test-panel/recorded.js";
+import type { TestAnswer } from "@quasit/api";
+
 import { keptAnswers } from "../../../src/task/test-panel/kept.js";
 import type { TestMode } from "../../../src/task/test-panel/modes.js";
 import {
@@ -17,9 +18,9 @@ import { rowsOf } from "../../support/task-code.js";
 
 const rows = rowsOf("helpdesk/triage");
 const runId = "7f3a9c2e-0000-4000-8000-000000000000";
-const once = (output: object): Entry[] => [{ output }];
+const once = (output: TestAnswer["output"]): TestAnswer[] => [{ output }];
 // Every target of triage recorded an answer: the prompt task, the task, a read and two writes.
-const recorded = new Map<string, Entry[]>([
+const recorded = new Map<string, TestAnswer[]>([
   ["helpdesk/classify", once({ category: "billing" })],
   ["helpdesk/route", once({ group: "billing" })],
   ["kv/get", once({ found: true })],

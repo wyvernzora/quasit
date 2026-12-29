@@ -1,11 +1,14 @@
 import { expect, test } from "vitest";
 
-import { callTree, type RunEvent } from "../../src/trace/call-tree.js";
+import type { RunEvent } from "@quasit/api";
+
+import { callTree } from "../../src/trace/call-tree.js";
 
 const start = (id: string, name: string, extra: object = {}): RunEvent => ({
   type: "started",
   at: 100,
   invocationId: id,
+  position: 0,
   name,
   driver: "typescript",
   revision: "r",

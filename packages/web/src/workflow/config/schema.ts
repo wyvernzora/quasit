@@ -1,3 +1,5 @@
+import type { Tool } from "@quasit/api";
+
 import type { ContractsAnswer } from "../../tasks/may-call.js";
 import { fieldsOf, isSchema, propertiesOf } from "../../schema-form/fields.js";
 
@@ -19,7 +21,7 @@ export const pollable = (contracts: ContractsAnswer) =>
     .map(tool => tool.name);
 
 /** A task's input schema, `undefined` when the contracts list no such task. */
-export const inputOf = (contracts: ContractsAnswer, task: string) =>
+export const inputOf = (contracts: ContractsAnswer, task: string): Tool["input"] | undefined =>
   taskTools(contracts).find(tool => tool.name === task)?.input;
 
 /**

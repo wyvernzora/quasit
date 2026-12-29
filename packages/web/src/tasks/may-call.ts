@@ -1,4 +1,5 @@
-import type { Tool } from "../api/client.js";
+import type { ListContracts200 } from "@quasit/api";
+
 import type { IconName } from "../controls/icons.js";
 import type { Problem } from "../settings/document.js";
 
@@ -9,11 +10,7 @@ import { callNode } from "./call-nodes.js";
  * What `GET /contracts` answers: every tool a run could call now, the connections that did not list theirs, and the
  * tools a connection listed whose contract cannot be compiled, which `tools` leaves out.
  */
-export interface ContractsAnswer {
-  readonly tools: readonly Tool[];
-  readonly unreachable: readonly string[];
-  readonly unusable: readonly string[];
-}
+export type ContractsAnswer = ListContracts200;
 
 /** One box of what a task may call: a target once however many aliases bind it. */
 export interface CallNode {

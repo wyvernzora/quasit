@@ -49,7 +49,7 @@ test("the root, a failed call and a call whose input was not recorded record not
 });
 
 // A source run whose calls below the root all call `target` with the inputs and outputs given.
-const callsOf = (target: string, calls: readonly (readonly [unknown, unknown])[]) =>
+const callsOf = (target: string, calls: readonly (readonly [Record<string, unknown>, Record<string, unknown>])[]) =>
   runOf([
     { id: "root", name: "t", at: 0, input: {}, output: {} },
     ...calls.map(([input, output], at): CallSpec => ({

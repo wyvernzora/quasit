@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { ConsoleButton } from "../controls/button.js";
 import { Note, PanelTitle } from "../controls/panel.js";
 

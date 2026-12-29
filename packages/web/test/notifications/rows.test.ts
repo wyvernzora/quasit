@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { RunSummary } from "../../src/api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { problemRow, runRow } from "../../src/notifications/rows.js";
 import type { Workflow } from "../../src/settings/document.js";
 

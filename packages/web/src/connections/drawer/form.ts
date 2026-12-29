@@ -1,4 +1,6 @@
-import { type ConnectionEntry, connectionUrl } from "../entries.js";
+import type { Connection } from "@quasit/api";
+
+import { connectionUrl } from "../entries.js";
 import type { SecretsAnswer } from "../state.js";
 import { sharedText } from "../words.js";
 import type { Settings } from "../../settings/document.js";
@@ -23,7 +25,7 @@ export type FormErrors = Partial<Readonly<Record<FormField, string>>>;
 export const emptyForm: ConnectionForm = { kind: "mcp", name: "", url: "", secret: "", header: "Authorization" };
 
 /** The form for editing the connection `name`: its entry's kind, URL and header, and no secret. */
-export const formOf = (name: string, entry: ConnectionEntry): ConnectionForm => ({
+export const formOf = (name: string, entry: Connection): ConnectionForm => ({
   kind: entry.driver === "http" ? "http" : "mcp",
   name,
   url: connectionUrl(entry),
@@ -36,13 +38,15 @@ export const formOf = (name: string, entry: ConnectionEntry): ConnectionForm => 
  * the server keeps under `secret` when the connection sends one. Removing a secret is not offered, so an entry that
  * named one keeps it.
  */
-export function entryOf(form: ConnectionForm, secret: string | undefined): ConnectionEntry {
-  const reach = form.kind === "mcp" ? { driver: "mcp", url: form.url } : { driver: "http", baseUrl: form.url };
-  return secret === undefined ? reach : { ...reach, auth: { header: form.header, secret } };
+export function entryOf(form: ConnectionForm, secret: string | undefined): Connection {
+  const auth = secret !== undefined && { auth: { header: form.header, secret } };
+  return form.kind === "mcp"
+    ? { driver: "mcp", url: form.url, ...auth }
+    : { driver: "http", baseUrl: form.url, ...auth };
 }
 
 /** The name the secret of a connection is kept under: the one its entry names, or the connection's own. */
-export const secretNameOf = (name: string, entry: ConnectionEntry | undefined) => entry?.auth?.secret ?? name;
+export const secretNameOf = (name: string, entry: Connection | undefined) => entry?.auth?.secret ?? name;
 
 /** What the Secret field says while the server keeps no secrets, in the words the server refuses one with. */
 export const storeOffText = "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets";

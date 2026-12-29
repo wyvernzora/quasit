@@ -1,6 +1,6 @@
-import type { Message } from "../trace/call-tree.js";
+import type { AssistantPart, ConversationMessage, PromptMessage } from "@quasit/api";
 
-import { pairReplies, placeOf, recordOf, textOf } from "./tool-replies.js";
+import { pairReplies, placeOf } from "./tool-replies.js";
 
 /** The tool an inference task's model calls with its answer, which the driver validates before it accepts it. */
 export const submitTool = "submit_response";
@@ -35,24 +35,24 @@ export type Part =
 export type Entry =
   | { readonly kind: "prompt"; readonly role: string; readonly text: string; readonly again: boolean }
   | { readonly kind: "reply"; readonly parts: readonly Part[]; readonly stopReason: string }
-  | { readonly kind: "other"; readonly message: Message };
+  | { readonly kind: "other"; readonly message: ConversationMessage };
 
 /**
  * A recorded conversation in trace order, with each tool reply paired to the call it answers. A reply that matches no
  * call stays an entry of its own. Every user prompt after the first was sent again because the model answered without
  * submitting. A submission after a rejected one, or after such a prompt, is a correction.
  */
-export function conversation(messages: readonly Message[]): Entry[] {
+export function conversation(messages: readonly ConversationMessage[]): Entry[] {
   const { replies, stray } = pairReplies(messages);
   const entries: Entry[] = [];
   const flow: Flow = { prompts: 0, owed: false };
   messages.forEach((message, m) => {
     if (message.role === "system" || message.role === "user") {
       entries.push(promptEntry(message, flow));
-    } else if (message.role === "assistant" && Array.isArray(message.content)) {
-      const parts = message.content.map(recordOf).map((part, p) => replyPart(part, replies.get(placeOf(m, p)), flow));
-      entries.push({ kind: "reply", parts, stopReason: textOf(message.stopReason) });
-    } else if (message.role !== "tool" || stray.has(m)) {
+    } else if (message.role === "assistant") {
+      const parts = message.content.map((part, p) => replyPart(part, replies.get(placeOf(m, p)), flow));
+      entries.push({ kind: "reply", parts, stopReason: message.stopReason });
+    } else if (stray.has(m)) {
       entries.push({ kind: "other", message });
     }
   });
@@ -65,17 +65,16 @@ interface Flow {
   owed: boolean;
 }
 
-function promptEntry(message: Message, flow: Flow): Entry {
+function promptEntry(message: PromptMessage, flow: Flow): Entry {
   const again = message.role === "user" && flow.prompts++ > 0;
   flow.owed ||= again;
-  return { kind: "prompt", role: message.role, text: textOf(message.text), again };
+  return { kind: "prompt", role: message.role, text: message.text, again };
 }
 
-function replyPart(part: Record<string, unknown>, reply: ToolReply | undefined, flow: Flow): Part {
-  if (part.type !== "toolCall") {
-    return { kind: "text", text: textOf(part.text) };
+function replyPart(part: AssistantPart, reply: ToolReply | undefined, flow: Flow): Part {
+  if (part.type === "text") {
+    return { kind: "text", text: part.text };
   }
-  const id = textOf(part.id);
   const submits = part.name === submitTool;
   const verdict = !submits ? undefined : !reply ? "unanswered" : reply.isError ? "rejected" : "accepted";
   const correction = submits && flow.owed;
@@ -85,8 +84,8 @@ function replyPart(part: Record<string, unknown>, reply: ToolReply | undefined, 
   const malformed = part.malformed === true;
   return {
     kind: "call",
-    id,
-    name: textOf(part.name),
+    id: part.id,
+    name: part.name,
     arguments: part.arguments,
     malformed,
     reply,

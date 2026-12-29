@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { TableHeader } from "../components/ui/table.js";
 import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";

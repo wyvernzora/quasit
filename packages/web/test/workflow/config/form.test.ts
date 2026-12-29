@@ -4,6 +4,7 @@ import { own } from "../../../src/schema-form/values.js";
 import { fieldsOf } from "../../../src/schema-form/fields.js";
 import type { SettingsAnswer, Workflow } from "../../../src/settings/document.js";
 import { deleteBody, type FormFields, formOf, saveBody, workflowOf } from "../../../src/workflow/config/form.js";
+import { settingsOf } from "../../support/settings.js";
 
 /** The task's input schema, and its source's settings schema, of most workflows here. */
 const inputSchema = {
@@ -248,7 +249,7 @@ test("an edited interval and name are written, and a workflow moved to unsorted 
 
 const answer: SettingsAnswer = {
   version: 4,
-  settings: { workflows: [poll, schedule], server: { port: 1 } },
+  settings: settingsOf({ workflows: [poll, schedule], server: { maxSessions: 1 } }),
   problems: [],
 };
 
@@ -256,13 +257,16 @@ test("a save replaces the workflow with its ID or adds one no workflow holds the
   const renamed = { ...schedule, name: "digest-2" };
   expect(saveBody(answer, renamed)).toEqual({
     version: 4,
-    settings: { workflows: [poll, renamed], server: { port: 1 } },
+    settings: settingsOf({ workflows: [poll, renamed], server: { maxSessions: 1 } }),
   });
   const fresh = { name: renamed.name, task: renamed.task, trigger: renamed.trigger, enabled: true };
   expect(saveBody(answer, fresh).settings.workflows).toEqual([poll, schedule, fresh]);
   const ided = { id: "6f1c2b9e-3d4a-4e8b-9c7d-1a2b3c4d5e6f", ...fresh };
   expect(saveBody(answer, ided).settings.workflows).toEqual([poll, schedule, ided]);
-  expect(deleteBody(answer, "w1")).toEqual({ version: 4, settings: { workflows: [schedule], server: { port: 1 } } });
+  expect(deleteBody(answer, "w1")).toEqual({
+    version: 4,
+    settings: settingsOf({ workflows: [schedule], server: { maxSessions: 1 } }),
+  });
 });
 
 test("a property is read only from the object's own members, so one named like an object's method is none", () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { RunSummary } from "../../src/api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { attentionStore, seenKey, unseen } from "../../src/notifications/store.js";
 
 const midnight = new Date(2026, 11, 27).getTime();

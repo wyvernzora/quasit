@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { callName } from "../trace/call-facts.js";
 import { CodeBlock, Part } from "../code/blocks.js";
 import { shortCommit } from "../runs/words.js";

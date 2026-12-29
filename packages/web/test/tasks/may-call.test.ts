@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { Tool } from "@quasit/api";
+
 import { type ContractsAnswer, mayCall } from "../../src/tasks/may-call.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
 
@@ -11,9 +13,10 @@ const entry = (name: string, driver: string, targets: readonly string[] = []): T
   tools: targets.map((target, index) => ({ alias: "a" + String(index), target })),
 });
 
-const tool = (name: string, kind: string, readOnly?: true) => ({
+const tool = (name: string, kind: Tool["kind"], readOnly?: true): Tool => ({
   name,
   kind,
+  driver: "mcp",
   description: "",
   input: {},
   output: {},

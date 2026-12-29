@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 
+import type { Connection } from "@quasit/api";
+
 import { SecretName } from "../cells.js";
 import type { SecretsAnswer } from "../state.js";
-import { type ConnectionEntry, connectionKind, connectionUrl } from "../entries.js";
+import { connectionKind, connectionUrl } from "../entries.js";
 import { Panel, PanelTitle } from "../../controls/panel.js";
 
 /** A term of the details and what it stands for. */
@@ -16,7 +18,7 @@ function Detail({ term, children }: { readonly term: string; readonly children: 
 }
 
 interface Props {
-  readonly entry: ConnectionEntry;
+  readonly entry: Connection;
   readonly secrets: SecretsAnswer | undefined;
   /** The tasks that bind its tools by their short names, once read. */
   readonly bound: readonly string[] | undefined;

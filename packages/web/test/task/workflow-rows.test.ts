@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { SettingsAnswer, Workflow } from "../../src/settings/document.js";
 import type { Starter } from "../../src/tasks/entries.js";
 import { noWorkflowNote, taskWorkflowRows } from "../../src/task/workflow-rows.js";
+import { settingsOf } from "../support/settings.js";
 
 const workflow = (id: string, task: string, source = "schedule"): Workflow => ({
   id,
@@ -14,7 +15,7 @@ const workflow = (id: string, task: string, source = "schedule"): Workflow => ({
 
 const answer: SettingsAnswer = {
   version: 1,
-  settings: {
+  settings: settingsOf({
     workflows: [
       workflow("w0", "support/route"),
       workflow("w1", "support/other", "support/route"),
@@ -22,7 +23,7 @@ const answer: SettingsAnswer = {
       workflow("w3", "support/route", "support/route"),
       { ...workflow("w4", "support/route"), enabled: false },
     ],
-  },
+  }),
   problems: [{ path: "/settings/workflows/2/trigger", code: "invalid", message: "bad" }],
 };
 

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
 
+import type { StartRunBody } from "@quasit/api";
+
 import { describe, unanswered } from "../../api/client.js";
-import { type RunStart, startRun } from "../../api/runs.js";
+import { startRun } from "../../api/runs.js";
 import { overlayBody } from "../../draft/check.js";
 import { draftState } from "../../draft/store.js";
 import { mayHaveStartedText } from "../../runs/words.js";
@@ -69,7 +71,7 @@ export function clearTests(task: string) {
  */
 export function startTest(
   task: string,
-  body: RunStart,
+  body: StartRunBody,
   pinned = nothingPinned,
 ): Promise<{ runId: string } | { error: unknown } | undefined> {
   if (inFlight.has(task)) {
@@ -78,13 +80,10 @@ export function startTest(
   const overlay = overlayBody(draftState().files);
   const request = startRun({ ...body, ...overlay })
     .then(({ runId }) => {
-      if (runId === undefined) {
-        throw new TypeError("The answer names no run.");
-      }
       addTest(task, runId, pinned, overlay.overlay !== undefined);
       return { runId };
     })
-    // Also an answer that is not JSON or names no run: either may still have started one.
+    // Also an answer that is not JSON: it may still have started one.
     .catch((error: unknown) => ({ error }))
     .finally(() => {
       inFlight.delete(task);

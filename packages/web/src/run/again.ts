@@ -1,5 +1,5 @@
-import type { RunSummary } from "../api/client.js";
-import type { Payload } from "../trace/events.js";
+import type { Payload, RunSummary } from "@quasit/api";
+
 import { shortRun } from "../runs/words.js";
 
 interface RunAgain {

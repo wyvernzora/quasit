@@ -1,4 +1,4 @@
-import type { Payload } from "../trace/events.js";
+import type { Payload } from "@quasit/api";
 
 /** One line of a JSON value as the console's design prints it: its depth, key, value and the comma after it. */
 export interface JsonLine {
@@ -80,15 +80,17 @@ function closedLine(line: Omit<JsonLine, "value">, list: boolean, count: number)
   return undefined;
 }
 
+type PayloadShown = { readonly value: unknown; readonly redacted: readonly JsonPath[] } | { readonly none: string };
+
 /**
  * How a recorded payload shows: the value with the paths the capture policy hid in it, a value hidden whole marked in
  * its place, or that nothing was recorded. A recorded `null` is a value like any other.
  */
-export function payloadShown(payload: Payload | undefined) {
+export function payloadShown(payload: Payload | undefined): PayloadShown {
   if (payload?.redacted) {
     return { value: null, redacted: [[]] };
   }
-  if (payload === undefined || !("value" in payload)) {
+  if (payload === undefined) {
     return { none: "Nothing was recorded." };
   }
   return { value: payload.value, redacted: payload.redactedPaths ?? [] };

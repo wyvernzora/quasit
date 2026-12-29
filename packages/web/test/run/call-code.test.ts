@@ -18,12 +18,18 @@ test("tokens read as new input, cached input read and written, reasoning, the an
 test("a tool's signature says what it is, whether it reads or writes, and the shapes it recorded", () => {
   const call: Call = {
     ...{ id: "c", name: "zendesk/request", driver: "http", task: false, status: "succeeded", startedAt: 0 },
-    ...{ messages: [], retries: [], children: [], input: { value: { path: "/t", n: 1 } }, output: { value: null } },
+    ...{
+      messages: [],
+      retries: [],
+      children: [],
+      input: { value: { path: "/t", n: 1 } },
+      output: { value: { body: null } },
+    },
   };
   expect(toolSignature(call)).toEqual([
     "// HTTP tool of zendesk, writes",
     "input:  { path: string; n: number }",
-    "output: null",
+    "output: { body: null }",
   ]);
   expect(toolSignature({ ...call, driver: "host", readOnly: true, status: "failed" })).toEqual([
     "// Built-in tool, reads",
@@ -43,7 +49,9 @@ test("a tool's signature names what the capture policy hid, and a dash only wher
     "input:  { q: string }",
     "output: —",
   ]);
-  expect(toolSignature({ ...call, input: {} })[1]).toBe("input:  —");
+  const unrecorded = { ...call };
+  delete unrecorded.input;
+  expect(toolSignature(unrecorded)[1]).toBe("input:  —");
 });
 
 test("a tool's signature gives an array's member types and names a member hidden inside it", () => {
@@ -59,7 +67,7 @@ test("a tool's signature gives an array's member types and names a member hidden
 });
 
 test("a tool's signature stops at the fixed depth of a value nested thousands deep", () => {
-  let value: unknown = { leaf: true };
+  let value: Record<string, unknown> = { leaf: true };
   for (let depth = 0; depth < 20_000; depth++) {
     value = { next: value };
   }

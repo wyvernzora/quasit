@@ -1,8 +1,10 @@
+import type { TestAnswer } from "@quasit/api";
+
 import type { Readiness } from "../../draft/check.js";
 
 import type { CallPath } from "./call-paths.js";
 import { modeOf, type Modes, reachedRows } from "./modes.js";
-import type { Entry, RecordedAnswers } from "./recorded.js";
+import type { RecordedAnswers } from "./recorded.js";
 import { pinnedAnswers } from "./pins.js";
 import { draftRetry, unread } from "./wait.js";
 import { jsonObject } from "./json-object.js";
@@ -77,8 +79,8 @@ export function testPlan({ task, rows, modes, mocks, input, errors, starting, re
 interface Tested {
   readonly task: string;
   readonly typed: ReturnType<typeof jsonObject>;
-  readonly live: readonly string[];
-  readonly answers: ReadonlyMap<string, readonly Entry[]>;
+  readonly live: string[];
+  readonly answers: ReadonlyMap<string, TestAnswer[]>;
 }
 
 const testBody = ({ task, typed, live, answers }: Tested) =>

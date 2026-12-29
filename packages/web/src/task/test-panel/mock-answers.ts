@@ -1,13 +1,14 @@
+import type { TestAnswer } from "@quasit/api";
+
 import type { CallPath } from "./call-paths.js";
 import { jsonObject } from "./json-object.js";
 import { modeOf, type Modes } from "./modes.js";
-import type { Entry } from "./recorded.js";
 
 interface Mocked {
   readonly rows: readonly CallPath[];
   readonly modes: Modes;
   readonly mocks: ReadonlyMap<string, string>;
-  readonly answers: Map<string, readonly Entry[]>;
+  readonly answers: Map<string, TestAnswer[]>;
 }
 
 /** Adds each mocked target's answer to `answers`, unless it is pinned, and gives why each answer that is not valid is refused. */

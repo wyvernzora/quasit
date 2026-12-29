@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
+import type { RunSummary } from "@quasit/api";
 import * as api from "@quasit/api";
 
-import type { RunSummary } from "../../src/api/client.js";
 import {
   attentionLimit,
   badgeText,

@@ -1,7 +1,9 @@
+import type { Connection } from "@quasit/api";
+
 import { ConsoleButton } from "../../controls/button.js";
 import { StateChip } from "../cells.js";
 import { connectionState, type ConnectionState } from "../state.js";
-import { boundBy, type ConnectionEntry } from "../entries.js";
+import { boundBy } from "../entries.js";
 import { Page, PageHeader } from "../../controls/page-header.js";
 import { connectionHash } from "../../routes/hashes.js";
 import { useSay } from "../../controls/toast.js";
@@ -17,7 +19,7 @@ import { affectedText } from "./affected.js";
 
 interface Props {
   readonly name: string;
-  readonly entry: ConnectionEntry;
+  readonly entry: Connection;
   readonly settings: SettingsStore;
   readonly reads: ConnectionReads;
   /** Open the drawer to edit it, with the focus in the Secret field when `toSecret`. */

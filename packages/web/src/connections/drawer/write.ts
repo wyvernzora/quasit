@@ -1,5 +1,6 @@
+import type { Connection, WriteSettingsBody } from "@quasit/api";
+
 import { ApiError } from "../../api/client.js";
-import type { ConnectionEntry } from "../entries.js";
 import type { SettingsAnswer } from "../../settings/document.js";
 import type { WriteOutcome } from "../../settings/workflows-state.js";
 
@@ -10,28 +11,30 @@ import { type EntryRefusal, refusal } from "./refusal.js";
 type Secrets = Readonly<Record<string, string>>;
 
 /** Write a whole settings document over the version it was read at, with the secrets to set beside it. */
-export type WriteSettings = (body: { version: number; settings: object; secrets?: Secrets }) => Promise<WriteOutcome>;
-
-const connectionsIn = ({ settings }: SettingsAnswer) =>
-  typeof settings.connections === "object" && settings.connections !== null ? settings.connections : {};
+export type WriteSettings = (body: WriteSettingsBody) => Promise<WriteOutcome>;
 
 /**
  * The document read with the entry of the connection `name` set, in its place when it holds one and last otherwise,
  * and the secrets the same write sets. A computed key defines an own property, so a name such as `__proto__` is
  * written as a connection.
  */
-export const entryBody = (answer: SettingsAnswer, name: string, entry: ConnectionEntry, secrets?: Secrets) => ({
+export const entryBody = (
+  answer: SettingsAnswer,
+  name: string,
+  entry: Connection,
+  secrets?: Secrets,
+): WriteSettingsBody => ({
   version: answer.version,
-  settings: { ...answer.settings, connections: { ...connectionsIn(answer), [name]: entry } },
+  settings: { ...answer.settings, connections: { ...answer.settings.connections, [name]: entry } },
   ...(secrets && { secrets }),
 });
 
 /** The document read without the connection `name`, everything else sent back as read. */
-export const removalBody = (answer: SettingsAnswer, name: string) => ({
+export const removalBody = (answer: SettingsAnswer, name: string): WriteSettingsBody => ({
   version: answer.version,
   settings: {
     ...answer.settings,
-    connections: Object.fromEntries(Object.entries(connectionsIn(answer)).filter(([each]) => each !== name)),
+    connections: Object.fromEntries(Object.entries(answer.settings.connections).filter(([each]) => each !== name)),
   },
 });
 
@@ -42,7 +45,7 @@ export type EntryEnd = EntryRefusal | { readonly unknown: string } | undefined;
 export interface EntryWrite {
   readonly answer: SettingsAnswer;
   readonly name: string;
-  readonly entry: ConnectionEntry;
+  readonly entry: Connection;
   readonly secrets: Secrets | undefined;
   /** Why the entry may not be written over a document, if it may not. */
   readonly check: (base: SettingsAnswer) => EntryRefusal | undefined;

@@ -1,6 +1,7 @@
+import type { RunSummary } from "@quasit/api";
 import * as api from "@quasit/api";
 
-import { type RunSummary, via } from "../api/client.js";
+import { via } from "../api/client.js";
 import { listRuns } from "../api/runs.js";
 import { usePoll } from "../reads/hooks.js";
 import { listRefreshMs } from "../runs/use-list.js";

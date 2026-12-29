@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-import { describe, type RunSummary, unanswered } from "../api/client.js";
+import type { RunSummary, StartRunBody } from "@quasit/api";
+
+import { describe, unanswered } from "../api/client.js";
 import { startRun } from "../api/runs.js";
 import { route } from "../routes/hashes.js";
 import { mayHaveStartedText } from "../runs/words.js";
@@ -31,14 +33,14 @@ const subscribe = (listener: () => void) => {
  * Start a run of `run`'s task again with `input`, the input its root recorded, and settle on what came of it. While a
  * request for the run waits for its answer, asking again sends none and settles on that request's answer.
  */
-export function rerun(run: RunSummary, input: unknown): Promise<RerunOutcome> {
+export function rerun(run: RunSummary, input: NonNullable<StartRunBody["input"]>): Promise<RerunOutcome> {
   const held = inFlight.get(run.runId);
   if (held) {
     return held;
   }
   const request = startRun({ task: run.task, input })
-    .then(({ runId }): RerunOutcome => (runId === undefined ? { unanswered: true } : { runId }))
-    // Also an answer that is not JSON; like one that names no run, it may still have started one.
+    .then(({ runId }): RerunOutcome => ({ runId }))
+    // Also an answer that is not JSON, which may still have started one.
     .catch((refusal: unknown): RerunOutcome =>
       unanswered(refusal) ? { unanswered: true } : { error: describe(refusal) },
     )

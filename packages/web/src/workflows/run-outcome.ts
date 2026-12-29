@@ -63,7 +63,7 @@ export function runOnceText(outcome: RunOnceOutcome, workflow: Workflow) {
   if ("error" in outcome) {
     return refusalText(outcome.error, workflow);
   }
-  if (outcome.runId !== undefined) {
+  if ("runId" in outcome) {
     return (
       "Started " +
       shortRun(outcome.runId) +

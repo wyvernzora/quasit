@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { runHash, workflowHash } from "../routes/hashes.js";
 import { shortRun, startedText } from "../runs/words.js";
 import type { Problem, Workflow } from "../settings/document.js";

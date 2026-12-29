@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 
+import type { ConversationMessage } from "@quasit/api";
+
 import { conversation } from "../../src/run/conversation.js";
 import { noConversation } from "../../src/run/conversation-note.js";
 import { findCall } from "../../src/trace/failure.js";
-import { type Call, callTree, type Message } from "../../src/trace/call-tree.js";
+import { type Call, callTree } from "../../src/trace/call-tree.js";
 import { corrected, inProgress } from "../support/traces.js";
 
 const classify = (events: Parameters<typeof callTree>[0], status: string): Call => {
@@ -47,12 +49,16 @@ test("a rejected submission carries its feedback, and the correction after it is
 });
 
 test("a prompt sent again makes the next submission a correction, and a reply that matches no call stays apart", () => {
-  const messages: Message[] = [
+  const messages: ConversationMessage[] = [
     { role: "system", text: "s" },
     { role: "user", text: "u" },
     { role: "assistant", content: [{ type: "text", text: "plain" }], stopReason: "stop" },
     { role: "user", text: "Call submit_response alone" },
-    { role: "assistant", content: [{ type: "toolCall", id: "a", name: "submit_response", arguments: {} }] },
+    {
+      role: "assistant",
+      content: [{ type: "toolCall", id: "a", name: "submit_response", arguments: {} }],
+      stopReason: "toolUse",
+    },
     { role: "tool", callId: "b", name: "x", text: "stray", isError: false },
   ];
   const entries = conversation(messages);
@@ -81,12 +87,18 @@ test("an inference call without a conversation says why, as far as the trace tel
 });
 
 test("a reply pairs with the nearest earlier call of its ID that has none, so a reused ID keeps both replies", () => {
-  const call = (name: string, category: string) => ({
+  const call = (name: string, category: string): ConversationMessage => ({
     role: "assistant",
     content: [{ type: "toolCall", id: "x", name, arguments: { category } }],
     stopReason: "toolUse",
   });
-  const reply = (name: string, text: string, isError: boolean) => ({ role: "tool", callId: "x", name, text, isError });
+  const reply = (name: string, text: string, isError: boolean): ConversationMessage => ({
+    role: "tool",
+    callId: "x",
+    name,
+    text,
+    isError,
+  });
   const submitted = conversation([
     call("submit_response", "invalid"),
     reply("submit_response", "/category is invalid", true),

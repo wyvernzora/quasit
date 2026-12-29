@@ -1,9 +1,9 @@
-import type { RunEvent } from "../../src/trace/call-tree.js";
+import type { ConversationMessage, RunEvent } from "@quasit/api";
 
 // Traces shaped as `GET /runs/<runId>` answers them, after the run history's event shapes and what the server's own
 // trace tests record for the support example: a ticket routed through an inference classifier. They carry keys the
 // page does not read, such as `position`, as the server's answers do.
-const trace = (events: object[]) => events as RunEvent[];
+const trace = (events: RunEvent[]) => events;
 
 const usage = (input: number, output: number) => ({
   input,
@@ -14,7 +14,7 @@ const usage = (input: number, output: number) => ({
   complete: true as const,
 });
 
-const submit = (id: string, category: string) => ({
+const submit = (id: string, category: string): ConversationMessage => ({
   role: "assistant",
   content: [{ type: "toolCall", id, name: "submit_response", arguments: { category } }],
   stopReason: "toolUse",

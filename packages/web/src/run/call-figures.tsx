@@ -1,6 +1,8 @@
+import type { TokenUsage } from "@quasit/api";
+
 import { Part } from "../code/blocks.js";
 import { timingText } from "../trace/timing.js";
-import type { Call, TokenUsage } from "../trace/call-tree.js";
+import type { Call } from "../trace/call-tree.js";
 
 import { tokenRows, tokensTitle } from "./call-code.js";
 

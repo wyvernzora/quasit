@@ -1,4 +1,5 @@
-import type { Tool } from "../api/client.js";
+import type { Tool } from "@quasit/api";
+
 import type { Problem } from "../settings/document.js";
 
 import { shortName } from "./sets.js";

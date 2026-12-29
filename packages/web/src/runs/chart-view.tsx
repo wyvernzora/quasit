@@ -1,9 +1,10 @@
+import type { RunStatsSlicesItem } from "@quasit/api";
+
 import { allSucceeded, bars, chartHeight, chartSummary } from "./chart.js";
-import type { Slice } from "./metrics.js";
 import type { Period } from "./query.js";
 
 interface ChartProps {
-  readonly slices: readonly Slice[];
+  readonly slices: readonly RunStatsSlicesItem[];
   readonly period: Period;
   /** The height of the tallest bar in pixels. */
   readonly height?: number;

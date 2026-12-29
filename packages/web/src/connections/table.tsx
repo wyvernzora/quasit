@@ -1,3 +1,5 @@
+import type { Connection } from "@quasit/api";
+
 import { TableHeader } from "../components/ui/table.js";
 import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
@@ -6,12 +8,12 @@ import { TextLink } from "../controls/text-link.js";
 
 import type { ConnectionState, SecretsAnswer } from "./state.js";
 import { SecretName, StateMark } from "./cells.js";
-import { connectionKind, connectionUrl, type ConnectionEntry } from "./entries.js";
+import { connectionKind, connectionUrl } from "./entries.js";
 
 /** A row of the table: a connection of the document with its state, its tools in words and the tasks that bind it. */
 export interface ConnectionRow {
   readonly name: string;
-  readonly entry: ConnectionEntry;
+  readonly entry: Connection;
   readonly state: ConnectionState;
   readonly tools: string;
   readonly bound: readonly string[] | undefined;

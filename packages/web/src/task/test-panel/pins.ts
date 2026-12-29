@@ -1,8 +1,10 @@
+import type { TestAnswer } from "@quasit/api";
+
 import { brief } from "../../trace/call-facts.js";
 import { shortRun } from "../../runs/words.js";
 
 import type { CallPath } from "./call-paths.js";
-import { type Entry, type RecordedAnswers, recordedMocks, type Source } from "./recorded.js";
+import { type RecordedAnswers, recordedMocks, type Source } from "./recorded.js";
 import type { Modes } from "./modes.js";
 
 /**
@@ -30,7 +32,7 @@ export const offerHelp = (runId: string) =>
  * What a pinned row says it answers: the one answer recorded, in brief, or how many calls are answered as recorded and
  * what the server does with a call given another input, which a task runs and a tool is refused.
  */
-export function pinText(entries: readonly Entry[], runId: string, task: boolean) {
+export function pinText(entries: TestAnswer[], runId: string, task: boolean) {
   const run = shortRun(runId);
   if (entries.length === 1) {
     return "Answers " + brief(entries[0]?.output) + ", recorded in " + run + ".";
@@ -44,7 +46,7 @@ export function pinText(entries: readonly Entry[], runId: string, task: boolean)
  * which happens only while the run is read or when it could not be.
  */
 export function pinnedAnswers(targets: readonly string[], recorded: RecordedAnswers) {
-  const answers = new Map<string, readonly Entry[]>();
+  const answers = new Map<string, TestAnswer[]>();
   let missing = false;
   for (const target of targets) {
     const entries = recorded.get(target) ?? [];

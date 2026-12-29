@@ -1,32 +1,19 @@
-import type { ListedTaskToolsItem, ListedTaskUnlisted, UnloadedDirectory } from "@quasit/api";
+import type { ListedTask, WorkspaceTasks } from "@quasit/api";
 
 import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "../settings/document.js";
 
-/** A binding of a task's manifest: the alias the task calls, its target, and the input properties its `with` pins. */
-export type Binding = ListedTaskToolsItem;
+/** A task that does not load, described by the server's message and without a driver. */
+interface UnloadedTask extends Pick<ListedTask, "name" | "description" | "tools"> {
+  readonly path: string;
+  readonly driver?: never;
+  readonly unlisted?: never;
+}
 
-/** Where a task's files are, or why `GET /files` lists none of them. */
-export type TaskPlace =
-  | { readonly path: string; readonly unlisted?: never }
-  | { readonly unlisted: ListedTaskUnlisted; readonly path?: never };
-
-/**
- * A task as `GET /tasks` describes it: its directory as `path`, or for a task whose files it lists none, why not. One
- * that does not load is described by the server's message and has no driver.
- */
-export type TaskEntry = {
-  readonly name: string;
-  readonly driver?: string;
-  readonly description: string;
-  readonly tools: readonly Binding[];
-} & TaskPlace;
+/** A task as `GET /tasks` lists it, or one that does not load. */
+export type TaskEntry = ListedTask | UnloadedTask;
 
 /** What `GET /tasks` answers: the tasks that load, and the directories whose task does not, each with why. */
-export interface TasksAnswer {
-  readonly tasks: readonly TaskEntry[];
-  readonly unloaded: readonly UnloadedDirectory[];
-  readonly commit?: string;
-}
+export type TasksAnswer = WorkspaceTasks;
 
 const kinds: Readonly<Record<string, string>> = { typescript: "TypeScript", inference: "Prompt" };
 
@@ -76,12 +63,7 @@ export const calledBy = (tasks: readonly TaskEntry[], name: string) =>
 export type Usage = "all" | "started" | "called" | "unused";
 
 /** The task the settings document names to report failures, from its server settings. */
-export function failureTask(settings: Settings | undefined) {
-  const server = settings?.server;
-  const task =
-    typeof server === "object" && server !== null ? (server as Record<string, unknown>).onFailure : undefined;
-  return typeof task === "string" ? task : undefined;
-}
+export const failureTask = (settings: Settings | undefined) => settings?.server.onFailure;
 
 /** The workflows that start a task or poll it, by name in the document's order, one that polls it marked so. */
 export const startedNames = (workflows: readonly Workflow[], name: string) =>

@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 
-import type { Tool } from "../../src/api/client.js";
+import type { Tool } from "@quasit/api";
+
 import { readsOnly } from "../../src/connections/entries.js";
 
 const tool = (fields: object): Tool => ({
   name: "t/x",
   kind: "connection",
+  driver: "mcp",
   description: "",
   input: {},
   output: {},

@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 
+import type { RunEvent } from "@quasit/api";
+
 import { findCall, runError } from "../../src/trace/failure.js";
-import { callTree, type RunEvent } from "../../src/trace/call-tree.js";
+import { callTree } from "../../src/trace/call-tree.js";
 import { failedAfterEffect } from "../support/traces.js";
 
 const failed = callTree(failedAfterEffect, "failed");

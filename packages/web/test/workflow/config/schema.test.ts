@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
 
+import type { Tool } from "@quasit/api";
+
 import type { ContractsAnswer } from "../../../src/tasks/may-call.js";
 import { fieldsOf } from "../../../src/schema-form/fields.js";
 import { inputFields, pollable, settingsFields, startable } from "../../../src/workflow/config/schema.js";
 
-const task = (name: string, input: unknown, output: unknown = {}) => ({
+const task = (name: string, input: Tool["input"], output: Tool["output"] = {}): Tool => ({
   name,
   kind: "task",
+  driver: "typescript",
   description: "",
   input,
   output,

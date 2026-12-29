@@ -1,19 +1,9 @@
-import type { SettingsProblem as Problem, Workflow } from "@quasit/api";
+import type { Settings, SettingsProblem as Problem, StoredSettings, Workflow, WriteSettingsBody } from "@quasit/api";
 
-export type { Problem, Workflow };
-
-/** The settings document: the workflows, and connections and server settings this page only sends back. */
-export interface Settings {
-  readonly workflows: readonly Workflow[];
-  readonly [key: string]: unknown;
-}
+export type { Problem, Settings, Workflow };
 
 /** What `GET /settings` and a stored `PUT /settings` answer. */
-export interface SettingsAnswer {
-  readonly version: number;
-  readonly settings: Settings;
-  readonly problems: readonly Problem[];
-}
+export type SettingsAnswer = StoredSettings;
 
 const workflowsPath = "/settings/workflows/";
 
@@ -31,10 +21,9 @@ export function rowStatus(workflow: Workflow, problem: Problem | undefined) {
 
 /**
  * The body of `PUT /settings` that switches one workflow: the version read and the document read, with only that
- * workflow's `enabled` changed. Every other field, the fields this page does not know included, is sent back as read,
- * in its order.
+ * workflow's `enabled` changed. Every other field is sent back as read, in its order.
  */
-export function switchBody({ version, settings }: SettingsAnswer, id: string, enabled: boolean) {
+export function switchBody({ version, settings }: SettingsAnswer, id: string, enabled: boolean): WriteSettingsBody {
   const workflows = settings.workflows.map(workflow => (workflow.id === id ? { ...workflow, enabled } : workflow));
   return { version, settings: { ...settings, workflows } };
 }

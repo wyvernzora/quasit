@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { Tool } from "../src/api/client.js";
+import type { Tool } from "@quasit/api";
+
 import { connectionProblem, connectionState, secretState, toolsText } from "../src/connections/state.js";
 import { connectionRows } from "../src/connections/rows.js";
 import {
@@ -16,7 +17,16 @@ import type { ContractsAnswer } from "../src/tasks/may-call.js";
 import type { Settings, SettingsAnswer } from "../src/settings/document.js";
 import type { TaskEntry } from "../src/tasks/entries.js";
 
-const tool = (name: string, kind = "connection"): Tool => ({ name, kind, description: "", input: {}, output: {} });
+import { settingsOf } from "./support/settings.js";
+
+const tool = (name: string, kind: Tool["kind"] = "connection"): Tool => ({
+  name,
+  kind,
+  driver: "http",
+  description: "",
+  input: {},
+  output: {},
+});
 const contracts = (tools: Tool[], unreachable: string[] = []): ContractsAnswer => ({
   tools,
   unreachable,
@@ -29,7 +39,7 @@ const task = (name: string, targets: string[]): TaskEntry => ({
   path: name,
   tools: targets.map(target => ({ alias: target, target })),
 });
-const settings = (connections: unknown): Settings => ({ workflows: [], connections });
+const settings = (connections: Settings["connections"]) => settingsOf({ connections });
 const problem = (path: string, code: string) => ({ path, code, message: "Message of " + code });
 
 test("a connection is broken by each problem the server lists under its entry, with that problem's reason", () => {
@@ -97,8 +107,8 @@ test("a connection's kind is MCP or HTTP, or its driver's own name", () => {
 test("names such as __proto__ and constructor are connections, secrets and namespaces like any other", () => {
   const doc = settings(
     JSON.parse(
-      '{"__proto__":{"driver":"mcp","url":"u","auth":{"header":"h","secret":"constructor"}},"constructor":{"driver":"http","baseUrl":"b"},"x":"no entry"}',
-    ),
+      '{"__proto__":{"driver":"mcp","url":"u","auth":{"header":"h","secret":"constructor"}},"constructor":{"driver":"http","baseUrl":"b"}}',
+    ) as Settings["connections"],
   );
   expect(connectionsOf(doc).map(([name]) => name)).toEqual(["__proto__", "constructor"]);
   expect(connectionNamed(doc, "constructor")).toEqual({ driver: "http", baseUrl: "b" });
@@ -111,7 +121,6 @@ test("names such as __proto__ and constructor are connections, secrets and names
     secretState({ enabled: true, secrets: [{ name: "__proto__", updatedAt: 5, unreadable: true }] }, "__proto__"),
   ).toEqual({ state: "unreadable" });
   expect(boundBy([task("t", ["__proto__/x"])], "__proto__")).toEqual(["t"]);
-  expect(connectionsOf(settings(["array"]))).toEqual([]);
   expect(connectionsOf(undefined)).toEqual([]);
 });
 

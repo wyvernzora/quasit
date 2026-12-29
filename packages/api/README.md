@@ -12,8 +12,9 @@ packages use so far.
 ## Call an operation
 
 Each operation is a function named by its `operationId`, such as `readRun(runId, { via })`. It
-resolves with what `via` resolves with, typed as the operation's answer, which nothing checks. The
-caller gives `via(url, request)`: it gets the operation's path with its query, without an origin, and
+resolves with what `via` resolves with, typed as the operation's answer, which nothing checks
+as it arrives; the server's tests hold each answer the API gives them to the document. The caller
+gives `via(url, request)`: it gets the operation's path with its query, without an origin, and
 the `RequestInit`, and sends them. The origin, the deadline, the redirects and which statuses fail,
 and how, are its to settle, and a call without it rejects. A path parameter is put in the URL as it
 is, not encoded, and a `POST` without a body, `pullWorkspace` or `runWorkflow`, names no

@@ -1,19 +1,15 @@
+import type { TestAnswer } from "@quasit/api";
+
 import type { RunAnswer } from "../../api/client.js";
 import { flatCalls } from "../../trace/tree-rows.js";
-import { callTree } from "../../trace/call-tree.js";
-
-/** An entry of a test plan's `answers`: with `input`, it answers a call given that input; without, any call. */
-export interface Entry {
-  readonly input?: unknown;
-  readonly output: unknown;
-}
+import { type Call, callTree } from "../../trace/call-tree.js";
 
 /** The entries a pin sends of the run the test panel was opened from, by target, as `runSource` finds them. */
-export type RecordedAnswers = ReadonlyMap<string, readonly Entry[]>;
+export type RecordedAnswers = ReadonlyMap<string, TestAnswer[]>;
 
 /** What a test takes from a run: the root's input, when it was recorded, and the entries a pin sends, by target. */
 export interface Source {
-  readonly input: unknown;
+  readonly input: TestAnswer["input"];
   readonly recorded: RecordedAnswers;
 }
 
@@ -56,9 +52,7 @@ export function runSource({ run, events }: RunAnswer): Source {
 }
 
 /** Each target's recorded calls, by their inputs as canonical text. */
-type ByInput = Map<string, Map<string, { input: unknown; output: unknown }>>;
-
-type Call = ReturnType<typeof flatCalls>[number]["call"];
+type ByInput = Map<string, Map<string, Required<TestAnswer>>>;
 
 // The tree lists a caller's calls before the next call of its own caller, and two calls may start in the same
 // millisecond; where each call's first start stands in the trace puts them in order.
@@ -74,13 +68,10 @@ function startOrder(events: RunAnswer["events"]) {
 
 /** Records a call that finished with an input and an output, unless its input already answers its target. */
 function recordCall(byInput: ByInput, call: Call) {
-  if (call.status !== "succeeded" || !call.input || !("value" in call.input)) {
+  if (call.status !== "succeeded" || !call.input?.value || !call.output?.value) {
     return;
   }
-  if (!call.output || !("value" in call.output)) {
-    return;
-  }
-  const seen = byInput.get(call.name) ?? new Map<string, { input: unknown; output: unknown }>();
+  const seen = byInput.get(call.name) ?? new Map<string, Required<TestAnswer>>();
   const key = canonical(call.input.value);
   if (!seen.has(key)) {
     seen.set(key, { input: call.input.value, output: call.output.value });
@@ -90,7 +81,7 @@ function recordCall(byInput: ByInput, call: Call) {
 
 /** The entries a pin sends by target: one answer for any input when one input was recorded, else each by its input. */
 function recordedEntries(byInput: ByInput) {
-  const recorded = new Map<string, readonly Entry[]>();
+  const recorded = new Map<string, TestAnswer[]>();
   for (const [target, seen] of byInput) {
     const distinct = [...seen.values()];
     recorded.set(target, distinct.length === 1 ? distinct.map(({ output }) => ({ output })) : distinct);
@@ -99,7 +90,7 @@ function recordedEntries(byInput: ByInput) {
 }
 
 /** Whether a pin's entries are one fixed answer, which answers a call with any input. */
-export const fixedAnswer = (entries: readonly Entry[] | undefined) =>
+export const fixedAnswer = (entries: TestAnswer[] | undefined) =>
   entries?.length === 1 && entries[0] !== undefined && !("input" in entries[0]);
 
 /** The answer a target starts with when it is mocked after its run was chosen: the first it recorded, as JSON. */

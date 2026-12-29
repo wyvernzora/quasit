@@ -1,4 +1,6 @@
-import { type Binding, calledText, type Starter, type TaskEntry, type TaskRow } from "../tasks/entries.js";
+import type { ListedTaskToolsItem } from "@quasit/api";
+
+import { calledText, type Starter, type TaskEntry, type TaskRow } from "../tasks/entries.js";
 import { triggerWords, wordsText } from "../workflows/words.js";
 
 /** How the overview describes a binding: what it is, and the task's page when its target is a task. */
@@ -15,7 +17,7 @@ export interface BindingText {
 }
 
 /** A binding in words, its target looked up among the tasks: a task by its kind, anything else as a namespace's tool. */
-export function bindingText({ alias, target, pinned }: Binding, tasks: readonly TaskEntry[]): BindingText {
+export function bindingText({ alias, target, pinned }: ListedTaskToolsItem, tasks: readonly TaskEntry[]): BindingText {
   const task = tasks.find(entry => entry.name === target);
   const namespace = target.includes("/") ? target.slice(0, target.indexOf("/")) : undefined;
   const kind = task ? calledText(task) : "Tool" + (namespace === undefined ? "" : ", " + namespace);

@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { callName, failureText, writeNote } from "../trace/call-facts.js";
 import { JsonBlock, Part } from "../code/blocks.js";
 import { Icon } from "../controls/icon.js";

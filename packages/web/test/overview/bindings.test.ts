@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { bindingText, cut, inputText, starterText, starts } from "../../src/overview/bindings.js";
 import type { Workflow } from "../../src/settings/document.js";
 import { type TaskEntry, taskRows } from "../../src/tasks/entries.js";
+import { settingsOf } from "../support/settings.js";
 
 const tasks: TaskEntry[] = [
   { name: "support/classify", driver: "inference", description: "", path: "tasks/support/classify", tools: [] },
@@ -93,7 +94,7 @@ test("what starts a task on its page are the facts of its row: pollers and the f
     tools: [],
   });
   const poller = { ...workflow, id: "w-2", name: "claim", task: "support/route" };
-  const settings = { workflows: [workflow, poller], server: { onFailure: "support/notify" } };
+  const settings = settingsOf({ workflows: [workflow, poller], server: { onFailure: "support/notify" } });
   const [sweep, claim, notify, idle] = taskRows(
     ["support/sweep", "support/claim", "support/notify", "support/idle"].map(entry),
     settings,
@@ -117,7 +118,7 @@ test("a workflow that starts the task and polls it too is drawn once, as one tha
     tools: [],
   };
   const both = { ...workflow, task: "support/loop", trigger: { source: "support/loop", every: 60 } };
-  const [loop] = taskRows([entry], { workflows: [both] }, []);
+  const [loop] = taskRows([entry], settingsOf({ workflows: [both] }), []);
   expect(loop && starts(loop)).toEqual([{ poller: { workflow: both, status: "on" } }]);
   expect(loop?.started).toEqual(["sweep (polls)"]);
 });

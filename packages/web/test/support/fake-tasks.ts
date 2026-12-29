@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 
-import type { TaskEntry, TasksAnswer } from "../../src/tasks/entries.js";
+import type { ListedTask } from "@quasit/api";
+
+import type { TasksAnswer } from "../../src/tasks/entries.js";
 
 /** A request for the tasks the fake server took and has not answered. */
 export interface TasksRequest {
@@ -12,7 +14,7 @@ export interface TasksRequest {
 }
 
 /** A task in the directory `path`, named by it. */
-export const taskAt = (path: string): TaskEntry => ({
+export const taskAt = (path: string): ListedTask => ({
   name: path.replace(/^tasks\//, ""),
   path,
   driver: "typescript",
@@ -21,7 +23,7 @@ export const taskAt = (path: string): TaskEntry => ({
 });
 
 /** The answer that lists `tasks`, and the directories whose task does not load. */
-export const answerOf = (tasks: readonly TaskEntry[], ...unloaded: TasksAnswer["unloaded"]): TasksAnswer => ({
+export const answerOf = (tasks: ListedTask[], ...unloaded: TasksAnswer["unloaded"]): TasksAnswer => ({
   tasks,
   unloaded,
 });

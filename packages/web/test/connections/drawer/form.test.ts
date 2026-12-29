@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { Connection } from "@quasit/api";
+
 import {
   type ConnectionForm,
   emptyForm,
@@ -10,10 +12,9 @@ import {
   secretNameOf,
 } from "../../../src/connections/drawer/form.js";
 import type { SecretsAnswer } from "../../../src/connections/state.js";
-import type { Settings } from "../../../src/settings/document.js";
+import { settingsOf } from "../../support/settings.js";
 
-const doc: Settings = {
-  workflows: [],
+const doc = settingsOf({
   connections: {
     crm: {
       driver: "http",
@@ -22,7 +23,7 @@ const doc: Settings = {
     },
     plain: { driver: "mcp", url: "https://plain.example.invalid" },
   },
-};
+});
 const secrets = (...names: string[]): SecretsAnswer => ({
   enabled: true,
   secrets: names.map(name => ({ name, updatedAt: 1 })),
@@ -58,8 +59,10 @@ test("an edited connection's form holds its kind, URL and header but never a sec
     header: "X-Key",
   });
   expect(formOf("m", { driver: "mcp", url: "u" })).toEqual({ ...emptyForm, name: "m", url: "u" });
-  expect(secretNameOf("crm", { driver: "http", auth: { header: "h", secret: "crm-token" } })).toBe("crm-token");
-  expect(secretNameOf("crm", { driver: "http" })).toBe("crm");
+  expect(secretNameOf("crm", { driver: "http", baseUrl: "b", auth: { header: "h", secret: "crm-token" } })).toBe(
+    "crm-token",
+  );
+  expect(secretNameOf("crm", { driver: "http", baseUrl: "b" })).toBe("crm");
   expect(secretNameOf("new", undefined)).toBe("new");
 });
 
@@ -91,10 +94,9 @@ test("a secret kept under the connection's name needs a name of at most 64 chara
   });
   expect(formErrors(form({ name: "a".repeat(64), secret: "s" }), doc, undefined)).toEqual({});
   expect(formErrors(form({ name: long }), doc, undefined)).toEqual({});
-  const named = {
-    workflows: [],
+  const named = settingsOf({
     connections: { [long]: { driver: "mcp", url: "u", auth: { header: "h", secret: "x" } } },
-  };
+  });
   expect(formErrors(form({ name: long, secret: "s" }), named, long)).toEqual({});
 });
 
@@ -104,16 +106,17 @@ test("a name another entry names as its secret is refused when the secret would 
     name: "Connection crm already uses a secret named tickets.",
   });
   expect(formErrors(form({}), doc, undefined)).toEqual({});
-  const crm = { driver: "http", auth: { header: "Authorization", secret: "tickets" } };
+  const auth = { header: "Authorization", secret: "tickets" };
+  const crm: Connection = { driver: "http", baseUrl: "b", auth };
   // An edited connection gaining its first secret keeps it under its own name, which `crm` already names.
-  const gaining = { workflows: [], connections: { tickets: { driver: "mcp", url: "u" }, crm } };
+  const gaining = settingsOf({ connections: { tickets: { driver: "mcp", url: "u" }, crm } });
   expect(formErrors(form({ secret: "s" }), gaining, "tickets")).toEqual({
     name: "Connection crm already uses a secret named tickets.",
   });
-  const alone = { workflows: [], connections: { tickets: { driver: "mcp", url: "u" } } };
+  const alone = settingsOf({ connections: { tickets: { driver: "mcp", url: "u" } } });
   expect(formErrors(form({ secret: "s" }), alone, "tickets")).toEqual({});
   // One that names a secret already keeps the new value there, under no new name.
-  const named = { workflows: [], connections: { tickets: { driver: "mcp", url: "u", auth: crm.auth }, crm } };
+  const named = settingsOf({ connections: { tickets: { driver: "mcp", url: "u", auth }, crm } });
   expect(formErrors(form({ secret: "s" }), named, "tickets")).toEqual({});
 });
 

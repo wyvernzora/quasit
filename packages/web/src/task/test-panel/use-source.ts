@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 
-import type { RunAnswer } from "../../api/client.js";
 import { readRun } from "../../api/runs.js";
 import { useRead } from "../../reads/use-read.js";
 
@@ -10,23 +9,12 @@ import { settled, useSourceOf } from "./source.js";
 
 const nothing: Source = { input: undefined, recorded: new Map() };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Whether an answer holds a run and the events of its trace, as `GET /runs/<id>` answers. */
-const isRun = (answer: unknown): answer is RunAnswer =>
-  isObject(answer) && isObject(answer.run) && typeof answer.run.status === "string" && Array.isArray(answer.events);
-
 /**
- * Read a run as a test's source, once: what the panel takes from it, found as it is read. An answer that is not a
- * run fails the read, as any other failure does, and so does a run with no input to take, as one that failed before
- * its first call.
+ * Read a run as a test's source, once: what the panel takes from it, found as it is read. A run with no input to
+ * take, as one that failed before its first call, fails the read as any other failure does.
  */
 export const loadSource = (runId: string) =>
-  readRun(runId).then((answer: unknown) => {
-    if (!isRun(answer)) {
-      throw new TypeError("The answer is not a run.");
-    }
+  readRun(runId).then(answer => {
     const source = runSource(answer);
     if (source.input === undefined) {
       throw new TypeError("The run recorded no input.");

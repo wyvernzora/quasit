@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
-import type { Payload } from "../trace/events.js";
+import type { Payload } from "@quasit/api";
+
 import { jsonLines, payloadShown } from "../format/json-lines.js";
 
 import { paint, type TokenKind } from "./paint.js";

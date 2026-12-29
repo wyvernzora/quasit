@@ -1,33 +1,10 @@
-import type { ReadWorkspaceFiles200Files, RunSummary as Described, Sender } from "@quasit/api";
+import type { ReadRun200, ReadWorkspaceFiles200Files, Sender } from "@quasit/api";
 
-import type { RunEvent } from "../trace/call-tree.js";
-
-/** A run as `GET /runs` and `GET /runs/<runId>` describe it. */
-export interface RunSummary extends Readonly<Omit<Described, "status" | "origin" | "workflow">> {
-  readonly status: string;
-  readonly origin: NonNullable<Described["origin"]>;
-  readonly workflow?: Readonly<NonNullable<Described["workflow"]>>;
-}
-
-export interface RunAnswer {
-  readonly run: RunSummary;
-  readonly events: readonly RunEvent[];
-  /** The run store reports a partial write at the end of the trace. */
-  readonly incompleteTail?: true;
-}
+/** A run with its trace, as `GET /runs/<runId>` answers it. */
+export type RunAnswer = ReadRun200;
 
 /** Task files by their paths from the workspace root, as `GET /files` answers them. */
 export type Files = ReadWorkspaceFiles200Files;
-
-export interface Tool {
-  readonly name: string;
-  readonly kind: string;
-  readonly description: string;
-  readonly input: unknown;
-  readonly output: unknown;
-  /** The tool declared that it only reads. */
-  readonly readOnly?: true;
-}
 
 /**
  * A refusal, with the code the API answered, the catalog's message when it gave one, and what else its body held, such

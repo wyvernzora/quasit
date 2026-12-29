@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { Connection, Settings } from "@quasit/api";
+
 import { ApiError } from "../../../src/api/client.js";
 import { type ConnectionForm, emptyForm } from "../../../src/connections/drawer/form.js";
 import { removeConnection } from "../../../src/connections/page/remove.js";
@@ -7,16 +9,17 @@ import { type Opened, type SaveDeps, saveConnection, startSave } from "../../../
 import { completion, saveOff, settle, shownOf } from "../../../src/connections/drawer/settle.js";
 import type { SettingsAnswer } from "../../../src/settings/document.js";
 import type { WorkflowsState, WriteOutcome } from "../../../src/settings/workflows-state.js";
+import { settingsOf } from "../../support/settings.js";
 
 const FAKE = "Bearer made-up-token";
-const answer = (connections: object, version = 1): SettingsAnswer => ({
+const answer = (connections: Settings["connections"], version = 1): SettingsAnswer => ({
   version,
-  settings: { workflows: [], connections },
+  settings: settingsOf({ connections }),
   problems: [],
 });
-const withSecret = { driver: "mcp", url: "u", auth: { header: "Authorization", secret: "crm-token" } };
-const added = { driver: "mcp", url: "u", auth: { header: "Authorization", secret: "crm" } };
-const bare = { driver: "mcp", url: "u" };
+const withSecret: Connection = { driver: "mcp", url: "u", auth: { header: "Authorization", secret: "crm-token" } };
+const added: Connection = { driver: "mcp", url: "u", auth: { header: "Authorization", secret: "crm" } };
+const bare: Connection = { driver: "mcp", url: "u" };
 const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({ ...emptyForm, name: "crm", url: "u", ...fields });
 const lost = new TypeError("Failed to fetch");
 const conflict = new ApiError(409, "conflict", "The settings changed");
@@ -56,7 +59,7 @@ function server(read: SettingsAnswer, outcomes: WriteOutcome[]) {
     answer: read,
     write: body => {
       const names = body.secrets && Object.keys(body.secrets).join(",");
-      log.push(sent(body.version, (body.settings as { connections: object }).connections, names));
+      log.push(sent(body.version, body.settings.connections ?? {}, names));
       values.push(...Object.values(body.secrets ?? {}));
       const stored = { version: body.version + 1, settings: body.settings as SettingsAnswer["settings"], problems: [] };
       return Promise.resolve(outcomes.shift() ?? { answer: stored });
@@ -80,7 +83,7 @@ test("a new connection with a secret is one settings write carrying the secret a
 });
 
 test("after a 409, a document whose other entry names that secret is refused and written over no more", async () => {
-  const other = { driver: "mcp", url: "u", auth: { header: "h", secret: "crm" } };
+  const other: Connection = { driver: "mcp", url: "u", auth: { header: "h", secret: "crm" } };
   const { deps, log, values } = server(answer({}), [{ error: conflict, reread: { answer: answer({ other }, 2) } }]);
   expect(await saveConnection(deps, form({ secret: FAKE }))).toEqual({
     errors: { name: "Connection other already uses a secret named crm." },

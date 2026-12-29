@@ -28,9 +28,7 @@ test("a run that recorded no input, as one that failed before its first call, is
   await expect(loadSource("r1")).rejects.toThrow("The run recorded no input.");
 });
 
-test("an answer that is not a run is a read that failed, not a source", async () => {
-  for (const body of [{}, { run: {} }, { run: { status: "succeeded" }, events: {} }, [], null]) {
-    answering(body);
-    await expect(loadSource("r1"), JSON.stringify(body)).rejects.toThrow("The answer is not a run.");
-  }
+test("an answer that is not JSON is a read that failed, not a source", async () => {
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 200 })));
+  await expect(loadSource("r1")).rejects.toThrow(TypeError);
 });

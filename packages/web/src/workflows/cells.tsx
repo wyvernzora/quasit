@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
 import type { Problem, Workflow } from "../settings/document.js";

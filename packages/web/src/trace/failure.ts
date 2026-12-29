@@ -1,6 +1,8 @@
+import type { RunEvent } from "@quasit/api";
+
 import { callName } from "./call-facts.js";
 import { flatCalls } from "./tree-rows.js";
-import type { Call, RunEvent } from "./call-tree.js";
+import type { Call } from "./call-tree.js";
 
 /** Every call below `call`, in dispatch order. */
 const below = (call: Call): Call[] => call.children.flatMap(child => [child, ...below(child)]);

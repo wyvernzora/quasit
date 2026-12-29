@@ -73,18 +73,6 @@ test("an answer with no run in it keeps no test, says one may have started and l
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-test("an answer that names no run keeps no test and says one may have started", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => Promise.resolve(Response.json({}, { status: 202 }))),
-  );
-  const unnamed = await startTest("t/unnamed", { task: "t/unnamed" });
-  expect(unnamed && "error" in unnamed && refusalText(unnamed.error, "t/unnamed")).toBe(
-    "The server did not answer, so a run of unnamed may have started: look for it in Runs.",
-  );
-  expect(testsOf("t/unnamed")).toEqual([]);
-});
-
 test("a test sends the draft's files as the page has them, unsent ones too; one with no changes sends none", async () => {
   vi.useFakeTimers();
   const fetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(() =>

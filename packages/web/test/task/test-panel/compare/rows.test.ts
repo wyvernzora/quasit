@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
 
+import type { RunOutcome } from "@quasit/api";
+
 import type { RunAnswer } from "../../../../src/api/client.js";
 import { compareTests } from "../../../../src/task/test-panel/compare/rows.js";
-import type { RunEvent } from "../../../../src/trace/call-tree.js";
 import { type CallSpec, runOf } from "../../../support/test-runs.js";
 
-const triage = (input: object, group: string, more: CallSpec[] = []) =>
+const triage = (input: Record<string, unknown>, group: string, more: CallSpec[] = []) =>
   runOf([
     { id: "root", name: "triage", at: 0, input, output: { group } },
     { id: "c", parent: "root", name: "helpdesk/classify", mode: "mocked", at: 1, input: {}, output: { category: "x" } },
@@ -151,9 +152,9 @@ test("a call that failed shows how, and differs from one that answered", () => {
 });
 
 // A test of triage that failed with `error` before its first call.
-const prefailed = (error: string, status = "failed"): RunAnswer => ({
+const prefailed = (error: string, status: RunOutcome = "failed"): RunAnswer => ({
   run: { runId: "7f3a9c2e-0000-4000-8000-000000000000", task: "triage", startedAt: 0, status, origin: "request" },
-  events: [{ type: "ended", status, error } as RunEvent],
+  events: [{ type: "ended", at: 1, status, error }],
 });
 
 test("a test that failed before any call compares by its outcome, in the root call's row named by the task", () => {
@@ -206,7 +207,7 @@ test("a call that answered with nothing to show reads its mode alone, as the res
 });
 
 test("at most 300 rows are drawn, and the comparison says when there were more", () => {
-  const many = (input: object) =>
+  const many = (input: Record<string, unknown>) =>
     runOf([
       { id: "root", name: "t", at: 0, input, output: {} },
       ...Array.from({ length: 299 }, (_, at) => ({

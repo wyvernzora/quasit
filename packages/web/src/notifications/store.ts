@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { isTime, storedValue } from "../reads/stored.js";
 
 import { seenTime, unseenRuns } from "./attention.js";

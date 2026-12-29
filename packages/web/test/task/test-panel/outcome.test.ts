@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
 
-import type { RunAnswer, RunSummary } from "../../../src/api/client.js";
+import type {
+  CallFinished,
+  CallStarted,
+  CallStartedMode,
+  RunEvent,
+  RunOutcome,
+  RunStatus,
+  RunSummary,
+} from "@quasit/api";
+
+import type { RunAnswer } from "../../../src/api/client.js";
 import {
   againstText,
   answeredWord,
@@ -10,32 +20,34 @@ import {
   resultLabel,
   stoppedLine,
 } from "../../../src/task/test-panel/outcome.js";
-import { callTree, type RunEvent } from "../../../src/trace/call-tree.js";
+import { callTree } from "../../../src/trace/call-tree.js";
 
 const runId = "7491a7a5-0000-4000-8000-000000000000";
-const answer = (status: string, events: object[], more: Partial<RunSummary> = {}): RunAnswer => ({
+const answer = (status: RunStatus, events: RunEvent[], more: Partial<RunSummary> = {}): RunAnswer => ({
   run: { runId, task: "helpdesk/triage", startedAt: 1000, status, origin: "request", test: true, ...more },
-  events: events as RunEvent[],
+  events,
 });
 
-const root = {
+const root: CallStarted = {
   type: "started",
   at: 1000,
   invocationId: "root",
+  position: 0,
   name: "helpdesk/triage",
   driver: "typescript",
   revision: "r",
 };
-const tool = (id: string, name: string, mode: string) => ({
+const tool = (id: string, name: string, mode: CallStartedMode): RunEvent => ({
   type: "started",
   at: 1001,
   invocationId: id,
   parentId: "root",
+  position: 0,
   name,
   driver: "host",
   mode,
 });
-const done = (id: string, status = "succeeded", more: object = {}) => ({
+const done = (id: string, status: RunOutcome = "succeeded", more: Partial<CallFinished> = {}): RunEvent => ({
   type: "finished",
   at: 1002,
   invocationId: id,
@@ -71,7 +83,7 @@ test("a test that failed is stopped at the first call to fail, by its text", () 
 });
 
 test("a run that failed before its first call says how it ended", () => {
-  const events = [{ type: "ended", status: "failed", error: "a cycle of tasks" }];
+  const events = [{ type: "ended" as const, at: 1, status: "failed" as const, error: "a cycle of tasks" }];
   expect(stoppedLine(answer("failed", events))).toBe("The run ended with a cycle of tasks before its first call.");
 });
 

@@ -1,11 +1,11 @@
-import type { RunStatus } from "@quasit/api";
+import type { RunStats, RunStatus } from "@quasit/api";
 
 import { cn } from "../components/ui/utils.js";
 import { ConsoleButton } from "../controls/button.js";
 import { Panel, PanelTitle } from "../controls/panel.js";
 
 import { RunChart } from "./chart-view.js";
-import { periods, periodWords, type RunStats, tiles } from "./metrics.js";
+import { periods, periodWords, tiles } from "./metrics.js";
 import { TileView } from "./tile.js";
 import type { Period } from "./query.js";
 

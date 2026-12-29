@@ -1,3 +1,5 @@
+import type { WriteSettingsBody } from "@quasit/api";
+
 import { edited } from "../../schema-form/edited.js";
 import type { Edits, Stored } from "../../schema-form/values.js";
 import type { Field } from "../../schema-form/fields.js";
@@ -96,7 +98,7 @@ export function workflowOf(form: WorkflowForm, fields: FormFields) {
 }
 
 /** The settings with `workflow` in place of the one with its ID, or added when none has it, a new ID or none yet. */
-export function saveBody({ version, settings }: SettingsAnswer, workflow: WorkflowDraft) {
+export function saveBody({ version, settings }: SettingsAnswer, workflow: WorkflowDraft): WriteSettingsBody {
   const workflows = settings.workflows.some(each => each.id === workflow.id)
     ? settings.workflows.map(each => (each.id === workflow.id ? workflow : each))
     : [...settings.workflows, workflow];
@@ -104,7 +106,7 @@ export function saveBody({ version, settings }: SettingsAnswer, workflow: Workfl
 }
 
 /** The settings without the workflow with `id`. */
-export const deleteBody = ({ version, settings }: SettingsAnswer, id: string) => ({
+export const deleteBody = ({ version, settings }: SettingsAnswer, id: string): WriteSettingsBody => ({
   version,
   settings: { ...settings, workflows: settings.workflows.filter(workflow => workflow.id !== id) },
 });

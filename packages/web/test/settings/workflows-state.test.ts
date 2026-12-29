@@ -3,10 +3,13 @@ import { expect, test } from "vitest";
 import { ApiError } from "../../src/api/client.js";
 import type { SettingsAnswer } from "../../src/settings/document.js";
 import { mayRead, read, reading, rereads, writing } from "../../src/settings/workflows-state.js";
+import { settingsOf } from "../support/settings.js";
 
 const at = (version: number, enabled: boolean): SettingsAnswer => ({
   version,
-  settings: { workflows: [{ id: "w-1", name: "a", task: "t", trigger: { source: "s", every: 1 }, enabled }] },
+  settings: settingsOf({
+    workflows: [{ id: "w-1", name: "a", task: "t", trigger: { source: "s", every: 1 }, enabled }],
+  }),
   problems: [],
 });
 

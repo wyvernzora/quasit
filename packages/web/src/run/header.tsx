@@ -1,7 +1,7 @@
-import type { RunSummary } from "../api/client.js";
+import type { Payload, RunSummary } from "@quasit/api";
+
 import { Chip } from "../controls/chip.js";
 import { ConsoleButton } from "../controls/button.js";
-import type { Payload } from "../trace/events.js";
 import { Icon } from "../controls/icon.js";
 import { PageHeader } from "../controls/page-header.js";
 import { statusLook } from "../runs/status.js";
@@ -19,8 +19,8 @@ interface Props {
   readonly input: Payload | undefined;
 }
 
-function rerunAndOpen(run: RunSummary, input: Payload | undefined) {
-  void rerun(run, input?.value).then(outcome => {
+function rerunAndOpen(run: RunSummary, input: NonNullable<Payload["value"]>) {
+  void rerun(run, input).then(outcome => {
     if ("runId" in outcome && stillOn(run.runId, location.hash)) {
       location.hash = runHash(outcome.runId);
     }
@@ -60,10 +60,9 @@ export function RunPageHeader({ run, input }: Props) {
   const again = runAgain(run, input, starting);
   const look = statusLook(run.status);
   const start = () => {
-    if (starting) {
-      return;
+    if (!starting && input?.value) {
+      rerunAndOpen(run, input.value);
     }
-    rerunAndOpen(run, input);
   };
   return (
     <>

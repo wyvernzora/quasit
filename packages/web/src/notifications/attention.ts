@@ -1,6 +1,4 @@
-import type { ListRunsParams } from "@quasit/api";
-
-import type { RunSummary } from "../api/client.js";
+import type { ListRunsParams, RunSummary } from "@quasit/api";
 
 /** How many failed runs one read asks for, newest first. */
 export const attentionLimit = 100;

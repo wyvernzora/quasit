@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { ListedTask } from "@quasit/api";
+
 import type { Workflow } from "../../src/settings/document.js";
 import { entriesOf } from "../../src/tasks/drafted.js";
 import {
@@ -16,8 +18,9 @@ import {
   type Usage,
 } from "../../src/tasks/entries.js";
 import { answerOf } from "../support/fake-tasks.js";
+import { settingsOf } from "../support/settings.js";
 
-const task = (name: string, targets: string[] = []): TaskEntry => ({
+const task = (name: string, targets: string[] = []): ListedTask => ({
   name,
   driver: "typescript",
   description: "",
@@ -77,7 +80,7 @@ test("the list filters by whether a workflow starts or polls, or a task calls ea
   const tasks2 = [...tasks, task("s/claim"), task("s/notify")];
   const poll = workflow("3", "s/route", { trigger: { source: "s/claim", every: 60 } });
   const workflows = [workflow("1", "s/route"), workflow("2", "s/sweep", { enabled: false }), poll];
-  const rows = taskRows(tasks2, { workflows, server: { onFailure: "s/notify" } }, []);
+  const rows = taskRows(tasks2, settingsOf({ workflows, server: { onFailure: "s/notify" } }), []);
   const names = (usage: Usage) => rows.filter(row => shows(row, usage)).map(row => row.task.name);
   expect(names("all")).toEqual(["s/route", "s/classify", "s/sweep", "s/idle", "s/claim", "s/notify"]);
   expect(names("started")).toEqual(["s/route", "s/sweep", "s/claim"]);
@@ -93,7 +96,7 @@ test("who starts a task reads as its workflows in order, a poller marked, else t
     workflow("3", "s/claim"),
     workflow("4", "s/route", { trigger: { source: "s/claim", every: 30 } }),
   ];
-  const rows = taskRows(tasks, { workflows, server: { onFailure: "s/notify" } }, []);
+  const rows = taskRows(tasks, settingsOf({ workflows, server: { onFailure: "s/notify" } }), []);
   expect(rows.map(startedText)).toEqual([
     "wf-1, wf-2, wf-4",
     "wf-2 (polls), wf-3, wf-4 (polls)",
@@ -105,14 +108,13 @@ test("who starts a task reads as its workflows in order, a poller marked, else t
 test("a schedule polls no task, so a task named schedule is started only by the workflows whose task it is", () => {
   const tasks = [task("schedule"), task("s/route")];
   const workflows = [workflow("1", "s/route"), workflow("2", "schedule")];
-  const rows = taskRows(tasks, { workflows }, []);
+  const rows = taskRows(tasks, settingsOf({ workflows }), []);
   expect(rows.map(startedText)).toEqual(["wf-2", "wf-1"]);
 });
 
 test("the failure task is the one the server settings name, and none when they name none", () => {
-  expect(failureTask({ workflows: [], server: { onFailure: "s/notify" } })).toBe("s/notify");
-  expect(failureTask({ workflows: [], server: {} })).toBeUndefined();
-  expect(failureTask({ workflows: [] })).toBeUndefined();
+  expect(failureTask(settingsOf({ server: { onFailure: "s/notify" } }))).toBe("s/notify");
+  expect(failureTask(settingsOf({ server: {} }))).toBeUndefined();
   expect(failureTask(undefined)).toBeUndefined();
 });
 
@@ -128,6 +130,6 @@ test("an address leads to the task of its name, whether it loads or not, or to n
 
 test("a task that does not load is started and called by what names it", () => {
   const tasks = [task("ops/a", ["ops/new"]), unloaded("ops/new")];
-  const [, row] = taskRows(tasks, { workflows: [workflow("1", "ops/new")] }, []);
+  const [, row] = taskRows(tasks, settingsOf({ workflows: [workflow("1", "ops/new")] }), []);
   expect([row?.started, row?.callers]).toEqual([["wf-1"], ["ops/a"]]);
 });

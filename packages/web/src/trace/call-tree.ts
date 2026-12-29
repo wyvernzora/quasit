@@ -1,37 +1,22 @@
-import type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage } from "./events.js";
-import { finish, type OfCall, type Started, startedCall } from "./call-records.js";
+import type { CallFinished, CallStarted, ConversationMessage, RunEvent, RunOutcome } from "@quasit/api";
 
-export type { Message, Mode, Outcome, Payload, RunEvent, TokenUsage, UsageCategory } from "./events.js";
+import { finish, type OfCall, startedCall } from "./call-records.js";
 
-/** One call of a run with the calls it made, in the order they started. */
-export interface Call {
+/** One call of a run with the calls it made, in the order they started, and what its start and its finish recorded. */
+export interface Call
+  extends
+    Pick<CallStarted, "name" | "driver" | "mode" | "unlisted" | "readOnly" | "input" | "queuedAt">,
+    Pick<CallFinished, "output" | "error" | "errorText" | "usage"> {
   id: string;
-  /** The target: a task's name or a tool's. */
-  name: string;
-  driver: string;
   /** Whether the target is a task, which the trace says by recording its revision. */
   task: boolean;
-  /** In a test run, how the call was answered. A task call that ran has none. */
-  mode?: Mode;
-  /** In a test run, the tool was bound without its connection. */
-  unlisted?: true;
-  /** A call to a tool that declared that it only reads. */
-  readOnly?: true;
   /** `running` until it finishes, `unfinished` when the run is no longer running and the call never finished. */
-  status: Outcome | "running" | "unfinished";
-  input?: Payload;
-  output?: Payload;
-  error?: string;
-  errorText?: string;
+  status: RunOutcome | "running" | "unfinished";
   startedAt: number;
-  /** When the call was made, when it waited for a slot before it started. */
-  queuedAt?: number;
   durationMs?: number;
   /** Where its finish comes among the trace's finishes, which the trace keeps in the order they happened. */
   finishOrder?: number;
-  /** The usage the call itself reported, when it reported any. */
-  usage?: TokenUsage;
-  messages: Message[];
+  messages: ConversationMessage[];
   retries: string[];
   children: Call[];
 }
@@ -43,7 +28,7 @@ interface Tree {
   finishes: number;
 }
 
-function addStarted(tree: Tree, event: Started) {
+function addStarted(tree: Tree, event: CallStarted) {
   if (tree.calls.has(event.invocationId)) {
     return;
   }

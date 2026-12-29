@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import type { ListedTask } from "@quasit/api";
+
 import { historySource } from "../../../src/task/history/source.js";
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
@@ -26,7 +28,13 @@ test("a working tree has no commits, and a mounted task no directory that has an
   expect(historySource(task, undefined, published)).toEqual({
     none: "The server runs the working tree, so this task has no published commits.",
   });
-  const mounted = { name: "crm/sync", unlisted: "mounted", driver: "typescript", description: "", tools: [] } as const;
+  const mounted: ListedTask = {
+    name: "crm/sync",
+    unlisted: "mounted",
+    driver: "typescript",
+    description: "",
+    tools: [],
+  };
   expect(historySource(mounted, "c0", published)).toEqual({
     none: "This task comes from a mount, so its files and history are not shown here.",
   });

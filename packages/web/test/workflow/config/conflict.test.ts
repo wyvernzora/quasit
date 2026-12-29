@@ -6,6 +6,7 @@ import type { SettingsStore } from "../../../src/settings/use-document.js";
 import { conflictOf, sameJson } from "../../../src/workflow/config/conflict.js";
 import { formOf } from "../../../src/workflow/config/form.js";
 import { saveForm } from "../../../src/workflow/config/save.js";
+import { settingsOf } from "../../support/settings.js";
 
 const workflow: Workflow = {
   id: "w1",
@@ -15,9 +16,9 @@ const workflow: Workflow = {
   input: { tags: ["a", "b"] },
   enabled: true,
 };
-const answer = (workflows: readonly Workflow[], version = 3): SettingsAnswer => ({
+const answer = (workflows: Workflow[], version = 3): SettingsAnswer => ({
   version,
-  settings: { workflows },
+  settings: settingsOf({ workflows }),
   problems: [],
 });
 const none = { input: undefined, settings: undefined };
@@ -55,7 +56,10 @@ test("a write refused 409 asks for the settings read again over the version it w
   const { settings, write } = store(answer([workflow], 7), { error: new ApiError(409, "conflict", undefined) });
   const form = { ...formOf(workflow), name: "digest-2" };
   expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toEqual({ reread: 7 });
-  expect(write).toHaveBeenCalledWith({ version: 7, settings: { workflows: [{ ...workflow, name: "digest-2" }] } });
+  expect(write).toHaveBeenCalledWith({
+    version: 7,
+    settings: settingsOf({ workflows: [{ ...workflow, name: "digest-2" }] }),
+  });
 });
 
 test("what the form does not draw, switched or added on the server since, neither stops a save nor is written over", async () => {
@@ -66,7 +70,10 @@ test("what the form does not draw, switched or added on the server since, neithe
   expect(await saveForm(settings, { form, fields: none, base: workflow, keys: [] })).toMatchObject({
     saved: { enabled: false },
   });
-  expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [{ ...switched, name: "digest-2" }] } });
+  expect(write).toHaveBeenCalledWith({
+    version: 3,
+    settings: settingsOf({ workflows: [{ ...switched, name: "digest-2" }] }),
+  });
 });
 
 test("a folder or an input the form clears is stored cleared, not kept from the workflow stored", async () => {
@@ -74,7 +81,7 @@ test("a folder or an input the form clears is stored cleared, not kept from the 
   const { settings, write } = store(answer([filed]), { answer: answer([]) });
   await saveForm(settings, { form: { ...formOf(filed), folder: "", input: "" }, fields: none, base: filed, keys: [] });
   const cleared = { id: "w1", name: "digest", task: workflow.task, trigger: workflow.trigger, enabled: true };
-  expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [cleared] } });
+  expect(write).toHaveBeenCalledWith({ version: 3, settings: settingsOf({ workflows: [cleared] }) });
 });
 
 /** A write the server did not answer, as the store settles it once it has read the settings again. */
@@ -121,7 +128,7 @@ test("a new workflow is sent with an ID of its own and opens under it once store
     saved: sent,
     id: mine,
   });
-  expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [workflow, sent] } });
+  expect(write).toHaveBeenCalledWith({ version: 3, settings: settingsOf({ workflows: [workflow, sent] }) });
 });
 
 test("a new workflow with no answer is stored exactly when the settings read again hold its own ID", async () => {
@@ -148,7 +155,10 @@ test("without randomUUID a new workflow is sent with no ID, takes the one stored
     saved: fresh,
     id: "w9",
   });
-  expect(write).toHaveBeenCalledWith({ version: 3, settings: { workflows: [workflow, fresh] } });
+  expect(write).toHaveBeenCalledWith({
+    version: 3,
+    settings: { ...settingsOf(), workflows: [workflow, fresh] },
+  });
   const unknown = store(answer([workflow]), lost({ answer: answer([workflow, created]) }));
   expect(await saveForm(unknown.settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
     unanswered: undefined,

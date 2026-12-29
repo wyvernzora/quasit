@@ -1,21 +1,8 @@
-import type { RunStatsSlicesItem, RunStatus } from "@quasit/api";
+import type { RunStats, RunStatus } from "@quasit/api";
 
 import { formatDuration } from "../format/durations.js";
 
 import type { Period } from "./query.js";
-
-/** The figures `GET /runs/stats` answers for a period. */
-export interface RunStats {
-  readonly runs: number;
-  readonly previousRuns: number;
-  readonly byStatus: Readonly<Record<string, number>>;
-  readonly durationMs?: { readonly median: number; readonly p95: number };
-  readonly slices: readonly Slice[];
-  readonly running: { readonly count: number; readonly oldestStartedAt?: string };
-}
-
-/** One slice of a period: when it starts, the runs that started in it and how many of those failed. */
-export type Slice = RunStatsSlicesItem;
 
 /** A period as the design names it: on its button, in the heading, per bar, and the period before it. */
 export interface PeriodWords {
@@ -76,7 +63,7 @@ function share(failed: number, runs: number) {
 
 /** The four tiles: the runs, the failed ones, those running now and how long runs take. */
 export function tiles(stats: RunStats, period: Period, now: number): Tile[] {
-  const failed = stats.byStatus.failed ?? 0;
+  const failed = stats.byStatus.failed;
   const { count: running, oldestStartedAt } = stats.running;
   const longest = oldestStartedAt === undefined ? 0 : Math.max(0, now - Date.parse(oldestStartedAt));
   const duration = stats.durationMs;

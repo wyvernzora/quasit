@@ -1,4 +1,5 @@
-import type { RunSummary } from "../api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { runHash } from "../routes/hashes.js";
 import { formatDuration } from "../format/durations.js";
 import { shortRun, startedByLine, startedText, versionOf } from "../runs/words.js";

@@ -1,4 +1,5 @@
-import type { Tool } from "../../src/api/client.js";
+import type { Tool } from "@quasit/api";
+
 import { callPaths } from "../../src/task/test-panel/call-paths.js";
 import type { ContractsAnswer } from "../../src/tasks/may-call.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
@@ -34,9 +35,10 @@ export const tasks: TaskEntry[] = [
   entry("constructor", "typescript", []),
 ];
 
-const tool = (name: string, kind: string, readOnly?: true): Tool => ({
+const tool = (name: string, kind: Tool["kind"], readOnly?: true): Tool => ({
   name,
   kind,
+  driver: kind === "connection" ? "mcp" : "host",
   description: "",
   input: {},
   output: {},

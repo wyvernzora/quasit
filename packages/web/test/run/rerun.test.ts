@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { RunSummary } from "../../src/api/client.js";
+import type { RunSummary } from "@quasit/api";
+
 import { failureOf, rerun, stillOn } from "../../src/run/rerun.js";
 
 const run: RunSummary = { runId: "r1", task: "s/route", startedAt: 0, status: "succeeded", origin: "request" };
@@ -71,13 +72,6 @@ test("an answer with no run in it settles on that a run may have started, and fr
   expect(failureOf("r8")).toBe("The server did not answer, so a run of route may have started: look for it in Runs.");
   await rerun(empty, {});
   expect(fetch).toHaveBeenCalledTimes(2);
-});
-
-test("an answer that names no run settles on that a run may have started", async () => {
-  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({}, { status: 202 })));
-  const unnamed = { ...run, runId: "r10", task: "support/route" };
-  expect(await rerun(unnamed, {})).toEqual({ unanswered: true });
-  expect(failureOf("r10")).toBe("The server did not answer, so a run of route may have started: look for it in Runs.");
 });
 
 test("an answer opens the run it started only while the run's page is in view", () => {

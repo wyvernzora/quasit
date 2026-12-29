@@ -38,7 +38,7 @@ test("a value the capture policy hid is marked in its place, while a recorded nu
 });
 
 test("a payload shows its value, a value hidden whole as marked, or that nothing was recorded", () => {
-  expect(payloadShown({ value: null })).toEqual({ value: null, redacted: [] });
+  expect(payloadShown({ value: { a: null } })).toEqual({ value: { a: null }, redacted: [] });
   expect(payloadShown({ value: { a: null }, redactedPaths: [["a"]] })).toEqual({
     value: { a: null },
     redacted: [["a"]],
@@ -46,7 +46,6 @@ test("a payload shows its value, a value hidden whole as marked, or that nothing
   expect(payloadShown({ redacted: true })).toEqual({ value: null, redacted: [[]] });
   expect(jsonLines(null, [[]]).map(line => [line.value, line.redacted])).toEqual([["", true]]);
   expect(payloadShown(undefined)).toEqual({ none: "Nothing was recorded." });
-  expect(payloadShown({})).toEqual({ none: "Nothing was recorded." });
 });
 
 test("a value nested thousands deep prints down to the fixed depth and marks where it stops", () => {

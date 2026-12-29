@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-import { runWorkflow, type Started } from "../api/runs.js";
+import { runWorkflow } from "../api/runs.js";
 import type { Workflow } from "../settings/document.js";
 
 /** What `POST /workflows/<id>/run` answers: the run it started, `{}` when a poll returned nothing, or a refusal. */
-export type RunOnceOutcome = Started | { readonly error: unknown };
+export type RunOnceOutcome = Awaited<ReturnType<typeof runWorkflow>> | { readonly error: unknown };
 
 /** The requests in flight, by workflow ID, and what re-renders when one starts or settles. */
 const inFlight = new Map<string, Promise<RunOnceOutcome>>();
@@ -29,10 +29,7 @@ export function runOnce(workflow: Workflow): Promise<RunOnceOutcome> {
     return held;
   }
   const request = runWorkflow(workflow.id)
-    .then(
-      answer => answer,
-      (error: unknown) => ({ error }),
-    )
+    .catch((error: unknown) => ({ error }))
     .finally(() => {
       inFlight.delete(workflow.id);
       changed();
