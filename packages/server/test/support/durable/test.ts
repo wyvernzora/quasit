@@ -2,6 +2,8 @@ import { test } from "vitest";
 
 import { randomName } from "../../../../store-postgres/test/database.js";
 
+// The SDK takes no workflow once it is launched, which whichever test file comes first does for all.
+import "./carrying.ts";
 import { type DurableWorker, openDurableWorker } from "./worker.ts";
 
 /** A test on this Vitest worker's own SDK runtime and database, opened for its first such test, closed after its last. */
