@@ -561,7 +561,7 @@ server's own tools, policy and connections make them, and nothing of the request
   tier and whether it says that it only reads, so that a saved call can be checked after the tool changed.
 - **What the [policy](../core/README.md#tool-grants) answered** for each binding of a task or of one of these
   tools, denials included. An answer belongs to the revision of the calling task and the alias, so two
-  aliases of one tool can differ.
+  aliases of one tool can differ. `recordedPolicy` later answers a binding from its own entry alone.
 - **The connection behind each other source** that a binding names, as a fingerprint of its name, driver,
   URL as it is written, header and secret's name. Neither the order of the keys nor the secret's value
   counts, and none of these is in the envelope itself. It is null for a source that had no working
