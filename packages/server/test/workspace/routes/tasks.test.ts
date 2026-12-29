@@ -313,12 +313,27 @@ test("answers a workspace that does not load under the overlay 400 with the cata
   expect(got.text).not.toContain(workspace);
 });
 
-test("refuses a body that is not an object of overlay alone 400 invalid", async () => {
+test("refuses a body that is not an object of overlay alone 400 invalid with the rule it breaks", async () => {
   const { port } = await apiServer(files, undefined, {}, { overlays: true });
-  for (const body of [{ overlay: {}, task: "support/route" }, { task: "support/route" }, [], "not json"]) {
+  for (const [body, message] of [
+    ["", "must have required property 'body'"],
+    [[], "body must be object"],
+    ["not json", "body must be object"],
+    [{ task: "support/route" }, "body must NOT have additional properties"],
+    [{ overlay: {}, task: "support/route" }, "body must NOT have additional properties"],
+    [{ overlay: 1 }, "body/overlay must be object"],
+    [{ overlay: { "tasks/planted/task.ts": 1 } }, "body/overlay must be string,null"],
+  ]) {
     const got = await listing(port, body);
-    expect([got.status, got.json]).toEqual([400, { code: "invalid" }]);
+    expect([body, got.status, got.json]).toEqual([body, 400, { code: "invalid", message }]);
   }
+});
+
+test("without --overlays refuses a body with another key beside its overlay for its shape, not as overlays_off", async () => {
+  const { port } = await apiServer(files);
+  const got = await listing(port, { overlay: {}, task: "support/route" });
+  const message = "body must NOT have additional properties";
+  expect([got.status, got.json]).toEqual([400, { code: "invalid", message }]);
 });
 
 test("refuses a body over the ceiling POST /check reads 413 limit, and reads nothing", async () => {
@@ -326,7 +341,8 @@ test("refuses a body over the ceiling POST /check reads 413 limit, and reads not
   const app = new Hono();
   tasksRoute(app, { overlaid, overlays: true });
   const headers = { "content-type": "application/json" };
-  const got = await app.request("/tasks", { method: "POST", headers, body: " ".repeat(checkMaxBytes + 1) });
+  const sent = await app.request("/tasks", { method: "POST", headers, body: " ".repeat(checkMaxBytes + 1) });
+  const got = await heldResponse("POST", "/tasks", sent);
   expect([got.status, await got.json()]).toEqual([413, { code: "limit" }]);
   expect(overlaid).not.toHaveBeenCalled();
 });

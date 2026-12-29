@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import type { OverlayBody } from "@quasit/api";
 import { parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
@@ -8,10 +9,9 @@ import { checkMaxBytes } from "../../check/route.js";
 import { fail } from "../../api/failure.js";
 import { globalRequest } from "../../runs/route.js";
 import { taskFormats } from "../../server/drivers.js";
-import { requestOverlay } from "../../request/overlay.js";
+import { catalogOverlay, overlaysAllowed } from "../../request/overlay.js";
 import { checked } from "../../request/check.js";
 import { jsonBody } from "../../runs/request.js";
-import { isObject } from "../../request/test-plan.js";
 import { workspaceTasks } from "../tasks.js";
 
 import { type FilesRoute, workspaceAnswer } from "./files.js";
@@ -27,12 +27,10 @@ export function tasksRoute(app: Hono, route: FilesRoute) {
     workspaceAnswer(c, route, () => workspaceTasks(overlaid, parseOverlay({}, taskFormats))),
   );
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
-  app.post("/tasks", globalRequest, limited, async c => {
-    const body = await jsonBody(c);
-    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) {
-      return fail(c, codes.invalid);
-    }
-    const requested = requestOverlay(c, body, route.overlays);
+  const allowed = overlaysAllowed(route.overlays);
+  app.post("/tasks", globalRequest, limited, allowed, checked("listOverlaidTasks"), async c => {
+    const body = (await jsonBody(c)) as OverlayBody;
+    const requested = catalogOverlay(c, body.overlay);
     if (!("overlay" in requested)) {
       return requested;
     }

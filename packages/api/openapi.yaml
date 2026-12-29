@@ -511,24 +511,51 @@ paths:
           description: The tasks.
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [tasks]
-                properties:
-                  tasks:
-                    type: array
-                    description: Every task, sorted by name.
-                    items: { $ref: '#/components/schemas/ListedTask' }
-                  commit:
-                    type: string
-                    description: The commit the tasks were read at, when the server runs one.
+              schema: { $ref: '#/components/schemas/WorkspaceTasks' }
         '400':
           $ref: '#/components/responses/Invalid'
           description: >
             `invalid`, with the catalog's `message`: the tasks do not load, as while a task file is
             broken.
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: '`unavailable`: start-up has not completed, or the repository cannot be read.'
+        '504': { $ref: '#/components/responses/Timeout' }
+    post:
+      operationId: listOverlaidTasks
+      summary: List every task the workspace would hold with changed files in place, as the task list describes them
+      description: >
+        Answers what `GET /tasks` would answer were the files of `overlay` in the working tree or the
+        deployed commit, for this request alone; `{}` answers exactly what `GET /tasks` does. A task
+        the overlay adds is listed and one whose files it deletes is not. A saved case beside a task
+        changes nothing in the answer. The tasks are read as `GET /tasks` reads them, with the same
+        deadline. No connection is asked, nothing is called or written and no run starts. The body is
+        read up to 26,214,400 bytes, counted while it is read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OverlayBody' }
+      responses:
+        '200':
+          description: The tasks under the overlay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceTasks' }
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: >
+            `invalid`, with a `message`: the body breaks a rule of this document, or the catalog
+            refuses the overlay or the workspace under it, with the catalog's message.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: >
+            `forbidden`, for the `Host` header; or `overlays_off`: the body is `overlay` alone and the
+            server was started without `--overlays`, which is decided before the overlay is checked.
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '500': { $ref: '#/components/responses/Internal' }
         '503':
           $ref: '#/components/responses/Unavailable'
@@ -1366,6 +1393,19 @@ components:
             description: 'Such as `invalid`, `unavailable`, `untraceable` or `TS2322`.',
           }
         message: { type: string, description: "The problem, which can quote the file's source." }
+    WorkspaceTasks:
+      type: object
+      description: The tasks a workspace holds.
+      additionalProperties: false
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          description: Every task, sorted by name.
+          items: { $ref: '#/components/schemas/ListedTask' }
+        commit:
+          type: string
+          description: The commit the tasks were read at, when the server runs one.
     ListedTask:
       type: object
       description: A task as `GET /tasks` lists it, with exactly one of `path` and `unlisted`.

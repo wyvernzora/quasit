@@ -577,7 +577,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull` and `POST /check`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull`, `POST /check` and `POST /tasks`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -873,7 +873,7 @@ with `--overlays` `{ "overlay": { ... } }`, the overlay in exactly the shape `PO
 other key is allowed, and the body is read up to the ceiling `POST /check` reads, a larger one being
 `413` `limit`. Without `--overlays` a body with `overlay` is refused with `403` `overlays_off`
 before the overlay is read, and an overlay the catalog refuses is answered `400` with the catalog's
-message, as `POST /check` answers it. The answer is what `GET /tasks` would answer were the
+message and a body of another shape with the rule it breaks, as `POST /check` answers them. The answer is what `GET /tasks` would answer were the
 overlay's files in the workspace: a task the overlay adds is listed with its `path`, one whose files
 it deletes is not, and each task's `driver`, `description` and `tools` are its manifest's under the
 overlay. `{}` answers exactly what `GET /tasks` answers, and `commit` names the deployed commit the

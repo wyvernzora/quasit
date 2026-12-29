@@ -1,38 +1,13 @@
+import type { ListedTask, WorkspaceTasks } from "@quasit/api";
 import { type Overlay, type OverlayCatalog, overlayPath } from "@quasit/catalog";
 import type { ToolBinding } from "@quasit/core";
 
 import { taskFormats } from "../server/drivers.js";
 
-/** A binding as `GET /tasks` lists it, with the names of the input properties it pins, sorted, when it pins any. */
-export interface ListedBinding {
-  readonly alias: string;
-  readonly target: string;
-  readonly pinned?: readonly string[];
-}
-
-/** Why `GET /files` lists no manifest of a task: it is mounted, in a directory named `cases`, or too long a path. */
-export type Unlisted = "mounted" | "cases" | "long";
-
-/**
- * A task as `GET /tasks` lists it: `path`, its directory, exactly when `GET /files` lists its manifest, else `unlisted`
- * says why not.
- */
-export type ListedTask = {
-  readonly name: string;
-  readonly driver: string;
-  readonly description: string;
-  readonly tools: readonly ListedBinding[];
-} & ({ readonly path: string; readonly unlisted?: never } | { readonly unlisted: Unlisted; readonly path?: never });
-
-/** The answer of `GET /tasks`. */
-export interface WorkspaceTasks {
-  /** Sorted by name. */
-  readonly tasks: readonly ListedTask[];
-  readonly commit?: string;
-}
+type Unlisted = NonNullable<ListedTask["unlisted"]>;
 
 /** A pin's value can be anything its author wrote and the list is read more widely than the files, so only its name. */
-function listedBinding({ alias, target, with: pins = {} }: ToolBinding): ListedBinding {
+function listedBinding({ alias, target, with: pins = {} }: ToolBinding): ListedTask["tools"][number] {
   const pinned = Object.keys(pins).sort();
   return { alias, target, ...(pinned.length > 0 && { pinned }) };
 }

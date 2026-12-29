@@ -8,9 +8,12 @@
  */
 import type { ListedTask } from './listedTask.js';
 
-export type ListTasks200 = {
+/**
+ * The tasks a workspace holds.
+ */
+export interface WorkspaceTasks {
   /** Every task, sorted by name. */
   tasks: ListedTask[];
   /** The commit the tasks were read at, when the server runs one. */
   commit?: string;
-};
+}

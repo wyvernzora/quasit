@@ -11,6 +11,7 @@ export type {
   CheckSummary,
   Diagnostic,
   Draft,
+  ListedTask,
   ListRunsParams,
   OverlayBody,
   PublishDraftBody,
@@ -19,5 +20,6 @@ export type {
   ToolReference,
   UnreferencedBinding,
   UnverifiedBinding,
+  WorkspaceTasks,
   WriteDraftBody,
 } from "./generated/types/index.js";
