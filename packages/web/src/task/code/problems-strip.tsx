@@ -41,8 +41,7 @@ function ProblemRow({ diagnostic, task, addressOf, onGo }: RowProps) {
   const words = (
     <>
       <strong>{note ? "Note" : "Error"}</strong>{" "}
-      <span className="font-mono text-[12.5px]">{diagnosticPlace(diagnostic, task.name, task.path)}</span>{" "}
-      {diagnostic.message}
+      <span className="font-mono text-[12.5px]">{diagnosticPlace(diagnostic, task.path)}</span> {diagnostic.message}
     </>
   );
   return (

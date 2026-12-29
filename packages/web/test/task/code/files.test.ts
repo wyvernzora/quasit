@@ -10,7 +10,7 @@ import {
 } from "../../../src/task/code/files.js";
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
-const task = { name: "helpdesk/triage", path: "tasks/helpdesk/triage" };
+const directory = "tasks/helpdesk/triage";
 const published = {
   "tasks/helpdesk/triage/cases/late.json": "{}",
   "tasks/helpdesk/triage/a.md": "a",
@@ -25,7 +25,7 @@ const deployed = answerOf(
 );
 const tasks = { data: deployed, published: deployed };
 const files = (draft: Record<string, string | null> = {}) =>
-  taskFiles(task, { published, draft: new Map(Object.entries(draft)), tasks });
+  taskFiles(directory, { published, draft: new Map(Object.entries(draft)), tasks });
 const names = (draft?: Record<string, string | null>) => files(draft).map(({ name }) => name);
 
 test("a task's files are its implementation, its manifest, then the rest by path, without another task's", () => {
@@ -56,12 +56,14 @@ test("a task the draft deletes inside the directory keeps its files, though the 
     ["tasks/helpdesk/triage/notes/task.ts", null],
   ]);
   const left = answerOf(deployed.tasks.filter(({ name }) => name !== "helpdesk/triage/notes"));
-  const own = taskFiles(task, { published, draft, tasks: { data: left, published: deployed } });
+  const own = taskFiles(directory, { published, draft, tasks: { data: left, published: deployed } });
   expect(own.map(({ name }) => name)).toEqual(["task.ts", "task.yaml", "a.md", "cases/late.json"]);
   // The draft no longer deletes it, and the tasks read since are of when it did.
-  expect(taskFiles(task, { published, draft: new Map(), tasks: { data: left, published: deployed } })).toHaveLength(4);
+  expect(
+    taskFiles(directory, { published, draft: new Map(), tasks: { data: left, published: deployed } }),
+  ).toHaveLength(4);
   const half = new Map([["tasks/helpdesk/triage/notes/task.yaml", null]]);
-  expect(taskFiles(task, { published, draft: half, tasks: { data: left, published: deployed } })).toHaveLength(4);
+  expect(taskFiles(directory, { published, draft: half, tasks: { data: left, published: deployed } })).toHaveLength(4);
 });
 
 test("Published's texts are unknown until read, and none when they could not be, so the draft's still show", () => {

@@ -3,9 +3,7 @@ import { expect, test } from "vitest";
 import { checkLines, checkTitle } from "../../src/review/check-words.js";
 import { ownership } from "../../src/review/owners.js";
 
-const ownerOf = ownership(new Map([["tasks/fresh/task.yaml", "x"]]), [
-  { name: "helpdesk/triage", path: "tasks/helpdesk/triage" },
-]);
+const ownerOf = ownership(new Map([["tasks/fresh/task.yaml", "x"]]), ["tasks/helpdesk/triage"]);
 const error = { file: "tasks/helpdesk/triage/task.ts", line: 23, code: "type", message: "Cannot find name 'x'." };
 const note = { file: "tasks/helpdesk/triage/task.yaml", code: "untyped", message: "A schema is not typed." };
 

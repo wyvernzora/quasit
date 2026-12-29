@@ -3,17 +3,14 @@ import { expect, test } from "vitest";
 import type { Workflow } from "../../../src/settings/document.js";
 import { codeChip, codeFile, othersText } from "../../../src/task/code/implementation.js";
 
-const task = { name: "helpdesk/triage/triage-ticket", driver: "typescript", description: "", tools: [] };
-const placed = { ...task, path: "tasks/helpdesk/triage/triage-ticket" };
-const mounted = { ...task, unlisted: "mounted" } as const;
+const path = "tasks/helpdesk/triage/triage-ticket";
 
-test("a task's file is its task.ts, else its task.md, and a mounted task has none", () => {
+test("a task's file is its task.ts, else its task.md", () => {
   const files = { "tasks/helpdesk/triage/triage-ticket/task.md": "# Prompt", "tasks/other/task.ts": "x" };
-  expect(codeFile(placed, files)).toEqual({ label: "triage-ticket/task.md", name: "task.md", text: "# Prompt" });
+  expect(codeFile(path, files)).toEqual({ label: "triage-ticket/task.md", name: "task.md", text: "# Prompt" });
   const both = { ...files, "tasks/helpdesk/triage/triage-ticket/task.ts": "code" };
-  expect(codeFile(placed, both)).toEqual({ label: "triage-ticket/task.ts", name: "task.ts", text: "code" });
-  expect(codeFile(mounted, both)).toBeUndefined();
-  expect(codeFile(placed, {})).toBeUndefined();
+  expect(codeFile(path, both)).toEqual({ label: "triage-ticket/task.ts", name: "task.ts", text: "code" });
+  expect(codeFile(path, {})).toBeUndefined();
 });
 
 test("the chip names the commit short when there is one", () => {

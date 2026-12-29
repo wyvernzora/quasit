@@ -1,17 +1,13 @@
 import type { FilesAnswer } from "../../api/client.js";
 import type { Workflow } from "../../settings/document.js";
 import { shortName } from "../../tasks/sets.js";
-import type { TaskEntry } from "../../tasks/entries.js";
 
-/** A task's implementation file: `task.ts`, else `task.md`, under its path, as it is labelled and its text. */
-export function codeFile(task: TaskEntry, files: FilesAnswer["files"]) {
-  if (task.path === undefined) {
-    return undefined;
-  }
+/** The implementation of the task at `path`: its `task.ts`, else its `task.md`, as it is labelled and its text. */
+export function codeFile(path: string, files: FilesAnswer["files"]) {
   for (const name of ["task.ts", "task.md"]) {
-    const text = files[task.path + "/" + name];
+    const text = files[path + "/" + name];
     if (text !== undefined) {
-      return { label: shortName(task.name) + "/" + name, name, text };
+      return { label: shortName(path) + "/" + name, name, text };
     }
   }
   return undefined;

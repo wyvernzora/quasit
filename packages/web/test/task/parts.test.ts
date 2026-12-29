@@ -10,7 +10,7 @@ const tabs: readonly TaskTab[] = ["overview", "code", "runs", "workflows", "hist
 const parts = (tab: TaskTab | undefined, unloaded: boolean) =>
   pageParts({ view: "tasks", task: "a", ...(tab && { tab }) }, unloaded, true);
 
-test("the page of a directory whose task does not load is its Code tab, asking nothing by name, whatever the address says", () => {
+test("the page of a task that does not load is its Code tab, asking for no runs, whatever the address says", () => {
   for (const tab of tabs) {
     const { runs, ...rest } = parts(tab, true);
     expect(rest).toEqual({ tab: "code" });
@@ -27,10 +27,8 @@ test("a task's page shows the tab the address names, and reads its runs once but
 test("the test panel is for the task shown, and while that does not load for the one last loaded, if any", () => {
   const before = taskAt("tasks/a");
   const now = { ...before, description: "Repaired" };
-  const directory: TaskEntry = { name: "~a", path: "tasks/a", description: "Invalid YAML", tools: [] };
+  const broken: TaskEntry = { name: "a", path: "tasks/a", description: "Invalid YAML", tools: [] };
   expect(testedTask(now, before)).toBe(now);
-  expect(testedTask(directory, before)).toBe(before);
-  expect(testedTask(directory, undefined)).toBeUndefined();
-  // A task listed without a path can have another directory's path for its name, and so its page.
-  expect(testedTask(directory, { ...before, path: undefined, unlisted: "cases" } as TaskEntry)).toBeUndefined();
+  expect(testedTask(broken, before)).toBe(before);
+  expect(testedTask(broken, undefined)).toBeUndefined();
 });

@@ -14,7 +14,7 @@ function taskRow(row: TaskRow, marks: Props["marks"]) {
   const set = setOf(row.task.name);
   const mark = marks?.get(row.task.path ?? "");
   return (
-    <DataRow key={row.task.path ?? row.task.name}>
+    <DataRow key={row.task.name}>
       <Cell>
         <TextLink href={taskHash(row.task.name)} title={row.task.name}>
           {shortName(row.task.name)}

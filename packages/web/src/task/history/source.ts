@@ -1,8 +1,8 @@
 import type { TaskEntry, TasksAnswer } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
 
-/** A task's history: the name Published has for its directory, which `GET /history` asks by; or why there is none. */
-export type HistorySource = { readonly none: string } | { readonly published: string; readonly dir: string };
+/** The name of the task whose history is shown, or why there is none. */
+export type HistorySource = { readonly none: string } | { readonly name: string };
 
 /**
  * Where the history of `task` comes from. A server that reads a working tree has no commits, a task without a `path`
@@ -25,8 +25,7 @@ export function historySource(
   if (published.unloaded.some(({ path }) => path === task.path)) {
     return { none: "This task does not load in the deployed commit, so its history cannot be shown." };
   }
-  const deployed = published.tasks.find(({ path }) => path === task.path);
-  return deployed === undefined
-    ? { none: "This task is not published yet. Its history starts with the commit that publishes it." }
-    : { published: deployed.name, dir: task.path };
+  return published.tasks.some(({ path }) => path === task.path)
+    ? { name: task.name }
+    : { none: "This task is not published yet. Its history starts with the commit that publishes it." };
 }

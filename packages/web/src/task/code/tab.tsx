@@ -55,7 +55,6 @@ export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) 
       <CodeView {...{ task, commit, files, found }} check={unread ?? check} wanted={file} />
       {tested && (
         <TaskTestPanel
-          key={tested.name}
           task={tested}
           tasks={tasks}
           commit={commit}

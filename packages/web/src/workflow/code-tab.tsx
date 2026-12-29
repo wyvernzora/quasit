@@ -40,7 +40,7 @@ export function WorkflowCode({ workflow, workflows, task, files, error, onRetry 
   if (task.unlisted !== undefined) {
     return <p className={muted}>{unlistedText(task.unlisted)}</p>;
   }
-  const file = codeFile(task, files.files);
+  const file = codeFile(task.path, files.files);
   const others = othersText(workflows, workflow);
   return (
     <Panel aria-label="Code" className="gap-0 overflow-hidden p-0">

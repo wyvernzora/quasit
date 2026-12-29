@@ -6,6 +6,7 @@ import type { DraftState } from "../draft/store.js";
 import { useRead } from "../reads/use-read.js";
 import { shortCommit } from "../runs/words.js";
 import type { SettingsStore } from "../settings/use-document.js";
+import { pathsOf } from "../tasks/drafted.js";
 import { commitFiles } from "../task/history/commit-files.js";
 import type { FileChange } from "../task/history/file-changes.js";
 import { FileDiffPanel } from "../task/history/file-diff-panel.js";
@@ -41,7 +42,7 @@ export function ReviewBody(props: Props) {
     () => deployed.data && reviewChanges(owned, draft.files, deployed.data),
     [owned, draft.files, deployed.data],
   );
-  const ownerOf = ownership(draft.files, listed ?? []);
+  const ownerOf = ownership(draft.files, pathsOf(listed ?? []));
   const shown = changes?.find(change => change.name === chosen);
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">

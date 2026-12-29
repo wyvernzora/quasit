@@ -46,13 +46,10 @@ function listed(names: readonly string[]) {
 }
 
 /**
- * Every file of the task in the working state, its saved cases included and those of a task inside its directory not,
+ * Every file of the task in `directory` in the working state, its saved cases included and those of a task inside its directory not,
  * each as the draft has it, else as Published does; without what the draft deletes.
  */
-export function taskFiles(
-  { name: task, path: directory }: { readonly name: string; readonly path: string },
-  { published, draft, tasks: read }: FileSources,
-): TaskFile[] {
+export function taskFiles(directory: string, { published, draft, tasks: read }: FileSources): TaskFile[] {
   const tasks = workingTasks(owningPaths(read), draft);
   const deployed = new Map(Object.entries(published));
   const files = new Map([...deployed, ...draft]);
@@ -62,7 +59,7 @@ export function taskFiles(
   return listed(names).map(name => {
     const path = directory + "/" + name;
     return {
-      ...{ name, path, label: shortName(task) + "/" + name, text: files.get(path) ?? "" },
+      ...{ name, path, label: shortName(directory) + "/" + name, text: files.get(path) ?? "" },
       ...{ holds: draft.has(path), published: deployed.get(path) },
     };
   });

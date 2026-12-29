@@ -4,7 +4,7 @@ import { Icon } from "../controls/icon.js";
 import { Reading } from "../controls/read-failure.js";
 import { RevertAll } from "../draft/revert-all.js";
 import { taskHash } from "../routes/hashes.js";
-import { owningTasks } from "../tasks/drafted.js";
+import { owningPaths } from "../tasks/drafted.js";
 import { reloadTasks, useWorkingTasks } from "../tasks/working.js";
 
 import type { Props } from "./items.js";
@@ -27,7 +27,7 @@ const rowWords = (icon: "task" | "folder", name: string, files: number) => (
  */
 export function Changes({ draft, close }: Omit<Props, "answer">) {
   const tasks = useWorkingTasks();
-  const changed = tasks.data && changedTasks(draft.files, owningTasks(tasks, draft.files));
+  const changed = tasks.data && changedTasks(draft.files, owningPaths(tasks));
   return (
     <div className="mt-1 flex min-h-0 flex-col border-t border-hairline pt-1.5">
       <h3 className="px-2.5 pt-1 pb-1 text-[12.5px] font-bold text-ink-2">Changed in the draft</h3>

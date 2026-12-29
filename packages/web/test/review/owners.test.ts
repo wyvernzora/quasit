@@ -2,15 +2,10 @@ import { expect, test } from "vitest";
 
 import { changedPaths, messagePrefill, reviewSub } from "../../src/review/owners.js";
 
-const tasks = [
-  { name: "helpdesk/triage", path: "tasks/helpdesk/triage" },
-  { name: "helpdesk/triage/notes", path: "tasks/helpdesk/triage/notes" },
-  { name: "__proto__", path: "tasks/__proto__" },
-  { name: "mounted" },
-];
+const paths = ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/__proto__"];
 const commit = "0123456789abcdef";
 
-const owned = (files: Record<string, string | null>) => changedPaths(new Map(Object.entries(files)), tasks);
+const owned = (files: Record<string, string | null>) => changedPaths(new Map(Object.entries(files)), paths);
 
 test("the sub-line names the tasks that own the changed paths, then the directories of the others", () => {
   const changed = owned({

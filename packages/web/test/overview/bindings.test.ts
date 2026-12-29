@@ -23,6 +23,15 @@ test("a binding names its target, and its alias only when that is not the target
   });
 });
 
+test("a binding of a task that does not load says so in place of its kind, and still leads to it", () => {
+  const broken = { name: "support/sort", description: "Invalid YAML", path: "tasks/support/sort", tools: [] };
+  expect(bindingText({ alias: "sort", target: "support/sort" }, [...tasks, broken])).toEqual({
+    target: "support/sort",
+    kind: "Does not load",
+    task: "support/sort",
+  });
+});
+
 test("a binding of anything but a task is a tool of its namespace, with its pinned properties", () => {
   expect(
     bindingText({ alias: "add_comment", target: "helpdesk/add_comment", pinned: ["channel", "tone"] }, tasks),

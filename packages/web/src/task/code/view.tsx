@@ -64,7 +64,7 @@ function FilesView({ task, commit, files, check, found, wanted }: FilesProps) {
   const draft = useDraftState();
   const tasks = useWorkingTasks();
   const published = publishedTexts(files);
-  const own = published ? taskFiles(task, { published, draft: draft.files, tasks }) : [];
+  const own = published ? taskFiles(task.path, { published, draft: draft.files, tasks }) : [];
   const file = shownFile(own, wanted);
   const [place, setPlace] = useState<FilePlace>();
   const shown = {

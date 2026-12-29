@@ -13,7 +13,7 @@ interface Missing {
 }
 
 export function missingTaskPage({ name, tasks, files }: Missing) {
-  const deleted = deletedPath(name, tasks, files);
+  const deleted = deletedPath(name, files);
   return (
     <Page label={"Task " + name}>
       <PageHeader title={isRead(tasks) ? "No such task" : "Task " + name} />

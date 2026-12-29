@@ -5,7 +5,7 @@ import { nameError, newTaskLabel, takenIn } from "../../../src/tasks/create/name
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const mounted: TaskEntry = { name: "crm/sync", unlisted: "mounted", driver: "typescript", description: "", tools: [] };
-const tasks = [taskAt("tasks/ops/digest"), { ...taskAt("tasks/ops/plain"), name: "ops/fancy" }, mounted];
+const tasks = [taskAt("tasks/ops/digest"), mounted];
 const files = new Map([
   ["tasks/ops/fresh/task.yaml", "driver: ["],
   ["tasks/ops/deep/inner/task.yaml", "y"],
@@ -21,10 +21,8 @@ test("a name is asked for, and one that is not a segment of the catalog's names 
   expect(error("cases")).toBe("A directory named cases holds a task’s saved cases. Use another name.");
 });
 
-test("a name is taken by a task of its set, by its name or its directory, and by a directory of the draft", () => {
+test("a name is taken by a task of its set, and by a directory the draft holds files in", () => {
   expect(error("digest")).toBe("A task named digest already exists.");
-  expect(error("fancy")).toBe("A task named fancy already exists.");
-  expect(error("plain")).toBe("A task named plain already exists.");
   expect(error("fresh")).toBe("A task named fresh already exists.");
 });
 

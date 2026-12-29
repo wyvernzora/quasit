@@ -87,12 +87,12 @@ test("a revert takes out what another window added to the task, before the click
 });
 
 test("a task the draft adds inside another is its own, and stays when the other is reverted", async () => {
-  hold(1, { "t/a/task.ts": "a1", "t/a/n/task.yaml": "name: n", "t/a/n/task.ts": "n1" });
+  hold(1, { "t/a/task.ts": "a1", "t/a/n/task.yaml": "description: n", "t/a/n/task.ts": "n1" });
   server.auto = true;
   const one = await page();
   one.task("t/a");
   await settle();
-  expect(server.held?.overlay).toEqual({ "t/a/n/task.yaml": "name: n", "t/a/n/task.ts": "n1" });
+  expect(server.held?.overlay).toEqual({ "t/a/n/task.yaml": "description: n", "t/a/n/task.ts": "n1" });
   one.task("t/a/n");
   await settle();
   expect(server.held?.overlay).toEqual({});

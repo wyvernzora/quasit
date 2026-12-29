@@ -5,13 +5,7 @@ import { changedTasks, deletesTask, taskChanges, taskRevert, without } from "../
 /** A draft that changes each of `paths`, deleting none. */
 const changes = (...paths: string[]) => new Map(paths.map(path => [path, "changed"]));
 
-const tasks = [
-  { name: "helpdesk/triage", path: "tasks/helpdesk/triage" },
-  { name: "helpdesk/triage/notes", path: "tasks/helpdesk/triage/notes" },
-  { name: "billing", path: "tasks/billing" },
-  { name: "unread" },
-  { name: "quiet", path: "tasks/quiet" },
-];
+const taskPaths = ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/billing", "tasks/quiet"];
 
 test("the menu lists each task that owns changed files, nested ones apart, and the files no task owns", () => {
   const files = changes(
@@ -22,7 +16,7 @@ test("the menu lists each task that owns changed files, nested ones apart, and t
     "tasks/billing-old/task.ts",
     "cases/x.json",
   );
-  expect(changedTasks(files, tasks)).toEqual({
+  expect(changedTasks(files, taskPaths)).toEqual({
     rows: [
       { name: "billing", count: 1 },
       { name: "helpdesk/triage", count: 1 },
@@ -33,22 +27,18 @@ test("the menu lists each task that owns changed files, nested ones apart, and t
 });
 
 test("a draft every file of which a task owns has no other files", () => {
-  expect(changedTasks(changes("tasks/quiet/task.ts"), tasks)).toEqual({
+  expect(changedTasks(changes("tasks/quiet/task.ts"), taskPaths)).toEqual({
     rows: [{ name: "quiet", count: 1 }],
     other: 0,
   });
 });
 
-test("a directory no task was read of goes by a name no task can have, whatever the others are named", () => {
+test("a task the draft writes or deletes has its row by its directory's name also while none was read there", () => {
   const files = new Map([
     ["tasks/b/task.yaml", "{"],
     ["tasks/ops/c/task.yaml", null],
   ]);
-  const named = [
-    { name: "b", path: "tasks/a" },
-    { name: "tasks/b", path: "tasks/z" },
-  ];
-  expect(changedTasks(files, named).rows.map(({ name }) => name)).toEqual(["~b", "ops/~c"]);
+  expect(changedTasks(files, []).rows.map(({ name }) => name)).toEqual(["b", "ops/c"]);
 });
 
 test("a task whose manifest the draft deletes owns its files also while nothing else tells of the task", () => {
@@ -60,8 +50,6 @@ test("a task whose manifest the draft deletes owns its files also while nothing 
   expect(taskChanges(files, "tasks/a", ["tasks/a"])).toBe(1);
   expect(without(files, [{ revert: taskRevert("tasks/a", ["tasks/a"]) }]).size).toBe(2);
 });
-
-const taskPaths = ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/billing"];
 
 test("a task's page counts the draft's files that are its own, and marks nothing while the draft has none", () => {
   const files = new Map([
@@ -89,13 +77,13 @@ test("a task is not in a draft that deletes its manifest", () => {
 test("a task the draft adds owns its files apart from the task that holds it, with its own row", () => {
   const files = new Map([
     ["tasks/billing/task.ts", "b"],
-    ["tasks/billing/refunds/task.yaml", "name: billing/refunds"],
+    ["tasks/billing/refunds/task.yaml", "driver: typescript"],
     ["tasks/billing/refunds/task.ts", "r"],
   ]);
-  expect(changedTasks(files, tasks)).toEqual({
+  expect(changedTasks(files, taskPaths)).toEqual({
     rows: [
       { name: "billing", count: 1 },
-      { name: "billing/~refunds", count: 2 },
+      { name: "billing/refunds", count: 2 },
     ],
     other: 0,
   });

@@ -68,8 +68,8 @@ test("the last row says how many errors lie elsewhere and that a test that meets
 });
 
 test("a row names its file as the bar does, with its line when it has one", () => {
-  expect(diagnosticPlace(at(path + "/task.ts", 4), "helpdesk/sum", path)).toBe("sum/task.ts:4");
-  expect(diagnosticPlace(at(path + "/task.yaml"), "helpdesk/sum", path)).toBe("sum/task.yaml");
+  expect(diagnosticPlace(at(path + "/task.ts", 4), path)).toBe("sum/task.ts:4");
+  expect(diagnosticPlace(at(path + "/task.yaml"), path)).toBe("sum/task.yaml");
 });
 
 test("a row leads to the file it names in the task, at its line when it has one", () => {

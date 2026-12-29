@@ -14,8 +14,6 @@ import { commitFiles } from "./commit-files.js";
 
 interface Props {
   readonly task: string;
-  /** The task's directory. */
-  readonly dir: string;
   readonly commit: string;
   /** The commit it is compared with, `null` when every file is new. */
   readonly base: string | null;
@@ -28,13 +26,13 @@ interface Props {
  * the changes are worked out once per answer, not on each drawing. A commit whose workspace does not load is named,
  * with no offer to read it again, which could not help.
  */
-export function CommitDiff({ task, dir, commit, base }: Props) {
+export function CommitDiff({ task, commit, base }: Props) {
   const key = task + "\n" + commit + "\n" + (base ?? "");
   const read = useRead(() => pairFiles(commitFiles, commit, base), key);
   // The comparison whose panels are all shown; another commit shows the first ones again.
   const [all, setAll] = useState<string>();
   const { data } = read;
-  const changes = useMemo(() => data && "files" in data && changedFiles(task, dir, ...data.files), [task, dir, data]);
+  const changes = useMemo(() => data && "files" in data && changedFiles(task, ...data.files), [task, data]);
   if (data && "unloadable" in data) {
     return <p className="text-bad">{unloadableText(data, commit, base)}</p>;
   }

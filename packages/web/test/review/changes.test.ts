@@ -4,8 +4,6 @@ import { reviewChanges, showingText } from "../../src/review/changes.js";
 import { changedPaths } from "../../src/review/owners.js";
 import { fileDiff } from "../../src/task/history/file-diff.js";
 
-const tasks = [{ name: "helpdesk/triage", path: "tasks/helpdesk/triage" }];
-
 test("each file is counted against the deployed commit's text, as the History tab counts it", () => {
   const files = new Map<string, string | null>([
     ["tasks/helpdesk/triage/task.ts", "one\nthree\nfour\n"],
@@ -18,7 +16,7 @@ test("each file is counted against the deployed commit's text, as the History ta
     "tasks/helpdesk/triage/task.ts": "one\ntwo\nthree\n",
     "tasks/helpdesk/triage/gone.ts": "x\ny\nz\n",
   };
-  const changes = reviewChanges(changedPaths(files, tasks), files, deployed);
+  const changes = reviewChanges(changedPaths(files, ["tasks/helpdesk/triage"]), files, deployed);
   expect(changes.map(change => [change.label, fileDiff(change).stat])).toEqual([
     ["constructor", "New file, 1 line"],
     ["triage/gone.ts", "Removed file, 3 lines"],

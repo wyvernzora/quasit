@@ -51,9 +51,9 @@ export const elsewhereText = (count: number) =>
     ? "1 error lies elsewhere in the workspace; a test that meets it may be refused."
     : String(count) + " errors lie elsewhere in the workspace; a test that meets one may be refused.";
 
-/** Where a diagnostic is, as the Code tab's bar names a file: from the task's last segment, with its line. */
-export const diagnosticPlace = ({ file, line }: Diagnostic, name: string, path: string) =>
-  shortName(name) + file.slice(path.length) + (line === undefined ? "" : ":" + String(line));
+/** Where a diagnostic is, as the Code tab's bar names a file: from the last segment of the task's `path`, with its line. */
+export const diagnosticPlace = ({ file, line }: Diagnostic, path: string) =>
+  shortName(path) + file.slice(path.length) + (line === undefined ? "" : ":" + String(line));
 
 /** A place in one of a task's files, by the file's path in the task, and its line when it is known. */
 export interface FilePlace {

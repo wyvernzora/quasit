@@ -1,7 +1,7 @@
 import { deletesTask, ownerCounts } from "../draft/overlay.js";
 import type { DraftFiles } from "../draft/server.js";
 
-import { markedDirectory, markedName } from "./directory.js";
+import { directoryOf, nameAt } from "./directory.js";
 import type { TaskEntry, TasksAnswer } from "./entries.js";
 import { setOf } from "./sets.js";
 import type { WorkingTasks } from "./working.js";
@@ -11,14 +11,14 @@ type Read = Pick<WorkingTasks, "data" | "published">;
 export const pathsOf = (tasks: readonly { readonly path?: string | undefined }[]) =>
   tasks.flatMap(({ path }) => (path === undefined ? [] : [path]));
 
-/** The tasks with the directory's entry after the last of its set, or after all of them. */
+/** The tasks with that of a directory whose task does not load after the last of its set, or after all of them. */
 function placed(tasks: readonly TaskEntry[], { path, message }: TasksAnswer["unloaded"][number]) {
-  const name = markedName(path);
+  const name = nameAt(path);
   const last = tasks.findLastIndex(task => setOf(task.name) === setOf(name));
   return tasks.toSpliced(last < 0 ? tasks.length : last + 1, 0, { name, path, description: message, tools: [] });
 }
 
-/** What an answer lists: its tasks, and last in its set each directory whose task does not load. */
+/** What an answer lists: its tasks, and last in its set each that does not load. */
 export const entriesOf = (answer: TasksAnswer | undefined) =>
   (answer?.unloaded ?? []).reduce(placed, answer?.tasks ?? []);
 
@@ -36,9 +36,9 @@ export function owningTasks(tasks: Read, files: DraftFiles) {
 /** The directories that decide which files are a task's, with those whose manifest the draft holds. */
 export const owningPaths = ({ data, published }: Read) => pathsOf([...entriesOf(published), ...entriesOf(data)]);
 
-/** The directory of the task `name` when the draft deletes it: that of Published's task, or the one a mark names. */
-export function deletedPath(name: string, tasks: Pick<Read, "published">, files: DraftFiles) {
-  const path = deletedTasks(tasks, files).find(task => task.name === name)?.path ?? markedDirectory(name);
+/** The directory of the task `name` when the draft deletes it. */
+export function deletedPath(name: string, files: DraftFiles) {
+  const path = directoryOf(name);
   return deletesTask(files, path) ? path : undefined;
 }
 

@@ -132,7 +132,7 @@ test("a manifest that stops loading leaves every other task current, and is a ta
   await settle();
   expect(rows()).toEqual([
     ["a", "Described anew"],
-    ["~b", "Flow sequence"],
+    ["b", "Flow sequence"],
   ]);
   expect(workingState().error).toBeUndefined();
   typed("tasks/b/task.yaml", "driver: typescript", undefined);

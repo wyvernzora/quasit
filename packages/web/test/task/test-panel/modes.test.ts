@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { CallPath } from "../../../src/task/test-panel/call-paths.js";
+import { type CallPath, callPaths } from "../../../src/task/test-panel/call-paths.js";
 import { isKeptTest, storedValue } from "../../../src/reads/stored.js";
 import {
   blockedBy,
@@ -71,6 +71,15 @@ test("each row says in the design's words what its mode does", () => {
   ).toEqual({
     text: "Calls back into a task already above it.",
   });
+});
+
+test("a task that does not load says nothing of what running it does, and its other modes what they do", () => {
+  const broken = { name: "ops/sort", description: "Invalid YAML", path: "tasks/ops/sort", tools: [] };
+  const caller = { ...broken, driver: "typescript", tools: [{ alias: "sort", target: "ops/sort" }] };
+  const [sort] = callPaths({ ...caller, name: "ops/run" }, [broken], undefined, []).rows;
+  const text = (modes: Modes) => sort && rowText(sort, { index: rowIndex([sort]), modes });
+  expect(text(modesOf())).toEqual({ text: "" });
+  expect(text(modesOf({ "ops/sort": "mocked" }))).toEqual({ text: "Answers what you write:" });
 });
 
 test("the counts take the rows the run reaches, a row under a mocked task in none", () => {

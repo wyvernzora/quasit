@@ -65,14 +65,7 @@ export function TaskPage({ row, tasks, commit, at, active, settings, error, publ
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
         </TabsContent>
         <TabsContent value="history">
-          <TaskHistory
-            key={task.name}
-            task={task}
-            published={published}
-            commit={commit}
-            shown={active}
-            wanted={at.commit}
-          />
+          <TaskHistory task={task} published={published} commit={commit} shown={active} wanted={at.commit} />
         </TabsContent>
       </Tabs>
     </Page>

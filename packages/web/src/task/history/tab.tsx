@@ -28,21 +28,18 @@ export function TaskHistory({ task, published, commit, shown, wanted }: Props) {
   if ("none" in source) {
     return <p className={muted}>{source.none}</p>;
   }
-  return <Commits name={task.name} {...source} shown={shown} wanted={wanted} />;
+  return <Commits {...source} shown={shown} wanted={wanted} />;
 }
 
 interface CommitsProps {
   readonly name: string;
-  /** The task's name in Published, which the draft may have changed. */
-  readonly published: string;
-  readonly dir: string;
   readonly shown: boolean;
   readonly wanted: string | undefined;
 }
 
 /** The task's commits, read page by page, and the one selected. */
-function Commits({ name, published, dir, shown, wanted }: CommitsProps) {
-  const { state, ask } = useHistory(published, shown, wanted);
+function Commits({ name, shown, wanted }: CommitsProps) {
+  const { state, ask } = useHistory(name, shown, wanted);
   const index = selection(state, wanted);
   const selected = index === undefined ? undefined : state.commits[index]?.commit;
   const base = index === undefined ? undefined : comparedWith(state, index);
@@ -59,14 +56,13 @@ function Commits({ name, published, dir, shown, wanted }: CommitsProps) {
         />
       )}
       {!state.read && !failed && <p className={muted}>Reading the history…</p>}
-      {state.read && commitsRead({ name, dir, shown, state, ask, selected, base })}
+      {state.read && commitsRead({ name, shown, state, ask, selected, base })}
     </div>
   );
 }
 
 interface CommitsRead {
   readonly name: string;
-  readonly dir: string;
   readonly shown: boolean;
   readonly state: HistoryState;
   readonly ask: (cursor: string) => void;
@@ -75,7 +71,7 @@ interface CommitsRead {
 }
 
 /** The commits read so far beside what the selected one changed. */
-function commitsRead({ name, dir, shown, state, ask, selected, base }: CommitsRead) {
+function commitsRead({ name, shown, state, ask, selected, base }: CommitsRead) {
   const { failed, cursor } = state;
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
@@ -95,7 +91,7 @@ function commitsRead({ name, dir, shown, state, ask, selected, base }: CommitsRe
       />
       <section aria-label="Diff" className="flex min-w-0 flex-col gap-3.5">
         {selected !== undefined && base !== undefined && shown && (
-          <CommitDiff task={name} dir={dir} commit={selected} base={base} />
+          <CommitDiff task={name} commit={selected} base={base} />
         )}
       </section>
     </div>

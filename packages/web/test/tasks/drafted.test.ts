@@ -21,9 +21,9 @@ const broken = (...paths: string[]) => paths.map(path => ({ path, message: path 
 test("a directory whose task does not load is last in its set, or last of all, with the server's message", () => {
   const data = { ...published, unloaded: broken("tasks/ops/new", "tasks/solo") };
   const shown = shownTasks({ data, published }, files({ "tasks/ops/new/task.yaml": "{", "tasks/z/task.ts": "t" }));
-  expect(shown?.tasks.map(({ name }) => name)).toEqual(["ops/a", "ops/b", "ops/~new", "z", "~solo"]);
+  expect(shown?.tasks.map(({ name }) => name)).toEqual(["ops/a", "ops/b", "ops/new", "z", "solo"]);
   expect(shown?.tasks[2]).toEqual({
-    name: "ops/~new",
+    name: "ops/new",
     path: "tasks/ops/new",
     description: "tasks/ops/new/task.yaml: Invalid YAML",
     tools: [],
@@ -43,7 +43,7 @@ test("nothing is shown before any tasks are read, whatever the draft holds", () 
 test("a directory whose task does not load owns its files, in the draft as in Published", () => {
   const data = { ...answer("tasks/a"), unloaded: broken("tasks/a/b") };
   const changes = files({ "tasks/a/b/task.ts": "b1" });
-  expect(changedTasks(changes, owningTasks({ data, published }, changes)).rows).toEqual([{ name: "a/~b", count: 1 }]);
+  expect(changedTasks(changes, owningPaths({ data, published })).rows).toEqual([{ name: "a/b", count: 1 }]);
   expect(taskChanges(changes, "tasks/a", owningPaths({ data, published }))).toBe(0);
   expect(taskChanges(changes, "tasks/a", owningPaths({ data: undefined, published: data }))).toBe(0);
 });
@@ -54,7 +54,7 @@ test("a directory of Published's whose task does not load is changed in the draf
   expect(draftMarks(repaired, answer("tasks/ops/a").tasks, deployed)?.get("tasks/ops/a")).toBe("Changed in draft");
   expect(isAdded(deployed, "tasks/ops/a")).toBe(false);
   const deleting = files({ "tasks/ops/a/task.yaml": null });
-  expect(deletedTasks({ published: deployed }, deleting).map(({ name }) => name)).toEqual(["ops/~a"]);
+  expect(deletedTasks({ published: deployed }, deleting).map(({ name }) => name)).toEqual(["ops/a"]);
 });
 
 test("a task whose manifest the draft deletes still owns its files", () => {
@@ -97,12 +97,9 @@ test("a task is only in the draft when Published has none in its directory", () 
   expect(isAdded(published, "tasks/z")).toBe(false);
 });
 
-test("the page of a task the draft deletes is found by Published's name, or its marked directory while that is unknown", () => {
-  const known = { published: answerOf([{ ...taskAt("tasks/a/b"), name: "x" }]) };
+test("the draft deletes the task of a name when it deletes the manifest in the directory of that name", () => {
   const draft = files({ "tasks/a/task.ts": "a1", "tasks/a/b/task.yaml": null, "tasks/a/b/task.ts": null });
-  expect(deletedPath("x", known, draft)).toBe("tasks/a/b");
-  // The header's menu names it so.
-  expect(deletedPath("a/~b", { published: undefined }, draft)).toBe("tasks/a/b");
-  expect(deletedPath("a/b", { published: undefined }, draft)).toBeUndefined();
-  expect(deletedPath("~a", { published: undefined }, draft)).toBeUndefined();
+  expect(deletedPath("a/b", draft)).toBe("tasks/a/b");
+  expect(deletedPath("a", draft)).toBeUndefined();
+  expect(deletedPath("b", draft)).toBeUndefined();
 });

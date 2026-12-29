@@ -18,14 +18,14 @@ const draft = {
   ]),
 };
 const triage: TaskEntry = {
-  name: "support/sorting",
+  name: "helpdesk/triage",
   driver: "typescript",
   description: "",
   path: "tasks/helpdesk/triage",
   tools: [],
 };
 const workflows: Workflow[] = [
-  { id: "w", name: "sort-new", task: "support/sorting", trigger: { source: "schedule" }, enabled: true },
+  { id: "w", name: "sort-new", task: "helpdesk/triage", trigger: { source: "schedule" }, enabled: true },
 ];
 
 test("a draft is reviewed over tasks that could not be read: directories own its files and no workflow is named", () => {
@@ -59,15 +59,15 @@ test("a task the draft deletes is told apart from the task around it also while 
 
 test("tasks that were read own their files, and their workflows are named", () => {
   const { owned = [], binding } = reviewed(commit, draft, { data: answerOf([triage]), published: undefined }) ?? {};
-  expect(reviewSub(commit, owned)).toBe("On top of Published 0123456 · 2 changed files in sorting, route");
+  expect(reviewSub(commit, owned)).toBe("On top of Published 0123456 · 2 changed files in triage, route");
   expect(reachedWorkflows(workflows, binding, owned)).toEqual(["sort-new"]);
 });
 
-test("a task the draft leaves not loading is as Published has it, and a new one goes by its directory", () => {
+test("a task the draft leaves not loading goes by its name, whether Published has it or not", () => {
   const broken = ["triage", "route"].map(name => ({ path: "tasks/helpdesk/" + name, message: "Invalid YAML" }));
   const read = { data: answerOf([], ...broken), published: answerOf([triage]) };
   const { owned = [] } = reviewed(commit, draft, read) ?? {};
-  expect(owned.map(({ task }) => task)).toEqual(["helpdesk/~route", "support/sorting"]);
+  expect(owned.map(({ task }) => task)).toEqual(["helpdesk/route", "helpdesk/triage"]);
 });
 
 test("which workflows a publish reaches is not told while a task does not load, whichever it is", () => {
@@ -93,6 +93,6 @@ test("a task the draft deletes still owns its files, and its workflows are named
   const deleting = { ...draft, files: new Map([["tasks/helpdesk/triage/task.yaml", null]]) };
   const read = { data: answerOf([]), published: answerOf([triage]) };
   const { owned = [], binding } = reviewed(commit, deleting, read) ?? {};
-  expect(owned.map(({ task }) => task)).toEqual(["support/sorting"]);
+  expect(owned.map(({ task }) => task)).toEqual(["helpdesk/triage"]);
   expect(reachedWorkflows(workflows, binding, owned)).toEqual(["sort-new"]);
 });

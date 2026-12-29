@@ -71,7 +71,8 @@ export interface RowContext {
 
 /**
  * The sentence under a row, in the design's words, and whether it warns: that the run never reaches it, that it calls
- * back into a task above it, or what its mode does; for a pinned row, `pinned` says what it answers.
+ * back into a task above it, or what its mode does, nothing for a live task that does not load; for a pinned row,
+ * `pinned` says what it answers.
  */
 export function rowText(row: CallPath, { index, modes, pinned = "", pins = none }: RowContext) {
   const blocked = blockedBy(row, index, modes, pins);
@@ -94,6 +95,9 @@ function modeText(row: CallPath, mode: TestMode, pinned: string): { text: string
   }
   if (mode === "refused") {
     return { text: "Refused. The run stops if it makes this call." };
+  }
+  if (row.node.unloaded) {
+    return { text: "" };
   }
   if (row.node.task !== undefined) {
     return { text: row.prompt ? "Runs the prompt with the model." : "Runs the task’s code." };

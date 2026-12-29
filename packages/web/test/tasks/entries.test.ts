@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { Workflow } from "../../src/settings/document.js";
-import { markedName } from "../../src/tasks/directory.js";
+import { entriesOf } from "../../src/tasks/drafted.js";
 import {
   calledBy,
   failureTask,
@@ -25,9 +25,9 @@ const task = (name: string, targets: string[] = []): TaskEntry => ({
   tools: targets.map(target => ({ alias: target.slice(target.lastIndexOf("/") + 1), target })),
 });
 
-/** The entry of the directory `tasks/<name>` whose task does not load. */
+/** The entry of the task `name`, which does not load. */
 const unloaded = (name: string): TaskEntry => ({
-  name: markedName("tasks/" + name),
+  name,
   path: "tasks/" + name,
   description: "Invalid YAML",
   tools: [],
@@ -116,41 +116,18 @@ test("the failure task is the one the server settings name, and none when they n
   expect(failureTask(undefined)).toBeUndefined();
 });
 
-const found = (tasks: readonly TaskEntry[], name: string, last?: TaskEntry, published?: TaskEntry[]) =>
-  rowInView(taskRows(tasks, undefined, []), name, last, published && answerOf(published))?.task;
-
-test("a name leads to the task so named, whatever the page showed before and Published has", () => {
-  const taken = { ...task("ops/a"), name: "ops/b" };
-  const tasks = [taken, { ...task("ops/b"), name: "ops/c" }];
-  expect(found(tasks, "ops/b", task("ops/b"), [task("ops/b")])).toBe(taken);
-  expect(found(tasks, "ops/none", task("ops/b"), [task("ops/b")])).toBeUndefined();
+test("an address leads to the task of its name, whether it loads or not, or to nothing", () => {
+  const answer = answerOf([task("ops/a"), task("solo")], { path: "tasks/ops/deep/new", message: "Invalid YAML" });
+  const rows = taskRows(entriesOf(answer), undefined, []);
+  expect(rowInView(rows, "ops/a")?.task).toBe(answer.tasks[0]);
+  expect(rowInView(rows, "ops/deep/new")?.task).toEqual(unloaded("ops/deep/new"));
+  expect(["a", "new", "ops", "ops/deep", "tasks/solo"].map(name => rowInView(rows, name))).toEqual(
+    Array(5).fill(undefined),
+  );
 });
 
-test("a name no task has leads to the directory of the task shown under it, else of Published's", () => {
-  const renamed = { ...task("ops/a"), name: "ops/better" };
-  const tasks = [task("ops/b"), renamed];
-  expect(found(tasks, "ops/a", task("ops/a"))).toBe(renamed);
-  expect(found(tasks, "ops/a", undefined, [task("ops/a")])).toBe(renamed);
-  expect(found(tasks, "ops/a", task("ops/a"), [{ ...task("ops/b"), name: "ops/a" }])).toBe(renamed);
-  expect(found([unloaded("ops/a")], "ops/a", task("ops/a"))).toEqual(unloaded("ops/a"));
-  expect(found([unloaded("ops/a")], "ops/a", undefined, [task("ops/a")])).toEqual(unloaded("ops/a"));
-  expect(found(tasks, "ops/a")).toBeUndefined();
-});
-
-test("a marked address leads to its directory, whose task loads or not and whatever it is named", () => {
-  const renamed = { ...task("ops/deep/a"), name: "x" };
-  const tasks = [task("ops/b"), renamed, task("solo"), unloaded("ops/new")];
-  expect(found(tasks, "ops/~new")).toEqual(unloaded("ops/new"));
-  expect(found(tasks, "ops/~b", unloaded("ops/b"))?.name).toBe("ops/b");
-  expect(found(tasks, "ops/deep/~a")).toBe(renamed);
-  expect(found(tasks, "~solo")?.name).toBe("solo");
-  expect(found(tasks, "ops/~gone")).toBeUndefined();
-});
-
-test("the page forgets the task it showed once no row matches, so a rename meanwhile moves nobody", () => {
-  const shown = found([task("ops/a")], "ops/a");
-  expect(shown).toBeDefined();
-  expect(found([task("ops/b")], "ops/a", shown)).toBeUndefined();
-  const left = found([task("ops/a")], "ops/none", shown);
-  expect(found([{ ...task("ops/a"), name: "ops/c" }], "ops/a", left)).toBeUndefined();
+test("a task that does not load is started and called by what names it", () => {
+  const tasks = [task("ops/a", ["ops/new"]), unloaded("ops/new")];
+  const [, row] = taskRows(tasks, { workflows: [workflow("1", "ops/new")] }, []);
+  expect([row?.started, row?.callers]).toEqual([["wf-1"], ["ops/a"]]);
 });

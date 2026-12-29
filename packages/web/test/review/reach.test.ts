@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { changedPaths } from "../../src/review/owners.js";
 import { reachedWorkflows, reachText } from "../../src/review/reach.js";
 import type { Workflow } from "../../src/settings/document.js";
+import { pathsOf } from "../../src/tasks/drafted.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
 
 const task = (name: string, ...targets: string[]): TaskEntry => ({
@@ -38,7 +39,8 @@ const workflows = [
 ];
 
 /** The workflows a draft that changes `path` reaches. */
-const reach = (path: string) => reachedWorkflows(workflows, tasks, changedPaths(new Map([[path, "changed"]]), tasks));
+const reach = (path: string) =>
+  reachedWorkflows(workflows, tasks, changedPaths(new Map([[path, "changed"]]), pathsOf(tasks)));
 
 test("a workflow whose task owns a changed path is reached, switched off or not", () => {
   expect(reach("tasks/route/task.ts")).toEqual(["triage-new", "route-off"]);

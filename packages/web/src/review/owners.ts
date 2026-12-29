@@ -3,13 +3,8 @@ import type { DraftFiles } from "../draft/server.js";
 import { changedFiles, fileCount } from "../draft/words.js";
 import { shortCommit } from "../runs/words.js";
 import { ownerOf } from "../task/code/problems.js";
-import { shortName } from "../tasks/sets.js";
-
-/** A task as `GET /tasks` lists it, without a `path` when it lists none of its files. */
-interface ListedTask {
-  readonly name: string;
-  readonly path?: string;
-}
+import { nameAt } from "../tasks/directory.js";
+import { setOf, shortName } from "../tasks/sets.js";
 
 /** A path of the workspace with who owns it. */
 export interface Owned {
@@ -22,30 +17,28 @@ export interface Owned {
   readonly task?: string;
 }
 
-const directoryOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
-
 /**
  * Tells who owns a path while the draft holds `files`: the working state's nearest task that holds it, as the header's
- * menu of changes tells, under its name when `tasks` lists it and its directory when the draft adds it. A path in no
+ * menu of changes tells, under its name when `paths` lists it and its directory when the draft adds it. A path in no
  * task is in its own directory, and one at the root in nothing but itself.
  */
-export function ownership(files: DraftFiles, tasks: readonly ListedTask[]) {
-  const listed = new Map(tasks.flatMap(({ name, path }) => (path === undefined ? [] : [[path, name] as const])));
-  const working = workingTasks([...listed.keys()], files);
+export function ownership(files: DraftFiles, paths: readonly string[]) {
+  const listed = new Set(paths);
+  const working = workingTasks(paths, files);
   return (path: string): Owned => {
-    const directory = ownerOf(path, working) ?? directoryOf(path);
+    const directory = ownerOf(path, working) ?? setOf(path);
     if (directory === "") {
       return { path, label: path, within: path };
     }
-    const task = listed.get(directory);
-    const within = shortName(task ?? directory);
+    const task = listed.has(directory) ? nameAt(directory) : undefined;
+    const within = shortName(directory);
     return { path, label: within + path.slice(directory.length), within, ...(task !== undefined && { task }) };
   };
 }
 
 /** The draft's changed paths, sorted, each with its owner. */
-export const changedPaths = (files: DraftFiles, tasks: readonly ListedTask[]) =>
-  [...files.keys()].sort().map(ownership(files, tasks));
+export const changedPaths = (files: DraftFiles, paths: readonly string[]) =>
+  [...files.keys()].sort().map(ownership(files, paths));
 
 /** What the changed paths are in: the listed tasks that own any, then the directories of the others. */
 export const ownerNames = (owned: readonly Owned[]) => [

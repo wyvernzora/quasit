@@ -207,9 +207,9 @@ by the check stands, the panel shows that check.
 **Publish**'s panel names the workflows of the settings document whose task, or a task it reaches
 through bindings, owns a changed file, switched off or not; a workflow that only polls such a task is
 not named. While a task does not load, or the draft deletes one that did not, what it binds is not
-known, so the panel says that the workflows are not named; its files still go by the name Published has for it. While no tasks could be
-read, as when the deployed commit's `mounts.yaml` is broken, the panel says why too, with **Try
-again**, and files are counted in their directories. The
+known, so the panel says that the workflows are not named. While no tasks could be read, as when the
+deployed commit's `mounts.yaml` is broken, the panel says why too, with **Try again**, and files are
+counted in their directories. The
 server answers no files of a deployed commit that does not load, one broken task being enough, so
 the changed files are then listed without how much each changes, and why stands in place of the
 differences; the rest works, so that a draft that repairs such a commit can be published here.
@@ -498,10 +498,8 @@ changes any file a last column, **Last changed**, marks in the draft's violet a 
 not be read; the server gives no date for the others. An empty
 cell shows a dash. With no row to show, the table reads **No tasks match**, then
 "Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
-task." for the unused across all tasks. A directory whose task does not load is a
-row too, last in its set, with why as its description and a dash as its kind. It goes by its
-directory's name with a `~` before the last segment, as in `ops/~new`, which no task's name can hold,
-here, in the header's menu and in its address alike.
+task." for the unused across all tasks. A task that does not load has a
+row too, last in its set, with why as its description and a dash as its kind.
 
 ### The working state's tasks
 
@@ -517,31 +515,20 @@ what is deployed, so they read `GET /tasks` whatever the draft holds, and take o
 does not load as a read that failed, since nobody knows what that task binds.
 
 An answer lists the tasks that load and the directories whose task does not, so a `task.yaml` that no
-longer parses, or an implementation that does not compile, leaves every other task current. The page
-of such a directory has the Code tab alone, without the test panel, and asks the server nothing by the
-task's name. An address leads to the task of its name. When there is none, it leads to what is in a
-directory: the one a `~` marks, else that of the task the page shows if it shows it under the name,
-else that of Published's task of the name; the address then follows to the name of what is there, and keeps its tab
-and its file. So the page of a task that stops loading becomes its directory's, and the task's again
-once it loads. Its test panel is hidden meanwhile and keeps its modes and pins, unless the page is left
-or made anew or the task comes back under another name; the focus, if it was in the panel, is lost.
+longer parses, or an implementation that does not compile, leaves every other task current. A task's
+name is its directory below `tasks/`, so a task has one address, `#tasks/<name>`, whether it loads or
+not. While it does not, its page has the Code tab alone, whatever tab the address names, and asks for
+no runs; the tab named is in view again once the task loads. The test panel is hidden meanwhile and
+keeps its modes and pins, unless the page is left or made anew, as when
+[another commit](#the-deployed-commit) is deployed; the focus, if it was in the panel, is lost.
 
-A page open on a plain name forgets its directory when [another commit](#the-deployed-commit) is
-deployed: while neither a task shown nor one of Published's has the name, it then says that there is no
-such task. So does the plain name of a task that does not load and that only the draft names, as one
-it adds or renames: opened afresh, and also at the earlier addresses of its own page, to which Back
-leads once the address has followed to the marked one. So does the marked address of a directory listed
-without a `path` once its task loads, such as `tasks/cases`, after the repair. An address of a directory's page without a tab leads to the
-Overview once the task loads. While a task does not load, what it calls and which workflow starts it
-are not known: no other task's **Called by** names it, its own row shows a dash under **Started by**
-and **Called by** and is among the unused, and so is a task only it calls, unless a workflow starts or
-polls that one or it is the failure task. The server
-answers none of the [deployed files](../server/README.md#http-api) while a deployed task does not
-load, so a page then shows only the files the draft holds.
+What a task that does not load calls is not known: no other task's **Called by** names it, and a task
+only it calls is among the unused, unless a workflow starts or polls that one or it is the failure
+task. The server answers none of the [deployed files](../server/README.md#http-api) while a deployed
+task does not load, so a page then shows only the files the draft holds.
 
-A workspace can still be refused as a whole, as when its `mounts.yaml` is broken or two tasks have one
-name. The tasks read before then stay as they were, or those of `GET /tasks` when none were, and the
-list and an open task's page say why over them, and that they may not be up to date. They are of an
+A workspace can still be refused as a whole, as when its `mounts.yaml` is broken. The tasks read
+before then stay as they were, or those of `GET /tasks` when none were, and the list and an open task's page say why over them, and that they may not be up to date. They are of an
 earlier state of the draft: a task the draft added since is not among them, and one it deleted or
 dropped since still is. With none read before, no task's page can be opened. When only the read of
 Published's own tasks fails, the older list of them stands, and **New task** can stay offered on it. On a server started without
@@ -556,8 +543,9 @@ to a set, except a set that holds none of the tasks shown or that a task's files
 opens a dialog that asks for the **Name** and the **Kind**, TypeScript or Prompt. The name is one
 segment of the task's: letters, digits, hyphens, underscores and dots, not starting with a dot, not
 `cases`, and short enough for the 1,024 bytes a draft allows a file's path. It is refused when a
-task of the working state or of Published, one that does not load included, has the full name or the
-directory, when the draft holds a file there, when it is a task file's, `task.yaml`, `task.ts` or `task.md`, which can be no directory
+task of the working state or of Published, one that does not load included, has the full name, when
+the draft holds a file in its directory, when it is a task file's, `task.yaml`, `task.ts` or
+`task.md`, which can be no directory
 of a task or a set, and when it is the name of a mount. **Create in draft** is off while the name is
 refused; Escape or **Cancel** closes the dialog, and the focus goes back to the button. The dialog
 also closes when **New task** is no longer offered and when the address changes.
@@ -580,8 +568,7 @@ the page stays where it is and only the toast says so.
 ### A task's page
 
 A task's page is `#tasks/<name>`, the name escaped as one segment, as in
-`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. When the draft
-gives the task another name in its manifest, the page stays and the address follows. A further
+`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
 segment names a tab, **Overview**, **Code**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
 back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
 segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
@@ -598,7 +585,8 @@ that call it, as the list's row has them; with none it says **Nothing starts it*
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** lists what it may call, in the manifest's order, each with its kind (**Task**, **Prompt
-task**, or **Tool** and the target's namespace), its alias when that is not the target's last
+task**, or **Tool** and the target's namespace) or **Does not load** for a task that does not, its
+alias when that is not the target's last
 segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
 **Show all** with the count.
@@ -621,9 +609,9 @@ draft's violet, or "Saving to the draft…", or why a write or a revert could no
 **Try again**, or, before the draft is first read, why it could not be, with **Try again**; and
 **Revert task** while the draft holds a file of the task's. When Published's files
 cannot be read the tab says why, with **Try again**, over the files the draft holds, which can still
-be edited. A task whose `task.yaml` the draft
+be edited. A task whose `task.yaml` and implementation the draft
 deletes is not in the working state, and its page says the draft deletes it, with **Revert task**;
-while Published's tasks could not be read the page is at its directory's name with the `~`, as the header's menu links it, without the button.
+the button is absent while Published's tasks could not be read.
 Under it, **Problems** lists what
 [`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
 the task with the longest directory that holds its file, since a task's directory may hold other
@@ -661,7 +649,8 @@ mode per target, so every row of one target shares its select: a task
 is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
 target the source run recorded an answer for may also be **Pinned**. A row says
 what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
-say it only reads; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
+say it only reads; a task that does not load reads "Does not load" in place of its kind, and its row
+does not say what running it does; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
 a task that never runs, being answered whatever its input, is "Not reached". The input and mocked answers are kept in the browser per
 task; which tools are live is not, so a reload never leaves a write armed. The footer counts the
 rows the run reaches in each mode. **Run test**, or Ctrl or ⌘ Enter in the panel, sends the task,
@@ -735,7 +724,7 @@ error and **Try again** above what was read before, as the workflows list does.
 
 The **History** tab of a task only the draft has says that the task is not published yet, and every
 task's that the history can be shown once the tasks of the deployed commit are read, while they are
-not. Any other task's, asked for by the name Published has for its directory, lists, under **Published commits**, the commits that changed the task's
+not. Any other task's lists, under **Published commits**, the commits that changed the task's
 directory from [`GET /history`](../server/README.md#http-api), newest first: each commit's first
 seven characters, its subject, and its date ("Today 09:15", "12 Dec", with the year in another year). The newest is selected;
 selecting another puts it in the address as `#tasks/<name>/history/<commit>`, so a reload and the

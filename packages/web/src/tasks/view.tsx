@@ -4,14 +4,14 @@ import { taskChanges } from "../draft/overlay.js";
 import { focusNearest } from "../draft/revert-task.js";
 import { type DraftState, draftState, loadDraft, useDraftState } from "../draft/store.js";
 import { useSay } from "../controls/toast.js";
-import { type Route, renamedHash } from "../routes/hashes.js";
+import type { Route } from "../routes/hashes.js";
 import type { SettingsStore } from "../settings/use-document.js";
 import { TaskPage } from "../task/page.js";
 import { usePublished } from "../version/published.js";
 
 import { createdText, takeCreated } from "./create/created.js";
 import { owningPaths, shownTasks } from "./drafted.js";
-import { rowInView, type TaskEntry, type TaskRow, taskRows } from "./entries.js";
+import { rowInView, type TaskRow, taskRows } from "./entries.js";
 import { missingTaskPage } from "./missing.js";
 import { TaskList } from "./list.js";
 import { reloadTasks, useWorkingTasks, type WorkingTasks } from "./working.js";
@@ -62,21 +62,20 @@ interface Open extends Props {
 /** The page of the task the address names, or that there is none. */
 function OpenTask({ name, at, active, settings, tasks, draft, shown, rows = [] }: Open) {
   const { files } = draft;
-  const row = useRowInView(rows, name, tasks.published);
+  const row = rowInView(rows, name);
   const commit = useShownCommit(tasks);
   useEffect(() => {
     if (draftState().status !== "off") {
       void loadDraft();
     }
   }, [name]);
-  useCreatedNews(row?.task.name);
+  useCreatedNews(row && name);
   if (!shown || !row) {
     return missingTaskPage({ name, tasks, files });
   }
-  const { path } = row.task;
   return (
     <TaskPage
-      key={path ?? row.task.name}
+      key={name}
       row={row}
       tasks={shown.tasks}
       commit={commit}
@@ -85,7 +84,7 @@ function OpenTask({ name, at, active, settings, tasks, draft, shown, rows = [] }
       settings={settings}
       error={tasks.error}
       published={tasks.published}
-      changed={taskChanges(files, path, owningPaths(tasks))}
+      changed={taskChanges(files, row.task.path, owningPaths(tasks))}
     />
   );
 }
@@ -105,21 +104,6 @@ function useCreatedNews(shown: string | undefined) {
       focusNearest();
     }
   }, [shown]);
-}
-
-/** The row of the task the address names, which follows the task's name; the task shown is remembered for `rowInView`. */
-function useRowInView(rows: readonly TaskRow[], name: string, published: WorkingTasks["published"]) {
-  const last = useRef<TaskEntry>(undefined);
-  const row = rowInView(rows, name, last.current, published);
-  useEffect(() => {
-    const moved = renamedHash(location.hash, name, row?.task.name);
-    if (moved === undefined) {
-      last.current = row?.task;
-    } else {
-      location.replace(moved);
-    }
-  });
-  return row;
 }
 
 function useReadAgainOnOpen(active: boolean) {

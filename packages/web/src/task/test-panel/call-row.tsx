@@ -54,7 +54,9 @@ export function TestCallRow({ row, index, modes, mock, error, setMode, setMock, 
           modeSelect({ row, mode, recorded: recorded !== undefined, setMode })
         )}
       </div>
-      <span className={cn("text-[12.5px] text-muted-foreground", warn && "font-semibold text-warn")}>{text}</span>
+      <span className={cn("text-[12.5px] text-muted-foreground empty:hidden", warn && "font-semibold text-warn")}>
+        {text}
+      </span>
       {recorded && !blocked && mode !== "pinned" && pinButton(row, onPin)}
       {mode === "mocked" && !blocked && mockField({ row, mock, error, setMock })}
     </div>

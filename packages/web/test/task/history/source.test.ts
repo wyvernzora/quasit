@@ -6,12 +6,8 @@ import { answerOf, taskAt } from "../../support/fake-tasks.js";
 const task = taskAt("tasks/ops/a");
 const published = answerOf([taskAt("tasks/z"), task]);
 
-test("a published task's history is asked for by the name Published has, whatever the draft names it", () => {
-  expect(historySource(task, "c0", published)).toEqual({ published: "ops/a", dir: "tasks/ops/a" });
-  expect(historySource({ ...task, name: "ops/better" }, "c0", published)).toEqual({
-    published: "ops/a",
-    dir: "tasks/ops/a",
-  });
+test("a published task's history is that of its directory", () => {
+  expect(historySource(task, "c0", published)).toEqual({ name: "ops/a" });
 });
 
 test("a task only the draft has is not published yet, which is not said while Published's tasks are unknown", () => {
@@ -20,7 +16,6 @@ test("a task only the draft has is not published yet, which is not said while Pu
   });
   const unknown = { none: "The history can be shown once the tasks of the deployed commit are read." };
   expect(historySource(taskAt("tasks/new"), "c0", undefined)).toEqual(unknown);
-  // Published has it, by a name nobody knows while it does not load.
   const broken = answerOf([], { path: "tasks/ops/a", message: "Invalid YAML" });
   expect(historySource(task, "c0", broken)).toEqual({
     none: "This task does not load in the deployed commit, so its history cannot be shown.",

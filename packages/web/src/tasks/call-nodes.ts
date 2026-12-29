@@ -2,7 +2,7 @@ import type { Tool } from "../api/client.js";
 import type { Problem } from "../settings/document.js";
 
 import { shortName } from "./sets.js";
-import type { TaskEntry } from "./entries.js";
+import { calledText, isUnloaded, type TaskEntry } from "./entries.js";
 import type { CallNode, ContractsAnswer } from "./may-call.js";
 
 const namespaceOf = (target: string) => target.slice(0, Math.max(target.indexOf("/"), 0));
@@ -25,9 +25,10 @@ export function callNode(target: string, { tasks, contracts, problems }: Known):
     return {
       target,
       title: shortName(target),
-      sub: called.driver === "inference" ? "Prompt task" : "Task",
+      sub: calledText(called),
       icon: "task",
       task: target,
+      ...(isUnloaded(called) && { unloaded: true }),
     };
   }
   if (contracts === undefined) {

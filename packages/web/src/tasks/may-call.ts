@@ -24,6 +24,8 @@ export interface CallNode {
   readonly icon: IconName;
   /** The task's page when the target is a task. */
   readonly task?: string;
+  /** A task that does not load, so what running it does is not known. */
+  readonly unloaded?: true;
   /** For a server's own tool, which has no page. */
   readonly builtIn?: true;
   /** A tool that may change something, whose line the design draws in amber. */
@@ -34,8 +36,8 @@ export interface CallNode {
 
 /**
  * What a task may call, one node per target in the manifest's order. A task reads as a prompt task or a task by its
- * driver. A tool reads or writes, a write unless `GET /contracts` shows it declared itself read-only, built in for the
- * server's own or with its connection's name, broken when the connection is unreachable or has a problem. A tool the
+ * driver, or as one that does not load. A tool reads or writes, a write unless `GET /contracts` shows it declared itself
+ * read-only, built in for the server's own or with its connection's name, broken when the connection is unreachable or has a problem. A tool the
  * connection listed with a contract that cannot be compiled cannot be used, and one a broken connection did not list
  * is broken. Any other target that is no task and no tool of a connection that answered does not exist. Until the
  * contracts are read a tool's line is empty.

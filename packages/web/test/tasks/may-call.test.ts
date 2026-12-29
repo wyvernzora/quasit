@@ -59,6 +59,25 @@ test("a task reads as a prompt task or a task by its driver, by its short name",
   expect(plain).toMatchObject({ title: "route", sub: "Task", task: "helpdesk/route" });
 });
 
+test("a task that does not load reads so, without a kind, and still leads to its page", () => {
+  const broken: TaskEntry = {
+    name: "helpdesk/classify",
+    description: "Invalid YAML",
+    path: "tasks/helpdesk/classify",
+    tools: [],
+  };
+  expect(mayCall(entry("t", "typescript", ["helpdesk/classify"]), [broken], contracts, [])).toEqual([
+    {
+      target: "helpdesk/classify",
+      title: "classify",
+      sub: "Does not load",
+      icon: "task",
+      task: "helpdesk/classify",
+      unloaded: true,
+    },
+  ]);
+});
+
 test("a tool reads unless it declared itself read-only, built in or of its connection", () => {
   expect(nodes(["kv/get", "kv/set", "zendesk/search", "zendesk/update"])).toEqual([
     ["kv/get", "Reads, built in"],

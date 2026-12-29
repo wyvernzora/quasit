@@ -1,4 +1,4 @@
-import type { Binding, Starter, TaskEntry, TaskRow } from "../tasks/entries.js";
+import { type Binding, calledText, type Starter, type TaskEntry, type TaskRow } from "../tasks/entries.js";
 import { triggerWords, wordsText } from "../workflows/words.js";
 
 /** How the overview describes a binding: what it is, and the task's page when its target is a task. */
@@ -6,7 +6,7 @@ export interface BindingText {
   readonly target: string;
   /** The alias the task calls it by, when that is not the target's last segment. */
   readonly alias?: string;
-  /** "Task", "Prompt task", or "Tool" with the target's namespace. */
+  /** "Task", "Prompt task", "Does not load" for a task that does not, or "Tool" with the target's namespace. */
   readonly kind: string;
   /** The name of the task it calls, when the target is one. */
   readonly task?: string;
@@ -18,11 +18,7 @@ export interface BindingText {
 export function bindingText({ alias, target, pinned }: Binding, tasks: readonly TaskEntry[]): BindingText {
   const task = tasks.find(entry => entry.name === target);
   const namespace = target.includes("/") ? target.slice(0, target.indexOf("/")) : undefined;
-  const kind = task
-    ? task.driver === "inference"
-      ? "Prompt task"
-      : "Task"
-    : "Tool" + (namespace === undefined ? "" : ", " + namespace);
+  const kind = task ? calledText(task) : "Tool" + (namespace === undefined ? "" : ", " + namespace);
   return {
     target,
     ...(alias === target.slice(target.lastIndexOf("/") + 1) ? {} : { alias }),

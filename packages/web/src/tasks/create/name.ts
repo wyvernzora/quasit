@@ -2,7 +2,7 @@ import type { DraftFiles } from "../../draft/server.js";
 import type { DraftState } from "../../draft/store.js";
 import type { TaskEntry } from "../entries.js";
 import { directoryOf } from "../directory.js";
-import { entriesOf, pathsOf } from "../drafted.js";
+import { entriesOf } from "../drafted.js";
 import { inSet } from "../sets.js";
 import type { WorkingTasks } from "../working.js";
 
@@ -75,11 +75,8 @@ const holdsTask = (files: DraftFiles, full: string) =>
   [...files].some(([path, text]) => text !== null && path.slice(0, path.lastIndexOf("/")) === directoryOf(full));
 
 /** Whether a task or its files stand where the task `full` would go. */
-function taken(full: string, { tasks, files }: Taken) {
-  return (
-    tasks.some(({ name }) => name === full) || pathsOf(tasks).includes(directoryOf(full)) || holdsTask(files, full)
-  );
-}
+const taken = (full: string, { tasks, files }: Taken) =>
+  tasks.some(({ name }) => name === full) || holdsTask(files, full);
 
 /** The mount whose tasks a task `full` would be named among, which the catalog refuses. */
 const mountOf = (full: string, tasks: readonly TaskEntry[]) =>
