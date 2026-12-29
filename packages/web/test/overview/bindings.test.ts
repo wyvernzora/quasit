@@ -1,55 +1,9 @@
 import { expect, test } from "vitest";
 
-import { bindingText, cut, inputText, starterText, starts } from "../../src/overview/bindings.js";
+import { cut, inputText, starterText, starts } from "../../src/overview/bindings.js";
 import type { Workflow } from "../../src/settings/document.js";
 import { type TaskEntry, taskRows } from "../../src/tasks/entries.js";
 import { settingsOf } from "../support/settings.js";
-
-const tasks: TaskEntry[] = [
-  { name: "support/classify", driver: "inference", description: "", path: "tasks/support/classify", tools: [] },
-  { name: "support/lookup", driver: "typescript", description: "", path: "tasks/support/lookup", tools: [] },
-];
-
-test("a binding names its target, and its alias only when that is not the target's last segment", () => {
-  expect(bindingText({ alias: "lookup", target: "support/lookup" }, tasks)).toEqual({
-    target: "support/lookup",
-    kind: "Task",
-    task: "support/lookup",
-  });
-  expect(bindingText({ alias: "classify-it", target: "support/classify" }, tasks)).toEqual({
-    target: "support/classify",
-    alias: "classify-it",
-    kind: "Prompt task",
-    task: "support/classify",
-  });
-});
-
-test("a binding of a task that does not load says so in place of its kind, and still leads to it", () => {
-  const broken = { name: "support/sort", description: "Invalid YAML", path: "tasks/support/sort", tools: [] };
-  expect(bindingText({ alias: "sort", target: "support/sort" }, [...tasks, broken])).toEqual({
-    target: "support/sort",
-    kind: "Does not load",
-    task: "support/sort",
-  });
-});
-
-test("a binding of anything but a task is a tool of its namespace, with its pinned properties", () => {
-  expect(
-    bindingText({ alias: "add_comment", target: "helpdesk/add_comment", pinned: ["channel", "tone"] }, tasks),
-  ).toEqual({
-    target: "helpdesk/add_comment",
-    kind: "Tool, helpdesk",
-    pinned: "Pinned: channel, tone",
-  });
-  expect(bindingText({ alias: "clock", target: "clock", pinned: [] }, tasks)).toEqual({
-    target: "clock",
-    kind: "Tool",
-  });
-  expect(bindingText({ alias: "read", target: "files/deep/read" }, tasks)).toEqual({
-    target: "files/deep/read",
-    kind: "Tool, files",
-  });
-});
 
 test("a group shows eight boxes and how many more, or all of them when asked", () => {
   const items = Array.from({ length: 11 }, (_, index) => index);

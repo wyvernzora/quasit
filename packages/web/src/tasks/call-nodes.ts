@@ -14,7 +14,8 @@ const connectionProblem = (problems: readonly Problem[], name: string) =>
     ({ path }) => path === "/settings/connections/" + name || path.startsWith("/settings/connections/" + name + "/"),
   );
 
-interface Known {
+/** What a target is looked up in. */
+export interface Known {
   readonly tasks: readonly TaskEntry[];
   readonly contracts: ContractsAnswer | undefined;
   readonly problems: readonly Problem[];

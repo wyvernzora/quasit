@@ -1,16 +1,26 @@
-import { type BindingText, bindingText, inputText, starts } from "../overview/bindings.js";
+import { inputText, starts } from "../overview/bindings.js";
 import { Arrow } from "../overview/arrow.js";
 import { Box } from "../overview/box.js";
 import { BoxColumn } from "../overview/column.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
-import { taskHash } from "../routes/hashes.js";
+import type { Problem } from "../settings/document.js";
 import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
-import { isUnloaded, kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
+import { kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
+
+import { callsOf } from "./may-call/calls.js";
+import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
+import { grantsOf } from "./may-call/grants.js";
+import type { TaskReads } from "./reads.js";
 
 interface Props {
   readonly row: TaskRow;
   readonly tasks: readonly TaskEntry[];
+  /** How many of the draft's files are the task's, none while the draft has no changes. */
+  readonly changed: number | undefined;
+  /** The settings' problems, which say which connections are broken. */
+  readonly problems: readonly Problem[];
+  readonly reads: TaskReads;
 }
 
 const heading = "text-[13px] font-bold text-ink-2";
@@ -19,9 +29,10 @@ const heading = "text-[13px] font-bold text-ink-2";
  * What starts the task, the workflows that start or poll it, the failure settings and the tasks that call it, then the
  * task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
  */
-export function TaskOverview({ row, tasks }: Props) {
+export function TaskOverview({ row, tasks, changed = 0, problems, reads: { contracts, check } }: Props) {
   const { task, starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
+  const grants = grantsOf(task, { tasks, contracts: contracts.data, problems }, callsOf(task, check));
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
       <div className="flex items-center gap-2.5">
@@ -33,12 +44,12 @@ export function TaskOverview({ row, tasks }: Props) {
         <span />
         <h3 className={heading}>Task</h3>
         <span />
-        <h3 className={heading}>May call</h3>
+        <MayCallHeading grants={grants} />
         {startsColumn(row)}
         <Arrow {...(input && { above: input, below: "fixed input" })} />
-        {taskBox(task)}
+        {taskBox(task, changed > 0)}
         <Arrow />
-        {toolsColumn(task, tasks)}
+        <MayCallColumn {...{ task, grants, contracts }} />
       </div>
     </Panel>
   );
@@ -56,7 +67,7 @@ function startsColumn(row: TaskRow) {
   );
 }
 
-function taskBox(task: TaskEntry) {
+function taskBox(task: TaskEntry, drafted: boolean) {
   const prompt = task.driver === "inference";
   return (
     <div className="min-w-0 self-center">
@@ -64,33 +75,10 @@ function taskBox(task: TaskEntry) {
         icon={prompt ? "model" : "task"}
         title={shortName(task.name)}
         hint={task.name}
-        sub={kindText(task.driver)}
+        sub={kindText(task.driver) + (drafted ? ", changed in draft" : "")}
         current
+        drafted={drafted}
       />
     </div>
-  );
-}
-
-function toolsColumn(task: TaskEntry, tasks: readonly TaskEntry[]) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5 self-center">
-      {task.tools.length === 0 ? (
-        <Help>{isUnloaded(task) ? "Not known while the task does not load." : "Nothing: it is granted no tools."}</Help>
-      ) : (
-        <BoxColumn items={task.tools.map(binding => bindingText(binding, tasks))} render={bindingBox} />
-      )}
-    </div>
-  );
-}
-
-function bindingBox(binding: BindingText) {
-  return (
-    <Box
-      icon={binding.task === undefined ? "conn" : "task"}
-      title={binding.task === undefined ? binding.target : shortName(binding.target)}
-      hint={binding.target}
-      sub={[binding.kind, binding.alias && "as " + binding.alias, binding.pinned].filter(Boolean).join(", ")}
-      {...(binding.task === undefined ? {} : { href: taskHash(binding.task) })}
-    />
   );
 }

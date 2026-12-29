@@ -54,7 +54,7 @@ export function TaskPage(props: Props) {
   useReplacedAddress(address);
   const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, polled);
-  const reads = useTaskReads({ task, commit, code: active && tab === "code" });
+  const reads = useTaskReads({ task, commit, overview: active && tab === "overview", code: active && tab === "code" });
   const cases = useTaskCases(task, commit, tab === "test");
   const workflows = taskWorkflowRows(settings.state.answer, task.name)?.length;
   const goTo = (next: string) => {
@@ -65,7 +65,7 @@ export function TaskPage(props: Props) {
       {pageTop(props, tab)}
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
         {unloaded ? unloadedTabs : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
-        {overviewTab(props)}
+        {overviewTab(props, reads)}
         {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code", reads })}
         <TabsContent value="test" className="flex flex-col gap-3.5">
           <TaskCases {...{ task, commit, cases }} />
@@ -92,9 +92,9 @@ function useReplacedAddress(address: string | undefined) {
 }
 
 /** The Overview tab: what starts the task and what it may call, then the parts of its `task.yaml`. */
-const overviewTab = ({ row, tasks, commit }: Props) => (
+const overviewTab = ({ row, tasks, commit, changed, settings }: Props, reads: TaskReads) => (
   <TabsContent value="overview" className="flex flex-col gap-3.5">
-    <TaskOverview row={row} tasks={tasks} />
+    <TaskOverview {...{ row, tasks, changed, reads }} problems={settings.state.answer?.problems ?? []} />
     {row.task.path !== undefined && <ManifestPanels row={row} path={row.task.path} commit={commit} />}
   </TabsContent>
 );

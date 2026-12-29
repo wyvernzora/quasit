@@ -36,8 +36,16 @@ export function TriggerBox({ workflow }: { readonly workflow: Workflow }) {
   );
 }
 
+interface CallProps {
+  readonly node: CallNode;
+  /** The line under its name, when that says more than what the target is. */
+  readonly line?: string;
+  /** Whether the task is granted it and never calls it. */
+  readonly uncalled?: boolean;
+}
+
 /** A box for what the task may call: a task opens its page, a connection's tool the connections, a built-in says so. */
-export function CallBox({ node }: { readonly node: CallNode }) {
+export function CallBox({ node, line = node.sub, uncalled = false }: CallProps) {
   const say = useSay();
   const href =
     node.task !== undefined
@@ -47,11 +55,12 @@ export function CallBox({ node }: { readonly node: CallNode }) {
         : "#connections";
   return (
     <Box
-      icon={node.icon}
+      icon={uncalled ? "broken" : node.icon}
       title={node.title}
-      hint={node.target + ", " + node.sub}
-      sub={node.sub}
-      warns={node.writes === true}
+      hint={node.target + ", " + line}
+      sub={line}
+      warns={uncalled || node.writes === true}
+      uncalled={uncalled}
       bad={node.broken === true}
       {...(href !== undefined && { href })}
       {...(node.builtIn && {
