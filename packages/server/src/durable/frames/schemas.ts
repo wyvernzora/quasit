@@ -14,6 +14,7 @@ const json = { type: "object" };
 const time = { type: "number" };
 const flag = { const: true };
 const count = { type: "integer", minimum: 0 };
+const sha256 = { type: "string", pattern: "^[0-9a-f]{64}$" };
 
 /** An object of these members and no other, each required unless `optional` holds it. */
 const closed = (required: Schema, optional: Schema = {}) => ({
@@ -61,8 +62,16 @@ const callOptions = {
   input: json,
 };
 
+const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
+const withoutOverlay = { type: "object", properties: { overlayDigest: false } };
+const envelope = {
+  ...closed({ task: text, input: json, snapshot }, { test: json }),
+  // Tasks read under an overlay are for a test run alone.
+  anyOf: [{ required: ["test"], properties: { test: true } }, { properties: { snapshot: withoutOverlay } }],
+};
+
 const bodies: Readonly<Record<FrameKind, Schema>> = {
-  envelope: closed({ task: text, input: json }),
+  envelope,
   open: closed({ at: time, name: text, driver: text }, callOptions),
   result: tagged("status", [closed(success), closed(failure, { errorText: text })]),
   close: tagged("status", [closed(success, { usage }), closed(failure, { usage })]),

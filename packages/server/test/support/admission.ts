@@ -1,0 +1,76 @@
+import { afterAll, beforeAll, beforeEach } from "vitest";
+
+import { gitCatalog, gitRepository } from "@quasit/catalog";
+import type { TaskRevision, TaskSnapshot } from "@quasit/core";
+import { taskFormats } from "@quasit/server";
+import { applySchema, postgresTaskRevisionStore, type TaskRevisionStore } from "@quasit/store-postgres";
+
+import { openPool, withPostgres } from "../../../store-postgres/test/database.js";
+
+import { binding, manifest } from "./check-workspace.js";
+
+interface StoredRevisions {
+  readonly store: TaskRevisionStore;
+  /** The revisions in the table, in order. */
+  rows(): Promise<string[]>;
+  delete(revision: string): Promise<void>;
+}
+
+/** Describe tests over the real table, which is empty before each. */
+export function withRevisions(name: string, tests: (stored: () => StoredRevisions) => void) {
+  withPostgres(name, url => {
+    let pool: ReturnType<typeof openPool>;
+    beforeAll(async () => {
+      pool = openPool(url());
+      await applySchema(pool);
+    });
+    afterAll(() => pool.end());
+    beforeEach(async () => {
+      await pool.query("TRUNCATE quasit_task_revisions");
+    });
+    tests(() => ({
+      store: postgresTaskRevisionStore(pool),
+      async rows() {
+        const { rows } = await pool.query<{ revision: string }>("SELECT revision FROM quasit_task_revisions");
+        return rows.map(({ revision }) => revision).sort();
+      },
+      async delete(revision) {
+        await pool.query("DELETE FROM quasit_task_revisions WHERE revision = $1", [revision]);
+      },
+    }));
+  });
+}
+
+const open = "{ type: object }";
+
+/** A TypeScript task that calls each of `targets` in turn and answers with what they answered and `says`. */
+export function calling(name: string, says: string, targets: readonly string[] = []) {
+  const aliases = targets.map((target, index) => binding(`tool${String(index)}`, target)).join("");
+  const calls = targets.map((_, index) => `await tools.tool${String(index)}(input)`).join(", ");
+  return {
+    [`tasks/${name}/task.yaml`]: manifest(open, open, aliases),
+    [`tasks/${name}/task.ts`]: `export default async (input: object, { tools }: any) => ({ says: ${JSON.stringify(says)}, of: [${calls}] });\n`,
+  };
+}
+
+/** What `jobs/root` reaches, nearest first: a task, one that this one calls, and two that call each other. */
+export const reachable = ["jobs/root", "jobs/step", "jobs/ping", "jobs/deep", "jobs/pong"];
+export const graph = {
+  ...calling("jobs/root", "root", ["jobs/step", "jobs/ping", "kv/get"]),
+  ...calling("jobs/step", "step", ["jobs/deep"]),
+  ...calling("jobs/deep", "deep"),
+  ...calling("jobs/ping", "ping", ["jobs/pong"]),
+  ...calling("jobs/pong", "pong", ["jobs/ping"]),
+  ...calling("jobs/other", "other", ["jobs/deep"]),
+};
+
+export const catalogAt = async (root: string, commit: string) =>
+  gitCatalog(taskFormats, await gitRepository(root), commit);
+
+/** The snapshot's tasks of these names. */
+export const only = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
+  new Map<string, TaskRevision>([...tasks].filter(([name]) => names.includes(name)));
+
+/** The revisions of the snapshot's tasks of these names, in the order of the names. */
+export const revisionsOf = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
+  names.map(name => tasks.get(name)?.revision ?? `no ${name}`);

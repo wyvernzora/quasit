@@ -1,9 +1,18 @@
-import type { CallMode, ConversationMessage, JsonObject, QuasitError, TokenUsage } from "@quasit/core";
+import type { CallMode, ConversationMessage, JsonObject, QuasitError, TestPlan, TokenUsage } from "@quasit/core";
 
 /** The run's frozen inputs. */
 export interface EnvelopeBody {
   readonly task: string;
   readonly input: JsonObject;
+  /** What a test run does with its calls. */
+  readonly test?: TestPlan;
+  readonly snapshot: {
+    readonly commit?: string;
+    /** Only a test run has one. */
+    readonly overlayDigest?: string;
+    /** The revisions of the tasks that the run can reach. */
+    readonly tasks: readonly string[];
+  };
 }
 
 /** A call that was made, as it was before any of its work. Its parent and its position are in its path. */

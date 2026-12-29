@@ -492,6 +492,22 @@ given and, to see whether that exists, to `postgres`. If the login has no access
 library writes a warning each time and goes on. The library writes nothing below a warning to the
 console.
 
+### Admission
+
+`admitRun` answers the envelope that a run is to be started with: the task, its input, the plan of a test
+run and the workspace it was admitted from. It reads the workspace once and stores the root and every
+task that it reaches, each revision once, in the table `quasit_task_revisions` of the server's database.
+The envelope lists those revisions, so the run keeps its tasks when the workspace changes or its
+repository is gone. For a test run with an overlay it stores the tasks as the overlay made them, and the
+envelope holds the overlay's digest rather than its files. An overlay without a test plan and an unknown
+task are refused, and nothing is stored.
+
+`admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
+revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an
+envelope that admission answered, as it does a test plan or an input nested 1,000 levels deep, which
+`POST /runs` accepts today, so whoever starts runs from admission must treat a refusal to seal as a
+refusal of the request.
+
 ### Held runs
 
 A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
