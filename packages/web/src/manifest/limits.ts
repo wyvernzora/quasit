@@ -1,6 +1,7 @@
 import { isMap, isScalar, type Pair, type ParsedNode, type YAMLMap } from "yaml";
 
 import { type Edited, readManifest, unreadable } from "./document.js";
+import { indentAt, lineEnd, withLine, withoutLines } from "./lines.js";
 
 const limitKeys = [
   "timeoutMs",
@@ -65,35 +66,12 @@ function limitsIn({ items }: YAMLMap.Parsed): Block | undefined {
   return amounts.length === pair.value.items.length ? { start: pair.key.range[0], amounts } : undefined;
 }
 
-const lineStart = (source: string, at: number) => source.slice(0, at).lastIndexOf("\n") + 1;
-
-/** Where the line after the one `at` is on starts, or the end of a text whose last line it is. */
-function lineEnd(source: string, at: number) {
-  const feed = source.indexOf("\n", at);
-  return feed === -1 ? source.length : feed + 1;
-}
-
-/** Take out the lines from the one `start` is on to the one `end` is on; a text without a final line break keeps none. */
-function withoutLines(source: string, start: number, end: number) {
-  const before = source.slice(0, lineStart(source, start));
-  const after = lineEnd(source, end);
-  const unended = after === source.length && !source.endsWith("\n");
-  return (unended ? before.replace(/\r?\n$/, "") : before) + source.slice(after);
-}
-
-/** Put `line` in at the line that starts `at`, or after a last line without a line break, then without one itself. */
-function withLine(source: string, at: number, line: string) {
-  const lineBreak = /\r?\n/.exec(source)?.[0] ?? "\n";
-  const before = source.slice(0, at);
-  return before + (before.endsWith("\n") ? line + lineBreak : lineBreak + line) + source.slice(at);
-}
-
 function withNewLimit(source: string, last: Amount | undefined, limit: string) {
   if (last === undefined) {
     const opened = withLine(source, source.length, "limits:");
     return withLine(opened, opened.length, "  " + limit);
   }
-  const indentation = /^ */.exec(source.slice(lineStart(source, last.start)))?.[0] ?? "";
+  const indentation = " ".repeat(indentAt(source, last.start));
   return withLine(source, lineEnd(source, last.number[1]), indentation + limit);
 }
 
