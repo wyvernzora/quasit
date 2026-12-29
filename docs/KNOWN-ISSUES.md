@@ -30,3 +30,19 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   resolves them: a run ID of `..` requests `/` instead of `/runs/..`. It bites an address typed or
   linked with such a name. Escaping cannot fix it; the console would have to refuse those two names
   before it builds a path.
+- **A caller's headers are dropped on a `POST` without a body.** The console's sender
+  (`packages/web/src/api/client.ts`) sets the content type of such a request in place of the headers
+  it was given. No caller passes headers today; one that did would lose them on those requests only.
+  A fix would merge the two.
+
+## Tests
+
+- **Some rare paths of the console's sender have no test.** In `packages/web/src/api/client.ts`: a
+  body that is neither JSON nor empty, a `TypeError` thrown while an answer's JSON is read, a body
+  that fails to arrive on a refused answer or for a reason other than the deadline, and how long the
+  deadline of a `POST` without a body is. A change to one of those passes the suite.
+- **Some request details of the console have no test.** The cursor of a task's history pages
+  (`packages/web/src/task/history/use-pages.ts`), the commit of a commit's files
+  (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
+  (`packages/web/src/workflows/use-live.ts`) and the overlay sent with a check
+  (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
