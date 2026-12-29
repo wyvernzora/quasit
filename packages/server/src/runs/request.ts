@@ -1,38 +1,32 @@
+import type { ErrorObject } from "ajv/dist/2020.js";
 import type { Context } from "hono";
 
+import type { StartRunBody } from "@quasit/api";
 import type { JsonObject, TestPlan } from "@quasit/core";
 
-import { isObject, testPlan } from "../request/test-plan.js";
+import { pointer } from "../request/test-plan.js";
 
-/** What `POST /runs` accepts. */
-export interface RunRequest {
-  readonly task: string;
-  readonly input: JsonObject;
+/** The body of `POST /runs`, whose input and answers, which the API document leaves open, are JSON as any body is. */
+export type RunRequest = Omit<StartRunBody, "input" | "test"> & {
+  readonly input?: JsonObject;
   readonly test?: TestPlan;
-}
-
-/** The members a body may have. Any other is refused, as an unknown member always was. */
-const members = new Set(["task", "input", "test", "overlay"]);
+};
 
 /**
- * `{ task, input?, test?, overlay? }`, or the refusal: a body of another shape is refused as a whole, and a malformed
- * `test`, or an `overlay` without `test`, names the member that is wrong, as a JSON Pointer. The overlay itself is read
- * apart, by the same code as `POST /check`'s.
+ * The member of a run's body that broke the API document's rule, as a JSON Pointer, for a fault in `test` or an
+ * `overlay` without `test`. A body refused for anything else names none.
  */
-export function runRequest(body: unknown): { request: RunRequest } | { member?: string } {
-  if (!isObject(body) || Object.keys(body).some(key => !members.has(key))) {
-    return {};
+export function runMember({ keyword, instancePath, propertyName, params }: ErrorObject) {
+  if (keyword === "dependentRequired") {
+    return pointer("overlay");
   }
-  const { task, input = {}, test } = body;
-  if (typeof task !== "string" || !isObject(input)) {
-    return {};
+  const [, , ...path] = instancePath.split("/");
+  if (path[0] !== "test") {
+    return undefined;
   }
-  // An overlay changes code that runs, so it is only tried in a test run, with every effect off unless named.
-  if (test === undefined) {
-    return Object.hasOwn(body, "overlay") ? { member: "/overlay" } : { request: { task, input } };
-  }
-  const parsed = testPlan(test);
-  return "plan" in parsed ? { request: { task, input, test: parsed.plan } } : parsed;
+  const { additionalProperty, missingProperty } = params as { additionalProperty?: string; missingProperty?: string };
+  const key = propertyName ?? additionalProperty ?? missingProperty;
+  return "/" + path.join("/") + (key === undefined ? "" : pointer(key));
 }
 
 /** Malformed UTF-8 is refused rather than read as replacement characters the client did not send. */

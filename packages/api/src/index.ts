@@ -17,6 +17,7 @@ export type {
   PublishDraftBody,
   ReadRunStatsParams,
   ReadRunStatsWindow,
+  StartRunBody,
   ToolReference,
   UnreferencedBinding,
   UnverifiedBinding,

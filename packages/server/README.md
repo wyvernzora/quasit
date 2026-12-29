@@ -577,7 +577,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull`, `POST /check` and `POST /tasks`. A request to one of them is checked against the document before the route reads
+`POST /runs`, `GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull`, `POST /check` and `POST /tasks`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -601,7 +601,8 @@ file, and it never carries what a task, a connection or the engine reported.
 
 `POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
 to `{}`. `test`, which makes the run a [test run](#test-runs), and with `--overlays` `overlay`, which
-a test run [runs under](#a-test-run-under-an-overlay), are the only other keys allowed. Once the engine has admitted the run, the API answers `202`
+a test run [runs under](#a-test-run-under-an-overlay), are the only other keys allowed. The
+[API document](#api-document) gives the shape of each. Once the engine has admitted the run, the API answers `202`
 with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
 The body is read only up to the `limits.maxBytes` of the [server settings](#server-settings) applied
 when the request arrives, or else 1,048,576 bytes, the API's
@@ -1098,13 +1099,18 @@ trace carries `mode`, `pinned`, `mocked`, `live` or `refused`, none for a task c
 keys. The response to `POST /runs` is the same for both.
 
 `test` is validated before a run is admitted, and a malformed one is answered `400` with
-`{ "code": "invalid", "member": "<pointer>" }`, where `member` is a JSON Pointer to what is wrong,
-such as `/test/live/2` or `/test/answers/tickets~1route/0/output`. A target is text of at most
+`{ "code": "invalid", "message", "member": "<pointer>" }`, where `message` is the rule of the
+[API document](#api-document) it breaks and `member` is a JSON Pointer to what is wrong,
+such as `/test/live/2` or `/test/answers/tickets~1route/0/output`. Three rules the document's
+schema cannot state are checked after it, and one that breaks them is answered with `member` and
+no `message`: a target's length in bytes, the one answer without `input` a target may have and the
+number of answers in all. A target is text of at most
 1,024 UTF-8 bytes, well-formed, without control characters or `*`, made of nonempty segments
 joined by `/`, and a `live` entry is at most 1,024 bytes with its `/*`; an entry has `output`, a JSON object, an optional `input`, a JSON object, and no other
 key. `live` holds at most 1,024 targets, and `answers` at most 10,000 entries in all. The whole body
-is held to the route's byte ceiling like any other. Any other unknown key is refused as before,
-with no `member`.
+is held to the route's byte ceiling like any other. A body refused for anything outside `test`
+names no `member`, except an `overlay` without `test`, as below. A body with more than one fault
+is refused for one of them.
 
 #### A test run under an overlay
 
@@ -1119,8 +1125,9 @@ tasks: deployed runs, workflows, `GET /contracts`, `GET /tasks`, `POST /check` w
 run read the workspace as it is. It is a test run in every other respect.
 
 Without `--overlays` a body with `overlay` is refused `403` `overlays_off` before anything else in
-it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "member":
-"/overlay" }`. An overlay the catalog refuses, or a workspace that does not load under it, is
+it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "message",
+"member": "/overlay" }`, unless the overlay is not of the shape the API document gives one, which is
+refused first and names no member. An overlay the catalog refuses, or a workspace that does not load under it, is
 answered as `POST /check` answers an overlay it refuses: `400` with `{ "code": "invalid",
 "message": "<the catalog's message>" }`, but a repository git cannot read is `503` `unavailable`,
 with nothing of what git said. A task that does not exist under the overlay is `404`

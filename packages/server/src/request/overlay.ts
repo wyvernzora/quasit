@@ -26,14 +26,15 @@ export function overlayFault(overlay: unknown) {
 }
 
 /**
- * Without `--overlays`, refuses a body that holds an overlay and nothing else as `overlays_off`. It comes before the
- * API document's check, which would refuse an overlay of the wrong shape as `invalid`.
+ * Without `--overlays`, refuses a body that holds an overlay as `overlays_off`, one that holds anything else too only
+ * with `amongOthers`. It comes before the API document's check, which would refuse an overlay of the wrong shape as
+ * `invalid`.
  */
-export function overlaysAllowed(allowed: boolean): MiddlewareHandler {
+export function overlaysAllowed(allowed: boolean, { amongOthers = false } = {}): MiddlewareHandler {
   return async (c, next) => {
     const body = allowed ? undefined : await jsonBody(c);
-    const carries = isObject(body) && Object.hasOwn(body, "overlay") && Object.keys(body).length === 1;
-    return carries ? fail(c, "overlays_off") : next();
+    const carries = isObject(body) && Object.hasOwn(body, "overlay");
+    return carries && (amongOthers || Object.keys(body).length === 1) ? fail(c, "overlays_off") : next();
   };
 }
 

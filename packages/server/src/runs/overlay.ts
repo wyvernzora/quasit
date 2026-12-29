@@ -6,7 +6,7 @@ import { checkLimits } from "@quasit/driver-typescript";
 
 import { failure } from "../api/failure.js";
 import { bounded } from "../check/queue.js";
-import { requestOverlay } from "../request/overlay.js";
+import { catalogOverlay } from "../request/overlay.js";
 import { readable } from "../workspace/repository-read.js";
 
 /**
@@ -19,11 +19,11 @@ import { readable } from "../workspace/repository-read.js";
  */
 export async function overlaidTasks(
   c: Context,
-  body: Readonly<Record<string, unknown>>,
+  given: unknown,
   overlaid: OverlayCatalog["overlaid"],
   timeoutMs = checkLimits.timeoutMs,
 ): Promise<{ snapshot: TaskSnapshot } | { answer: Response }> {
-  const requested = requestOverlay(c, body, true);
+  const requested = catalogOverlay(c, given);
   if (!("overlay" in requested)) {
     return { answer: requested };
   }

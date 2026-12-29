@@ -21,7 +21,7 @@ export interface Failure {
   message?: string;
   /** The run the failure is about, when the engine gave a refused start one. */
   runId?: string;
-  /** The member of the request at fault, when the refusal names one. */
+  /** On a run refused for its `test`, or for an `overlay` without one: a JSON Pointer to the member of the body at fault, such as `/test/live/2`. */
   member?: string;
   /** The code a workflow's source failed with. */
   error?: string;

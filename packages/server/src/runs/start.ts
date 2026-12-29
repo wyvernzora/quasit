@@ -1,25 +1,8 @@
-import type { Context } from "hono";
+import type { RunHandle, TaskSnapshot, TestPlan } from "@quasit/core";
 
-import { codes, type RunHandle, type TaskSnapshot, type TestPlan } from "@quasit/core";
-
-import { fail } from "../api/failure.js";
 import { code } from "../triggers/poll.js";
 
-import { runRequest } from "./request.js";
 import type { RunRoutes } from "./route.js";
-
-/** The run `body` asks for, or the refusal of a body that asks for none. */
-export function askedRun(c: Context, body: unknown, given: boolean, overlays: boolean) {
-  // Decided before anything in the body is read, as `POST /check` decides it.
-  if (given && !overlays) {
-    return { refused: fail(c, "overlays_off") };
-  }
-  const parsed = runRequest(body);
-  if (!("request" in parsed)) {
-    return { refused: fail(c, codes.invalid, parsed) };
-  }
-  return parsed;
-}
 
 /** Whether the tasks, when they could be read, lack `task`. */
 export function unknownTask(snapshot: TaskSnapshot | undefined, task: string) {

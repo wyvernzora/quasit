@@ -182,24 +182,24 @@ test.each(["application/json", "Application/JSON; charset=utf-8"])("a POST of me
 });
 
 test.each([
-  "",
-  "[]",
-  '"echo"',
-  "null",
-  "1",
-  "{}",
-  '{"task":1}',
-  '{"task":null}',
-  '{"task":"echo","extra":1}',
-  '{"task":"echo","__proto__":{}}',
-  '{"task":"echo","input":[]}',
-  '{"task":"echo","input":null}',
-  '{"task":"echo","input":"x"}',
-  '{"task":"echo"',
-])("the body %j is refused with 400 invalid", async body => {
+  ["", "must have required property 'body'"],
+  ["[]", "body must be object"],
+  ['"echo"', "body must be object"],
+  ["null", "body must be object"],
+  ["1", "body must be object"],
+  ["{}", "body must have required property 'task'"],
+  ['{"task":1}', "body/task must be string"],
+  ['{"task":null}', "body/task must be string"],
+  ['{"task":"echo","extra":1}', "body must NOT have additional properties"],
+  ['{"task":"echo","__proto__":{}}', "body must NOT have additional properties"],
+  ['{"task":"echo","input":[]}', "body/input must be object"],
+  ['{"task":"echo","input":null}', "body/input must be object"],
+  ['{"task":"echo","input":"x"}', "body/input must be object"],
+  ['{"task":"echo"', "body must be object"],
+])("the body %j is refused with 400 invalid and the rule it breaks", async (body, message) => {
   const { ask, start } = stubApp();
   const got = await ask(...post(body));
-  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
   expect(start).not.toHaveBeenCalled();
 });
 

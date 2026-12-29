@@ -5,15 +5,17 @@ import type { OverlayCatalog } from "@quasit/catalog";
 import { codes, type Engine, type RunHandle, type RunReader, type TaskCatalog } from "@quasit/core";
 
 import { fail, failure } from "../api/failure.js";
-import { isObject } from "../request/test-plan.js";
+import { checked } from "../request/check.js";
+import { overlaysAllowed } from "../request/overlay.js";
+import { testPlanFault } from "../request/test-plan.js";
 import type { TokensKeeper } from "../engine/token-counts.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { runReads } from "./reads.js";
 import type { Notifier } from "./failure-notifier.js";
 import { overlaidTasks } from "./overlay.js";
-import { jsonBody } from "./request.js";
-import { announceRun, askedRun, startOptions, unknownTask } from "./start.js";
+import { jsonBody, runMember, type RunRequest } from "./request.js";
+import { announceRun, startOptions, unknownTask } from "./start.js";
 
 export interface RunRoutes {
   readonly engine: Engine;
@@ -69,15 +71,14 @@ export function runRoutes(app: Hono, routes: RunRoutes) {
   const overlaid = routes.overlays === true ? tasks.overlaid : undefined;
   const limited: MiddlewareHandler = (c, next) =>
     bodyLimit({ maxSize: maxBytes(), onError: answer => fail(answer, codes.limit) })(c, next);
-  app.post("/runs", globalRequest, limited, async c => {
-    const body = await jsonBody(c);
-    const given = isObject(body) && Object.hasOwn(body, "overlay");
-    const asked = askedRun(c, body, given, overlaid !== undefined);
-    if ("refused" in asked) {
-      return asked.refused;
+  const allowed = overlaysAllowed(overlaid !== undefined, { amongOthers: true });
+  app.post("/runs", globalRequest, limited, allowed, checked("startRun", undefined, runMember), async c => {
+    const { task, input = {}, test, overlay } = (await jsonBody(c)) as RunRequest;
+    const member = testPlanFault(test);
+    if (member !== undefined) {
+      return fail(c, codes.invalid, { member });
     }
-    const { task, input, test } = asked.request;
-    const overlayLoad = given && overlaid ? await overlaidTasks(c, body, overlaid, routes.loadTimeoutMs) : undefined;
+    const overlayLoad = overlay && overlaid && (await overlaidTasks(c, overlay, overlaid, routes.loadTimeoutMs));
     if (overlayLoad && "answer" in overlayLoad) {
       return overlayLoad.answer;
     }

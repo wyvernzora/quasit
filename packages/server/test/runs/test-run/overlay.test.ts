@@ -98,7 +98,11 @@ test("an overlay without a test is refused, naming the member, and starts no run
   const { port, server } = await apiServer(files, undefined, {}, { overlays: true });
   expect(await answer(post(port, { task: "echo", overlay: replaced }))).toEqual({
     status: 400,
-    json: { code: "invalid", member: "/overlay" },
+    json: {
+      code: "invalid",
+      message: "body must have property test when property overlay is present",
+      member: "/overlay",
+    },
   });
   expect(await runs(server)).toEqual([]);
 });
@@ -131,6 +135,20 @@ test("an overlay the catalog refuses is answered with the catalog's message and 
       message: "tasks/crm/note/task.yaml: The task name crm/note is inside the namespace of a connection",
     },
   });
+  expect(await runs(server)).toEqual([]);
+});
+
+test("an overlay that is no map of texts is refused for its shape, naming no path and no member", async () => {
+  const { port, server } = await apiServer(files, undefined, {}, { overlays: true });
+  for (const [overlay, message] of [
+    [1, "body/overlay must be object"],
+    [{ "tasks/planted/task.ts": 1 }, "body/overlay must be string,null"],
+  ]) {
+    expect(await answer(post(port, { task: "echo", test: {}, overlay }))).toEqual({
+      status: 400,
+      json: { code: "invalid", message },
+    });
+  }
   expect(await runs(server)).toEqual([]);
 });
 

@@ -214,6 +214,8 @@ test("every property of an answer is required, except the ones a server may leav
 
 /** The object schemas that hold what the document does not describe: the document itself, events and free input. */
 const open = [
+  "/components/schemas/TestAnswer/properties/input",
+  "/components/schemas/TestAnswer/properties/output",
   "/components/schemas/RunEvent",
   "/components/schemas/Tool/properties/input",
   "/components/schemas/Tool/properties/output",
@@ -222,6 +224,7 @@ const open = [
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema",
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/info",
   "/paths/~1openapi.json/get/responses/200/content/application~1json/schema/properties/paths",
+  "/paths/~1runs/post/requestBody/content/application~1json/schema/properties/input",
 ];
 
 /** Closed by each schema its `driver` picks: the validator does not count those as evaluated, so it cannot say so. */

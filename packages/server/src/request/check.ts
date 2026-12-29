@@ -1,4 +1,4 @@
-import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { type ApiDocument, apiDocument } from "@quasit/api";
@@ -6,7 +6,7 @@ import { type ApiDocument, apiDocument } from "@quasit/api";
 import { jsonBody } from "../runs/request.js";
 
 import { declaredNames } from "./declared-names.js";
-import { refusal } from "./refusal.js";
+import { refusal, type Refused } from "./refusal.js";
 import { bodySchema, find, parametersSchema } from "./schema.js";
 import { parameterValues } from "./values.js";
 
@@ -43,19 +43,27 @@ export function checkedOperation(handler: unknown) {
   return typeof handler === "function" ? held.get(handler as MiddlewareHandler) : undefined;
 }
 
+type MemberAt = (error: ErrorObject) => string | undefined;
+
+function refusedAnswer(c: Context, { message, error }: Refused, memberAt?: MemberAt) {
+  const member = error && memberAt?.(error);
+  return c.json({ code: "invalid", ...(message && { message }), ...(member !== undefined && { member }) }, 400);
+}
+
 /**
  * `checked(operationId)` makes a middleware that checks a request's path and query parameters and its JSON body
  * against what the document declares for that operation, and answers `400 { code: "invalid", message }` when they
  * break it. A request it lets through carries its parameters, each read as its schema's type, for
  * `checkedParameters`. What a schema cannot say stays in the route. With `refused`, each refusal's message is also
- * given to it, so a route can log the refusals it would have logged itself. The schemas are compiled when a route asks
- * for its middleware, so an unknown operation fails start-up, and once per operation.
+ * given to it, so a route can log the refusals it would have logged itself. With `memberAt`, the answer carries the
+ * `member` it finds for the error. The schemas are compiled when a route asks for its middleware, so an unknown
+ * operation fails start-up, and once per operation.
  */
 export function requestChecks(document: ApiDocument) {
   const ajv = validator(document);
   const names = declaredNames(document);
   const compiled = new Map<string, { parts: ValidateFunction; body: ValidateFunction | undefined }>();
-  return (operationId: string, refused?: (message: string) => void): MiddlewareHandler => {
+  return (operationId: string, refused?: (message: string) => void, memberAt?: MemberAt): MiddlewareHandler => {
     const found = find(document, operationId);
     const body = bodySchema(found);
     const validate = compiled.get(operationId) ?? {
@@ -65,14 +73,14 @@ export function requestChecks(document: ApiDocument) {
     compiled.set(operationId, validate);
     const middleware: MiddlewareHandler = async (c, next) => {
       const parameters = parameterValues(c, found);
-      const message =
+      const fault =
         refusal(validate.parts, parameters, names) ?? (validate.body && refusal(validate.body, await bodyOf(c), names));
-      if (message === undefined) {
+      if (fault === undefined) {
         c.set("checkedParameters", parameters);
         return next();
       }
-      refused?.(message);
-      return c.json({ code: "invalid", ...(message && { message }) }, 400);
+      refused?.(fault.message);
+      return refusedAnswer(c, fault, memberAt);
     };
     held.set(middleware, operationId);
     return middleware;

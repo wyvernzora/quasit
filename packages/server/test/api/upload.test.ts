@@ -58,7 +58,10 @@ test("a chunked upload past the byte limit is answered 413 or reset while it upl
 test("malformed JSON is answered 400 invalid, not 500", async () => {
   const { server, port } = await apiServer();
   const got = await call(port, "POST", "/runs", '{"task": "echo", ');
-  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect({ status: got.status, json: got.json }).toEqual({
+    status: 400,
+    json: { code: "invalid", message: "body must be object" },
+  });
   expect(await runs(server)).toEqual([]);
 });
 
@@ -170,6 +173,9 @@ test("a body that is not valid UTF-8 is answered 400 invalid and starts no run",
   const { server, port } = await apiServer();
   const body = Buffer.concat([Buffer.from('{"task":"echo","input":{"a":"'), Buffer.from([0xff]), Buffer.from('"}}')]);
   const got = await call(port, "POST", "/runs", body);
-  expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid" } });
+  expect({ status: got.status, json: got.json }).toEqual({
+    status: 400,
+    json: { code: "invalid", message: "body must be object" },
+  });
   expect(await runs(server)).toEqual([]);
 });

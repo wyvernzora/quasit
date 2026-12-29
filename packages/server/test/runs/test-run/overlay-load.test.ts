@@ -4,6 +4,7 @@ import type { OverlaidSnapshot } from "@quasit/catalog";
 import { inMemoryRunStore, runReader, type Engine } from "@quasit/core";
 
 import { apiApp } from "../../../src/api/app.js";
+import { heldResponse } from "../../support/api-document.js";
 
 test("a load under an overlay that stalls past the check's deadline is answered 504 timeout and starts no run", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -42,7 +43,7 @@ test("a load under an overlay that stalls past the check's deadline is answered 
   expect(settled).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   expect(settled).toBe(true);
-  const response = await answered;
+  const response = await heldResponse("POST", "/runs", await answered);
   expect({ status: response.status, json: await response.json() }).toEqual({ status: 504, json: { code: "timeout" } });
   expect(start).not.toHaveBeenCalled();
 });

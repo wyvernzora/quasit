@@ -381,6 +381,90 @@
             "description": "`unavailable`: start-up has not completed, or history cannot be read."
           }
         }
+      },
+      "post": {
+        "operationId": "startRun",
+        "summary": "Start a run of a task with an input, or a test run with its effects off, and answer its ID at once",
+        "description": "Starts `task` on `input` and answers as soon as the engine has admitted the run, without waiting for it to end; `GET /runs/{runId}` reads it at once. An input the task's own schema rejects is admitted, and the run then fails. With `test` it is a test run, whose calls are made only as `test` says, and with `overlay` too it runs the workspace as the changed files make it, which no other run sees. A run the engine refuses is still recorded as failed, under the `runId` of the refusal, except one refused as `closed`, which is not recorded and carries no `runId`. The body is read up to the `limits.maxBytes` of the server settings, 1,048,576 bytes when they set none, and on a server started with `--overlays` up to 26,214,400 bytes when that is more, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "task"
+                ],
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "description": "The name of the task to run, as `GET /tasks` gives it."
+                  },
+                  "input": {
+                    "type": "object",
+                    "description": "The task's input, `{}` when absent. The task's own schema judges it once the run has started."
+                  },
+                  "test": {
+                    "$ref": "#/components/schemas/TestPlan"
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/Overlay",
+                    "description": "The changed files to run the workspace under. Only with `test`, because it changes code that runs, which is tried with its effects off.\n"
+                  }
+                },
+                "dependentRequired": {
+                  "overlay": [
+                    "test"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The run is admitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`. With a `message`, the body breaks a rule of this document, or the catalog refuses the overlay or the workspace under it. With `member`, the fault is in `test`, or is an `overlay` without one; a rule of `test` that only its descriptions state carries no `message`. With `runId`, the engine refused the run, as while the tasks cannot be read.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `overlays_off`: the body holds an `overlay` and the server was started without `--overlays`, which is decided before the body is checked.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the workspace, under the overlay if there is one, holds no task of that name."
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads; or, with `runId`, the engine refused the run, as for an input over the `maxBytes` of the task's manifest.\n"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: something unexpected failed, or, with `runId`, the engine refused the run with a code of no other status.\n"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the repository cannot be read for an overlay or, with `runId`, the engine refused the run, as when history cannot be written. `closed`, without `runId`: the engine refused the run with that code.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the workspace did not load under the overlay within the deadline of a check; or, with `runId`, the engine refused the run with that code.\n"
+          }
+        }
       }
     },
     "/runs/stats": {
@@ -2063,6 +2147,71 @@
           }
         ]
       },
+      "StartedRun": {
+        "type": "object",
+        "description": "The run that was admitted.",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "The ID of the run, which `GET /runs/{runId}` reads."
+          }
+        }
+      },
+      "TestPlan": {
+        "type": "object",
+        "description": "What a test run does with its calls, `{}` to make none live and answer none. A call to a target with an answer gets that answer. Any other task call runs, and any other tool call is made only when `live` names its target and is refused otherwise.\n",
+        "additionalProperties": false,
+        "properties": {
+          "live": {
+            "type": "array",
+            "description": "The targets whose calls are made, each a target's name or `<prefix>/*` for all below a prefix, of at most 1,024 UTF-8 bytes.\n",
+            "maxItems": 1024,
+            "items": {
+              "type": "string",
+              "maxLength": 1024,
+              "pattern": "^[^\\p{Cc}\\p{Cs}/*]+(?:/[^\\p{Cc}\\p{Cs}/*]+)*(?:/\\*)?$"
+            }
+          },
+          "answers": {
+            "type": "object",
+            "description": "The answers to calls, by the name of the target, of at most 1,024 UTF-8 bytes. All targets together have at most 10,000 answers.\n",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 1024,
+              "pattern": "^[^\\p{Cc}\\p{Cs}/*]+(?:/[^\\p{Cc}\\p{Cs}/*]+)*$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "description": "The target's answers, at most one of them without an `input`.",
+              "items": {
+                "$ref": "#/components/schemas/TestAnswer"
+              }
+            }
+          }
+        }
+      },
+      "TestAnswer": {
+        "type": "object",
+        "description": "One answer of a target: the recorded output of a call with exactly this `input`, or without an `input` the output of every call no recorded input matches.\n",
+        "additionalProperties": false,
+        "required": [
+          "output"
+        ],
+        "properties": {
+          "input": {
+            "type": "object",
+            "description": "The full input of the call, pinned properties included."
+          },
+          "output": {
+            "type": "object",
+            "description": "What the call answers."
+          }
+        }
+      },
       "RunOrigin": {
         "type": "string",
         "description": "What started a run: `request` through `POST /runs`, `trigger` a workflow's trigger, or `failure` the server, to report a failure.\n",
@@ -2817,7 +2966,7 @@
           },
           "member": {
             "type": "string",
-            "description": "The member of the request at fault, when the refusal names one."
+            "description": "On a run refused for its `test`, or for an `overlay` without one: a JSON Pointer to the member of the body at fault, such as `/test/live/2`.\n"
           },
           "error": {
             "type": "string",

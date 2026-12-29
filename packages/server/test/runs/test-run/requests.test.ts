@@ -13,6 +13,8 @@ const send = async (body: string, files: Record<string, string> = echo) => {
 const withTest = (test: unknown) => JSON.stringify({ task: "echo", input: {}, test });
 const fixed = { output: {} };
 const long = "x".repeat(1024);
+/** 1,024 characters, and one byte more. */
+const wide = "x".repeat(1023) + "é";
 const recorded = (count: number) => Array.from({ length: count }, (_, i) => ({ input: { i }, output: {} }));
 
 test.each([
@@ -43,16 +45,43 @@ test.each([
   ["with an output that is not an object", { answers: { t: [{ output: [] }] } }, "/test/answers/t/0/output"],
   ["with an input that is null", { answers: { t: [{ input: null, output: {} }] } }, "/test/answers/t/0/input"],
   ["with an input that is not an object", { answers: { t: [{ input: [1], output: {} }] } }, "/test/answers/t/0/input"],
+])(
+  "a test %s is refused with 400 invalid naming the rule and the member, and starts no run",
+  async (_, plan, member) => {
+    const { server, got } = await send(withTest(plan));
+    const message = expect.stringMatching(/^body\/test/) as string;
+    expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message, member } });
+    expect(await runs(server)).toEqual([]);
+  },
+);
+
+// Rules the API document's schema cannot state, which the route checks after it.
+test.each([
+  ["with a target of 1,024 characters over 1,024 bytes", { live: ["kv/get", wide] }, "/test/live/1"],
+  [
+    "with an answered target of 1,024 characters over 1,024 bytes",
+    { answers: { [wide]: [] } },
+    "/test/answers/" + wide,
+  ],
   [
     "with two fixed answers for a target",
     { answers: { t: [fixed, { input: {}, ...fixed }, fixed] } },
     "/test/answers/t/2",
   ],
   ["with over 10,000 answers", { answers: { a: recorded(5000), b: recorded(5001) } }, "/test/answers"],
-])("a test %s is refused with 400 invalid naming the member, and starts no run", async (_, plan, member) => {
+])("a test %s is refused with 400 invalid naming the member alone, and starts no run", async (_, plan, member) => {
   const { server, got } = await send(withTest(plan));
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", member } });
   expect(await runs(server)).toEqual([]);
+});
+
+test("a refused test's message stops before the target the request named, and only its member names it", async () => {
+  const { got } = await send(withTest({ answers: { "kv/planted": [{ output: [] }] } }));
+  expect(got.json).toEqual({
+    code: "invalid",
+    message: "body/test/answers must be object",
+    member: "/test/answers/kv~1planted/0/output",
+  });
 });
 
 test.each([
