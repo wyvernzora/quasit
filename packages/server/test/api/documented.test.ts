@@ -12,7 +12,7 @@ import { documented, documentPath } from "../support/api-document.js";
 const page = ["GET /", "GET /ui", "GET /ui/*"];
 
 /** The API's routes the document does not describe yet. */
-const undocumented = ["POST /files", "POST /workflows/{id}/run"];
+const undocumented = ["POST /files"];
 
 /**
  * The app with every optional route on, and the secret store on unless `secretStore` is false. Nothing is called: only

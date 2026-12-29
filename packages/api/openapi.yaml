@@ -1145,6 +1145,83 @@ paths:
         '504':
           $ref: '#/components/responses/Timeout'
           description: '`timeout`: the check passed its deadline.'
+  /workflows/{id}/run:
+    post:
+      operationId: runWorkflow
+      summary: Tick a workflow once now, and answer the ID of the run it started, if any
+      description: >
+        Ticks the workflow as its trigger ticks, whether it is switched on or off, and answers as
+        soon as what the tick did is known, without waiting for a run to end. On a source task the
+        tick is one poll, followed by one run when the poll returned items; on a schedule it is one
+        run for now. The run is recorded as the workflow's, with the origin `request`, and is no
+        test run. The operation takes no body: a body is read up to 1,024 bytes and may be nothing
+        or a JSON object with no key, with JSON whitespace around it; anything else, whitespace
+        alone included, is refused `400` `invalid` with no message. The request is
+        `application/json` even when it carries nothing: without that `Content-Type` it is refused
+        `415`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The workflow's ID, as `GET /settings` gives it. A text that is no ID is `not_found`.
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The poll returned no items, so no run was started.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Nothing.
+                additionalProperties: false
+        '202':
+          description: The tick started a run, which is admitted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StartedRun' }
+        '400':
+          $ref: '#/components/responses/Invalid'
+          description: >
+            `invalid`, with no message: the body is neither nothing nor a JSON object with no key; or,
+            with `runId`, the engine refused the run.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: '`not_found`: the settings the server runs hold no workflow with the ID.'
+        '409':
+          $ref: '#/components/responses/Conflict'
+          description: >
+            `invalid`: the workflow breaks a rule an enabled workflow is held to, which `message`
+            gives; `running`: a tick of the workflow is in flight, or a run it started is active and
+            it allows no overlap; or `conflict`: a settings write changed or removed the workflow
+            while its poll was in flight, so no run was started.
+        '413':
+          $ref: '#/components/responses/TooLarge'
+          description: >
+            `limit`: the body is larger than the route reads; or, with `runId`, the engine refused the
+            run, as for an input over the `maxBytes` of the task's manifest.
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '500':
+          $ref: '#/components/responses/Internal'
+          description: >
+            `internal`: something unexpected failed, or, with `runId`, the engine refused the run with
+            a code of no other status.
+        '502':
+          description: >
+            `poll_failed`: the poll failed, with the code it failed with as `error`, whatever that
+            code is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Failure' }
+        '503':
+          $ref: '#/components/responses/Unavailable'
+          description: >
+            `unavailable`: start-up has not completed, the tasks cannot be read, the workflow's
+            trigger state cannot be read or written or, with `runId`, the engine refused the run.
+            `closed`: shutdown has begun.
+        '504':
+          $ref: '#/components/responses/Timeout'
+          description: '`timeout`, with `runId`: the engine refused the run with that code.'
   /pull:
     post:
       operationId: pullWorkspace

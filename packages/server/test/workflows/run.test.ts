@@ -270,6 +270,26 @@ test("an unknown workflow is 404, a body other than none or {} is 400, and anoth
   expect([got.status, got.headers.allow, got.json]).toEqual([405, "POST", { code: "method_not_allowed" }]);
 });
 
+test("a body over 1,024 bytes is 413 limit whatever it holds, and one of that size is read", async () => {
+  const t = await triggerServer(files(polled({ enabled: false })), {
+    api: true,
+    handlers: { claim: () => ({ items: [] }) },
+  });
+  const body = "{" + " ".repeat(1022) + "}";
+  expect(await answer(runOnce(t, "polled", body + " "))).toEqual([413, { code: codes.limit }]);
+  expect(await answer(runOnce(t, "polled", "x".repeat(1025)))).toEqual([413, { code: codes.limit }]);
+  expect(t.calls("claim")).toBe(0);
+  expect(await answer(runOnce(t, "polled", body))).toEqual([200, {}]);
+});
+
+test("a run the engine refuses is answered with the engine's code and the run's ID", async () => {
+  const small = files(polled({ enabled: false }));
+  small["tasks/flow/task.yaml"] += "limits: { maxBytes: 5 }\n";
+  const t = await triggerServer(small, { api: true, handlers: { claim: () => ({ items: [1] }) } });
+  expect(await answer(runOnce(t))).toEqual([413, { code: codes.limit, runId: expect.any(String) as string }]);
+  expect(t.calls("flow")).toBe(0);
+});
+
 /** A source that fails with this code. */
 const failing = (code: QuasitError["code"]) => () => {
   throw new QuasitError(code, "Down");

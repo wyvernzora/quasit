@@ -575,7 +575,7 @@ passes two checks before anything else:
 checks as every route. For the operations it describes it is the reference: their parameters,
 bodies, answers and refusals, status by status. The prose below says what those operations do and
 keeps the reference only for the routes the document does not describe yet. It describes
-`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
+`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `POST /workflows/<id>/run`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
 `POST /runs`, `GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull`, `POST /check` and `POST /tasks`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with

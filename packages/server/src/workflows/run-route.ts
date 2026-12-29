@@ -5,6 +5,7 @@ import { codes } from "@quasit/core";
 
 import { fail, failure } from "../api/failure.js";
 import { empty } from "../pull/route.js";
+import { checked } from "../request/check.js";
 import { globalRequest } from "../runs/route.js";
 
 import type { RunOnce } from "./run.js";
@@ -23,7 +24,7 @@ export const workflowRunPath: [string, string] = ["/workflows/:id/run", "POST"];
  */
 export function workflowRunRoute(app: Hono, runOnce: (id: string) => Promise<RunOnce>) {
   const limited = bodyLimit({ maxSize: 1024, onError: c => fail(c, codes.limit) });
-  app.post("/workflows/:id/run", globalRequest, limited, async c => {
+  app.post("/workflows/:id/run", globalRequest, limited, checked("runWorkflow"), async c => {
     if (!empty(await c.req.text())) {
       return fail(c, codes.invalid);
     }
