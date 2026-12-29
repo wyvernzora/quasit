@@ -12,7 +12,7 @@ const draftOf = (status: DraftState["status"], ...paths: string[]) => ({
 const empty = draftOf("read");
 const changed = draftOf("read", "tasks/other/task.ts");
 const cases = "Cases are files in the task. ";
-const changing = "Changing one goes into a draft. ";
+const changing = "Saving or changing one goes into a draft. ";
 
 test("the note says what the results are for: the published commit, or the draft once it holds any file", () => {
   expect(casesNote(empty, commit)).toBe(cases + changing + "Results below are for Published c41a9e2.");

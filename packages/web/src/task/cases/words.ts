@@ -13,7 +13,7 @@ const against = ({ files }: Pick<Draft, "files">, published: string, commit: str
 /** The line over a task's tabs while its cases are in view; it names no draft on a server that keeps none. */
 export const casesNote = (draft: Draft, commit: string | undefined) =>
   "Cases are files in the task. " +
-  (draft.status === "off" ? "" : "Changing one goes into a draft. ") +
+  (draft.status === "off" ? "" : "Saving or changing one goes into a draft. ") +
   ("Results below are for " + against(draft, "Published " + shortCommit(commit ?? ""), commit) + ".");
 
 /** The label of the button that runs every case that can run. */

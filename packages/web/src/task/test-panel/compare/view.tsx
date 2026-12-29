@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type { RunAnswer } from "../../../api/client.js";
 import { pathCeiling } from "../call-paths.js";
@@ -12,20 +12,23 @@ import type { TestResult } from "../store.js";
 import { CompareTable } from "./table.js";
 import { compareTests } from "./rows.js";
 
+type Pair = (number | undefined)[];
+
 interface Props {
   /** The tests of the task, newest first, two or more. */
   readonly tests: readonly TestResult[];
   readonly answers: ReadonlyMap<string, RunAnswer>;
   readonly failures: ReadonlyMap<string, WatchFailure>;
+  /** The numbers of the tests compared. */
+  readonly pair: Pair;
+  readonly setPair: (pair: Pair) => void;
 }
 
 /**
- * Two tests side by side, as the design compares them, the newest two at first and again after each new test: the
- * summary, then each input value and call that differs or not. A test still running or whose run could not be read
+ * Two tests side by side, as the design compares them: the summary, then each input value and call that differs or not. A test still running or whose run could not be read
  * cannot be compared, and the block says so in the table's place. The comparison is worked out once per pair of runs.
  */
-export function TestCompare({ tests, answers, failures }: Props) {
-  const [pair, setPair] = usePairOnNewest(tests);
+export function TestCompare({ tests, answers, failures, pair, setPair }: Props) {
   const [first, second] = pair.map(n => tests.find(test => test.n === n) ?? tests[0]);
   const [firstAnswer, secondAnswer] = [first, second].map(test => (test ? answers.get(test.runId) : undefined));
   const ready =
@@ -66,23 +69,12 @@ function comparison(shown: ReturnType<typeof compareTests>, first: number | unde
   );
 }
 
-/** The tests compared, by their numbers: the newest two at first and again after each new test. */
-function usePairOnNewest(tests: readonly TestResult[]) {
-  const [newest, setNewest] = useState(tests[0]?.n);
-  const [pair, setPair] = useState([tests[1]?.n, tests[0]?.n]);
-  if (tests[0]?.n !== newest) {
-    setNewest(tests[0]?.n);
-    setPair([tests[1]?.n, tests[0]?.n]);
-  }
-  return [pair, setPair] as const;
-}
-
 interface TestSelect {
   readonly side: number;
   readonly label: string;
   readonly tests: readonly TestResult[];
-  readonly pair: readonly (number | undefined)[];
-  readonly setPair: (pair: (number | undefined)[]) => void;
+  readonly pair: Pair;
+  readonly setPair: (pair: Pair) => void;
 }
 
 function testSelect({ side, label, tests, pair, setPair }: TestSelect) {

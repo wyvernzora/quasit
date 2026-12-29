@@ -69,7 +69,7 @@ function CasesRead({ task, cases, markOf, commit }: ReadProps) {
     <>
       {tabButtons({ task, cases, off, waiting, onRunAll })}
       {cases.length === 0 ? (
-        <Note title="No saved cases">Save one with quasit run --save-case on the command line.</Note>
+        noCases(task, draft.status === "off")
       ) : (
         <CasesTable
           cases={cases}
@@ -114,3 +114,24 @@ const tabButtons = ({ task, cases, off, waiting, onRunAll }: TabButtons) => (
     {waiting !== undefined && <Help>{waiting}</Help>}
   </div>
 );
+
+/** What stands in for the table without a case: how to make one, which only a server that keeps drafts can store. */
+const noCases = (task: string, draftsOff: boolean) =>
+  draftsOff ? (
+    <Note title="No saved cases">Save one with quasit run --save-case on the command line.</Note>
+  ) : (
+    <Note
+      title="No saved cases"
+      action={
+        <ConsoleButton
+          onClick={() => {
+            showPanel(task);
+          }}
+        >
+          Open the test panel
+        </ConsoleButton>
+      }
+    >
+      Run a test in the test panel, then save it as a case.
+    </Note>
+  );

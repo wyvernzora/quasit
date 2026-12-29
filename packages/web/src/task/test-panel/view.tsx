@@ -77,7 +77,7 @@ export function TaskTestPanel(props: Props) {
             sourceOffer({ runId: source.runId, targets: offerable(rows ?? [], recorded, pins), status, read, pin })}
         </TestCallRows>
         <TestFooter plan={plan} counts={modeCounts(rows ?? [], modes, recorded)} refusal={refusal} onRun={run} />
-        {tests.length > 0 && <TestResults tests={tests} shown={shown} />}
+        {tests.length > 0 && <TestResults task={task} tests={tests} shown={shown} />}
       </div>
     </aside>
   );

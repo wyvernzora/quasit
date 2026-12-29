@@ -740,6 +740,19 @@ did not make is "Not called", and a call's row is marked "differs" when the two 
 differently, or for a test that failed before any call, when the status or the error differs. A
 test still running, or whose run could not be read, is not compared. At most 300 rows are listed.
 
+Under the results **Save test 1 as a case**, or with two tests compared **Save tests 1 and 2 as
+cases**, opens a form with a name for each. It offers those that succeeded, since a case can expect
+only an output, and is off when none did; it is not there while no draft is read, as on a server
+that keeps none, nor for a task without a `path`. A saved case is the one
+[`quasit run --save-case`](../client/README.md) makes of the run: the test's input, its output as
+what it expects, and an answer on its recorded input for each call a replay answers, so a mock is
+saved as the answers it gave and opens as pinned. **Save to draft** writes the cases at once, or
+none when a run's trace makes no case, which the form says under that test's name. A file is named
+after its case's name in lower case, a hyphen standing for whatever is not a to z or 0 to 9, up to 52
+characters, or `case.json` when nothing is left, with "-2", "-3" and so on when the working state has
+that file, so a save replaces no case the page has read. A refusal shows in the form, which
+stays open, or in a toast once the form is gone, as another test closes it.
+
 The **Test** tab lists the task's saved cases in the working state by file name, each a file of its
 `cases/`, and the tab counts them, also at 0. Over the tabs a line says so and what the results are
 for: the published commit, the working tree, or the draft while it holds any file. A row has the
@@ -759,8 +772,8 @@ tests listed there and shows the Code tab with the panel opened from the case, i
 also while cases run. Leaving the tab stops the waiting, and no further case starts, but the
 server ends the run it began. A result is kept while the page is loaded and reads as not run again
 once the case's text, the commit or the draft is no longer what it ran on; a change of another case
-in the draft leaves it, unless the server refused the run. With no cases the tab says that the
-command line saves one. The cases are read from a commit's files,
+in the draft leaves it, unless the server refused the run. With no cases the tab points
+to the test panel, or on a server that keeps no draft to the command line, to save one. The cases are read from a commit's files,
 the same read the History tab keeps, once until the page shows
 [another commit](#the-deployed-commit); on a working tree they are read when the page opens and each
 time the tab is shown again after a read that succeeded. When Published's files cannot be read the tab says why, with **Try
