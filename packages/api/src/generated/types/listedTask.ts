@@ -15,7 +15,7 @@ import type { ListedTaskUnlisted } from './listedTaskUnlisted.js';
 export type ListedTask = ({
   path: unknown;
 } & {
-  /** What a manifest gives as `target` and a workflow as `task`. */
+  /** What a manifest gives as `target` and a workflow as `task`: the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. */
   name: string;
   /** The task's driver, as `GET /contracts` gives it. */
   driver: string;
@@ -30,7 +30,7 @@ export type ListedTask = ({
 }) | ({
   unlisted: unknown;
 } & {
-  /** What a manifest gives as `target` and a workflow as `task`. */
+  /** What a manifest gives as `target` and a workflow as `task`: the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. */
   name: string;
   /** The task's driver, as `GET /contracts` gives it. */
   driver: string;

@@ -11,18 +11,18 @@ export interface Placed {
 }
 
 /**
- * The loaded workspace, with each task's files and directory by its name. A workspace task lies in no mounted
- * namespace and a mounted task lies in its own, so a task's name says which mount, if any, it was walked from.
+ * The loaded workspace, with each task's files and directory by its name. No namespace is a directory of tasks/, so a
+ * task's name says which mount, if any, it was walked from.
  */
 export function loadedWorkspace(tasks: readonly LoadedTask[], mounts: readonly Mount[]) {
-  const directory = ({ task: { manifest }, path }: LoadedTask) => {
-    const mount = mounts.find(({ namespace }) => manifest.name.startsWith(namespace + "/"));
-    return (mount ? mount.path : "tasks") + "/" + path;
+  const directory = (name: string) => {
+    const mount = mounts.find(({ namespace }) => name.startsWith(namespace + "/"));
+    return mount ? mount.path + name.slice(mount.namespace.length) : "tasks/" + name;
   };
   return {
     tasks: tasks.map(({ task }): TaskRevision => task),
     files: new Map<string, readonly TaskFile[]>(tasks.map(({ task, files }) => [task.manifest.name, files])),
-    directories: new Map<string, string>(tasks.map(entry => [entry.task.manifest.name, directory(entry)])),
+    directories: new Map<string, string>(tasks.map(({ task }) => [task.manifest.name, directory(task.manifest.name)])),
     mounts: mounts.map(({ namespace }) => namespace),
   };
 }

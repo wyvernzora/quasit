@@ -52,11 +52,6 @@ describe("a load that names the directories whose task does not load", () => {
     ["a missing manifest", { "task.txt": code }, "task.yaml: Missing manifest"],
     ["a missing implementation", { "task.yaml": metadata }, "task.txt: Missing implementation for plain"],
     ["two implementations", { ...task, "task.note": code }, "task.yaml: Found both task.txt and task.note"],
-    [
-      "a name inside a mount's namespace",
-      { ...task, "task.yaml": metadata + "name: tickets/y\n" },
-      "task.yaml: The name tickets/y lies inside the namespace of the mount tickets",
-    ],
   ])("names one with %s, with the message any other load rejects with", async (_, files, problem) => {
     const all = { ...at("a", task), ...at("ns/b", files), ...at("ns/c", task) };
     const message = "tasks/ns/b/" + problem;
@@ -91,12 +86,6 @@ describe("a load that names the directories whose task does not load", () => {
     });
   });
 
-  it("counts the name of a directory that does not load in no check on the others", async () => {
-    const files = { ...at("a", task), ...at("b", { "task.yaml": metadata + "name: a\n" }) };
-    const { tasks, unloaded } = await listed(files);
-    expect([tasks, unloaded?.map(({ path }) => path)]).toEqual([["a"], ["tasks/b"]]);
-  });
-
   it("accepts a case the overlay writes beside a task that does not load", async () => {
     const overlay = { "tasks/x/task.yaml": broken, "tasks/x/cases/one.json": '{ "input": {} }' };
     const { unloaded } = await listed({ ...at("x", task), ...at("y", task) }, {}, overlay);
@@ -121,13 +110,6 @@ describe("a failure that is not one directory's own still refuses the whole load
       { ...mounts, "vendor/bundle/get/task.yaml": broken },
       {},
       "vendor/bundle/get/task.yaml: " + unparsed,
-    ],
-    [
-      "two tasks of one name",
-      { ...at("x", task), ...at("y", { ...task, "task.yaml": metadata + "name: x\n" }) },
-      {},
-      {},
-      "Duplicate task: x",
     ],
     [
       "an overlay in a mounted namespace",

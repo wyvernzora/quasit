@@ -593,8 +593,8 @@ paths:
           $ref: '#/components/responses/Invalid'
           description: >
             `invalid`, with the catalog's `message`: the workspace is refused for anything but one
-            directory's own task, as for a broken `mounts.yaml`, a task of a mount that does not load
-            or two tasks of one name.
+            directory's own task, as for a broken `mounts.yaml` or a task of a mount that does not
+            load.
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/Internal' }
         '503':
@@ -1278,8 +1278,7 @@ paths:
       summary: List the commits that changed a task's files, newest first, fifty at a time
       description: >
         Lists the commits reachable from the deployed commit that changed a file under the task's
-        directory, as `GET /tasks` names that directory at the deployed commit, newest first and
-        at most 50, each described as `GET /commit` describes the deployed one. Commits are read
+        directory, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read
         along first parents, so a merge is listed when it changed the directory relative to its
         first parent, and a moved task has only the history of the directory it is in now. The
         tasks are read afresh, as `GET /files` reads its files and with its deadline, so a deployed
@@ -1579,7 +1578,8 @@ components:
         path:
           type: string
           description: >
-            The directory from the workspace root, which its files' paths begin with. An overlay
+            The directory from the workspace root, `tasks/` and the task's name, which its files'
+            paths begin with. An overlay
             cannot name each one: the task of a directory named `cases` or in one, or of one whose
             path is too long, is listed as `unlisted`, without a `path`, once it loads.
         message:
@@ -1594,7 +1594,10 @@ components:
       required: [name, driver, description, tools]
       properties:
         name:
-          { type: string, description: What a manifest gives as `target` and a workflow as `task`. }
+          type: string
+          description: >
+            What a manifest gives as `target` and a workflow as `task`: the task's directory below
+            `tasks/`, or for a mounted task its mount's namespace and its directory in the mount.
         driver: { type: string, description: "The task's driver, as `GET /contracts` gives it." }
         description: { type: string, description: "The manifest's `description`." }
         path:

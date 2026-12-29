@@ -51,7 +51,7 @@ describe("a mount, from a working tree and from a commit alike", () => {
   });
 
   it("loads a workspace task named like a mounted task when only a shorter namespace is mounted", async () => {
-    const named = at("x", { ...task, "task.yaml": metadata + "name: tickets/private\n" });
+    const named = at("tickets/private", task);
     const outside = { ...mounts("ticket: { path: vendor/bundle }\n"), ...bundle("vendor/bundle/get", task) };
     const { disk, commit: committed } = await both(named, outside);
     expect(committed).toHaveProperty("tasks");
@@ -155,14 +155,6 @@ describe("a mount, from a working tree and from a commit alike", () => {
       "a bad directory name in the bundle",
       ...bad(tickets, "vendor/bundle: Invalid name at vendor/bundle/bad name", bundle("vendor/bundle/bad name", task)),
     ],
-    [
-      "a workspace task named inside a mounted namespace",
-      ...bad(
-        tickets,
-        "tasks/x/task.yaml: The name tickets/private lies inside the namespace of the mount tickets",
-        at("tasks/x", { ...task, "task.yaml": metadata + "name: tickets/private\n" }),
-      ),
-    ],
   ])("fail alike: %s", async (_, outside, problem) => {
     const { disk, commit: committed } = await both(at("own", task), outside);
     expect(disk).toEqual({ error: "QuasitError: " + problem });
@@ -242,12 +234,12 @@ describe("a symbolic link on the way to a mount", () => {
 
 describe("a mounted task, confined from a working tree and from a commit alike", () => {
   const bind = (target: string) => metadata + `tools: [{ alias: t, target: ${target} }]\n`;
-  /** A bundle task with `manifest`, mounted with `grants`, beside a workspace task with `own`. */
-  async function load(manifest: string, grants: readonly string[] = [], own = manifest) {
+  /** A bundle task with `manifest`, mounted with `grants`, beside a workspace task with the same manifest. */
+  async function load(manifest: string, grants: readonly string[] = []) {
     const yaml =
       tickets + (grants.length ? `  grants: [${grants.map(grant => JSON.stringify(grant)).join(", ")}]\n` : "");
     const outside = { ...mounts(yaml), ...bundle("vendor/bundle/get", { ...task, "task.yaml": manifest }) };
-    const { disk, commit: committed } = await both(at("support/x", { ...task, "task.yaml": own }), outside);
+    const { disk, commit: committed } = await both(at("support/x", { ...task, "task.yaml": manifest }), outside);
     expect(committed).toEqual(
       "error" in disk
         ? disk
@@ -290,14 +282,6 @@ describe("a mounted task, confined from a working tree and from a commit alike",
   it("binds a task of its own namespace without a grant", async () => {
     const { tasks } = (await load(bind("tickets/other"))) as { tasks: WorkspaceSnapshot };
     expect(tasks.tasks.get("tickets/get")?.manifest.tools).toEqual([{ alias: "t", target: "tickets/other" }]);
-  });
-
-  it("keeps a name it declares inside its namespace", async () => {
-    expect(await load(metadata + "name: support/y\n")).toEqual({
-      error: "QuasitError: vendor/bundle/get/task.yaml: A mounted task's name must start with tickets/",
-    });
-    const { tasks } = (await load(metadata + "name: tickets/renamed\n", [], metadata)) as { tasks: WorkspaceSnapshot };
-    expect(tasks.tasks.has("tickets/renamed")).toBe(true);
   });
 
   it("leaves a workspace task with the same bindings alone", async () => {

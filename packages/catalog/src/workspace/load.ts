@@ -70,8 +70,8 @@ function byRootPath(unloaded: readonly UnloadedDirectory[]) {
  * Load the workspace's own tasks from tasks/, then those of every mount that `mounts.yaml` names, finding tasks by
  * the markers of `load`. The files of each task are kept by its name, as the load read them, and with `options.cases`
  * the case files of the workspace's own tasks. With `options.unloaded` one of its own directories whose task does not
- * load is named beside the tasks instead of refusing them all, and takes part in no check on them. An overlay changes
- * only tasks/; `mounts.yaml` and the mounts are read from the workspace itself.
+ * load is named beside the tasks instead of refusing them all. An overlay changes only tasks/; `mounts.yaml` and the
+ * mounts are read from the workspace itself.
  */
 export async function loadWorkspace(
   load: LoadFormats,
@@ -98,10 +98,10 @@ export async function loadWorkspace(
   }
   const unloaded: UnloadedDirectory[] = [];
   const tasks = await labelErrors(label, () =>
-    collect(load, tree, { mounted: namespaces }, options.unloaded ? unloaded : undefined),
+    collect(load, tree, { unloaded: options.unloaded ? unloaded : undefined }),
   );
   // Only the workspace's own tasks have cases an overlay can reach.
-  const directories = tasks.map(({ path }) => path);
+  const directories = tasks.map(({ task }) => task.manifest.name);
   if (applied) {
     // A case beside a broken task is no stray one: its directory already says what is wrong.
     await refuseStrayCases(applied, [...directories, ...unloaded.map(({ path }) => path)], base);

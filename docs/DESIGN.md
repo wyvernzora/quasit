@@ -637,8 +637,10 @@ settings, never a file.
 The server reads a workspace in one of two modes. It writes a repository
 only by a publish when `--publish` is set, and never writes a working
 tree.
-Loading a task never executes its code. Names and targets
-never select files.
+Loading a task never executes its code. A task's name is its directory
+below `tasks/`, or for a mounted task the mount's namespace and its
+directory in the mount. A target is matched against names and never read
+as a path.
 
 - **Working tree.** For development, the server reads the files on disk.
   Runs record no commit.

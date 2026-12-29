@@ -71,30 +71,15 @@ export function parseMounts(source: string, taken: readonly string[]): Mount[] {
 }
 
 /**
- * Keep a workspace task out of every mounted namespace, because a mounted task binds anything inside its own namespace
- * without a grant.
- */
-export function keepOutsideMounts(manifest: TaskManifest, namespaces: readonly string[]) {
-  const namespace = namespaces.find(namespace => manifest.name.startsWith(namespace + "/"));
-  if (namespace !== undefined) {
-    throw new Error(`The name ${manifest.name} lies inside the namespace of the mount ${namespace}`);
-  }
-}
-
-/**
- * Confine a mounted task to its namespace, decided at load so no snapshot holds one that reaches further: its name
- * stays inside the namespace and each tool it binds is in the namespace or granted.
+ * Confine a mounted task to its namespace, decided at load so no snapshot holds one that reaches further: each tool
+ * it binds is in the namespace or granted.
  */
 export function confine(manifest: TaskManifest, { namespace, grants }: Mount) {
-  const inside = (name: string) => name.startsWith(namespace + "/");
-  if (!inside(manifest.name)) {
-    throw new Error("A mounted task's name must start with " + namespace + "/");
-  }
   for (const { alias, target } of manifest.tools ?? []) {
     const granted = grants.some(grant =>
       grant.endsWith("/*") ? target.startsWith(grant.slice(0, -1)) : target === grant,
     );
-    if (!inside(target) && !granted) {
+    if (!target.startsWith(namespace + "/") && !granted) {
       throw new Error(`The tool ${alias} binds ${target}, which is outside ${namespace}/ and the mount's grants`);
     }
   }

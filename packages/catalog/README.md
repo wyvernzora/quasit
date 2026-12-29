@@ -59,10 +59,11 @@ tasks/
 The catalog reads a workspace's own tasks from `tasks/` alone, and no other directory unless
 `mounts.yaml` mounts it. What starts a task is the host's, not the manifest's.
 
-Names default to the directory relative to `tasks/`, with slash separators; `tasks/` is not part
-of it. An optional `name` overrides the logical name. Names must be unique.
+A task's name is its directory relative to `tasks/`, with slash separators; `tasks/` is not part
+of it.
 Each segment of a name, directory or binding target starts with an ASCII letter, digit,
-underscore or hyphen and may also contain dots after that. Names and targets never select files.
+underscore or hyphen and may also contain dots after that. A target is matched against
+names and never read as a path.
 
 A task keeps its saved test cases in a directory named `cases` beside its files. The walk skips a
 `cases` directory directly inside a directory that holds task files, in a working tree and in a
@@ -121,8 +122,7 @@ a duplicate namespace fails as a duplicate key. Without the file there are no mo
 
 A task at `<path>/<relative>` of the mount `<namespace>` is named `<namespace>/<relative>`, and
 everything the walk enforces under `tasks/` applies inside a mount, including the refusal of task
-files directly in `<path>`. Mounted tasks join the workspace's own tasks in one snapshot, where a
-duplicate name fails as anywhere else. A workspace task may bind a mounted task like any other.
+files directly in `<path>`. Mounted tasks join the workspace's own tasks in one snapshot. A workspace task may bind a mounted task like any other.
 
 In a working tree, `path` is a plain directory under the workspace root, a checked-out submodule
 included; a symbolic link or a noncanonical component anywhere on it fails the snapshot. In a
@@ -151,17 +151,14 @@ every other.
 ### Confinement
 
 A mount brings someone else's code into the workspace, so the load confines every mounted task
-and refuses the whole snapshot if one breaks a rule. Nothing is checked later, and the engine
+and refuses the whole snapshot if one reaches further. Nothing is checked later, and the engine
 treats a mounted task like any other.
 
-- A `name` in its manifest must start with `<namespace>/`.
-- Each tool's `target` starts with `<namespace>/` or is covered by one of the mount's `grants`;
-  otherwise the load fails naming the file, the alias and the target. `tickets-api/*` covers
-  `tickets-api/get` but neither `tickets-api` nor `tickets-api-admin/get`.
+Each tool's `target` starts with `<namespace>/` or is covered by one of the mount's `grants`;
+otherwise the load fails naming the file, the alias and the target. `tickets-api/*` covers
+`tickets-api/get` but neither `tickets-api` nor `tickets-api-admin/get`.
 
-Tasks under `tasks/` are not confined and may bind mounted tasks, but since a
-mounted task binds anything inside its own namespace without a grant, none may take a name there:
-`<file>: The name <name> lies inside the namespace of the mount <namespace>`. A grant of a key-value tool such
+Tasks under `tasks/` are not confined and may bind mounted tasks. A grant of a key-value tool such
 as `kv/get` lets the bundle use any key-value namespace, because the namespace is pinned by the
 bundle's own manifest through `with`.
 
@@ -300,8 +297,7 @@ Both catalogs load their workspace under an overlay with `overlaid(overlay)`, wh
 `OverlaidSnapshot`: a snapshot, `mounts` included, that also holds `files`, the files each task was
 loaded from by its name, as [`taskSources`](#reading-a-commit) gives them for a commit, and
 `directories`, the directory of each task by its name as a path from the workspace root, such as
-`tasks/support/triage` or, for a mounted task, a path under its mount's `path`, whatever name the
-manifest gives it. The working-tree catalog reads the tree as it is at that moment; the commit
+`tasks/support/triage` or, for a mounted task, a path under its mount's `path`. The working-tree catalog reads the tree as it is at that moment; the commit
 catalog reads the commit it loaded, not where its ref points now, and its snapshot names that
 commit. Each call loads afresh and keeps nothing, and `snapshot()` never sees an overlay, even
 one in flight. `overlaidCommit(formats, repository, commit, { overlay })` is the commit catalog's
@@ -325,12 +321,12 @@ task that does load, for a caller that lists them while one is broken: the snaps
 `unloaded`, each directory under `tasks/` whose own task does not load, as `{ path, message }` sorted
 by `path`, the directory from the workspace root, with the message any other load would reject with
 at that directory. Such a failure is what is wrong with one task: a file missing or unreadable, a
-manifest that does not parse, names a task inside a mount's namespace or names an unknown driver, two
+manifest that does not parse or names an unknown driver, two
 implementations, or an implementation its driver refuses. Everything else still rejects: `tasks/` or
 `mounts.yaml` unreadable, a symbolic link or a directory name the walk refuses, a task of a mount
-that does not load, two tasks of one name, an overlay the catalog refuses, a case beside no task, or
-a git command that fails. An unloaded directory's name counts in no check on the others, and a case
-the overlay writes beside its broken task is accepted. Without the option the first such directory
+that does not load, an overlay the catalog refuses, a case beside no task, or
+a git command that fails. A case the overlay writes beside the broken task of an unloaded directory
+is accepted. Without the option the first such directory
 rejects the load, and the snapshot has no `unloaded`.
 
 ```ts

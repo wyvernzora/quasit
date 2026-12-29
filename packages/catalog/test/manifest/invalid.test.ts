@@ -19,10 +19,7 @@ it.each([
   ["non-object schema", metadata.replace("object", "array"), /input/],
   ["unsupported schema", metadata.replace("type: object", "type: object, default: {}"), /input\/default/],
   ["nonfinite", metadata.replace("type: object", "type: object, maxProperties: .inf"), /finite/],
-  ["escaping name", metadata + "name: ../x", /name/],
-  ["absolute name", metadata + "name: /x", /name/],
-  ["windows path", metadata + "name: folder\\x", /name/],
-  ["empty segment", metadata + "name: a//b", /name/],
+  ["a name", metadata + "name: x", /: Unknown field in manifest$/],
   ["invalid limit", metadata + "limits: { maxDepth: -1 }", /maxDepth/],
   ["noninteger", metadata + "limits: { maxToolCalls: 1.5 }", /maxToolCalls/],
   ["quoted number", metadata + 'limits: { maxTokens: "1" }', /maxTokens/],
@@ -161,7 +158,7 @@ it.each([
 
 it("rejects task files placed directly under tasks/", async () => {
   const { root, catalog, put } = await workspace();
-  await put("task.yaml", metadata + "name: x");
+  await put("task.yaml", metadata);
   await put("task.txt", code);
   const tasks = join(await realpath(root), "tasks");
   await expect(catalog.snapshot()).rejects.toMatchObject({
@@ -170,24 +167,15 @@ it("rejects task files placed directly under tasks/", async () => {
   });
 });
 
-it("rejects a directory with an invalid name even when its manifest declares a valid one", async () => {
+it("rejects a directory with an invalid name", async () => {
   const { root, catalog, put } = await workspace();
-  await put("bad name/task.yaml", metadata + "name: good");
+  await put("bad name/task.yaml", metadata);
   await put("bad name/task.txt", code);
   const tasks = join(await realpath(root), "tasks");
   await expect(catalog.snapshot()).rejects.toMatchObject({
     code: codes.invalid,
     message: join(root, "tasks") + ": Invalid name at " + join(tasks, "bad name"),
   });
-});
-
-it("rejects duplicate logical names across namespaces", async () => {
-  const { catalog, put } = await workspace();
-  await put("support/a/task.yaml", metadata);
-  await put("support/a/task.txt", code);
-  await put("b/task.yaml", note + "name: support/a");
-  await put("b/task.note", "Read");
-  await expect(catalog.snapshot()).rejects.toThrow("Duplicate task: support/a");
 });
 
 it.each(["", "support", "support/task.txt", "support/task.yaml", "support/task.note"])(

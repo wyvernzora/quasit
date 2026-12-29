@@ -1,12 +1,12 @@
 import type { JsonObject, TaskFormat } from "@quasit/core";
 
-import { checkedSchema, knownFields, nonemptyText, taskName } from "./fields.js";
+import { checkedSchema, knownFields, nonemptyText } from "./fields.js";
 import { bindings, limits } from "./requests.js";
 import { parseYaml } from "./yaml.js";
 
-export function parseManifest(source: string, directory: string, formats: Readonly<Record<string, TaskFormat>>) {
+export function parseManifest(source: string, name: string, formats: Readonly<Record<string, TaskFormat>>) {
   const value = parseYaml(source);
-  const common = ["name", "description", "driver", "input", "output", "tools", "limits"];
+  const common = ["description", "driver", "input", "output", "tools", "limits"];
   const names = Object.keys(formats);
   const data = knownFields(value, "manifest", [...common, ...names.flatMap(id => formats[id]?.keys ?? [])]);
   const driver = data.driver;
@@ -17,7 +17,7 @@ export function parseManifest(source: string, directory: string, formats: Readon
   const keys = format.keys ?? [];
   knownFields(data, "manifest", [...common, ...keys]);
   const manifest = {
-    name: taskName(data.name === undefined ? directory : data.name, "/name"),
+    name,
     description: nonemptyText(data.description, "/description"),
     driver,
     input: checkedSchema(data.input, "/input"),

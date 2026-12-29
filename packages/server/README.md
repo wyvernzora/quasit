@@ -937,8 +937,7 @@ is `504` `timeout`. The [API document](#api-document) gives the answer and the r
 
 `GET /history?task=<name>` answers the commits reachable from the deployed commit that changed a file under the task's directory,
 newest first, at most 50, each named and described as `GET /commit` describes the deployed one.
-`<name>` is a task's name as `GET /tasks` gives it, and its directory is the `path` that
-`GET /tasks` gives it at the deployed commit. Commits are read along first parents, so a merge is
+`<name>` is a task's name as `GET /tasks` gives it, and its directory is `tasks/<name>`. Commits are read along first parents, so a merge is
 listed when it changed the directory relative to its first parent, and a task that was moved has
 only the history of the directory it is in now. `cursor` is present when there are more commits:
 given back as `&cursor=<cursor>`, it answers the next page. It is the last listed commit's name,
@@ -1014,7 +1013,7 @@ or the [deployed commit](#deploying), which `commit` then names, as `GET /files`
 }
 ```
 
-`name` is what a manifest gives as `target` and a workflow as `task`, and `driver` is the task's
+`name` is the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. It is what a manifest gives as `target` and a workflow as `task`, and `driver` is the task's
 driver, as `GET /contracts` gives it. `path` is the task's directory from the workspace root, the
 prefix of its files' paths in `GET /files`. It is present exactly when `GET /files` lists the task's
 manifest, and every other task has `unlisted` instead, which says why an overlay cannot name its
@@ -1042,13 +1041,12 @@ own task does not load, sorted by `path`, and is empty when all load:
 { "path": "tasks/support/reply", "message": "tasks/support/reply/task.yaml: Missing manifest" }
 ```
 
-`path` is the directory from the workspace root, also of one whose task would be listed with
+`path` is the directory from the workspace root, `tasks/` and the task's name, also of one whose task would be listed with
 `unlisted` once it loads, and `message` the catalog's,
 the one `GET /files` is refused with when that directory is the first at fault. It names the file as
 [a workspace that does not load](#a-workspace-that-does-not-load) names one and can quote the file's
 source. While `unloaded` names any, every run is refused but one under an overlay that repairs them, so the tasks beside it are what could run
-once those are put right. A mounted task that does not load, a broken `mounts.yaml`, two tasks of one
-name, a name [taken](#mounted-tasks) by the server's own tools or a symbolic link is no one
+once those are put right. A mounted task that does not load, a broken `mounts.yaml`, a name [taken](#mounted-tasks) by the server's own tools or a symbolic link is no one
 directory's own failure: the whole answer is then `400`, with nothing listed.
 
 `POST /tasks` answers the same for the workspace as an overlay changes it. Its body is `{}`, or

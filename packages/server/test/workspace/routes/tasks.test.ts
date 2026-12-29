@@ -193,34 +193,6 @@ test("gives a task whose manifest path has too many bytes for an overlay no path
   expect(Object.keys(listing.files)).not.toContain(`tasks/${directory}/task.yaml`);
 });
 
-const named = (directory: string, name: string) => ({
-  [`${directory}/task.yaml`]: `name: ${name}\n` + manifest(name),
-  [`${directory}/task.ts`]: code,
-});
-const task = (name: string, where: { path: string } | { unlisted: string }) => ({
-  name,
-  driver: "typescript",
-  description: name,
-  ...where,
-  tools: [],
-});
-const deep = "tasks/" + Array.from({ length: 33 }, (_, index) => "d" + String(index)).join("/");
-
-test.each([
-  ["tasks/a named b", named("tasks/a", "b"), [task("b", { path: "tasks/a" })]],
-  [
-    "tasks/a named b and tasks/b named a",
-    { ...named("tasks/a", "b"), ...named("tasks/b", "a") },
-    [task("a", { path: "tasks/b" }), task("b", { path: "tasks/a" })],
-  ],
-  ["tasks/x named a/cases", named("tasks/x", "a/cases"), [task("a/cases", { path: "tasks/x" })]],
-  ["tasks/a/cases/b named plain", named("tasks/a/cases/b", "plain"), [task("plain", { unlisted: "cases" })]],
-  ["33 directories deep named short", named(deep, "short"), [task("short", { unlisted: "long" })]],
-])("places a task by its directory, not by the name its manifest gives: %s", async (_, workspace, tasks) => {
-  const { port } = await apiServer(workspace);
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks, unloaded: [] });
-});
-
 test("answers a read that passes its deadline 504 timeout, and a later request as the read finds it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   onTestFinished(() => {

@@ -837,7 +837,7 @@ export const getReadTaskHistoryUrl = (params: ReadTaskHistoryParams,) => {
 }
 
 /**
- * Lists the commits reachable from the deployed commit that changed a file under the task's directory, as `GET /tasks` names that directory at the deployed commit, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read along first parents, so a merge is listed when it changed the directory relative to its first parent, and a moved task has only the history of the directory it is in now. The tasks are read afresh, as `GET /files` reads its files and with its deadline, so a deployed commit whose files do not load is refused as `GET /files` refuses it. The route exists only on a server that runs a commit. Nothing is kept between requests.
+ * Lists the commits reachable from the deployed commit that changed a file under the task's directory, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read along first parents, so a merge is listed when it changed the directory relative to its first parent, and a moved task has only the history of the directory it is in now. The tasks are read afresh, as `GET /files` reads its files and with its deadline, so a deployed commit whose files do not load is refused as `GET /files` refuses it. The route exists only on a server that runs a commit. Nothing is kept between requests.
  * @summary List the commits that changed a task's files, newest first, fifty at a time
  */
 export const readTaskHistory = async (params: ReadTaskHistoryParams, options?: Parameters<typeof send>[1]): Promise<ReadTaskHistory200> => {

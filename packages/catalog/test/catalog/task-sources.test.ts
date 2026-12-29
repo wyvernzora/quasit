@@ -23,18 +23,13 @@ const files = (manifest: string, text: string) => [
 ];
 
 it("returns a workspace task's manifest and implementation byte for byte, found by its name", async () => {
-  const renamed = metadata + "name: support/elsewhere\n";
   const { head, repository } = await committed({
     ...at("support/route", { "task.yaml": metadata, "task.txt": exact }),
-    ...at("x", { "task.yaml": renamed, "task.txt": "renamed" }),
+    ...at("x", { "task.yaml": metadata, "task.txt": "other" }),
   });
-  expect([...(await taskSources(formats, repository, head)).keys()].sort()).toEqual([
-    "support/elsewhere",
-    "support/route",
-  ]);
+  expect([...(await taskSources(formats, repository, head)).keys()].sort()).toEqual(["support/route", "x"]);
   expect(await taskSource(repository, head, "support/route")).toEqual(files(metadata, exact));
-  expect(await taskSource(repository, head, "support/elsewhere")).toEqual(files(renamed, "renamed"));
-  expect(await taskSource(repository, head, "x")).toBeUndefined();
+  expect(await taskSource(repository, head, "x")).toEqual(files(metadata, "other"));
   expect(await taskSource(repository, head, "support")).toBeUndefined();
 });
 
@@ -92,8 +87,7 @@ it("rejects a commit the repository does not hold and one whose tasks do not loa
   const missing = taskSources(formats, repository, absent);
   await expect(missing).rejects.toMatchObject({ code: codes.invalid });
   await expect(missing).rejects.toEqual(await gitCatalog(formats, repository, absent).catch((error: unknown) => error));
-  await put("b/task.yaml", metadata + "name: a\n");
-  await put("b/task.txt", "duplicate");
+  await put("b/task.yaml", metadata);
   const broken = commit(root);
   const failed = await gitCatalog(formats, await gitRepository(root), broken).catch((error: unknown) => error);
   expect(failed).toMatchObject({ code: codes.invalid });

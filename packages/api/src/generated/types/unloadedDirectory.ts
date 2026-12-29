@@ -11,7 +11,7 @@
  * A directory under `tasks/` whose own task does not load, and why.
  */
 export interface UnloadedDirectory {
-  /** The directory from the workspace root, which its files' paths begin with. An overlay cannot name each one: the task of a directory named `cases` or in one, or of one whose path is too long, is listed as `unlisted`, without a `path`, once it loads. */
+  /** The directory from the workspace root, `tasks/` and the task's name, which its files' paths begin with. An overlay cannot name each one: the task of a directory named `cases` or in one, or of one whose path is too long, is listed as `unlisted`, without a `path`, once it loads. */
   path: string;
   /** The catalog's message for the directory, which names the file at fault and can quote its source. */
   message: string;

@@ -15,7 +15,6 @@ describe("the same files from a working tree and from a commit", () => {
   it.each([
     ["one task", at("support/route", task)],
     ["a namespace with its own task", { ...at("a", task), ...at("a/b", { "task.yaml": note, "task.note": "Read" }) }],
-    ["a renamed task", at("x", { ...task, "task.yaml": metadata + "name: elsewhere/x\n" })],
     ["a byte order mark", at("x", { ...task, "task.txt": "﻿" + code })],
     [
       "a task beside unrelated files",
@@ -38,7 +37,6 @@ describe("the same files from a working tree and from a commit", () => {
     ["a bad directory name", at("bad name", task)],
     ["task files directly under tasks/", task],
     ["a marker that is a directory", { ...at("x", { "task.txt": code }), "x/task.yaml/inner": "x" }],
-    ["a duplicate name", { ...at("a", task), ...at("b", { ...task, "task.yaml": metadata + "name: a\n" }) }],
     ["a directory with no task", { "x/readme.md": "hi" }],
   ])("fail alike: %s", async (_, files) => {
     const { disk, commit } = await both(files);

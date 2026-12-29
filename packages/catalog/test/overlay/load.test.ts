@@ -105,14 +105,13 @@ describe("a load under an overlay, from a working tree and from a commit alike",
     expect(keys(result)).toEqual(["x"]);
   });
 
-  it("names each task's directory from the workspace root, whatever the task is named", async () => {
-    const renamed = { ...task, "task.yaml": metadata + "name: elsewhere\n" };
+  it("names each task by its directory, however deep, and gives that directory from the workspace root", async () => {
     const outside = { "mounts.yaml": "tickets: { path: vendor/bundle }\n", ...at("vendor/bundle/a/get", task) };
-    const overlay = into("tasks/ns/y", renamed);
+    const overlay = into("tasks/ns/sub/y", task);
     const { disk, commit } = await overlaid(at("x", task), outside, overlay);
     const expected = {
       x: "tasks/x",
-      elsewhere: "tasks/ns/y",
+      "ns/sub/y": "tasks/ns/sub/y",
       "tickets/a/get": "vendor/bundle/a/get",
     };
     expect(Object.fromEntries(loaded(disk).directories)).toEqual(expected);
@@ -211,13 +210,6 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
   const mounts = { "mounts.yaml": "tickets: { path: vendor/bundle }\n", ...at("vendor/bundle/get", task) };
 
   it.each([
-    [
-      "a task named inside a mounted namespace",
-      at("x", task),
-      mounts,
-      into("tasks/y", { ...task, "task.yaml": metadata + "name: tickets/y\n" }),
-      "tasks/y/task.yaml: The name tickets/y lies inside the namespace of the mount tickets",
-    ],
     [
       "two implementations",
       at("x", task),

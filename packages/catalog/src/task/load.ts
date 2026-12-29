@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { codes, QuasitError, type TaskFormat, type TaskManifest, type TaskRevision } from "@quasit/core";
 
 import { parseManifest } from "../manifest/parse.js";
-import { confine, keepOutsideMounts, type Mount } from "../workspace/mounts.js";
+import { confine, type Mount } from "../workspace/mounts.js";
 
 import { directories, type Directory, type Source, type Tree } from "./source.js";
 
@@ -16,10 +16,10 @@ export interface LoadFormats {
   readonly markers: readonly string[];
 }
 
-/** Where a walk's tasks are named: under the mount's namespace, or without one outside every `mounted` namespace. */
-export interface WalkScope {
+/** The mount a walk names its tasks under, if any, and where it adds each directory whose task does not load. */
+export interface WalkOptions {
   readonly mount?: Mount;
-  readonly mounted?: readonly string[];
+  readonly unloaded?: UnloadedDirectory[] | undefined;
 }
 
 /** A file that defines a task, named as in the task's directory, with the text the load read. */
@@ -28,12 +28,9 @@ export interface TaskFile {
   readonly text: string;
 }
 
-/** A loaded task, the label of its directory and the files it was loaded from, its manifest first. */
+/** A loaded task and the files it was loaded from, its manifest first. */
 export interface LoadedTask {
   readonly task: TaskRevision;
-  readonly directory: string;
-  /** The directory's path under the root it was walked from, with `/` separators. */
-  readonly path: string;
   readonly files: readonly TaskFile[];
 }
 
@@ -61,7 +58,7 @@ async function loadTask(
   formats: Formats,
   source: Source,
   { directory, name, files }: Directory,
-  { mount, mounted = [] }: WalkScope,
+  mount: Mount | undefined,
 ): Promise<LoadedTask> {
   let file = "task.yaml";
   try {
@@ -72,8 +69,6 @@ async function loadTask(
     const { manifest, format, options } = parseManifest(metadata, mount ? mount.namespace + "/" + name : name, formats);
     if (mount) {
       confine(manifest, mount);
-    } else {
-      keepOutsideMounts(manifest, mounted);
     }
     const prepare = format.prepare(options);
     refuseTwoImplementations(formats, files);
@@ -88,7 +83,7 @@ async function loadTask(
       { name: "task.yaml", text: metadata },
       { name: file, text },
     ];
-    return { task: { revision, manifest, artifact }, directory, path: name, files: read };
+    return { task: { revision, manifest, artifact }, files: read };
   } catch (error) {
     throw new QuasitError(codes.invalid, join(directory, file) + ": " + errorMessage(error));
   }
@@ -105,20 +100,15 @@ export function markerFiles(formats: Formats) {
 
 /**
  * Walk the tasks directory at the root of `tree` and load every task in it, named under the mount's namespace if any.
- * Without a mount, no task may be named inside one of the `mounted` namespaces. A directory whose task does not load
- * rejects, or is added to `unloaded` when that is given, while a failure of the walk itself always rejects.
+ * A directory whose task does not load rejects, or is added to `unloaded` when that is given, while a failure of the
+ * walk itself always rejects.
  */
-export async function collect(
-  { formats, markers }: LoadFormats,
-  tree: Tree,
-  scope: WalkScope,
-  unloaded?: UnloadedDirectory[],
-) {
+export async function collect({ formats, markers }: LoadFormats, tree: Tree, { mount, unloaded }: WalkOptions) {
   const { source, root } = tree;
   const tasks: LoadedTask[] = [];
   for await (const entry of directories(source, root, markers)) {
     try {
-      tasks.push(await loadTask(formats, source, entry, scope));
+      tasks.push(await loadTask(formats, source, entry, mount));
     } catch (error) {
       if (!unloaded) {
         throw error;
