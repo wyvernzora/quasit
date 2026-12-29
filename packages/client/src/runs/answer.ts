@@ -1,42 +1,9 @@
 import * as api from "@quasit/api";
 
-import { ClientError, isObject, serverSender } from "../server/request.js";
-
-/** One event of a run's trace as the server records it. Only what the client reads is named. */
-export interface TraceEvent {
-  readonly type: string;
-  readonly invocationId?: string;
-  readonly parentId?: string;
-  readonly name?: string;
-  readonly driver?: string;
-  readonly revision?: string;
-  readonly mode?: string;
-  readonly status?: string;
-  readonly error?: string;
-  readonly input?: { readonly value?: unknown };
-  readonly output?: { readonly value?: unknown };
-}
-
-/** The answer of `GET /runs/<runId>`. */
-export interface RunAnswer {
-  readonly run: { readonly runId: string; readonly task: string; readonly status: string } & Record<string, unknown>;
-  readonly events: readonly TraceEvent[];
-  readonly incompleteTail?: boolean;
-}
+import { ClientError, serverSender } from "../server/request.js";
 
 /** A run ID as the engine makes one, so it can be printed and put in a path as it is. */
-const runId = /^[A-Za-z0-9-]{1,128}$/;
-
-function isAnswer(value: unknown): value is RunAnswer {
-  if (!isObject(value) || !isObject(value.run) || !Array.isArray(value.events)) {
-    return false;
-  }
-  const { run, events } = value;
-  return (
-    [run.runId, run.task, run.status].every(field => typeof field === "string") &&
-    events.every(event => isObject(event) && typeof event.type === "string")
-  );
-}
+const enginesRunId = /^[A-Za-z0-9-]{1,128}$/;
 
 /**
  * Start a run with `POST /runs` and resolve with its ID. A run under an overlay waits as long as a check, since the
@@ -45,21 +12,16 @@ function isAnswer(value: unknown): value is RunAnswer {
 export async function startRun(server: string, body: object, timeoutMs = "overlay" in body ? 120_000 : 30_000) {
   const via = serverSender(server, { timeoutMs, expected: 202 });
   // The server judges the body, so whatever object the caller gives is sent.
-  const answer: unknown = await api.startRun(body as api.StartRunBody, { via });
-  if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId)) {
+  const { runId } = await api.startRun(body as api.StartRunBody, { via });
+  if (!enginesRunId.test(runId)) {
     throw new ClientError("The server's answer is not a started run");
   }
-  return answer.runId;
+  return runId;
 }
 
 /** Read a run with `GET /runs/<runId>`. */
-export async function readRun(server: string, id: string, timeoutMs = 30_000) {
-  const answer: unknown = await api.readRun(id, { via: serverSender(server, { timeoutMs }) });
-  if (!isAnswer(answer)) {
-    throw new ClientError("The server's answer is not a run");
-  }
-  return answer;
-}
+export const readRun = (server: string, id: string, timeoutMs = 30_000) =>
+  api.readRun(id, { via: serverSender(server, { timeoutMs }) });
 
 /** Consecutive failed reads that end the wait. */
 const attempts = 5;
@@ -69,7 +31,7 @@ const attempts = 5;
  * reads start 100 ms apart and back off to 2 s. A failed read is tried again, and only `attempts` failures in a row end
  * the wait, naming the run so it can be read later.
  */
-export async function waitForRun(server: string, id: string): Promise<RunAnswer> {
+export async function waitForRun(server: string, id: string): Promise<api.ReadRun200> {
   let failures = 0;
   for (let delay = 100; ; delay = Math.min(delay * 2, 2000)) {
     try {

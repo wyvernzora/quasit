@@ -257,12 +257,16 @@ test("a directory that is not the top of a checkout is a warning, and no overlay
   expect(bodies).toEqual([{}, {}]);
 });
 
-test.each([[{ commit: "main" }], [{ commit: 7 }], [[]]])("a commit answered as %j is refused", async named => {
+test.each([
+  [{ commit: "main" }, "The server's answer is not a commit"],
+  [{ commit: 7 }, "The server's answer is not a commit"],
+  [[], "The server's answer is not a JSON object"],
+])("a commit answered as %j is refused", async (named, line) => {
   const { url, bodies } = await commitServer(named);
   expect(await capture(checkCommand, ["--server", url])).toEqual({
     status: 1,
     log: [],
-    error: ["The server's answer is not a commit"],
+    error: [line],
   });
   expect(bodies).toEqual([]);
 });

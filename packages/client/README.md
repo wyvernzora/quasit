@@ -25,10 +25,10 @@ answer's JSON to stdout, indented by two spaces and followed by a newline, and e
 The URL must be `http:` with the host `localhost` or `127.0.0.1` and no user or password, because the
 API listens on the loopback interface only. Any other URL is refused before a request is sent, and a
 redirect is not followed, so the command never sends a request anywhere else. The whole answer must
-arrive within 30 seconds; it is read into memory, with no limit on its size but that deadline. It
-is printed only when it has the shape of a listing, down to each field of each tool, so a value
-the command does not know, such as a `schemaTier` other than `"foreign"` or a `readOnly` other than
-`true`, fails it.
+arrive within 30 seconds; it is read into memory, with no limit on its size but that deadline. An
+answer that is no JSON object fails the command. Nothing else about its shape is checked as it
+arrives: the server's tests hold each answer to the [API document](../server/README.md#api-document),
+which the command's types are generated from.
 
 Descriptions and schemas come from tasks and connections. JSON leaves DEL, the C1 controls and the
 bidirectional controls unescaped, and a terminal can act on them, so the command prints each as a
@@ -42,7 +42,7 @@ Everything but a listing exits with status 1, prints one line to stderr and noth
 | `The server must be an http: URL on localhost or 127.0.0.1, with no user or password` | The URL is not one of those                                                                                          |
 | `No complete answer came from <origin>`                                               | Nothing could be reached there, or the whole answer did not arrive within the deadline                               |
 | `The server answered <status> <code>`                                                 | Any status but `200`, with the API's `code` when the body has one, such as `The server answered 503 unavailable`     |
-| `The server's answer is not a list of contracts`                                      | A `200` whose body is not the JSON of a listing                                                                      |
+| `The server's answer is not a JSON object`                                            | A `200` whose body is no JSON object                                                                                 |
 | `The answer could not be written to stdout`                                           | The reader of stdout went away before it had the whole listing; the `quasit` executable prints it, not `listCommand` |
 
 ## Check a workspace
@@ -59,8 +59,7 @@ that is granted and never referenced in the task's code, as `{ file, alias }`; l
 it is no problem. It exits with status 0 when the answer is `ok`, whatever `unreferenced` holds, and
 with 1 when it holds diagnostics. It shares the URL rule, the refusal of a redirect and the failure lines of `list`;
 its deadline for the whole answer is 120 seconds, since a check may wait in line behind another
-and then work for a minute. A `200` that does not have the shape of a check fails with
-`The server's answer is not a check`. `--workspace` names the checkout whose changes are
+and then work for a minute. `--workspace` names the checkout whose changes are
 [sent](#send-a-checkouts-changes) to a server that runs a commit, and defaults to the current
 directory.
 
@@ -240,8 +239,6 @@ nothing on stdout and exits with status 1:
 | `Usage: quasit settings export [--server <url>] \| quasit settings apply <file> [--server <url>]`       | No or an unknown subcommand, a missing or second file argument, or an unknown option |
 | `The server answered 400 invalid: "<path and rule>"`                                                    | The server refused the document, with its message quoted as JSON                     |
 | `The server answered 409 conflict: the settings changed after they were read, so run the command again` | Another write was stored between `apply`'s read and its write, so nothing changed    |
-| `The server's answer is not a settings document`                                                        | A `200` of `GET /settings` without a whole-number `version` or a `settings` object   |
-| `The server's answer is not a stored settings document`                                                 | A `200` of `PUT /settings` without a whole-number `version` or a `problems` list     |
 
 ## Send a checkout's changes
 

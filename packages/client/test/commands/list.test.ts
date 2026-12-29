@@ -131,24 +131,9 @@ test("a well-formed answer with every optional field is printed", async () => {
   expect(output.log.mock.calls).toEqual([[JSON.stringify(list, null, 2)]]);
 });
 
-test.each([
-  "not json",
-  "[]",
-  JSON.stringify({ tools: [] }),
-  JSON.stringify({ ...empty, unreachable: "none" }),
-  JSON.stringify({ ...empty, tools: [{ name: "echo" }] }),
-  JSON.stringify({ ...empty, unreachable: [1] }),
-  JSON.stringify({ ...empty, commit: 7 }),
-  JSON.stringify({ tools: [], unreachable: [] }),
-  JSON.stringify({ ...empty, unusable: [1] }),
-  JSON.stringify({ ...empty, tools: [{ ...tool("a"), schemaTier: 42 }] }),
-  JSON.stringify({ ...empty, tools: [{ ...tool("a"), schemaTier: "strict" }] }),
-  JSON.stringify({ ...empty, tools: [{ ...tool("a"), readOnly: false }] }),
-  JSON.stringify({ ...empty, tools: [{ ...tool("a"), readOnly: "true" }] }),
-  JSON.stringify({ ...empty, tools: [{ ...tool("a"), kind: "other" }] }),
-])("the answer %s is not a list of contracts", async body => {
+test.each(["not json", "[]", "null"])("the answer %s is no JSON object, so it fails the command", async body => {
   const { url } = await answering(200, body);
-  expect(await failing(["--server", url])).toBe("The server's answer is not a list of contracts");
+  expect(await failing(["--server", url])).toBe("The server's answer is not a JSON object");
 });
 
 test("a redirect is not followed", async () => {

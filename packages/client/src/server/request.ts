@@ -1,4 +1,4 @@
-import type { Sender } from "@quasit/api";
+import type { Failure, Sender } from "@quasit/api";
 
 import { serverUrl } from "./url.js";
 
@@ -9,7 +9,7 @@ import { serverUrl } from "./url.js";
 export class ClientError extends Error {
   constructor(
     message: string,
-    readonly refusal?: { readonly status: number; readonly answer: unknown },
+    readonly refusal?: { readonly status: number; readonly answer: Failure | undefined },
   ) {
     super(message);
   }
@@ -35,7 +35,7 @@ export interface SendRules {
  * What sends an operation's request to the server at `server` and resolves with the JSON of an answer of status
  * `expected`, `200` unless given, waiting `timeoutMs` at most for the whole answer. A URL that is not `http:` on a
  * loopback host is refused before any request is sent, and a redirect is not followed, so no request leaves the machine.
- * Any other status rejects with its code.
+ * Any other status rejects with its code, and so does an answer that is no JSON object, which every operation gives.
  */
 export function serverSender(server: string, { timeoutMs, expected = 200 }: SendRules): Sender {
   return async (path, request) => {
@@ -46,6 +46,9 @@ export function serverSender(server: string, { timeoutMs, expected = 200 }: Send
     const { status, answer } = await exchange(new URL(path, base), request, timeoutMs);
     if (status !== expected) {
       throw refusalError(status, answer);
+    }
+    if (!isObject(answer)) {
+      throw new ClientError("The server's answer is not a JSON object");
     }
     return answer;
   };
@@ -63,26 +66,27 @@ async function exchange(url: URL, request: RequestInit, timeoutMs: number) {
   }
 }
 
-function answerCode(answer: unknown) {
-  // Only a code of the API's own shape is printed, so the line stays one line of the API's words.
+/** The body of a refusal, or undefined for one that is not the API's: its code is printed and must have its shape. */
+function failureOf(answer: unknown) {
   return isObject(answer) && typeof answer.code === "string" && /^[a-z_]{1,64}$/.test(answer.code)
-    ? " " + answer.code
-    : "";
+    ? (answer as unknown as Failure)
+    : undefined;
 }
 
 function refusalError(status: number, answer: unknown) {
-  const code = answerCode(answer);
+  const failure = failureOf(answer);
+  const code = failure?.code;
   // The one message the API sends is the catalog's refusal of an overlay or of the workspace under it, which names the
   // path at fault. It is quoted as JSON, so it stays one line and its controls are escaped.
-  const refusal = { status, answer };
-  if (status === 400 && code === " invalid" && isObject(answer) && typeof answer.message === "string") {
-    return new ClientError("The server answered 400 invalid: " + JSON.stringify(answer.message), refusal);
+  const refusal = { status, answer: failure };
+  if (status === 400 && code === "invalid" && failure?.message !== undefined) {
+    return new ClientError("The server answered 400 invalid: " + JSON.stringify(failure.message), refusal);
   }
-  if (status === 403 && code === " overlays_off") {
+  if (status === 403 && code === "overlays_off") {
     return new ClientError(
       "The server answered 403 overlays_off: start it with --overlays to send a checkout's changes",
       refusal,
     );
   }
-  return new ClientError(`The server answered ${String(status)}${code}`, refusal);
+  return new ClientError(`The server answered ${String(status)}${code === undefined ? "" : " " + code}`, refusal);
 }

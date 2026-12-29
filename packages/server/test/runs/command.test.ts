@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, vi } from "vitest";
 
-import { type RunAnswer, runCommand, runUsage } from "@quasit/client";
+import type { ReadRun200 } from "@quasit/api";
+import { runCommand, runUsage } from "@quasit/client";
 
 import { caseServer, caseWorkspace, captured, fixtureConnection } from "../support/case-workspace.js";
 
@@ -20,11 +21,13 @@ test("a run with nothing live exits 1 and prints its trace, where the refused ca
   const { status, log, error } = await captured(runCommand, [...route, "--server", server, "--workspace", workspace]);
   expect(status).toBe(1);
   expect(error).toEqual([expect.stringMatching(/^Started the run [0-9a-f-]+$/)]);
-  const answer = JSON.parse(log[0] ?? "") as RunAnswer;
+  const answer = JSON.parse(log[0] ?? "") as ReadRun200;
   expect(answer.run).toMatchObject({ task: "support/route-ticket", status: "failed", test: true });
-  const refused = answer.events.find(event => event.type === "started" && event.mode === "refused");
+  const refused = answer.events.filter(event => event.type === "started").find(event => event.mode === "refused");
   expect(refused?.name).toBe("fixture/get-ticket");
-  const end = answer.events.find(event => event.type === "finished" && event.invocationId === refused?.invocationId);
+  const end = answer.events
+    .filter(event => event.type === "finished")
+    .find(event => event.invocationId === refused?.invocationId);
   expect(end).toMatchObject({
     status: "failed",
     error: "tool",
@@ -40,10 +43,12 @@ test("a run with its tools live succeeds and its trace holds the classifier's co
   const args = [...route, "--server", server, "--live", "fixture/*"];
   const { status, log } = await captured(runCommand, args);
   expect(status).toBe(0);
-  const { run, events } = JSON.parse(log[0] ?? "") as RunAnswer;
+  const { run, events } = JSON.parse(log[0] ?? "") as ReadRun200;
   expect(run.status).toBe("succeeded");
   expect(called).toEqual(["get-ticket", "read-policy", "conditional-route"]);
-  const classifier = events.find(event => event.type === "started" && event.name === "support/classify-message");
+  const classifier = events
+    .filter(event => event.type === "started")
+    .find(event => event.name === "support/classify-message");
   const messages = events.filter(event => event.type === "message" && event.invocationId === classifier?.invocationId);
   expect(messages.length).toBeGreaterThan(0);
 });

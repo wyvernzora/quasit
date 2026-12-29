@@ -1,7 +1,6 @@
-import type { CheckAnswer } from "@quasit/api";
+import type { CheckSummary, Failure } from "@quasit/api";
 
-import { isCheck } from "../check/answer.js";
-import { ClientError, isObject } from "../server/request.js";
+import { ClientError } from "../server/request.js";
 
 /** What each refusal of a push means, and what to do about it, by its status and code. */
 const meanings: Record<string, string> = {
@@ -20,7 +19,7 @@ const meanings: Record<string, string> = {
 
 /** A publish the server's check refused, with the check's answer, which the command prints as `check` prints one. */
 export class RejectedCheck extends ClientError {
-  constructor(readonly check: Omit<CheckAnswer, "types">) {
+  constructor(readonly check: CheckSummary) {
     super("The server answered 422 rejected: the checkout's changes do not pass the server's check");
   }
 }
@@ -31,19 +30,18 @@ export function explained(error: unknown): unknown {
     return error;
   }
   const { status, answer } = error.refusal;
-  const code = isObject(answer) && typeof answer.code === "string" ? answer.code : "";
-  const statusAndCode = `${String(status)} ${code}`;
+  const statusAndCode = `${String(status)} ${answer?.code ?? ""}`;
   return rejectedPublish(statusAndCode, answer) ?? explainedMeaning(error, statusAndCode);
 }
 
-function rejectedPublish(statusAndCode: string, answer: unknown) {
-  if (statusAndCode !== "422 rejected" || !isObject(answer)) {
+function rejectedPublish(statusAndCode: string, answer: Failure | undefined) {
+  if (statusAndCode !== "422 rejected") {
     return undefined;
   }
-  if (isCheck(answer.check)) {
+  if (answer?.check) {
     return new RejectedCheck(answer.check);
   }
-  if (typeof answer.message === "string") {
+  if (answer?.message !== undefined) {
     return new ClientError("The server answered 422 rejected: " + JSON.stringify(answer.message));
   }
   return undefined;

@@ -1,7 +1,7 @@
+import type { ReadRun200 } from "@quasit/api";
 import { caseText, parseCase } from "@quasit/catalog";
 
 import { printable } from "../json/printable.js";
-import type { RunAnswer } from "../runs/answer.js";
 import { ClientError } from "../server/request.js";
 
 import { writeCase } from "./files.js";
@@ -12,7 +12,7 @@ import { recordedCase } from "./recording.js";
  * catalog's rule refuses, such as one a driver recorded deeper than a case may nest, is not written, since no replay
  * could read it.
  */
-export async function saveCase(answer: RunAnswer, directory: string, name: string, output: Pick<Console, "error">) {
+export async function saveCase(answer: ReadRun200, directory: string, name: string, output: Pick<Console, "error">) {
   if (answer.run.status !== "succeeded") {
     throw new ClientError("The run did not succeed, so no case was saved");
   }

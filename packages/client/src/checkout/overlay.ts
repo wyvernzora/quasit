@@ -3,19 +3,19 @@ import { join } from "node:path";
 
 import * as api from "@quasit/api";
 
-import { ClientError, isObject, serverSender } from "../server/request.js";
+import { ClientError, serverSender } from "../server/request.js";
 
 import { checkoutGit, fields, rawDiffEntries } from "./git.js";
 import { overlayPath } from "./overlay-path.js";
 
 /** The commit the server runs, or undefined when it reads a working tree. */
 export async function serverCommit(server: string) {
-  const answer: unknown = await api.readCommit({ via: serverSender(server, { timeoutMs: 30_000 }) });
-  const commit = isObject(answer) ? answer.commit : null;
-  if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))) {
-    return commit;
+  const { commit } = await api.readCommit({ via: serverSender(server, { timeoutMs: 30_000 }) });
+  // The name becomes an argument of git, which would read one that begins with a dash as an option.
+  if (commit !== undefined && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) {
+    throw new ClientError("The server's answer is not a commit");
   }
-  throw new ClientError("The server's answer is not a commit");
+  return commit;
 }
 
 /** The real path of `checkout` when it is the top of a git checkout, or undefined otherwise. */

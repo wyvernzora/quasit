@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 
 import { parseCase } from "@quasit/catalog";
-import { type RunAnswer, runCommand, testCommand } from "@quasit/client";
+import type { ReadRun200 } from "@quasit/api";
+import { runCommand, testCommand } from "@quasit/client";
 
 import {
   caseServer,
@@ -61,7 +62,7 @@ test("a case saved from a run replays with the connection stopped and the model 
   const replaying = await caseServer(workspace, unreachableModel);
   const replayed = await captured(runCommand, [...args.slice(0, 3), "--server", replaying, "--case", "open"]);
   expect(replayed.status).toBe(0);
-  const { events } = JSON.parse(replayed.log[0] ?? "") as RunAnswer;
+  const { events } = JSON.parse(replayed.log[0] ?? "") as ReadRun200;
   const modes = events.flatMap(event => (event.type === "started" ? [[event.name, event.mode]] : []));
   expect(modes).toEqual([
     ["support/route-ticket", undefined],

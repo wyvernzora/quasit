@@ -159,11 +159,11 @@ test.each([
 });
 
 test("a read that fails is tried again, and only five failures in a row end the command, naming the run", async () => {
-  // Three failures, a read that counts them out, then two more: a reply that is not a run fails a read too.
+  // Three failures, a read that counts them out, then two more: a reply that is no JSON object fails a read too.
   const unavailable = [503, { code: "unavailable" }] as const;
   const flaky = await runServer([
     unavailable,
-    [200, {}],
+    [200, []],
     unavailable,
     [200, run("running")],
     unavailable,

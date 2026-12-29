@@ -136,22 +136,9 @@ test("it shares the URL rule, the codes and the redirect rule of list, and gives
   expect(failure).toEqual(new ClientError(`No complete answer came from ${silent.url}`));
 });
 
-test.each([
-  "[]",
-  JSON.stringify({ ...clean, ok: "yes" }),
-  JSON.stringify({ ...clean, diagnostics: [{ file: "a", code: "c" }] }),
-  JSON.stringify({ ...clean, diagnostics: [{ file: "a", code: "c", message: "m", line: 0 }] }),
-  JSON.stringify({ ...clean, unverified: [{ file: "a" }] }),
-  JSON.stringify({ ...clean, references: undefined }),
-  JSON.stringify({ ...clean, references: [{ file: "a", alias: "b", line: 1 }] }),
-  JSON.stringify({ ...clean, references: [{ file: "a", alias: "b", line: 1, column: 0 }] }),
-  JSON.stringify({ ...clean, unreferenced: undefined }),
-  JSON.stringify({ ...clean, unreferenced: [{ file: "a" }] }),
-  JSON.stringify({ ...clean, types: { a: 1 } }),
-  JSON.stringify({ ...clean, commit: 1 }),
-])("the answer %s is not a check", async body => {
-  const { url } = await answering(200, body);
-  expect(await failing(["--server", url])).toBe("The server's answer is not a check");
+test("an answer that is no JSON object fails the command", async () => {
+  const { url } = await answering(200, "[]");
+  expect(await failing(["--server", url])).toBe("The server's answer is not a JSON object");
 });
 
 /** A checkout holding `files`, removed when the test ends. */

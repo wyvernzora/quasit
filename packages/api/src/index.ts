@@ -46,6 +46,7 @@ export type { Connection } from "./generated/types/connection.js";
 export type { ConversationMessage } from "./generated/types/conversationMessage.js";
 export type { Diagnostic } from "./generated/types/diagnostic.js";
 export type { Draft } from "./generated/types/draft.js";
+export type { Failure } from "./generated/types/failure.js";
 export type { ListContracts200 } from "./generated/types/listContracts200.js";
 export type { ListedTask } from "./generated/types/listedTask.js";
 export type { ListedTaskToolsItem } from "./generated/types/listedTaskToolsItem.js";

@@ -1,11 +1,11 @@
 import * as api from "@quasit/api";
 
-import { ClientError, isObject, serverSender } from "../server/request.js";
+import { ClientError, serverSender } from "../server/request.js";
 
 import { explained } from "./refusal.js";
 
-const isCommit = (value: unknown): value is string =>
-  typeof value === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
+/** A commit name, so it can be printed as it is. */
+const commitName = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 
 export interface Push {
   readonly overlay: api.Overlay;
@@ -19,7 +19,7 @@ export interface Push {
  * a draft. It waits five minutes at most, since the server checks the whole workspace.
  */
 export async function pushChanges(server: string, { overlay, message, base }: Push) {
-  let answer: unknown;
+  let answer: api.PublishDraft200;
   try {
     answer = await api.publishDraft({ overlay, message, base }, { via: serverSender(server, { timeoutMs: 300_000 }) });
   } catch (error) {
@@ -30,9 +30,9 @@ export async function pushChanges(server: string, { overlay, message, base }: Pu
     }
     throw explained(error);
   }
-  const { commit, previous } = isObject(answer) ? answer : {};
-  if (!isCommit(commit) || !isCommit(previous)) {
+  const { commit, previous } = answer;
+  if (!commitName.test(commit) || !commitName.test(previous)) {
     throw new ClientError("The server's answer is not a publish");
   }
-  return { commit, previous } satisfies api.PublishDraft200;
+  return { commit, previous };
 }

@@ -1,14 +1,14 @@
-import type { Overlay } from "@quasit/api";
+import type { CallStarted, Overlay, ReadRun200, RunEvent, RunSummary } from "@quasit/api";
 
 import { canonical } from "../json/canonical.js";
-import { type RunAnswer, startRun, type TraceEvent, waitForRun } from "../runs/answer.js";
+import { startRun, waitForRun } from "../runs/answer.js";
 import { ClientError } from "../server/request.js";
 
 import type { FoundCase } from "./search.js";
 import { checkCaseName } from "./files.js";
 
 /** Why a replayed run fails its case: the failure code and the first call that failed, or the outputs that differ. */
-function verdict({ run, events }: RunAnswer, expected: object | undefined) {
+function verdict({ run, events }: ReadRun200, expected: object | undefined) {
   const [root] = events.filter(event => event.type === "started");
   if (run.status !== "succeeded") {
     return [failureReason(run, events, root)];
@@ -19,28 +19,25 @@ function verdict({ run, events }: RunAnswer, expected: object | undefined) {
   return outputReasons(run, events, root, expected);
 }
 
-function failureReason(run: RunAnswer["run"], events: readonly TraceEvent[], root: TraceEvent | undefined) {
+function failureReason(run: RunSummary, events: readonly RunEvent[], root: CallStarted | undefined) {
   // Only a code of the API's own shape is printed, so no control the server sent reaches the terminal.
   const code = events.find(event => event.type === "ended")?.error ?? run.status;
   const withCode = typeof code === "string" && /^[a-z_]{1,64}$/.test(code) ? " with " + code : "";
-  const failedCall = events.find(
-    event => event.type === "finished" && event.status === "failed" && event.invocationId !== root?.invocationId,
-  );
-  const target = events.find(
-    event => event.type === "started" && event.invocationId === failedCall?.invocationId,
-  )?.name;
+  const failedCall = events
+    .filter(event => event.type === "finished")
+    .find(event => event.status === "failed" && event.invocationId !== root?.invocationId);
+  const target = events
+    .filter(event => event.type === "started")
+    .find(event => event.invocationId === failedCall?.invocationId)?.name;
   const atTarget = target === undefined ? "" : " at " + JSON.stringify(target);
   return `The run ${run.runId} failed${withCode}${atTarget}`;
 }
 
-function outputReasons(
-  run: RunAnswer["run"],
-  events: readonly TraceEvent[],
-  root: TraceEvent | undefined,
-  expected: object,
-) {
-  const output = events.find(event => event.type === "finished" && event.invocationId === root?.invocationId)?.output;
-  const actual = output?.value;
+function outputReasons(run: RunSummary, events: readonly RunEvent[], root: CallStarted | undefined, expected: object) {
+  const end = events
+    .filter(event => event.type === "finished")
+    .find(event => event.invocationId === root?.invocationId);
+  const actual = end?.output?.value;
   // Both print with their keys sorted, as the comparison reads them, so the two lines line up.
   const expectedText = canonical(expected);
   const actualText = actual === undefined ? "none" : canonical(actual);

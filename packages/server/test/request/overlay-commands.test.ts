@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { checkCommand, type RunAnswer, runCommand, testCommand } from "@quasit/client";
+import type { ReadRun200 } from "@quasit/api";
+import { checkCommand, runCommand, testCommand } from "@quasit/client";
 import { openServer } from "@quasit/server";
 
 import { captured } from "../support/case-workspace.js";
@@ -44,7 +45,7 @@ test("run, test and check against a server at a commit execute the checkout's ve
   const args = ["--server", server, "--workspace", root];
   const ran = await captured(runCommand, ["echo", ...args]);
   expect(ran.status).toBe(0);
-  const { run, events } = JSON.parse(ran.log[0] ?? "") as RunAnswer;
+  const { run, events } = JSON.parse(ran.log[0] ?? "") as ReadRun200;
   expect(run.status).toBe("succeeded");
   expect(String(run.overlayDigest)).toMatch(/^[0-9a-f]{64}$/);
   expect(events.find(event => event.type === "finished")?.output).toEqual({ value: { from: "checkout" } });

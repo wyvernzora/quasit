@@ -115,15 +115,9 @@ test("export shares the URL rule and the failure lines of list", async () => {
   expect(await failing(["export", "--server", unavailable.url])).toBe("The server answered 503 unavailable");
 });
 
-test.each([
-  "[]",
-  JSON.stringify({ version: 1 }),
-  JSON.stringify({ version: 1, settings: [] }),
-  JSON.stringify({ version: -1, settings: {} }),
-  JSON.stringify({ version: "1", settings: {} }),
-])("the answer %s is not a settings document", async body => {
-  const { url } = await answering(200, body);
-  expect(await failing(["export", "--server", url])).toBe("The server's answer is not a settings document");
+test("an exported answer that is no JSON object fails the command", async () => {
+  const { url } = await answering(200, "[]");
+  expect(await failing(["export", "--server", url])).toBe("The server's answer is not a JSON object");
 });
 
 /** A file holding `text`, or a directory when it is undefined, removed when the test finishes. */
@@ -187,7 +181,7 @@ test.each([
     "The server answered 409 conflict: the settings changed after they were read, so run the command again",
   ],
   [503, { code: "closed" }, "The server answered 503 closed"],
-  [200, { version: 5, settings: {} }, "The server's answer is not a stored settings document"],
+  [200, [], "The server's answer is not a JSON object"],
 ])("a write answered %i fails with one line", async (status, body, line) => {
   const { url, asked } = await holding(status, body);
   expect(await failing(["apply", await file(yaml), "--server", url])).toBe(line);

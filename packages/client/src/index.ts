@@ -4,7 +4,7 @@ export { listCommand, listUsage } from "./commands/list.js";
 export { checkWorkspace } from "./check/answer.js";
 export { checkCommand, checkUsage } from "./commands/check.js";
 export { typesMarker } from "./check/types.js";
-export { type RunAnswer, readRun, startRun, type TraceEvent, waitForRun } from "./runs/answer.js";
+export { readRun, startRun, waitForRun } from "./runs/answer.js";
 export { runCommand, runUsage } from "./commands/run.js";
 export { testCommand, testUsage } from "./commands/test.js";
 export { publishCommand, publishUsage } from "./commands/publish.js";

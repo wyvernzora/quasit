@@ -1,10 +1,9 @@
+import type { CallFinished, CallStarted, ReadRun200 } from "@quasit/api";
 import type { Case, CaseAnswer } from "@quasit/catalog";
 
 import { canonical } from "../json/canonical.js";
-import type { RunAnswer, TraceEvent } from "../runs/answer.js";
-import { ClientError, isObject } from "../server/request.js";
+import { ClientError } from "../server/request.js";
 
-type Started = TraceEvent & { readonly invocationId: string; readonly name: string };
 type Warn = (line: string) => void;
 
 const unrecorded = () => new ClientError("The trace does not hold the inputs and outputs a case needs");
@@ -14,7 +13,7 @@ const unrecorded = () => new ClientError("The trace does not hold the inputs and
  * other call is answered: a host or connection tool, which has no revision, an inference task, which would ask its
  * model, and any task call that was itself answered in this run.
  */
-const runsAgain = (start: Started) =>
+const runsAgain = (start: CallStarted) =>
   start.revision !== undefined && start.mode === undefined && start.driver === "typescript";
 
 /**
@@ -24,15 +23,15 @@ const runsAgain = (start: Started) =>
  * an equal input answers it on replay, as is a second answer for an input already recorded. Calls beneath an answered
  * call never happen when it is answered, so they are left out.
  */
-export function recordedCase({ events, incompleteTail }: RunAnswer, warn: Warn): Case {
+export function recordedCase({ events, incompleteTail }: ReadRun200, warn: Warn): Case {
   if (incompleteTail === true) {
     throw unrecorded();
   }
   const finished = new Map(events.flatMap(event => (event.type === "finished" ? [[event.invocationId, event]] : [])));
-  const starts = events.filter((event): event is Started => event.type === "started" && event.name !== undefined);
+  const starts = events.filter(event => event.type === "started");
   const [root] = starts;
-  const output = finished.get(root?.invocationId)?.output?.value;
-  if (!root || root.parentId !== undefined || !isObject(root.input?.value) || !isObject(output)) {
+  const output = root && finished.get(root.invocationId)?.output?.value;
+  if (!root?.input?.value || root.parentId !== undefined || !output) {
     throw unrecorded();
   }
   // No prototype, so a target such as `constructor` is a key like any other.
@@ -55,13 +54,13 @@ const callKey = (name: string, input: unknown) => JSON.stringify([name, canonica
 
 /** Record an answer for each call a replay answers, and return the calls that failed. */
 function recordCalls(
-  calls: readonly Started[],
-  finished: ReadonlyMap<string | undefined, TraceEvent>,
+  calls: readonly CallStarted[],
+  finished: ReadonlyMap<string, CallFinished>,
   recorded: RecordedAnswers,
   warn: Warn,
 ) {
   const covered = new Set<string>();
-  const failed: Started[] = [];
+  const failed: CallStarted[] = [];
   for (const start of calls) {
     const end = finished.get(start.invocationId);
     if (start.parentId !== undefined && covered.has(start.parentId)) {
@@ -78,9 +77,14 @@ function recordCalls(
   return failed;
 }
 
-function recordAnswer({ answers, outputs }: RecordedAnswers, { name, input }: Started, end: TraceEvent, warn: Warn) {
+function recordAnswer(
+  { answers, outputs }: RecordedAnswers,
+  { name, input }: CallStarted,
+  end: CallFinished,
+  warn: Warn,
+) {
   const result = end.output?.value;
-  if (!isObject(input?.value) || !isObject(result)) {
+  if (!input?.value || !result) {
     throw unrecorded();
   }
   const key = callKey(name, input.value);
@@ -95,10 +99,10 @@ function recordAnswer({ answers, outputs }: RecordedAnswers, { name, input }: St
   }
 }
 
-function warnFailedCalls(failed: readonly Started[], outputs: ReadonlyMap<string, string>, warn: Warn) {
+function warnFailedCalls(failed: readonly CallStarted[], outputs: ReadonlyMap<string, string>, warn: Warn) {
   // A failed call whose input another call answered is answered with that output when the case replays.
   for (const { name, input } of failed) {
-    const answered = isObject(input?.value) && outputs.has(callKey(name, input.value));
+    const answered = input?.value !== undefined && outputs.has(callKey(name, input.value));
     warn(
       `Warning: a call of ${JSON.stringify(name)} failed, and ` +
         (answered
