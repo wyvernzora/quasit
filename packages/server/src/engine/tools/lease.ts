@@ -10,7 +10,7 @@ const limit = { type: "integer", minimum: 0, maximum: 1000, description: "At mos
 const entries = { type: "array", maxItems: 1000, items: entry };
 const claimed = { type: "array", description: "The values of the entries won, in entry order" };
 
-const claimContract = {
+export const claimContract = {
   name: "lease/claim",
   description:
     "Claim work so that no other run takes it at the same time: tries the entries in order and returns the value, " +
@@ -26,7 +26,7 @@ const claimContract = {
   output: { type: "object", properties: { claimed }, required: ["claimed"], additionalProperties: false },
 };
 
-const releaseContract = {
+export const releaseContract = {
   name: "lease/release",
   description:
     "Release leases that lease/claim took, so that their keys can be claimed again at once. Releasing a key " +
