@@ -56,8 +56,6 @@ export default defineConfig({
           testTimeout: 30_000,
           // Projects with different worker counts cannot run side by side.
           sequence: { groupOrder: 1 },
-          // On DBOS Cloud the SDK takes its database and its exporters from the environment.
-          env: { DBOS__CLOUD: 'false' },
         },
       },
     ],

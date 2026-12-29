@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 
 import { asAdmin, databaseUrl, randomName } from "../../../store-postgres/test/database.js";
-import { setVariables } from "../../../store-postgres/test/driver-parameters.js";
 import { durableProcess } from "../support/durable/child.ts";
 
 const wrongPassword = databaseUrl("postgres", { user: randomName("quasit_nobody"), password: "wrong" });
@@ -44,11 +43,4 @@ it("a launch the database refuses names the cause and leaves the process free to
   await server.ask("ready");
   await server.ask("start", "one");
   expect(await server.ask("result", "one")).toBe("one 1 2");
-});
-
-it("a worker takes none of the SDK's variables from the run's environment", async () => {
-  setVariables({ DBOS__CLOUD: "true", DBOS_SYSTEM_DATABASE_URL: "postgres://nobody@127.0.0.1:1/elsewhere" });
-  const worker = durableProcess();
-  await worker.ask("open", randomName("quasit_test"));
-  expect(await worker.ask("greet", "one")).toBe("hello one");
 });

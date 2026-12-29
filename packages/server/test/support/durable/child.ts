@@ -11,14 +11,13 @@ import type { Answer, Command, Request } from "./process.ts";
 const entry = fileURLToPath(new URL("./process.ts", import.meta.url));
 
 /**
- * Start a process that can open a durable worker, with this one's environment, less the SDK's variables, and the
- * variables given. When the test finishes it is killed, and the database it opened, if it still has it, is dropped.
+ * Start a process that can open a durable worker, with this one's environment and the variables given. When the test
+ * finishes it is killed, and the database it opened, if it still has it, is dropped.
  * `ask` resolves with what the process answers to one command, or rejects with its failure. `output` is what it has
  * written to its console.
  */
 export function durableProcess(variables: Record<string, string | undefined> = {}) {
-  const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith("DBOS"));
-  const child = fork(entry, { env: { ...Object.fromEntries(inherited), ...variables }, silent: true });
+  const child = fork(entry, { env: { ...process.env, ...variables }, silent: true });
   const written: string[] = [];
   for (const stream of [child.stdout, child.stderr]) {
     stream?.on("data", (chunk: Buffer) => {
