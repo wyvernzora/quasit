@@ -37,8 +37,8 @@ test('entry points contain explicit re-exports', () => {
 });
 
 test('module limits count nonblank lines and constructor limits count the full expression', () => {
-  expect(lint('work();\n\n'.repeat(100))).toEqual([]);
-  expect(lint('work();\n'.repeat(101))).toEqual(['max-lines']);
+  expect(lint('work();\n\n'.repeat(250))).toEqual([]);
+  expect(lint('work();\n'.repeat(251))).toEqual(['max-lines']);
   const construct = (lines) => 'new Worker(\n' + 'input,\n'.repeat(lines - 2) + ');';
   expect(lint(construct(30))).toEqual([]);
   expect(lint(construct(31))).toEqual(['quasit/no-large-inline-construct-instantiation']);
