@@ -3,8 +3,11 @@
 Defects and gaps we know about and have decided not to deal with yet. An entry says what happens,
 when it bites and what a fix would be. Remove the entry in the commit that fixes it.
 
-Handling of an edge case goes here rather than into the change that found it, unless the case is
-common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not here.
+A finding goes here rather than into the change that found it, common or not, unless it is critical.
+A critical one loses or corrupts a file, the draft or a run, runs something for real that was not
+marked live, exposes a secret, records a wrong result, crashes the server or blocks a journey; so is
+any fault in how the engine stores a run, runs several at once or recovers one. What is parked here is
+fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROADMAP.md), not here.
 
 ## Core
 
