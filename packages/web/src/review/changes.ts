@@ -1,5 +1,5 @@
 import type { DraftFiles } from "../draft/server.js";
-import type { Files } from "../editor/overlay.js";
+import type { Files } from "../api/client.js";
 import type { FileChange } from "../task/history/file-changes.js";
 
 import type { Owned } from "./owners.js";

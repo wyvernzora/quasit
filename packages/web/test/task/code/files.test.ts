@@ -67,7 +67,7 @@ test("a task the draft deletes inside the directory keeps its files, though the 
 test("Published's texts are unknown until read, and none when they could not be, so the draft's still show", () => {
   expect(publishedTexts({})).toBeUndefined();
   expect(publishedTexts({ error: "invalid" })).toEqual({});
-  expect(publishedTexts({ data: { files: published, overlays: true, save: true }, error: "invalid" })).toBe(published);
+  expect(publishedTexts({ data: { files: published }, error: "invalid" })).toBe(published);
 });
 
 test("a file has the draft's text over Published's, which a change back to it is told by", () => {

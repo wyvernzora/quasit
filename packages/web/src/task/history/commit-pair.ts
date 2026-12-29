@@ -1,5 +1,4 @@
-import { ApiError } from "../../api/client.js";
-import type { Files } from "../../editor/overlay.js";
+import { ApiError, type Files } from "../../api/client.js";
 import { shortCommit } from "../../runs/words.js";
 
 /** The files of a commit and of the one it is compared with, or which of the two has a workspace that does not load. */

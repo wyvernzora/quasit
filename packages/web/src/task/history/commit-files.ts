@@ -1,5 +1,4 @@
-import { get } from "../../api/client.js";
-import type { Files } from "../../editor/overlay.js";
+import { type Files, get } from "../../api/client.js";
 
 /**
  * A reader of commits' files that reads each commit at most once: what it read is kept by the commit's name until

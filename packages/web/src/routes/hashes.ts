@@ -12,11 +12,11 @@ export const unbuilt = ["dashboard", "settings"] as const;
 export type Unbuilt = (typeof unbuilt)[number];
 
 /** The screens whose address is a word alone. */
-const wordScreens = [...unbuilt, "files", "draft"] as const;
+const wordScreens = [...unbuilt, "draft"] as const;
 
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "files" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
+  readonly view: "runs" | "tasks" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
@@ -43,9 +43,10 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after `/history`, or with `?set=<set>`, `#files`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
- * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on its own, so a name or an ID cannot reach
- * another segment. A tab the page does not have is its first, and anything else is the runs view.
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after
+ * `/history`, or with `?set=<set>`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such
+ * as `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
+ * its own, so a name or an ID cannot reach another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
 export function route(hash: string): Route {
   const parsed = parsedHash(hash);

@@ -1,66 +1,4 @@
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  font:
-    14px/1.4 system-ui,
-    sans-serif;
-  color: #1d1d1f;
-}
-
-/* Tailwind's reset turns headings, paragraphs, links and form controls into plain text. The views styled here keep
-   the look they had before it: light, with each control drawn as one. */
-.view {
-  min-height: 100%;
-  color-scheme: light;
-  background: #fff;
-  color: #1d1d1f;
-}
-
-.view h2 {
-  margin: 0.83em 0;
-  font-size: 1.5em;
-  font-weight: bold;
-}
-
-.view h3 {
-  margin: 1em 0;
-  font-size: 1.17em;
-  font-weight: bold;
-}
-
-.view h4 {
-  margin: 1.33em 0;
-  font-weight: bold;
-}
-
-.view p {
-  margin: 1em 0;
-}
-
-.view a {
-  color: #0550ae;
-  text-decoration: underline;
-}
-
-.view :is(button, input, select, textarea) {
-  padding: 1px 6px;
-  font-size: 13.33px;
-  border: 1px solid #767676;
-  border-radius: 3px;
-  background: #fff;
-}
-
-.view button {
-  background: #efefef;
-}
-
-.view :disabled {
-  opacity: 0.5;
-}
-
+/* A model's conversation on a run's page, and the text a page shows as it is. */
 pre {
   white-space: pre-wrap;
   word-break: break-word;
@@ -71,161 +9,18 @@ pre {
   overflow: auto;
 }
 
-.view button {
-  margin: 0 0.25em 0.25em 0;
-}
-
-ul {
-  list-style: none;
-  padding-left: 0;
-  margin: 0;
-}
-
-ul ul {
-  padding-left: 1.2em;
-}
-
-.editor {
-  display: grid;
-  gap: 1em;
-  padding: 1em;
-}
-
-.editor {
-  grid-template-columns: 16em minmax(0, 1fr) 26em;
-}
-
-.view table {
-  border-collapse: collapse;
-  width: 100%;
-}
-
-.view td,
-.view th {
-  text-align: left;
-  padding: 0.2em 0.5em;
-  border-bottom: 1px solid #eee;
-}
-
-.view .selected {
-  background: #dbe9ff;
-}
-
-button.call,
-.files button {
-  border: none;
-  background: none;
-  text-align: left;
-  padding: 0.1em 0.25em;
-  cursor: pointer;
-}
-
-.driver,
-.meta,
-.note,
-.directory,
-.status.off {
-  color: #666;
-}
-
-.error,
-.status.failed,
-.status.interrupted,
-.status.cancelled,
-.status.broken,
-.deleted {
-  color: #b00020;
-}
-
-.status.succeeded,
-.status.on,
-.ok {
-  color: #1a7f37;
-}
-
-.status.running,
-.conflict {
-  color: #9a6700;
-}
-
-.added,
-.changed {
-  font-weight: bold;
-}
-
-.mode {
-  margin-left: 0.5em;
-  padding: 0 0.4em;
-  border-radius: 0.3em;
-  font-size: 0.85em;
-  color: #fff;
-}
-
-.mode.pinned {
-  background: #0969da;
-}
-
-.mode.mocked {
-  background: #8250df;
-}
-
-.mode.live {
-  background: #bf3989;
-}
-
-.mode.refused {
-  background: #6e7781;
-}
-
-.code {
-  border: 1px solid #ccc;
-  margin-bottom: 1em;
-}
-
-.code .cm-editor {
-  max-height: 70vh;
-}
-
-aside label {
-  display: block;
-  margin-bottom: 0.5em;
-}
-
-aside textarea,
-aside input {
-  display: block;
-  width: 100%;
-  font-family: ui-monospace, monospace;
-}
-
-aside section {
-  margin-bottom: 1.5em;
-}
-
 .message strong {
   text-transform: uppercase;
   font-size: 0.8em;
 }
 
-.filters input {
-  width: 10em;
-  max-width: 100%;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5em 1em;
-  margin-bottom: 0.5em;
-}
-
-.commit,
-.code-name {
-  font-family: ui-monospace, monospace;
+.driver {
+  color: #666;
 }
 
 .code-name {
   margin-left: 0.4em;
+  font-family: ui-monospace, monospace;
   color: #b00020;
 }
 
@@ -234,25 +29,6 @@ aside section {
   border: 1px solid currentColor;
   border-radius: 0.3em;
   font-size: 0.85em;
-}
-
-.call.completed .mark {
-  color: #9a6700;
-}
-
-.mode.unlisted {
-  background: #57606a;
-}
-
-/* The four states of a payload look different, and each also says what it is in words. */
-.view .state {
-  font-size: 0.9em;
-  margin: 0.25em 0;
-}
-
-.view .state.absent {
-  color: #666;
-  font-style: italic;
 }
 
 .conversation {
@@ -279,8 +55,4 @@ aside section {
 
 .reply strong {
   font-size: 0.85em;
-}
-
-.usage table {
-  width: auto;
 }

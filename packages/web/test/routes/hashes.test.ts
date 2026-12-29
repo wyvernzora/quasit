@@ -19,13 +19,13 @@ import {
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });
   expect(route("#workflows")).toEqual({ view: "workflows" });
-  expect(route("#files")).toEqual({ view: "files" });
   expect(route("")).toEqual({ view: "runs" });
   expect(route("#runs")).toEqual({ view: "runs" });
   expect(route("#runs/r-1")).toEqual({ view: "runs", runId: "r-1", invocationId: undefined });
   expect(route("#runs/r-1/c-2")).toEqual({ view: "runs", runId: "r-1", invocationId: "c-2" });
   expect(route("#elsewhere/r-1")).toEqual({ view: "runs" });
   expect(route("#editor")).toEqual({ view: "runs" });
+  expect(route("#files")).toEqual({ view: "runs" });
   expect(route("#runs/%E0")).toEqual({ view: "runs" });
 });
 

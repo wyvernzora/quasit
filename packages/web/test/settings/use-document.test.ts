@@ -12,7 +12,6 @@ test("each screen that shows the settings is told apart, so switching between th
   // Notifications lists the document's problems, so opening it reads them again.
   expect(settingsScreen("notifications")).toBe("notifications");
   expect(settingsScreen("draft")).toBe("draft");
-  expect(settingsScreen("files")).toBeUndefined();
   expect(settingsScreen("dashboard")).toBeUndefined();
 });
 
@@ -23,5 +22,5 @@ test("on the connections screen each connection's page is told apart, so opening
   // Every other screen reads it as before, whatever else the address holds.
   expect(settingsKey({ view: "tasks", connection: "crm" })).toBe("tasks");
   expect(settingsKey({ view: "workflows" })).toBe("workflows");
-  expect(settingsKey({ view: "files", connection: "crm" })).toBeUndefined();
+  expect(settingsKey({ view: "dashboard", connection: "crm" })).toBeUndefined();
 });

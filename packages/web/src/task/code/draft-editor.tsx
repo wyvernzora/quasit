@@ -22,7 +22,7 @@ interface Props {
 
 /**
  * The editor fills the Code tab's column and scrolls on its own, in the code view's type, and stays light in either
- * scheme, as the console's other editors do, since its highlighting is drawn for a light page.
+ * scheme, since its highlighting is drawn for a light page.
  */
 const fill = EditorView.theme({
   "&": { height: "100%", fontSize: "12.5px", backgroundColor: "#fff", color: "#000", colorScheme: "light" },
@@ -30,7 +30,7 @@ const fill = EditorView.theme({
 });
 
 /**
- * The Code tab's editor, set up as the console's other editors are. Give it a new `key` for another file. A new `text`
+ * The Code tab's editor. Give it a new `key` for another file. A new `text`
  * from outside, such as a revert or the draft read again, replaces its state when the two differ, history included,
  * so that Undo never brings back a text the page no longer holds; the page's echo of what was typed replaces nothing.
  */

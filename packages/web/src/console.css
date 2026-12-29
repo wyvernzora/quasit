@@ -1,5 +1,5 @@
-/* Tailwind scans only the page's sources. The older views' own rules join Tailwind's base layer after its reset, so
-   they still style those views, and any utility class wins over them. */
+/* Tailwind scans only the page's sources. The page's own rules join Tailwind's base layer after its reset, so any
+   utility class wins over them. */
 @import 'tailwindcss' source('.');
 @import 'tw-animate-css';
 @import './page.css' layer(base);

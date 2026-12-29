@@ -1,4 +1,3 @@
-import type { Files } from "../editor/overlay.js";
 import type { RunEvent } from "../trace/call-tree.js";
 
 import { deadlineMs } from "./paths.js";
@@ -29,11 +28,12 @@ export interface RunAnswer {
   readonly incompleteTail?: true;
 }
 
+/** Task files by their paths from the workspace root, as `GET /files` answers them. */
+export type Files = Readonly<Record<string, string>>;
+
 export interface FilesAnswer {
   readonly files: Files;
   readonly commit?: string;
-  readonly overlays: boolean;
-  readonly save: boolean;
 }
 
 export interface Tool {

@@ -1,4 +1,4 @@
-import type { Files } from "../../editor/overlay.js";
+import type { Files } from "../../api/client.js";
 import { shortName } from "../../tasks/sets.js";
 
 /** A file a commit changed: its label, its name in the task's directory, and its text before and after, when it had one. */

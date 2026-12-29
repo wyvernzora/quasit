@@ -12,7 +12,7 @@ const empty: KeptTest = { input: "{}", answers: {} };
 
 /**
  * What a task's test panel holds as typed: the input, the mode of each target and the answer written for each. The
- * input and the answers of the mocked targets are kept in `localStorage` per task, as the editor keeps its test plan;
+ * input and the answers of the mocked targets are kept in `localStorage` per task;
  * the modes are not, so after a reload a target is mocked when its answer was kept, and otherwise a task runs and a
  * tool is refused. Neither are the targets pinned since a run was chosen, whose answers come from that run.
  */
