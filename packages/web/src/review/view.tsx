@@ -11,10 +11,11 @@ import type { TasksAnswer } from "../tasks/entries.js";
 import { readPublished, usePublished } from "../version/published.js";
 
 import { ReviewBody } from "./body.js";
-import { standing, useFlight } from "./flight/store.js";
+import { dropFocus, standing, useFlight } from "./flight/store.js";
 import { useFlightFocus } from "./flight/use-focus.js";
-import { changedPaths, reviewSub } from "./owners.js";
+import { reviewSub } from "./owners.js";
 import { RefusalBox } from "./refusal-box.js";
+import { reviewed } from "./reviewed.js";
 
 const rereadDraft = () => void loadDraft();
 
@@ -25,12 +26,11 @@ function useReview() {
   const draft = useDraftState();
   useEffect(rereadDraft, []);
   const commit = published.answer?.commit;
-  const listed = tasks.data?.tasks;
-  const owned = useMemo(
-    () => (listed && draft.status === "read" ? changedPaths(draft.files, listed) : undefined),
-    [listed, draft.status, draft.files],
+  const review = useMemo(
+    () => reviewed(commit, draft, tasks),
+    [commit, tasks.data, tasks.error, draft.status, draft.files],
   );
-  return { published, tasks, draft, commit, listed, owned };
+  return { published, tasks, draft, review };
 }
 
 /**
@@ -38,32 +38,35 @@ function useReview() {
  * changes it says there is nothing to publish.
  */
 export function DraftReview({ settings }: { readonly settings: SettingsStore }) {
-  const review = useReview();
-  const { draft, commit, listed, owned } = review;
+  const reads = useReview();
+  const { published, draft, tasks, review } = reads;
   const title = useRef<HTMLHeadingElement>(null);
-  const refusal = standing(useFlight(), draft.version);
+  const flight = useFlight();
+  const refusal = standing(flight, draft, published.answer?.commit);
   useFlightFocus("title", title);
-  const ready = commit !== undefined && listed !== undefined && owned !== undefined;
+  // After the effects of the targets, which run first, being inside this or before it.
+  useEffect(() => {
+    dropFocus(flight, review !== undefined);
+  });
   return (
     <Page label="Draft review">
-      <PageHeader title="Draft review" titleRef={title} sub={ready && reviewSub(commit, owned)} />
-      {!ready ? (
-        waiting(review)
+      <PageHeader title="Draft review" titleRef={title} sub={review && reviewSub(review.commit, review.owned)} />
+      {!review ? (
+        waiting(reads)
       ) : (
         <>
           {draft.error !== undefined && <ReadFailure what="The draft" error={draft.error} onRetry={rereadDraft} />}
-          {owned.length === 0 ? (
+          {review.owned.length === 0 ? (
             <>
               {refusal && <RefusalBox refusal={refusal} />}
               {nothingToPublish}
             </>
           ) : (
             <ReviewBody
-              commit={commit}
+              review={review}
               settings={settings}
-              tasks={listed}
+              tasks={tasks}
               draft={draft}
-              owned={owned}
               refusal={refusal}
               focusTitle={() => title.current?.focus()}
             />
@@ -75,12 +78,9 @@ export function DraftReview({ settings }: { readonly settings: SettingsStore }) 
 }
 
 /** What the screen says until all it stands on is read: which read failed, or that it is being read. */
-function waiting({ published, tasks, draft }: ReturnType<typeof useReview>) {
+function waiting({ published, draft }: ReturnType<typeof useReview>) {
   if (published.error !== undefined) {
     return <ReadFailure what="The version" error={published.error} onRetry={() => void readPublished()} />;
-  }
-  if (tasks.error !== undefined) {
-    return <ReadFailure what="The tasks" error={tasks.error} onRetry={tasks.reload} />;
   }
   return <Reading what="The draft" error={draft.error} onRetry={rereadDraft} />;
 }

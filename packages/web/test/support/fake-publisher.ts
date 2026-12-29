@@ -20,17 +20,20 @@ export interface Waiting {
 /**
  * A server that publishes a draft, as `fetch` for the page's modules. A publish waits in `publishes` for the test, and
  * so does a write in `writes`. Reads are answered at once with `draft` and `commit` as they are then: a read of the
- * draft with the next of `draftReads` first, if any, and a read of the commit only once released while `holdCommit`.
+ * draft with the next of `draftReads` first, if any. While `holdDraft` or `holdCommit`, such a read waits in `drafts` or
+ * `commits` instead.
  */
 export function fakePublisher(draft: HeldDraft) {
   const server = {
     draft,
     commit: draft.base,
     draftReads: [] as Outcome[],
+    holdDraft: false,
     holdCommit: false,
     requests: [] as string[],
     publishes: [] as Waiting[],
     writes: [] as Waiting[],
+    drafts: [] as Waiting[],
     commits: [] as Waiting[],
   };
   const answerCommit = () => ({ status: 200, body: { commit: server.commit } });
@@ -53,6 +56,8 @@ export function fakePublisher(draft: HeldDraft) {
       server.publishes.push(waiting);
     } else if (request === "PUT /draft") {
       server.writes.push(waiting);
+    } else if (request === "GET /draft" && server.holdDraft) {
+      server.drafts.push(waiting);
     } else if (request === "GET /draft") {
       settle(server.draftReads.shift() ?? { status: 200, body: server.draft });
     } else if (server.holdCommit) {

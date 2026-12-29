@@ -2,13 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 
-import { closeUnconfirmed } from "./publish.js";
 import { type Dialog, useFlight } from "./store.js";
 import { dialogWords } from "./words.js";
 
 /**
- * While a publish is in flight or not confirmed, a modal dialog that holds the whole page still: nothing behind it can
- * be typed in, pressed or reached, so the draft cannot change under the request. Escape does not close it.
+ * From a publish or a rebase until what it came to is read, a modal dialog that holds the page still: nothing behind it
+ * can be typed in, pressed or reached, so the draft cannot change under the request. Escape does not close it.
  */
 export function FlightDialog() {
   const { dialog } = useFlight();
@@ -41,27 +40,32 @@ function BlockingDialog({ dialog }: { readonly dialog: Dialog }) {
       onCancel={event => {
         event.preventDefault();
       }}
-      className="m-auto max-w-[420px] rounded-md border-[1.5px] border-draft bg-card p-4 text-foreground outline-none backdrop:bg-black/30"
+      className="m-auto max-w-[420px] rounded-md border-[1.5px] border-draft bg-card p-4 [overflow-wrap:anywhere] text-foreground outline-none backdrop:bg-black/30"
     >
       <div id={id} aria-live="polite" className="flex flex-col gap-2">
         <strong>{title}</strong>
         {body !== undefined && <span>{body}</span>}
       </div>
-      {"again" in dialog && dialogButtons(dialog)}
+      {("again" in dialog || "close" in dialog) && dialogButtons(dialog)}
     </dialog>
   );
 }
 
-/** What can be done about a publish not confirmed, off while the draft is read for it. */
-const dialogButtons = ({ kind, reading, again }: Extract<Dialog, { again: () => void }>) => (
-  <div className="mt-3 flex gap-2">
-    <ConsoleButton look="publish" disabled={reading} onClick={again}>
-      {kind === "unknown" ? "Try again" : "Check again"}
-    </ConsoleButton>
-    {kind === "unconfirmed" && (
-      <ConsoleButton disabled={reading} onClick={closeUnconfirmed}>
-        Close
-      </ConsoleButton>
-    )}
-  </div>
-);
+/** What the dialog offers, off while a read it began is in flight. */
+const dialogButtons = (dialog: Extract<Dialog, { again: () => void } | { close: () => void }>) => {
+  const reading = "reading" in dialog && dialog.reading;
+  return (
+    <div className="mt-3 flex gap-2">
+      {"again" in dialog && (
+        <ConsoleButton look="publish" disabled={reading} onClick={dialog.again}>
+          {dialog.kind === "unread" ? "Try again" : "Check again"}
+        </ConsoleButton>
+      )}
+      {"close" in dialog && (
+        <ConsoleButton disabled={reading} onClick={dialog.close}>
+          Close
+        </ConsoleButton>
+      )}
+    </div>
+  );
+};

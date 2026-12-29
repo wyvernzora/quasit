@@ -96,9 +96,13 @@ export const revertTaskWords = (task: string, count: number) => ({
   done: "Reverted " + task + " to Published.",
 });
 
-/** The question before every change is reverted, counting the tasks that own changed files, and the toast after. */
-export const revertAllWords = (count: number, tasks: number) => ({
+/** The question before every change is reverted, counting the tasks that own changed files when known, and the toast after. */
+export const revertAllWords = (count: number, tasks: number | undefined) => ({
   title: "Revert every change?",
-  body: changedFiles(count) + " in " + counted(tasks, "task") + returns(count) + " This cannot be undone.",
+  body:
+    changedFiles(count) +
+    (tasks === undefined ? "" : " in " + counted(tasks, "task")) +
+    returns(count) +
+    " This cannot be undone.",
   done: "Reverted all changes.",
 });

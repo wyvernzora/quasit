@@ -8,9 +8,9 @@ import { revertAllWords } from "./words.js";
 import { RevertConfirm } from "./revert-confirm.js";
 
 interface Props {
-  /** How many files the draft changes, and how many tasks own any. */
+  /** How many files the draft changes, and how many tasks own any when the tasks are read. */
   readonly count: number;
-  readonly tasks: number;
+  readonly tasks: number | undefined;
   readonly close: () => void;
   /** Whether it stands in a panel, as a button of the panel's, instead of closing the header's menu. */
   readonly inPanel?: boolean;

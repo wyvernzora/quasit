@@ -35,6 +35,9 @@ export const publishedState = () => state;
 /** Published, for a component, which renders again when another commit is shown. */
 export const usePublished = () => useSyncExternalStore(subscribe, publishedState);
 
+/** What a read of the commit came to. */
+type Outcome = CommitAnswer | { readonly error: string };
+
 /** Show `answer`; another commit than the one shown, or one read after a failure, drops all kept until then. */
 function show(answer: CommitAnswer) {
   if (state.answer === undefined && state.error === undefined) {
@@ -45,24 +48,28 @@ function show(answer: CommitAnswer) {
   }
 }
 
-async function readCommit() {
+async function readCommit(): Promise<Outcome> {
   try {
-    show(await get<CommitAnswer>("/commit"));
-  } catch (error) {
+    const answer = await get<CommitAnswer>("/commit");
+    show(answer);
+    return answer;
+  } catch (failed) {
+    const error = describe(failed);
     if (state.answer === undefined) {
-      change({ ...state, error: describe(error) });
+      change({ ...state, error });
     }
+    return { error };
   }
 }
 
 /** The end of the last read asked for, which the next one waits for. */
-let lastRead = Promise.resolve();
+let lastRead: Promise<unknown> = Promise.resolve();
 /** The read that waits for the one in flight; whoever asks meanwhile shares it. */
-let waiting: Promise<void> | undefined;
+let waiting: Promise<Outcome> | undefined;
 
 /**
- * Read `GET /commit` and show what it answers, one read at a time; settles once a read begun after this was asked for
- * has ended. A failed read changes nothing.
+ * Read `GET /commit` and show what it answers, one read at a time; settles on what a read begun after this was
+ * asked for came to. A failed read changes nothing.
  */
 export function readPublished() {
   waiting ??= lastRead.then(() => {
@@ -74,9 +81,7 @@ export function readPublished() {
 }
 
 /** Follow the server to `commit`, which an answer named as the deployed one: read again unless the page shows it. */
-export async function followCommit(commit: string) {
+export async function followCommit(commit: string): Promise<Outcome> {
   await lastRead;
-  if (state.answer?.commit !== commit) {
-    await readPublished();
-  }
+  return state.answer?.commit === commit ? state.answer : readPublished();
 }

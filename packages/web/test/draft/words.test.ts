@@ -95,6 +95,9 @@ test("a revert asks first, counting the files and the tasks, and the toast says 
   expect(revertAllWords(1, 1).body).toBe(
     "1 changed file in 1 task returns to the published version. This cannot be undone.",
   );
+  expect(revertAllWords(2, undefined).body).toBe(
+    "2 changed files return to the published version. This cannot be undone.",
+  );
 });
 
 test("a revert that could not be stored says so, on the header button too", () => {

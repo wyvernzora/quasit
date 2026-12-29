@@ -10,20 +10,22 @@ import { RevertAll } from "../draft/revert-all.js";
 import type { DraftState } from "../draft/store.js";
 import { blockedText } from "../draft/words.js";
 import type { SettingsStore } from "../settings/use-document.js";
-import type { TaskEntry } from "../tasks/entries.js";
 
 import { publish } from "./flight/publish.js";
+import { rebase } from "./flight/rebase.js";
 import type { Refusal } from "./flight/store.js";
+import { useFlightFocus } from "./flight/use-focus.js";
 import { messagePrefill, type Owned } from "./owners.js";
 import { PublishConfirm } from "./publish-confirm.js";
 import { reachedWorkflows, reachText } from "./reach.js";
 import { RefusalBox } from "./refusal-box.js";
+import type { Reviewed, TasksRead } from "./reviewed.js";
 
 interface Props {
+  readonly review: Reviewed;
   readonly settings: SettingsStore;
-  readonly tasks: readonly TaskEntry[];
+  readonly tasks: TasksRead;
   readonly draft: DraftState;
-  readonly owned: readonly Owned[];
   readonly ownerOf: (path: string) => Owned;
   readonly refusal: Refusal | undefined;
   /** Puts the focus on the screen's title, as when the panel goes with the last change. */
@@ -34,29 +36,43 @@ interface Props {
  * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, how to publish or revert the
  * changes, and why the last publish was refused.
  */
-export function PublishPanel({ settings, tasks, draft, owned, ownerOf, refusal, focusTitle }: Props) {
+export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal, focusTitle }: Props) {
+  const { listed, owned } = review;
   const say = useSay();
-  const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], tasks, owned);
+  const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], listed, owned);
+  const blocked = blockedText(draft);
   const labelOf = (path: string) => ownerOf(path).label;
   return (
-    <Panel role="region" aria-label="Publish" className="border-[1.5px] border-dashed border-draft">
+    <Panel
+      role="region"
+      aria-label="Publish"
+      className="border-[1.5px] border-dashed border-draft [overflow-wrap:anywhere]"
+    >
       <PanelTitle>Publish</PanelTitle>
-      {reachLine(settings, workflows)}
+      {reachLine(settings, tasks, workflows)}
       <PublishSteps
-        blocked={blockedText(draft)}
+        blocked={blocked}
         prefill={messagePrefill(owned)}
         onPublish={message => {
-          void publish({ message, files: owned.length, workflows, labelOf, say });
+          void publish({ message, files: owned.length, workflows: workflows ?? [], labelOf, say });
         }}
       >
         <RevertAll
           count={draft.files.size}
-          tasks={changedTasks(draft.files, tasks).rows.length}
+          tasks={listed && changedTasks(draft.files, listed).rows.length}
           close={focusTitle}
           inPanel
         />
       </PublishSteps>
-      {refusal && <RefusalBox refusal={refusal} />}
+      {refusal && (
+        <RefusalBox refusal={refusal}>
+          {refusal.rebase && (
+            <ConsoleButton className="self-start" disabled={blocked !== undefined} onClick={() => void rebase(say)}>
+              Rebase on the latest commit
+            </ConsoleButton>
+          )}
+        </RefusalBox>
+      )}
     </Panel>
   );
 }
@@ -74,6 +90,7 @@ interface StepsProps {
 function PublishSteps({ blocked, prefill, onPublish, children }: StepsProps) {
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  useFlightFocus("publish", button);
   return (
     <>
       <div className="flex flex-wrap gap-2">
@@ -109,12 +126,17 @@ function PublishSteps({ blocked, prefill, onPublish, children }: StepsProps) {
   );
 }
 
-/** Which workflows a publish reaches, once the settings are read, or that they are not. */
-function reachLine({ state: { answer, error }, reload }: SettingsStore, workflows: readonly string[]) {
+/** Which workflows a publish reaches, once the settings are read, or what could not be read to tell. */
+function reachLine(
+  { state: { answer, error }, reload }: SettingsStore,
+  tasks: TasksRead,
+  workflows: readonly string[] | undefined,
+) {
   const again = () => void reload();
   return (
     <>
       {error !== undefined && <ReadFailure what="The settings" error={error} onRetry={again} />}
+      {tasks.error !== undefined && <ReadFailure what="The tasks" error={tasks.error} onRetry={tasks.reload} />}
       {answer !== undefined && <span className="text-ink-2">{reachText(workflows)}</span>}
       {answer === undefined && error === undefined && <Reading what="The settings" error={undefined} onRetry={again} />}
     </>

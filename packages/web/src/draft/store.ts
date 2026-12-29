@@ -69,16 +69,30 @@ export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
 /** Whether the server is known to keep no draft, for a component that need not render again as the draft changes. */
 export const useDraftsOff = () => useSyncExternalStore(subscribe, () => status === "off");
 
+/** A publish or a rebase is in flight, which alone reads the draft until it has settled. */
+let held = false;
+
+/** Leave the reads of the draft to a flight, or let every screen read it again. */
+export function holdDraft(on: boolean) {
+  held = on;
+}
+
 /**
- * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.
- * A failed read keeps what was read before and says why. A draft with changes keeps its `base` through a pull, so no
- * read of it tells that another commit was deployed: each is followed by one of the commit, and settles after it, on
- * what this read answered, whatever was applied since, or nothing when it read none.
+ * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles,
+ * or a publish or a rebase is in flight, which ends with a read of its own.
  */
-export async function loadDraft(): Promise<DraftRead | "off" | { readonly error: string } | undefined> {
-  if (writer.state().saving) {
-    return undefined;
+export async function loadDraft() {
+  if (!held && !writer.state().saving) {
+    await readDraftNow();
   }
+}
+
+/**
+ * Read the draft. A failed read keeps what was read before and says why. A draft with changes keeps its `base` through
+ * a pull, so no read of it tells that another commit was deployed: each is followed by one of the commit, and settles
+ * after it, on what this read answered.
+ */
+export async function readDraftNow(): Promise<DraftRead | "off" | { readonly error: string }> {
   const read = ++clock;
   const answer = await readDraft().catch((failed: unknown) => ({ error: describe(failed) }));
   if (read > applied) {

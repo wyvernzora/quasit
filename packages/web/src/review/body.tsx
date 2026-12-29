@@ -9,23 +9,20 @@ import type { SettingsStore } from "../settings/use-document.js";
 import { commitFiles } from "../task/history/commit-files.js";
 import type { FileChange } from "../task/history/file-changes.js";
 import { FileDiffPanel } from "../task/history/file-diff-panel.js";
-import type { TaskEntry } from "../tasks/entries.js";
 
 import { reviewChanges, showingText } from "./changes.js";
 import { ChangedFiles } from "./changed-files.js";
 import { CheckPanel } from "./check-panel.js";
 import type { Refusal } from "./flight/store.js";
-import { type Owned, ownership } from "./owners.js";
+import { ownership } from "./owners.js";
 import { PublishPanel } from "./publish-panel.js";
+import type { Reviewed, TasksRead } from "./reviewed.js";
 
 interface Props {
-  /** The deployed commit, which the differences are against. */
-  readonly commit: string;
+  readonly review: Reviewed;
   readonly settings: SettingsStore;
-  readonly tasks: readonly TaskEntry[];
+  readonly tasks: TasksRead;
   readonly draft: DraftState;
-  /** The draft's changed paths, sorted, with their owners. */
-  readonly owned: readonly Owned[];
   /** Why the last publish was refused, while the draft is as it was then. */
   readonly refusal: Refusal | undefined;
   readonly focusTitle: () => void;
@@ -36,28 +33,28 @@ interface Props {
  * panel per file as the History tab draws them, all of them or the one chosen.
  */
 export function ReviewBody(props: Props) {
-  const { commit, tasks, draft, owned, refusal } = props;
+  const { review, draft, refusal } = props;
+  const { commit, listed, owned } = review;
   const deployed = useRead(() => commitFiles(commit), commit);
   const [chosen, setChosen] = useState<string>();
   const changes = useMemo(
     () => deployed.data && reviewChanges(owned, draft.files, deployed.data),
     [owned, draft.files, deployed.data],
   );
-  const ownerOf = ownership(draft.files, tasks);
+  const ownerOf = ownership(draft.files, listed ?? []);
   const shown = changes?.find(change => change.name === chosen);
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
       <div role="complementary" aria-label="Draft" className="flex min-w-0 flex-col gap-3.5">
         <PublishPanel {...props} ownerOf={ownerOf} />
-        {changes && (
-          <ChangedFiles
-            changes={changes}
-            chosen={shown?.name}
-            onChoose={name => {
-              setChosen(name === shown?.name ? undefined : name);
-            }}
-          />
-        )}
+        <ChangedFiles
+          owned={owned}
+          changes={changes}
+          chosen={shown?.name}
+          onChoose={name => {
+            setChosen(name === shown?.name ? undefined : name);
+          }}
+        />
         <CheckPanel commit={commit} draft={draft} owned={owned} ownerOf={ownerOf} refused={refusal?.check} />
       </div>
       <section aria-label="Changes" className="flex min-w-0 flex-col gap-3">
