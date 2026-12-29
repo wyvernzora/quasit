@@ -1,9 +1,16 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
-import { asAdmin, databaseUrl, randomName, withPostgres } from "../../../store-postgres/test/database.js";
+import {
+  asAdmin,
+  createDatabase,
+  createRole,
+  databaseUrl,
+  randomName,
+  withPostgres,
+} from "../../../store-postgres/test/database.js";
 import { serveCommand } from "../../src/serve/command.js";
 import { heldResponse } from "../support/api-document.js";
 import { echo, fakeInference, serverWorkspace } from "../support/server-workspace.js";
@@ -37,15 +44,8 @@ withPostgres("secrets with a database", () => {
   const database = randomName("planted_database");
   const planted = [role.user, role.password, database];
 
-  beforeAll(async () => {
-    await asAdmin(`CREATE ROLE ${role.user} LOGIN PASSWORD '${role.password}'`);
-    await asAdmin(`CREATE DATABASE ${database} OWNER ${role.user}`);
-  });
-
-  afterAll(async () => {
-    await asAdmin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-    await asAdmin(`DROP ROLE IF EXISTS ${role.user}`);
-  });
+  beforeAll(() => createRole(role));
+  beforeAll(() => createDatabase(database, `OWNER ${role.user}`));
 
   const quoted = (text: string, more: string[] = []) => [...planted, ...more].filter(secret => text.includes(secret));
 

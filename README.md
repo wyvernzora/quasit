@@ -55,11 +55,15 @@ The [tickets example](examples/tickets/README.md) routes a support ticket throug
 
 Give each source file one responsibility. Keep package entry points to named re-exports and place tests for each behavior in the corresponding package’s `test/` directory. ESLint limits source files to 250 nonblank lines, functions to 40 lines, inline objects to three levels, and `new` expressions to 30 lines. Keep constants next to their consumer until at least two files import them. Run `corepack pnpm exec eslint . --fix` to format TypeScript and group imports.
 
+The check needs a Postgres server, named by an admin URL in `QUASIT_TEST_DATABASE_URL`. Without it the database tests fail. Start a throwaway one with Docker:
+
 ```sh
-corepack pnpm run check
+docker run -d --name quasit-pg-test -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:55432:5432 postgres:19
+QUASIT_TEST_DATABASE_URL=postgres://postgres:<password>@127.0.0.1:55432/postgres corepack pnpm run check
+docker rm -f quasit-pg-test
 ```
 
-The command builds the workspace, runs Vitest and the retention test, and checks ESLint and Prettier. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The retention test runs in its own process (`corepack pnpm run test:retention`). It runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
+The command builds the workspace, runs Vitest and the retention test, and checks ESLint and Prettier. The database tests [create what they need](packages/store-postgres/README.md#tests) on that server and drop it afterwards. Tests use scripted Pi providers and simulated credential refreshes. They need no real provider credentials. The retention test runs in its own process (`corepack pnpm run test:retention`). It runs 3,000 jobs in a disposable directory, checks session cleanup and file creation, and samples heap after GC. It disables the scripted provider's simulated remote prompt cache.
 
 Use `corepack pnpm --filter @quasit/driver-inference run build` for a focused build, `corepack pnpm run clean` to remove compiler outputs, and `corepack pnpm run format:write` to apply formatting. Run `corepack pnpm run hooks:install` to set this checkout's Git hooks path to `.githooks`.
 

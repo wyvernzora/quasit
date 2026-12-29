@@ -1,24 +1,17 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, databaseUrl, limits, randomName, withPostgres } from "./database.js";
+import { asAdmin, createDatabase, createRole, databaseUrl, limits, randomName, withPostgres } from "./database.js";
 
 withPostgres("errors the stores throw", () => {
   const role = { user: randomName("planted_user"), password: randomName("planted_password") };
   const database = randomName("planted_database");
   const task = randomName("planted_task");
 
-  beforeAll(async () => {
-    await asAdmin(`CREATE ROLE ${role.user} LOGIN PASSWORD '${role.password}'`);
-    await asAdmin(`CREATE DATABASE ${database} OWNER ${role.user}`);
-  });
-
-  afterAll(async () => {
-    await asAdmin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-    await asAdmin(`DROP ROLE IF EXISTS ${role.user}`);
-  });
+  beforeAll(() => createRole(role));
+  beforeAll(() => createDatabase(database, `OWNER ${role.user}`));
 
   async function rejection(promise: Promise<unknown>) {
     const error: unknown = await promise.then(

@@ -212,7 +212,7 @@ uses them. Like the lease store, it reads time only from its `now`. Each operati
 
 ## Tests
 
-The normal check runs the tests that need no server: the contract suites of all four stores and the
+Some tests need no server: the contract suites of all four stores and the
 other store tests against PGlite, an embedded Postgres in WebAssembly, and the tests of the write
 queues against a fake `Queryable`. PGlite is a development dependency only and never a store for
 real data: it serves one session in single-user mode, runs with fsync off, and does not lock its
@@ -221,8 +221,10 @@ breaks a `pg` Pool after any failed query, so the tests use a `pg` Client.
 
 The other tests need a real server. Set `QUASIT_TEST_DATABASE_URL` to an admin URL, and each test
 file creates its own database with a random name and drops it afterwards. Without the variable
-those tests are skipped and say so in their names. With `QUASIT_REQUIRE_POSTGRES=1` and no
-variable they fail instead, so CI cannot skip them silently.
+those tests fail before they connect to anything, and so does `corepack pnpm run check`. The URL
+must name a host, a user and a database and have no query; its port defaults to 5432. Those four come
+from the URL alone; what else the driver reads, such as `PGPASSWORD`, `PGOPTIONS`, `PGSSLMODE` or its
+password file, it still reads.
 
 ```sh
 docker run -d --name quasit-pg-test -e POSTGRES_PASSWORD=<password> -p 127.0.0.1:55432:5432 postgres:19

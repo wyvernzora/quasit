@@ -1,17 +1,14 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
 import { codes, QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, databaseUrl, limits, randomName, withPostgres } from "../database.js";
+import { asAdmin, createDatabase, databaseUrl, limits, randomName, withPostgres } from "../database.js";
 
 withPostgres("a database whose encoding is not UTF8", () => {
   const database = randomName("quasit_latin1");
 
-  beforeAll(() =>
-    asAdmin(`CREATE DATABASE ${database} ENCODING 'LATIN1' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`),
-  );
-  afterAll(() => asAdmin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`));
+  beforeAll(() => createDatabase(database, "ENCODING 'LATIN1' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'"));
 
   it("is refused before the schema is applied, leaving no session and no lock", async () => {
     const opening = openPostgres(databaseUrl(database), limits);
