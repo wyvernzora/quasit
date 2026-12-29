@@ -25,7 +25,7 @@ async function page() {
   const say = vi.fn();
   return {
     ...drafts,
-    rebase: () => rebase(say),
+    rebase: (hasCases = false) => rebase(say, hasCases),
     say,
     commit: () => published.publishedState().answer?.commit,
     flight: flight.flightState,
@@ -65,6 +65,15 @@ test("a rebase writes the version and files of the click on the commit the page 
   expect(draftState().version).toBe(9);
   expect(flight()).toEqual({ focus: "publish" });
   expect(say.mock.calls).toEqual([["Rebased on the latest commit.", "draft"]]);
+});
+
+test("the toast asks to run the changed tasks' cases again when they have any", async () => {
+  const { rebase, say } = await page();
+  const done = rebase(true);
+  server.writes[0]?.settle({ status: 200, body: { version: 5, base: deployed } });
+  await done;
+  const text = "Rebased on the latest commit. Run the cases again before you publish.";
+  expect(say.mock.calls).toEqual([[text, "draft"]]);
 });
 
 const unconfirmed = "The server did not confirm the rebase. The draft was read again.";

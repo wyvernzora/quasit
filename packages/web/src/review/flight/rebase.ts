@@ -9,12 +9,13 @@ import { commitNow, draftNow, known } from "./reads.js";
 import { rebaseMoved, rebaseRefusal, rebaseUnconfirmed } from "./refusals.js";
 import { settle, settleRefused } from "./settle.js";
 import { enter } from "./store.js";
+import { rebasedText } from "./words.js";
 
 /**
  * Put the draft as it is now on the commit the page shows, merging nothing: its files stay as they are, over
  * Published's newer ones. The dialog opens before anything is awaited and holds the page still.
  */
-export async function rebase(say: Shown["say"]) {
+export async function rebase(say: Shown["say"], hasCases: boolean) {
   const { version, files } = draftState();
   const base = publishedState().answer?.commit;
   if (!mayStart() || base === undefined) {
@@ -25,7 +26,7 @@ export async function rebase(say: Shown["say"]) {
     async () => {
       await draftNow(known.rebased);
       settle({ focus: "publish" });
-      say("Rebased on the latest commit.", "draft");
+      say(rebasedText(hasCases), "draft");
     },
     (error: unknown) => fail(error, version, base),
   );

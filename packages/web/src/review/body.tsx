@@ -12,6 +12,8 @@ import type { FileChange } from "../task/history/file-changes.js";
 import { FileDiffPanel } from "../task/history/file-diff-panel.js";
 
 import { reviewChanges, showingText } from "./changes.js";
+import { CasesPanel } from "./cases/panel.js";
+import { useReviewCases } from "./cases/use-cases.js";
 import { ChangedFiles } from "./changed-files.js";
 import { CheckPanel } from "./check-panel.js";
 import type { Refusal } from "./flight/store.js";
@@ -30,13 +32,14 @@ interface Props {
 }
 
 /**
- * The review of a draft with changes: the Publish panel, the changed files and the check beside the differences, one
- * panel per file as the History tab draws them, all of them or the one chosen.
+ * The review of a draft with changes: the Publish panel, the changed files, the check and the changed tasks' cases beside
+ * the differences, one panel per file as the History tab draws them, all of them or the one chosen.
  */
 export function ReviewBody(props: Props) {
-  const { review, draft, refusal } = props;
+  const { review, draft, tasks, refusal } = props;
   const { commit, listed, owned } = review;
   const deployed = useRead(() => commitFiles(commit), commit);
+  const cases = useReviewCases(deployed.data, draft.files, tasks);
   const [chosen, setChosen] = useState<string>();
   const changes = useMemo(
     () => deployed.data && reviewChanges(owned, draft.files, deployed.data),
@@ -47,7 +50,7 @@ export function ReviewBody(props: Props) {
   return (
     <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
       <div role="complementary" aria-label="Draft" className="flex min-w-0 flex-col gap-3.5">
-        <PublishPanel {...props} ownerOf={ownerOf} />
+        <PublishPanel {...props} ownerOf={ownerOf} cases={cases} />
         <ChangedFiles
           owned={owned}
           changes={changes}
@@ -57,6 +60,7 @@ export function ReviewBody(props: Props) {
           }}
         />
         <CheckPanel commit={commit} draft={draft} owned={owned} ownerOf={ownerOf} refused={refusal?.check} />
+        <CasesPanel cases={cases} read={tasks.data === undefined ? tasks : deployed} />
       </div>
       <section aria-label="Changes" className="flex min-w-0 flex-col gap-3">
         {changes ? (

@@ -209,6 +209,16 @@ pass" and lists its notes, since a publish is refused for those too. On a server
 `--overlays` it says so, and that publishing checks the draft all the same. While a publish refused
 by the check stands, the panel shows that check.
 
+**Cases** lists the [saved cases](../catalog/README.md#case-files) of each task that owns a changed
+file, as the draft has them, over the files read for the differences. Each row says "Not run",
+"Running", "Passed" or "Failed", with what a failed one got, and "new in this draft" or "changed in
+this draft" when the draft holds the case's file. One that does not parse is listed by its file name,
+never run and not counted. **Run cases on this draft** replays them one at a time, with nothing live,
+and a toast counts how many passed; leaving the review stops waiting for them. It is off while they
+run or none can and, with why, while anything of the draft is not stored. The **Test** tab of a
+[task's page](#tasks) shares the results, and says when one no longer stands. While one is a failure
+**Publish**'s panel says "Some cases fail on this draft.", which keeps nobody from publishing.
+
 **Publish**'s panel names the workflows of the settings document whose task, or a task it reaches
 through bindings, owns a changed file, switched off or not; a workflow that only polls such a task is
 not named. While a task does not load, or the draft deletes one that did not, what it binds is not
@@ -272,6 +282,7 @@ stale. The refusal names the files, once the page has read the deployed commit, 
 on the latest commit**. The server merges nothing and neither does the page: a rebase
 writes the draft's files as they are, with `PUT /draft`, on the commit the page shows, under the same
 dialog and with the same reads after it. It accepts that a publish replaces Published's newer text of those files with the draft's.
+When the changed tasks have cases, the toast after it asks to run them again before publishing.
 Refused because the draft or Published changed again, or because the server is busy, it says so under
 **Rebase refused** and can be tried again; not answered, it says that nothing confirmed it, under
 **Rebase not confirmed**.

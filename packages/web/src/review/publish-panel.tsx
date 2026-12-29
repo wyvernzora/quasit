@@ -10,6 +10,7 @@ import type { DraftState } from "../draft/store.js";
 import { blockedText } from "../draft/words.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
+import { anyFails, type ReviewCase, runnable } from "./cases/listed.js";
 import { publish } from "./flight/publish.js";
 import { rebase } from "./flight/rebase.js";
 import type { Refusal } from "./flight/store.js";
@@ -27,15 +28,17 @@ interface Props {
   readonly draft: DraftState;
   readonly ownerOf: (path: string) => Owned;
   readonly refusal: Refusal | undefined;
+  /** The changed tasks' cases, none until they are read. */
+  readonly cases: readonly ReviewCase[] | undefined;
   /** Puts the focus on the screen's title, as when the panel goes with the last change. */
   readonly focusTitle: () => void;
 }
 
 /**
- * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, how to publish or revert the
- * changes, and why the last publish was refused.
+ * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that cases fail, which keeps nobody
+ * from publishing, how to publish or revert the changes, and why the last publish was refused.
  */
-export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal, focusTitle }: Props) {
+export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal, cases = [], focusTitle }: Props) {
   const { binding, owned } = review;
   const say = useSay();
   const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], binding, owned);
@@ -49,6 +52,7 @@ export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal,
     >
       <PanelTitle>Publish</PanelTitle>
       {reachLine(settings, tasks, workflows)}
+      {anyFails(cases) && casesFail}
       <PublishSteps
         blocked={blocked}
         prefill={messagePrefill(owned)}
@@ -61,7 +65,11 @@ export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal,
       {refusal && (
         <RefusalBox refusal={refusal}>
           {refusal.rebase && (
-            <ConsoleButton className="self-start" disabled={blocked !== undefined} onClick={() => void rebase(say)}>
+            <ConsoleButton
+              className="self-start"
+              disabled={blocked !== undefined}
+              onClick={() => void rebase(say, runnable(cases).length > 0)}
+            >
               Rebase on the latest commit
             </ConsoleButton>
           )}
@@ -70,6 +78,13 @@ export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal,
     </Panel>
   );
 }
+
+const casesFail = (
+  <span className="flex items-center gap-1.5 font-medium text-bad">
+    <Icon name="failed" />
+    Some cases fail on this draft.
+  </span>
+);
 
 interface StepsProps {
   /** Why the draft cannot be published as it stands, or none. */

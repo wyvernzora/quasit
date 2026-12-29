@@ -21,6 +21,10 @@ export const publishedText = (commit: string, files: number, workflows: readonly
 export const lostWithDraft =
   "The server did not confirm the publish and keeps no draft any more, so it is not known whether it was published.";
 
+/** The toast after a rebase, which asks to run the changed tasks' cases again when they have any. */
+export const rebasedText = (hasCases: boolean) =>
+  "Rebased on the latest commit." + (hasCases ? " Run the cases again before you publish." : "");
+
 const dialogs = {
   publishing: { title: "Publishing…", body: "The server checks the draft first." },
   rebasing: { title: "Rebasing…", body: undefined },
