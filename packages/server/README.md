@@ -554,9 +554,11 @@ defaults with the ceilings that the caller gives over them, as they were at admi
 launch can give the run the same. A task's manifest still lowers them as the run goes. Nothing reads them
 yet.
 
-A request that is refused stores nothing. An overlay without a test plan is refused, and so is an unknown
-task. So are a `maxBytes` over 67,108,864, which is core's default, and an input whose text takes more
-than that, whatever the limits: the run's records could not be sure to hold them. A run is also refused, by any task that it reaches and whatever a test plan would answer, for:
+A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
+`maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
+more than that: the run's records could not be sure to hold them. So is an envelope that
+[could not be sealed](#durable-journal-records), above all for the size of its test plan. A run is also
+refused, whatever a test plan would answer, for any of these that it can reach:
 
 - **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
   these. A task of such a name is a task like any other.
@@ -566,9 +568,7 @@ than that, whatever the limits: the run's records could not be sure to hold them
   the tasks' tools. Of a tool that is no task only the name counts, since its driver is not known yet.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
-revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an
-envelope that admission answered, so whoever starts runs from admission must treat a refusal to seal
-as a refusal of the request.
+revision yet, so one that is no longer stored is an `internal` failure.
 
 ### Local changes
 

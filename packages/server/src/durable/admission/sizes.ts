@@ -1,6 +1,8 @@
 import { codes, type JsonObject, limitsFor, QuasitError, type TaskLimits } from "@quasit/core";
 
 import { encodeJson } from "../encode-json.js";
+import { envelopeText, maxEnvelopeBytes } from "../frames/envelope.js";
+import type { EnvelopeBody } from "../frames/kinds.js";
 import { maxRunBytes } from "../journal/ceilings.js";
 import { RecordRefusal } from "../refusal.js";
 
@@ -16,12 +18,21 @@ export function admittedLimits(ceilings: Partial<TaskLimits> | undefined): TaskL
 
 /** Refuse an input that no run may have. One that is only over the run's own limit is core's to refuse. */
 export function refuseLargeInput(input: JsonObject) {
+  recordable("The input", maxRunBytes, () => encodeJson(input, maxRunBytes));
+}
+
+/** Refuse what could not be sealed as an envelope. */
+export function refuseUnsealable(envelope: EnvelopeBody) {
+  recordable("The run with its test plan and tasks", maxEnvelopeBytes, () => envelopeText(envelope));
+}
+
+function recordable(what: string, maxBytes: number, encode: () => string) {
   try {
-    encodeJson(input, maxRunBytes);
+    encode();
   } catch (error) {
     if (error instanceof RecordRefusal) {
-      // It says nothing of the input.
-      const reason = `The input cannot be recorded in ${String(maxRunBytes)} bytes: ${error.message}`;
+      // It says nothing of the content.
+      const reason = `${what} cannot be recorded in ${String(maxBytes)} bytes: ${error.message}`;
       throw new QuasitError(codes.invalid, reason);
     }
     throw error;

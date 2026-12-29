@@ -6,7 +6,7 @@ import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 import { refuseLongNames } from "./names.js";
-import { admittedLimits, refuseLargeInput } from "./sizes.js";
+import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
 
 /** The one task driver that the host of durable runs has. */
 const durableDriver = "typescript";
@@ -38,10 +38,12 @@ export async function admitRun(
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
   refuseLongNames(reached, tasks, limits.maxDepth);
+  const listed = reached.map(({ revision }) => revision);
+  const envelope = { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed } };
+  refuseUnsealable(envelope);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
   await revisions.keep(reached);
-  const listed = reached.map(({ revision }) => revision);
-  return { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed } };
+  return envelope;
 }
 
 async function readWorkspace(catalog: OverlayCatalog, overlay: Overlay | undefined): Promise<TaskSnapshot> {
