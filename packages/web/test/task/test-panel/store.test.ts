@@ -48,28 +48,28 @@ test("a second start while the first waits for its answer sends nothing", async 
 
 test("a started test keeps the targets pinned when it started", async () => {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ runId: "r3" }), { status: 202 })));
-  await startTest("t/pinned", {}, new Set(["kv/get"]));
+  await startTest("t/pinned", { task: "t/pinned" }, new Set(["kv/get"]));
   expect(testsOf("t/pinned")).toEqual([{ n: 1, runId: "r3", pinned: new Set(["kv/get"]) }]);
 });
 
 test("a refused start keeps no test and lets the next one through", async () => {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ code: "invalid" }), { status: 400 })));
-  const refused = await startTest("t/refused", {});
+  const refused = await startTest("t/refused", { task: "t/refused" });
   expect(refused && "error" in refused).toBe(true);
   expect(testsOf("t/refused")).toEqual([]);
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ runId: "r2" }), { status: 202 })));
-  expect(await startTest("t/refused", {})).toEqual({ runId: "r2" });
+  expect(await startTest("t/refused", { task: "t/refused" })).toEqual({ runId: "r2" });
 });
 
 test("an answer with no run in it keeps no test, says one may have started and lets the next one through", async () => {
   const fetch = vi.fn(() => Promise.resolve(new Response("", { status: 202 })));
   vi.stubGlobal("fetch", fetch);
-  const empty = await startTest("t/empty", {});
+  const empty = await startTest("t/empty", { task: "t/empty" });
   expect(empty && "error" in empty && refusalText(empty.error, "t/empty")).toBe(
     "The server did not answer, so a run of empty may have started: look for it in Runs.",
   );
   expect(testsOf("t/empty")).toEqual([]);
-  await startTest("t/empty", {});
+  await startTest("t/empty", { task: "t/empty" });
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -78,7 +78,7 @@ test("an answer that names no run keeps no test and says one may have started", 
     "fetch",
     vi.fn(() => Promise.resolve(Response.json({}, { status: 202 }))),
   );
-  const unnamed = await startTest("t/unnamed", {});
+  const unnamed = await startTest("t/unnamed", { task: "t/unnamed" });
   expect(unnamed && "error" in unnamed && refusalText(unnamed.error, "t/unnamed")).toBe(
     "The server did not answer, so a run of unnamed may have started: look for it in Runs.",
   );

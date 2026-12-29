@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { Diagnostic } from "../../../src/api/check.js";
+import type { Diagnostic } from "@quasit/api";
+
 import {
   diagnosticPlace,
   elsewhereText,

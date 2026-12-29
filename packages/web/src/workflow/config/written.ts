@@ -1,5 +1,6 @@
+import type { Trigger } from "@quasit/api";
+
 import type { Stored } from "../../schema-form/values.js";
-import type { Trigger } from "../../settings/document.js";
 
 import type { WorkflowDraft, WorkflowForm } from "./form.js";
 

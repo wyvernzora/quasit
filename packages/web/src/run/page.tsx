@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { get, type RunAnswer } from "../api/client.js";
-import { runPath } from "../api/paths.js";
+import type { RunAnswer } from "../api/client.js";
+import { readRun } from "../api/runs.js";
 import { writeBanner } from "../trace/call-facts.js";
 import { findCall, runError } from "../trace/failure.js";
 import { usePoll } from "../reads/hooks.js";
@@ -34,7 +34,7 @@ export const runRefreshMs = 2000;
  */
 export function RunPage({ runId, invocationId }: Props) {
   const [running, setRunning] = useState(true);
-  const trace = usePoll(() => get<RunAnswer>(runPath(runId)), runRefreshMs, running, runId);
+  const trace = usePoll(() => readRun(runId), runRefreshMs, running, runId);
   const { sources, load } = useSources(runId);
   const status = trace.data?.run.status;
   if (status !== undefined && (status === "running") !== running) {

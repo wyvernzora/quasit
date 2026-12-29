@@ -1,7 +1,6 @@
-/** Why `GET /tasks` gives a task no `path`: it is mounted, in a directory named `cases`, or too long a path. */
-export type Unlisted = "mounted" | "cases" | "long";
+import type { ListedTaskUnlisted } from "@quasit/api";
 
-const words: Readonly<Record<Unlisted, { readonly chip: string; readonly text: string }>> = {
+const words: Readonly<Record<ListedTaskUnlisted, { readonly chip: string; readonly text: string }>> = {
   mounted: {
     chip: "Files from a mount",
     text: "This task comes from a mount, so its files and history are not shown here.",
@@ -20,5 +19,5 @@ const words: Readonly<Record<Unlisted, { readonly chip: string; readonly text: s
  * What the page says of a task without a `path`, by why it has none: the header's chip, and the sentence its History
  * tab and a workflow's Code tab show instead of files, all from here so that they cannot disagree.
  */
-export const unlistedChip = (unlisted: Unlisted) => words[unlisted].chip;
-export const unlistedText = (unlisted: Unlisted) => words[unlisted].text;
+export const unlistedChip = (unlisted: ListedTaskUnlisted) => words[unlisted].chip;
+export const unlistedText = (unlisted: ListedTaskUnlisted) => words[unlisted].text;

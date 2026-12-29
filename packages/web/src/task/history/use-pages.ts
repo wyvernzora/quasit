@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { describe, get } from "../../api/client.js";
+import * as api from "@quasit/api";
 
-import { answered, asking, type HistoryAnswer, historyStart, nextRead } from "./pages.js";
+import { describe, via } from "../../api/client.js";
+
+import { answered, asking, historyStart, nextRead } from "./pages.js";
 
 /**
  * A task's history from `GET /history`, read only while `shown`: the first page, then each page that holds what the
@@ -13,8 +15,7 @@ export function useHistory(task: string, shown: boolean, wanted: string | undefi
   const ask = useCallback(
     (cursor: string) => {
       setState(previous => asking(previous, cursor));
-      const query = new URLSearchParams({ task, ...(cursor !== "" && { cursor }) });
-      get<HistoryAnswer>("/history?" + query.toString()).then(
+      api.readTaskHistory({ task, ...(cursor !== "" && { cursor }) }, { via }).then(
         page => {
           setState(previous => answered(previous, task, cursor, { page }));
         },

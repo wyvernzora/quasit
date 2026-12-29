@@ -1,3 +1,5 @@
+import type { ReadCommit200 } from "@quasit/api";
+
 import { ConsoleButton } from "../controls/button.js";
 import { loadDraft, retry, type DraftState } from "../draft/store.js";
 import { publishedSub } from "../draft/words.js";
@@ -5,10 +7,10 @@ import { Icon } from "../controls/icon.js";
 import { ReadFailure } from "../controls/read-failure.js";
 
 import { Changes, row } from "./changes.js";
-import { type CommitAnswer, versionText } from "./commit.js";
+import { versionText } from "./commit.js";
 
 export interface Props {
-  readonly answer: CommitAnswer;
+  readonly answer: ReadCommit200;
   readonly draft: DraftState;
   readonly close: () => void;
 }

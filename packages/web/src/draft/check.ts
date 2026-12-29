@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef } from "react";
 
-import { post } from "../api/client.js";
-import type { CheckAnswer } from "../api/check.js";
+import { checkWorkspace, type OverlayBody } from "@quasit/api";
+
+import { via } from "../api/client.js";
 import type { ReadStatus } from "../task/test-panel/run.js";
 
 import { checker } from "./checker.js";
@@ -9,7 +10,7 @@ import type { DraftState } from "./store.js";
 import type { DraftFiles } from "./server.js";
 
 /** What a check or a test sends for the working state: the draft's files when it changes any, else nothing. */
-export const overlayBody = (files: DraftFiles): { overlay?: Record<string, string | null> } =>
+export const overlayBody = (files: DraftFiles): OverlayBody =>
   files.size > 0 ? { overlay: Object.fromEntries(files) } : {};
 
 /** Whether a test may start as the draft and the check stand, or which keeps it waiting. */
@@ -51,7 +52,7 @@ export const checkBody = ({ status, files }: Pick<DraftState, "status" | "files"
 export function useCheck(key: string | undefined, draft: Pick<DraftState, "status" | "files">) {
   const [, render] = useReducer((count: number) => count + 1, 0);
   const made = useRef<ReturnType<typeof checker>>(undefined);
-  made.current ??= checker(body => post<CheckAnswer>("/check", body), render);
+  made.current ??= checker(sent => checkWorkspace(sent, { via }), render);
   const check = made.current;
   const before = useRef<{ key: string; status: string }>(undefined);
   const body = key === undefined ? undefined : checkBody(draft);

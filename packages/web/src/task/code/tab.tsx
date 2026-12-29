@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
-import { type FilesAnswer, get } from "../../api/client.js";
+import * as api from "@quasit/api";
+
+import { via } from "../../api/client.js";
+import { listContracts } from "../../api/workspace.js";
 import { testReadiness, useCheck } from "../../draft/check.js";
 import { workingTasks } from "../../draft/overlay.js";
 import { type DraftState, loadDraft, useDraftState } from "../../draft/store.js";
 import { owningPaths } from "../../tasks/drafted.js";
 import { useWorkingTasks } from "../../tasks/working.js";
-import type { ContractsAnswer } from "../../tasks/may-call.js";
 import type { Problem } from "../../settings/document.js";
 import { TaskTestPanel } from "../test-panel/view.js";
 import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
@@ -38,8 +40,8 @@ interface Props {
  */
 export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) {
   const key = useOpened(shown) ? (commit ?? "") : undefined;
-  const files = useRead(() => get<FilesAnswer>("/files"), key);
-  const contracts = useRead(() => get<ContractsAnswer>("/contracts"), key);
+  const files = useRead(() => api.readWorkspaceFiles({}, { via }), key);
+  const contracts = useRead(listContracts, key);
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });

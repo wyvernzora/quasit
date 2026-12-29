@@ -1,13 +1,14 @@
+import type { Commit } from "@quasit/api";
+
 import { cn } from "../../components/ui/utils.js";
 import { ConsoleButton } from "../../controls/button.js";
 import { Help, Panel, PanelTitle } from "../../controls/panel.js";
 import { shortCommit } from "../../runs/words.js";
 
 import { committedText } from "./commit-time.js";
-import type { HistoryCommit } from "./pages.js";
 
 interface Props {
-  readonly commits: readonly HistoryCommit[];
+  readonly commits: readonly Commit[];
   readonly selected: string | undefined;
   readonly onSelect: (commit: string) => void;
   /** Older commits follow, which the button at the foot reads; `undefined` when none do. */

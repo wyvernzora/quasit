@@ -1,4 +1,4 @@
-import type { CheckAnswer } from "../api/check.js";
+import type { CheckAnswer, OverlayBody } from "@quasit/api";
 
 import { scopeOf } from "./check-pair.js";
 
@@ -34,7 +34,7 @@ export const checkerState = (): CheckerState => ({
 
 /** What a checker sends with and tells of each change. */
 export interface CheckerOptions {
-  readonly send: (body: object) => Promise<CheckAnswer>;
+  readonly send: (body: OverlayBody) => Promise<CheckAnswer>;
   readonly changed: () => void;
   readonly delayMs: number;
 }

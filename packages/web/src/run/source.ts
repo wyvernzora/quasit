@@ -1,7 +1,7 @@
+import type { ReadTaskSource200 } from "@quasit/api";
+
 /** A task's files at a run's commit, as `GET /runs/<runId>/source/<task>` answers them: `task.yaml` first. */
-export interface SourceFiles {
-  readonly files: readonly { readonly name: string; readonly text: string }[];
-}
+export type SourceFiles = Pick<ReadTaskSource200, "files">;
 
 /** The source of a task as loaded for a run: loading, its files, or the server's refusal as text. */
 export type SourceLoad =

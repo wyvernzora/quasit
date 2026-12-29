@@ -1,7 +1,8 @@
+import type { ReadCommit200 } from "@quasit/api";
+
 import type { DraftRead } from "../../draft/server.js";
 import { readDraftNow } from "../../draft/store.js";
 import { shortCommit } from "../../runs/words.js";
-import type { CommitAnswer } from "../../version/commit.js";
 import { readPublished } from "../../version/published.js";
 
 import { type Dialog, enter, flightState } from "./store.js";
@@ -47,8 +48,8 @@ async function insist<T extends object | string>(known: string, what: string, re
 export const draftNow = (known: string) => insist<DraftRead | "off">(known, "The draft", readDraftNow);
 
 /** Show the commit the server runs now, or one it is known to run. */
-export const commitNow = (known: string, read: () => Promise<CommitAnswer | Failure> = readPublished) =>
-  insist<CommitAnswer>(known, "The deployed commit", read);
+export const commitNow = (known: string, read: () => Promise<ReadCommit200 | Failure> = readPublished) =>
+  insist<ReadCommit200>(known, "The deployed commit", read);
 
 /** What is known of a publish or a rebase while what it changed is not read. */
 export const known = {

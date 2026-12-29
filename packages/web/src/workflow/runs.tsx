@@ -1,27 +1,26 @@
-import { get, type RunSummary } from "../api/client.js";
+import { listRuns, readRunStats } from "../api/runs.js";
 import { usePoll } from "../reads/hooks.js";
 import { Panel, PanelTitle } from "../controls/panel.js";
 import { ReadFailure } from "../controls/read-failure.js";
 import { RunChart } from "../runs/chart-view.js";
 import { RunListSection } from "../runs/list-section.js";
-import type { RunStats } from "../runs/metrics.js";
-import { anyRun, statsPath } from "../runs/query.js";
+import { anyRun, queryKey, statsQuery } from "../runs/query.js";
 import { listRefreshMs, useRunList } from "../runs/use-list.js";
 import { daySum } from "../workflows/words.js";
 
 /** The figures of a workflow's runs over the last 24 hours, or why they could not be read, read again while `active`. */
 export function useDayStats(workflow: string, active: boolean) {
-  const path = statsPath({ ...anyRun, workflow }, "24h");
-  return usePoll(() => get<RunStats>(path), listRefreshMs, active, path);
+  const query = statsQuery({ ...anyRun, workflow }, "24h");
+  return usePoll(() => readRunStats(query), listRefreshMs, active, queryKey(query));
 }
 
 export type DayStats = ReturnType<typeof useDayStats>;
 
 /** When the workflow's newest failed run started, read, and read again while `active`, only when the day had one. */
 function useLoneFailure(workflow: string, lone: boolean, active: boolean) {
-  const path = "/runs?" + new URLSearchParams({ workflow, status: "failed", limit: "1" }).toString();
-  const load = () => (lone ? get<{ runs: RunSummary[] }>(path) : Promise.resolve({ runs: [] }));
-  const newest = usePoll(load, listRefreshMs, active && lone, lone ? path : "");
+  const query = { workflow, status: "failed", limit: 1 } as const;
+  const load = () => (lone ? listRuns(query) : Promise.resolve({ runs: [] }));
+  const newest = usePoll(load, listRefreshMs, active && lone, lone ? queryKey(query) : "");
   return lone ? newest.data?.runs[0]?.startedAt : undefined;
 }
 

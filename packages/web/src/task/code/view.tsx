@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 
-import type { FilesAnswer } from "../../api/client.js";
-import type { CheckAnswer } from "../../api/check.js";
+import type { CheckAnswer, ReadWorkspaceFiles200 } from "@quasit/api";
+
 import { type DraftState, useDraftState } from "../../draft/store.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
@@ -35,7 +35,7 @@ export interface CheckRead extends ReadState<CheckAnswer> {
 interface Props {
   readonly task: TaskEntry;
   readonly commit: string | undefined;
-  readonly files: ReadState<FilesAnswer>;
+  readonly files: ReadState<ReadWorkspaceFiles200>;
   readonly check: CheckRead;
   /** What the check found that is the task's own, and how many errors lie elsewhere. */
   readonly found: TaskProblems;

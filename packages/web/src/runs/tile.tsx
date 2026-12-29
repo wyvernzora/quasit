@@ -1,3 +1,5 @@
+import type { RunStatus } from "@quasit/api";
+
 import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
 
@@ -5,7 +7,7 @@ import type { Tile } from "./metrics.js";
 
 const marks = { failed: "text-bad", ok: "text-ok", running: "text-run" } as const;
 
-export function TileView({ tile, first, onShow }: { tile: Tile; first: boolean; onShow: (status: string) => void }) {
+export function TileView({ tile, first, onShow }: { tile: Tile; first: boolean; onShow: (status: RunStatus) => void }) {
   const { title, value, sub, mark, show } = tile;
   return (
     <div className={cn("flex min-w-0 flex-col gap-[3px] px-3.5 py-2.5", !first && "border-l border-hairline")}>

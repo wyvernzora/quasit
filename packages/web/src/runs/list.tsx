@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { get } from "../api/client.js";
+import type { RunStatus } from "@quasit/api";
+
+import { readRunStats } from "../api/runs.js";
 import { usePoll } from "../reads/hooks.js";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { publishedTasks } from "../tasks/working.js";
@@ -8,8 +10,7 @@ import { publishedTasks } from "../tasks/working.js";
 import { MetricsPanel } from "./metrics-panel.js";
 import { RunFilterBar } from "./filter-bar.js";
 import { RunListSection } from "./list-section.js";
-import type { RunStats } from "./metrics.js";
-import { anyRun, type Period, type RunFilters, statsPath } from "./query.js";
+import { anyRun, type Period, queryKey, type RunFilters, statsQuery } from "./query.js";
 import { listRefreshMs, useRunList } from "./use-list.js";
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   /** The workflow the address narrows the list to, which replaces the filters when it changes. */
   readonly workflow: string | undefined;
   /** The status the address narrows the list to, which replaces the filters when it changes. */
-  readonly status: string | undefined;
+  readonly status: RunStatus | undefined;
   /** The workflows of the settings document, for the Workflow filter. */
   readonly workflows: readonly { readonly id: string; readonly name: string }[];
 }
@@ -33,7 +34,7 @@ function useTaskNames(active: boolean) {
   return tasks.data?.tasks.map(task => task.name) ?? [];
 }
 
-function useRunFilters(workflow: string | undefined, status: string | undefined) {
+function useRunFilters(workflow: string | undefined, status: RunStatus | undefined) {
   const [filters, setFilters] = useState<RunFilters>(anyRun);
   const [period, setPeriod] = useState<Period>("24h");
   const named = workflow !== undefined || status !== undefined;
@@ -61,8 +62,8 @@ const isUnfiltered = (filters: RunFilters) =>
  */
 export function RunsList({ active, workflow, status, workflows }: Props) {
   const { filters, period, setPeriod, change } = useRunFilters(workflow, status);
-  const statsAt = statsPath(filters, period);
-  const stats = usePoll(() => get<RunStats>(statsAt), listRefreshMs, active, statsAt);
+  const figures = statsQuery(filters, period);
+  const stats = usePoll(() => readRunStats(figures), listRefreshMs, active, queryKey(figures));
   const tasks = useTaskNames(active);
   const list = useRunList(filters, active);
   const unfiltered = isUnfiltered(filters);

@@ -1,9 +1,10 @@
-import type { FilesAnswer } from "../../api/client.js";
+import type { ReadWorkspaceFiles200 } from "@quasit/api";
+
 import type { Workflow } from "../../settings/document.js";
 import { shortName } from "../../tasks/sets.js";
 
 /** The implementation of the task at `path`: its `task.ts`, else its `task.md`, as it is labelled and its text. */
-export function codeFile(path: string, files: FilesAnswer["files"]) {
+export function codeFile(path: string, files: ReadWorkspaceFiles200["files"]) {
   for (const name of ["task.ts", "task.md"]) {
     const text = files[path + "/" + name];
     if (text !== undefined) {

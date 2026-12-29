@@ -1,19 +1,13 @@
 import { expect, test } from "vitest";
 
-import {
-  answered,
-  asking,
-  comparedWith,
-  type HistoryCommit,
-  historyStart,
-  nextRead,
-  selection,
-} from "../../../src/task/history/pages.js";
+import type { Commit } from "@quasit/api";
+
+import { answered, asking, comparedWith, historyStart, nextRead, selection } from "../../../src/task/history/pages.js";
 import { committedText } from "../../../src/task/history/commit-time.js";
 
 /** Full object names of one repeated character, as the address must give a commit. */
 const [A, B, C, D] = ["a", "b", "c", "d"].map(name => name.repeat(40)) as [string, string, string, string];
-const commit = (name: string): HistoryCommit => ({ commit: name, message: "Change " + name, committedAt: 1 });
+const commit = (name: string): Commit => ({ commit: name, message: "Change " + name, committedAt: 1 });
 
 const first = answered(asking(historyStart("t"), ""), "t", "", {
   page: { commits: [commit(C), commit(B)], cursor: B },

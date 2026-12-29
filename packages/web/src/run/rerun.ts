@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import { describe, post, type RunSummary, unanswered } from "../api/client.js";
+import { describe, type RunSummary, unanswered } from "../api/client.js";
+import { startRun } from "../api/runs.js";
 import { route } from "../routes/hashes.js";
 import { mayHaveStartedText } from "../runs/words.js";
 import { shortName } from "../tasks/sets.js";
@@ -35,7 +36,7 @@ export function rerun(run: RunSummary, input: unknown): Promise<RerunOutcome> {
   if (held) {
     return held;
   }
-  const request = post<{ runId?: string }>("/runs", { task: run.task, input })
+  const request = startRun({ task: run.task, input })
     .then(({ runId }): RerunOutcome => (runId === undefined ? { unanswered: true } : { runId }))
     // Also an answer that is not JSON; like one that names no run, it may still have started one.
     .catch((refusal: unknown): RerunOutcome =>

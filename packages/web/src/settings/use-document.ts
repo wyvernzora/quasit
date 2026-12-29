@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
-import { describe, get, put } from "../api/client.js";
+import { describe } from "../api/client.js";
+import { readSettings, writeSettings } from "../api/settings.js";
 import type { Route } from "../routes/hashes.js";
 
-import type { SettingsAnswer } from "./document.js";
 import {
   mayRead,
   read,
@@ -36,7 +36,7 @@ export function settingsKey(at: Pick<Route, "view" | "connection">) {
 export function useSettings(screen: string | undefined, round: number) {
   const [state, setState] = useState<WorkflowsState>({});
   const load = () =>
-    get<SettingsAnswer>("/settings").then(
+    readSettings().then(
       (answer): ReadOutcome => {
         setState(previous => read(previous, { answer }));
         return { answer };
@@ -62,9 +62,9 @@ export function useSettings(screen: string | undefined, round: number) {
    * one held. A write the server did not answer may have been stored, so it reads the document again too and settles
    * with that read, so that what the caller enables next stands on what the server holds.
    */
-  const write = (body: { readonly version: number; readonly settings: object }) => {
+  const write = (body: Parameters<typeof writeSettings>[0]) => {
     setState(writing);
-    return put<SettingsAnswer>("/settings", body).then(
+    return writeSettings(body).then(
       (answer): WriteOutcome => {
         setState({ answer });
         return { answer };

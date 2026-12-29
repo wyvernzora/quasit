@@ -1,5 +1,6 @@
+import type { CheckAnswer, OverlayBody } from "@quasit/api";
+
 import { ApiError, describe } from "../api/client.js";
-import type { CheckAnswer } from "../api/check.js";
 
 import { pairOf } from "./check-pair.js";
 import { type CheckerOptions, type CheckerState, checkerState, offText, shownState } from "./check-state.js";
@@ -23,7 +24,7 @@ function sendWanted(state: CheckerState, options: CheckerOptions) {
   const reloadsAtSend = state.reloads;
   state.inFlight = true;
   state.due = false;
-  send((JSON.parse(pair) as [string, object])[1])
+  send((JSON.parse(pair) as [string, OverlayBody])[1])
     .then(
       answer => {
         state.data = answer;
@@ -72,7 +73,7 @@ function want(state: CheckerState, options: CheckerOptions, pair: string | undef
  * only when its request was made for exactly the pair the caller wants as it renders, and after `reload` only once a
  * request sent after it answers; meanwhile the last answer of the same scope shows, and a failure alone.
  */
-export function checker(send: (body: object) => Promise<CheckAnswer>, changed: () => void, delayMs = 1000) {
+export function checker(send: (body: OverlayBody) => Promise<CheckAnswer>, changed: () => void, delayMs = 1000) {
   const state = checkerState();
   const options = { send, changed, delayMs };
   return {

@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 
-import { describe, get } from "../api/client.js";
-import { named } from "../api/paths.js";
+import { describe } from "../api/client.js";
+import { readTaskSource } from "../api/runs.js";
 
-import { noSources, type SourceFiles, type SourceLoad, type Sources, withSource } from "./source.js";
+import { noSources, type SourceLoad, type Sources, withSource } from "./source.js";
 
 /**
  * The sources of a run's tasks, each loaded once on request and kept by task name for as long as the run is open, so
@@ -22,7 +22,7 @@ export function useSources(runId: string) {
         setSources(now => withSource(now, task, loaded));
       };
       keep({ loading: true });
-      get<SourceFiles>(named("/runs/" + encodeURIComponent(runId) + "/source/", task)).then(
+      readTaskSource(runId, task).then(
         ({ files }) => {
           keep({ files });
         },

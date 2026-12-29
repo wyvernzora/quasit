@@ -1,34 +1,11 @@
-/** A workflow's trigger, as the settings document holds it: a source, and an interval for a task source. */
-export interface Trigger {
-  readonly source: string;
-  readonly every?: number;
-  readonly with?: Readonly<Record<string, unknown>>;
-  readonly overlap?: boolean;
-}
+import type { SettingsProblem as Problem, Workflow } from "@quasit/api";
 
-/** A workflow of the settings document. Any other field the server keeps is carried along untouched. */
-export interface Workflow {
-  readonly id: string;
-  readonly name: string;
-  readonly task: string;
-  readonly trigger: Trigger;
-  readonly input?: Readonly<Record<string, unknown>>;
-  readonly enabled: boolean;
-  /** The folder people file it under, its parts joined by `/`; a workflow without one is unsorted. */
-  readonly folder?: string;
-}
+export type { Problem, Workflow };
 
 /** The settings document: the workflows, and connections and server settings this page only sends back. */
 export interface Settings {
   readonly workflows: readonly Workflow[];
   readonly [key: string]: unknown;
-}
-
-/** Something the server holds and cannot run, at a JSON path of the request it was given. */
-export interface Problem {
-  readonly path: string;
-  readonly code: string;
-  readonly message: string;
 }
 
 /** What `GET /settings` and a stored `PUT /settings` answer. */

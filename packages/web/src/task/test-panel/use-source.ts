@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
-import { get, type RunAnswer } from "../../api/client.js";
-import { runPath } from "../../api/paths.js";
+import type { RunAnswer } from "../../api/client.js";
+import { readRun } from "../../api/runs.js";
 import { useRead } from "../../reads/use-read.js";
 
 import { runSource, type Source } from "./recorded.js";
@@ -23,7 +23,7 @@ const isRun = (answer: unknown): answer is RunAnswer =>
  * its first call.
  */
 export const loadSource = (runId: string) =>
-  get<unknown>(runPath(runId)).then(answer => {
+  readRun(runId).then((answer: unknown) => {
     if (!isRun(answer)) {
       throw new TypeError("The answer is not a run.");
     }

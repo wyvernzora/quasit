@@ -1,20 +1,12 @@
+import type { ListSecrets200 } from "@quasit/api";
+
 import type { ContractsAnswer } from "../tasks/may-call.js";
 import type { Problem } from "../settings/document.js";
 
 import { connectionTools } from "./entries.js";
 
-/** A secret as `GET /secrets` lists it: never its value, only when it was last set and whether it can be read. */
-export interface SecretEntry {
-  readonly name: string;
-  readonly updatedAt: number;
-  readonly unreadable?: true;
-}
-
-/** What `GET /secrets` answers: whether the server keeps secrets, and the ones it keeps. */
-export interface SecretsAnswer {
-  readonly enabled: boolean;
-  readonly secrets: readonly SecretEntry[];
-}
+/** What `GET /secrets` answers: whether the server keeps secrets, and the ones it keeps, never a value. */
+export type SecretsAnswer = ListSecrets200;
 
 /** A secret a connection names, as the server holds it: set when, not set, or set and unreadable. */
 export type SecretState =

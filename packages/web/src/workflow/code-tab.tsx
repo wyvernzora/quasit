@@ -1,4 +1,5 @@
-import type { FilesAnswer } from "../api/client.js";
+import type { ReadWorkspaceFiles200 } from "@quasit/api";
+
 import { Chip } from "../controls/chip.js";
 import { CodeLines } from "../code/blocks.js";
 import { cn } from "../components/ui/utils.js";
@@ -18,7 +19,7 @@ interface Props {
   /** The task it starts, `undefined` when the server lists none of that name. */
   readonly task: TaskEntry | undefined;
   /** The workspace's files, until they and the tasks are read `undefined`. */
-  readonly files: FilesAnswer | undefined;
+  readonly files: ReadWorkspaceFiles200 | undefined;
   readonly error: string | undefined;
   /** Read the tasks and the files again. */
   readonly onRetry: () => void;

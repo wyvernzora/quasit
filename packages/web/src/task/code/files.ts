@@ -1,4 +1,5 @@
-import type { FilesAnswer } from "../../api/client.js";
+import type { ReadWorkspaceFiles200 } from "@quasit/api";
+
 import { workingTasks } from "../../draft/overlay.js";
 import type { DraftFiles } from "../../draft/server.js";
 import { owningPaths } from "../../tasks/drafted.js";
@@ -32,7 +33,7 @@ export interface FileSources {
  * Published's texts as read: none until they are, as a change back to one could not be told, and empty when they could
  * not be, so that what the draft holds can still be repaired.
  */
-export const publishedTexts = ({ data, error }: { readonly data?: FilesAnswer; readonly error?: string }) =>
+export const publishedTexts = ({ data, error }: { readonly data?: ReadWorkspaceFiles200; readonly error?: string }) =>
   data?.files ?? (error === undefined ? undefined : {});
 
 /** The task's `task.ts`, else its `task.md`. */

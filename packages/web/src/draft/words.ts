@@ -1,6 +1,8 @@
+import type { ReadCommit200 } from "@quasit/api";
+
 import { describe, unanswered } from "../api/client.js";
 import { shortCommit } from "../runs/words.js";
-import { type CommitAnswer, versionText } from "../version/commit.js";
+import { versionText } from "../version/commit.js";
 import { refusedText } from "../workflows/actions.js";
 
 import type { DraftState } from "./store.js";
@@ -72,7 +74,7 @@ export const fileCount = (count: number) => counted(count, "file");
  */
 export function buttonWords(
   { files, failure, reverting }: Pick<DraftState, "files" | "failure" | "reverting">,
-  answer: CommitAnswer,
+  answer: ReadCommit200,
 ) {
   const { label, commit } = versionText(answer);
   const words =

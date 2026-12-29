@@ -1,3 +1,5 @@
+import type { RunStatus } from "@quasit/api";
+
 import { cn } from "../components/ui/utils.js";
 import { ConsoleButton } from "../controls/button.js";
 import { Panel, PanelTitle } from "../controls/panel.js";
@@ -15,7 +17,7 @@ interface Props {
   readonly period: Period;
   readonly onPeriod: (period: Period) => void;
   /** Narrows the table below to runs with a status. */
-  readonly onShow: (status: string) => void;
+  readonly onShow: (status: RunStatus) => void;
 }
 
 function panelHeading(period: Period, onPeriod: (period: Period) => void) {
@@ -46,7 +48,7 @@ function panelHeading(period: Period, onPeriod: (period: Period) => void) {
   );
 }
 
-function figures(stats: RunStats, period: Period, onShow: (status: string) => void) {
+function figures(stats: RunStats, period: Period, onShow: (status: RunStatus) => void) {
   return (
     <>
       <div className="grid grid-cols-4 rounded-md border">

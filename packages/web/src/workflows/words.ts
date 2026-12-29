@@ -1,4 +1,5 @@
-import type { Trigger } from "../settings/document.js";
+import type { Trigger } from "@quasit/api";
+
 import { count } from "../runs/metrics.js";
 import { startedText } from "../runs/words.js";
 import { shortName } from "../tasks/sets.js";

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-import { describe, get } from "../api/client.js";
-import type { ContractsAnswer } from "../tasks/may-call.js";
+import * as api from "@quasit/api";
+
+import { describe, via } from "../api/client.js";
+import { listContracts } from "../api/workspace.js";
 import type { Outcome } from "../reads/poll-state.js";
 import { publishedTasks } from "../tasks/working.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
-import type { SecretsAnswer } from "./state.js";
 import { readAll } from "./check.js";
 
 /** One read: its latest answer, why the latest failed, and whether one is in flight. */
@@ -52,8 +53,8 @@ function useLoad<T>(read: () => Promise<T>) {
  * them on `refreshRest`, for when a write's `409` has read the settings again already; never on a timer.
  */
 export function useConnectionReads(settings: SettingsStore, opened: string | undefined) {
-  const secrets = useLoad(() => get<SecretsAnswer>("/secrets"));
-  const contracts = useLoad(() => get<ContractsAnswer>("/contracts"));
+  const secrets = useLoad(() => api.listSecrets({ via }));
+  const contracts = useLoad(listContracts);
   const tasks = useLoad(publishedTasks);
   const refresh = () =>
     readAll({ settings: settings.reload, contracts: contracts.load, secrets: secrets.load, tasks: tasks.load });

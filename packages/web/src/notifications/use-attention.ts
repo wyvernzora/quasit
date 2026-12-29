@@ -1,22 +1,21 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import { get, type RunAnswer, type RunSummary } from "../api/client.js";
-import { runPath } from "../api/paths.js";
+import { listRuns, readRun } from "../api/runs.js";
 
-import { failedRunsPath } from "./attention.js";
+import { failedRuns } from "./attention.js";
 import { attentionStore, unseen } from "./store.js";
 import { detailReader } from "./details.js";
 
 /** The page's one store of the failed runs that need attention, which the badge and the Notifications screen share. */
 export const attention = attentionStore({
-  load: () => get<{ readonly runs: readonly RunSummary[] }>(failedRunsPath),
+  load: () => listRuns(failedRuns),
   now: Date.now,
   visible: () => document.visibilityState === "visible",
   storage: localStorage,
 });
 
 /** The details of the failed runs the Notifications screen lists, each read once while the page is loaded. */
-export const details = detailReader(runId => get<RunAnswer>(runPath(runId)));
+export const details = detailReader(readRun);
 
 /** What the store holds of the failed runs that need attention, drawing again as it changes. */
 export const useAttention = () => useSyncExternalStore(attention.subscribe, attention.snapshot);

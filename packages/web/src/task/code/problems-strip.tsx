@@ -1,4 +1,5 @@
-import type { Diagnostic } from "../../api/check.js";
+import type { Diagnostic } from "@quasit/api";
+
 import { Icon } from "../../controls/icon.js";
 import { ReadFailure, Reading } from "../../controls/read-failure.js";
 import { codeHash } from "../../routes/hashes.js";

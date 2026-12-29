@@ -52,7 +52,7 @@ export function RunFilterBar({ filters, onChange, workflows, tasks }: Props) {
         value={filters.status}
         options={[["", "Any status"], ...filterStatuses.map(status => [status, statusLook(status).word] as const)]}
         onChange={status => {
-          onChange({ status });
+          onChange({ status: status as RunFilters["status"] });
         }}
       />
       <Field

@@ -1,18 +1,13 @@
-import { get, type RunSummary } from "../api/client.js";
+import * as api from "@quasit/api";
+
+import { type RunSummary, via } from "../api/client.js";
+import { listRuns } from "../api/runs.js";
 import { usePoll } from "../reads/hooks.js";
 import { listRefreshMs } from "../runs/use-list.js";
 
-/** What `GET /workflows/state` holds for a workflow: its last poll and when the scheduler next ticks it. */
-interface TickState {
-  readonly id: string;
-  readonly polledAt?: number;
-  readonly error?: string;
-  readonly nextAt?: number;
-}
-
 /** The newest run of a workflow, read as the first of a page of one. */
 const newest = (id: string) =>
-  get<{ runs: readonly RunSummary[] }>("/runs?" + new URLSearchParams({ workflow: id, limit: "1" }).toString()).then(
+  listRuns({ workflow: id, limit: 1 }).then(
     page => page.runs[0] ?? null,
     () => undefined,
   );
@@ -23,12 +18,7 @@ const newest = (id: string) =>
  * the workflow started none, and `undefined` until it is read or when it could not be.
  */
 export function useWorkflowLive(ids: readonly string[], active: boolean) {
-  const ticks = usePoll(
-    () => get<{ workflows: readonly TickState[] }>("/workflows/state"),
-    listRefreshMs,
-    active,
-    "workflow-state",
-  );
+  const ticks = usePoll(() => api.readWorkflowStates({ via }), listRefreshMs, active, "workflow-state");
   const runs = usePoll(() => Promise.all(ids.map(newest)), listRefreshMs, active, "newest:" + ids.join(","));
   return {
     nextAt: (id: string) => ticks.data?.workflows.find(each => each.id === id)?.nextAt,

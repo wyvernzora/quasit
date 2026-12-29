@@ -1,5 +1,7 @@
 import { type KeyboardEvent, useState } from "react";
 
+import type { ReadCommit200 } from "@quasit/api";
+
 import { cn } from "../components/ui/utils.js";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover.js";
 import { type DraftState, loadDraft, useDraftState } from "../draft/store.js";
@@ -7,7 +9,6 @@ import { buttonWords } from "../draft/words.js";
 import { Icon } from "../controls/icon.js";
 
 import { VersionItems } from "./items.js";
-import type { CommitAnswer } from "./commit.js";
 import { usePublished } from "./published.js";
 
 /** Arrow keys, Home and End move between the menu's entries and a confirm's buttons, as in a menu. */
@@ -79,7 +80,7 @@ function versionTrigger({ draft: changed, failed, label, sub }: ReturnType<typeo
 }
 
 /** The menu: the version's entries. */
-function versionContent(answer: CommitAnswer, draft: DraftState, onClose: () => void) {
+function versionContent(answer: ReadCommit200, draft: DraftState, onClose: () => void) {
   return (
     <PopoverContent
       role="menu"

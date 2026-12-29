@@ -1,11 +1,12 @@
+import type { ListRunsParams } from "@quasit/api";
+
 import type { RunSummary } from "../api/client.js";
 
 /** How many failed runs one read asks for, newest first. */
 export const attentionLimit = 100;
 
 /** The read of the failed runs that need attention: the newest failed runs that are not tests. */
-export const failedRunsPath =
-  "/runs?" + new URLSearchParams({ status: "failed", test: "false", limit: String(attentionLimit) }).toString();
+export const failedRuns: ListRunsParams = { status: "failed", test: "false", limit: attentionLimit };
 
 /** The start of the day `now` falls in: the browser's local midnight. */
 export const dayStart = (now: number) => new Date(now).setHours(0, 0, 0, 0);

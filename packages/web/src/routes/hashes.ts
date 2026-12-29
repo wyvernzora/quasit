@@ -1,3 +1,5 @@
+import type { RunStatus } from "@quasit/api";
+
 import { notificationsRoute, runsRoute } from "./queries.js";
 import { type WorkflowTab, workflowsRoute } from "./workflows.js";
 import { type TaskTab, tasksRoute } from "./tasks.js";
@@ -29,7 +31,7 @@ export interface Route {
   readonly invocationId?: string | undefined;
   /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
   readonly workflow?: string;
-  readonly status?: string;
+  readonly status?: RunStatus;
   readonly show?: "problems" | "failed";
   /** The workflow whose page is open, by its ID, or "new" for a workflow not saved yet. */
   readonly id?: string;

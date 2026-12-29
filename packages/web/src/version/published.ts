@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from "react";
 
-import { describe, get } from "../api/client.js";
-import { forgetCommitFiles } from "../task/history/commit-files.js";
+import * as api from "@quasit/api";
 
-import type { CommitAnswer } from "./commit.js";
+import { describe, via } from "../api/client.js";
+import { forgetCommitFiles } from "../task/history/commit-files.js";
 
 /**
  * Published as the page shows it: what `GET /commit` answered, or why no read of it succeeded yet; and how many
  * times another commit replaced the one shown, which is the key of every screen that reads Published's data.
  */
 export interface PublishedState {
-  readonly answer?: CommitAnswer;
+  readonly answer?: api.ReadCommit200;
   readonly error?: string;
   readonly round: number;
 }
@@ -37,10 +37,10 @@ export const publishedState = () => state;
 export const usePublished = () => useSyncExternalStore(subscribe, publishedState);
 
 /** What a read of the commit came to. */
-type Outcome = CommitAnswer | { readonly error: string };
+type Outcome = api.ReadCommit200 | { readonly error: string };
 
 /** Show `answer`; another commit than the one shown, or one read after a failure, drops all kept until then. */
-function show(answer: CommitAnswer) {
+function show(answer: api.ReadCommit200) {
   if (state.answer === undefined && state.error === undefined) {
     change({ answer, round: 0 });
   } else if (state.answer === undefined || state.answer.commit !== answer.commit) {
@@ -51,7 +51,7 @@ function show(answer: CommitAnswer) {
 
 async function readCommit(): Promise<Outcome> {
   try {
-    const answer = await get<CommitAnswer>("/commit");
+    const answer = await api.readCommit({ via });
     show(answer);
     return answer;
   } catch (failed) {

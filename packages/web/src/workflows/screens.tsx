@@ -1,5 +1,7 @@
-import { type FilesAnswer, get } from "../api/client.js";
-import type { ContractsAnswer } from "../tasks/may-call.js";
+import * as api from "@quasit/api";
+
+import { via } from "../api/client.js";
+import { listContracts } from "../api/workspace.js";
 import type { Route } from "../routes/hashes.js";
 import { type SettingsAnswer, workflowProblem } from "../settings/document.js";
 import { publishedTasks } from "../tasks/working.js";
@@ -83,7 +85,7 @@ function workflowInView(answer: SettingsAnswer | undefined, id: string | undefin
 /** The tasks, the files and the tools they may call, read again each time a page opens. */
 function usePageReads(opened: string | undefined) {
   const tasks = useRead(publishedTasks, opened);
-  const files = useRead(() => get<FilesAnswer>("/files"), opened);
-  const contracts = useRead(() => get<ContractsAnswer>("/contracts"), opened);
+  const files = useRead(() => api.readWorkspaceFiles({}, { via }), opened);
+  const contracts = useRead(listContracts, opened);
   return { tasks, files, contracts };
 }

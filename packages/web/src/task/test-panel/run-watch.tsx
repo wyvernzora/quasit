@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { get, type RunAnswer } from "../../api/client.js";
-import { runPath } from "../../api/paths.js";
+import type { RunAnswer } from "../../api/client.js";
+import { readRun } from "../../api/runs.js";
 import { usePoll } from "../../reads/hooks.js";
 import { runRefreshMs } from "../../run/page.js";
 
@@ -26,7 +26,7 @@ interface Props {
 export function RunWatch({ runId, shown, onAnswer, onFailure }: Props) {
   const [running, setRunning] = useState(true);
   const [failed, setFailed] = useState(false);
-  const trace = usePoll(() => get<RunAnswer>(runPath(runId)), runRefreshMs, running && shown && !failed, runId);
+  const trace = usePoll(() => readRun(runId), runRefreshMs, running && shown && !failed, runId);
   const status = trace.data?.run.status;
   if (status !== undefined && (status === "running") !== running) {
     setRunning(status === "running");

@@ -1,4 +1,6 @@
-import { put } from "../../api/client.js";
+import * as api from "@quasit/api";
+
+import { via } from "../../api/client.js";
 import { draftState } from "../../draft/store.js";
 import { publishedState } from "../../version/published.js";
 
@@ -19,7 +21,7 @@ export async function rebase(say: Shown["say"]) {
     return;
   }
   enter({ dialog: { kind: "rebasing" } });
-  await put("/draft", { version, overlay: Object.fromEntries(files), base }).then(
+  await api.writeDraft({ version, overlay: Object.fromEntries(files), base }, { via }).then(
     async () => {
       await draftNow(known.rebased);
       settle({ focus: "publish" });

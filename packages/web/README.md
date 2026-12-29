@@ -2,7 +2,9 @@
 
 The web page that [`quasit serve`](../server/README.md#web-page) serves at `/ui/` on its API port.
 It is a client of the server's [HTTP API](../server/README.md#http-api) and holds no engine logic:
-every run, check and write is a request to the server.
+every run, check and write is a request to the server, made by a function of
+[`@quasit/api`](../api/README.md)'s generated client and sent by the page's one sender, `via` in
+`src/api/client.ts`.
 
 ## Build and run
 

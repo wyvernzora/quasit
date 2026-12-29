@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 
+import * as api from "@quasit/api";
+
 import type { RunSummary } from "../../src/api/client.js";
 import {
   attentionLimit,
@@ -7,11 +9,12 @@ import {
   capped,
   cappedWords,
   dayStart,
-  failedRunsPath,
+  failedRuns,
   seenTime,
   seenToast,
   unseenRuns,
 } from "../../src/notifications/attention.js";
+import { pathOf } from "../support/path-of.js";
 
 const midnight = new Date(2026, 11, 27).getTime();
 const run = (startedAt: number, runId = String(startedAt)): RunSummary => ({
@@ -22,10 +25,8 @@ const run = (startedAt: number, runId = String(startedAt)): RunSummary => ({
   origin: "trigger",
 });
 
-test("one read asks for the newest 100 failed runs that are not tests", () => {
-  const [path, query] = failedRunsPath.split("?");
-  expect(path).toBe("/runs");
-  expect(Object.fromEntries(new URLSearchParams(query))).toEqual({ status: "failed", test: "false", limit: "100" });
+test("one read asks for the newest 100 failed runs that are not tests", async () => {
+  expect(await pathOf(options => api.listRuns(failedRuns, options))).toBe("/runs?status=failed&test=false&limit=100");
   expect(attentionLimit).toBe(100);
 });
 

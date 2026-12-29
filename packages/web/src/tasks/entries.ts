@@ -1,13 +1,14 @@
+import type { ListedTaskToolsItem, ListedTaskUnlisted, UnloadedDirectory } from "@quasit/api";
+
 import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "../settings/document.js";
 
-import type { Unlisted } from "./unlisted.js";
-
 /** A binding of a task's manifest: the alias the task calls, its target, and the input properties its `with` pins. */
-export interface Binding {
-  readonly alias: string;
-  readonly target: string;
-  readonly pinned?: readonly string[];
-}
+export type Binding = ListedTaskToolsItem;
+
+/** Where a task's files are, or why `GET /files` lists none of them. */
+export type TaskPlace =
+  | { readonly path: string; readonly unlisted?: never }
+  | { readonly unlisted: ListedTaskUnlisted; readonly path?: never };
 
 /**
  * A task as `GET /tasks` describes it: its directory as `path`, or for a task whose files it lists none, why not. One
@@ -18,12 +19,12 @@ export type TaskEntry = {
   readonly driver?: string;
   readonly description: string;
   readonly tools: readonly Binding[];
-} & ({ readonly path: string; readonly unlisted?: never } | { readonly unlisted: Unlisted; readonly path?: never });
+} & TaskPlace;
 
 /** What `GET /tasks` answers: the tasks that load, and the directories whose task does not, each with why. */
 export interface TasksAnswer {
   readonly tasks: readonly TaskEntry[];
-  readonly unloaded: readonly { readonly path: string; readonly message: string }[];
+  readonly unloaded: readonly UnloadedDirectory[];
   readonly commit?: string;
 }
 

@@ -1,4 +1,5 @@
-import type { CheckAnswer, Diagnostic } from "../api/check.js";
+import type { CheckAnswer, Diagnostic } from "@quasit/api";
+
 import { counted } from "../draft/words.js";
 import { isNote } from "../task/code/problems.js";
 

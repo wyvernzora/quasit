@@ -1,24 +1,12 @@
-import type { Sender } from "@quasit/api";
+import type { ReadWorkspaceFiles200Files, RunSummary as Described, Sender } from "@quasit/api";
 
 import type { RunEvent } from "../trace/call-tree.js";
 
 /** A run as `GET /runs` and `GET /runs/<runId>` describe it. */
-export interface RunSummary {
-  readonly runId: string;
-  readonly task: string;
-  readonly startedAt: number;
+export interface RunSummary extends Readonly<Omit<Described, "status" | "origin" | "workflow">> {
   readonly status: string;
-  /** When the run recorded its outcome; a running or interrupted run has none. */
-  readonly endedAt?: number;
-  readonly commit?: string;
-  readonly test?: true;
-  readonly overlayDigest?: string;
-  /** The workflow that started the run, by its ID and its name when the run started. */
-  readonly workflow?: { readonly id: string; readonly name: string };
-  /** What started the run: a request, a workflow's trigger, or the server reporting a failure. */
-  readonly origin: "request" | "trigger" | "failure";
-  /** For a failure report, the run it reports. */
-  readonly failedRun?: string;
+  readonly origin: NonNullable<Described["origin"]>;
+  readonly workflow?: Readonly<NonNullable<Described["workflow"]>>;
 }
 
 export interface RunAnswer {
@@ -29,12 +17,7 @@ export interface RunAnswer {
 }
 
 /** Task files by their paths from the workspace root, as `GET /files` answers them. */
-export type Files = Readonly<Record<string, string>>;
-
-export interface FilesAnswer {
-  readonly files: Files;
-  readonly commit?: string;
-}
+export type Files = ReadWorkspaceFiles200Files;
 
 export interface Tool {
   readonly name: string;

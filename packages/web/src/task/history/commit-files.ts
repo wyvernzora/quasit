@@ -1,4 +1,6 @@
-import { type Files, get } from "../../api/client.js";
+import * as api from "@quasit/api";
+
+import { type Files, via } from "../../api/client.js";
 
 /**
  * A reader of commits' files that reads each commit at most once: what it read is kept by the commit's name until
@@ -23,5 +25,5 @@ export function filesOnce(read: (commit: string) => Promise<Files>) {
 
 /** The task files of a commit, from `GET /files?commit=`, each commit read once until another commit is deployed. */
 export const { filesOf: commitFiles, forget: forgetCommitFiles } = filesOnce(commit =>
-  get<{ files: Files }>("/files?" + new URLSearchParams({ commit }).toString()).then(answer => answer.files),
+  api.readWorkspaceFiles({ commit }, { via }).then(answer => answer.files),
 );

@@ -1,4 +1,5 @@
-import type { FilesAnswer } from "../api/client.js";
+import type { ReadWorkspaceFiles200 } from "@quasit/api";
+
 import { Reading } from "../controls/read-failure.js";
 import type { useRead } from "../reads/use-read.js";
 import type { Workflow } from "../settings/document.js";
@@ -39,7 +40,7 @@ interface CodeTab {
   readonly workflow: Workflow;
   readonly workflows: readonly Workflow[];
   readonly tasks: Read<TasksAnswer>;
-  readonly files: Read<FilesAnswer>;
+  readonly files: Read<ReadWorkspaceFiles200>;
 }
 
 /** The Code tab: the code of the workflow's task, once the tasks and the files are read. */

@@ -1,15 +1,4 @@
-/** A commit as `GET /history` and `GET /commit` describe it. */
-export interface HistoryCommit {
-  readonly commit: string;
-  readonly message: string;
-  readonly committedAt: number;
-}
-
-/** A page of `GET /history`: up to 50 commits, newest first, and the cursor of the next page when there is one. */
-export interface HistoryAnswer {
-  readonly commits: readonly HistoryCommit[];
-  readonly cursor?: string;
-}
+import type { Commit, ReadTaskHistory200 } from "@quasit/api";
 
 /**
  * The commits of a task's history read so far: the pages in order, the cursor of the next page, the page being read
@@ -17,7 +6,7 @@ export interface HistoryAnswer {
  */
 export interface HistoryState {
   readonly task: string;
-  readonly commits: readonly HistoryCommit[];
+  readonly commits: readonly Commit[];
   readonly read: boolean;
   readonly cursor?: string | undefined;
   readonly asking?: string;
@@ -32,7 +21,7 @@ const kept = ({ task, commits, read, cursor }: HistoryState): HistoryState => ({
 /** The state while the page at `cursor` is read. */
 export const asking = (state: HistoryState, cursor: string): HistoryState => ({ ...kept(state), asking: cursor });
 
-export type PageOutcome = { readonly page: HistoryAnswer } | { readonly error: string };
+export type PageOutcome = { readonly page: ReadTaskHistory200 } | { readonly error: string };
 
 /**
  * The state once the page read for `task` at `cursor` settles: its commits after those read before, or its failure. An

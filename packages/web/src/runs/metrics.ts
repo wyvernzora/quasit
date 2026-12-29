@@ -1,3 +1,5 @@
+import type { RunStatsSlicesItem, RunStatus } from "@quasit/api";
+
 import { formatDuration } from "../format/durations.js";
 
 import type { Period } from "./query.js";
@@ -13,11 +15,7 @@ export interface RunStats {
 }
 
 /** One slice of a period: when it starts, the runs that started in it and how many of those failed. */
-export interface Slice {
-  readonly from: string;
-  readonly runs: number;
-  readonly failed: number;
-}
+export type Slice = RunStatsSlicesItem;
 
 /** A period as the design names it: on its button, in the heading, per bar, and the period before it. */
 export interface PeriodWords {
@@ -49,7 +47,7 @@ export interface Tile {
   readonly value: string;
   readonly sub: string;
   readonly mark?: "failed" | "ok" | "running";
-  readonly show?: { readonly text: string; readonly label: string; readonly status: string };
+  readonly show?: { readonly text: string; readonly label: string; readonly status: RunStatus };
 }
 
 /**

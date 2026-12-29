@@ -90,14 +90,13 @@ test("a failed poll keeps the source's error code beside the refusal's", async (
   expect("error" in refused && refused.error).toEqual(new ApiError(502, "poll_failed", undefined, { error: "tool" }));
 });
 
-test("running once posts an empty JSON object to the workflow's route and settles on the answer or the refusal", async () => {
+test("running once posts nothing, as JSON, to the workflow's route and settles on the answer or the refusal", async () => {
   const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ runId: "r-1" }), { status: 201 })));
   vi.stubGlobal("fetch", fetch);
   expect(await runOnce(poll)).toEqual({ runId: "r-1" });
   expect(fetch).toHaveBeenCalledWith("/workflows/0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11/run", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: "{}",
     signal: expect.any(AbortSignal) as AbortSignal,
   });
   fetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));

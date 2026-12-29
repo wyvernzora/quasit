@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
-import type { FilesAnswer } from "../../api/client.js";
+import type { ReadWorkspaceFiles200 } from "@quasit/api";
+
 import { CodeLines } from "../../code/blocks.js";
 import { ReadFailure } from "../../controls/read-failure.js";
 
@@ -11,7 +12,7 @@ import type { ReadState } from "./view.js";
 export const muted = "px-3 py-2.5 text-muted-foreground";
 
 export interface Published {
-  readonly files: ReadState<FilesAnswer>;
+  readonly files: ReadState<ReadWorkspaceFiles200>;
   readonly file: TaskFile | undefined;
   /** The file the address names. */
   readonly wanted: string | undefined;

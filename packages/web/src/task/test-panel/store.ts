@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import { describe, post, unanswered } from "../../api/client.js";
+import { describe, unanswered } from "../../api/client.js";
+import { type RunStart, startRun } from "../../api/runs.js";
 import { overlayBody } from "../../draft/check.js";
 import { draftState } from "../../draft/store.js";
 import { mayHaveStartedText } from "../../runs/words.js";
@@ -68,14 +69,14 @@ export function clearTests(task: string) {
  */
 export function startTest(
   task: string,
-  body: object,
+  body: RunStart,
   pinned = nothingPinned,
 ): Promise<{ runId: string } | { error: unknown } | undefined> {
   if (inFlight.has(task)) {
     return Promise.resolve(undefined);
   }
   const overlay = overlayBody(draftState().files);
-  const request = post<{ runId?: string }>("/runs", { ...body, ...overlay })
+  const request = startRun({ ...body, ...overlay })
     .then(({ runId }) => {
       if (runId === undefined) {
         throw new TypeError("The answer names no run.");

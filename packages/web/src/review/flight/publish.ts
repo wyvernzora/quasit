@@ -1,4 +1,6 @@
-import { ApiError, post } from "../../api/client.js";
+import * as api from "@quasit/api";
+
+import { ApiError, via } from "../../api/client.js";
 import type { ToastKind } from "../../controls/toast.js";
 import type { DraftRead } from "../../draft/server.js";
 import { draftState } from "../../draft/store.js";
@@ -43,7 +45,7 @@ export async function publish(shown: Shown) {
   const flight = { ...shown, version: draftState().version, commit: publishedState().answer?.commit };
   const { version, message } = flight;
   enter({ dialog: { kind: "publishing" } });
-  await post<{ readonly commit: string }>("/draft/publish", { version, message }).then(
+  await api.publishDraft({ version, message }, { via }).then(
     async ({ commit }) => {
       await draftNow(known.published(commit));
       await published(flight, commit);

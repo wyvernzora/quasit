@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { CheckAnswer } from "@quasit/api";
+
 import { ApiError } from "../../src/api/client.js";
-import type { CheckAnswer } from "../../src/api/check.js";
 import { checker } from "../../src/draft/checker.js";
 import { checkBody, overlayBody, testReadiness } from "../../src/draft/check.js";
 import { editorMarks } from "../../src/task/code/problems.js";
