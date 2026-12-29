@@ -7,9 +7,7 @@
  * OpenAPI spec version: 0.0.0
  */
 
-export type CheckSummaryUnreferencedItem = {
-  /** The path of the task's `task.yaml`. */
-  file: string;
-  /** The name the binding gives the tool. */
-  alias: string;
-};
+/**
+ * The generated declarations of each TypeScript task under `tasks/` that could be typed, by the path to write them at, `tasks/<task directory>/types.d.ts`; none when the workspace does not load.
+ */
+export type CheckAnswerTypes = {[key: string]: string};

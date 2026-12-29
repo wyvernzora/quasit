@@ -6,10 +6,10 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { CheckSummaryReferencesItem } from './checkSummaryReferencesItem.js';
-import type { CheckSummaryUnreferencedItem } from './checkSummaryUnreferencedItem.js';
-import type { CheckSummaryUnverifiedItem } from './checkSummaryUnverifiedItem.js';
 import type { Diagnostic } from './diagnostic.js';
+import type { ToolReference } from './toolReference.js';
+import type { UnreferencedBinding } from './unreferencedBinding.js';
+import type { UnverifiedBinding } from './unverifiedBinding.js';
 
 /**
  * What a check of the workspace found, as `POST /check` answers it, without the generated types and the commit.
@@ -24,9 +24,9 @@ export interface CheckSummary {
   /** The tools whose contract the engine cannot compile, sorted. */
   unusable: string[];
   /** Each binding to a tool of an unreachable connection, about which nothing can be known. */
-  unverified: CheckSummaryUnverifiedItem[];
+  unverified: UnverifiedBinding[];
   /** Each place a TypeScript task's code names one of its tools, sorted by file and then position. */
-  references: CheckSummaryReferencesItem[];
+  references: ToolReference[];
   /** Each binding of a TypeScript task whose code never names it, sorted by file and then alias. */
-  unreferenced: CheckSummaryUnreferencedItem[];
+  unreferenced: UnreferencedBinding[];
 }

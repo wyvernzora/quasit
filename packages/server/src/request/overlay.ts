@@ -1,10 +1,13 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 
 import { parseOverlay } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { fail } from "../api/failure.js";
+import { jsonBody } from "../runs/request.js";
 import { taskFormats } from "../server/drivers.js";
+
+import { isObject } from "./test-plan.js";
 
 /**
  * Why the catalog refuses `overlay` with the server's task formats and its default limits, or undefined when it accepts
@@ -23,17 +26,35 @@ export function overlayFault(overlay: unknown) {
 }
 
 /**
+ * Without `--overlays`, refuses a body that holds an overlay and nothing else as `overlays_off`. It comes before the
+ * API document's check, which would refuse an overlay of the wrong shape as `invalid`.
+ */
+export function overlaysAllowed(allowed: boolean): MiddlewareHandler {
+  return async (c, next) => {
+    const body = allowed ? undefined : await jsonBody(c);
+    const carries = isObject(body) && Object.hasOwn(body, "overlay") && Object.keys(body).length === 1;
+    return carries ? fail(c, "overlays_off") : next();
+  };
+}
+
+/**
  * The overlay a request body carries as its `overlay` member, an empty one without it, or the answer that refuses it.
- * Without `--overlays` a body with the member is refused as `overlays_off` before the overlay is read. An overlay the
- * catalog refuses is answered with the catalog's message, which names the path at fault and quotes nothing else.
+ * Without `--overlays` a body with the member is refused as `overlays_off` before the overlay is read.
  */
 export function requestOverlay(c: Context, body: Readonly<Record<string, unknown>>, allowed: boolean) {
-  const given = Object.hasOwn(body, "overlay");
-  if (given && !allowed) {
+  if (Object.hasOwn(body, "overlay") && !allowed) {
     return fail(c, "overlays_off");
   }
+  return catalogOverlay(c, body.overlay);
+}
+
+/**
+ * An overlay by the catalog's rules, an empty one when none is given, or the answer that refuses it with the catalog's
+ * message, which names the path at fault and quotes nothing else.
+ */
+export function catalogOverlay(c: Context, overlay: unknown = {}) {
   try {
-    return { overlay: parseOverlay(given ? body.overlay : {}, taskFormats) };
+    return { overlay: parseOverlay(overlay, taskFormats) };
   } catch (error) {
     if (!(error instanceof QuasitError)) {
       throw error;

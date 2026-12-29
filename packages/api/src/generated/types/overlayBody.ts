@@ -6,14 +6,11 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { Overlay } from './overlay.js';
 
-export type CheckSummaryReferencesItem = {
-  /** The path of the task's `task.ts`. */
-  file: string;
-  /** The name the task calls the tool by. */
-  alias: string;
-  /** The line, from 1. */
-  line: number;
-  /** The column, from 1. */
-  column: number;
-};
+/**
+ * The changed files to read the workspace under, or `{}` to read it as it is.
+ */
+export interface OverlayBody {
+  overlay?: Overlay;
+}

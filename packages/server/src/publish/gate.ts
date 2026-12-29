@@ -1,4 +1,4 @@
-import type { PublishDraftBody } from "@quasit/api";
+import type { CheckSummary, PublishDraftBody } from "@quasit/api";
 import type { CommitIdentity, GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
@@ -13,7 +13,7 @@ import type { LogEntry } from "../triggers/run.js";
 
 import { attemptPublish } from "./attempt.js";
 import { type StalePaths, StaleRefusal } from "./draft.js";
-import { CheckRefusal, type CheckSummary } from "./check-refusal.js";
+import { CheckRefusal } from "./check-refusal.js";
 
 export interface PublishHost {
   readonly repository: GitRepository;

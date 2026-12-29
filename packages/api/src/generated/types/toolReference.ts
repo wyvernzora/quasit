@@ -7,11 +7,16 @@
  * OpenAPI spec version: 0.0.0
  */
 
-export type CheckSummaryUnverifiedItem = {
-  /** The path of the task's `task.yaml`. */
+/**
+ * A place in a TypeScript task's code that names one of its tools.
+ */
+export interface ToolReference {
+  /** The path of the task's `task.ts`. */
   file: string;
   /** The name the task calls the tool by. */
   alias: string;
-  /** The tool the binding calls. */
-  target: string;
-};
+  /** The line, from 1. */
+  line: number;
+  /** The column, from 1. */
+  column: number;
+}

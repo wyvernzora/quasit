@@ -1,8 +1,6 @@
-import { Refusal } from "../pull/answer.js";
-import type { CheckAnswer } from "../check/workspace.js";
+import type { CheckAnswer, CheckSummary } from "@quasit/api";
 
-/** What a publish refused by the check answers: the check's answer without `types` or `commit`. */
-export type CheckSummary = Omit<CheckAnswer, "types" | "commit">;
+import { Refusal } from "../pull/answer.js";
 
 /** A publish the check refused, with what the check found, and a reason that names a file but quotes no text. */
 export class CheckRefusal extends Refusal {

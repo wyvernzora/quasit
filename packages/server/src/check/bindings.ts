@@ -1,3 +1,4 @@
+import type { Diagnostic, UnverifiedBinding } from "@quasit/api";
 import type { OverlaidSnapshot } from "@quasit/catalog";
 import {
   type BindingCheck,
@@ -10,14 +11,7 @@ import {
 } from "@quasit/core";
 import type { CheckTask, ToolTypes } from "@quasit/driver-typescript";
 
-import { type Diagnostic, yamlPositions } from "./diagnostics.js";
-
-/** A binding that could not be checked, because its target's connection could not be asked. */
-export interface Unverified {
-  readonly file: string;
-  readonly alias: string;
-  readonly target: string;
-}
+import { yamlPositions } from "./diagnostics.js";
 
 /** A TypeScript task to type-check, where its files lie and the bindings its types name. */
 export interface TypedTask {
@@ -41,7 +35,7 @@ function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck 
 
 interface ToolFindings {
   readonly diagnostics: Diagnostic[];
-  readonly unverified: Unverified[];
+  readonly unverified: UnverifiedBinding[];
   readonly broken: ReadonlySet<string>;
 }
 
@@ -85,7 +79,7 @@ export function checkWorkspaceTasks(
   const { tasks, directories } = snapshot;
   const checks = checkBindings({ ...bindings, tasks });
   const diagnostics: Diagnostic[] = [];
-  const unverified: Unverified[] = [];
+  const unverified: UnverifiedBinding[] = [];
   const findings = { diagnostics, unverified, broken };
   const typed: TypedTask[] = [];
   for (const [name, task] of tasks) {

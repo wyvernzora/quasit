@@ -3,14 +3,7 @@ import { resolve } from "node:path";
 
 import { isNode, LineCounter, parseDocument } from "yaml";
 
-/** One problem, in a file named by its path from the workspace root, at a position counted from 1 when it has one. */
-export interface Diagnostic {
-  readonly file: string;
-  readonly line?: number;
-  readonly column?: number;
-  readonly code: string;
-  readonly message: string;
-}
+import type { Diagnostic } from "@quasit/api";
 
 /** Where the node at each path of a YAML text starts. A path the text lacks, or a text that does not parse, has none. */
 export function yamlPositions(text: string) {

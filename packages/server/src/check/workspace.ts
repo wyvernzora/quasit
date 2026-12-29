@@ -1,3 +1,4 @@
+import type { CheckAnswer } from "@quasit/api";
 import type { Overlay, OverlayCatalog } from "@quasit/catalog";
 import { codes, type BindingChecks, QuasitError } from "@quasit/core";
 import { checkLimits, type CheckLimits, checkTasks } from "@quasit/driver-typescript";
@@ -6,25 +7,11 @@ import type { Lease } from "../connections/lease.js";
 import { sourceListing } from "../contracts/list.js";
 import { readable } from "../workspace/repository-read.js";
 
-import { byPosition, type Diagnostic, loadDiagnostic } from "./diagnostics.js";
+import { byPosition, loadDiagnostic } from "./diagnostics.js";
 import { bounded, checkQueue } from "./queue.js";
 import { OverlaidRefusal } from "./mount-names.js";
-import { type Reference, typeFindings, type Unreferenced } from "./type-findings.js";
-import { checkWorkspaceTasks, type Unverified } from "./bindings.js";
-
-/** The answer of `POST /check`. */
-export interface CheckAnswer {
-  readonly ok: boolean;
-  readonly diagnostics: readonly Diagnostic[];
-  readonly unreachable: readonly string[];
-  readonly unusable: readonly string[];
-  readonly unverified: readonly Unverified[];
-  readonly references: readonly Reference[];
-  readonly unreferenced: readonly Unreferenced[];
-  /** The generated declarations of each TypeScript task under `tasks/`, by the path to write them at. */
-  readonly types: Readonly<Record<string, string>>;
-  readonly commit?: string;
-}
+import { typeFindings } from "./type-findings.js";
+import { checkWorkspaceTasks } from "./bindings.js";
 
 export interface WorkspaceCheck extends Omit<BindingChecks, "tasks" | "listed"> {
   readonly catalog: OverlayCatalog;

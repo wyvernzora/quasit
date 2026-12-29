@@ -1,17 +1,16 @@
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import type { CheckAnswer, OverlayBody } from "@quasit/api";
 import { type Overlay, overlayLimits } from "@quasit/catalog";
 import { codes, QuasitError } from "@quasit/core";
 
 import { fail, failure } from "../api/failure.js";
 import { globalRequest } from "../runs/route.js";
-import { requestOverlay } from "../request/overlay.js";
+import { checked } from "../request/check.js";
+import { catalogOverlay, overlaysAllowed } from "../request/overlay.js";
 import { jsonBody } from "../runs/request.js";
-import { isObject } from "../request/test-plan.js";
 import type { LogEntry } from "../triggers/run.js";
-
-import type { CheckAnswer } from "./workspace.js";
 
 export interface CheckRoute {
   /** Whether a request may carry an overlay, as `--overlays` allows. */
@@ -51,12 +50,9 @@ export function checkRoute(
   track: (work: Promise<void>) => void,
 ) {
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
-  app.post("/check", globalRequest, limited, async c => {
-    const body = await jsonBody(c);
-    if (!isObject(body) || Object.keys(body).some(key => key !== "overlay")) {
-      return fail(c, codes.invalid);
-    }
-    const requested = requestOverlay(c, body, overlays);
+  app.post("/check", globalRequest, limited, overlaysAllowed(overlays), checked("checkWorkspace"), async c => {
+    const body = (await jsonBody(c)) as OverlayBody;
+    const requested = catalogOverlay(c, body.overlay);
     if (!("overlay" in requested)) {
       return requested;
     }

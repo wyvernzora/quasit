@@ -104,6 +104,7 @@ const optional = [
   "Failure.error",
   "Failure.paths",
   "Failure.check",
+  "CheckAnswer.commit",
   "Diagnostic.line",
   "Diagnostic.column",
   "Draft.published",

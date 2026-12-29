@@ -5,6 +5,7 @@ import { inMemoryRunStore, runReader, type Engine, type TaskCatalog } from "@qua
 
 import { checkMaxBytes } from "../../src/check/route.js";
 import { apiApp } from "../../src/api/app.js";
+import { heldResponse } from "../support/api-document.js";
 import { apiServer, call } from "../support/api-workspace.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -30,12 +31,29 @@ test("POST /check refuses as the API refuses elsewhere", async () => {
     status: 415,
     json: { code: "unsupported_media_type" },
   });
-  for (const body of ["", "[]", "null", '"x"', "{", '{"other":1}', '{"overlay":{},"other":1}']) {
-    expect([body, await status(port, "POST", "/check", body)]).toEqual([
-      body,
-      { status: 400, json: { code: "invalid" } },
-    ]);
-  }
+});
+
+test.each([
+  ["", "must have required property 'body'"],
+  ["[]", "body must be object"],
+  ["null", "body must be object"],
+  ['"x"', "body must be object"],
+  ["{", "body must be object"],
+  ['{"other":1}', "body must NOT have additional properties"],
+  ['{"overlay":{},"other":1}', "body must NOT have additional properties"],
+  ['{"overlay":null}', "body/overlay must be object"],
+  ['{"overlay":{"tasks/planted/task.ts":1}}', "body/overlay must be string,null"],
+])("the body %j is refused 400 invalid with the rule it breaks", async (body, message) => {
+  const { port } = await apiServer(undefined, undefined, {}, { overlays: true });
+  expect(await status(port, "POST", "/check", body)).toEqual({ status: 400, json: { code: "invalid", message } });
+});
+
+test("without --overlays a body with another key beside its overlay is refused for its shape, not as overlays_off", async () => {
+  const { port } = await apiServer();
+  expect(await status(port, "POST", "/check", '{"overlay":{},"other":1}')).toEqual({
+    status: 400,
+    json: { code: "invalid", message: "body must NOT have additional properties" },
+  });
 });
 
 test("the body ceiling admits an overlay at the catalog's default limits, however its text is escaped", async () => {
@@ -67,7 +85,8 @@ test("a body over the ceiling is refused 413 limit before it is checked, and not
   );
   const ask = async (body: string) => {
     const headers = { host: "localhost", "content-type": "application/json" };
-    const response = await app.request("/check", { method: "POST", headers, body });
+    const sent = await app.request("/check", { method: "POST", headers, body });
+    const response = await heldResponse("POST", "/check", sent);
     return { status: response.status, json: await response.json() };
   };
   expect(await ask(" ".repeat(checkMaxBytes + 1))).toEqual({ status: 413, json: { code: "limit" } });

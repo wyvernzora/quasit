@@ -577,7 +577,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish` and `POST /pull`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull` and `POST /check`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -901,8 +901,8 @@ them; a case written in a directory that holds no task under the overlay, or del
 holds no task without it, is reported as a diagnostic of its path, as a file the load refuses is. Without `--overlays` a body with `overlay` is refused with `403`
 `overlays_off` before the overlay or anything else is read. An overlay the catalog refuses is
 answered `400` with `{ "code": "invalid", "message": "<the catalog's message>" }`, which names the
-path at fault; it is the only failure of `POST /check` that carries a message, and the API's
-other messages are the ones [listed above](#http-api). The body may be as large as an
+path at fault, and a body of another shape with the rule of the [API document](#api-document) it
+breaks. The body may be as large as an
 overlay at the catalog's default limits when every byte of its text is sent as a six-byte JSON
 escape: 26,214,400 bytes.
 

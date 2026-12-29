@@ -789,6 +789,61 @@
         }
       }
     },
+    "/check": {
+      "post": {
+        "operationId": "checkWorkspace",
+        "summary": "Check that the workspace loads, binds and type-checks, with changed files if given, without running it",
+        "description": "Checks what a run started now would read, the working tree or the deployed commit, with the files of `overlay` in place of its own for this request alone. It loads the workspace, binds every tool of every task as a run would and type-checks each TypeScript task. Each problem is a diagnostic of a `200`, a workspace that does not load included. A saved case in the overlay is validated and takes no other part in the check. Every connection is asked for its tools live, as `GET /contracts` asks. No task, tool or model is called, no run starts and nothing is written. The body is read up to 26,214,400 bytes, counted while it is read. The check stops at its deadline, 60 seconds unless an embedding host sets another, and when the client goes away.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the check found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, or the catalog refuses the overlay, with the catalog's message.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `overlays_off`: the body is `overlay` alone and the server was started without `--overlays`, which is decided before the overlay is checked.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads, or the check ran out of memory."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the check passed its deadline."
+          }
+        }
+      }
+    },
     "/settings": {
       "get": {
         "operationId": "readSettings",
@@ -1618,6 +1673,90 @@
           ]
         }
       },
+      "OverlayBody": {
+        "type": "object",
+        "description": "The changed files to read the workspace under, or `{}` to read it as it is.",
+        "additionalProperties": false,
+        "properties": {
+          "overlay": {
+            "$ref": "#/components/schemas/Overlay"
+          }
+        }
+      },
+      "CheckAnswer": {
+        "type": "object",
+        "description": "What a check of the workspace found, with the types it generated and the commit it read.",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "diagnostics",
+          "unreachable",
+          "unusable",
+          "unverified",
+          "references",
+          "unreferenced",
+          "types"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the check found no problem."
+          },
+          "diagnostics": {
+            "type": "array",
+            "description": "Each problem, sorted by file and then position.",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "description": "The connections whose tools could not be listed, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusable": {
+            "type": "array",
+            "description": "The tools whose contract the engine cannot compile, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unverified": {
+            "type": "array",
+            "description": "Each binding to a tool of an unreachable connection, about which nothing can be known.\n",
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedBinding"
+            }
+          },
+          "references": {
+            "type": "array",
+            "description": "Each place a TypeScript task's code names one of its tools, sorted by file and then position.\n",
+            "items": {
+              "$ref": "#/components/schemas/ToolReference"
+            }
+          },
+          "unreferenced": {
+            "type": "array",
+            "description": "Each binding of a TypeScript task whose code never names it, sorted by file and then alias.",
+            "items": {
+              "$ref": "#/components/schemas/UnreferencedBinding"
+            }
+          },
+          "types": {
+            "type": "object",
+            "description": "The generated declarations of each TypeScript task under `tasks/` that could be typed, by the path to write them at, `tasks/<task directory>/types.d.ts`; none when the workspace does not load.\n",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit the check read, when the server runs one."
+          }
+        }
+      },
       "CheckSummary": {
         "type": "object",
         "description": "What a check of the workspace found, as `POST /check` answers it, without the generated types and the commit.\n",
@@ -1661,82 +1800,94 @@
             "type": "array",
             "description": "Each binding to a tool of an unreachable connection, about which nothing can be known.\n",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "file",
-                "alias",
-                "target"
-              ],
-              "properties": {
-                "file": {
-                  "type": "string",
-                  "description": "The path of the task's `task.yaml`."
-                },
-                "alias": {
-                  "type": "string",
-                  "description": "The name the task calls the tool by."
-                },
-                "target": {
-                  "type": "string",
-                  "description": "The tool the binding calls."
-                }
-              }
+              "$ref": "#/components/schemas/UnverifiedBinding"
             }
           },
           "references": {
             "type": "array",
             "description": "Each place a TypeScript task's code names one of its tools, sorted by file and then position.\n",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "file",
-                "alias",
-                "line",
-                "column"
-              ],
-              "properties": {
-                "file": {
-                  "type": "string",
-                  "description": "The path of the task's `task.ts`."
-                },
-                "alias": {
-                  "type": "string",
-                  "description": "The name the task calls the tool by."
-                },
-                "line": {
-                  "type": "integer",
-                  "description": "The line, from 1."
-                },
-                "column": {
-                  "type": "integer",
-                  "description": "The column, from 1."
-                }
-              }
+              "$ref": "#/components/schemas/ToolReference"
             }
           },
           "unreferenced": {
             "type": "array",
             "description": "Each binding of a TypeScript task whose code never names it, sorted by file and then alias.",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "file",
-                "alias"
-              ],
-              "properties": {
-                "file": {
-                  "type": "string",
-                  "description": "The path of the task's `task.yaml`."
-                },
-                "alias": {
-                  "type": "string",
-                  "description": "The name the binding gives the tool."
-                }
-              }
+              "$ref": "#/components/schemas/UnreferencedBinding"
             }
+          }
+        }
+      },
+      "UnverifiedBinding": {
+        "type": "object",
+        "description": "A binding that could not be checked, because its tool's connection could not be asked.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias",
+          "target"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.yaml`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the task calls the tool by."
+          },
+          "target": {
+            "type": "string",
+            "description": "The tool the binding calls."
+          }
+        }
+      },
+      "ToolReference": {
+        "type": "object",
+        "description": "A place in a TypeScript task's code that names one of its tools.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias",
+          "line",
+          "column"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.ts`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the task calls the tool by."
+          },
+          "line": {
+            "type": "integer",
+            "description": "The line, from 1."
+          },
+          "column": {
+            "type": "integer",
+            "description": "The column, from 1."
+          }
+        }
+      },
+      "UnreferencedBinding": {
+        "type": "object",
+        "description": "A binding of a TypeScript task whose code never names it.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.yaml`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the binding gives the tool."
           }
         }
       },
