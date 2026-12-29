@@ -12,7 +12,7 @@ export const runWorkflowName = "run";
  * How often a run may be taken up again before the library gives it up. Each launch that takes it off the queue counts,
  * also one that closes before the run begins.
  */
-const maxRecoveryAttempts = 100;
+export const maxRecoveryAttempts = 100;
 
 /** What the launch does with a run the library hands it. Set before each launch; a run keeps the one it began under. */
 let execute: RunBody;

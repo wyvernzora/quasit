@@ -513,6 +513,10 @@ concerned.
   leave room for a launch that fails at the end of its 5 and for the 5 a supervisor may wait to
   restart it. The runs named are those of this epoch pending now: any of them may be the cause, or
   none.
+- `no_headroom`: an unfinished run of this epoch has been taken off the queue 100 times or more. The
+  library counts each time, the first included, and gives a run up when the count passes 101, the
+  first time and 100 recoveries. At 100, this launch could be the last that executes the run, so it is
+  the run's 99th recovery that is the last one made without an operator.
 
 While they are held, no run is taken off the queue, recovered or executed, so none loses an attempt
 however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `close`
@@ -532,10 +536,11 @@ restart without `hold`:
   are held again, which costs each run an attempt every time they take it off the queue. If no run is
   to blame, start once with `hold` and then without: that too lets the next launch go ahead.
   Restarting alone does not, nor does time.
+- Without headroom, each run named has to be cancelled. There is no way to give one its last attempt.
 
 This does not notice a run that uses up memory or blocks the process without ending it, nor one that
-ends it only after the launch has been up for 5 minutes. A crash outside a run's body is noticed like
-any other, but no cancellation cures it.
+ends it only after the launch has been up for 5 minutes, which goes on until a run is at 100 attempts.
+A crash outside a run's body is noticed like any other, but no cancellation cures it.
 
 Only one process at a time may open the durable runs of a database. Nothing enforces it, and two that
 open at once can both launch where one would have held.
