@@ -119,6 +119,17 @@ test("a publish carries an edited, an added and a deleted case, and a clone of i
   expect(replayed).toEqual({ status: 0, log: ["ok echo added", "ok echo changed"], error: [] });
 });
 
+test("a publish replays a case of a nested task under the task's full name", async () => {
+  const p = await publishing({
+    "tasks/ops/deep/leaf/task.yaml": manifest(),
+    "tasks/ops/deep/leaf/task.ts": "export default () => ({});\n",
+    "tasks/ops/deep/leaf/cases/one.json": "{}",
+  });
+  await put(p.checkout, echoing("second"));
+  const got = await captured(publishCommand, [...p.args, "--message", "x"]);
+  expect(got).toMatchObject({ status: 0, log: ["ok ops/deep/leaf one", expect.any(String) as string] });
+});
+
 test("a case of the checkout that is no case fails its own replay alone and stops the publish", async () => {
   const p = await publishing(echoCase("changed", "first"));
   await put(p.checkout, { "tasks/echo/cases/bad.json": "[]" });
