@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 /** A form's state kept for the page `key` names. */
 interface Draft<T> {
@@ -13,18 +13,45 @@ interface Draft<T> {
 export const afterSave = <T>(draft: Draft<T> | undefined, key: string, value: T) =>
   draft?.key === key && draft.value === value ? undefined : draft;
 
+/** Holds a form's state outside any component, so that it outlives those that show it. */
+export function draftHolder<T>() {
+  let held: Draft<T> | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    held: () => held,
+    hold: (next: Draft<T> | undefined) => {
+      held = next;
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
 /**
- * What a form holds, kept by a component that outlives the form, so that the form's state survives its tab being
+ * What a form holds, kept by `holder`, which outlives the form, so that the form's state survives its tab being
  * hidden: `initial` until it is set, for the page `key` names; another key starts again from its own `initial`, and
  * setting `undefined` drops what was set. `saved` drops a form once it is saved, if the draft still holds it.
  */
-export function useDraft<T>(key: string, initial: T | undefined) {
-  const [draft, setDraft] = useState<Draft<T>>();
+export function useHeldDraft<T>(holder: ReturnType<typeof draftHolder<T>>, key: string, initial: T | undefined) {
+  const draft = useSyncExternalStore(holder.subscribe, holder.held);
   const set = (value: T | undefined) => {
-    setDraft(value === undefined ? undefined : { key, value });
+    holder.hold(value === undefined ? undefined : { key, value });
   };
   const saved = (value: T) => {
-    setDraft(previous => afterSave(previous, key, value));
+    holder.hold(afterSave(holder.held(), key, value));
   };
   return [draft?.key === key ? draft.value : initial, set, saved] as const;
+}
+
+/** The same, kept for as long as the component is mounted. */
+export function useDraft<T>(key: string, initial: T | undefined) {
+  const [holder] = useState(draftHolder<T>);
+  return useHeldDraft(holder, key, initial);
 }

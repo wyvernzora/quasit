@@ -3,8 +3,8 @@ import { dropReverted } from "./texts.js";
 import type { DraftBase } from "./server.js";
 import { off, overlayOf, pending, pump, type WriterOptions, type WriterState, writerState } from "./write-state.js";
 
-/** What the writer heard from the server: a draft it answered with, or that it keeps none. */
-export type News = "answered" | "off";
+/** What the writer heard from the server: the draft it answered a write with, or that it keeps none. */
+export type News = DraftBase | "off";
 
 /** Keep `text` for `path`, none taking it out, and write it once typing pauses. */
 function typeText(state: WriterState, options: WriterOptions, path: string, text: string | undefined) {

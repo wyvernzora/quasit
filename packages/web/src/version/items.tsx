@@ -47,7 +47,7 @@ export function VersionItems({ answer, draft, opens, close }: Props) {
       )}
       {draft.status === "read" &&
         (draft.files.size > 0 ? (
-          <Changes draft={draft} opens={opens} close={close} />
+          <Changes answer={answer} draft={draft} opens={opens} close={close} />
         ) : (
           <p className="px-2.5 pt-1 pb-2 text-[12.5px] text-muted-foreground">
             No changes. Editing a task’s code starts a draft.

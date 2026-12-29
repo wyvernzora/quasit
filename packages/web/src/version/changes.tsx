@@ -26,8 +26,8 @@ const rowWords = (icon: "task" | "folder", name: string, files: number) => (
  * The draft's changes, by the task of the working state that owns each file, a listed task's row opening its Code tab;
  * the files no task owns; and Revert all, under the rows, which scroll.
  */
-export function Changes({ draft, opens, close }: Omit<Props, "answer">) {
-  const tasks = useRead(() => get<TasksAnswer>("/tasks"), String(opens));
+export function Changes({ answer, draft, opens, close }: Props) {
+  const tasks = useRead(() => get<TasksAnswer>("/tasks"), String(opens) + " " + (answer.commit ?? ""));
   const changed = tasks.data && changedTasks(draft.files, tasks.data.tasks);
   return (
     <div className="mt-1 flex min-h-0 flex-col border-t border-hairline pt-1.5">

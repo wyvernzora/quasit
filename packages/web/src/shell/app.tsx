@@ -8,6 +8,7 @@ import { ToastProvider } from "../controls/toast.js";
 import { useRoute } from "../routes/use-address.js";
 import { settingsKey, useSettings } from "../settings/use-document.js";
 import { isKeptPlan } from "../reads/stored.js";
+import { usePublished } from "../version/published.js";
 
 import { keptScreens, shownScreens } from "./screens.js";
 import { ConsoleSidebar } from "./sidebar.js";
@@ -31,7 +32,7 @@ export function App() {
     setLive(typed);
   };
   const [notice, setNotice] = useState("");
-  const settings = useSettings(settingsKey(route));
+  const settings = useSettings(settingsKey(route), usePublished().round);
   const problems = settings.state.answer?.problems;
   const answerInPlan = (target: string, answer: Answer) => {
     try {

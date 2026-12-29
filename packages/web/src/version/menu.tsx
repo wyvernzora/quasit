@@ -1,15 +1,14 @@
 import { type KeyboardEvent, useState } from "react";
 
-import { get } from "../api/client.js";
 import { cn } from "../components/ui/utils.js";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover.js";
 import { type DraftState, loadDraft, useDraftState } from "../draft/store.js";
 import { buttonWords } from "../draft/words.js";
-import { usePoll } from "../reads/hooks.js";
 import { Icon } from "../controls/icon.js";
 
 import { VersionItems } from "./items.js";
 import type { CommitAnswer } from "./commit.js";
+import { usePublished } from "./published.js";
 
 /** Arrow keys, Home and End move between the menu's entries and a confirm's buttons, as in a menu. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -24,20 +23,20 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /**
- * The version the page shows, as a button that opens its menu: the commit the server runs, read from `GET /commit`
- * once when the page loads, or, while the draft has changes, the draft, in its violet with a dashed border, and how
+ * The version the page shows, as a button that opens its menu: the commit the server runs, as the page follows
+ * it, or, while the draft has changes, the draft, in its violet with a dashed border, and how
  * many files it changes, or, while a write or a revert of it failed, that it is not stored. The draft is read again each
  * time the menu opens, and the menu stays within the window, its changes scrolling.
  */
 export function VersionMenu() {
-  const { data, error } = usePoll(() => get<CommitAnswer>("/commit"), 0, false, "commit");
+  const { answer, error } = usePublished();
   const draft = useDraftState();
   const [open, setOpen] = useState(false);
   const [opens, setOpens] = useState(0);
   if (error !== undefined) {
     return <span className="text-destructive">Version unknown: {error}</span>;
   }
-  if (data === undefined) {
+  if (answer === undefined) {
     return null;
   }
   return (
@@ -54,8 +53,8 @@ export function VersionMenu() {
         }
       }}
     >
-      {versionTrigger(buttonWords(draft, data))}
-      {versionContent(data, draft, opens, () => {
+      {versionTrigger(buttonWords(draft, answer))}
+      {versionContent(answer, draft, opens, () => {
         setOpen(false);
       })}
     </Popover>

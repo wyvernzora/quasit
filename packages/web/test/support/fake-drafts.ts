@@ -1,9 +1,10 @@
 import { vi } from "vitest";
 
-/** The draft the fake server holds: its version and files. */
+/** The draft the fake server holds: its version and files, and the commit it was made on when not the deployed one. */
 export interface Held {
   readonly version: number;
   readonly overlay: Readonly<Record<string, string | null>>;
+  readonly base?: string;
 }
 
 /** A write the fake server took and has not answered yet. */
@@ -29,11 +30,13 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
  * A server that keeps a draft, as `fetch` for the page's modules: clean at version 0 while it holds nothing, as a store
  * that has none answers, written by version as the server does, its versions from one sequence. Writes wait for the
  * test to answer them, or are answered at once while `auto`; reads are answered at once unless `holdReads`. `off`
- * makes it a server without a draft.
+ * makes it a server without a draft. `GET /commit` answers `commit`, the deployed one, which a draft is made on unless
+ * `held` names another.
  */
 export function fakeDrafts() {
   const server = {
     held: undefined as Held | undefined,
+    commit: "c0",
     last: 0,
     auto: false,
     holdReads: false,
@@ -51,12 +54,14 @@ export function fakeDrafts() {
   const read = (resolve: (response: Response) => void) => {
     const held = server.held;
     return () => {
-      resolve(json(held ?? { version: 0, overlay: {} }));
+      resolve(json({ base: server.commit, ...(held ?? { version: 0, overlay: {} }) }));
     };
   };
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     const { promise, resolve, reject } = Promise.withResolvers<Response>();
-    if (server.off || path !== "/draft") {
+    if (path === "/commit") {
+      resolve(json({ commit: server.commit }));
+    } else if (server.off || path !== "/draft") {
       resolve(json({ code: "not_found" }, 404));
     } else if (init?.method !== "PUT") {
       const answer = read(resolve);
@@ -75,7 +80,11 @@ export function fakeDrafts() {
       const put: Put = {
         body,
         answer: () => {
-          resolve(store(body) ? json({ version: server.held?.version }) : json({ code: "conflict" }, 409));
+          resolve(
+            store(body)
+              ? json({ version: server.held?.version, base: server.commit })
+              : json({ code: "conflict" }, 409),
+          );
         },
         refuse: (status, code) => {
           resolve(json({ code }, status));

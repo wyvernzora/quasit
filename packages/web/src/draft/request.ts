@@ -15,8 +15,7 @@ export async function storeOnce(next: (files: DraftFiles) => DraftFiles, known?:
     }
     const files = next(read.overlay);
     try {
-      const version = await writeDraft(read.version, files);
-      return { draft: { version, overlay: files } };
+      return { draft: await writeDraft(read.version, files) };
     } catch (error) {
       if (again || !isConflict(error)) {
         throw error;

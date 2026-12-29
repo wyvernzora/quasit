@@ -3,11 +3,11 @@ import type { ContractsAnswer } from "../tasks/may-call.js";
 import type { Route } from "../routes/hashes.js";
 import { type SettingsAnswer, workflowProblem } from "../settings/document.js";
 import type { TasksAnswer } from "../tasks/entries.js";
-import { useDraft } from "../workflow/config/use-draft.js";
+import { draftHolder, useHeldDraft } from "../workflow/config/use-draft.js";
 import { firstFailure, pageReads, useRead } from "../reads/use-read.js";
 import type { SettingsStore } from "../settings/use-document.js";
 import { NewWorkflowPage } from "../workflow/new.js";
-import { formOf } from "../workflow/config/form.js";
+import { formOf, type WorkflowForm } from "../workflow/config/form.js";
 import { WorkflowPage } from "../workflow/page.js";
 
 import { WorkflowMissing } from "./missing.js";
@@ -22,9 +22,12 @@ interface Props {
   readonly settings: SettingsStore;
 }
 
+/** The form typed in and not saved, held here so that following another commit, which makes the screens anew, keeps it. */
+const typedForm = draftHolder<WorkflowForm>();
+
 /**
  * The workflows: the list, which stays mounted under a workflow's page so that it keeps its place, and the page of the
- * workflow the route names, whose form is kept here so that switching its tabs keeps what was typed, with the tasks
+ * workflow the route names, whose form outlives it so that switching its tabs keeps what was typed, with the tasks
  * and the tools they may call read again each time a page opens, and not while the screens are hidden.
  */
 export function WorkflowScreens({ active, at, settings }: Props) {
@@ -32,7 +35,7 @@ export function WorkflowScreens({ active, at, settings }: Props) {
   const actions = useWorkflowActions(settings);
   const { answer, busy } = settings.state;
   const { workflows, index, workflow, problems, missing } = workflowInView(answer, at.id);
-  const [form, setForm, saved] = useDraft(workflow?.id ?? "", workflow && formOf(workflow));
+  const [form, setForm, saved] = useHeldDraft(typedForm, workflow?.id ?? "", workflow && formOf(workflow));
   return (
     <>
       <div hidden={at.id !== undefined}>

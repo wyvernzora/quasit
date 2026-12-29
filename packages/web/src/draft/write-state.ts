@@ -5,7 +5,7 @@ import { revertFailure, writeFailure } from "./words.js";
 import type { DraftBase } from "./server.js";
 import type { News } from "./writer.js";
 
-const none: DraftBase = { version: 0, overlay: new Map() };
+const none: DraftBase = { version: 0, base: "", overlay: new Map() };
 
 /** What a draft writer's functions share: the draft known, the page's texts, the reverts and the write's turn. */
 export interface WriterState {
@@ -78,7 +78,7 @@ export function pump(state: WriterState, options: WriterOptions): void {
         }
         settleCarried(state.carried, state.touched);
         state.base = stored.draft;
-        heard("answered");
+        heard(stored.draft);
         pump(state, options);
       }
       changed();

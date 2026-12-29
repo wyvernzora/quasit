@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { describe } from "../api/client.js";
+import { followCommit } from "../version/published.js";
 
 import { taskRevert } from "./overlay.js";
 import { draftWriter } from "./writer.js";
@@ -44,6 +45,8 @@ const writer = draftWriter(changed, news => {
   if (news === "off") {
     status = "off";
     error = undefined;
+  } else {
+    void followCommit(news.base);
   }
 });
 
@@ -63,7 +66,8 @@ export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
 
 /**
  * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.
- * A failed read keeps what was read before and says why.
+ * A failed read keeps what was read before and says why. Settles once the page also shows the commit the draft is on,
+ * or has asked the server for it.
  */
 export async function loadDraft() {
   if (writer.state().saving) {
@@ -85,6 +89,9 @@ export async function loadDraft() {
     error = undefined;
   }
   changed();
+  if (answer !== "off" && !("error" in answer)) {
+    await followCommit(answer.base);
+  }
 }
 
 /** Text typed into the file at `path`, whose text in Published is `published`, none when Published has no such file. */
