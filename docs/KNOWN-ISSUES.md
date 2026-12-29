@@ -218,6 +218,12 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 - **Every build of the console warns about its size.** The script is about 1,240 kB, over the 1,024 kB
   set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
   would split the script or raise the limit.
+- **A build over the output of another commit can fail with TS2883.** `testRun` in
+  `packages/client/src/runs/request.ts` leaves its result's type to inference, where the input is
+  either of two names for one type, and one of them is a name the catalog's entry point does not
+  export. Which name the compiler keeps depends on what it has already built, so after a change of
+  branch `tsc -b` can refuse the file while a build from nothing (`tsc -b --force`), as in CI,
+  passes. A fix would give that input its type in the source.
 
 ## Command line
 
