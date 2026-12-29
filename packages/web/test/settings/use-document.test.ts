@@ -11,6 +11,7 @@ test("each screen that shows the settings is told apart, so switching between th
   ]).toEqual(["workflows", "tasks", "runs", "connections"]);
   // Notifications lists the document's problems, so opening it reads them again.
   expect(settingsScreen("notifications")).toBe("notifications");
+  expect(settingsScreen("draft")).toBe("draft");
   expect(settingsScreen("files")).toBeUndefined();
   expect(settingsScreen("dashboard")).toBeUndefined();
 });

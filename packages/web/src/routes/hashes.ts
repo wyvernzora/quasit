@@ -11,9 +11,12 @@ export const unbuilt = ["dashboard", "settings"] as const;
 
 export type Unbuilt = (typeof unbuilt)[number];
 
+/** The screens whose address is a word alone. */
+const wordScreens = [...unbuilt, "files", "draft"] as const;
+
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "files" | "workflows" | "notifications" | "connections" | Unbuilt;
+  readonly view: "runs" | "tasks" | "files" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
@@ -38,7 +41,7 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and `/<commit>` after `/history`, or with `?set=<set>`, `#files`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such as
  * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on its own, so a name or an ID cannot reach
  * another segment. A tab the page does not have is its first, and anything else is the runs view.
  */
@@ -52,16 +55,13 @@ export function route(hash: string): Route {
   if (view === "tasks") {
     return tasksRoute({ first, second, third }, query);
   }
-  if (view === "files") {
-    return { view: "files" };
-  }
   if (view === "workflows") {
     return workflowsRoute(first, second, new URLSearchParams(query));
   }
   if (view === "connections") {
     return first ? { view, connection: first } : { view };
   }
-  const screen = unbuilt.find(name => name === view);
+  const screen = wordScreens.find(name => name === view);
   if (screen) {
     return { view: screen };
   }
@@ -70,6 +70,11 @@ export function route(hash: string): Route {
   }
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
+
+const runs: Route = { view: "runs" };
+
+/** The route the page shows for `at`: the runs, as for any unknown address, for a draft the server does not keep. */
+export const shownRoute = (at: Route, draftsOff: boolean) => (at.view === "draft" && draftsOff ? runs : at);
 
 /** The hash of the workflows list, narrowed to a folder unless it is `undefined`; "" is unsorted. */
 export const folderHash = (folder?: string) =>

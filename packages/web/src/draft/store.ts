@@ -64,6 +64,9 @@ const subscribe = (listener: () => void) => {
 /** The draft, for a component, which renders again when it changes. */
 export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
 
+/** Whether the server is known to keep no draft, for a component that need not render again as the draft changes. */
+export const useDraftsOff = () => useSyncExternalStore(subscribe, () => status === "off");
+
 /**
  * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.
  * A failed read keeps what was read before and says why. Settles once the page also shows the commit the draft is on,

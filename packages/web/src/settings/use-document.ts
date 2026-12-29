@@ -15,7 +15,7 @@ import {
   writing,
 } from "./workflows-state.js";
 
-const screens: readonly string[] = ["workflows", "tasks", "runs", "notifications", "connections"];
+const screens: readonly string[] = ["workflows", "tasks", "runs", "notifications", "connections", "draft"];
 
 /** The screen in view when it is one that shows the settings document, so that opening each of them reads it again. */
 export const settingsScreen = (view: Route["view"]) => (screens.includes(view) ? view : undefined);
@@ -27,8 +27,8 @@ export function settingsKey(at: Pick<Route, "view" | "connection">) {
 }
 
 /**
- * The settings document as the workflows, tasks, runs, notifications and connections screens and the header's problems
- * share it, so one request serves them all. It is read when the page loads, each time `screen`, a `settingsKey`, changes
+ * The settings document as the workflows, tasks, runs, notifications and connections screens, the draft's review and the
+ * header's problems share it, so one request serves them all. It is read when the page loads, each time `screen`, a `settingsKey`, changes
  * to one of those screens or another connection's page, when another commit is shown, `round` counting those, since
  * its problems are judged against that commit's tasks, and on `reload`, never on a timer, and a stored write's answer
  * replaces it.

@@ -2,6 +2,7 @@ import type { Answer } from "../editor/answers.js";
 import { ConnectionsScreen } from "../connections/view.js";
 import { EditorView } from "../editor/view.js";
 import { NotificationsView } from "../notifications/view.js";
+import { DraftReview } from "../review/view.js";
 import { type Route, unbuilt } from "../routes/hashes.js";
 import { RunsView } from "../runs/view.js";
 import { TasksView } from "../tasks/view.js";
@@ -60,6 +61,11 @@ export function shownScreens(route: Route, settings: SettingsStore) {
       {route.view === "notifications" && (
         <ViewBoundary at={location.hash}>
           <NotificationsView show={route.show ?? "all"} settings={settings.state} />
+        </ViewBoundary>
+      )}
+      {route.view === "draft" && (
+        <ViewBoundary at={location.hash}>
+          <DraftReview settings={settings} />
         </ViewBoundary>
       )}
       <ConnectionsScreen active={route.view === "connections"} at={route} settings={settings} />

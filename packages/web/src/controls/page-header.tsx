@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 
 import {
   Breadcrumb,
@@ -21,6 +21,8 @@ interface Props {
   readonly title: string;
   /** What the title stands for in full, when it is cut short. */
   readonly titleHint?: string;
+  /** The title's element, for a screen that puts the focus on it. */
+  readonly titleRef?: Ref<HTMLHeadingElement>;
   /** The chips beside the title. */
   readonly chips?: ReactNode;
   /** The buttons at the title row's end. */
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** The top of a screen as the design draws it: the breadcrumb, the title row with its chips and actions, the sub-line. */
-export function PageHeader({ crumbs, title, titleHint, chips, actions, sub }: Props) {
+export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions, sub }: Props) {
   return (
     <header className="flex flex-col gap-1.5">
       {crumbs && (
@@ -59,7 +61,7 @@ export function PageHeader({ crumbs, title, titleHint, chips, actions, sub }: Pr
         </Breadcrumb>
       )}
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 tabIndex={-1} title={titleHint} className="text-[24px] font-bold tracking-[-0.01em]">
+        <h1 ref={titleRef} tabIndex={-1} title={titleHint} className="text-[24px] font-bold tracking-[-0.01em]">
           {title}
         </h1>
         {chips}

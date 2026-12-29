@@ -5,6 +5,8 @@ import { useStored } from "../reads/hooks.js";
 import { IconSprite } from "../controls/icon.js";
 import { emptyPlan, type TestPlan } from "../editor/test-panel.js";
 import { ToastProvider } from "../controls/toast.js";
+import { useDraftsOff } from "../draft/store.js";
+import { shownRoute } from "../routes/hashes.js";
 import { useRoute } from "../routes/use-address.js";
 import { settingsKey, useSettings } from "../settings/use-document.js";
 import { isKeptPlan } from "../reads/stored.js";
@@ -21,7 +23,7 @@ import { ConsoleHeader } from "./header.js";
  * so a screen that throws while it renders shows its error only where it is shown, and the others keep theirs.
  */
 export function App() {
-  const route = useRoute();
+  const route = shownRoute(useRoute(), useDraftsOff());
   // The live targets are not kept across a reload: kept, they could make a later test run against another workspace,
   // served on the same port, call its services for real.
   const [stored, setStored] = useStored<Omit<TestPlan, "live">>("quasit.test", emptyPlan, isKeptPlan);

@@ -50,7 +50,8 @@ export function publishedSub(commit: string, committedAt: number | undefined, no
   );
 }
 
-const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
+/** A count of things: "1 file", "3 files". */
+export const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
 
 /** The header button's second line while there are changes: "1 changed file", "3 changed files". */
 export const changedFiles = (count: number) => counted(count, "changed file");

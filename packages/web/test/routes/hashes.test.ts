@@ -9,6 +9,7 @@ import {
   route,
   runHash,
   setHash,
+  shownRoute,
   taskHash,
   workflowHash,
 } from "../../src/routes/hashes.js";
@@ -24,6 +25,14 @@ test("a hash names the tasks, the workflows, or the runs with a run and one of i
   expect(route("#elsewhere/r-1")).toEqual({ view: "runs" });
   expect(route("#editor")).toEqual({ view: "runs" });
   expect(route("#runs/%E0")).toEqual({ view: "runs" });
+});
+
+test("a hash names the draft's review, which shows the runs on a server that keeps no draft", () => {
+  const review = route("#draft");
+  expect(review).toEqual({ view: "draft" });
+  expect(shownRoute(review, false)).toBe(review);
+  expect(shownRoute(review, true)).toEqual({ view: "runs" });
+  expect(shownRoute(route("#tasks"), true)).toEqual({ view: "tasks" });
 });
 
 test("a hash names the runs of one workflow, its ID escaped", () => {
