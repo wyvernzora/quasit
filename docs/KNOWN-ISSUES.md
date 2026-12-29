@@ -22,6 +22,12 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   code in the engine's own process, with a journal that answers a first `record` with the object
   `write` made instead of its stored form. A fix would copy an output through JSON text in
   `packages/core/src/journal/outcome.ts`.
+- **A journal does not tell the empty inputs of a refused call apart.** A call whose input is `0`,
+  `false`, `""` or `null` is refused, and its step is named without the input
+  (`packages/core/src/journal/open-call.ts`). A repeated evaluation therefore accepts a task that now
+  sends another of those values, where it should stop with `ReplayError`. The call is refused either
+  way. The values count different bytes against the run's limit, so a repeat of a run within a few
+  bytes of that limit can end differently. A fix would keep every input that is not `undefined`.
 
 ## Drivers
 
@@ -125,6 +131,10 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 
 ## Tests
 
+- **The durable journal's tests leave one gap in the saved steps, never two.** A task that makes
+  three calls at once and is killed leaves one. A fault that drops the saved positions after a second
+  gap, as four calls at once leave, passes `packages/server/test/durable/evaluation.test.ts`. A fix
+  would give the test's task a fourth call.
 - **Some rare paths of the console's sender have no test.** In `packages/web/src/api/client.ts`: a
   body that is neither JSON nor empty, a `TypeError` thrown while an answer's JSON is read, a body
   that fails to arrive on a refused answer or for a reason other than the deadline, and how long the
