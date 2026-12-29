@@ -1,0 +1,85 @@
+import { callIdentity } from "../history/call-identity.js";
+import type { JsonObject } from "../json.js";
+import { snapshotJson } from "../snapshot-json.js";
+
+import { outcomeOf } from "./outcome.js";
+import type { CallOutcome, JournalStep, Refusal } from "./port.js";
+import type { Turns } from "./turns.js";
+
+type Run = () => Promise<JsonObject>;
+type Place = Pick<JournalStep, "path" | "subject">;
+
+/** What a call sends, or why it was refused before it could run. */
+interface Sent {
+  readonly input?: JsonObject;
+  readonly refusal?: Refusal;
+}
+
+type EndCall = (run: Run) => Promise<CallOutcome>;
+
+export interface OpenCall {
+  /** The journal holds what the call needs to go on: a host tool's result, or a task's open. */
+  readonly isSaved: boolean;
+  /** End the call with what `run` does, or with what the journal holds of it. */
+  readonly end: EndCall;
+}
+
+/**
+ * Take the positions a call has when it is issued: its open, and for a host tool its result. A task's close takes its
+ * own when the task ends, since the task's calls come between.
+ */
+export function openCall(
+  turns: Turns,
+  path: string,
+  target: Parameters<typeof callIdentity>[0],
+  { input, refusal }: Sent,
+): OpenCall {
+  const { mode, ...identity } = callIdentity(target);
+  const { name, revision } = identity;
+  // A copy, since the task that gets the input can change it.
+  const details = { ...(mode && { mode }), ...(input && { input: snapshotJson(input).data }) };
+  const versioned = { target: name, ...(revision !== undefined && { revision }) };
+  const place = { path, subject: { ...versioned, ...details, ...(refusal && { refusal }) } };
+  const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
+  const { isSaved, end } =
+    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place);
+  return {
+    isSaved,
+    end: async run => {
+      await turns.settle(path, open);
+      return end(run);
+    },
+  };
+}
+
+/** The task runs also when its close is saved. That close has another name if the task now ends otherwise. */
+function taskClose(turns: Turns, { path, subject }: Place): EndCall {
+  return async run => {
+    const outcome = await outcomeOf(run);
+    const step = { path, kind: "close" as const, subject: { ...subject, outcome } };
+    return turns.settle(
+      path,
+      turns.replay.take(step, () => Promise.resolve(outcome)),
+    );
+  };
+}
+
+/** The effect happens inside the write of its result, so a saved result means that nothing runs. */
+function hostResult(turns: Turns, place: Place): OpenCall {
+  const turn = Promise.withResolvers<Run>();
+  let effect: Promise<CallOutcome> | undefined;
+  const result = turns.replay.take({ ...place, kind: "result" }, async () => {
+    effect = outcomeOf(await turn.promise);
+    return effect;
+  });
+  const end: EndCall = async run => {
+    turn.resolve(run);
+    try {
+      return await turns.settle(place.path, result);
+    } finally {
+      // An evaluation that stopped leaves the write unsettled, but its tool may still be running.
+      await effect;
+    }
+  };
+  return { isSaved: result.isSaved, end };
+}

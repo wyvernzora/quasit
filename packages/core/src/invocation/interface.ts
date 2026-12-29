@@ -27,6 +27,13 @@ export interface Invocation {
   readonly limits: Readonly<TaskLimits>;
   readonly tools: readonly (Contract & Pick<HostTool, "schemaTier">)[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
+  /**
+   * Present only when the run is evaluated against a journal, which then answers a call only after this report: the
+   * driver has issued every call it can, and neither issues another nor returns until it gets a reply. It reports
+   * again after each reply, and must not report while it is returning. A report while none of its calls is unanswered
+   * changes nothing.
+   */
+  readonly drained?: () => void;
   /** Present only when the engine requested a full conversation. */
   recordMessage?(message: ConversationMessage): void;
   /** Reserve one provider attempt, including retries and context summaries. */

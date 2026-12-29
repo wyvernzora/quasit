@@ -14,10 +14,17 @@ import type { Invocation } from "./interface.js";
 export interface TaskCall {
   readonly resolved: BoundTask;
   readonly input: JsonObject;
+  /** How the task's calls are made, when a journal answers them. */
+  readonly calls?: TaskCalls;
+}
+
+export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained"> {
+  /** Resolves once every call of the task has ended. */
+  drain(): Promise<unknown>;
 }
 
 export async function executeTask(
-  { resolved, input }: TaskCall,
+  { resolved, input, calls: own }: TaskCall,
   options: RunContext,
   budget: RunBudget,
   trace?: InvocationTrace,
@@ -25,7 +32,7 @@ export async function executeTask(
   const { driver, task } = resolved;
   const { artifact, manifest } = task;
   const { deadline } = budget;
-  const calls = dispatchCalls(resolved, options, budget, trace);
+  const calls: TaskCalls = own ?? dispatchCalls(resolved, options, budget, trace);
   let execution: Execution | undefined;
   const lifetime = { disposed: false };
   try {
@@ -62,7 +69,7 @@ export async function executeTask(
 interface HandleScope {
   readonly budget: RunBudget;
   readonly deadline: RunBudget["deadline"];
-  readonly calls: ReturnType<typeof dispatcher>;
+  readonly calls: TaskCalls;
   readonly trace: InvocationTrace | undefined;
   readonly options: RunContext;
   readonly lifetime: { readonly disposed: boolean };
@@ -76,6 +83,7 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
     },
     tools: calls.tools,
     call: calls.call,
+    ...(calls.drained && { drained: calls.drained }),
     ...(trace?.recordMessage && {
       recordMessage(message) {
         if (!lifetime.disposed && !deadline.signal.aborted) {

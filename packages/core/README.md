@@ -318,6 +318,96 @@ a host operation, `invoke` calls `onUncertainEffect` with its alias and target.
 Reconcile the operation with the host before retrying. The engine never
 automatically repeats a write.
 
+## Evaluating a run against a journal
+
+`evaluateRun(host, run, journal)` evaluates a root task as a run that can be taken up again: when
+the process dies, another evaluates the same run against what the first one saved. `createEngine`
+does not use it, and its runs are recorded only as described under [run history](#run-history).
+The host implements `Journal`, which stores what `record` is given and names each step.
+
+```ts
+const { result, settled } = evaluateRun(
+  { tasks, drivers, tools, policy },
+  { task: 'classifier', input },
+  journal,
+);
+```
+
+Every call takes its positions in the journal when the task issues it, in that order: an open and a
+result for a host tool, an open for a task, whose close takes its position when the task ends. The
+root is opened first and closed last. The calls of a run are made one at a time, whatever
+`maxConcurrency` allows. A driver must therefore call `invocation.drained?.()` whenever it has
+issued all it can until it gets a reply, and never while it is returning. A report while none of the
+task's calls is unanswered changes nothing. A task whose driver does not report, or that waits for
+something other than a call, is stopped by its deadline.
+
+A driver must not change an output or an error after handing it to the engine; one that does can
+make a repeated evaluation differ from the first.
+
+A repeated evaluation keeps these promises:
+
+- A call whose result is saved is not made again. The task gets the saved result.
+- Nothing new is made or written until every saved position was issued again under its saved name.
+- A failed call is saved as its code, its message, cut to 1,024 characters, and the text the tool
+  [reported](#tool-errors), if any. The task gets the failure from that, the first time too, so it
+  takes the same branch when it is repeated.
+- An evaluation that is no longer the same one stops with a `ReplayError`, which no task can catch:
+  when a name differs, or when something is saved that the evaluation cannot reach. When the journal
+  itself fails, the evaluation stops with the journal's own error.
+
+A step's name covers the version of this order (`journalProtocol`), the call's path, the kind of
+step and its subject, whose members are:
+
+- `target`, and `revision` when the target is a task.
+- `mode`, how a test run answers the call.
+- `input`, the exact input after pins, as it was when the call was issued. The root always has it.
+- `refusal`, in place of `input` when a task issued the call and it was refused before it could run,
+  as when it is over a limit: the code and the message, which says which limit. Two calls that one
+  limit refuses can so have equal subjects.
+- `outcome`, in a close only, as it is saved, so a nested task that ends otherwise than it did is a
+  difference.
+
+`name` must tell apart every two subjects that differ, `0` and `-0` in an input included. If it
+throws, the run ends as a journal failure. A close's subject holds the outcome as well, so any limit
+that a journal puts on a subject must be above an input and an output together with the subject's
+other members.
+
+When the host aborts the run's `signal`, `result` rejects at once with an ordinary `cancelled`
+error. That is no outcome of the run, and a host that lets a durable library store it as the run's
+failure makes the run impossible to take up again. The evaluation gives no outcome to a call that a
+stop cuts off, whether the signal, a difference or the journal stopped it. A write that still waits
+for its turn holds nothing, and it may never settle. What becomes of a write that had begun is up to
+the journal.
+
+A task's deadline aborts its signal, and so does going over its `maxBytes`, `maxTokens` or
+`maxModelRequests`. The other limits stop nothing. A call beyond `maxToolCalls` or `maxDepth`, any call
+where `maxConcurrency` is 0, and a call whose input is over its target's own `maxBytes` are refused,
+and the task goes on.
+
+After such a stop, the evaluation waits for what was running to end. A driver or a tool that ignores
+its signal therefore holds its caller, `result` and `settled` until it ends, a nested task's caller
+included. The host's own limit on a run is what ends such a run.
+
+A host keeps what its tools and its journal use open until `settled` resolves, and what its journal
+uses also until the journal's own writes have ended. When the signal, a difference or the journal
+stopped the evaluation, calls may still be ending after `result` has rejected, and a write that had
+begun may still be going on after `settled`, which does not wait for it.
+
+It does not promise more than that:
+
+- A tool that did its work without its result being saved is called again.
+- A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
+  whatever is issued in its place, and nothing notices if that is another call.
+- Limits and deadlines are not replayed. Saved outputs are not charged again and time starts anew,
+  so a repeated evaluation can reach a limit at another call, or not at all. It stops with a
+  `ReplayError` if that leads elsewhere than what is saved.
+- Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
+  rejects with that stop, in the order the calls were issued and one that had already been refused
+  included, where the served engine answers some of them otherwise, though the run ends the same.
+- A tool that changes the run's own database inside a transaction is not supported. A result takes
+  its position when the call is issued, so a writer that owns a session from then on would hold it
+  while the call waits for its turn.
+
 ## Run history
 
 Every invocation returns `{ runId, output }` or throws a `RunError` with `runId`

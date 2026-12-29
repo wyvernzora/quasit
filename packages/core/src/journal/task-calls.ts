@@ -1,0 +1,161 @@
+import { addAbortListener } from "node:events";
+
+import type { BoundTask, BoundTool } from "../bind/tools.js";
+import { pinCall } from "../bind/pin.js";
+import type { RunBudget } from "../budget/run.js";
+import { refuseOversized } from "../call/child-scope.js";
+import { hostRun } from "../call/dispatch.js";
+import { failureCode } from "../engine/run-error.js";
+import type { RunContext } from "../engine/run-setup.js";
+import { codes, QuasitError } from "../errors.js";
+import { executeTask, type TaskCalls } from "../invocation/execute.js";
+import type { JsonObject } from "../json.js";
+import { testCall } from "../test-run/call.js";
+import { describeTool } from "../tools/describe.js";
+
+import { callQueue, type PendingCall } from "./call-queue.js";
+import { openCall } from "./open-call.js";
+import { deliver, describeFailure, failureOf } from "./outcome.js";
+import { cancelled, stopOf, unlessAborted } from "./replay.js";
+import type { Turns } from "./turns.js";
+
+/** What every task of an evaluation shares. */
+export interface Evaluation {
+  readonly turns: Turns;
+  readonly context: RunContext;
+}
+
+/** A task that runs at its place in the call tree. */
+interface Caller {
+  readonly path: string;
+  readonly target: BoundTask;
+  readonly budget: RunBudget;
+}
+
+/** Run a task and the calls it makes, to the end of all of it. */
+export function runTask(evaluation: Evaluation, caller: Caller, input: JsonObject) {
+  const calls = taskCalls(evaluation, caller);
+  evaluation.turns.resume(caller.path);
+  return executeTask({ resolved: caller.target, input, calls }, evaluation.context, caller.budget);
+}
+
+/** Wait for all of `work`, also past its deadline, whose timer then stops. */
+export async function toItsEnd({ deadline }: RunBudget, work: Promise<JsonObject>) {
+  await deadline.observe(work).catch(() => undefined);
+  return work;
+}
+
+/** A task's calls. Each takes its positions when it is issued, and is answered when it has its turn. */
+function taskCalls(evaluation: Evaluation, caller: Caller): TaskCalls {
+  const { turns } = evaluation;
+  const { bindings } = caller.target;
+  const { deadline } = caller.budget;
+  const { signal } = deadline;
+  const queue = callQueue(caller.path, turns);
+  let issued = 0;
+  // A driver that waits for a reply gets none any more, and goes on to its end.
+  addAbortListener(signal, () => {
+    // The driver has the signal, and what the evaluation records of the stop comes from its reason.
+    Object.freeze(signal.reason);
+    turns.resume(caller.path);
+  });
+
+  function issue(alias: string, args: JsonObject) {
+    const bound = bindings.get(alias);
+    if (signal.aborted) {
+      return Promise.reject(ungranted(alias));
+    }
+    const path = [caller.path, issued++].join("/");
+    return queue.add(
+      bound ? grantedCall(evaluation, caller, path, { alias, bound, args }) : ungrantedCall(path, alias),
+    );
+  }
+
+  return {
+    tools: Array.from(bindings, describeTool),
+    call(alias, args) {
+      const reply = unlessAborted(issue(alias, args), signal, () => stopOf(deadline));
+      // A task may drop a call's promise.
+      reply.catch(() => undefined);
+      return reply;
+    },
+    drained() {
+      if (!signal.aborted) {
+        queue.drained();
+      }
+    },
+    drain: queue.drain,
+  };
+}
+
+const ungranted = (alias: string) => new QuasitError(codes.tool, "Tool not granted: " + alias);
+
+/** It has no position in the journal, but its refusal waits for its turn, as any reply does. */
+function ungrantedCall(path: string, alias: string): PendingCall {
+  return { path, isSaved: true, answer: () => Promise.reject(ungranted(alias)), cancel: () => Promise.resolve() };
+}
+
+interface Request {
+  readonly alias: string;
+  readonly bound: BoundTool;
+  readonly args: JsonObject;
+}
+
+function grantedCall(evaluation: Evaluation, caller: Caller, path: string, request: Request): PendingCall {
+  const { target, run, ...sent } = admit(evaluation, caller, path, request);
+  const { isSaved, end } = openCall(evaluation.turns, path, target, sent);
+  return {
+    path,
+    isSaved,
+    answer: async () => deliver(await end(run)),
+    cancel: () => end(() => Promise.reject(unstarted(caller.budget))),
+  };
+}
+
+/** What a call that never began ends with: the limit that its caller ran out of, or else a cancellation. */
+function unstarted({ deadline }: RunBudget) {
+  const stop = stopOf(deadline);
+  return stop?.code === codes.limit ? stop : cancelled();
+}
+
+/** Charge the call, and work out what its target would receive, or why it is refused, in the served engine's order. */
+function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias, bound, args }: Request) {
+  let target = bound;
+  try {
+    budget.reserveCall();
+    const call = { alias, ...testCall(pinCall(bound, args), evaluation.context.modes) };
+    target = call.target;
+    budget.charge("maxBytes", call.input.bytes);
+    return oversized(call) ?? { target, input: call.input.data, run: runCall(evaluation, budget, path, call) };
+  } catch (error) {
+    const failure = failureOf(error);
+    return { target, refusal: describeFailure(failure), run: () => Promise.reject(failure) };
+  }
+}
+
+type AdmittedCall = ReturnType<typeof pinCall> & { readonly alias: string };
+
+/** The refusal of an input that its target's own limit cannot hold. A task's caller is told only that the task failed. */
+function oversized({ alias, target, input }: AdmittedCall) {
+  try {
+    refuseOversized(alias, target, input, { record: undefined, track: () => undefined });
+    return undefined;
+  } catch (error) {
+    const refusal = { error: codes.limit, message: "Exceeded maxBytes" };
+    return { target, refusal, run: () => Promise.reject(failureOf(error)) };
+  }
+}
+
+function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alias, target, input }: AdmittedCall) {
+  if (!("task" in target)) {
+    return hostRun({ budget, onUncertainEffect: undefined }, alias, target, input);
+  }
+  return async () => {
+    try {
+      const scope = budget.child(target.task.manifest.limits, input.bytes);
+      return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope }, input.data));
+    } catch (error) {
+      throw new QuasitError(failureCode(error), "Task failed: " + alias);
+    }
+  };
+}

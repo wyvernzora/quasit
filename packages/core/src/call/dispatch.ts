@@ -137,8 +137,9 @@ function admitCall({ bindings, budget, deadline, modes, trace, track }: Dispatch
   return { target, input };
 }
 
-function hostRun(
-  { budget, onUncertainEffect }: Dispatch,
+/** The work of an admitted call to a host tool, or of one that a test run answers or refuses. */
+export function hostRun(
+  { budget, onUncertainEffect }: Pick<Dispatch, "budget" | "onUncertainEffect">,
   alias: string,
   target: Exclude<BoundTool, BoundTask>,
   input: Snapshot,

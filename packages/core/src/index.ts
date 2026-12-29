@@ -33,6 +33,7 @@ export type { Payload, RunEvent, RunHeader, RunOrigin, RunOutcome, RunSummary, R
 export { runOrigins, runStatuses } from "./history/trace.js";
 export { createEngine } from "./engine/create.js";
 export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from "./engine/interface.js";
+export { evaluateRun, type EvaluatedRun, type EvaluationHandle, type EvaluationHost } from "./engine/evaluate.js";
 export { type Journal, type JournalBodies, journalProtocol, type JournalStep, ReplayError } from "./journal/port.js";
 export type { CallOpening, CallOutcome, Refusal } from "./journal/port.js";
 export type { Answer, CallMode, TestPlan } from "./test-run/plan.js";
