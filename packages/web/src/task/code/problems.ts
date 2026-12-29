@@ -1,6 +1,9 @@
 import type { Diagnostic } from "@quasit/api";
 
+import type { DraftState } from "../../draft/store.js";
+import type { TasksAnswer } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
+import type { WorkingTasks } from "../../tasks/working.js";
 
 /** A note: a schema the check could not convert to types, typed as unknown, which a run does not need. */
 export const isNote = ({ code }: Diagnostic) => code === "untyped";
@@ -30,6 +33,53 @@ export type TaskProblems = ReturnType<typeof taskDiagnostics>;
 
 /** Nothing found, as for a task the check has not answered for or does not check. */
 export const noProblems: TaskProblems = { own: [], errors: 0, notes: 0, elsewhere: 0 };
+
+/** A directory whose task does not load, as the list of tasks names it. */
+type Unloaded = TasksAnswer["unloaded"][number];
+
+const transpiled = /^task\.ts:(\d+):(\d+): /;
+const parsed = / at line (\d+), column (\d+)/;
+
+/**
+ * Why a task does not load, as the check words it for the first directory that does not: the server's message starts
+ * with the file, at a commit after the commit's name, and gives a transpiler's or a YAML parser's position in its text.
+ */
+export function loadDiagnostic({ path, message }: Unloaded): Diagnostic {
+  const named = message.slice(message.indexOf(path + "/"));
+  const end = named.indexOf(": ");
+  const text = named.slice(end + 2);
+  const position = transpiled.exec(text) ?? parsed.exec(text);
+  return {
+    file: named.slice(0, end),
+    ...(position && { line: Number(position[1]), column: Number(position[2]) }),
+    code: "invalid",
+    message: text.replace(transpiled, ""),
+  };
+}
+
+/** Whether the list of tasks is of exactly the text shown: read since the last change was stored, and not in vain. */
+export const listCurrent = (tasks: Pick<WorkingTasks, "settled" | "error">, draft: Pick<DraftState, "saving">) =>
+  tasks.settled && tasks.error === undefined && !draft.saving;
+
+/** Which answers are of exactly the text shown. */
+interface Current {
+  readonly check: boolean;
+  readonly list: boolean;
+}
+
+/**
+ * What the strip shows of a task, and whether it is of exactly the text shown. The check stops at the first directory
+ * that does not load, so for another one, `unloaded`, the error is the one the list of tasks gives.
+ */
+export function shownProblems(found: TaskProblems, unloaded: Unloaded | undefined, current: Current) {
+  if (unloaded === undefined || found.own.length > 0 || found.elsewhere === 0) {
+    return { found, current: current.check };
+  }
+  return {
+    found: { ...found, own: [loadDiagnostic(unloaded)], errors: 1 },
+    current: current.check && current.list,
+  };
+}
 
 const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
 

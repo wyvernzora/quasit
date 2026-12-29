@@ -630,7 +630,10 @@ one at a time, the newest wanted going once the one in flight answers. Lines are
 an answer for exactly the text shown; meanwhile the strip's heading says the check is being read,
 never "No errors." or a count, over the last answer's rows, and a failed check shows its failure
 alone, with **Try again**, or, on a server started without `--overlays`, that Check and
-Run work only without changes. While the draft could not be read, the strip says so. A last muted row
+Run work only without changes. While the draft could not be read, the strip says so. The check stops at
+the first directory whose task does not load, so for another one the strip shows, as its error, why
+the [list of tasks](#the-working-states-tasks) says it does not load, counted once that list is of
+the text shown. A last muted row
 counts the errors elsewhere in the workspace, in another task, in no task or in no file, and says
 that a test that meets one may be refused. The files, the tools' contracts and the check are read when
 the tab is first shown, again when the published commit changes, and when a failed read is tried

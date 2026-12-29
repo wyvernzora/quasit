@@ -6,9 +6,12 @@ import {
   diagnosticPlace,
   elsewhereText,
   isNote,
+  listCurrent,
+  loadDiagnostic,
   markedLines,
   problemPlace,
   problemsHeading,
+  shownProblems,
   stripHeading,
   taskDiagnostics,
 } from "../../../src/task/code/problems.js";
@@ -88,4 +91,48 @@ test("the strip's heading counts only an answer for exactly the text shown, else
   expect(stripHeading(true, found)).toBe("2 errors. Tests can’t run until they are fixed.");
   expect(stripHeading(false, found)).toBeUndefined();
   expect(stripHeading(false, { ...found, errors: 0 })).toBeUndefined();
+});
+
+const unloaded = {
+  path,
+  message: "3604fa611eaa:" + path + "/task.yaml: Invalid YAML (BAD_INDENT) at line 3, column 1",
+};
+const others = taskDiagnostics([at("tasks/helpdesk/a/task.yaml")], path, [path, "tasks/helpdesk/a"]);
+
+test("why a task does not load is worded as the check words it, at its file and its position when it has one", () => {
+  const yaml = { file: path + "/task.yaml", code: "invalid", message: "Invalid YAML (BAD_INDENT) at line 3, column 1" };
+  expect(loadDiagnostic(unloaded)).toEqual({ ...yaml, line: 3, column: 1 });
+  const message = path + "/task.ts: task.ts:1:17: Expression expected.";
+  const code = { file: path + "/task.ts", code: "invalid", message: "Expression expected." };
+  expect(loadDiagnostic({ path, message })).toEqual({ ...code, line: 1, column: 17 });
+  expect(loadDiagnostic({ path, message: path + "/task.yaml: Missing manifest" })).toEqual({
+    ...{ file: path + "/task.yaml", code: "invalid", message: "Missing manifest" },
+  });
+});
+
+test("a task that does not load shows its own error when the check stopped at another that does not", () => {
+  const { found, current } = shownProblems(others, unloaded, { check: true, list: true });
+  expect(found).toEqual({ own: [loadDiagnostic(unloaded)], errors: 1, notes: 0, elsewhere: 1 });
+  expect(stripHeading(current, found)).toBe("1 error. Tests can’t run until they are fixed.");
+});
+
+test("a load error listed for older text is not counted for the text shown", () => {
+  expect(shownProblems(others, unloaded, { check: true, list: false }).current).toBe(false);
+  expect(shownProblems(others, unloaded, { check: false, list: true }).current).toBe(false);
+});
+
+test("the list of tasks is of the text shown once it is read again for the stored draft, unless that read failed", () => {
+  expect(listCurrent({ settled: true }, { saving: false })).toBe(true);
+  expect(listCurrent({ settled: false }, { saving: false })).toBe(false);
+  expect(listCurrent({ settled: true, error: "Failed to fetch" }, { saving: false })).toBe(false);
+  expect(listCurrent({ settled: true }, { saving: true })).toBe(false);
+});
+
+test("the check's own answer stands when it names the task, finds nothing at all, or the task loads", () => {
+  const own = taskDiagnostics([at(path + "/task.ts", 3), at("tasks/other/task.ts")], path, [path]);
+  const none = taskDiagnostics([], path, [path]);
+  const current = { check: true, list: false };
+  expect(shownProblems(own, unloaded, current)).toEqual({ found: own, current: true });
+  expect(shownProblems(none, unloaded, current)).toEqual({ found: none, current: true });
+  expect(shownProblems(others, undefined, current)).toEqual({ found: others, current: true });
 });

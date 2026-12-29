@@ -15,7 +15,7 @@ import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
 import { useRead } from "../../reads/use-read.js";
 import { testedTask } from "../parts.js";
 
-import { noProblems, taskDiagnostics } from "./problems.js";
+import { listCurrent, noProblems, shownProblems, taskDiagnostics } from "./problems.js";
 import { CodeView } from "./view.js";
 
 interface Props {
@@ -45,16 +45,14 @@ export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) 
   const draft = useDraftState();
   const check = useCheck(task.path === undefined ? undefined : key, draft);
   useReadAgainWhenShown({ shown, commit, reads: [files, contracts], check });
-  const owners = workingTasks(owningPaths(useWorkingTasks()), draft.files);
+  const { found, current } = useProblems(task.path, check, draft);
   const unread = draftUnread(draft);
   const last = useRef<TaskEntry>(undefined);
   const tested = testedTask(task, last.current);
   last.current = tested;
-  const found =
-    check.data && task.path !== undefined ? taskDiagnostics(check.data.diagnostics, task.path, owners) : noProblems;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-flow-col auto-cols-[minmax(330px,410px)] grid-cols-[minmax(50vw,1fr)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView {...{ task, commit, files, found }} check={unread ?? check} wanted={file} />
+      <CodeView {...{ task, commit, files, found }} check={unread ?? { ...check, current }} wanted={file} />
       {tested && (
         <TaskTestPanel
           task={tested}
@@ -70,6 +68,17 @@ export function TaskCode({ task, tasks, commit, file, shown, problems }: Props) 
       )}
     </div>
   );
+}
+
+/** What the strip shows of the task at `path`, which is not checked without one. */
+function useProblems(path: string | undefined, check: ReturnType<typeof useCheck>, draft: DraftState) {
+  const tasks = useWorkingTasks();
+  if (check.data === undefined || path === undefined) {
+    return { found: noProblems, current: check.current };
+  }
+  const found = taskDiagnostics(check.data.diagnostics, path, workingTasks(owningPaths(tasks), draft.files));
+  const unloaded = tasks.data?.unloaded.find(each => each.path === path);
+  return shownProblems(found, unloaded, { check: check.current, list: listCurrent(tasks, draft) });
 }
 
 /** Whether the tab has been shown, which it stays once it has. */
