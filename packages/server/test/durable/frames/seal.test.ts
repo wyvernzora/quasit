@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { Json } from "@quasit/core";
+import { type Json, limitsFor } from "@quasit/core";
 
 import { encodeJson } from "../../../src/durable/encode-json.js";
 import type { FrameBodies, FrameKind } from "../../../src/durable/frames/kinds.js";
@@ -23,15 +23,16 @@ const usage = {
 } as const;
 const value = { b: [0, null], a: "text" };
 const sha256 = "0123456789abcdef".repeat(4);
+const limits = limitsFor();
 const snapshot = { tasks: [sha256] };
 const test = { live: ["kv/*"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
 
 const retry = { at, reason: "provider" } as const;
 const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   envelope: [
-    { task: "jobs/one", input: value, snapshot },
-    { task: "jobs/one", input: value, test: {}, snapshot: { commit: sha256.slice(24), ...snapshot } },
-    { task: "jobs/one", input: value, test, snapshot: { commit: sha256, overlayDigest: sha256, ...snapshot } },
+    { task: "jobs/one", input: value, limits: { ...limits, maxTokens: Number.MAX_SAFE_INTEGER }, snapshot },
+    { task: "jobs/one", input: value, test: {}, limits, snapshot: { commit: sha256.slice(24), ...snapshot } },
+    { task: "jobs/one", input: value, test, limits, snapshot: { commit: sha256, overlayDigest: sha256, ...snapshot } },
   ],
   discovery: [{ at, listing: [] }],
   open: [
@@ -129,11 +130,11 @@ it("a frame does not open as another kind, at another path or for another lineag
   expect((await refusal(openFrame(sealed, { kind: "open", path }, fork))).code).toBe("record_unreadable");
 });
 
-const head = { kind: "open", version: 1, path };
+const head = { kind: "open", version: frameVersion, path };
 
 it.each([
   ["kind", { ...head, kind: "sentinel" }],
-  ["version", { ...head, version: 2 }],
+  ["version", { ...head, version: frameVersion + 1 }],
   ["version", { kind: "open", path }],
   ["path", { ...head, path: "0/sentinel" }],
 ])("a frame that says it has another %s than it was sealed for is refused", async (member, frame) => {
@@ -160,13 +161,17 @@ it.each([
   ["message", { at, message: { role: "sentinel" } }],
   ["message", { at, message: { role: "assistant", content: [{ type: "sentinel" }], stopReason: "stop" } }],
   ["retry", { at, reason: "sentinel" }],
-  ["envelope", { task: "sentinel", input: {} }],
-  ["envelope", { task: "sentinel", input: {}, snapshot: { ...snapshot, overlayDigest: sha256 } }],
-  ["envelope", { task: "a", input: {}, snapshot: { tasks: [sha256, "sentinel"] } }],
-  ["envelope", { task: "a", input: {}, snapshot: { tasks: [sha256.toUpperCase()] } }],
-  ["envelope", { task: "a", input: {}, snapshot: { tasks: [sha256 + "0"] } }],
-  ["envelope", { task: "a", input: {}, snapshot: { tasks: { sentinel: sha256 } } }],
-  ["envelope", { task: "a", input: {}, test: {}, snapshot: { ...snapshot, overlayDigest: "sentinel" } }],
+  ["envelope", { task: "sentinel", input: {}, limits }],
+  ["envelope", { task: "sentinel", input: {}, limits, snapshot: { ...snapshot, overlayDigest: sha256 } }],
+  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256, "sentinel"] } }],
+  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256.toUpperCase()] } }],
+  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256 + "0"] } }],
+  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: { sentinel: sha256 } } }],
+  ["envelope", { task: "a", input: {}, limits, test: {}, snapshot: { ...snapshot, overlayDigest: "sentinel" } }],
+  ["envelope", { task: "sentinel", input: {}, snapshot }],
+  ["envelope", { task: "sentinel", input: {}, limits: { ...limits, maxBytes: -1 }, snapshot }],
+  ["envelope", { task: "sentinel", input: {}, limits: { maxBytes: 1 }, snapshot }],
+  ["envelope", { task: "a", input: {}, limits: { ...limits, sentinel: 1 }, snapshot }],
 ] as const)("a %s frame of the body %o is refused without a word of it", async (kind, body) => {
   const read = await openRefusal(await sealAnything({ ...head, kind, body }, kind), kind);
   const written = await refusal(sealFrame({ kind, path }, body as never, sealing));
@@ -178,8 +183,20 @@ it.each([
   }
 });
 
+const wrongLimits = Object.keys(limits).flatMap(name => [0.5, "1", 2 ** 53].map(wrong => [name, wrong] as const));
+
+it.each(wrongLimits)("an envelope whose limit %s is %o is refused", async (name, wrong) => {
+  const body = { task: "a", input: {}, limits: { ...limits, [name]: wrong }, snapshot };
+  const refused = await openRefusal(await sealAnything({ ...head, kind: "envelope", body }, "envelope"), "envelope");
+  expect(refused.message).toContain(`/limits/properties/${name}/`);
+});
+
 it("a frame is checked as it is stored, without a member that its text leaves out", async () => {
-  const own = { input: { value: {}, enumerable: true }, snapshot: { value: snapshot, enumerable: true } };
+  const own = {
+    input: { value: {}, enumerable: true },
+    limits: { value: limits, enumerable: true },
+    snapshot: { value: snapshot, enumerable: true },
+  };
   const inherited = Object.create({ task: "jobs/one" }, own) as never;
   const refused = await refusal(sealFrame({ kind: "envelope", path }, inherited, sealing));
   expect(refused.message).toBe("record_invalid: #/properties/body/required");
@@ -201,7 +218,7 @@ it("a frame at a path that is none is refused without a word of it", async () =>
 });
 
 it("a frame's ceiling holds for writing and reading", async () => {
-  const body = { task: "a", input: { text: "x".repeat(1000) }, snapshot };
+  const body = { task: "a", input: { text: "x".repeat(1000) }, limits, snapshot };
   const small = { ...sealing, maxBytes: 1000 };
   const at0 = { kind: "envelope", path: "0" } as const;
   expect((await refusal(sealFrame(at0, body, small))).code).toBe("record_too_large");

@@ -4,6 +4,8 @@ import { inspect } from "node:util";
 import { DBOS } from "@dbos-inc/dbos-sdk";
 import { expect, vi } from "vitest";
 
+import { limitsFor } from "@quasit/core";
+
 import { asAdmin } from "../support/store/database.js";
 import { clearRun, envelopeHead, inTheClear, resultHead, sealed, sealedRun } from "../support/durable/carrying.ts";
 import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
@@ -49,13 +51,13 @@ async function logged(work: () => Promise<void>) {
   }
 }
 
-const snapshot = { tasks: [] };
+const admitted = { limits: limitsFor(), snapshot: { tasks: [] } };
 
 /** Run to the end with a text of its own in all that it handles, and find where that text was left. */
 async function traces(workflow: typeof sealedRun, carrier: typeof sealed, database: string) {
   const id = randomUUID();
   const text = `sentinel-${randomUUID()}`;
-  const envelope = await carrier.write(id, envelopeHead, { task: text, input: { text }, snapshot });
+  const envelope = await carrier.write(id, envelopeHead, { task: text, input: { text }, ...admitted });
   const log = await logged(async () => {
     const handle = await DBOS.startWorkflow(workflow, { workflowID: id })(envelope);
     await expect(handle.getResult()).rejects.toThrow();
@@ -71,7 +73,7 @@ durableTest("a run leaves what it handled in none of the library's tables and lo
   expect(log).not.toContain(text);
 
   const [stored] = (await DBOS.getWorkflowStatus(id))?.input ?? [];
-  expect(await sealed.read(id, envelopeHead, stored)).toEqual({ task: text, input: { text }, snapshot });
+  expect(await sealed.read(id, envelopeHead, stored)).toEqual({ task: text, input: { text }, ...admitted });
   const steps = (await DBOS.listWorkflowSteps(id)) ?? [];
   expect(steps.map(({ name }) => name.replace(/[\w-]{43}$/, "<digest>"))).toEqual([
     "1:1:0/0:result:<digest>",

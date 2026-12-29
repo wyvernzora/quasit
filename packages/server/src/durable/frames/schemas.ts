@@ -1,6 +1,6 @@
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 
-import { codes } from "@quasit/core";
+import { codes, type TaskLimits } from "@quasit/core";
 
 import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
@@ -68,10 +68,20 @@ const callOptions = {
   input: anyJson,
 };
 
+const limit = { ...count, maximum: Number.MAX_SAFE_INTEGER };
+const limits = closed({
+  timeoutMs: limit,
+  maxDepth: limit,
+  maxConcurrency: limit,
+  maxToolCalls: limit,
+  maxModelRequests: limit,
+  maxTokens: limit,
+  maxBytes: limit,
+} satisfies Record<keyof TaskLimits, Schema>);
 const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
 const withoutOverlay = { type: "object", properties: { overlayDigest: false } };
 const envelope = {
-  ...closed({ task: text, input: json, snapshot }, { test: json }),
+  ...closed({ task: text, input: json, limits, snapshot }, { test: json }),
   // Tasks read under an overlay are for a test run alone.
   anyOf: [{ required: ["test"], properties: { test: true } }, { properties: { snapshot: withoutOverlay } }],
 };

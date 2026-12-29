@@ -1,4 +1,4 @@
-import type { ConversationMessage, JournalBodies, JsonObject, TestPlan } from "@quasit/core";
+import type { ConversationMessage, JournalBodies, JsonObject, TaskLimits, TestPlan } from "@quasit/core";
 
 /** The run's frozen inputs. */
 export interface EnvelopeBody {
@@ -6,6 +6,8 @@ export interface EnvelopeBody {
   readonly input: JsonObject;
   /** What a test run does with its calls. */
   readonly test?: TestPlan;
+  /** The host's ceilings when the run was admitted. A manifest can still lower them. */
+  readonly limits: Readonly<TaskLimits>;
   readonly snapshot: {
     readonly commit?: string;
     /** Only a test run has one. */

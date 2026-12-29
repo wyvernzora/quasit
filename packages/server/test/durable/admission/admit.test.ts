@@ -1,15 +1,32 @@
 import { expect, it, vi } from "vitest";
 
 import { type OverlayCatalog, overlayDigest, parseOverlay } from "@quasit/catalog";
-import { codes } from "@quasit/core";
+import { codes, type TaskLimits } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
 import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
-import { calling, catalogAt, graph, reachable, revisionsOf, withRevisions } from "../../support/admission.js";
+import {
+  admitting,
+  calling,
+  catalogAt,
+  graph,
+  reachable,
+  revisionsOf,
+  withRevisions,
+} from "../../support/admission.js";
 import { repository } from "../../support/ref-workspace.js";
 import { put } from "../../support/server-workspace.js";
 
+const limits: TaskLimits = {
+  timeoutMs: 1_800_000,
+  maxDepth: 16,
+  maxConcurrency: 8,
+  maxToolCalls: 100_000,
+  maxModelRequests: 10_000,
+  maxTokens: 100_000_000,
+  maxBytes: 67_108_864,
+};
 const request = { task: "jobs/root", input: { b: 1, a: 2 } };
 
 withRevisions("admitting a run", stored => {
@@ -18,7 +35,7 @@ withRevisions("admitting a run", stored => {
     const catalog = await catalogAt(root, head);
     const envelope = await admitRun(catalog, stored().store, request);
     const tasks = revisionsOf(await catalog.snapshot(), reachable);
-    expect(envelope).toStrictEqual({ ...request, snapshot: { commit: head, tasks } });
+    expect(envelope).toStrictEqual({ ...request, limits, snapshot: { commit: head, tasks } });
     expect(await stored().rows()).toEqual(tasks.toSorted());
   });
 
@@ -32,9 +49,25 @@ withRevisions("admitting a run", stored => {
     const names = reachable.filter(name => name !== "jobs/deep");
     const tasks = revisionsOf(await catalog.overlaid(overlay), names);
     const snapshot = { commit: head, overlayDigest: overlayDigest(overlay), tasks };
-    expect(envelope).toStrictEqual({ ...request, test, snapshot });
+    expect(envelope).toStrictEqual({ ...request, test, limits, snapshot });
     expect(tasks).not.toEqual(revisionsOf(await catalog.snapshot(), names));
     expect(await stored().rows()).toEqual(tasks.toSorted());
+  });
+
+  it("holds the ceilings given then over the defaults, also once they have changed", async () => {
+    const ceilings = { maxDepth: 3, maxBytes: 0 };
+    const files = calling("jobs/root", "root");
+    const envelope = await admitting(files, stored().store, { limits: ceilings });
+    ceilings.maxDepth = 4;
+    expect(envelope.limits).toStrictEqual({ ...limits, maxDepth: 3, maxBytes: 0 });
+    const later = await admitting(files, stored().store, { limits: ceilings });
+    expect(later.limits.maxDepth).toBe(4);
+  });
+
+  it("refuses a limit that is none and keeps nothing", async () => {
+    const admission = admitting(graph, stored().store, { limits: { maxTokens: -1 } });
+    await expect(admission).rejects.toMatchObject({ code: codes.invalid, message: "Invalid limit: maxTokens" });
+    expect(await stored().rows()).toEqual([]);
   });
 
   it("refuses an overlay without a test plan, reads no workspace and keeps nothing", async () => {
@@ -84,7 +117,7 @@ withRevisions("admitting a run", stored => {
     const catalog = await catalogAt(root, head);
     const admit = () => admitRun(catalog, stored().store, request);
     const tasks = revisionsOf(await catalog.snapshot(), reachable);
-    const envelope = { ...request, snapshot: { commit: head, tasks } };
+    const envelope = { ...request, limits, snapshot: { commit: head, tasks } };
     await expect(Promise.all([admit(), admit()])).resolves.toStrictEqual([envelope, envelope]);
     await expect(admit()).resolves.toStrictEqual(envelope);
     expect(await stored().rows()).toEqual(tasks.toSorted());

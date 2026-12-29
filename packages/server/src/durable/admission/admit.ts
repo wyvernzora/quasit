@@ -1,5 +1,5 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
-import { codes, QuasitError, type TaskRevision, type TaskSnapshot } from "@quasit/core";
+import { codes, limitsFor, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
 import { writingTools } from "../../engine/tools/writers.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
@@ -9,7 +9,11 @@ import type { EnvelopeBody } from "../frames/kinds.js";
 const durableDriver = "typescript";
 
 /** The test plan is one the caller has checked. Only a test run may have an overlay. */
-type RunRequest = Omit<EnvelopeBody, "snapshot"> & { readonly overlay?: Overlay };
+type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits"> & {
+  readonly overlay?: Overlay;
+  /** The host's own ceilings, over core's defaults. */
+  readonly limits?: Partial<TaskLimits>;
+};
 
 /**
  * Read the workspace once, keep the tasks that the run can reach, and answer what the run is to be started with. It
@@ -18,17 +22,18 @@ type RunRequest = Omit<EnvelopeBody, "snapshot"> & { readonly overlay?: Overlay 
 export async function admitRun(
   catalog: OverlayCatalog,
   revisions: TaskRevisionStore,
-  { task, input, test, overlay }: RunRequest,
+  { task, input, test, overlay, limits: ceilings }: RunRequest,
 ): Promise<EnvelopeBody> {
   if (overlay && !test) {
     throw new QuasitError(codes.invalid, "An overlay needs a test plan");
   }
+  const limits = limitsFor(ceilings);
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
   await revisions.keep(reached);
   const listed = reached.map(({ revision }) => revision);
-  return { task, input, ...(test && { test }), snapshot: { ...source, tasks: listed } };
+  return { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed } };
 }
 
 async function readWorkspace(catalog: OverlayCatalog, overlay: Overlay | undefined): Promise<TaskSnapshot> {
