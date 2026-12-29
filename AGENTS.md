@@ -8,6 +8,7 @@ Read [README.md](README.md) for setup and [docs/DESIGN.md](docs/DESIGN.md) for t
 - Keep provider credentials separate from disposable session state. Never use progress messages as structured results.
 - Put Vitest specs under `test/` at the root or in the relevant package. Run `corepack pnpm run check` before handing back changes.
 - Use Conventional Commits with an optional scope, such as `feat(driver-inference): expose session usage`.
+- Record an issue we decide to leave open in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). Handling of an edge case goes there unless the case is common in real use.
 
 ## Code standard
 
