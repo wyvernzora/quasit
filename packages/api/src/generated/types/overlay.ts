@@ -10,4 +10,4 @@
 /**
  * Changed task files and saved cases, by path from the workspace root: each file's text, or `null` for a deletion. The catalog holds the paths and the texts to its overlay rules, at most 512 paths and 4,194,304 bytes of text among them.
  */
-export interface DraftOverlay {[key: string]: string | null}
+export interface Overlay {[key: string]: string | null}

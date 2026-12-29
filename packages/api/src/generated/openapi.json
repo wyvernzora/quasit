@@ -1108,7 +1108,7 @@
                     "description": "The version the client read, which must be the one stored now."
                   },
                   "overlay": {
-                    "$ref": "#/components/schemas/DraftOverlay"
+                    "$ref": "#/components/schemas/Overlay"
                   },
                   "base": {
                     "type": "string",
@@ -1223,7 +1223,7 @@
                     "description": "The version of the draft the client read, which must be the one stored now."
                   },
                   "overlay": {
-                    "$ref": "#/components/schemas/DraftOverlay"
+                    "$ref": "#/components/schemas/Overlay"
                   },
                   "message": {
                     "type": "string",
@@ -1564,7 +1564,7 @@
             "description": "The full object name of the commit the draft was made on."
           },
           "overlay": {
-            "$ref": "#/components/schemas/DraftOverlay"
+            "$ref": "#/components/schemas/Overlay"
           },
           "published": {
             "type": "object",
@@ -1608,7 +1608,7 @@
           }
         }
       },
-      "DraftOverlay": {
+      "Overlay": {
         "type": "object",
         "description": "Changed task files and saved cases, by path from the workspace root: each file's text, or `null` for a deletion. The catalog holds the paths and the texts to its overlay rules, at most 512 paths and 4,194,304 bytes of text among them.\n",
         "additionalProperties": {

@@ -6,7 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { DraftOverlay } from './draftOverlay.js';
+import type { Overlay } from './overlay.js';
 
 export type WriteDraftBody = {
   /**
@@ -15,7 +15,7 @@ export type WriteDraftBody = {
      * @maximum 9007199254740991
      */
   version: number;
-  overlay: DraftOverlay;
+  overlay: Overlay;
   /**
      * The full object name of the commit the files were made on, which must be the deployed one and becomes the draft's base.
      * @pattern ^(?:[0-9a-f]{40}|[0-9a-f]{64})$

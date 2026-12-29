@@ -6,7 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { DraftOverlay } from './draftOverlay.js';
+import type { Overlay } from './overlay.js';
 
 /**
  * What to publish: the draft at `version`, or the files of `overlay`, never both. A push always names its `base`.
@@ -20,7 +20,7 @@ export type PublishDraftBody = ({
      * @maximum 9007199254740991
      */
   version?: number;
-  overlay?: DraftOverlay;
+  overlay?: Overlay;
   /** The commit message, stored as given. An empty one, one with a NUL and one that is not well-formed Unicode or holds a noncharacter is refused with `invalid` once the version, the base and the branch have been checked. */
   message: string;
   /**
@@ -37,7 +37,7 @@ export type PublishDraftBody = ({
      * @maximum 9007199254740991
      */
   version?: number;
-  overlay?: DraftOverlay;
+  overlay?: Overlay;
   /** The commit message, stored as given. An empty one, one with a NUL and one that is not well-formed Unicode or holds a noncharacter is refused with `invalid` once the version, the base and the branch have been checked. */
   message: string;
   /**

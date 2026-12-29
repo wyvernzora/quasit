@@ -6,8 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { DraftOverlay } from './draftOverlay.js';
 import type { DraftPublished } from './draftPublished.js';
+import type { Overlay } from './overlay.js';
 
 /**
  * The server's draft: changed files on a commit, not yet published. One with no file is clean, and its `base` is always the deployed commit.
@@ -20,7 +20,7 @@ export interface Draft {
   version: number;
   /** The full object name of the commit the draft was made on. */
   base: string;
-  overlay: DraftOverlay;
+  overlay: Overlay;
   /** The last publish recorded, absent until one is. */
   published?: DraftPublished;
 }

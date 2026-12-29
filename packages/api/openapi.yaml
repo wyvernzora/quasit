@@ -802,7 +802,7 @@ paths:
                   minimum: 0
                   maximum: 9007199254740991
                   description: The version the client read, which must be the one stored now.
-                overlay: { $ref: '#/components/schemas/DraftOverlay' }
+                overlay: { $ref: '#/components/schemas/Overlay' }
                 base:
                   type: string
                   pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
@@ -907,7 +907,7 @@ paths:
                   minimum: 0
                   maximum: 9007199254740991
                   description: The version of the draft the client read, which must be the one stored now.
-                overlay: { $ref: '#/components/schemas/DraftOverlay' }
+                overlay: { $ref: '#/components/schemas/Overlay' }
                 message:
                   type: string
                   description: >
@@ -1162,7 +1162,7 @@ components:
             one, not always by one.
         base:
           { type: string, description: The full object name of the commit the draft was made on. }
-        overlay: { $ref: '#/components/schemas/DraftOverlay' }
+        overlay: { $ref: '#/components/schemas/Overlay' }
         published:
           type: object
           description: The last publish recorded, absent until one is.
@@ -1184,7 +1184,7 @@ components:
       properties:
         version: { type: integer, minimum: 0, description: The draft's new version. }
         base: { type: string, description: The full object name of the commit the draft is on. }
-    DraftOverlay:
+    Overlay:
       type: object
       description: >
         Changed task files and saved cases, by path from the workspace root: each file's text, or
