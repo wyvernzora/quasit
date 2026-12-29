@@ -1,4 +1,5 @@
 import { openPostgres } from "../../../dist/store/open/postgres.js";
+import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
 import type { LibraryOptions } from "../../../dist/durable/library.js";
 import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
@@ -20,7 +21,8 @@ export const sessionsPerWorker = librarySessions + localChangePool.max;
 const graceMs = 5_000;
 
 /** What a test may change about a launch. */
-export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency" | "queryTimeoutMs"> & StartUpOptions;
+export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency" | "queryTimeoutMs"> &
+  StartUpOptions & { readonly schedule?: ReadSchedule };
 
 /** Why this process opens no worker: the library keeps its runtime in globals, so it has one, or failed to launch one. */
 let refusal: Error | undefined;
@@ -55,12 +57,16 @@ export async function openDurableWorker(database: string, options: LaunchOptions
 }
 
 /** Launch the library on a database that another worker created, and leave it there. */
-export async function reopenDurableWorker(database: string, options: LaunchOptions = {}, open = openDurableRuns) {
+export async function reopenDurableWorker(
+  database: string,
+  { schedule, ...options }: LaunchOptions = {},
+  open = openDurableRuns,
+) {
   refusal = new Error("This process already has a durable worker");
   const url = databaseUrl(database);
   const recorded = recordedBody(database);
   const changing = changingBody(database);
-  const evaluated = evaluatedBody(database);
+  const evaluated = evaluatedBody(database, schedule);
   const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
   const body: RunBody = (id, input, closing) => bodyOf(input)(id, input, closing);
   const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });

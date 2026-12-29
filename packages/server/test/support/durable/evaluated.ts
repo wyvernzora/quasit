@@ -2,6 +2,7 @@ import type { JsonObject } from "@quasit/core";
 
 import { evaluatingBody } from "../../../dist/durable/evaluation.js";
 import { openFrame, sealFrame } from "../../../dist/durable/frames/seal.js";
+import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { builtRing } from "./built-ring.ts";
@@ -23,7 +24,7 @@ export async function outputOf(id: string, result: unknown) {
 }
 
 /** The body of evaluated runs, which logs to the console and notes what it throws towards the library. */
-export function evaluatedBody(database: string): RunBody {
+export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBody {
   const body = evaluatingBody({
     keys: builtRing,
     prepare: async (id, envelope) => {
@@ -33,6 +34,7 @@ export function evaluatedBody(database: string): RunBody {
     log: entry => {
       console.log(JSON.stringify(entry));
     },
+    ...(schedule && { schedule }),
   });
   return async (...given) => {
     try {

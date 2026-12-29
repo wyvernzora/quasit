@@ -2,7 +2,6 @@ import { type Journal, ReplayError } from "@quasit/core";
 
 import type { FrameBodies } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
-import { savedSteps } from "../library.js";
 import { stepNames } from "../step-name.js";
 
 import { ceilingsFor } from "./ceilings.js";
@@ -22,14 +21,15 @@ export interface RunRecording {
   readonly keyId: string;
   /** The most bytes any value of the run may have, as core counts them. */
   readonly maxBytes: number;
+  /** The names of the steps that earlier attempts saved, by their number. It is used up. */
+  readonly steps: Map<number, string>;
 }
 
 /**
  * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
- * attempts saved is read first, and refused with a `ReplayError` unless it begins with the run's discovery.
+ * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes }: RunRecording) {
-  const steps = await savedSteps(id);
+export async function openJournal({ id, keys, keyId, maxBytes, steps }: RunRecording) {
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }

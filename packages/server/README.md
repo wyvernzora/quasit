@@ -517,6 +517,15 @@ it. So a run that is taken up with a lower limit can end where it would have gon
   `{"level":"error","msg":"run not evaluated",...}` with the `runId`, a `code` and a `reason` from a
   fixed list. The code is the refusal's, `record_outside_run` or `evaluation_failed`. For the last two
   the library stores `internal`.
+- The run's saved steps are read before anything is recorded. If the database does not answer within 30
+  seconds (the option `queryTimeoutMs`), or cancels the query, which the library reports alike, the read
+  is tried again after pauses of 1, 2 and 4 seconds, and then of 30 to 90 seconds for as long as it takes.
+  When the fourth try has failed, the body logs once
+  `{"level":"warn","msg":"run waiting for its saved steps","code":"saved_steps_timeout",...}` with the
+  `runId`. No task or tool runs meanwhile, and the run keeps its place in the queue. After a `cancel` or
+  its own timeout it ends as cancelled at the next try, and a close leaves it pending. A lost connection
+  is the library's to retry, which it does for the kinds it knows. Any other error of the read ends the
+  run.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
   cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
   once all of it has stopped, but the library still waits for it, so the close takes its whole grace.
@@ -2470,9 +2479,9 @@ read from the configuration, and no run that it serves goes through them.
   current one, as long as the ring still has the first.
 - **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's
   steps. The run's first step, 0, is its discovery, what the sources of its tools list, which is
-  always recorded and still always empty. Core's position `n` is step `n + 1`. The journal reads the
-  names of the saved steps before anything else, and refuses those that do not begin with the
-  discovery with core's `ReplayError`. A record is refused outside its own run, where the library
+  always recorded and still always empty. Core's position `n` is step `n + 1`. The journal is given the
+  names of the saved steps, which are read before anything else, and refuses those that do not begin
+  with the discovery with core's `ReplayError`. A record is refused outside its own run, where the library
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
   library stopped, since another attempt may own the run by then. What is recorded after a close began
   is stored until all of the run has stopped.

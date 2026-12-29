@@ -97,6 +97,9 @@ export async function refuseCancelled(id: string) {
 export const stopsRun = (error: unknown) =>
   error instanceof LibraryError.DBOSWorkflowCancelledError || error instanceof LibraryError.DBOSWorkflowConflictError;
 
+/** Whether a query that lists runs or steps took longer than the launch's `queryTimeoutMs`, or was cancelled in the database. */
+export const isQueryTimeout = (error: unknown) => error instanceof LibraryError.DBOSQueryTimeoutError;
+
 /** The names of the steps the run has saved, by their number from 0. */
 export async function savedSteps(id: string) {
   const database = DBOSExecutor.globalInstance?.systemDatabase;

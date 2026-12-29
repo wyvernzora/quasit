@@ -168,6 +168,8 @@ const commands = {
   dialOut: (port: string) => fetch(`https://127.0.0.1:${port}`).catch(() => undefined),
   listen: () => once(createServer().listen(0, "127.0.0.1"), "listening"),
   isListening: () => process.getActiveResourcesInfo().includes("TCPServerWrap"),
+  /** Whether anything in the process waits for a time to come. */
+  isTiming: () => process.getActiveResourcesInfo().includes("Timeout"),
   launch: () => worker?.launch(),
   shutdown: () => worker?.shutdown(),
   close: () => worker?.close?.(),

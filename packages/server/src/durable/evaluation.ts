@@ -7,6 +7,7 @@ import { failureLine } from "./failure-line.js";
 import { sealFrame } from "./frames/seal.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
+import { awaitSavedSteps, type ReadSchedule, readSchedule } from "./journal/saved-steps.js";
 import type { KeyRing } from "./key-ring.js";
 import { stopsRun } from "./library.js";
 import { safeFailure } from "./safe-failure.js";
@@ -28,6 +29,8 @@ export interface Evaluating {
   readonly prepare: (id: string, envelope: string) => Promise<PreparedRun>;
   /** Never throws. */
   readonly log: (entry: LogEntry) => void;
+  /** When the read of a run's saved steps is tried again. Anything but the default is for tests. */
+  readonly schedule?: ReadSchedule;
 }
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
@@ -52,12 +55,14 @@ export function evaluatingBody(evaluating: Evaluating): RunBody {
   };
 }
 
-async function evaluate({ keys, prepare }: Evaluating, id: string, envelope: string, closing: AbortSignal) {
+async function evaluate(evaluating: Evaluating, id: string, envelope: string, closing: AbortSignal) {
+  const { keys, prepare, log, schedule = readSchedule } = evaluating;
   const { host, run } = await prepare(id, envelope);
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(host.limits.maxBytes, inputBytes);
-  const { journal, revoke } = await openJournal({ id, keys, keyId: sealingKeyId(envelope), maxBytes });
+  const steps = await awaitSavedSteps(id, { schedule, log, closing });
+  const { journal, revoke } = await openJournal({ id, keys, keyId: sealingKeyId(envelope), maxBytes, steps });
   const { result, settled } = evaluateRun(host, { ...run, signal: closing }, journal);
   result.catch((error: unknown) => {
     if (stopsRun(error)) {
