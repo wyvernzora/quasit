@@ -8,6 +8,13 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 
 ## Core
 
+- **A run whose deadline passed while the process was busy can end with another code than
+  `timeout`.** The deadline is noticed by a timer or by the next check, and two places take a failure
+  before either: a run's preparation, whose failure keeps its own code
+  (`packages/core/src/engine/create.ts`, such as `tool` from a policy that refuses), and a report of
+  token usage over `maxTokens`, which is debited before the deadline is looked at and ends the run as
+  `limit` (`packages/core/src/budget/run.ts`). It takes code on the host that blocks the event loop
+  past the deadline and then fails or reports. A fix would check the deadline first in both places.
 - **A driver that changes an error after throwing it can make a repeated evaluation differ.**
   `evaluateRun` reads the code of a failed task's error after the task's calls have ended. If the
   error object changes in between, the recorded close of the task depends on how long that took,
