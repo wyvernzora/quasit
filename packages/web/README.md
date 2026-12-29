@@ -536,9 +536,11 @@ does not load as a read that failed, since nobody knows what that task binds.
 An answer lists the tasks that load and the directories whose task does not, so a `task.yaml` that no
 longer parses, or an implementation that does not compile, leaves every other task current. A task's
 name is its directory below `tasks/`, so a task has one address, `#tasks/<name>`, whether it loads or
-not. While it does not, its page has the Code tab alone, whatever tab the address names, and asks for
-no runs; the tab named is in view again once the task loads. An address that names no tab becomes the
-Code tab's then, so whoever repairs the task there stays in the editor. The test panel is hidden meanwhile and
+not. While it does not, its page has the Overview and Code tabs alone and asks for no runs. It shows Code
+unless the address names Overview; another tab named is in view again once the task loads. An address
+that names no tab becomes the Code tab's then, or Overview's when that was in view as the task stopped
+loading, so whoever repairs the task stays where they are. The overview draws such a task without a
+kind and says that what it may call is not known. The test panel is hidden meanwhile and
 keeps its modes and pins, unless the page is left or made anew, as when
 [another commit](#the-deployed-commit) is deployed; the focus, if it was in the panel, is lost.
 

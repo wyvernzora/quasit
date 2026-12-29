@@ -112,6 +112,9 @@ export function runHash(runId: string, invocationId?: string) {
 /** The hash of a task's page. */
 export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
 
+/** The hash of a task's page on one of its tabs. */
+export const tabHash = (name: string, tab: TaskTab) => taskHash(name) + "/" + tab;
+
 /** The hash of a task's Code tab, showing the file at the path `file` in the task, or its implementation without one. */
 export const codeHash = (name: string, file?: string) =>
   [taskHash(name), "code", ...(file === undefined ? [] : file.split("/").map(encodeURIComponent))].join("/");

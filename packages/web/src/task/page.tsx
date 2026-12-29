@@ -17,7 +17,7 @@ import { pageParts } from "./parts.js";
 import { TaskHistory } from "./history/tab.js";
 import { TaskLimits } from "./limits/panel.js";
 import { TaskOverview } from "./overview.js";
-import { codeTabAlone, taskTabs } from "./tab-row.js";
+import { taskTabs, unloadedTabs } from "./tab-row.js";
 import { TaskRuns } from "./runs.js";
 import { TaskWorkflows } from "./workflows.js";
 import { taskWorkflowRows } from "./workflow-rows.js";
@@ -45,7 +45,9 @@ export function TaskPage(props: Props) {
   const { row, tasks, commit, at, active, settings, published } = props;
   const { task } = row;
   const unloaded = isUnloaded(task);
-  const { tab, runs: polled, address } = pageParts(at, unloaded, active);
+  const last = useRef<TaskTab>(undefined);
+  const { tab, runs: polled, address } = pageParts(at, { unloaded, last: last.current }, active);
+  last.current = tab;
   useEffect(() => {
     if (address !== undefined) {
       location.replace(address);
@@ -62,7 +64,7 @@ export function TaskPage(props: Props) {
     <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
       {pageTop(props, tab)}
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
-        {unloaded ? codeTabAlone : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
+        {unloaded ? unloadedTabs : taskTabs({ cases: cases.list?.length, runs: runs.count, workflows })}
         {overviewTab(props)}
         {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
         <TabsContent value="test" className="flex flex-col gap-3.5">

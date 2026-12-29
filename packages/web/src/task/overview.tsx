@@ -6,7 +6,7 @@ import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { taskHash } from "../routes/hashes.js";
 import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
-import { kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
+import { isUnloaded, kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
 
 interface Props {
   readonly row: TaskRow;
@@ -75,7 +75,7 @@ function toolsColumn(task: TaskEntry, tasks: readonly TaskEntry[]) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5 self-center">
       {task.tools.length === 0 ? (
-        <Help>Nothing: it is granted no tools.</Help>
+        <Help>{isUnloaded(task) ? "Not known while the task does not load." : "Nothing: it is granted no tools."}</Help>
       ) : (
         <BoxColumn items={task.tools.map(binding => bindingText(binding, tasks))} render={bindingBox} />
       )}

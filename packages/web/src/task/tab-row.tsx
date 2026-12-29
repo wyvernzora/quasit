@@ -7,9 +7,10 @@ function TabCount({ count }: { readonly count: number | undefined }) {
   );
 }
 
-/** The row of a task that does not load: its files alone can be shown. */
-export const codeTabAlone = (
+/** The row of a task that does not load: its files alone can be shown, or changed through the forms. */
+export const unloadedTabs = (
   <PageTabs>
+    <PageTab value="overview">Overview</PageTab>
     <PageTab value="code">Code</PageTab>
   </PageTabs>
 );
