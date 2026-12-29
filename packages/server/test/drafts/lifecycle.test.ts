@@ -79,8 +79,7 @@ test("an overlay the catalog refuses is 400 with its message and stores nothing;
   const refusals = [
     { "mounts.yaml": "x: 1\n" },
     { "tasks/echo/cases/one/task.yaml": "a: 1\n" },
-    { "tasks/echo/task.yaml": 1 },
-    [],
+    { "tasks/echo/task.yaml": "a\0b" },
   ];
   for (const overlay of refusals) {
     const got = await write(0, overlay);
@@ -89,7 +88,7 @@ test("an overlay the catalog refuses is 400 with its message and stores nothing;
   }
   const outside = await write(0, { "mounts.yaml": "secret-text\n" });
   expect(JSON.stringify(outside.json)).not.toContain("secret-text");
-  expect(logged("draft refused").map(entry => entry.code)).toEqual(Array(5).fill("invalid"));
+  expect(logged("draft refused").map(entry => entry.code)).toEqual(Array(4).fill("invalid"));
   expect(JSON.stringify(logged("draft refused"))).not.toContain("secret-text");
   expect((await draft("GET")).json).toMatchObject({ version: 0, overlay: {} });
   const broken = { "tasks/echo/task.yaml": "description: [unclosed\n" };
@@ -99,20 +98,55 @@ test("an overlay the catalog refuses is 400 with its message and stores nothing;
 });
 
 test("the body is { version, overlay } and nothing else, with the rule named in the message", async () => {
-  const { draft } = await draftServer();
+  const { draft, logged } = await draftServer();
   const cases: [unknown, string][] = [
-    ["[]", "Expected an object at /"],
-    ['{"version":0,"overlay":{},"extra":1}', "Unknown field in /"],
-    ['{"version":-1,"overlay":{}}', "Expected a nonnegative safe integer at /version"],
-    ['{"version":1.5,"overlay":{}}', "Expected a nonnegative safe integer at /version"],
-    ['{"overlay":{}}', "Expected a nonnegative safe integer at /version"],
-    ['{"version":0}', "Overlay: Expected an object mapping each path to text or null"],
-    ["not json", "Expected an object at /"],
+    ["[]", "body must be object"],
+    ['{"version":0,"overlay":{},"extra":1}', "body must NOT have additional properties"],
+    ['{"version":-1,"overlay":{}}', "body/version must be >= 0"],
+    ['{"version":1.5,"overlay":{}}', "body/version must be integer"],
+    ['{"overlay":{}}', "body must have required property 'version'"],
+    ['{"version":0}', "body must have required property 'overlay'"],
+    ['{"version":0,"overlay":[]}', "body/overlay must be object"],
+    ['{"version":0,"overlay":{"tasks/echo/task.yaml":1}}', "body/overlay must be string,null"],
+    ["not json", "body must be object"],
+    ["", "must have required property 'body'"],
   ];
   for (const [body, message] of cases) {
     expect(await draft("PUT", body as string)).toEqual({ status: 400, json: { code: "invalid", message } });
   }
+  expect(logged("draft refused")).toEqual(
+    cases.map(([, reason]) => ({ level: "error", msg: "draft refused", code: "invalid", reason })),
+  );
   expect((await draft("GET")).json).toMatchObject({ version: 0, overlay: {} });
+});
+
+test("each draft route refuses a foreign Host as 403 forbidden and leaves the draft as it is", async () => {
+  const { port, draft, write } = await draftServer();
+  await write(0, second);
+  const before = await draft("GET");
+  for (const [method, path, body] of [
+    ["GET", "/draft"],
+    ["PUT", "/draft", JSON.stringify({ version: versionOf(before), overlay: {} })],
+    ["DELETE", "/draft"],
+    ["POST", "/draft/publish", JSON.stringify({ version: versionOf(before), message: "m" })],
+  ] as const) {
+    const answer = await call(port, method, path, body, { host: "example.com" });
+    expect([method, answer.status, answer.json]).toEqual([method, 403, { code: "forbidden" }]);
+  }
+  expect(await draft("GET")).toEqual(before);
+});
+
+test("a read and a revert, which take no parameter and no body, ignore a query string, and a revert its body", async () => {
+  const { port, write } = await draftServer();
+  const version = versionOf(await write(0, second));
+  expect(await call(port, "GET", "/draft?version=x")).toMatchObject({
+    status: 200,
+    json: { version, overlay: second },
+  });
+  // Node's client declares no length for the body of a DELETE by itself.
+  const reverted = await call(port, "DELETE", "/draft?version=x", "not json", { "content-length": "8" });
+  expect(reverted.status).toBe(200);
+  expect(versionOf(reverted)).toBeGreaterThan(version);
 });
 
 test("without --publish every draft route is 403 publish_off, and without --ref none exists", async () => {

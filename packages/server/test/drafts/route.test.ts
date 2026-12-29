@@ -8,6 +8,7 @@ import { codes, type Engine, inMemoryKeyValueStore, inMemoryRunStore, runReader,
 import { checkMaxBytes } from "../../src/check/route.js";
 import { apiApp } from "../../src/api/app.js";
 import { draftKeeper } from "../../src/drafts/keeper.js";
+import { heldResponse } from "../support/api-document.js";
 
 const base = "a".repeat(40);
 
@@ -45,7 +46,11 @@ function draftsApp(store = inMemoryKeyValueStore(), publish = true) {
     const declared = length === undefined ? {} : { "content-length": String(length) };
     const headers = { host: "localhost:8080", "content-type": "application/json", ...declared };
     const stream = body instanceof ReadableStream && { duplex: "half" as const };
-    const response = await app.request(path, { method, headers, ...(body !== undefined && { body }), ...stream });
+    const response = await heldResponse(
+      method,
+      path,
+      await app.request(path, { method, headers, ...(body !== undefined && { body }), ...stream }),
+    );
     return [response.status, await response.json()] as const;
   };
   return { ask, tracked };

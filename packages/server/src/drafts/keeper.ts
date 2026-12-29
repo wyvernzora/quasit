@@ -1,4 +1,5 @@
-import type { JsonObject, KeyValueStore } from "@quasit/core";
+import type { Draft, WriteDraftBody } from "@quasit/api";
+import type { KeyValueStore } from "@quasit/core";
 
 import { busyCode } from "../deployment/lock.js";
 import { oneAtATime } from "../server/one-at-a-time.js";
@@ -15,34 +16,9 @@ export const draftEntry = { namespace: "quasit/draft", key: "draft" } as const;
  */
 export const lastVersion = { namespace: "quasit/draft-versions", key: "last" } as const;
 
-/** The commit a publish made and the version of the draft it published. */
-export interface PublishedDraft extends JsonObject {
-  commit: string;
-  version: number;
-}
-
-/**
- * The draft: its version, a number no other write has been given, which grows with every write but not by one, the full
- * object name of the commit it was made on, its overlay as it was received, each path to a file's text or to `null`,
- * and what the last publish published. A draft with no file is clean, and is on the deployed commit.
- */
-export interface StoredDraft extends JsonObject {
-  version: number;
-  base: string;
-  overlay: JsonObject;
-  published?: PublishedDraft;
-}
-
-/** What a write asks for: the version it read, the overlay, and the commit it was made on, if it names one. */
-export interface DraftWrite {
-  readonly version: number;
-  readonly overlay: JsonObject;
-  readonly base?: string;
-}
-
 export type DraftKeeper = ReturnType<typeof draftKeeper>;
 
-const isClean = (draft: StoredDraft) => Object.keys(draft.overlay).length === 0;
+const isClean = (draft: Draft) => Object.keys(draft.overlay).length === 0;
 
 /**
  * Read and write the draft in `store`, over the commit `deployed` names now. Reads and writes run one at a time, so a
@@ -54,26 +30,26 @@ const isClean = (draft: StoredDraft) => Object.keys(draft.overlay).length === 0;
 export function draftKeeper(store: KeyValueStore, deployed: () => string, busy: () => boolean) {
   const queue = oneAtATime();
   /** The draft as a caller sees it: a clean draft is on the deployed commit, whatever base it was stored with. */
-  const shown = (draft: StoredDraft) => (isClean(draft) ? { ...draft, base: deployed() } : draft);
+  const shown = (draft: Draft) => (isClean(draft) ? { ...draft, base: deployed() } : draft);
   /** The draft as stored, clean at version 0 in a store that holds none. */
-  async function current(): Promise<StoredDraft> {
+  async function current(): Promise<Draft> {
     const entry = await store.get(draftEntry.namespace, draftEntry.key);
-    return shown((entry?.value as StoredDraft | undefined) ?? { version: 0, base: "", overlay: {} });
+    return shown((entry?.value as Draft | undefined) ?? { version: 0, base: "", overlay: {} });
   }
   /** Store `draft` under the next version, stored first, so a write that fails in between only skips a number. */
-  async function save(draft: StoredDraft) {
+  async function save(draft: Draft) {
     const last = await store.get(lastVersion.namespace, lastVersion.key);
     const version = ((last?.value as number | undefined) ?? 0) + 1;
     await store.set(lastVersion.namespace, lastVersion.key, version);
-    const saved: StoredDraft = { ...draft, version };
-    await store.set(draftEntry.namespace, draftEntry.key, saved);
+    const saved: Draft = { ...draft, version };
+    await store.set(draftEntry.namespace, draftEntry.key, { ...saved });
     return shown(saved);
   }
   /**
    * Replace the draft's files with `overlay`, keeping its base, or moving it to `base` when given. A `base` that is not
    * the deployed commit is `stale`, and a `version` that is not the stored one `conflict`, which change nothing.
    */
-  async function write({ version, overlay, base }: DraftWrite) {
+  async function write({ version, overlay, base }: WriteDraftBody) {
     if (base !== undefined && base !== deployed()) {
       return "stale" as const;
     }
@@ -87,7 +63,7 @@ export function draftKeeper(store: KeyValueStore, deployed: () => string, busy: 
   const unlessBusy = <T>(work: () => Promise<T>) => (busy() ? Promise.resolve(busyCode) : queue.run(work));
   return {
     read: () => queue.run(current),
-    write: (request: DraftWrite) => unlessBusy(() => write(request)),
+    write: (request: WriteDraftBody) => unlessBusy(() => write(request)),
     /** Revert every file, leaving the draft clean. */
     revert: () => unlessBusy(async () => save({ ...(await current()), overlay: {} })),
     /** Record, for the publish that holds `busy`, that `version` was published as `commit`, now deployed. */

@@ -1,17 +1,19 @@
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { codes, QuasitError } from "@quasit/core";
+import type { Draft, WriteDraftBody } from "@quasit/api";
+import { codes } from "@quasit/core";
 
 import { checkMaxBytes } from "../check/route.js";
 import { fail } from "../api/failure.js";
+import { checked } from "../request/check.js";
+import { overlayFault } from "../request/overlay.js";
 import { globalRequest } from "../runs/route.js";
 import { jsonBody } from "../runs/request.js";
 import { busyCode, busyReason } from "../deployment/lock.js";
 import type { LogEntry } from "../triggers/run.js";
 
-import { draftRequest } from "./request.js";
-import type { DraftKeeper, StoredDraft } from "./keeper.js";
+import type { DraftKeeper } from "./keeper.js";
 
 /** The draft's paths, each with the methods it answers. */
 export const draftPaths: [string, string][] = [
@@ -50,32 +52,39 @@ export function draftRoute(
     return;
   }
   const host = { keeper, log, track };
-  app.get("/draft", async c => {
+  const logged = (reason: string) => {
+    logRefused(host, codes.invalid, reason);
+  };
+  app.get("/draft", checked("readDraft"), async c => {
     const draft = await keeper.read().catch(() => undefined);
     return draft ? c.json(draft) : fail(c, codes.unavailable);
   });
+  // Before the check, so a body over the limit is refused as it is read and the check never parses it.
   const limited = bodyLimit({ maxSize: checkMaxBytes, onError: c => fail(c, codes.limit) });
-  app.put("/draft", globalRequest, limited, c => writeDraft(c, host));
-  app.delete("/draft", c => stored(c, host, keeper.revert(), "draft reverted"));
+  app.put("/draft", globalRequest, limited, checked("writeDraft", logged), c => writeDraft(c, host));
+  app.delete("/draft", checked("discardDraft"), c => stored(c, host, keeper.revert(), "draft reverted"));
 }
 
-/** Write the draft the body asks for, or refuse a body that breaks a rule as `invalid` with the rule. */
+function logRefused({ log }: DraftRouteHost, code: string, reason: string) {
+  log({ level: "error", msg: "draft refused", code, reason });
+}
+
+/**
+ * Write the draft the body asks for, or refuse an overlay the catalog refuses as `invalid` with its rule. Nothing else
+ * checks the files, so a draft may hold files that do not load.
+ */
 async function writeDraft(c: Context, host: DraftRouteHost) {
-  let request: ReturnType<typeof draftRequest>;
-  try {
-    request = draftRequest(await jsonBody(c));
-  } catch (error) {
-    if (!(error instanceof QuasitError) || error.code !== codes.invalid) {
-      throw error;
-    }
-    host.log({ level: "error", msg: "draft refused", code: codes.invalid, reason: error.message });
-    return c.json({ code: codes.invalid, message: error.message }, 400);
+  const request = (await jsonBody(c)) as WriteDraftBody;
+  const fault = overlayFault(request.overlay);
+  if (fault !== undefined) {
+    logRefused(host, codes.invalid, fault);
+    return c.json({ code: codes.invalid, message: fault }, 400);
   }
   return stored(c, host, host.keeper.write(request), "draft stored");
 }
 
 /** Answer the draft `storing` stores with its version and base, logged as `msg`, or the code it was refused with. */
-async function stored(c: Context, host: DraftRouteHost, storing: Promise<StoredDraft | string>, msg: string) {
+async function stored(c: Context, host: DraftRouteHost, storing: Promise<Draft | string>, msg: string) {
   host.track(storing.then(settled, settled));
   const written = await storing.catch(() => codes.unavailable);
   if (typeof written !== "string") {
@@ -84,7 +93,7 @@ async function stored(c: Context, host: DraftRouteHost, storing: Promise<StoredD
   }
   const reason = reasons[written];
   if (reason !== undefined) {
-    host.log({ level: "error", msg: "draft refused", code: written, reason });
+    logRefused(host, written, reason);
   }
   return fail(c, written);
 }

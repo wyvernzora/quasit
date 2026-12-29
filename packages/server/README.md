@@ -577,7 +577,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `POST /draft/publish` and `POST /pull`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish` and `POST /pull`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -1201,6 +1201,7 @@ does not check the draft against the workspace or run it, so a draft may hold fi
 load, since it is work in progress; only a [publish](#publish-a-draft) checks it and writes it to
 the repository. With `--ref` and without `--publish` every route below is refused with `403`
 `publish_off` before a body is read; without `--ref` none exists, and each is `404` `not_found`.
+The [API document](#api-document) gives the bodies, the answers and the refusals, status by status.
 
 - `GET /draft` answers `200` with `{ "version", "base", "overlay" }`, and `published` once a
   publish has recorded it. A store that has never held the draft answers it clean at version 0.
@@ -1209,7 +1210,7 @@ the repository. With `--ref` and without `--publish` every route below is refuse
   `base`. A `base` that is the full object name of the deployed commit also sets the draft's `base`
   to it, in the same write; one that names another commit is refused with `409` `stale` and no
   `paths`, and nothing changes, since the writer worked against a commit that is no longer
-  deployed. Any other `base` is `400` `invalid` with `Expected a full object name at /base`. A write
+  deployed. Any other `base` is `400` `invalid`. A write
   that names any version but the stored one is refused with `409` `conflict` and no message, so a
   client never overwrites a write it has not read, within the same store; of two writes made on one
   version exactly one applies.
@@ -1251,10 +1252,10 @@ publish then compares nothing and the draft's text wins for every path it keeps.
 nothing and never looks into the files to resolve; a write is one store write under the version
 check.
 
-The overlay is validated as the catalog validates one, with the server's task formats and the
-default limits, and by nothing else; an empty overlay is accepted. One the catalog refuses is
-answered `400` with the catalog's message, and a body of another shape with a message that names a
-path and the rule, such as `Unknown field in /`; no message quotes a file's text. The body is read
+A body is checked against the API document first, so one of another shape is `400` `invalid` with
+the document check's message, such as `body must NOT have additional properties`. Then the overlay is validated as the catalog validates one, with
+the server's task formats and the default limits, and by nothing else; an empty overlay is
+accepted. One the catalog refuses is answered `400` with the catalog's message. No message quotes a file's text. The body is read
 up to the ceiling `POST /check` reads, and a larger one is `413` `limit`.
 
 The draft lives in the server's [key-value store](#key-value-store), under the key `draft` of the

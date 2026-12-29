@@ -60,20 +60,19 @@ test("a write with another commit as base is refused as stale and changes nothin
   ]);
 });
 
-test.each<[string, unknown]>([
-  ["a short object name", "0123456789ab"],
-  ["a number", 1],
-  ["a ref name", "main"],
-  ["null", null],
-  ["an upper-case object name", "A".repeat(40)],
-])("a write with %s as base is refused as invalid and changes nothing", async (_, base) => {
+const pattern = 'body/base must match pattern "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"';
+
+test.each<[string, unknown, string]>([
+  ["a short object name", "0123456789ab", pattern],
+  ["a number", 1, "body/base must be string"],
+  ["a ref name", "main", pattern],
+  ["null", null, "body/base must be string"],
+  ["an upper-case object name", "A".repeat(40), pattern],
+])("a write with %s as base is refused as invalid and changes nothing", async (_, base, message) => {
   const { p, version } = await behind();
   const before = await p.read();
   const answer = await write(p, { version, overlay: echoing("fourth"), base });
-  expect([answer.status, answer.json]).toEqual([
-    400,
-    { code: "invalid", message: "Expected a full object name at /base" },
-  ]);
+  expect([answer.status, answer.json]).toEqual([400, { code: "invalid", message }]);
   expect(await p.read()).toEqual(before);
 });
 

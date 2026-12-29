@@ -1052,6 +1052,153 @@
         }
       }
     },
+    "/draft": {
+      "get": {
+        "operationId": "readDraft",
+        "summary": "Read the server's one draft of unpublished file changes, with its version and base commit",
+        "description": "Answers the draft: its version, the commit it was made on, its changed files and what the last publish recorded. The draft always exists: a store that has never held it answers it clean, at version 0. The files are answered as they were written, whether or not they load. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read."
+          }
+        }
+      },
+      "put": {
+        "operationId": "writeDraft",
+        "summary": "Replace all the files of the server's draft over the version last read",
+        "description": "Replaces the draft's whole file set with `overlay` when `version` is the one stored now, so a client never overwrites a write it has not read; an empty overlay leaves the draft clean. The catalog checks the paths and the texts, but nothing loads or runs them, so a draft may hold files that do not load. The draft keeps its base unless `base` moves it to the deployed commit, as a client does that has resolved a draft refused as `stale` by a publish. While a publish or a pull runs a write is refused at once as `workspace_busy`, never queued. The body is read up to 26,214,400 bytes, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "overlay"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version the client read, which must be the one stored now."
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/DraftOverlay"
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full object name of the commit the files were made on, which must be the deployed one and becomes the draft's base.\n"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft is stored, at a new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStamp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, or the catalog refuses the overlay. Nothing changes.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`, which is decided before the body is read.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. `stale`, without `paths`: `base` is not the deployed commit. `workspace_busy`: a publish or a pull holds the workspace, and the request can be sent again. Nothing changes.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read or written."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardDraft",
+        "summary": "Discard every file change of the server's draft, leaving it clean on the deployed commit",
+        "description": "Reverts every file, whatever version the draft is at, and keeps what the last publish recorded. The discarded files are kept nowhere. While a publish or a pull runs it is refused at once as `workspace_busy`, never queued. The route takes no parameter, and ignores a query string; a body sent with it is not read.\n",
+        "responses": {
+          "200": {
+            "description": "The draft is clean, at a new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStamp"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`workspace_busy`: a publish or a pull holds the workspace, and the request can be sent again. Nothing changes.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read or written."
+          }
+        }
+      }
+    },
     "/draft/publish": {
       "post": {
         "operationId": "publishDraft",
@@ -1394,6 +1541,70 @@
           "committedAt": {
             "type": "integer",
             "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads none."
+          }
+        }
+      },
+      "Draft": {
+        "type": "object",
+        "description": "The server's draft: changed files on a commit, not yet published. One with no file is clean, and its `base` is always the deployed commit.\n",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "base",
+          "overlay"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 in a store that has never held the draft; each time the draft is stored it gets a higher one, not always by one.\n"
+          },
+          "base": {
+            "type": "string",
+            "description": "The full object name of the commit the draft was made on."
+          },
+          "overlay": {
+            "$ref": "#/components/schemas/DraftOverlay"
+          },
+          "published": {
+            "type": "object",
+            "description": "The last publish recorded, absent until one is.",
+            "additionalProperties": false,
+            "required": [
+              "commit",
+              "version"
+            ],
+            "properties": {
+              "commit": {
+                "type": "string",
+                "description": "The full object name of the commit it made."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The version of the draft it published, or, for a push, of the clean draft it was published over.\n"
+              }
+            }
+          }
+        }
+      },
+      "DraftStamp": {
+        "type": "object",
+        "description": "The version a write or a discard gave the draft, and the commit the draft is on.",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "base"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The draft's new version."
+          },
+          "base": {
+            "type": "string",
+            "description": "The full object name of the commit the draft is on."
           }
         }
       },

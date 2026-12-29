@@ -106,6 +106,7 @@ const optional = [
   "Failure.check",
   "Diagnostic.line",
   "Diagnostic.column",
+  "Draft.published",
   "readCommit.200.commit",
   "readCommit.200.message",
   "readCommit.200.committedAt",
