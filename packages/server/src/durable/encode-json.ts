@@ -5,6 +5,12 @@ import { RecordRefusal, refusalCodes } from "./refusal.js";
 /** Fixed, and far from what the stack holds, so that a value taken once is taken after a restart too. */
 const maxDepth = 1000;
 
+// TypeScript's library does not have it yet.
+const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
+
+/** `JSON.stringify` alone writes a negative zero as `0`. */
+const signedZero = (_key: string, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value);
+
 function spend(room: number, bytes: number) {
   if (bytes > room) {
     throw new RecordRefusal(refusalCodes.tooLarge);
@@ -40,13 +46,14 @@ function walk(value: Json, room: number, depth: number): number {
 
 function write(value: Json, maxBytes: number): string | undefined {
   walk(value, maxBytes, 0);
-  return JSON.stringify(value);
+  return JSON.stringify(value, signedZero);
 }
 
 /**
- * The text that `JSON.stringify` writes for a value, which is all of it that is recorded. A value nested more than
- * `maxDepth` deep is refused, and so is a text of more than `maxBytes` bytes of UTF-8. The least that the text of a JSON
- * value can take is counted before any of it is built. The ceiling bounds the text, not the work done before a refusal.
+ * The text that `JSON.stringify` writes for a value, except that a negative zero is `-0`, so that every JSON value reads
+ * back as it was. A value nested more than `maxDepth` deep is refused, and so is a text of more than `maxBytes` bytes of
+ * UTF-8. The least that the text of a JSON value can take is counted before any of it is built. The ceiling bounds the
+ * text, not the work done before a refusal.
  */
 export function encodeJson(value: Json, maxBytes: number) {
   let text;

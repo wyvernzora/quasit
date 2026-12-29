@@ -26,8 +26,11 @@ function nested(depth: number) {
   return value;
 }
 
-it("does not keep the sign of a zero", () => {
-  expect(encode([-0])).toBe("[0]");
+it("keeps the sign of a zero", () => {
+  const text = encode({ a: -0, b: [0, -0] });
+  expect(text).toBe('{"a":-0,"b":[0,-0]}');
+  const read = JSON.parse(text) as { a: number; b: number[] };
+  expect([read.a, ...read.b].map(zero => Object.is(zero, -0))).toEqual([true, false, true]);
 });
 
 it.each([

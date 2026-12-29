@@ -2406,9 +2406,9 @@ read from the configuration, and no run goes through them.
   short or it was moved to another of these: it is refused as `record_unreadable`, or as
   `record_too_large` when it is too long for where it is opened. One whose key name is not in the
   ring, because the key is gone or the name was changed, is refused as `record_key_missing`.
-- **Encoding.** A record is the text that `JSON.stringify` writes. A value that came through core's
-  `snapshotJson` reads back the same except for the sign of a zero; one that did not may read back
-  differently. A value nested more than 1,000 deep is refused as `record_invalid`.
+- **Encoding.** A record is the text that `JSON.stringify` writes, except that a negative zero is
+  written as `-0`. A value that came through core's `snapshotJson` reads back the same; one that did
+  not may read back differently. A value nested more than 1,000 deep is refused as `record_invalid`.
 - **Ceilings.** They are on the encoded text, in bytes. The least that a value can take is counted
   before any text is built, and one over its ceiling is refused as `record_too_large`. So is a
   sealed string: before it is parsed when it is longer than a record at the ceiling can be under the
