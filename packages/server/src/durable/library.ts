@@ -66,14 +66,16 @@ export async function launchLibrary(settings: LibrarySettings) {
   }
 }
 
-/** The longest wait of a timer, and so of the library. */
-const longestTimerMs = 2 ** 31 - 1;
+/** The longest wait the library takes: that of a timer. */
+const longestGraceMs = 2 ** 31 - 1;
+
+/** A grace a timer can wait: what is out of range, NaN included, is brought into it. */
+export const timedGraceMs = (graceMs: number) => Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
 
 /** Stop dispatch, wait up to `graceMs` for what is running, then let go of the database. Nothing is cancelled. */
 export function shutDownLibrary(graceMs: number) {
-  // The library refuses what is out of range, NaN included, and then stays launched.
-  const workflowCompletionTimeoutMS = Math.min(Math.max(graceMs || 0, 0), longestTimerMs);
-  return DBOS.shutdown({ workflowCompletionTimeoutMS });
+  // The library refuses a grace that is out of range, and then stays launched.
+  return DBOS.shutdown({ workflowCompletionTimeoutMS: timedGraceMs(graceMs) });
 }
 
 /** Rejects, as a step would, if the run is cancelled. The library's public ways to ask record a step in the run. */

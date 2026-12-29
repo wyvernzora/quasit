@@ -41,3 +41,19 @@ it("a server asked to hold lists and cancels runs, and refuses to start one or w
   await expect(held.ask("cancel", "two")).rejects.toThrow("The durable runs are closed");
   await expect(held.ask("start", "late")).rejects.toThrow("The durable runs are closed");
 });
+
+it("a server asked to hold after two failed launches lets the next one launch", async () => {
+  const database = randomName("quasit_test");
+  for (const command of ["open", "reopen"] as const) {
+    const killed = durableProcess();
+    await killed.ask(command, database);
+    await killed.kill();
+  }
+  const held = durableProcess();
+  await held.ask("reopen", database, { hold: true });
+  expect(await held.ask("state")).toEqual(requested);
+  await held.kill();
+  const next = durableProcess();
+  await next.ask("reopen", database);
+  expect(await next.ask("state")).toEqual({ status: "running" });
+});

@@ -1,8 +1,12 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { closeOnce } from "./closing.js";
+import { timedGraceMs } from "./library.js";
 import { cancelRun, listOtherEpochs, listRuns } from "./records.js";
 import type { DurableRuns } from "./runs.js";
 import type { RunsDatabase } from "./start-up/database.js";
 import { type Hold, holdReasons } from "./start-up/decision.js";
+import { forgetLaunches } from "./start-up/launches.js";
 
 interface Holding {
   readonly database: RunsDatabase;
@@ -15,7 +19,21 @@ interface Holding {
 /** The runs as the database has them, with the library not launched. */
 export function heldRuns({ database, epoch, hold, release }: Holding): DurableRuns {
   const { client } = database;
-  const { refuseClosed, close } = closeOnce(() => database.close().then(release));
+  /** Settles once every call accepted so far has. */
+  let accepted = Promise.resolve();
+  const { refuseClosed, close } = closeOnce(async graceMs => {
+    // The library tries a database that is away again for ever, so a call may never settle.
+    await Promise.race([accepted, sleep(timedGraceMs(graceMs), undefined, { ref: false })]);
+    // Closing is no sign that the runs are safe to launch, so the marks of the failed launches stay.
+    await database.close();
+    release();
+  });
+  const accept = <Answer>(call: () => Promise<Answer>) => {
+    refuseClosed();
+    const answer = call();
+    accepted = Promise.allSettled([accepted, answer]).then(() => undefined);
+    return answer;
+  };
   const refuse = () => {
     refuseClosed();
     throw new Error(refusal(hold));
@@ -25,20 +43,20 @@ export function heldRuns({ database, epoch, hold, release }: Holding): DurableRu
     ready: () => undefined,
     start: () => Promise.resolve().then(refuse),
     result: () => Promise.resolve().then(refuse),
-    async list(filter) {
-      refuseClosed();
-      return listRuns(client, filter);
-    },
-    async listOtherEpochs() {
-      refuseClosed();
-      return listOtherEpochs(client, epoch);
-    },
-    async cancel(id) {
-      refuseClosed();
-      return cancelRun(client, id);
-    },
+    list: async filter => accept(() => listRuns(client, filter)),
+    listOtherEpochs: async () => accept(() => listOtherEpochs(client, epoch)),
+    cancel: async id => accept(() => cancelHeldRun(database, id)),
     close,
   };
+}
+
+async function cancelHeldRun(database: RunsDatabase, id: string) {
+  const run = await cancelRun(database.client, id);
+  if (run?.status === "CANCELLED") {
+    // What may have made the launches fail is gone, so the next one gets to try again.
+    await forgetLaunches(database);
+  }
+  return run;
 }
 
 function refusal({ reason, runs }: Hold) {

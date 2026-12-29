@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
-import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 
+import { fakeClock } from "./clock.ts";
 import { greeting } from "./greeting.ts";
 import { begun } from "./recorded.ts";
 import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
@@ -29,6 +30,20 @@ Socket.prototype.connect = function (this: Socket, ...given: Parameters<Socket["
 
 const launchFailure = new Error("The SDK did not launch");
 
+/** The time as the durable runs see it, for a launch that is given a time to begin at. */
+const clock = fakeClock();
+
+/** Options as they come from the parent, which can send no clock. */
+type SentOptions = Omit<LaunchOptions, "clock"> & { beginsAt?: number };
+
+function launchOptions({ beginsAt, ...options }: SentOptions = {}): LaunchOptions {
+  if (beginsAt === undefined) {
+    return options;
+  }
+  clock.set(beginsAt);
+  return { ...options, clock };
+}
+
 const greet = async (id: string) => (await DBOS.startWorkflow(greeting, { workflowID: id })(id)).getResult();
 
 const runs = () => {
@@ -39,12 +54,36 @@ const runs = () => {
 };
 
 const commands = {
-  open: async (database: string, options?: LaunchOptions) => {
-    worker = await openDurableWorker(database, options);
+  open: async (database: string, options?: SentOptions) => {
+    worker = await openDurableWorker(database, launchOptions(options));
   },
   /** Open a worker on a database that another process created. */
-  reopen: async (database: string, options?: LaunchOptions) => {
-    worker = await reopenDurableWorker(database, options);
+  reopen: async (database: string, options?: SentOptions) => {
+    worker = await reopenDurableWorker(database, launchOptions(options));
+  },
+  /** Let this many milliseconds pass on the clock of the durable runs. */
+  advance: (ms: string) => {
+    clock.advance(Number(ms));
+  },
+  armed: () => clock.armed(),
+  /** Fail to open the runs after the library is launched, then hold them. Answers the failure. */
+  failThenHold: async (database: string) => {
+    const after = () => {
+      throw new Error("The clock is broken");
+    };
+    const options = { url: databaseUrl(database), body: () => Promise.resolve(""), pollingIntervalMs: 20 };
+    const failing = openDurableRuns({ ...options, clock: { ...clock, after } });
+    const failure = await failing.then(() => undefined, String);
+    await openDurableRuns({ ...options, hold: true });
+    return failure;
+  },
+  /** Close, with a grace, in the same turn as cancelling, and answer what the cancellation had come to when it ended. */
+  cancelAndClose: async (id: string) => {
+    const cancelled = runs()
+      .cancel(id)
+      .catch((error: unknown) => String(error));
+    await runs().close(10_000);
+    return Promise.race([cancelled, Promise.resolve("unsettled")]);
   },
   state: () => runs().state,
   cancel: (id: string) => runs().cancel(id),

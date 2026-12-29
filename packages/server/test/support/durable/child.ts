@@ -13,7 +13,8 @@ const entry = fileURLToPath(new URL("./process.ts", import.meta.url));
 /**
  * Start a process that can open a durable worker, with this one's environment and the variables given. When the test
  * finishes it is killed, and the database it opened, if it still has it, is dropped.
- * `ask` resolves with what the process answers to one command, or rejects with its failure. `output` is what it has
+ * `ask` resolves with what the process answers to one command, or rejects with its failure. `ended` resolves once the
+ * process has. `output` is what it has
  * written to its console.
  */
 export function durableProcess(variables: Record<string, string | undefined> = {}) {
@@ -38,7 +39,8 @@ export function durableProcess(variables: Record<string, string | undefined> = {
       await asAdmin(`DROP DATABASE ${opened} WITH (FORCE)`);
     }
   });
-  const exited = once(child, "exit").then(([code]) => {
+  const ended = once(child, "exit");
+  const exited = ended.then(([code]) => {
     throw new Error(`The process ended with ${String(code)} before it answered`);
   });
   exited.catch(() => undefined);
@@ -67,5 +69,5 @@ export function durableProcess(variables: Record<string, string | undefined> = {
     }
     return answer.result;
   };
-  return { ask, kill, output: () => written.join("") };
+  return { ask, kill, ended, output: () => written.join("") };
 }

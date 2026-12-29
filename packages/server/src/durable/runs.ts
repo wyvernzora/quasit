@@ -2,8 +2,15 @@ import { heldRuns } from "./held.js";
 import { defaults, ignoreCloudEnvironment, type LibraryOptions, type LibrarySettings } from "./library.js";
 import type { RunAttributes, RunFilter, RunRecord } from "./records.js";
 import { launchRuns } from "./running.js";
-import { openDatabase } from "./start-up/database.js";
-import { type Hold, reasonToHold, type StartUpOptions } from "./start-up/decision.js";
+import { openDatabase, type RunsDatabase } from "./start-up/database.js";
+import {
+  type Hold,
+  reasonToHold,
+  startUpDefaults,
+  type StartUpOptions,
+  type StartUpSettings,
+} from "./start-up/decision.js";
+import { createLaunchesTable, markLaunch } from "./start-up/launches.js";
 import type { RunBody } from "./workflow.js";
 
 export type { RunAttributes, RunFilter, RunRecord };
@@ -40,6 +47,8 @@ export interface DurableRuns {
   close(graceMs: number): Promise<void>;
 }
 
+export type RunsSettings = LibrarySettings & StartUpSettings;
+
 /** The library keeps its runtime in globals, so a process has one. */
 let isOpen = false;
 
@@ -57,8 +66,8 @@ export async function openDurableRuns(
   if (isOpen) {
     throw new Error("This process already has durable runs open");
   }
-  const { body, hold = false, ...given } = options;
-  const settings: LibrarySettings = { ...defaults, ...given };
+  const { body, ...given } = options;
+  const settings: RunsSettings = { ...defaults, ...startUpDefaults, ...given };
   if (settings.epoch === "") {
     // The library would take DBOS__APPVERSION for it.
     throw new Error("The epoch of durable runs is empty");
@@ -66,21 +75,30 @@ export async function openDurableRuns(
   isOpen = true;
   ignoreCloudEnvironment();
   try {
-    const held = reasonToHold({ hold });
-    return await (held ? holdRuns(settings, held) : launchRuns({ settings, body, release }));
+    return await holdOrLaunch(settings, body);
   } catch (error) {
     release();
     throw error;
   }
 }
 
-async function holdRuns(settings: LibrarySettings, hold: Hold) {
+async function holdOrLaunch(settings: RunsSettings, body: RunBody) {
   const database = await openDatabase(settings);
-  try {
-    await database.createTables();
-  } catch (error) {
+  const prepared = await prepareLaunch(database, settings).catch(async (error: unknown) => {
     await database.close();
     throw error;
+  });
+  if ("hold" in prepared) {
+    return heldRuns({ database, epoch: settings.epoch, hold: prepared.hold, release });
   }
-  return heldRuns({ database, epoch: settings.epoch, hold, release });
+  await database.close();
+  return launchRuns({ settings, body, launch: prepared.launch, release });
+}
+
+/** Mark the launch to be made, unless there is a reason to hold the runs. */
+async function prepareLaunch(database: RunsDatabase, settings: RunsSettings) {
+  await database.createTables();
+  await createLaunchesTable(database);
+  const hold = await reasonToHold(database, settings);
+  return hold ? { hold } : { launch: await markLaunch(database, settings.clock.now()) };
 }

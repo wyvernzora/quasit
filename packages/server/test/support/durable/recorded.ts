@@ -11,6 +11,9 @@ export const recordTables = `
 /** The runs whose body began in this process, noted before anything is awaited. */
 export const begun: string[] = [];
 
+/** The input of a run that ends its process, after its first step, each time it is executed. */
+export const fatal = "fatal";
+
 /** A body of two steps that records each execution in the database, where it outlives the process. */
 export function recordedBody(database: string): RunBody {
   const record = (id: string, what: string) =>
@@ -27,6 +30,9 @@ export function recordedBody(database: string): RunBody {
       return 2;
     };
     const one = await DBOS.runStep(first, { name: "first" });
+    if (input === fatal) {
+      process.kill(process.pid, "SIGKILL");
+    }
     const two = await DBOS.runStep(second, { name: "second" });
     return `${input} ${String(one)} ${String(two)}`;
   };
@@ -52,4 +58,9 @@ export async function executed(database: string, id: string) {
 export async function storedRun(database: string, id: string) {
   const { rows } = await asAdmin("SELECT * FROM dbos.workflow_status WHERE workflow_uuid = $1", database, [id]);
   return rows[0] as Record<string, unknown> | undefined;
+}
+
+/** How many launches the database has marked as neither closed nor healthy. */
+export async function marks(database: string) {
+  return (await asAdmin("SELECT FROM quasit_durable_launches", database)).rowCount;
 }

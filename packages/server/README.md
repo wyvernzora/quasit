@@ -496,18 +496,53 @@ console.
 
 ### Held runs
 
-With the option `hold`, for an operator to look at the runs while nothing executes, `openDurableRuns`
-creates what tables are missing in the database but does not launch the library. `state` says whether
-the runs are `running` or `held` and, if held, the `reason`, which is `requested`, and the IDs of the
-`runs` concerned, which are none.
+A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
+takes off the queue has spent an attempt. A run that ends the process would do so again at every
+restart, until the healthy runs taken with it had no attempt left either. So `openDurableRuns` first
+looks at the database, where it creates what tables are missing but recovers and executes nothing, and
+holds the runs instead of launching the library if one of these is so. `state` says whether the runs
+are `running` or `held` and, if held, the first `reason` that applies and the IDs of the `runs`
+concerned.
+
+- `requested`: the option `hold` is set.
+- `failed_launches`: the last two launches failed, and the second began no more than 15 minutes after
+  the first. A launch has failed unless the runs were closed or it stayed up for 5 minutes, either of
+  which also clears the failures before it. A launch that cannot clear its mark at 5 minutes tries
+  again 5 minutes after each failure. A process that was killed for another reason counts, as does a
+  launch that an error ended or one still in its first 5 minutes in another process. The 15 minutes
+  leave room for a launch that fails at the end of its 5 and for the 5 a supervisor may wait to
+  restart it. The runs named are those of this epoch pending now: any of them may be the cause, or
+  none.
 
 While they are held, no run is taken off the queue, recovered or executed, so none loses an attempt
-however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `start` and
-`result` are refused with an error that says why the runs are held, and `ready` does nothing. The
-library does not look for passed timeouts either, but they go on counting: a run whose timeout passed
-meanwhile is cancelled after the next launch.
+however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `close`
+waits for the calls it has accepted, up to its grace: the library tries a database that is away again
+for ever, so a call may never end. It then lets go of the database, which waits, without a limit, for
+a query under way, even if the database no longer answers it; a close while running does the same. A
+call that a close cuts off rejects unless its query is under way, held or running, and whether a
+cancellation took effect is then not known. `start` and `result` are refused with an error that says
+why the runs are held, and `ready` does nothing. The library does not look for passed timeouts either,
+but they go on counting: a run whose timeout passed meanwhile is cancelled after the next launch.
 
-Held runs do not start to run in the same process: restart without `hold`.
+Held runs do not start to run in the same process. To get out, cancel the run that is the cause and
+restart without `hold`:
+
+- After failed launches, a cancellation lets the next launch go ahead if the run is cancelled after
+  it, not if it had succeeded or failed. If it was not the cause, two more launches fail and the runs
+  are held again, which costs each run an attempt every time they take it off the queue. If no run is
+  to blame, start once with `hold` and then without: that too lets the next launch go ahead.
+  Restarting alone does not, nor does time.
+
+This does not notice a run that uses up memory or blocks the process without ending it, nor one that
+ends it only after the launch has been up for 5 minutes. A crash outside a run's body is noticed like
+any other, but no cancellation cures it.
+
+Only one process at a time may open the durable runs of a database. Nothing enforces it, and two that
+open at once can both launch where one would have held.
+
+The launches are kept in the table `quasit_durable_launches`, beside the library's own and apart from
+them: a row is committed before each launch and deleted once the launch has been closed or has stayed
+up long enough. If the row cannot be deleted at a close, `close` rejects, though the runs are closed.
 
 ## Health check
 
