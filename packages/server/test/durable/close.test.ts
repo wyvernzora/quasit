@@ -65,6 +65,7 @@ it("two closes give one promise and shut the library down once, after which resu
   expect(await server.ask("resultRejection", "one")).toBe("rejected: Error: The durable runs are closed");
   await expect(server.ask("list")).rejects.toThrow("The durable runs are closed");
   await expect(server.ask("listOtherEpochs")).rejects.toThrow("The durable runs are closed");
+  await expect(server.ask("cancel", "one")).rejects.toThrow("The durable runs are closed");
 });
 
 it("a close that fails leaves the durable runs open", async () => {

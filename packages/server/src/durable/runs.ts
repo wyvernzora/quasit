@@ -24,8 +24,10 @@ export interface DurableRuns {
   list(filter: RunFilter): Promise<RunRecord[]>;
   /** The unfinished runs of other epochs, which this process does not execute. */
   listOtherEpochs(): Promise<RunRecord[]>;
+  /** Cancel the run unless it has succeeded or failed, whatever its epoch, and answer what it then is, if there is one. */
+  cancel(id: string): Promise<RunRecord | undefined>;
   /**
-   * Refuse starts, results and lists, take no more runs off the queue and wait up to `graceMs` for those that have begun.
+   * Refuse everything else, take no more runs off the queue and wait up to `graceMs` for those that have begun.
    * One that is still running then stays pending for the next launch. Every call returns the first one's promise.
    */
   close(graceMs: number): Promise<void>;

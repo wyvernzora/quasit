@@ -2,7 +2,7 @@ import { DBOS, type EnqueueWorkflowOptions, Error as LibraryError } from "@dbos-
 
 import { closeOnce } from "./closing.js";
 import { launchLibrary, type LibrarySettings, runQueue, shutDownLibrary } from "./library.js";
-import { listOtherEpochs, listRuns } from "./records.js";
+import { cancelRun, listOtherEpochs, listRuns } from "./records.js";
 import type { DurableRuns, RunStart } from "./runs.js";
 import { hostRuns, type RunBody, runWorkflowName } from "./workflow.js";
 
@@ -49,11 +49,15 @@ function launchedRuns(
     },
     async list(filter) {
       refuseClosed();
-      return listRuns(filter);
+      return listRuns(DBOS, filter);
     },
     async listOtherEpochs() {
       refuseClosed();
-      return listOtherEpochs(epoch);
+      return listOtherEpochs(DBOS, epoch);
+    },
+    async cancel(id) {
+      refuseClosed();
+      return cancelRun(DBOS, id);
     },
   };
 }

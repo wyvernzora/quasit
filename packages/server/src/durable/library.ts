@@ -11,6 +11,9 @@ export const engineEpoch = "engine-1";
 /** Recovery takes over the runs of the executor of the same name, so it stays the same across restarts. */
 const executorName = "quasit-server";
 
+/** The library scopes runs, queues and versions by this name. */
+export const applicationName = "quasit";
+
 /** The queue every run starts on. */
 export const runQueue = "runs";
 
@@ -39,8 +42,7 @@ export type LibrarySettings = Required<LibraryOptions>;
 /** Local execution only: no Conductor key, enterprise feature or export is configured. */
 export function libraryConfig({ url, epoch, sessions }: Omit<LibrarySettings, "concurrency">) {
   return {
-    // The library scopes runs, queues and versions by this name.
-    name: "quasit",
+    name: applicationName,
     applicationVersion: epoch,
     executorID: executorName,
     systemDatabaseUrl: url,

@@ -1,5 +1,6 @@
-import { DBOS, type WorkflowStatus } from "@dbos-inc/dbos-sdk";
+import type { DBOS, WorkflowStatus } from "@dbos-inc/dbos-sdk";
 
+import { applicationName } from "./library.js";
 import { runWorkflowName } from "./workflow.js";
 
 /** Kept with a run where they can be read and filtered without its input or result. */
@@ -21,8 +22,11 @@ export interface RunFilter {
   readonly attributes?: RunAttributes;
 }
 
-export async function listRuns({ id, attributes }: RunFilter) {
-  const runs = await DBOS.listWorkflows({
+/** What the launched library and its client, which needs no launch, have in common. */
+export type RunLibrary = Pick<typeof DBOS, "listWorkflows" | "cancelWorkflow">;
+
+export async function listRuns(library: RunLibrary, { id, attributes }: RunFilter) {
+  const runs = await library.listWorkflows({
     ...metadataOfRuns,
     ...(id !== undefined && { workflowIDs: [id] }),
     ...(attributes && { attributes }),
@@ -30,16 +34,27 @@ export async function listRuns({ id, attributes }: RunFilter) {
   return runs.map(runRecord);
 }
 
-export async function unfinishedRuns() {
-  const runs = await DBOS.listWorkflows({ ...metadataOfRuns, status: ["ENQUEUED", "PENDING"] });
+export async function unfinishedRuns(library: RunLibrary) {
+  const runs = await library.listWorkflows({ ...metadataOfRuns, status: ["ENQUEUED", "PENDING"] });
   return runs.map(runRecord);
 }
 
-export async function listOtherEpochs(epoch: string) {
-  return (await unfinishedRuns()).filter(run => run.epoch !== epoch);
+export async function listOtherEpochs(library: RunLibrary, epoch: string) {
+  return (await unfinishedRuns(library)).filter(run => run.epoch !== epoch);
 }
 
-const metadataOfRuns = { workflowName: runWorkflowName, loadInput: false, loadOutput: false };
+export async function cancelRun(library: RunLibrary, id: string) {
+  const [run] = await listRuns(library, { id });
+  if (!run) {
+    // The library would also cancel a workflow that is not a run of this application.
+    return undefined;
+  }
+  await library.cancelWorkflow(id);
+  return (await listRuns(library, { id }))[0];
+}
+
+// Named, because the library reads a workflow by its ID in every application otherwise.
+const metadataOfRuns = { applicationName, workflowName: runWorkflowName, loadInput: false, loadOutput: false };
 
 function runRecord(run: WorkflowStatus): RunRecord {
   return {

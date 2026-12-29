@@ -46,6 +46,7 @@ const commands = {
   reopen: async (database: string, options?: LaunchOptions) => {
     worker = await reopenDurableWorker(database, options);
   },
+  cancel: (id: string) => runs().cancel(id),
   openFailing: (database: string) => openDurableWorker(database, {}, () => Promise.reject(launchFailure)),
   /** The drop that follows this failure fails too: the database is gone. */
   openFailingWithoutDatabase: (database: string) =>

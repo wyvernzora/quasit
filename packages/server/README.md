@@ -466,19 +466,23 @@ once at a time.
 - A run that a process left unfinished is taken up again under its ID by the next launch. Steps that
   completed are not executed again. After 100 such recoveries the library gives the run up. Each
   launch that takes a run off the queue counts, one that closes before `ready()` included.
+- `cancel` ends a run for good under its ID, whatever its epoch, and answers what the run then is, or
+  nothing if there is none. One that has succeeded or failed is left as it is. A step that is
+  executing goes on to its end, and the run executes none after it. `cancel` and the lists leave alone
+  what another application keeps in the same database; `start` and `result` go by the ID alone.
 - `engineEpoch` says what an unfinished run can be replayed by, and does not depend on the commit of
   the tasks. A process executes only runs of its own epoch. `listOtherEpochs` lists the unfinished
   runs of the others, which stay as they are for a process of theirs, except that the library
   cancels a run whose timeout has passed whatever its epoch. The queue's settings are stored once,
   for every epoch, and each launch writes its own: two processes running at once would both follow
   those of the later launch.
-- `close` refuses starts, results and lists, takes nothing more off the queue, waits up to the grace
-  it is given for the runs that have begun and cancels none: one still running stays pending for the
-  next launch, unless its timeout passes during the wait. So does one taken off the queue just as
-  the close began: it does not begin, but after `ready()` the library waits for it, so such a close
-  takes its whole grace. The grace is therefore best finite: a longer one is cut to the library's
-  longest timer, about 24.8 days. It counts from when the library's look at the queue that was under
-  way has ended, which a slow database delays.
+- `close` refuses starts, results, lists and cancellations, takes nothing more off the queue, waits up to
+  the grace it is given for the runs that have begun and cancels none: one still running stays pending for
+  the next launch, unless its timeout passes during the wait. So does one taken off the queue just as the
+  close began: it does not begin, but after `ready()` the library waits for it, so such a close takes its
+  whole grace. The grace is therefore best finite: a longer one is cut to the library's longest timer,
+  about 24.8 days. It counts from when the library's look at the queue that was under way has ended, which
+  a slow database delays.
 - A body still executing when the grace ends goes on until the process ends. Once the close has
   ended the library refuses its later steps. If the same process launches again and takes the run
   up, a step that the new body has not completed yet still executes in the old one and only its
