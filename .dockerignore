@@ -20,6 +20,7 @@
 **/.git
 **/*.tsbuildinfo
 packages/*/src/**/history/*/run.json
+packages/*/src/**/history/*/interrupted
 packages/*/src/**/history/*/run.tmp
 packages/*/src/**/history/*/trace.jsonl
 **/.env
