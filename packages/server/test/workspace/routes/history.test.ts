@@ -82,6 +82,16 @@ test("refuses a missing, empty or repeated task or cursor as invalid, and an unk
   expect((await answer("task=echo"))[0]).toBe(200);
 });
 
+test("refuses a deployed commit that does not load as the files are refused, though the tasks are still listed", async () => {
+  const { root } = await repository({ ...echoing("first"), "tasks/broken/task.yaml": "description: Broken\n" });
+  const { port } = await serveAt(root, "main");
+  const files = await call(port, "GET", "/files");
+  expect(files).toMatchObject({ status: 400, json: { code: "invalid" } });
+  const { status, json } = await history(port, "task=echo");
+  expect([status, json]).toEqual([400, files.json]);
+  expect(await call(port, "GET", "/tasks")).toMatchObject({ status: 200, json: { tasks: [{ name: "echo" }] } });
+});
+
 test("refuses a cursor that names no commit of the history as invalid", async () => {
   const { root, echoed } = await changed(2);
   git(root, "checkout", "-q", "-b", "side");

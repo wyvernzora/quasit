@@ -97,7 +97,8 @@ logs one `{"level":"error","msg":"workspace broken","code":"workspace_invalid","
 when the workspace stops loading, and none while it stays so. Over no tasks the rules of the settings
 give the rest: every enabled workflow is [broken](#broken-workflows) and starts nothing, the
 [failure task](#failure-notification) is broken and nothing is notified, and a run, a check or a
-listing fails by itself with the catalog's refusal. Over a repository git could not read, a run and
+listing of the contracts or the files fails by itself with the catalog's refusal, while
+[`GET /tasks`](#http-api) names each directory whose own task does not load beside the tasks that do. Over a repository git could not read, a run and
 the contracts are refused as `400` `invalid`, and what reads the repository again (a check, the files,
 the tasks, a task's history) is `503` `unavailable`. A settings write is weighed over no tasks too: an
 enabled workflow or a failure task that is new or changed is refused as naming an unknown task, so is
@@ -948,8 +949,8 @@ the page continues from that commit along its own first parents, which never lea
 reachable from the deployed commit. The [API document](#api-document) gives the parameters, the
 answer and the refusals. An unknown task and one without a `path`, such as a [mounted task](#mounted-tasks), whose files this
 repository does not hold, are `404` `not_found`. The tasks are read afresh for each request, as
-`GET /tasks` reads them, with the same deadline, so a deployed commit whose files [do not
-load](#a-workspace-that-does-not-load) is refused as `GET /tasks` refuses it, and a repository
+`GET /files` reads its files, with the same deadline, so a deployed commit whose files [do not
+load](#a-workspace-that-does-not-load) is refused as `GET /files` refuses it, and a repository
 that cannot be read is `503` `unavailable`. The route exists only with `--ref`; without it the
 path is `404` `not_found`. Nothing is kept between requests.
 
@@ -999,9 +1000,9 @@ no request lays an overlay over an old commit. A repository that cannot be read 
 missing parameter answers as `GET /files` does; an empty or repeated one is refused by the document's
 check, and the parameter on a server without `--ref` is `400` `invalid` without a message.
 
-`GET /tasks` answers every task a run started now could start or call, of the working tree or the
-[deployed commit](#deploying), which `commit` then names, as `GET /files` names it, sorted by
-`name`, as the [API document](#api-document) describes the answer and the refusals. A task reads:
+`GET /tasks` answers in `tasks` every task a run started now could start or call, of the working tree
+or the [deployed commit](#deploying), which `commit` then names, as `GET /files` names it, sorted by
+`name`, and in `unloaded` each directory whose task does not load, as the [API document](#api-document) describes the answer and the refusals. A task reads:
 
 ```json
 {
@@ -1029,11 +1030,26 @@ none. The
 pinned values are never answered, since they can be anything the task's author wrote. No schema is
 answered; `GET /contracts` has them. The tasks are read afresh for each request, as `GET /files`
 reads its files: the answer waits for the read at most a check's deadline and no longer once the
-client goes away, a workspace the catalog refuses, one that [does not
-load](#a-workspace-that-does-not-load) included, is answered `400` with the catalog's message, a
-repository that cannot be read is `503` `unavailable` without git's, and past the deadline it is
+client goes away, a workspace refused for anything but one directory's own task is answered `400` with
+the catalog's message, a repository that cannot be read is `503` `unavailable` without git's, and past the deadline it is
 `504` `timeout`. No connection is asked, nothing is called or written and no
 run starts.
+
+`unloaded` names every directory under `tasks/` whose
+own task does not load, sorted by `path`, and is empty when all load:
+
+```json
+{ "path": "tasks/support/reply", "message": "tasks/support/reply/task.yaml: Missing manifest" }
+```
+
+`path` is the directory from the workspace root, also of one whose task would be listed with
+`unlisted` once it loads, and `message` the catalog's,
+the one `GET /files` is refused with when that directory is the first at fault. It names the file as
+[a workspace that does not load](#a-workspace-that-does-not-load) names one and can quote the file's
+source. While `unloaded` names any, every run is refused but one under an overlay that repairs them, so the tasks beside it are what could run
+once those are put right. A mounted task that does not load, a broken `mounts.yaml`, two tasks of one
+name, a name [taken](#mounted-tasks) by the server's own tools or a symbolic link is no one
+directory's own failure: the whole answer is then `400`, with nothing listed.
 
 `POST /tasks` answers the same for the workspace as an overlay changes it. Its body is `{}`, or
 with `--overlays` `{ "overlay": { ... } }`, the overlay in exactly the shape `POST /check` takes; no
@@ -1042,14 +1058,13 @@ other key is allowed, and the body is read up to the ceiling `POST /check` reads
 before the overlay is read, and an overlay the catalog refuses is answered `400` with the catalog's
 message and a body of another shape with the rule it breaks, as `POST /check` answers them. The answer is what `GET /tasks` would answer were the
 overlay's files in the workspace: a task the overlay adds is listed with its `path`, one whose files
-it deletes is not, and each task's `driver`, `description` and `tools` are its manifest's under the
-overlay. `{}` answers exactly what `GET /tasks` answers, and `commit` names the deployed commit the
+it deletes is not, each task's `driver`, `description` and `tools` are its manifest's under the
+overlay, and `unloaded` names each directory whose task the overlay leaves broken. `{}` answers exactly what `GET /tasks` answers, and `commit` names the deployed commit the
 overlay was laid over. A saved case beside a task is accepted and changes nothing in the answer, as
 it changes nothing in a check, but a case written in a directory that holds no task under the
 overlay, or deleted in one that holds no task without it, is refused `400` with the catalog's
 message, which names its path. The tasks are read as `GET /tasks` reads them, with the same
-deadline and answers, so a workspace that does not load under the overlay is `400` with the
-catalog's message. Nothing else sees the overlay: no connection is asked, nothing is called or
+deadline and answers. Nothing else sees the overlay: no connection is asked, nothing is called or
 written, no run starts and the next `GET /tasks` reads the workspace as it is.
 
 ```sh

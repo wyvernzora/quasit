@@ -70,7 +70,7 @@ test("answers every task by name with its driver, its directory and its bindings
   const got = await call(port, "GET", "/tasks");
   expect(got.status).toBe(200);
   expect(got.headers["cache-control"]).toBe("no-store");
-  expect(got.json).toEqual({ tasks: listed });
+  expect(got.json).toEqual({ tasks: listed, unloaded: [] });
   expect(got.text).not.toContain(planted);
 });
 
@@ -81,33 +81,67 @@ test("asks no connection, as a listing of the contracts does", async () => {
   const settings = { [settingsFile]: connectionSettings(mcp(policy.url)) };
   const { port } = await apiServer({ ...files, ...settings }, undefined, { token: secret });
   const before = policy.received.length;
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, unloaded: [] });
   expect(policy.received.length).toBe(before);
   // The fixture sees a listing: the contracts ask the connection for its tools.
   expect((await call(port, "GET", "/contracts")).status).toBe(200);
   expect(policy.received.length).toBeGreaterThan(before);
 });
 
-test("answers a workspace that does not load as the files are answered for it", async () => {
-  const { port, workspace } = await apiServer({ ...files, "tasks/broken/task.yaml": "description: Broken\n" });
-  const got = await call(port, "GET", "/tasks");
-  expect(got.status).toBe(400);
-  expect(got.json).toEqual({
-    code: "invalid",
-    message: expect.stringMatching(/^tasks\/broken\/task\.yaml: /) as string,
+const broken = "description: Broken\n";
+const missing = (path: string) => ({
+  path,
+  message: path + "/task.ts: Missing implementation for typescript",
+});
+
+test("names each directory whose task does not load, by path, with the message the files are refused with", async () => {
+  const { port, workspace } = await apiServer({
+    ...files,
+    "tasks/broken/task.yaml": broken,
+    "tasks/broken/b/task.yaml": manifest("Read before broken-b"),
+    "tasks/broken-b/task.yaml": manifest("Listed before broken/b"),
   });
-  expect(got.json).toEqual((await call(port, "GET", "/files")).json);
+  const got = await call(port, "GET", "/tasks");
+  const refused = await call(port, "GET", "/files");
+  expect(refused.status).toBe(400);
+  const { message } = refused.json as { message: string };
+  expect(message).toMatch(/^tasks\/broken\/task\.yaml: /);
+  const unloaded = [{ path: "tasks/broken", message }, missing("tasks/broken-b"), missing("tasks/broken/b")];
+  expect([got.status, got.json]).toEqual([200, { tasks: listed, unloaded }]);
   expect(got.text).not.toContain(workspace);
+});
+
+test("refuses a workspace refused for anything but one directory's own task with the catalog's message", async () => {
+  const { port } = await apiServer({ ...files, "mounts.yaml": "[]\n", "tasks/broken/task.yaml": broken });
+  const got = await call(port, "GET", "/tasks");
+  const message = expect.stringMatching(/^mounts\.yaml: /) as string;
+  expect([got.status, got.json]).toEqual([400, { code: "invalid", message }]);
+});
+
+test("refuses a task name taken by the server's own tools as a whole, beside a directory whose task does not load", async () => {
+  const taken = { "tasks/kv/echo/task.yaml": manifest("Taken"), "tasks/kv/echo/task.ts": code };
+  const { port } = await apiServer({ ...files, ...taken, "tasks/broken/task.yaml": broken });
+  const got = await call(port, "GET", "/tasks");
+  const message = "tasks/kv/echo/task.yaml: The task name kv/echo is inside the namespace of the server's own tools";
+  expect([got.status, got.json]).toEqual([400, { code: "invalid", message }]);
+});
+
+test("with --ref names the directories of a deployed commit that does not load", async () => {
+  const { root, head } = await repository({ ...files, "tasks/broken/task.yaml": manifest("Broken") });
+  const { port } = await serveAt(root, "main");
+  const at = head.slice(0, 12) + ":tasks/broken/task.ts: Missing implementation for typescript";
+  const unloaded = [{ path: "tasks/broken", message: at }];
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, unloaded, commit: head });
 });
 
 test("names no commit on a working tree and reads it afresh for each request", async () => {
   const { port, workspace } = await apiServer(files);
   const first = (await call(port, "GET", "/tasks")).json;
-  expect(first).toEqual({ tasks: listed });
+  expect(first).toEqual({ tasks: listed, unloaded: [] });
   expect(first).not.toHaveProperty("commit");
   await put(workspace, { "tasks/added/task.yaml": manifest("Added"), "tasks/added/task.ts": code });
   const added = { name: "added", driver: "typescript", description: "Added", path: "tasks/added", tools: [] };
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [added, ...listed] });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [added, ...listed], unloaded: [] });
 });
 
 test("with --ref answers the tasks of the deployed commit and names it, whatever the working tree holds", async () => {
@@ -116,7 +150,7 @@ test("with --ref answers the tasks of the deployed commit and names it, whatever
   await put(root, { "tasks/later/task.yaml": manifest("Later"), "tasks/later/task.ts": code });
   commit(root);
   await put(root, { "tasks/support/route/task.yaml": "description: [\n" });
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, commit: head });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, unloaded: [], commit: head });
 });
 
 test("gives a task in a directory named cases no path but that reason", async () => {
@@ -129,7 +163,7 @@ test("gives a task in a directory named cases no path but that reason", async ()
   expect((await call(port, "GET", "/files")).json).toMatchObject({ files: {} });
   const cases = { name: "cases", driver: "typescript", description: "Cases", unlisted: "cases", tools: [] };
   const below = { name: "a/cases/b", driver: "typescript", description: "Below", unlisted: "cases", tools: [] };
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [below, cases] });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [below, cases], unloaded: [] });
 });
 
 test("gives a task more than 32 directories below tasks/ no path but that its path is too long", async () => {
@@ -137,7 +171,7 @@ test("gives a task more than 32 directories below tasks/ no path but that its pa
   const { port } = await apiServer({ [`tasks/${deep}/task.yaml`]: manifest("Deep"), [`tasks/${deep}/task.ts`]: code });
   expect((await call(port, "GET", "/files")).json).toMatchObject({ files: {} });
   const task = { name: deep, driver: "typescript", description: "Deep", unlisted: "long", tools: [] };
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [task] });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [task], unloaded: [] });
 });
 
 test("gives a task whose manifest path has too many bytes for an overlay no path but that reason, though its implementation is listed", async () => {
@@ -153,7 +187,7 @@ test("gives a task whose manifest path has too many bytes for an overlay no path
   const head = git(root, "rev-parse", "HEAD");
   const { port } = await serveAt(root, "main");
   const long = { name: directory, driver: "typescript", description: "Long", unlisted: "long", tools: [] };
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [long, ...listed], commit: head });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: [long, ...listed], unloaded: [], commit: head });
   const listing = (await call(port, "GET", "/files")).json as { files: Record<string, unknown> };
   expect(Object.keys(listing.files)).toContain(`tasks/${directory}/task.ts`);
   expect(Object.keys(listing.files)).not.toContain(`tasks/${directory}/task.yaml`);
@@ -184,7 +218,7 @@ test.each([
   ["33 directories deep named short", named(deep, "short"), [task("short", { unlisted: "long" })]],
 ])("places a task by its directory, not by the name its manifest gives: %s", async (_, workspace, tasks) => {
   const { port } = await apiServer(workspace);
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks });
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks, unloaded: [] });
 });
 
 test("answers a read that passes its deadline 504 timeout, and a later request as the read finds it", async () => {
@@ -217,7 +251,7 @@ test("answers a read that passes its deadline 504 timeout, and a later request a
   expect([late.status, await late.json()]).toEqual([504, { code: "timeout" }]);
   const later = await heldResponse("GET", "/tasks", await app.request("/tasks"));
   const tasks = [{ name: "echo", driver: "typescript", description: "Echo", path: "tasks/echo", tools: [] }];
-  expect([later.status, await later.json()]).toEqual([200, { tasks }]);
+  expect([later.status, await later.json()]).toEqual([200, { tasks, unloaded: [] }]);
 });
 
 test("takes no other method", async () => {
@@ -240,7 +274,7 @@ test("an empty body answers exactly what GET /tasks answers, with or without --o
   for (const settings of [{}, { overlays: true }]) {
     const { port } = await apiServer(files, undefined, {}, settings);
     const got = await listing(port, {});
-    expect([got.status, got.json]).toEqual([200, { tasks: listed }]);
+    expect([got.status, got.json]).toEqual([200, { tasks: listed, unloaded: [] }]);
     expect(got.json).toEqual((await call(port, "GET", "/tasks")).json);
   }
 });
@@ -256,7 +290,7 @@ test("lists a task the overlay adds with its path and bindings, and no pinned va
     path: "tasks/support/added",
     tools: [{ alias: "route", target: "support/route", pinned: ["a", "b"] }],
   };
-  expect([got.status, got.json]).toEqual([200, { tasks: [listed[0], task, ...listed.slice(1)] }]);
+  expect([got.status, got.json]).toEqual([200, { tasks: [listed[0], task, ...listed.slice(1)], unloaded: [] }]);
   expect(got.text).not.toContain(planted);
 });
 
@@ -264,7 +298,7 @@ test("drops a task whose files the overlay deletes", async () => {
   const { port } = await apiServer(files, undefined, {}, { overlays: true });
   const overlay = { "tasks/support/route/task.yaml": null, "tasks/support/route/task.ts": null };
   const got = await listing(port, { overlay });
-  expect([got.status, got.json]).toEqual([200, { tasks: listed.slice(0, 2) }]);
+  expect([got.status, got.json]).toEqual([200, { tasks: listed.slice(0, 2), unloaded: [] }]);
 });
 
 test("shows the overlay's description and bindings, while GET /tasks still answers the workspace as it is", async () => {
@@ -276,15 +310,15 @@ test("shows the overlay's description and bindings, while GET /tasks still answe
     description: "Route it",
     tools: [{ alias: "echo", target: "bundle/echo", pinned: ["loud"] }],
   };
-  expect([got.status, got.json]).toEqual([200, { tasks: [...listed.slice(0, 2), route] }]);
-  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed });
+  expect([got.status, got.json]).toEqual([200, { tasks: [...listed.slice(0, 2), route], unloaded: [] }]);
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, unloaded: [] });
 });
 
 test("accepts a saved case beside a task and lists the tasks as without it", async () => {
   const { port } = await apiServer(files, undefined, {}, { overlays: true });
   const saved = { "tasks/support/route/cases/first.json": JSON.stringify({ input: {} }) };
   const got = await listing(port, { overlay: saved });
-  expect([got.status, got.json]).toEqual([200, { tasks: listed }]);
+  expect([got.status, got.json]).toEqual([200, { tasks: listed, unloaded: [] }]);
 });
 
 test("without --overlays a body with an overlay is refused 403 before the overlay is read", async () => {
@@ -302,15 +336,22 @@ test("answers an overlay the catalog refuses 400 with the catalog's message", as
   expect(got.json).toEqual({ code: "invalid", message: expect.stringContaining("../escape") as string });
 });
 
-test("answers a workspace that does not load under the overlay 400 with the catalog's message", async () => {
+test("names the directories whose task does not load under the overlay, while GET /tasks still names none", async () => {
   const { port, workspace } = await apiServer(files, undefined, {}, { overlays: true });
-  const got = await listing(port, { overlay: { "tasks/broken/task.yaml": "description: Broken\n" } });
-  expect(got.status).toBe(400);
-  expect(got.json).toEqual({
-    code: "invalid",
-    message: expect.stringMatching(/^tasks\/broken\/task\.yaml: /) as string,
-  });
+  const overlay = { "tasks/added/task.yaml": manifest("Added"), "tasks/support/route/task.ts": null };
+  const got = await listing(port, { overlay });
+  const unloaded = [missing("tasks/added"), missing("tasks/support/route")];
+  expect([got.status, got.json]).toEqual([200, { tasks: listed.slice(0, 2), unloaded }]);
   expect(got.text).not.toContain(workspace);
+  expect((await call(port, "GET", "/tasks")).json).toEqual({ tasks: listed, unloaded: [] });
+});
+
+test("answers a workspace the overlay leaves refused as a whole 400 with the catalog's message", async () => {
+  const { port } = await apiServer(files, undefined, {}, { overlays: true });
+  const overlay = { "tasks/broken/task.yaml": broken, "tasks/nowhere/cases/one.json": '{ "input": {} }' };
+  const got = await listing(port, { overlay });
+  const message = expect.stringMatching(/^tasks\/nowhere\/cases\/one\.json: A case must lie beside/) as string;
+  expect([got.status, got.json]).toEqual([400, { code: "invalid", message }]);
 });
 
 test("refuses a body that is not an object of overlay alone 400 invalid with the rule it breaks", async () => {
@@ -364,5 +405,8 @@ test("with --ref lays the overlay over the deployed commit and names it", async 
     path: "tasks/support/added",
     tools: [],
   };
-  expect([got.status, got.json]).toEqual([200, { tasks: [listed[0], task, ...listed.slice(1)], commit: head }]);
+  expect([got.status, got.json]).toEqual([
+    200,
+    { tasks: [listed[0], task, ...listed.slice(1)], unloaded: [], commit: head },
+  ]);
 });

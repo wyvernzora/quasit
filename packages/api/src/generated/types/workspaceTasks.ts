@@ -7,13 +7,16 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { ListedTask } from './listedTask.js';
+import type { UnloadedDirectory } from './unloadedDirectory.js';
 
 /**
  * The tasks a workspace holds.
  */
 export interface WorkspaceTasks {
-  /** Every task, sorted by name. */
+  /** Every task that loads, sorted by name. */
   tasks: ListedTask[];
+  /** Every directory of the workspace's own tasks whose task does not load, sorted by path; empty when all load. */
+  unloaded: UnloadedDirectory[];
   /** The commit the tasks were read at, when the server runs one. */
   commit?: string;
 }

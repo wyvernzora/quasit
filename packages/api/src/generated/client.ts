@@ -491,7 +491,7 @@ export const getListTasksUrl = () => {
 }
 
 /**
- * Lists the tasks of the working tree, or of the deployed commit, which `commit` then names, sorted by name, each with its driver, its description, where `GET /files` lists its files or why it lists no manifest of it, and the tools its manifest binds, in the manifest's order. A binding's pinned values are never answered, only the names of the input properties it pins, and no schema is answered; `GET /contracts` has them. The tasks are read afresh for each request, as `GET /files` reads its files: the answer waits for the read at most a check's deadline and no longer once the client goes away. No connection is asked, nothing is called or written and no run starts. The route takes no parameter, and ignores a query string.
+ * Lists the tasks of the working tree, or of the deployed commit, which `commit` then names, sorted by name, each with its driver, its description, where `GET /files` lists its files or why it lists no manifest of it, and the tools its manifest binds, in the manifest's order. A binding's pinned values are never answered, only the names of the input properties it pins, and no schema is answered; `GET /contracts` has them. A directory under `tasks/` whose own task does not load is named in `unloaded` beside the tasks that do. While there is one, a run starts only under an overlay that repairs or deletes each. The tasks are read afresh for each request, as `GET /files` reads its files: the answer waits for the read at most a check's deadline and no longer once the client goes away. No connection is asked, nothing is called or written and no run starts. The route takes no parameter, and ignores a query string.
  * @summary List every task a run started now could start or call, with its driver, description and bindings
  */
 export const listTasks = async ( options?: Parameters<typeof send>[1]): Promise<WorkspaceTasks> => {
@@ -516,7 +516,7 @@ export const getListOverlaidTasksUrl = () => {
 }
 
 /**
- * Answers what `GET /tasks` would answer were the files of `overlay` in the working tree or the deployed commit, for this request alone; `{}` answers exactly what `GET /tasks` does. A task the overlay adds is listed and one whose files it deletes is not. A saved case beside a task changes nothing in the answer. The tasks are read as `GET /tasks` reads them, with the same deadline. No connection is asked, nothing is called or written and no run starts. The body is read up to 26,214,400 bytes, counted while it is read.
+ * Answers what `GET /tasks` would answer were the files of `overlay` in the working tree or the deployed commit, for this request alone; `{}` answers exactly what `GET /tasks` does. A task the overlay adds is listed and one whose files it deletes is not, and a directory whose task does not load under the overlay is named in `unloaded`. A saved case beside a task changes nothing in the answer. The tasks are read as `GET /tasks` reads them, with the same deadline. No connection is asked, nothing is called or written and no run starts. The body is read up to 26,214,400 bytes, counted while it is read.
  * @summary List every task the workspace would hold with changed files in place, as the task list describes them
  */
 export const listOverlaidTasks = async (overlayBody: OverlayBody, options?: Parameters<typeof send>[1]): Promise<WorkspaceTasks> => {
@@ -837,7 +837,7 @@ export const getReadTaskHistoryUrl = (params: ReadTaskHistoryParams,) => {
 }
 
 /**
- * Lists the commits reachable from the deployed commit that changed a file under the task's directory, as `GET /tasks` names that directory at the deployed commit, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read along first parents, so a merge is listed when it changed the directory relative to its first parent, and a moved task has only the history of the directory it is in now. The tasks are read afresh, as `GET /tasks` reads them and with its deadline, so a deployed commit whose files do not load is refused as `GET /tasks` refuses it. The route exists only on a server that runs a commit. Nothing is kept between requests.
+ * Lists the commits reachable from the deployed commit that changed a file under the task's directory, as `GET /tasks` names that directory at the deployed commit, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read along first parents, so a merge is listed when it changed the directory relative to its first parent, and a moved task has only the history of the directory it is in now. The tasks are read afresh, as `GET /files` reads its files and with its deadline, so a deployed commit whose files do not load is refused as `GET /files` refuses it. The route exists only on a server that runs a commit. Nothing is kept between requests.
  * @summary List the commits that changed a task's files, newest first, fifty at a time
  */
 export const readTaskHistory = async (params: ReadTaskHistoryParams, options?: Parameters<typeof send>[1]): Promise<ReadTaskHistory200> => {

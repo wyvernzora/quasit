@@ -17,9 +17,9 @@ import { workspaceTasks } from "../tasks.js";
 import { type FilesRoute, workspaceAnswer } from "./files.js";
 
 /**
- * `GET /tasks` answers the tasks the workspace holds, with what each binds, read as `GET /files` reads its files, and
- * `POST /tasks` the same for the workspace as the overlay of its body changes it, which `POST /check` takes in the
- * same shape. Nothing else sees that overlay.
+ * `GET /tasks` answers the tasks the workspace holds, with what each binds, and the directories whose task does not
+ * load, read as `GET /files` reads its files, and `POST /tasks` the same for the workspace as the overlay of its body
+ * changes it, which `POST /check` takes in the same shape. Nothing else sees that overlay.
  */
 export function tasksRoute(app: Hono, route: FilesRoute) {
   const { overlaid } = route;
