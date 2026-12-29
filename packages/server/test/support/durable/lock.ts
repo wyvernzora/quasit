@@ -1,4 +1,4 @@
-import { databaseUrl, openPool } from "../../../../store-postgres/test/database.js";
+import { databaseUrl, openPool } from "../store/database.js";
 
 /** Run the statement on a session of its own and keep what it locked until the function returned is called. */
 export async function holdLock(database: string, statement: string) {

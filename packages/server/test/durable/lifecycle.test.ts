@@ -1,7 +1,7 @@
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { asAdmin, randomName } from "../../../store-postgres/test/database.js";
-import { testDatabaseUrl } from "../../../store-postgres/test/database-url.js";
+import { asAdmin, randomName } from "../support/store/database.js";
+import { testDatabaseUrl } from "../support/store/database-url.js";
 import { durableProcess } from "../support/durable/child.ts";
 import { sessions } from "../support/durable/sessions.ts";
 import { sessionsPerWorker } from "../support/durable/worker.ts";

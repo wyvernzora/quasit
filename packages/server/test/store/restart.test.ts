@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { RunEvent } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { limits, withPostgres } from "./database.js";
+import { limits, withPostgres } from "../support/store/database.js";
 
 withPostgres("reopening the database", url => {
   it("keeps history and trigger state across close and a new open", async () => {

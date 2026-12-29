@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { DBOS } from "@dbos-inc/dbos-sdk";
 import { expect, vi } from "vitest";
 
-import { asAdmin } from "../../../store-postgres/test/database.js";
+import { asAdmin } from "../support/store/database.js";
 import { clearRun, envelopeHead, inTheClear, resultHead, sealed, sealedRun } from "../support/durable/carrying.ts";
 import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
 import { storedSteps } from "../support/durable/recorded.ts";

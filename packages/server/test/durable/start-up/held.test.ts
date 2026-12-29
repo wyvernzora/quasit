@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, it, vi } from "vitest";
 
-import { asAdmin, randomName } from "../../../../store-postgres/test/database.js";
+import { asAdmin, randomName } from "../../support/store/database.js";
 import { heldRuns } from "../../../dist/durable/held.js";
 import type { RunsDatabase } from "../../../dist/durable/start-up/database.js";
 import { durableProcess } from "../../support/durable/child.ts";

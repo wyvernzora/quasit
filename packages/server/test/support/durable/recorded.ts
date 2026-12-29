@@ -1,7 +1,7 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { RunBody } from "../../../dist/durable/workflow.js";
-import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin } from "../store/admin.ts";
 
 /** What runs executed, in order, and the runs whose second step does not end yet. */
 export const recordTables = `

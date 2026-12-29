@@ -2,7 +2,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, limits, withPostgres } from "../database.js";
+import { asAdmin, limits, withPostgres } from "../../support/store/database.js";
 
 withPostgres("an idle pool connection", (url, database) => {
   it("that the server terminates leaves the process running, and the store opens another", async () => {

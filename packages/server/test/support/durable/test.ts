@@ -1,6 +1,6 @@
 import { test } from "vitest";
 
-import { randomName } from "../../../../store-postgres/test/database.js";
+import { randomName } from "../store/database.js";
 
 // The SDK takes no workflow once it is launched, which whichever test file comes first does for all.
 import "./carrying.ts";

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { codes, type TaskRevision } from "@quasit/core";
 import { applySchema, postgresTaskRevisionStore, type Queryable } from "@quasit/store-postgres";
 
-import { openPool, withPostgres } from "../database.js";
+import { openPool, withPostgres } from "../../support/store/database.js";
 
 const revisionOf = (character: string) => character.repeat(64);
 

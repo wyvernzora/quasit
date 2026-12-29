@@ -1,8 +1,8 @@
 import { getClientConfig } from "@dbos-inc/dbos-sdk/internal/utils";
 import { expect, it } from "vitest";
 
-import { databaseUrl } from "../../../store-postgres/test/database.js";
-import { driverParameters, otherServer, setVariables } from "../../../store-postgres/test/driver-parameters.js";
+import { databaseUrl } from "../support/store/database.js";
+import { driverParameters, otherServer, setVariables } from "../support/store/driver-parameters.js";
 import { defaults, libraryConfig } from "../../dist/durable/library.js";
 
 it("no PG variable changes where the SDK connects", () => {

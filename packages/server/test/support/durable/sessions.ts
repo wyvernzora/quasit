@@ -1,4 +1,4 @@
-import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin } from "../store/admin.ts";
 
 /** Autovacuum, which starts when it likes, is listed there too. */
 async function countSessions(database: string, condition: string) {

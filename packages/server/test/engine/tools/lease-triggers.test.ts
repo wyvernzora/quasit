@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Invocation, JsonObject } from "@quasit/core";
 
-import { asAdmin, withPostgres } from "../../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../../support/store/database.js";
 import { fakeTimers, stateKey, triggerServer } from "../../support/trigger-workspace.js";
 
 import { pollFiles } from "./lease-workspace.js";

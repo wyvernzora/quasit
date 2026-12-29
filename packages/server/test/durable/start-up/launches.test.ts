@@ -2,7 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { expect, it, vi } from "vitest";
 
-import { asAdmin, randomName } from "../../../../store-postgres/test/database.js";
+import { asAdmin, randomName } from "../../support/store/database.js";
 import { onProbation, probationMs, probationWindowMs } from "../../../dist/durable/start-up/launches.js";
 import { durableProcess } from "../../support/durable/child.ts";
 import { fakeClock } from "../../support/durable/clock.ts";

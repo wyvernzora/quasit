@@ -5,7 +5,7 @@ import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
 import type { StartUpOptions } from "../../../dist/durable/start-up/decision.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
-import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin, databaseUrl } from "../store/admin.ts";
 
 import { changingBody, isChangeScript } from "./changing.ts";
 import { evaluatedBody, isEnvelope } from "./evaluated.ts";

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { databaseUrl, limits, openPool, withPostgres } from "../database.js";
+import { databaseUrl, limits, openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("the statement timeout", (url, database) => {
   it("rejects a statement that waits past it, and the store works afterwards", async () => {

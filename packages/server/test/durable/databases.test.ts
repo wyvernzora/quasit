@@ -2,8 +2,8 @@ import { beforeAll, expect, it, onTestFinished } from "vitest";
 
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, createDatabase, databaseUrl, limits, randomName } from "../../../store-postgres/test/database.js";
-import { testDatabaseUrl } from "../../../store-postgres/test/database-url.js";
+import { asAdmin, createDatabase, databaseUrl, limits, randomName } from "../support/store/database.js";
+import { testDatabaseUrl } from "../support/store/database-url.js";
 import { durableProcess } from "../support/durable/child.ts";
 
 // Without a usable URL the file fails once.

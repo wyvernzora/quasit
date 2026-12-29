@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { Server } from "@quasit/server";
 
-import { asAdmin, withPostgres } from "../../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../../support/store/database.js";
 import { triggerServer } from "../../support/trigger-workspace.js";
 
 import { callTool, keyValueFiles } from "./key-value-workspace.js";

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { RunEvent } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, limits, withPostgres } from "../database.js";
+import { asAdmin, limits, withPostgres } from "../../support/store/database.js";
 
 withPostgres("append order", url => {
   it("stores 200 appends that were not awaited in the order they were made", async () => {

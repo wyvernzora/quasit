@@ -5,7 +5,7 @@ import { postgresKeyValueStore, postgresLeaseStore, type Queryable } from "@quas
 
 import { localChange } from "../../../dist/durable/local-change.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
-import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin } from "../store/admin.ts";
 
 import { record, released } from "./recorded.ts";
 

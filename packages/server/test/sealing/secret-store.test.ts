@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applySchema, postgresSecretStore, type StoredSecret, type StoredSecrets } from "@quasit/store-postgres";
 
 import { keysOf, secretStoreContract } from "../../../../test/contracts/secret-store.js";
-import { openPool, withPostgres } from "../../../store-postgres/test/database.js";
+import { openPool, withPostgres } from "../support/store/database.js";
 import { sealedSecretStore } from "../../src/sealing/secret-store.js";
 import { fakeKey } from "../support/fake-key.js";
 

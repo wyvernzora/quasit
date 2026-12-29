@@ -3,7 +3,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, databaseUrl, limits, withPostgres } from "../database.js";
+import { asAdmin, databaseUrl, limits, withPostgres } from "../../support/store/database.js";
 
 const holder = `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;

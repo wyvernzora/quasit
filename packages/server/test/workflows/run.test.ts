@@ -2,7 +2,7 @@ import { describe, expect, it, test, vi } from "vitest";
 
 import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
-import { withPostgres } from "../../../store-postgres/test/database.js";
+import { withPostgres } from "../support/store/database.js";
 import { call, settledRun } from "../support/api-workspace.js";
 import { clocks } from "../support/schedule-workspace.js";
 import {

@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { openServer } from "@quasit/server";
 
 import { git } from "../../../../test/git-fixture.js";
-import { asAdmin, withPostgres } from "../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../support/store/database.js";
 import { call } from "../support/api-workspace.js";
 import { echoing, repository } from "../support/ref-workspace.js";
 import { fakeInference } from "../support/server-workspace.js";

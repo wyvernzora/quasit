@@ -2,15 +2,14 @@ import { describe, onTestFinished } from "vitest";
 
 import { openPostgres, postgresKeyValueStore, postgresLeaseStore, postgresSecretStore } from "@quasit/store-postgres";
 
-import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
-import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
-import { readOnlyCallsContract } from "../../../test/contracts/read-only-calls.js";
-import { runStoreContract } from "../../../test/contracts/run-store.js";
-import { secretStoreContract } from "../../../test/contracts/secret-store.js";
-import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
-
-import { asAdmin, limits, openPool, withPostgres } from "./database.js";
-import { asSecretStore } from "./secrets/as-secret-store.js";
+import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
+import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
+import { readOnlyCallsContract } from "../../../../test/contracts/read-only-calls.js";
+import { runStoreContract } from "../../../../test/contracts/run-store.js";
+import { secretStoreContract } from "../../../../test/contracts/secret-store.js";
+import { triggerStoreContract } from "../../../../test/contracts/trigger-store.js";
+import { asAdmin, limits, openPool, withPostgres } from "../support/store/database.js";
+import { asSecretStore } from "../support/store/as-secret-store.js";
 
 withPostgres("the stores on a Postgres server", (url, database) => {
   async function open() {

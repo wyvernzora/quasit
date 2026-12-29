@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { applySchema, postgresKeyValueStore } from "@quasit/store-postgres";
 
-import { openPool, withPostgres } from "../database.js";
+import { openPool, withPostgres } from "../../support/store/database.js";
 
 withPostgres("key-value stores that write at once", url => {
   // Each store queues its own operations, so only separate stores race. Every key but `live` stays expired, so each

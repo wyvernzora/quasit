@@ -2,7 +2,7 @@ import { expect, it, onTestFinished, test } from "vitest";
 
 import { openServer } from "@quasit/server";
 
-import { withPostgres } from "../../../store-postgres/test/database.js";
+import { withPostgres } from "../support/store/database.js";
 import { apiServer, call, settledRun } from "../support/api-workspace.js";
 import { inference, serverWorkspace } from "../support/server-workspace.js";
 

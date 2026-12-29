@@ -8,7 +8,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { openServer } from "@quasit/server";
 
 import { commit, git } from "../../../../test/git-fixture.js";
-import { asAdmin, databaseUrl, openPool, withPostgres } from "../../../store-postgres/test/database.js";
+import { asAdmin, databaseUrl, openPool, withPostgres } from "../support/store/database.js";
 import { call } from "../support/api-workspace.js";
 import { echoing, repository } from "../support/ref-workspace.js";
 import { fakeInference, put } from "../support/server-workspace.js";

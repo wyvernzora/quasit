@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
-import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin, databaseUrl } from "../store/admin.ts";
 import { localChange, localChangePool } from "../../../dist/durable/local-change.js";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 

@@ -3,7 +3,15 @@ import { beforeAll, expect, it } from "vitest";
 import { QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, createDatabase, createRole, databaseUrl, limits, randomName, withPostgres } from "./database.js";
+import {
+  asAdmin,
+  createDatabase,
+  createRole,
+  databaseUrl,
+  limits,
+  randomName,
+  withPostgres,
+} from "../support/store/database.js";
 
 withPostgres("errors the stores throw", () => {
   const role = { user: randomName("planted_user"), password: randomName("planted_password") };

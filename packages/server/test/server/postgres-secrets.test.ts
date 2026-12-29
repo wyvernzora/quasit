@@ -10,7 +10,7 @@ import {
   databaseUrl,
   randomName,
   withPostgres,
-} from "../../../store-postgres/test/database.js";
+} from "../support/store/database.js";
 import { serveCommand } from "../../src/serve/command.js";
 import { heldResponse } from "../support/api-document.js";
 import { echo, fakeInference, serverWorkspace } from "../support/server-workspace.js";

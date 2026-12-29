@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { codes, QuasitError, type RunSummary } from "@quasit/core";
 
-import { withPostgres } from "../../../store-postgres/test/database.js";
+import { withPostgres } from "../support/store/database.js";
 import { call, settledRun } from "../support/api-workspace.js";
 import { notifying } from "../support/failure-workspace.js";
 import { fakeTimers, named, triggerFiles, triggerServer } from "../support/trigger-workspace.js";

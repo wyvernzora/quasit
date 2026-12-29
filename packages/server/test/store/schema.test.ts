@@ -2,7 +2,7 @@ import { it } from "vitest";
 
 import { openPostgres } from "@quasit/store-postgres";
 
-import { databaseUrl, limits, openPool, withPostgres } from "./database.js";
+import { databaseUrl, limits, openPool, withPostgres } from "../support/store/database.js";
 
 withPostgres("opening a database whose schema is up to date", (url, database) => {
   it("does not wait on another session's open transaction that has read the runs table", async () => {

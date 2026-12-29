@@ -13,10 +13,10 @@ import {
   type Queryable,
 } from "@quasit/store-postgres";
 
-import { keyValueStoreContract } from "../../../test/contracts/key-value-store.js";
-import { leaseStoreContract } from "../../../test/contracts/lease-store.js";
-import { runStoreContract } from "../../../test/contracts/run-store.js";
-import { triggerStoreContract } from "../../../test/contracts/trigger-store.js";
+import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
+import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
+import { runStoreContract } from "../../../../test/contracts/run-store.js";
+import { triggerStoreContract } from "../../../../test/contracts/trigger-store.js";
 
 // PGlite serves one session. Use a Client: a Pool drops a client after any failed query, and the
 // adapter hands its successor a connection that the dropped client then ends.

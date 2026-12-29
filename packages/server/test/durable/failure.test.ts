@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { asAdmin, databaseUrl, randomName } from "../../../store-postgres/test/database.js";
+import { asAdmin, databaseUrl, randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
 
 const wrongPassword = databaseUrl("postgres", { user: randomName("quasit_nobody"), password: "wrong" });

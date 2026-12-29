@@ -2,7 +2,7 @@ import { expect, it, test, vi } from "vitest";
 
 import { openServer } from "@quasit/server";
 
-import { withPostgres } from "../../../store-postgres/test/database.js";
+import { withPostgres } from "../support/store/database.js";
 import { apiServer, call } from "../support/api-workspace.js";
 import { echo, fakeInference, serverWorkspace, settingsFile } from "../support/server-workspace.js";
 import { fakeTimers, gate, triggerFiles, triggerServer, workflow } from "../support/trigger-workspace.js";

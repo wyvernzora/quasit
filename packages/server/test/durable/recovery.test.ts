@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { asAdmin, randomName } from "../../../store-postgres/test/database.js";
+import { asAdmin, randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
 import { executed, hold, release, storedRun } from "../support/durable/recorded.ts";
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { onTestFinished } from "vitest";
 
-import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { asAdmin } from "../store/admin.ts";
 
 import type { Answer, Command, Request } from "./process.ts";
 

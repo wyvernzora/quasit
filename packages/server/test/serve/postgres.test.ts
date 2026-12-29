@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { asAdmin, withPostgres } from "../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../support/store/database.js";
 import { serverWorkspace, withServer } from "../support/server-workspace.js";
 import { named, settingsFile, settingsOf, workflow, workspaceSettings } from "../support/trigger-workspace.js";
 

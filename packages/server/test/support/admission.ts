@@ -5,8 +5,7 @@ import type { TaskRevision, TaskSnapshot } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 import { applySchema, postgresTaskRevisionStore, type TaskRevisionStore } from "@quasit/store-postgres";
 
-import { openPool, withPostgres } from "../../../store-postgres/test/database.js";
-
+import { openPool, withPostgres } from "./store/database.js";
 import { binding, manifest } from "./check-workspace.js";
 
 interface StoredRevisions {

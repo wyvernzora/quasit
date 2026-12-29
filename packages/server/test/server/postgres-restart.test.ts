@@ -6,7 +6,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { codes } from "@quasit/core";
 import { openServer, type Server } from "@quasit/server";
 
-import { asAdmin, databaseUrl, openPool, withPostgres } from "../../../store-postgres/test/database.js";
+import { asAdmin, databaseUrl, openPool, withPostgres } from "../support/store/database.js";
 import { echo, fakeInference, inference, serverWorkspace } from "../support/server-workspace.js";
 import { named } from "../support/trigger-workspace.js";
 

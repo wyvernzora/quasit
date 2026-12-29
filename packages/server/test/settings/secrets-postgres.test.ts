@@ -5,7 +5,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { openServer } from "@quasit/server";
 
 import { serve } from "../../../driver-mcp/test/server.js";
-import { withPostgres } from "../../../store-postgres/test/database.js";
+import { withPostgres } from "../support/store/database.js";
 import { call } from "../support/api-workspace.js";
 import { fakeInference, serverWorkspace } from "../support/server-workspace.js";
 

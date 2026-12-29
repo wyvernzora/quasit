@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { codes } from "@quasit/core";
 import { openServer } from "@quasit/server";
 
-import { asAdmin, withPostgres } from "../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../support/store/database.js";
 import { call } from "../support/api-workspace.js";
 import { echo, fakeInference, inference, serverWorkspace } from "../support/server-workspace.js";
 

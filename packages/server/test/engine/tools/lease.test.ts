@@ -7,7 +7,7 @@ import { SUBMIT } from "@quasit/driver-inference";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { openServer, type Server } from "@quasit/server";
 
-import { asAdmin, withPostgres } from "../../../../store-postgres/test/database.js";
+import { asAdmin, withPostgres } from "../../support/store/database.js";
 import { apiServer } from "../../support/api-workspace.js";
 import { connectionSettings, fakeInference, serverWorkspace, settingsFile } from "../../support/server-workspace.js";
 import { triggerServer } from "../../support/trigger-workspace.js";

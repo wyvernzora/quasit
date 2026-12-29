@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { asAdmin } from "../../../store-postgres/test/database.js";
+import { asAdmin } from "../support/store/database.js";
 import { executed, hold, release, storedRun } from "../support/durable/recorded.ts";
 import { durableTest } from "../support/durable/test.ts";
 

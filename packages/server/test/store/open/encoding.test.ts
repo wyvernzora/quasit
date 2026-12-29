@@ -3,7 +3,14 @@ import { beforeAll, expect, it } from "vitest";
 import { codes, QuasitError } from "@quasit/core";
 import { openPostgres } from "@quasit/store-postgres";
 
-import { asAdmin, createDatabase, databaseUrl, limits, randomName, withPostgres } from "../database.js";
+import {
+  asAdmin,
+  createDatabase,
+  databaseUrl,
+  limits,
+  randomName,
+  withPostgres,
+} from "../../support/store/database.js";
 
 withPostgres("a database whose encoding is not UTF8", () => {
   const database = randomName("quasit_latin1");
