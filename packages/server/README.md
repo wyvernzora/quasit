@@ -872,7 +872,7 @@ run starts.
 `POST /tasks` answers the same for the workspace as an overlay changes it. Its body is `{}`, or
 with `--overlays` `{ "overlay": { ... } }`, the overlay in exactly the shape `POST /check` takes; no
 other key is allowed, and the body is read up to the ceiling `POST /check` reads, a larger one being
-`413` `limit`. Without `--overlays` a body with `overlay` is refused with `403` `overlays_off`
+`413` `limit`. Without `--overlays` a body with `overlay` alone is refused with `403` `overlays_off`
 before the overlay is read, and an overlay the catalog refuses is answered `400` with the catalog's
 message and a body of another shape with the rule it breaks, as `POST /check` answers them. The answer is what `GET /tasks` would answer were the
 overlay's files in the workspace: a task the overlay adds is listed with its `path`, one whose files
@@ -899,8 +899,8 @@ their paths from the workspace root, checked in place of those files for that re
 other key is allowed. The overlay may also hold a task's saved cases, which are validated as the
 catalog validates a case and take no part in the check, so a check answers as it would without
 them; a case written in a directory that holds no task under the overlay, or deleted in one that
-holds no task without it, is reported as a diagnostic of its path, as a file the load refuses is. Without `--overlays` a body with `overlay` is refused with `403`
-`overlays_off` before the overlay or anything else is read. An overlay the catalog refuses is
+holds no task without it, is reported as a diagnostic of its path, as a file the load refuses is. Without `--overlays` a body with `overlay` alone is refused with `403`
+`overlays_off` before the overlay is read, while one with another key beside it is `400` `invalid`. An overlay the catalog refuses is
 answered `400` with `{ "code": "invalid", "message": "<the catalog's message>" }`, which names the
 path at fault, and a body of another shape with the rule of the [API document](#api-document) it
 breaks. The body may be as large as an
