@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
@@ -41,7 +41,12 @@ interface Props {
 export function TaskPage({ row, tasks, commit, at, active, settings, error, published, changed }: Props) {
   const { task } = row;
   const unloaded = isUnloaded(task);
-  const { tab, runs: polled } = pageParts(at, unloaded, active);
+  const { tab, runs: polled, address } = pageParts(at, unloaded, active);
+  useEffect(() => {
+    if (address !== undefined) {
+      location.replace(address);
+    }
+  }, [address]);
   const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, polled);
   return (

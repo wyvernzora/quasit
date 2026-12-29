@@ -54,7 +54,6 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(route("#tasks/support%2Froute-ticket")).toEqual({
     view: "tasks",
     task: "support/route-ticket",
-    tab: "overview",
   });
   expect(route("#tasks/t/overview")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/code")).toEqual({ view: "tasks", task: "t", tab: "code" });
@@ -66,11 +65,11 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(commitHash("t", "c/1")).toBe("#tasks/t/history/c%2F1");
   // Only the History tab names a commit.
   expect(route("#tasks/t/runs/c1")).toEqual({ view: "tasks", task: "t", tab: "runs" });
-  // A tab the page does not have opens the first.
-  expect(route("#tasks/t/test")).toEqual({ view: "tasks", task: "t", tab: "overview" });
-  expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t", tab: "overview" });
+  // A tab the page does not have is none, as without one.
+  expect(route("#tasks/t/test")).toEqual({ view: "tasks", task: "t" });
+  expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t" });
   expect(taskHash("support/route-ticket")).toBe("#tasks/support%2Froute-ticket");
-  expect(route(taskHash("a b/c"))).toEqual({ view: "tasks", task: "a b/c", tab: "overview" });
+  expect(route(taskHash("a b/c"))).toEqual({ view: "tasks", task: "a b/c" });
 });
 
 test("a hash names each screen not built yet, which ignores anything after its name", () => {
@@ -94,8 +93,8 @@ test("a hash names the task list narrowed to a set, which a task's page cannot b
   expect(route(setHash("support/triage"))).toEqual({ view: "tasks", set: "support/triage" });
   expect(setHash("")).toBe("#tasks");
   expect(route("#tasks?set=")).toEqual({ view: "tasks" });
-  expect(route(taskHash("support/triage"))).toEqual({ view: "tasks", task: "support/triage", tab: "overview" });
-  expect(route(taskHash("a?set=b"))).toEqual({ view: "tasks", task: "a?set=b", tab: "overview" });
+  expect(route(taskHash("support/triage"))).toEqual({ view: "tasks", task: "support/triage" });
+  expect(route(taskHash("a?set=b"))).toEqual({ view: "tasks", task: "a?set=b" });
 });
 
 test("a hash names the workflows list narrowed to a folder, unsorted being the empty one", () => {

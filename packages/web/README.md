@@ -521,7 +521,8 @@ An answer lists the tasks that load and the directories whose task does not, so 
 longer parses, or an implementation that does not compile, leaves every other task current. A task's
 name is its directory below `tasks/`, so a task has one address, `#tasks/<name>`, whether it loads or
 not. While it does not, its page has the Code tab alone, whatever tab the address names, and asks for
-no runs; the tab named is in view again once the task loads. The test panel is hidden meanwhile and
+no runs; the tab named is in view again once the task loads. An address that names no tab becomes the
+Code tab's then, so whoever repairs the task there stays in the editor. The test panel is hidden meanwhile and
 keeps its modes and pins, unless the page is left or made anew, as when
 [another commit](#the-deployed-commit) is deployed; the focus, if it was in the panel, is lost.
 

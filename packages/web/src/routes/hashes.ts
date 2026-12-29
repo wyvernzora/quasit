@@ -22,6 +22,7 @@ export interface Route {
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
+  /** The tab of a task's page, none when the address names none; the page then opens on its first. */
   readonly tab?: TaskTab;
   /** The file a task's Code tab shows, by its path in the task's directory; its implementation without one. */
   readonly file?: string;
@@ -48,7 +49,7 @@ export interface Route {
  * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after
  * `/history`, or with `?set=<set>`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such
  * as `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
- * its own, so a name or an ID cannot reach another segment. A tab the page does not have is its first, and anything else is the runs view.
+ * its own, so a name or an ID cannot reach another segment. A tab a task's page does not have is none, and anything else is the runs view.
  */
 export function route(hash: string): Route {
   const parsed = parsedHash(hash);
