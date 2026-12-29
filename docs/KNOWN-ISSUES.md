@@ -31,6 +31,43 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   returns, so a throw there is caught by nothing. Core's own callback does not throw. A fix would
   fail the run instead.
 
+## Server
+
+- **The API's types allow a publish that the server refuses.** `PublishDraftBody` accepts a version
+  together with an overlay, and an overlay without its `base`, so such a client compiles and gets a
+  `400`. A fix would give the publish of a checkout an operation of its own in
+  `packages/api/openapi.yaml`.
+- **A refusal can repeat a key that the request chose.** A message names only declared fields, but it
+  goes by one list of every name in the API: a secret called `message` shows up as
+  `body/secrets/message`. Only the name is repeated, never its value. A fix would follow the schema
+  along the path in `packages/server/src/request/refusal.ts`.
+- **An optional parameter named like a member of every object would be refused when absent.**
+  `packages/server/src/request/values.ts` collects parameters in plain objects, so a missing
+  `constructor` reads as a function. No parameter has such a name today. A fix would use objects
+  without a prototype.
+- **Listing or counting runs reads the summary of every run.** `GET /runs` and `GET /runs/stats`
+  filter and count in the server (`packages/server/src/runs/reads.ts`), and the console polls them,
+  so both slow down as history grows. A fix would hand the filters and the limit to the run store.
+- **A publish that fails late leaves a draft that cannot be published.** If the deployed commit cannot
+  be stored after the branch has moved, the answer is `503` and the draft keeps its old base. A pull
+  then deploys the commit, and publishing the draft is refused as stale over its own changes, also
+  after further edits, until it is rebased onto that commit or discarded. A fix would recognize its
+  own commit in `packages/server/src/publish/`.
+- **A git command has no time limit.** If one hangs during a publish or a pull, as on a disk that stops
+  answering, later ones are refused as busy and settings writes wait, until a restart. A fix would set
+  a limit in `packages/catalog/src/git/command.ts` and settle what a write cut short leaves behind.
+- **An error that nothing catches ends the server.** There is no handler for an unhandled rejection
+  or an uncaught exception, so a stray one ends the process without a log line of the server's own
+  form and cuts off the runs under way. A fix would log it and close in order, from
+  `packages/server/src/serve/command.ts`.
+- **The durable run library leaves three gaps.** In `packages/server/src/durable/`, `start` and
+  `result` find a run by its ID alone, also one of another application in the same database; `close`
+  waits without limit for a query under way; and the library writes its warnings as plain text, not
+  as JSON lines. The server does not use this code yet; the gaps bite once it does.
+- **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
+  `quasit_task_revisions` (`packages/store-postgres/src/task-revisions/store.ts`), so the table only
+  grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
+
 ## Console
 
 - **A name of `.` or `..` in a request path is not kept on its route.** The console escapes each
@@ -42,6 +79,38 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   (`packages/web/src/api/client.ts`) sets the content type of such a request in place of the headers
   it was given. No caller passes headers today; one that did would lose them on those requests only.
   A fix would merge the two.
+- **A `503` to some settings writes is told as a plain failure.** The change may still have been
+  stored, but when a workflow is saved, switched or deleted the console shows only `unavailable`, when
+  a connection is deleted it says the delete was refused, and in none of these does it read the
+  settings again (`packages/web/src/workflow/config/failed-write.ts`,
+  `packages/web/src/workflows/actions.ts`, `packages/web/src/connections/page/remove.ts`). Saving a
+  connection already says that the end is not known. A fix would treat a server error like a request
+  without an answer, which is read again.
+- **Deleting a connection can delete a secret that is in use again.** The console removes the
+  connection and then its secret in two requests (`packages/web/src/connections/page/remove.ts`). If
+  another window gives the secret to a second connection in between, that one fails until the secret
+  is typed again. A fix would have the server delete the secret with the settings write.
+- **Some failures show only a code.** When the server sends no message, `describe` in
+  `packages/web/src/api/client.ts` shows the bare code, such as `unavailable` or `timeout`. A fix
+  would give each code a sentence.
+- **The Code tab is too wide for a small window.** Its editor and test panel need about 840 px
+  (`packages/web/src/task/code/tab.tsx`), and a window of 1,024 px leaves about 816 px beside the
+  open sidebar, so the page scrolls sideways below about 1,080 px. Folding the sidebar avoids it. A
+  fix would let the panel shrink or move below the editor.
+- **A browser that refuses local storage breaks the console.** `packages/web/src/reads/hooks.ts` and
+  `packages/web/src/notifications/` read and write it without catching an error, one of them while
+  the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
+  memory.
+
+## Build
+
+- **`package.json` accepts Node.js releases that read JSON wrongly.** On 24.15.0, parsing
+  `{"a":1,"\\":1}` and then `{"a":1,"\n":1}` gives the second object the first one's key. It bites
+  data with escaped keys on such a release. A fix would raise the lowest version in `engines` to one
+  shown to be free of it.
+- **Every build of the console warns about its size.** The script is about 1,240 kB, over the 1,024 kB
+  set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
+  would split the script or raise the limit.
 
 ## Command line
 
@@ -75,3 +144,19 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   `packages/driver-inference/test/support/journal.ts` name a step with `JSON.stringify`, which loses
   the sign of a zero, where a journal must give any two steps that differ different names. No test
   of either driver passes `-0`; one that did would not see the difference.
+- **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
+  the focus goes and how the hooks are wired to the stores are not covered; the tests call the
+  functions beneath. A fix would add a DOM environment for `packages/web/test`.
+- **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
+  later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
+  `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
+- **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
+  edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
+  produces. The check in `packages/api/scripts/generate.mjs` does look for it.
+- **The health tests can meet another program's port.** On macOS a server on every interface can be
+  given a port that another program holds on `127.0.0.1`, and the test then reaches that program. The
+  test of a refused connection also counts on its port staying free. See
+  `packages/server/test/server/health-check.test.ts`.
+- **The client's default time limits have no test.** Those of a check, of reading and applying settings
+  and of listing contracts (`packages/client/src/`). The tests of a check and of listing pass a shorter
+  limit of their own, so a change to a default passes the suite.
