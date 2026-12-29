@@ -1,5 +1,7 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
+import { journalProtocol } from "@quasit/core";
+
 import type { FrameBodies, FrameKind } from "../../../src/durable/frames/kinds.js";
 import { type FrameHead, openFrame, sealFrame } from "../../../src/durable/frames/seal.js";
 import { safeFailure } from "../../../src/durable/safe-failure.js";
@@ -46,12 +48,12 @@ const carrying = (carrier: Carrier) => async (envelope: unknown) => {
   const name = carrier.names(lineage, envelope);
   const text = input.text as string;
   const at = Date.now();
-  const step = (ordinal: number, body: () => unknown) => {
-    const named = name({ epoch: 1, ...resultHead, ordinal, subject: { target: text, input } });
+  const step = (body: () => unknown) => {
+    const named = name({ epoch: 1, protocol: journalProtocol, ...resultHead, subject: { target: text, input } });
     return DBOS.runStep(() => Promise.resolve().then(body), { name: named });
   };
-  await step(0, () => carrier.write(lineage, resultHead, { at, status: "succeeded", output: input }));
-  await step(1, () => {
+  await step(() => carrier.write(lineage, resultHead, { at, status: "succeeded", output: input }));
+  await step(() => {
     try {
       fail(text);
     } catch (error) {
@@ -59,7 +61,7 @@ const carrying = (carrier: Carrier) => async (envelope: unknown) => {
       return carrier.write(lineage, resultHead, { at, status: "failed", error: "tool", errorText });
     }
   });
-  const third = step(2, () => {
+  const third = step(() => {
     try {
       fail(text);
     } catch (error) {

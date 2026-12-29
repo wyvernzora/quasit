@@ -2420,12 +2420,15 @@ read from the configuration, and no run goes through them.
   `close`, a `message`, a `retry` and the run's `end`. It is checked against its kind's schema when
   it is written and when it is read. A refusal names the rule that was broken and quotes nothing of
   the frame.
-- **Step names.** A step is stored under its protocol epoch, path, kind and ordinal and a keyed
-  digest of its target, revision, mode and exact input, which reveals none of them. The epoch, a
-  positive integer, the path, the kind and the ordinal are stored in the clear, and two steps of one
-  lineage with the same subject have the same digest. The digest's key is derived from the key that
-  sealed the run's envelope, so a replay finds the same names after another key became the current
-  one, as long as the ring still has the first.
+- **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
+  subject, which reveals nothing of it. The versions are the server's epoch and core's
+  `journalProtocol`, both positive integers. The subject is all that
+  [core](../core/README.md#evaluating-a-run-against-a-journal) puts in it: the target, its revision,
+  the mode, the exact input, a refusal and an outcome. Two steps that differ in any of these, in the
+  sign of a zero too, have different names. All but the digest is stored in the clear, and two steps
+  of one lineage with the same subject have the same digest. The digest's key is derived from the key
+  that sealed the run's envelope, so a replay finds the same names after another key became the
+  current one, as long as the ring still has the first.
 - **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and
   no other content: no message of its own, stack, cause or payload. The code is kept from the
   server's own failures and from any `Error` named `SafeFailure` that has a code of the list, because

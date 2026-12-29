@@ -9,13 +9,13 @@ import { refused } from "../support/durable/refused.js";
 
 const naming = { keys: fakeRing, keyId: "fake-old", lineage: "run-1", maxBytes: 10_000 };
 const subject = { target: "sentinel/get", revision: "sentinel-r1", mode: "live", input: { a: 1, b: 2 } } as const;
-const step: Step = { epoch: 1, path: "0/3", kind: "result", ordinal: 2, subject };
+const step: Step = { epoch: 1, protocol: 2, path: "0/3", kind: "result", subject };
 
 const name = (changed: Partial<Step> = {}) => stepNames(naming)({ ...step, ...changed });
 const about = (changed: Partial<StepSubject>) => name({ subject: { ...subject, ...changed } });
 
 it("a step has one name, which shows where it is and nothing of what it is about", () => {
-  expect(name()).toMatch(/^1:0\/3:result:2:[\w-]{43}$/);
+  expect(name()).toMatch(/^1:2:0\/3:result:[\w-]{43}$/);
   expect(name({ subject: structuredClone(subject) })).toBe(name());
   expect(name()).not.toContain("sentinel");
 });
@@ -25,9 +25,9 @@ it("the name differs with every part of the step", () => {
   const names = [
     name(),
     name({ epoch: 2 }),
+    name({ protocol: 3 }),
     name({ path: "0/4" }),
     name({ kind: "open" }),
-    name({ ordinal: 3 }),
     about({ target: "sentinel/set" }),
     about({ revision: "sentinel-r2" }),
     about({ mode: "pinned" }),
@@ -40,15 +40,29 @@ it("the name differs with every part of the step", () => {
     name({ subject: { target, input } }),
     name({ subject: { target, input: null } }),
     name({ subject: { target } }),
+    name({ subject: { target, refusal: { error: "limit", message: "sentinel" } } }),
+    name({ subject: { target, refusal: { error: "limit", message: "sentinel-2" } } }),
+    name({ subject: { target, refusal: { error: "tool", message: "sentinel" } } }),
+    about({ outcome: { status: "succeeded", output: { a: 1 } } }),
+    about({ outcome: { status: "succeeded", output: { a: 2 } } }),
+    about({ outcome: { status: "failed", error: "tool", message: "sentinel" } }),
+    about({ outcome: { status: "cancelled", error: "tool", message: "sentinel" } }),
+    about({ outcome: { status: "failed", error: "tool", message: "sentinel", errorText: "" } }),
     // The revision in the target's place.
     name({ subject: { target: "sentinel-r1", input } }),
   ];
   expect(new Set(names).size).toBe(names.length);
 });
 
+it("the name differs with the sign of a zero", () => {
+  expect(about({ input: { a: 0 } })).not.toBe(about({ input: { a: -0 } }));
+  const ended = (zero: number) => about({ outcome: { status: "succeeded", output: { a: [zero] } } });
+  expect(ended(0)).not.toBe(ended(-0));
+});
+
 it("a subject's digest is the same wherever the step is", () => {
   const digest = (of: string) => of.split(":").at(-1);
-  expect(digest(name({ path: "0", ordinal: 9 }))).toBe(digest(name()));
+  expect(digest(name({ path: "0", kind: "open" }))).toBe(digest(name()));
 });
 
 it("a replay after a new key became current gives the same names", async () => {
@@ -72,9 +86,9 @@ it.each([
   { kind: ["result"] },
   { kind: "sentinel" },
   { kind: "toString" },
-  { ordinal: "sentinel" },
-  { ordinal: -1 },
-  { ordinal: 0.5 },
+  { protocol: "sentinel" },
+  { protocol: 0 },
+  { protocol: 0.5 },
   { epoch: "sentinel" },
   { epoch: 0 },
   { epoch: 1.5 },
