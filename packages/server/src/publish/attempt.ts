@@ -1,3 +1,4 @@
+import type { PublishDraftBody } from "@quasit/api";
 import { codes } from "@quasit/core";
 
 import type { Deployer } from "../deployment/deployer.js";
@@ -6,7 +7,7 @@ import { describe } from "../server/stages.js";
 
 import { publishable } from "./draft.js";
 import type { PublishHost } from "./gate.js";
-import { CheckRefusal, type PublishAsk } from "./request.js";
+import { CheckRefusal } from "./check-refusal.js";
 
 /** What every publish of a gate reads, taken from its host once. */
 export interface PublishSteps {
@@ -17,7 +18,7 @@ export interface PublishSteps {
   readonly log: PublishHost["log"];
 }
 
-export async function attemptPublish(steps: PublishSteps, request: PublishAsk, signal: AbortSignal) {
+export async function attemptPublish(steps: PublishSteps, request: PublishDraftBody, signal: AbortSignal) {
   const { host, repository, deployer, log } = steps;
   const { message } = request;
   const from = deployer.deployed();

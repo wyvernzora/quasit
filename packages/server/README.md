@@ -577,7 +577,7 @@ bodies, answers and refusals, status by status. The prose below says what those 
 keeps the reference only for the routes the document does not describe yet. It describes
 `GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `GET /runs`,
 `GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>` and `POST /pull`. A request to one of them is checked against the document before the route reads
+`GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `POST /draft/publish` and `POST /pull`. A request to one of them is checked against the document before the route reads
 it, and one whose parameters or body break it is answered `400` with
 `{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
 `body`, the path of the value at fault within it and the rule it breaks, such as
@@ -1282,10 +1282,11 @@ name of the commit the publish must land on directly, for a publisher that wants
 push publishes the files of its `overlay`, which is validated as a draft write validates one, in
 place of the draft's, as [`quasit publish`](../client/README.md#publish-a-checkouts-changes) does
 with a checkout's changes, and never stores them as the draft: refused or not, it leaves the
-draft's files as they were. A body of another shape is `400` with
-`{ "code": "invalid", "message" }` and a message that names a path and the rule, such as
-`Unknown field in /`, `Expected text at /message`, `Expected /version or /overlay, not both` or
-`Expected a full object name at /base`, which a push without `base` is refused with too.
+draft's files as they were. The [API document](#api-document) gives the body, the answers and the
+refusals, status by status. A body is checked against it first, so one of another shape is `400`
+`invalid` with the document check's message, such as `body must NOT have additional properties` or,
+for a push without `base`, `body must have property base when property overlay is present`. A pushed
+overlay that the catalog refuses is `400` `invalid` with the catalog's message.
 
 A publish whose body is accepted takes the workspace lock, which a [pull](#pull-a-newer-commit)
 also takes, and holds it until it has deployed or been refused. While another publish or a pull

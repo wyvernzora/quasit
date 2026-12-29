@@ -16,7 +16,6 @@ const undocumented = [
   "DELETE /draft",
   "GET /draft",
   "POST /check",
-  "POST /draft/publish",
   "POST /files",
   "POST /runs",
   "POST /tasks",

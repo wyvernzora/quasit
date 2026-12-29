@@ -7,6 +7,22 @@ import { fail } from "../api/failure.js";
 import { taskFormats } from "../server/drivers.js";
 
 /**
+ * Why the catalog refuses `overlay` with the server's task formats and its default limits, or undefined when it accepts
+ * it. The rule names a path, never a file's text. Whether the workspace loads under the overlay is not asked.
+ */
+export function overlayFault(overlay: unknown) {
+  try {
+    parseOverlay(overlay, taskFormats);
+  } catch (error) {
+    if (error instanceof QuasitError && error.code === codes.invalid) {
+      return error.message;
+    }
+    throw error;
+  }
+  return undefined;
+}
+
+/**
  * The overlay a request body carries as its `overlay` member, an empty one without it, or the answer that refuses it.
  * Without `--overlays` a body with the member is refused as `overlays_off` before the overlay is read. An overlay the
  * catalog refuses is answered with the catalog's message, which names the path at fault and quotes nothing else.

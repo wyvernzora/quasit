@@ -1,3 +1,4 @@
+import type { PublishDraftBody } from "@quasit/api";
 import { messageRule, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
@@ -6,7 +7,6 @@ import { failedStep, Refusal } from "../pull/answer.js";
 import { candidateCommit } from "../pull/candidate.js";
 
 import type { PublishHost } from "./gate.js";
-import type { PublishAsk } from "./request.js";
 
 /** A draft made on an older commit, refused with those of its paths whose files the deployed commit holds otherwise. */
 export class StaleRefusal extends Refusal {
@@ -31,7 +31,7 @@ export const dirtyCode = "draft_dirty";
  * The draft a publish reads, once it is the version `ask` names, or, for a push, once it is clean. Each refusal is a
  * `Refusal`.
  */
-async function matchedDraft(host: Pick<PublishHost, "drafts">, ask: PublishAsk) {
+async function matchedDraft(host: Pick<PublishHost, "drafts">, ask: PublishDraftBody) {
   const draft = await host.drafts.read().catch(() => {
     throw new Refusal(codes.unavailable, "The draft could not be read");
   });
@@ -54,7 +54,7 @@ async function matchedDraft(host: Pick<PublishHost, "drafts">, ask: PublishAsk) 
  */
 export async function publishable(
   host: Pick<PublishHost, "drafts" | "repository" | "branch">,
-  ask: PublishAsk,
+  ask: PublishDraftBody,
   from: string,
 ) {
   const draft = await matchedDraft(host, ask);

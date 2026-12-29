@@ -1,3 +1,4 @@
+import type { PublishDraftBody } from "@quasit/api";
 import type { CommitIdentity, GitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
@@ -7,11 +8,12 @@ import { busyCode, busyReason, type WorkspaceLock } from "../deployment/lock.js"
 import type { DraftKeeper } from "../drafts/keeper.js";
 import type { Queue } from "../server/one-at-a-time.js";
 import { Refusal } from "../pull/answer.js";
+import { overlayFault } from "../request/overlay.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { attemptPublish } from "./attempt.js";
 import { type StalePaths, StaleRefusal } from "./draft.js";
-import { CheckRefusal, type CheckSummary, type PublishAsk, publishRequest } from "./request.js";
+import { CheckRefusal, type CheckSummary } from "./check-refusal.js";
 
 export interface PublishHost {
   readonly repository: GitRepository;
@@ -46,13 +48,11 @@ export function publishGate(host: PublishHost) {
   const { repository, deployer, branch, log } = host;
   const steps = { host, repository, deployer, branch, log };
   const refused = (refusal: Refusal) => refusedAnswer(refusal, deployer, log);
-  /** Publish the draft as `body` asks, or refuse at once while the workspace is held. */
-  return (body: unknown, signal: AbortSignal): Promise<Published> => {
-    let request: PublishAsk;
-    try {
-      request = publishRequest(body);
-    } catch (error) {
-      return Promise.resolve(refused(error as Refusal));
+  /** Publish as `request` asks, or refuse at once a pushed overlay the catalog refuses, or while the workspace is held. */
+  return (request: PublishDraftBody, signal: AbortSignal): Promise<Published> => {
+    const fault = request.overlay && overlayFault(request.overlay);
+    if (fault !== undefined) {
+      return Promise.resolve(refused(new Refusal(codes.invalid, fault)));
     }
     const held = host.lock.hold(() => host.queue.run(() => attemptPublish(steps, request, signal)));
     if (held === busyCode) {

@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { CheckSummary } from './checkSummary.js';
 
 /**
  * A refusal or a failure. Only a refusal carries a message, in the server's words or in the words of the library that checked what was refused, such as the rule a request breaks or what the YAML parser found in a task's file. It never carries what a task, a connection or the engine reported.
@@ -24,4 +25,8 @@ export interface Failure {
   member?: string;
   /** The code a workflow's source failed with. */
   error?: string;
+  /** On a publish refused as `stale` for the draft's own files: those that differ in the deployed commit, sorted. */
+  paths?: string[];
+  /** On a publish the check refused, what it found. */
+  check?: CheckSummary;
 }

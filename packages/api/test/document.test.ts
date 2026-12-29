@@ -102,6 +102,10 @@ const optional = [
   "Failure.runId",
   "Failure.member",
   "Failure.error",
+  "Failure.paths",
+  "Failure.check",
+  "Diagnostic.line",
+  "Diagnostic.column",
   "readCommit.200.commit",
   "readCommit.200.message",
   "readCommit.200.committedAt",
@@ -221,6 +225,12 @@ const open = [
 /** Closed by each schema its `driver` picks: the validator does not count those as evaluated, so it cannot say so. */
 const closedByItsParts = ["/components/schemas/Connection"];
 
+/** Closed by the schema that holds them, which says what else the object may hold beside its `oneOf`. */
+const closedAround = [
+  "/paths/~1draft~1publish/post/requestBody/content/application~1json/schema/oneOf/0",
+  "/paths/~1draft~1publish/post/requestBody/content/application~1json/schema/oneOf/1",
+];
+
 /** Where the document declares an object without saying what else it may hold, as JSON Pointers. */
 function leftOpen(value: unknown, at: string): string[] {
   if (!isSchema(value)) {
@@ -235,11 +245,16 @@ function leftOpen(value: unknown, at: string): string[] {
 }
 
 test("every object says what else it may hold, except the ones that hold what the document does not describe", () => {
-  expect(leftOpen(apiDocument, "").sort()).toEqual([...closedByItsParts, ...open]);
+  expect(leftOpen(apiDocument, "").sort()).toEqual([...closedByItsParts, ...open, ...closedAround].sort());
 });
 
-/** `ListedTask` names `path` and `unlisted` again beside a `oneOf` that requires one of them, without a type. */
-const untyped = ["listedTask.ts path: unknown;", "listedTask.ts unlisted: unknown;"];
+/** The properties a schema names again beside a `oneOf` that requires one of them, without a type. */
+const untyped = [
+  "listedTask.ts path: unknown;",
+  "listedTask.ts unlisted: unknown;",
+  "publishDraftBody.ts version: unknown;",
+  "publishDraftBody.ts overlay: unknown;",
+];
 
 /** A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. */
 const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*\bunknown\b/;

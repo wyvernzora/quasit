@@ -1052,6 +1052,144 @@
         }
       }
     },
+    "/draft/publish": {
+      "post": {
+        "operationId": "publishDraft",
+        "summary": "Publish the draft, or files pushed over a clean draft, as one commit on the branch and deploy it",
+        "description": "Checks the changed files as `POST /check` does, writes them as one commit on the deployed commit, moves the branch the server was started with to it and deploys it, with no restart. With `version` it publishes the draft at that version; with `overlay` and `base` it pushes those files over a clean draft and never stores them as the draft. A draft made on an older commit is published onto the deployed one when none of its files differs between the two. A publish holds the workspace while it runs: one asked for while another publish or a pull runs is refused at once as `workspace_busy`, never queued. A refusal leaves the deployed commit, the branch and the draft as they were, except when the new commit cannot be stored as the deployed one: the branch then stays at the new commit, which a later pull deploys. A `200` says that the commit was made and is deployed. The draft is then normally clean, on the new commit and at a new version; when it could not be stored, it keeps its version and its files and records no publish. Nothing is pushed to a remote. The body is read up to 26,214,400 bytes, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "What to publish: the draft at `version`, or the files of `overlay`, never both. A push always names its `base`.\n",
+                "additionalProperties": false,
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version of the draft the client read, which must be the one stored now."
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/DraftOverlay"
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "The commit message, stored as given. An empty one, one with a NUL and one that is not well-formed Unicode or holds a noncharacter is refused with `invalid` once the version, the base and the branch have been checked.\n"
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full object name of the commit the publish must land on directly, which must be the deployed one.\n"
+                  }
+                },
+                "dependentRequired": {
+                  "overlay": [
+                    "base"
+                  ]
+                },
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": true
+                    },
+                    "required": [
+                      "version"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "overlay": true
+                    },
+                    "required": [
+                      "overlay"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The commit deployed now, and the one before it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "commit",
+                    "previous"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The full object name of the commit written and deployed."
+                    },
+                    "previous": {
+                      "type": "string",
+                      "description": "The full object name of the commit deployed before."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, the catalog refuses the pushed overlay or the commit message, or the publish holds no file.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`, which is decided before the body is read.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. `draft_dirty`: a push while the draft holds files. `stale`: with `paths`, the draft was made on an older commit and these of its files differ in the deployed one; without them, `base` is not the deployed commit. `behind`: the branch is not at the deployed commit, so a pull comes first. `workspace_busy`: another publish or a pull holds the workspace, and the request can be sent again.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads, or the check ran out of memory."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "`rejected`. With `check`, the check found problems, and `check` holds them. With a `message`, a step of the publish failed or was refused, as when the repository is a shallow clone, the commit could not be written or it would break an enabled workflow.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the draft or the repository cannot be read, the branch cannot be moved, or the deployed commit could not be stored; or `closed`: shutdown began before the publish could apply.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the check passed its deadline."
+          }
+        }
+      }
+    },
     "/pull": {
       "post": {
         "operationId": "pullWorkspace",
@@ -1256,6 +1394,170 @@
           "committedAt": {
             "type": "integer",
             "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads none."
+          }
+        }
+      },
+      "DraftOverlay": {
+        "type": "object",
+        "description": "Changed task files and saved cases, by path from the workspace root: each file's text, or `null` for a deletion. The catalog holds the paths and the texts to its overlay rules, at most 512 paths and 4,194,304 bytes of text among them.\n",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "CheckSummary": {
+        "type": "object",
+        "description": "What a check of the workspace found, as `POST /check` answers it, without the generated types and the commit.\n",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "diagnostics",
+          "unreachable",
+          "unusable",
+          "unverified",
+          "references",
+          "unreferenced"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the check found no problem."
+          },
+          "diagnostics": {
+            "type": "array",
+            "description": "Each problem, sorted by file and then position.",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "description": "The connections whose tools could not be listed, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusable": {
+            "type": "array",
+            "description": "The tools whose contract the engine cannot compile, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unverified": {
+            "type": "array",
+            "description": "Each binding to a tool of an unreachable connection, about which nothing can be known.\n",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "alias",
+                "target"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The path of the task's `task.yaml`."
+                },
+                "alias": {
+                  "type": "string",
+                  "description": "The name the task calls the tool by."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The tool the binding calls."
+                }
+              }
+            }
+          },
+          "references": {
+            "type": "array",
+            "description": "Each place a TypeScript task's code names one of its tools, sorted by file and then position.\n",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "alias",
+                "line",
+                "column"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The path of the task's `task.ts`."
+                },
+                "alias": {
+                  "type": "string",
+                  "description": "The name the task calls the tool by."
+                },
+                "line": {
+                  "type": "integer",
+                  "description": "The line, from 1."
+                },
+                "column": {
+                  "type": "integer",
+                  "description": "The column, from 1."
+                }
+              }
+            }
+          },
+          "unreferenced": {
+            "type": "array",
+            "description": "Each binding of a TypeScript task whose code never names it, sorted by file and then alias.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "file",
+                "alias"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The path of the task's `task.yaml`."
+                },
+                "alias": {
+                  "type": "string",
+                  "description": "The name the binding gives the tool."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Diagnostic": {
+        "type": "object",
+        "description": "One problem a check found, in a file, at a position when it has one.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file's path from the workspace root."
+          },
+          "line": {
+            "type": "integer",
+            "description": "The line, from 1."
+          },
+          "column": {
+            "type": "integer",
+            "description": "The column, from 1."
+          },
+          "code": {
+            "type": "string",
+            "description": "Such as `invalid`, `unavailable`, `untraceable` or `TS2322`."
+          },
+          "message": {
+            "type": "string",
+            "description": "The problem, which can quote the file's source."
           }
         }
       },
@@ -2103,6 +2405,17 @@
           "error": {
             "type": "string",
             "description": "The code a workflow's source failed with."
+          },
+          "paths": {
+            "type": "array",
+            "description": "On a publish refused as `stale` for the draft's own files: those that differ in the deployed commit, sorted.\n",
+            "items": {
+              "type": "string"
+            }
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckSummary",
+            "description": "On a publish the check refused, what it found."
           }
         }
       }

@@ -7,11 +7,17 @@
  * OpenAPI spec version: 0.0.0
  */
 
+export * from './checkSummary.js';
+export * from './checkSummaryReferencesItem.js';
+export * from './checkSummaryUnreferencedItem.js';
+export * from './checkSummaryUnverifiedItem.js';
 export * from './commit.js';
 export * from './conflictResponse.js';
 export * from './connection.js';
 export * from './connections.js';
 export * from './credential.js';
+export * from './diagnostic.js';
+export * from './draftOverlay.js';
 export * from './failure.js';
 export * from './forbiddenResponse.js';
 export * from './httpConnection.js';
@@ -29,6 +35,8 @@ export * from './listSecrets200SecretsItem.js';
 export * from './listTasks200.js';
 export * from './mcpConnection.js';
 export * from './notFoundResponse.js';
+export * from './publishDraft200.js';
+export * from './publishDraftBody.js';
 export * from './pulled.js';
 export * from './readApiDocument200.js';
 export * from './readApiDocument200Info.js';

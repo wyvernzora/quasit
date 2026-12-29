@@ -96,7 +96,7 @@ export function sourceRoutes({ app, routes, source }: ApiSetup): RoutePaths {
   sourceRoute(app, routes.reader, source.repository);
   const paths: RoutePaths = [[sourcePath, "GET, HEAD"]];
   draftRoute(app, source.drafts, routes.log, routes.track);
-  publishRoute(app, source.publish, routes.log, routes.track);
+  publishRoute(app, source, routes.log, routes.track);
   paths.push(...draftPaths);
   return paths;
 }
