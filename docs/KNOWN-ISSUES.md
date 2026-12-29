@@ -241,6 +241,22 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   in the console before it is published. The list is made in
   `packages/web/src/task/cases/use-cases.ts`. A fix would list the draft's cases under the failure,
   as the Code tab does its files.
+- **The review runs only the changed tasks' own cases.** The Cases panel of the draft's review lists
+  the cases of each task with a changed file. A change that breaks a case of another task, one that
+  calls the changed one, is not seen there and the review does not warn of it, though `quasit publish`
+  on the command line replays every case. A fix would also list the cases of the tasks that reach a
+  changed one.
+- **Cases run over a commit the page does not show yet read as not run.** When another commit is
+  deployed while a task's Test tab or the draft's review is open, a run of the cases is over that
+  commit, so its results do not stand for the one shown: the toast counts what passed, as "passed
+  against Published.", while every row says that it was not run, and the review warns of no failure.
+  Once the page has read the new commit, as after a refused publish, the results appear. A draft that
+  changes while several cases run does the same: each case runs on the draft as it then is, while the
+  toast names one. A fix would read the deployed commit again after the cases have run, and run them
+  all on the draft as it was at the start.
+- **After a rebase the toast may not ask to run the cases again.** Pressed before the review has read
+  the files, **Rebase on the latest commit** counts the changed tasks as having no cases. A fix would
+  look for them once the rebase is done.
 
 ## Build
 
