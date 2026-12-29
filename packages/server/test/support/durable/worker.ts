@@ -1,87 +1,83 @@
-import { DBOS, type DBOSConfig } from "@dbos-inc/dbos-sdk";
 import { NodePostgresDataSource } from "@dbos-inc/node-pg-datasource";
 
 import { openPostgres } from "@quasit/store-postgres";
 
+import type { LibraryOptions } from "../../../dist/durable/library.js";
+import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
 import { asAdmin, databaseUrl } from "../../../../store-postgres/test/admin.ts";
 
 import { applicationData } from "./greeting.ts";
+import { recordedBody, recordTables } from "./recorded.ts";
 
-/** The SDK keeps one of these to listen for notifications and one for its background jobs. */
-const systemSessions = 4;
+/** The library keeps one of these to listen for notifications and one for its background jobs. */
+const librarySessions = 4;
 const applicationSessions = 2;
 
 /** The most sessions one worker holds on its database. */
-export const sessionsPerWorker = systemSessions + applicationSessions;
+export const sessionsPerWorker = librarySessions + applicationSessions;
 
-/** The schema of the SDK's tables. Quasit's are in the database's default schema, as on a server. */
-const systemSchema = "dbos";
+/** How long a worker that is shut down lets what is running finish. */
+const graceMs = 5_000;
 
-/** A queue that is polled often, so that a test does not wait out the SDK's default of a second. */
-export const testQueue = "tests";
+/** What a test may change about a launch. */
+export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency">;
 
-/** Why this process opens no worker: the SDK keeps its runtime in globals, so it has one, or failed to launch one. */
+/** Why this process opens no worker: the library keeps its runtime in globals, so it has one, or failed to launch one. */
 let refusal: Error | undefined;
 
 /**
- * Create the database and launch the SDK on it. A database that exists is refused, so the worker only ever uses, and
- * `close()` only ever drops, one of its own. `close()` first lets what is running finish.
+ * Create the database and launch the library on it. A database that exists is refused, so the worker only ever uses,
+ * and `close()` only ever drops, one of its own. `close()` first lets what is running finish.
  */
-export async function openDurableWorker(database: string, firstLaunch = launch) {
+export async function openDurableWorker(database: string, options: LaunchOptions = {}, open = openDurableRuns) {
   if (refusal) {
     throw refusal;
   }
   await asAdmin(`CREATE DATABASE ${database}`);
-  refusal = new Error("This process already has a durable worker");
-  const url = databaseUrl(database);
-  const close = async () => {
-    try {
-      await shutdown();
-    } finally {
-      await asAdmin(`DROP DATABASE ${database} WITH (FORCE)`);
-    }
-  };
+  const drop = () => asAdmin(`DROP DATABASE ${database} WITH (FORCE)`);
   try {
-    await createTables(url);
-    new NodePostgresDataSource(applicationData, applicationConfig(url), systemSchema);
-    DBOS.setConfig(systemConfig(url));
-    await firstLaunch();
+    await createTables(database);
+    const worker = await reopenDurableWorker(database, options, open);
+    const close = async () => {
+      try {
+        await worker.shutdown();
+      } finally {
+        await drop();
+      }
+    };
+    return { ...worker, close };
   } catch (error) {
     refusal = error instanceof Error ? error : new Error(String(error));
     // Why the launch failed is what is worth reading, also when the drop then fails.
-    await close().catch(() => undefined);
+    await drop().catch(() => undefined);
     throw refusal;
   }
-  return { database, launch, shutdown, close };
 }
 
-async function createTables(url: string) {
-  const stores = await openPostgres(url);
+/** Launch the library on a database that another worker created, and leave it there. */
+export async function reopenDurableWorker(database: string, options: LaunchOptions = {}, open = openDurableRuns) {
+  refusal = new Error("This process already has a durable worker");
+  const url = databaseUrl(database);
+  new NodePostgresDataSource(applicationData, applicationConfig(url));
+  const body = recordedBody(database);
+  const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
+  let runs: DurableRuns = await launch();
+  return {
+    database,
+    runs: () => runs,
+    launch: async () => {
+      runs = await launch();
+    },
+    shutdown: () => runs.close(graceMs),
+  };
+}
+
+async function createTables(database: string) {
+  const stores = await openPostgres(databaseUrl(database));
   await stores.close();
+  await asAdmin(recordTables, database);
 }
 
 export const applicationConfig = (url: string) => ({ connectionString: url, max: applicationSessions });
-
-/** Local execution only: no Conductor key, enterprise feature or export is configured. */
-export const systemConfig = (url: string) =>
-  ({
-    name: "quasit-test",
-    applicationVersion: "test",
-    executorID: "test",
-    systemDatabaseUrl: url,
-    systemDatabaseSchemaName: systemSchema,
-    systemDatabasePoolSize: systemSessions,
-    maxConcurrentQueueDispatches: 1,
-    enableOTLP: false,
-    tracingEnabled: false,
-    logLevel: "warn",
-  }) satisfies DBOSConfig;
-
-async function launch() {
-  await DBOS.launch();
-  await DBOS.registerQueue(testQueue, { minPollingIntervalMs: 20 });
-}
-
-const shutdown = () => DBOS.shutdown({ workflowCompletionTimeoutMS: 5_000 });
 
 export type DurableWorker = Awaited<ReturnType<typeof openDurableWorker>>;

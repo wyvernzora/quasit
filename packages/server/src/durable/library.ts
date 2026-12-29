@@ -1,0 +1,108 @@
+import { ConfiguredInstance, DBOS, type DBOSConfig } from "@dbos-inc/dbos-sdk";
+import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
+import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
+
+/**
+ * What an unfinished run can be replayed by. Only a process of the epoch a run was started in executes it, so change
+ * this when a change to the engine would replay one differently.
+ */
+export const engineEpoch = "engine-1";
+
+/** Recovery takes over the runs of the executor of the same name, so it stays the same across restarts. */
+const executorName = "quasit-server";
+
+/** The queue every run starts on. */
+export const runQueue = "runs";
+
+export interface LibraryOptions {
+  /** The database, with its host, user and name in the URL. */
+  readonly url: string;
+  /** The epoch to run as. Defaults to `engineEpoch`; anything else is for tests of a change of epoch. */
+  readonly epoch?: string;
+  /** How many runs execute at once. */
+  readonly concurrency?: number;
+  /** How often the queue is looked at, and how often a wait for a result. */
+  readonly pollingIntervalMs?: number;
+  /** The most database sessions the library holds. It keeps one for notifications and one for background jobs. */
+  readonly sessions?: number;
+}
+
+export const defaults = {
+  epoch: engineEpoch,
+  concurrency: 10,
+  pollingIntervalMs: 250,
+  sessions: 10,
+} as const;
+
+export type LibrarySettings = Required<LibraryOptions>;
+
+/** Local execution only: no Conductor key, enterprise feature or export is configured. */
+export function libraryConfig({ url, epoch, sessions }: Omit<LibrarySettings, "concurrency">) {
+  return {
+    // The library scopes runs, queues and versions by this name.
+    name: "quasit",
+    applicationVersion: epoch,
+    executorID: executorName,
+    systemDatabaseUrl: url,
+    systemDatabasePoolSize: sessions,
+    maxConcurrentQueueDispatches: 1,
+    enableOTLP: false,
+    logLevel: "warn",
+  } satisfies DBOSConfig;
+}
+
+/** Launch the library, which begins recovery and dispatch before this returns. What a failed launch opened is closed. */
+export async function launchLibrary(settings: LibrarySettings) {
+  ignoreCloudEnvironment();
+  DBOS.setConfig(libraryConfig(settings));
+  runQueueSetup.settings = settings;
+  try {
+    await DBOS.launch();
+  } catch (error) {
+    // Why the launch failed is what is worth reading, also when the shutdown then fails.
+    await shutDownLibrary(0).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** The longest wait the library takes: that of a timer. */
+const longestGraceMs = 2 ** 31 - 1;
+
+/** Stop dispatch, wait up to `graceMs` for what is running, then let go of the database. Nothing is cancelled. */
+export function shutDownLibrary(graceMs: number) {
+  // The library refuses what is out of range, NaN included, and then stays launched.
+  const workflowCompletionTimeoutMS = Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
+  return DBOS.shutdown({ workflowCompletionTimeoutMS });
+}
+
+/** Rejects, as a step would, if the run is cancelled. The library's public ways to ask record a step in the run. */
+export async function refuseCancelled(id: string) {
+  await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
+}
+
+/** The library reads DBOS__CLOUD and DBOS__APPID when it is loaded, and no option of a launch overrides them. */
+function ignoreCloudEnvironment() {
+  globalParams.dbosCloud = false;
+  globalParams.appID = "";
+}
+
+/**
+ * The library initializes such instances after it has created its tables and before it takes a run off a queue. Set up
+ * any later, the queue would first be run with the settings of the launch before.
+ */
+class RunQueueSetup extends ConfiguredInstance {
+  /** Set before each launch. */
+  settings!: LibrarySettings;
+
+  override async initialize() {
+    await DBOS.registerQueue(runQueue, {
+      // A limit on the whole queue also counts the pending runs of other epochs, which would hold their places for good.
+      workerConcurrency: this.settings.concurrency,
+      minPollingIntervalMs: this.settings.pollingIntervalMs,
+      // By default only the newest epoch may change the stored queue, so one that was rolled back to could not.
+      onConflict: "always_update",
+    });
+  }
+}
+
+const runQueueSetup = new RunQueueSetup(runQueue);

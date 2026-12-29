@@ -1,0 +1,55 @@
+import { DBOS } from "@dbos-inc/dbos-sdk";
+
+import type { RunBody } from "../../../dist/durable/workflow.js";
+import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+
+/** What runs executed, in order, and the runs whose second step does not end yet. */
+export const recordTables = `
+  CREATE TABLE executed (position serial, run text, what text);
+  CREATE TABLE held (run text PRIMARY KEY)`;
+
+/** The runs whose body began in this process, noted before anything is awaited. */
+export const begun: string[] = [];
+
+/** A body of two steps that records each execution in the database, where it outlives the process. */
+export function recordedBody(database: string): RunBody {
+  const record = (id: string, what: string) =>
+    asAdmin("INSERT INTO executed (run, what) VALUES ($1, $2)", database, [id, what]);
+  return async (id, input) => {
+    begun.push(id);
+    const first = async () => {
+      await record(id, "first");
+      return 1;
+    };
+    const second = async () => {
+      await record(id, "second");
+      await released(id, database);
+      return 2;
+    };
+    const one = await DBOS.runStep(first, { name: "first" });
+    const two = await DBOS.runStep(second, { name: "second" });
+    return `${input} ${String(one)} ${String(two)}`;
+  };
+}
+
+async function released(id: string, database: string) {
+  while ((await asAdmin("SELECT FROM held WHERE run = $1", database, [id])).rowCount) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
+export const hold = (database: string, id: string) => asAdmin("INSERT INTO held VALUES ($1)", database, [id]);
+
+export const release = (database: string, id: string) => asAdmin("DELETE FROM held WHERE run = $1", database, [id]);
+
+/** The steps the run executed, in order, repeats included. */
+export async function executed(database: string, id: string) {
+  const { rows } = await asAdmin("SELECT what FROM executed WHERE run = $1 ORDER BY position", database, [id]);
+  return (rows as { what: string }[]).map(({ what }) => what);
+}
+
+/** What the library's own table says of the run. */
+export async function storedRun(database: string, id: string) {
+  const { rows } = await asAdmin("SELECT * FROM dbos.workflow_status WHERE workflow_uuid = $1", database, [id]);
+  return rows[0] as Record<string, unknown> | undefined;
+}

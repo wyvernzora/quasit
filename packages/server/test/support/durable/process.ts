@@ -1,49 +1,121 @@
 import { fork } from "node:child_process";
-import { subscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
+import { createServer } from "node:http";
+import { Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import { asAdmin } from "../../../../store-postgres/test/admin.ts";
+import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 
 import { greeting } from "./greeting.ts";
-import { type DurableWorker, openDurableWorker } from "./worker.ts";
+import { begun } from "./recorded.ts";
+import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
-let worker: DurableWorker | undefined;
-let sockets = 0;
-subscribe("net.client.socket", () => {
-  sockets += 1;
-});
+let worker: (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void> }) | undefined;
+
+/** Every socket, of TLS too, connects with this method, and says each address it tries. */
+const dialled: string[] = [];
+// eslint-disable-next-line @typescript-eslint/unbound-method
+const connect = Socket.prototype.connect;
+Socket.prototype.connect = function (this: Socket, ...given: Parameters<Socket["connect"]>) {
+  this.on("connectionAttempt", (address, port) => {
+    dialled.push(`${address}:${String(port)}`);
+  });
+  return connect.apply(this, given);
+} as Socket["connect"];
 
 const launchFailure = new Error("The SDK did not launch");
 
 const greet = async (id: string) => (await DBOS.startWorkflow(greeting, { workflowID: id })(id)).getResult();
 
+const runs = () => {
+  if (!worker) {
+    throw new Error("The process has no worker");
+  }
+  return worker.runs();
+};
+
 const commands = {
-  open: async (database: string) => {
-    worker = await openDurableWorker(database);
+  open: async (database: string, options?: LaunchOptions) => {
+    worker = await openDurableWorker(database, options);
   },
-  openFailing: (database: string) => openDurableWorker(database, () => Promise.reject(launchFailure)),
+  /** Open a worker on a database that another process created. */
+  reopen: async (database: string, options?: LaunchOptions) => {
+    worker = await reopenDurableWorker(database, options);
+  },
+  openFailing: (database: string) => openDurableWorker(database, {}, () => Promise.reject(launchFailure)),
   /** The drop that follows this failure fails too: the database is gone. */
   openFailingWithoutDatabase: (database: string) =>
-    openDurableWorker(database, async () => {
+    openDurableWorker(database, {}, async () => {
       await asAdmin(`DROP DATABASE ${database} WITH (FORCE)`);
       throw launchFailure;
     }),
+  /** Launch the library as a login the server refuses. */
+  openRefused: async (url: string, options?: LaunchOptions) => {
+    await openDurableRuns({ url, body: () => Promise.resolve(""), ...options });
+  },
+  ready: () => {
+    runs().ready();
+  },
+  start: (id: string, run?: Partial<RunStart>) =>
+    runs().start({ id, input: id, timeoutMs: 600_000, attributes: {}, ...run }),
+  result: (id: string) => runs().result(id),
+  list: (_: string, filter: RunFilter = {}) => runs().list(filter),
+  listOtherEpochs: () => runs().listOtherEpochs(),
+  closeRuns: (graceMs: string) => runs().close(Number(graceMs)),
+  /** Close twice, and answer whether that gave one promise, how often it shut the library down and how each ended. */
+  closeTwice: async () => {
+    let shutDowns = 0;
+    const shutDown = DBOS.shutdown.bind(DBOS);
+    DBOS.shutdown = options => {
+      shutDowns += 1;
+      return shutDown(options);
+    };
+    const first = runs().close(0);
+    const second = runs().close(0);
+    const settled = await Promise.allSettled([first, second]);
+    return { same: first === second, shutDowns, closes: settled.map(({ status }) => status) };
+  },
+  /** Close while the library's shutdown fails before it lets go of anything. */
+  closeFailing: async () => {
+    const shutDown = DBOS.shutdown.bind(DBOS);
+    DBOS.shutdown = () => Promise.reject(new Error("The library did not shut down"));
+    await runs()
+      .close(0)
+      .finally(() => {
+        DBOS.shutdown = shutDown;
+      });
+  },
+  /** Whether asking for a result throws, or answers a promise that rejects, and with what. */
+  resultRejection: (id: string) => {
+    const asked = runs().result(id);
+    return asked.then(
+      () => undefined,
+      (error: unknown) => `rejected: ${String(error)}`,
+    );
+  },
+  begun: () => begun,
+  latestEpoch: async () => (await DBOS.getLatestApplicationVersion()).versionName,
   greet,
   greetMany: (count: string) => Promise.all(Array.from({ length: Number(count) }, (_, index) => greet(String(index)))),
   workflows: async () => (await DBOS.listWorkflows({})).map(({ workflowID, status }) => [workflowID, status]),
   steps: async (id: string) => (await DBOS.listWorkflowSteps(id))?.map(step => step.name),
-  sockets: () => sockets,
+  /** The addresses the process tried to connect to, each once. */
+  dialled: () => [...new Set(dialled)],
+  /** Try to reach a port that refuses connections, over TLS. */
+  dialOut: (port: string) => fetch(`https://127.0.0.1:${port}`).catch(() => undefined),
+  listen: () => once(createServer().listen(0, "127.0.0.1"), "listening"),
+  isListening: () => process.getActiveResourcesInfo().includes("TCPServerWrap"),
   launch: () => worker?.launch(),
   shutdown: () => worker?.shutdown(),
-  close: () => worker?.close(),
+  close: () => worker?.close?.(),
   /** Start a process like this one, have it open a worker, and answer its process ID. */
   openInChild: async (database: string) => {
     const child = fork(fileURLToPath(import.meta.url));
-    child.send({ command: "open", argument: database });
+    child.send({ id: 0, command: "open", argument: database });
     const [answer] = (await once(child, "message")) as [{ error?: string }];
     if (answer.error !== undefined) {
       throw new Error(answer.error);
@@ -54,14 +126,29 @@ const commands = {
 
 export type Command = keyof typeof commands;
 
-async function answer({ command, argument }: { command: Command; argument: string }) {
+/** Commands may overlap, so an answer says which request it is to. */
+export interface Answer {
+  id: number;
+  result?: unknown;
+  error?: string;
+}
+
+export interface Request {
+  id: number;
+  command: Command;
+  argument: string;
+  options?: object;
+}
+
+async function answer({ id, command, argument, options }: Request) {
+  const run = commands[command] as (argument: string, options?: object) => unknown;
   try {
-    process.send?.({ result: await commands[command](argument) });
+    process.send?.({ id, result: await run(argument, options) });
   } catch (error) {
-    process.send?.({ error: String(error) });
+    process.send?.({ id, error: String(error) });
   }
 }
 
-process.on("message", (message: { command: Command; argument: string }) => void answer(message));
+process.on("message", (request: Request) => void answer(request));
 // The channel closes however the parent ends. Its sessions would otherwise outlive the run.
 process.on("disconnect", () => process.exit());
