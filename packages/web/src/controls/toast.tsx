@@ -47,40 +47,50 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
   return (
     <Say.Provider value={say}>
       {children}
-      {toast && (
-        <div
-          onPointerEnter={() => {
-            timer.hold("pointer", true);
-          }}
-          onPointerLeave={() => {
-            timer.hold("pointer", false);
-          }}
-          onFocus={() => {
-            timer.hold("focus", true);
-          }}
-          onBlur={() => {
-            timer.hold("focus", false);
-          }}
-          className="fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]"
-        >
-          <Icon name={toast.kind} />
-          <span>{toast.text}</span>
-          <ConsoleButton
-            small
-            aria-label="Dismiss"
-            className="border-field bg-transparent text-now-foreground hover:bg-transparent focus-visible:border-field"
-            onClick={() => {
-              setToast(undefined);
-              timer.closed();
-            }}
-          >
-            <Icon name="x" />
-          </ConsoleButton>
-        </div>
-      )}
+      {toast &&
+        toastBox(toast, timer, () => {
+          setToast(undefined);
+          timer.closed();
+        })}
       <div role="status" aria-live="polite" className="sr-only">
         {said && <span key={said.times}>{said.text}</span>}
       </div>
     </Say.Provider>
+  );
+}
+
+/** The toast shown, held open while the pointer is over it or the focus inside it. */
+function toastBox(
+  toast: { readonly text: string; readonly kind: ToastKind },
+  timer: ReturnType<typeof toastTimer>,
+  onDismiss: () => void,
+) {
+  return (
+    <div
+      onPointerEnter={() => {
+        timer.holdOpen("pointer", true);
+      }}
+      onPointerLeave={() => {
+        timer.holdOpen("pointer", false);
+      }}
+      onFocus={() => {
+        timer.holdOpen("focus", true);
+      }}
+      onBlur={() => {
+        timer.holdOpen("focus", false);
+      }}
+      className="fixed bottom-[18px] left-1/2 z-50 flex max-w-[720px] -translate-x-1/2 items-center gap-2.5 rounded-lg bg-now py-2.5 pr-3 pl-3.5 text-now-foreground shadow-[0_10px_24px_rgba(20,23,28,.3)]"
+    >
+      <Icon name={toast.kind} />
+      <span>{toast.text}</span>
+      <ConsoleButton
+        small
+        aria-label="Dismiss"
+        className="border-field bg-transparent text-now-foreground hover:bg-transparent focus-visible:border-field"
+        onClick={onDismiss}
+      >
+        <Icon name="x" />
+      </ConsoleButton>
+    </div>
   );
 }

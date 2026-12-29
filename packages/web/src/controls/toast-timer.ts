@@ -29,7 +29,7 @@ export function toastTimer(close: () => void, ms = toastMs) {
     /** A toast was shown, or replaced the one shown. */
     shown: start,
     /** The pointer or the focus came to the toast, `on`, or left it. */
-    hold: (by: ToastHold, on: boolean) => {
+    holdOpen: (by: ToastHold, on: boolean) => {
       if (on) {
         holds.add(by);
         stop();
