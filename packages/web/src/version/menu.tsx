@@ -3,7 +3,7 @@ import { type KeyboardEvent, useState } from "react";
 import { get } from "../api/client.js";
 import { cn } from "../components/ui/utils.js";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover.js";
-import { loadDraft, useDraftState } from "../draft/store.js";
+import { type DraftState, loadDraft, useDraftState } from "../draft/store.js";
 import { buttonWords } from "../draft/words.js";
 import { usePoll } from "../reads/hooks.js";
 import { Icon } from "../controls/icon.js";
@@ -14,8 +14,8 @@ import type { CommitAnswer } from "./commit.js";
 /** Arrow keys, Home and End move between the menu's entries and a confirm's buttons, as in a menu. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem], [role=alertdialog] button")];
-  const at = items.indexOf(document.activeElement as HTMLElement);
-  const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  const focused = items.indexOf(document.activeElement as HTMLElement);
+  const next = { ArrowDown: focused + 1, ArrowUp: focused - 1, Home: 0, End: items.length - 1 }[event.key];
   if (next === undefined || items.length === 0) {
     return;
   }
@@ -40,7 +40,6 @@ export function VersionMenu() {
   if (data === undefined) {
     return null;
   }
-  const { draft: changed, failed, label, sub } = buttonWords(draft, data);
   return (
     <Popover
       open={open}
@@ -55,42 +54,49 @@ export function VersionMenu() {
         }
       }}
     >
-      <PopoverTrigger
-        aria-haspopup="menu"
-        className={cn(
-          "m-0 flex h-10 flex-none items-center gap-2 rounded-[10px] border border-field bg-card px-3 text-left",
-          changed && "border-[1.5px] border-dashed border-draft-ink",
-        )}
-      >
-        <Icon name={failed ? "failed" : "cap3"} className={cn(changed && "text-draft", failed && "text-bad")} />
-        <span className="flex flex-col leading-[1.2]">
-          <span className={cn("font-bold", changed && "text-draft-ink")}>{label}</span>
-          {sub !== undefined && (
-            <span className={cn("text-[12px]", failed ? "font-semibold text-bad" : "text-muted-foreground")}>
-              {sub}
-            </span>
-          )}
-        </span>
-        <Icon name="chev" />
-      </PopoverTrigger>
-      <PopoverContent
-        role="menu"
-        aria-label="Version"
-        align="start"
-        sideOffset={14}
-        alignOffset={8}
-        onKeyDown={moveFocus}
-        className="flex max-h-[calc(var(--radix-popover-content-available-height)-12px)] w-[340px] flex-col rounded-lg border-field p-1.5 shadow-[0_14px_32px_rgba(15,17,21,.24),0_2px_6px_rgba(15,17,21,.12)] dark:bg-secondary dark:shadow-[0_14px_32px_rgba(0,0,0,.6)]"
-      >
-        <VersionItems
-          answer={data}
-          draft={draft}
-          opens={opens}
-          close={() => {
-            setOpen(false);
-          }}
-        />
-      </PopoverContent>
+      {versionTrigger(buttonWords(draft, data))}
+      {versionContent(data, draft, opens, () => {
+        setOpen(false);
+      })}
     </Popover>
+  );
+}
+
+/** The button that opens the menu: the version shown, and under it how many files the draft changes or that it failed. */
+function versionTrigger({ draft: changed, failed, label, sub }: ReturnType<typeof buttonWords>) {
+  return (
+    <PopoverTrigger
+      aria-haspopup="menu"
+      className={cn(
+        "m-0 flex h-10 flex-none items-center gap-2 rounded-[10px] border border-field bg-card px-3 text-left",
+        changed && "border-[1.5px] border-dashed border-draft-ink",
+      )}
+    >
+      <Icon name={failed ? "failed" : "cap3"} className={cn(changed && "text-draft", failed && "text-bad")} />
+      <span className="flex flex-col leading-[1.2]">
+        <span className={cn("font-bold", changed && "text-draft-ink")}>{label}</span>
+        {sub !== undefined && (
+          <span className={cn("text-[12px]", failed ? "font-semibold text-bad" : "text-muted-foreground")}>{sub}</span>
+        )}
+      </span>
+      <Icon name="chev" />
+    </PopoverTrigger>
+  );
+}
+
+/** The menu: the version's entries, read again each time it opens. */
+function versionContent(answer: CommitAnswer, draft: DraftState, opens: number, onClose: () => void) {
+  return (
+    <PopoverContent
+      role="menu"
+      aria-label="Version"
+      align="start"
+      sideOffset={14}
+      alignOffset={8}
+      onKeyDown={moveFocus}
+      className="flex max-h-[calc(var(--radix-popover-content-available-height)-12px)] w-[340px] flex-col rounded-lg border-field p-1.5 shadow-[0_14px_32px_rgba(15,17,21,.24),0_2px_6px_rgba(15,17,21,.12)] dark:bg-secondary dark:shadow-[0_14px_32px_rgba(0,0,0,.6)]"
+    >
+      <VersionItems answer={answer} draft={draft} opens={opens} close={onClose} />
+    </PopoverContent>
   );
 }
