@@ -33,7 +33,12 @@ function grantedTools(invocation: Invocation) {
     description,
     inputSchema: input,
     ...(schemaTier && { schemaTier }),
-    execute: args => invocation.call(name, args),
+    execute: args => {
+      const reply = invocation.call(name, args);
+      // The session makes one call at a time, so it can do nothing more until this one is answered.
+      invocation.drained?.();
+      return reply;
+    },
   }));
 }
 

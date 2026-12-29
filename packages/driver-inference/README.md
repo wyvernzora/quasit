@@ -127,6 +127,10 @@ to reserve requests, report usage, dispatch granted calls and honor cancellation
 reports up for each invocation and run, as described in
 [Inspect a run](../core/README.md#inspect-a-run).
 
+A session makes its calls one at a time, so when a run is
+[evaluated against a journal](../core/README.md#evaluating-a-run-against-a-journal) the driver
+reports `invocation.drained` right after it issues each one. A served run has nothing to report to.
+
 `TokenUsage` from `@quasit/core` has the harness's token categories.
 
 - `input` counts uncached input. Add `cacheRead` and `cacheWrite` for the full input count used by
