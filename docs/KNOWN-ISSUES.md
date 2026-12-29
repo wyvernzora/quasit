@@ -257,6 +257,47 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
 - **After a rebase the toast may not ask to run the cases again.** Pressed before the review has read
   the files, **Rebase on the latest commit** counts the changed tasks as having no cases. A fix would
   look for them once the rebase is done.
+- **A limit above what the server allows is stored and has no effect.** A task's Limits panel takes
+  any time or number and says nothing of the server's own limits, of which a run gets the lower
+  (`packages/core/src/budget/limits.ts`). A timeout of `2h` on a server that allows 30 minutes is
+  published as written, and the run still ends after 30. The panel does not compare what is typed
+  with `server.limits` of the settings, which the console has read, and the server does not tell the
+  default it uses for a limit they leave out. A fix would compare with the former and have the server
+  answer the latter.
+- **A field in error may already have changed the draft.** The Limits panel writes at every keystroke
+  that reads (`packages/web/src/task/limits/edit.ts`). With `30s` cleared and `45` typed, the field
+  shows `45` with an error while the draft has no `timeoutMs`; `1m30s` typed over the old time shows
+  an error while the draft holds 60000, and `1.5` in a count while it holds 1. It bites whoever leaves
+  the field like that: the draft's review shows what the draft holds, and so does the field, without
+  the error, when the tab is shown again. A fix would write when the field is left.
+- **Clearing a limit can take more than its line, or be refused.** With the limit go a comment that
+  stands alone between its key and its number, the anchor of its key (`&key timeoutMs: 5`), which the
+  panel accepts though it refuses an anchored number, and the file's byte-order mark when `limits` is
+  the first key and the limit its only one. Where a comment stands on a line of its own above or
+  below the only limit, under a description written as a block just above, clearing would make the
+  comment part of the description:
+  it is refused, in words that say the file has no limits that can be changed here, though changing
+  the number works. It bites files written by hand in these ways. A fix, in
+  `packages/web/src/manifest/limits.ts`, would keep those parts, and word that refusal for what it is.
+- **The forms change a `task.yaml` that the server refuses for a number that is not finite.** With
+  `tools: .inf` in the file, the Limits panel and the description's field read and change it, while
+  the server's reader refuses it (`packages/catalog/src/manifest/yaml.ts`). Where the server lists
+  the draft's tasks it bites only in the moment after such a number is typed in the Code tab: once
+  the tasks have been read again, the task does not load and its page has neither form. A server with
+  drafts and without `--overlays` goes on listing Published's tasks, so there the forms stay and
+  change the file for as long as the draft holds the number. A fix would refuse such a number in
+  `packages/web/src/manifest/document.ts`.
+- **A limit's field that was just cleared goes away when the window loses the focus.** The field of a
+  limit other than the timeout stays without its limit only while it has the focus, and another
+  window or browser tab takes that as another field does (`packages/web/src/task/limits/panel.tsx`).
+  The limit can then be put back only in the Code tab or by reverting the task. It bites whoever
+  clears a field and looks the new number up elsewhere. A fix would keep the field until the focus
+  goes to another part of the page.
+- **A task's page over a working tree reads every file twice.** It reads them for the task's cases
+  and again for the Limits panel each time the Overview tab is shown, though there the panel is
+  read-only. A commit's files are read once and shared; a working tree has no commit to keep them
+  by. It bites a large workspace served without `--ref`. A fix would hand the panel what
+  `packages/web/src/task/cases/use-cases.ts` has read.
 
 ## Build
 
