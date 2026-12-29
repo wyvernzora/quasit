@@ -14,6 +14,8 @@ export interface CaseAnswer {
 
 /** A saved case of a task: the input of a test run, what the run makes live and answers, and the output it expects. */
 export interface Case {
+  /** What people call it. Its file name, not this, identifies it. */
+  readonly name?: string;
   readonly input: JsonObject;
   readonly live: readonly string[];
   readonly answers: Readonly<Record<string, readonly CaseAnswer[]>>;
@@ -25,8 +27,9 @@ export interface Case {
  * `live` or `answers` left out, so a saved case diffs well. Every object inside keeps the order of its members, since a
  * task may read them in that order.
  */
-export function caseText({ input, live, answers, expect }: Case) {
+export function caseText({ name, input, live, answers, expect }: Case) {
   const ordered = {
+    ...(name !== undefined && { name }),
     input,
     ...(live.length > 0 && { live }),
     ...(Object.keys(answers).length > 0 && { answers }),

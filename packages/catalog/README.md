@@ -79,8 +79,8 @@ that every package that reads or writes a case judges it alike, and never loads 
 
 - `caseName` is the rule for a name: lowercase ASCII letters, digits, `-` and `_`, starting with
   a letter or a digit, so a case cannot lie outside its `cases/` directory.
-- `parseCase(text)` resolves to `{ case }` when the text is one JSON object with only `input`,
-  `live`, `answers` and `expect`, of the shapes the client's README gives, and to `{ fault }`,
+- `parseCase(text)` resolves to `{ case }` when the text is one JSON object with only `name`,
+  `input`, `live`, `answers` and `expect`, of the shapes the client's README gives, and to `{ fault }`,
   a sentence such as `Unknown member "inputs"`, otherwise. A case nests at most 128 levels below
   its root, so that no walk of it exhausts the stack, well clear of the 64 levels below its own
   root that the TypeScript driver bounds each value to; a deeper one is

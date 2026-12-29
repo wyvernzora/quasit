@@ -5,7 +5,7 @@ const isObject = (value: unknown): value is JsonObject =>
 
 const isTargetList = (value: unknown) => Array.isArray(value) && value.every(target => typeof target === "string");
 
-const caseMembers = new Set(["input", "live", "answers", "expect"]);
+const caseMembers = new Set(["name", "input", "live", "answers", "expect"]);
 
 const isAnswer = (value: unknown) =>
   isObject(value) &&
@@ -54,6 +54,15 @@ function valueFault(value: JsonObject) {
   return undefined;
 }
 
+function nameFault({ name }: JsonObject) {
+  if (name === undefined) {
+    return undefined;
+  }
+  return typeof name === "string" && name.trim() !== "" && Array.from(name).length <= 120 && !/\p{Cc}/u.test(name)
+    ? undefined
+    : "Expected name to be a text of 1 to 120 characters, not blank and without control characters";
+}
+
 function memberFault({ input = {}, live = [], answers = {}, expect }: JsonObject) {
   if (!isObject(input)) {
     return "Expected input to be an object";
@@ -75,7 +84,7 @@ function caseFault(value: unknown) {
   if (!isObject(value)) {
     return "Expected a JSON object";
   }
-  return valueFault(value) ?? memberFault(value);
+  return valueFault(value) ?? nameFault(value) ?? memberFault(value);
 }
 
 /** The case a case file's text holds, or the reason it holds none. The server checks each target and answer. */
@@ -90,6 +99,8 @@ export function parseCase(text: string): { case: Case } | { fault: string } {
   if (reason !== undefined) {
     return { fault: reason };
   }
-  const { input = {}, live = [], answers = {}, expect } = value as Partial<Case>;
-  return { case: { input, live, answers, ...(expect !== undefined && { expect }) } };
+  const { name, input = {}, live = [], answers = {}, expect } = value as Partial<Case>;
+  return {
+    case: { ...(name !== undefined && { name }), input, live, answers, ...(expect !== undefined && { expect }) },
+  };
 }

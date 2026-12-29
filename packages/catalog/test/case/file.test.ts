@@ -5,6 +5,7 @@ import { caseText, parseCase } from "@quasit/catalog";
 test("a case defaults its input to {} and its live targets and answers to none", () => {
   expect(parseCase("{}")).toEqual({ case: { input: {}, live: [], answers: {} } });
   const full = {
+    name: "Routes an order",
     input: { id: "T-1" },
     live: ["tickets/get"],
     answers: { "tickets/classify": [{ input: { message: "m" }, output: { category: "order" } }, { output: {} }] },
@@ -17,6 +18,17 @@ test.each([
   ["not JSON", "{", "Expected JSON"],
   ["a list", "[]", "Expected a JSON object"],
   ["an unknown member", '{"inputs":{}}', 'Unknown member "inputs"'],
+  ...[
+    ["a name that is no text", 1],
+    ["an empty name", ""],
+    ["a blank name", " \u3000"],
+    ["a name of 121 characters", "é".repeat(121)],
+    ["a name with a control character", "a\u0085b"],
+  ].map(([what, name]) => [
+    String(what),
+    JSON.stringify({ name }),
+    "Expected name to be a text of 1 to 120 characters, not blank and without control characters",
+  ]),
   ["an input that is no object", '{"input":[]}', "Expected input to be an object"],
   ["a live target that is no text", '{"live":[1]}', "Expected live to be a list of targets"],
   ["live that is no list", '{"live":"a/b"}', "Expected live to be a list of targets"],
@@ -44,6 +56,14 @@ test.each([
   ["a number too large to be finite", '{"expect":{"n":[1e400]}}', "Expected every number to be finite"],
 ])("a case file holding %s is refused", (_, text, fault) => {
   expect(parseCase(text)).toEqual({ fault });
+});
+
+test("a case keeps a name of up to 120 characters, printed first", () => {
+  // Each of these characters is two code units, and counts as one character.
+  const saved = { name: "🚚".repeat(120), input: {}, live: [], answers: {} };
+  const text = caseText(saved);
+  expect(text).toBe(`{\n  "name": "${saved.name}",\n  "input": {}\n}\n`);
+  expect(parseCase(text)).toEqual({ case: saved });
 });
 
 test("a case prints in the format's order without empty members, every object inside as it is, and reads back the same", () => {

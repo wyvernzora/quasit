@@ -122,6 +122,7 @@ a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
 
 ```json
 {
+  "name": "Routes an order question",
   "input": { "id": "T-1" },
   "live": ["tickets/get"],
   "answers": {
@@ -131,7 +132,9 @@ a digit, so a case cannot lie outside `cases/`. The file holds one JSON object:
 }
 ```
 
-`input` is the run's input and defaults to `{}`. `live` and `answers` are the members of the
+`name`, when present, is what people call the case, of 1 to 120 characters, not blank and
+without control characters; the commands name a case by its file, and `--save-case` writes none. `input` is the
+run's input and defaults to `{}`. `live` and `answers` are the members of the
 run's [`test`](../server/README.md#test-runs) and default to none. `expect`, when present, is the
 root output the run must produce. Any other member, or a number too large to be finite, such as
 `1e400`, fails the case. The client checks only the
