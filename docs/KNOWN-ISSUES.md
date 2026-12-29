@@ -28,6 +28,26 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   sends another of those values, where it should stop with `ReplayError`. The call is refused either
   way. The values count different bytes against the run's limit, so a repeat of a run within a few
   bytes of that limit can end differently. A fix would keep every input that is not `undefined`.
+- **A child task's schema that nests too deeply ends a run as `internal`.** The descriptor of a task
+  another task may call is copied for the policy before the child's `input` and `output` schemas are
+  compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be
+  copied. The same schema on the run's own task is `invalid`. It bites only a catalog that hands out
+  manifests nobody has parsed; the catalog over files compiles both schemas first. A fix would
+  resolve the child before its descriptor is copied.
+- **Counting a long array costs more than it did.** The walk that counts a value's bytes and its
+  nesting takes an array's members as pairs (`packages/core/src/snapshot-json.ts`): an array of a
+  million numbers takes about 180 ms where it took 120, and about twice the memory while it is
+  counted. A value that large is over most limits anyway, but it is counted before it is refused.
+  A fix would walk the members without collecting them.
+- **An in-memory catalog can name a task's fault by another error.** `inMemoryCatalog` copies and
+  freezes its tasks before it compares their names (`packages/core/src/store/in-memory/catalog.ts`),
+  and takes any `RangeError` of the copy for one of nesting. Two tasks of one name beside a task
+  whose artifact holds a typed array reject with the freeze's `TypeError`, not `Duplicate task`, and
+  a getter that throws a `RangeError` of its own is refused as `Invalid tasks`. A getter in a pinned
+  value that throws is likewise reported as `invalid`, whatever it threw
+  (`packages/core/src/bind/pin.ts`). It bites only tasks built in code that hold getters or typed
+  arrays; a manifest parsed from a file holds neither. A fix would compare the names first and tell
+  a stack overflow from another range error.
 
 ## Drivers
 
