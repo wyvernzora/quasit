@@ -379,9 +379,9 @@ prompt on a session that already has an active turn.
 Plain `Promise.all()` over a long list runs in bounded batches with no
 helper and no number for the author to choose. Waiting is bounded by the
 deadline, so saturation surfaces as a timeout. Inference tasks that call
-inference tasks can fill the session pool with waiting parents, which then
-end at their deadlines and release every session. Keep that nesting
-shallow.
+inference tasks can fill the session pool with waiting parents. Each then
+waits until a deadline frees a session, at worst its own, so every session
+is released in the end. Keep that nesting shallow.
 
 Exclusion per key, such as one run per item, is offered as
 [leases](#leases). A sandboxed task can be killed before it releases

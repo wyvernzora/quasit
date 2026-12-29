@@ -186,7 +186,8 @@ invocation's waiting time comes out of its caller's deadline and of its own time
 again once the session opens. A waiter fails as soon as its invocation or its `run` signal stops,
 and every waiter fails with `codes.closed` when the driver closes. A `createSession` call has no
 signal and waits until a session frees. Tasks that call inference tasks can fill the pool with
-parents waiting on their children, and then each of them waits until its deadline. Cancellation
+parents waiting on their children, and then each of them waits until a deadline frees a session,
+at worst its own. Cancellation
 propagates to Pi and the engine waits for session cleanup before releasing capacity.
 
 The limits apply to each invocation's prompt, independently of the engine's shared
