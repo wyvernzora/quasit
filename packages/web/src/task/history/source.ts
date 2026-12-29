@@ -22,6 +22,9 @@ export function historySource(
   if (published === undefined) {
     return { none: "The history can be shown once the tasks of the deployed commit are read." };
   }
+  if (published.unloaded.some(({ path }) => path === task.path)) {
+    return { none: "This task does not load in the deployed commit, so its history cannot be shown." };
+  }
   const deployed = published.tasks.find(({ path }) => path === task.path);
   return deployed === undefined
     ? { none: "This task is not published yet. Its history starts with the commit that publishes it." }

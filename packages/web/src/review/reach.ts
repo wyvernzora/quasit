@@ -7,7 +7,7 @@ import type { Owned } from "./owners.js";
 /**
  * The workflows a publish makes the live version for, by name in the settings' order: those whose task, or a task it
  * reaches through bindings, owns a changed path, switched off or not. A workflow that only polls such a task is not
- * one: what it starts does not change. None are known without the tasks.
+ * one: what it starts does not change. None are known without all the tasks.
  */
 export function reachedWorkflows(
   workflows: readonly Workflow[],
@@ -26,7 +26,7 @@ export function reachedWorkflows(
 /** The Publish panel's sentence of what a publish reaches, or that it is not known. */
 export function reachText(workflows: readonly string[] | undefined) {
   if (workflows === undefined) {
-    return "The tasks could not be read, so the workflows this reaches are not named.";
+    return "What every task calls is not known, so the workflows this reaches are not named.";
   }
   return workflows.length > 0
     ? "Publishing makes this the live version for " + workflows.join(", ") + ", at once."

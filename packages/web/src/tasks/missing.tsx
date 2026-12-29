@@ -30,7 +30,7 @@ export function missingTaskPage({ name, tasks, files }: Missing) {
   );
 }
 
-/** Whether the tasks are those of the draft as stored, which a new task is in once they are read again. */
+/** Whether the tasks answer for the draft as stored, which a task just created is in once they are read again. */
 const isRead = ({ data, settled }: WorkingTasks) => data !== undefined && settled;
 
 function missingText(name: string, tasks: WorkingTasks, deleted: boolean) {

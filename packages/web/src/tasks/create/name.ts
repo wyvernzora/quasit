@@ -2,7 +2,7 @@ import type { DraftFiles } from "../../draft/server.js";
 import type { DraftState } from "../../draft/store.js";
 import type { TaskEntry } from "../entries.js";
 import { directoryOf } from "../directory.js";
-import { pathsOf, shownTasks } from "../drafted.js";
+import { entriesOf, pathsOf } from "../drafted.js";
 import { inSet } from "../sets.js";
 import type { WorkingTasks } from "../working.js";
 
@@ -58,16 +58,16 @@ const current = (draft: Pick<DraftState, "status" | "error" | "saving">, { settl
  */
 export function takenIn(
   set: string,
-  draft: Pick<DraftState, "status" | "error" | "saving" | "files" | "stored">,
+  draft: Pick<DraftState, "status" | "error" | "saving" | "files">,
   working: WorkingTasks,
 ): Taken | undefined {
   const { data, published } = working;
   if (!current(draft, working) || data === undefined || published === undefined) {
     return undefined;
   }
-  const tasks = shownTasks(working, draft)?.tasks ?? [];
+  const tasks = entriesOf(data);
   const open = set === "" || (tasks.some(({ name }) => inSet(name, set)) && writable(set, tasks));
-  return open ? { files: draft.files, tasks: [...tasks, ...published.tasks] } : undefined;
+  return open ? { files: draft.files, tasks: [...tasks, ...entriesOf(published)] } : undefined;
 }
 
 /** Whether files of the draft stand directly in the directory of the task `full`. */

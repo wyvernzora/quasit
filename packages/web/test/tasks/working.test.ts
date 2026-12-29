@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { fakeDrafts, settle } from "../support/fake-drafts.js";
-import { holdTasks, type TasksRequest } from "../support/fake-tasks.js";
+import { answerOf, holdTasks, taskAt, type TasksRequest } from "../support/fake-tasks.js";
 
 let server: ReturnType<typeof fakeDrafts>;
 let requests: TasksRequest[];
@@ -116,6 +116,42 @@ test("an answer for an older state of the draft is dropped, also when it comes l
   expect(shown()).toEqual({ data: ["tasks/a", "tasks/b"], published: ["tasks/a"], settled: true });
 });
 
+test("a manifest that stops loading leaves every other task current, and is a task again once repaired", async () => {
+  const { shownTasks } = await import("../../src/tasks/drafted.js");
+  server.held = { version: 1, overlay: change };
+  const { loadDraft, typed, workingState } = await page();
+  const rows = () => shownTasks(workingState(), new Map())?.tasks.map(({ name, description }) => [name, description]);
+  await loadDraft();
+  requests[0]?.answer("tasks/a", "tasks/b");
+  requests[1]?.answer("tasks/a", "tasks/b");
+  await settle();
+  typed("tasks/b/task.yaml", "driver: [", undefined);
+  await pause();
+  const current = { ...taskAt("tasks/a"), description: "Described anew" };
+  requests[2]?.send(answerOf([current], { path: "tasks/b", message: "Flow sequence" }));
+  await settle();
+  expect(rows()).toEqual([
+    ["a", "Described anew"],
+    ["~b", "Flow sequence"],
+  ]);
+  expect(workingState().error).toBeUndefined();
+  typed("tasks/b/task.yaml", "driver: typescript", undefined);
+  await pause();
+  requests[3]?.answer("tasks/a", "tasks/b");
+  await settle();
+  expect(rows()?.map(([name]) => name)).toEqual(["a", "b"]);
+});
+
+test("what describes the deployed commit is told no tasks while one of them does not load", async () => {
+  const { publishedTasks } = await page();
+  const broken = publishedTasks();
+  requests[0]?.send(answerOf([taskAt("tasks/a")], { path: "tasks/b", message: "tasks/b/task.yaml: Invalid YAML" }));
+  await expect(broken).rejects.toThrow("tasks/b/task.yaml: Invalid YAML");
+  const whole = publishedTasks();
+  requests[1]?.answer("tasks/a");
+  expect((await whole).tasks).toEqual([taskAt("tasks/a")]);
+});
+
 test("a refusal keeps the last tasks and says why, until a read succeeds", async () => {
   server.held = { version: 1, overlay: change };
   const { loadDraft, reloadTasks, typed, shown } = await page();
@@ -123,14 +159,14 @@ test("a refusal keeps the last tasks and says why, until a read succeeds", async
   requests[0]?.answer("tasks/a");
   requests[1]?.answer("tasks/a", "tasks/new");
   await settle();
-  typed("tasks/new/task.yaml", "driver: [", undefined);
+  typed("mounts.yaml", "[", undefined);
   await pause();
-  requests[2]?.refuse(400, "invalid", "tasks/new/task.yaml: Flow sequence");
+  requests[2]?.refuse(400, "invalid", "mounts.yaml: Flow sequence");
   await settle();
   const refused = {
     data: ["tasks/a", "tasks/new"],
     published: ["tasks/a"],
-    error: "invalid: tasks/new/task.yaml: Flow sequence",
+    error: "invalid: mounts.yaml: Flow sequence",
     settled: true,
   };
   expect(shown()).toEqual(refused);

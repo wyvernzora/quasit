@@ -36,9 +36,9 @@ interface Props {
  * changes, and why the last publish was refused.
  */
 export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal, focusTitle }: Props) {
-  const { listed, owned } = review;
+  const { binding, owned } = review;
   const say = useSay();
-  const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], listed, owned);
+  const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], binding, owned);
   const blocked = blockedText(draft);
   const labelOf = (path: string) => ownerOf(path).label;
   return (

@@ -9,8 +9,20 @@ import type { Outcome } from "../reads/poll-state.js";
 
 import type { TasksAnswer } from "./entries.js";
 
-/** Published's tasks, for what describes the deployed commit whatever the draft holds. */
-export const publishedTasks = () => get<TasksAnswer>("/tasks");
+const readPublishedTasks = () => get<TasksAnswer>("/tasks");
+
+/**
+ * Published's tasks, for what describes the deployed commit whatever the draft holds. One that does not load fails the
+ * read: what it binds is not known, so nobody could be told what a workflow reaches or a connection is used by.
+ */
+export async function publishedTasks() {
+  const answer = await readPublishedTasks();
+  const [broken] = answer.unloaded;
+  if (broken) {
+    throw new ApiError(400, "invalid", broken.message);
+  }
+  return answer;
+}
 
 /** The tasks of the working state, which the page shows wherever it lists or describes tasks. */
 export interface WorkingTasks {
@@ -74,7 +86,7 @@ const dataOf = (outcome: Outcome<TasksAnswer>) => ("data" in outcome ? outcome.d
 async function read(want: Wanted, held: TasksAnswer | undefined) {
   asked = want;
   const request = ++latest;
-  const deployed = held ? Promise.resolve({ data: held }) : outcomeOf(publishedTasks());
+  const deployed = held ? Promise.resolve({ data: held }) : outcomeOf(readPublishedTasks());
   const working = want.files.size > 0 ? outcomeOf(post("/tasks", overlayBody(want.files))) : deployed;
   const [own, outcome] = await Promise.all([deployed, working]);
   if (request !== latest) {

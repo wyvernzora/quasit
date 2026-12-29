@@ -5,7 +5,7 @@ import { Page } from "../controls/page-header.js";
 import { codeHash, type Route, taskHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { readFailure } from "../tasks/sets.js";
-import type { TaskEntry, TaskRow, TasksAnswer } from "../tasks/entries.js";
+import { isUnloaded, type TaskEntry, type TaskRow, type TasksAnswer } from "../tasks/entries.js";
 import { taskRunCount, useRunList } from "../runs/use-list.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
@@ -21,8 +21,6 @@ import { taskWorkflowRows } from "./workflow-rows.js";
 
 interface Props {
   readonly row: TaskRow;
-  /** Whether the task is only a directory of the draft whose manifest could not be read, which has no tab but Code. */
-  readonly unread: boolean;
   readonly tasks: readonly TaskEntry[];
   /** The commit the tasks were read at, when the server runs one. */
   readonly commit: string | undefined;
@@ -40,9 +38,10 @@ interface Props {
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ row, unread, tasks, commit, at, active, settings, error, published, changed }: Props) {
+export function TaskPage({ row, tasks, commit, at, active, settings, error, published, changed }: Props) {
   const { task } = row;
-  const { tab, tests, runs: polled } = pageParts(at, unread, active);
+  const unloaded = isUnloaded(task);
+  const { tab, runs: polled } = pageParts(at, unloaded, active);
   const file = useCodeFile(at, tab);
   const runs = usePageRuns(task.name, polled);
   return (
@@ -56,11 +55,11 @@ export function TaskPage({ row, unread, tasks, commit, at, active, settings, err
         }}
         className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}
       >
-        {unread ? codeTabAlone : taskTabs(runs.count, taskWorkflowRows(settings.state.answer, task.name)?.length)}
+        {unloaded ? codeTabAlone : taskTabs(runs.count, taskWorkflowRows(settings.state.answer, task.name)?.length)}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview row={row} tasks={tasks} />
         </TabsContent>
-        {codeTab({ task, tasks, commit, file, settings, tests, shown: active && tab === "code" })}
+        {codeTab({ task, tasks, commit, file, settings, shown: active && tab === "code" })}
         {runsTab(runs, settings)}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
           <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
@@ -100,7 +99,6 @@ function usePageRuns(task: string, { ms, active }: ReturnType<typeof pageParts>[
 interface CodeTab extends Pick<Props, "tasks" | "commit" | "settings"> {
   readonly task: TaskEntry;
   readonly file: string | undefined;
-  readonly tests: boolean;
   readonly shown: boolean;
 }
 

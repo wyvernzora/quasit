@@ -1,4 +1,4 @@
-import { unreadName } from "../tasks/directory.js";
+import { markedName } from "../tasks/directory.js";
 import { ownerOf } from "../task/code/problems.js";
 
 import type { DraftFiles } from "./server.js";
@@ -68,12 +68,12 @@ export const taskChanges = (files: DraftFiles, path: string | undefined, publish
 
 /**
  * The header menu's rows for a draft's `files`: each task of the working state that owns any, by name, with how many it
- * owns, a task not among `tasks` by its `unreadName`; and how many no task owns.
+ * owns, a task not among `tasks` by its `markedName`; and how many no task owns.
  */
 export function changedTasks(files: DraftFiles, tasks: readonly { name: string; path?: string }[]) {
   const listed = new Map(tasks.flatMap(({ name, path }) => (path === undefined ? [] : [[path, name] as const])));
   const rows = [...ownerCounts(files, [...listed.keys()])]
-    .map(([path, count]) => ({ name: listed.get(path) ?? unreadName(path), count }))
+    .map(([path, count]) => ({ name: listed.get(path) ?? markedName(path), count }))
     .sort((one, other) => one.name.localeCompare(other.name));
   return { rows, other: files.size - rows.reduce((owned, { count }) => owned + count, 0) };
 }

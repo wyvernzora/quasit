@@ -2,12 +2,12 @@ import { expect, test } from "vitest";
 
 import { taskRevert, without } from "../../src/draft/overlay.js";
 import { revertOffer } from "../../src/draft/revert-offer.js";
-import { taskAt } from "../support/fake-tasks.js";
+import { answerOf, taskAt } from "../support/fake-tasks.js";
 
-const published = { tasks: [taskAt("tasks/a"), taskAt("tasks/a/b")] };
+const published = answerOf([taskAt("tasks/a"), taskAt("tasks/a/b")]);
 const deleted = { "tasks/a/b/task.yaml": null, "tasks/a/b/task.ts": null };
 /** The tasks read under a draft that deletes `a/b`. */
-const working = { data: { tasks: [taskAt("tasks/a")] }, published };
+const working = { data: answerOf([taskAt("tasks/a")]), published };
 const files = (entries: Record<string, string | null>) => new Map(Object.entries(entries));
 
 test("reverting a task leaves the draft's deletion of a task inside it", () => {
@@ -29,6 +29,6 @@ test("a revert removes a task only the draft has, restores Published's, and is n
   const title = (tasks: Parameters<typeof revertOffer>[2]) =>
     revertOffer({ name: "new", path: "tasks/new" }, draft, tasks)?.words.title;
   expect(title(working)).toBe("Remove new from the draft?");
-  expect(title({ ...working, published: { tasks: [taskAt("tasks/new")] } })).toBe("Revert new to Published?");
+  expect(title({ ...working, published: answerOf([taskAt("tasks/new")]) })).toBe("Revert new to Published?");
   expect(title({ ...working, published: undefined })).toBeUndefined();
 });

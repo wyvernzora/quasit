@@ -1,5 +1,6 @@
 import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "../settings/document.js";
 
+import { markedDirectory } from "./directory.js";
 import type { Unlisted } from "./unlisted.js";
 
 /** A binding of a task's manifest: the alias the task calls, its target, and the input properties its `with` pins. */
@@ -9,24 +10,32 @@ export interface Binding {
   readonly pinned?: readonly string[];
 }
 
-/** A task as `GET /tasks` describes it: its directory as `path`, or for a task whose files it lists none, why not. */
+/**
+ * A task as `GET /tasks` describes it: its directory as `path`, or for a task whose files it lists none, why not. A
+ * directory whose task does not load is one too, by its marked name, described by the server's message and without a
+ * driver.
+ */
 export type TaskEntry = {
   readonly name: string;
-  readonly driver: string;
+  readonly driver?: string;
   readonly description: string;
   readonly tools: readonly Binding[];
 } & ({ readonly path: string; readonly unlisted?: never } | { readonly unlisted: Unlisted; readonly path?: never });
 
-/** What `GET /tasks` answers. */
+/** What `GET /tasks` answers: the tasks that load, and the directories whose task does not, each with why. */
 export interface TasksAnswer {
   readonly tasks: readonly TaskEntry[];
+  readonly unloaded: readonly { readonly path: string; readonly message: string }[];
   readonly commit?: string;
 }
 
 const kinds: Readonly<Record<string, string>> = { typescript: "TypeScript", inference: "Prompt" };
 
-/** A task's kind in words: its driver's, or the driver's own name for one the page does not know. */
-export const kindText = (driver: string) => kinds[driver] ?? driver;
+/** A task's kind in words: its driver's, the driver's own name for one the page does not know, or a dash without one. */
+export const kindText = (driver = "—") => kinds[driver] ?? driver;
+
+/** Whether an entry is a directory whose task does not load, which has files and nothing else. */
+export const isUnloaded = ({ driver }: Pick<TaskEntry, "driver">) => driver === undefined;
 
 /** A workflow that starts a task, and whether it is on, off or switched on and broken. */
 export interface Starter {
@@ -99,13 +108,20 @@ export function taskRows(tasks: readonly TaskEntry[], settings: Settings | undef
   }));
 }
 
-/**
- * The row of the task `name`; or, once a change of its manifest named it otherwise, or it was read or no longer is, that
- * of the task now in the directory of `last`, the task last shown under that name.
- */
-export const rowInView = (rows: readonly TaskRow[], name: string | undefined, last: TaskEntry | undefined) =>
-  rows.find(({ task }) => task.name === name) ??
-  (last?.path !== undefined && last.name === name ? rows.find(({ task }) => task.path === last.path) : undefined);
+/** The directory an address without a task of its name means: the one marked, else of the task last shown or Published's. */
+const directoryInView = (name: string, last: TaskEntry | undefined, published: TasksAnswer | undefined) =>
+  markedDirectory(name) ??
+  (last?.name === name ? last : undefined)?.path ??
+  published?.tasks.find(task => task.name === name)?.path;
+
+/** The row the address `name` leads to: of the task so named, else of what is in the directory it means. */
+export function rowInView(rows: readonly TaskRow[], name: string, last?: TaskEntry, published?: TasksAnswer) {
+  const directory = directoryInView(name, last, published);
+  return (
+    rows.find(({ task }) => task.name === name) ??
+    (directory === undefined ? undefined : rows.find(({ task }) => task.path === directory))
+  );
+}
 
 /** Who starts a task in words: the workflows, else "Told about failures" for the failure task, else a dash. */
 export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told ? "Told about failures" : "—");

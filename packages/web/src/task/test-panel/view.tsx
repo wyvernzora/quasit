@@ -31,6 +31,7 @@ interface Props {
   readonly problems: readonly Problem[];
   /** How many errors the Problems strip shows, which keep the tests from running. */
   readonly errors: number;
+  readonly hidden: boolean;
   readonly shown: boolean;
 }
 
@@ -39,7 +40,7 @@ interface Props {
  * the tests run since the page was loaded, and when it was opened from a run, that run's answers to pin. Ctrl or ⌘
  * Enter anywhere in it does what the button does.
  */
-export function TaskTestPanel({ task, tasks, commit, contracts, check, problems, errors, shown }: Props) {
+export function TaskTestPanel({ task, tasks, commit, contracts, check, problems, errors, hidden, shown }: Props) {
   const { input, modes, mocks, pins, pin, unpin, takeRun, setInput, setMode, setMock } = useTestPlan(task.name);
   const { source, recorded, read, status, waiting } = useTestSource(task.name, takeRun);
   const { tests, starting } = useTests(task.name);
@@ -59,6 +60,7 @@ export function TaskTestPanel({ task, tasks, commit, contracts, check, problems,
   return (
     <aside
       aria-label="Test panel"
+      hidden={hidden}
       className="min-h-0 overflow-auto border-l border-border bg-muted"
       onKeyDown={runOnKey(run)}
     >

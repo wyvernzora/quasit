@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 
 import { historySource } from "../../../src/task/history/source.js";
-import { taskAt } from "../../support/fake-tasks.js";
+import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const task = taskAt("tasks/ops/a");
-const published = { tasks: [taskAt("tasks/z"), task] };
+const published = answerOf([taskAt("tasks/z"), task]);
 
 test("a published task's history is asked for by the name Published has, whatever the draft names it", () => {
   expect(historySource(task, "c0", published)).toEqual({ published: "ops/a", dir: "tasks/ops/a" });
@@ -18,8 +18,12 @@ test("a task only the draft has is not published yet, which is not said while Pu
   expect(historySource(taskAt("tasks/new"), "c0", published)).toEqual({
     none: "This task is not published yet. Its history starts with the commit that publishes it.",
   });
-  expect(historySource(taskAt("tasks/new"), "c0", undefined)).toEqual({
-    none: "The history can be shown once the tasks of the deployed commit are read.",
+  const unknown = { none: "The history can be shown once the tasks of the deployed commit are read." };
+  expect(historySource(taskAt("tasks/new"), "c0", undefined)).toEqual(unknown);
+  // Published has it, by a name nobody knows while it does not load.
+  const broken = answerOf([], { path: "tasks/ops/a", message: "Invalid YAML" });
+  expect(historySource(task, "c0", broken)).toEqual({
+    none: "This task does not load in the deployed commit, so its history cannot be shown.",
   });
 });
 

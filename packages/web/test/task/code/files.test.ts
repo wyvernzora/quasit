@@ -8,7 +8,7 @@ import {
   shownFile,
   taskFiles,
 } from "../../../src/task/code/files.js";
-import { taskAt } from "../../support/fake-tasks.js";
+import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const task = { name: "helpdesk/triage", path: "tasks/helpdesk/triage" };
 const published = {
@@ -20,9 +20,9 @@ const published = {
   "tasks/helpdesk/triage/notes/task.yaml": "n",
   "tasks/helpdesk/triage-old/task.ts": "o",
 };
-const deployed = {
-  tasks: ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/helpdesk/triage-old"].map(taskAt),
-};
+const deployed = answerOf(
+  ["tasks/helpdesk/triage", "tasks/helpdesk/triage/notes", "tasks/helpdesk/triage-old"].map(taskAt),
+);
 const tasks = { data: deployed, published: deployed };
 const files = (draft: Record<string, string | null> = {}) =>
   taskFiles(task, { published, draft: new Map(Object.entries(draft)), tasks });
@@ -55,7 +55,7 @@ test("a task the draft deletes inside the directory keeps its files, though the 
     ["tasks/helpdesk/triage/notes/task.yaml", null],
     ["tasks/helpdesk/triage/notes/task.ts", null],
   ]);
-  const left = { tasks: deployed.tasks.filter(({ name }) => name !== "helpdesk/triage/notes") };
+  const left = answerOf(deployed.tasks.filter(({ name }) => name !== "helpdesk/triage/notes"));
   const own = taskFiles(task, { published, draft, tasks: { data: left, published: deployed } });
   expect(own.map(({ name }) => name)).toEqual(["task.ts", "task.yaml", "a.md", "cases/late.json"]);
   // The draft no longer deletes it, and the tasks read since are of when it did.

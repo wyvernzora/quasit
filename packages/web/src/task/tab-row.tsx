@@ -7,7 +7,7 @@ function TabCount({ count }: { readonly count: number | undefined }) {
   );
 }
 
-/** The row of a task whose manifest could not be read: its files alone can be shown. */
+/** The row of a directory whose task does not load: its files alone can be shown. */
 export const codeTabAlone = (
   <PageTabs>
     <PageTab value="code">Code</PageTab>

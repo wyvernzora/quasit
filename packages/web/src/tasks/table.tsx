@@ -19,7 +19,7 @@ function taskRow(row: TaskRow, marks: Props["marks"]) {
         <TextLink href={taskHash(row.task.name)} title={row.task.name}>
           {shortName(row.task.name)}
         </TextLink>
-        <span className="block text-[12.5px] text-muted-foreground">{row.task.description}</span>
+        <span className="block break-words text-[12.5px] text-muted-foreground">{row.task.description}</span>
       </Cell>
       <Cell className="break-words">
         {set ? (

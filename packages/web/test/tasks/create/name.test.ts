@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { TaskEntry } from "../../../src/tasks/entries.js";
 import { nameError, newTaskLabel, takenIn } from "../../../src/tasks/create/name.js";
-import { taskAt } from "../../support/fake-tasks.js";
+import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const mounted: TaskEntry = { name: "crm/sync", unlisted: "mounted", driver: "typescript", description: "", tools: [] };
 const tasks = [taskAt("tasks/ops/digest"), { ...taskAt("tasks/ops/plain"), name: "ops/fancy" }, mounted];
@@ -64,12 +64,11 @@ test("the action names the set it creates in", () => {
 });
 
 const none = new Map<string, string>();
-const draft = { status: "read", error: undefined, saving: false, files: none, stored: none } as const;
-const answer = { tasks: [...tasks, taskAt("tasks/new")] };
-const read = { data: answer, published: { tasks }, settled: true };
+const draft = { status: "read", error: undefined, saving: false, files: none } as const;
+const read = { data: answerOf([...tasks, taskAt("tasks/new")]), published: answerOf(tasks), settled: true };
 
 test("a task can be created once the draft, Published's tasks and the working state's are each read", () => {
-  expect(takenIn("", draft, read)?.tasks).toEqual([...tasks, ...tasks]);
+  expect(takenIn("", draft, read)?.tasks).toEqual([...tasks, taskAt("tasks/new"), ...tasks]);
   expect(takenIn("", { ...draft, status: "unread" }, read)).toBeUndefined();
   expect(takenIn("", { ...draft, status: "off" }, read)).toBeUndefined();
   expect(takenIn("", draft, { ...read, data: undefined })).toBeUndefined();
@@ -81,9 +80,20 @@ test("a task can be created once the draft, Published's tasks and the working st
   expect(takenIn("", draft, { ...read, settled: false })).toBeUndefined();
 });
 
+test("a name is taken by a directory whose task does not load, in the working state as in Published", () => {
+  const broken = answerOf(tasks, { path: "tasks/ops/broken", message: "Invalid YAML" });
+  const offered = (working: Partial<typeof read>) => {
+    const known = takenIn("ops", draft, { ...read, ...working });
+    return known && nameError("broken", "ops", known);
+  };
+  expect(offered({ data: broken })).toBe("A task named broken already exists.");
+  expect(offered({ published: broken })).toBe("A task named broken already exists.");
+  expect(offered({})).toBeUndefined();
+});
+
 test("a task can be created in a set a task shown is in, where the draft can hold its files", () => {
   const within = (set: string, ...paths: string[]) => {
-    const held = { tasks: [...tasks, ...paths.map(taskAt)] };
+    const held = answerOf([...tasks, ...paths.map(taskAt)]);
     return takenIn(set, draft, { data: held, published: held, settled: true }) !== undefined;
   };
   expect(within("ops")).toBe(true);

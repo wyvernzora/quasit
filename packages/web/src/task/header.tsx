@@ -3,7 +3,7 @@ import { draftChip } from "../draft/words.js";
 import { PageHeader } from "../controls/page-header.js";
 import { setHash } from "../routes/hashes.js";
 import { shortName } from "../tasks/sets.js";
-import { kindText, type TaskEntry } from "../tasks/entries.js";
+import { isUnloaded, kindText, type TaskEntry } from "../tasks/entries.js";
 import { unlistedChip } from "../tasks/unlisted.js";
 
 interface Props {
@@ -31,7 +31,9 @@ export function TaskHeader({ task, commit, changed }: Props) {
       titleHint={task.name}
       chips={
         <>
-          <Chip icon={task.driver === "inference" ? "model" : "task"}>{kindText(task.driver)}</Chip>
+          {!isUnloaded(task) && (
+            <Chip icon={task.driver === "inference" ? "model" : "task"}>{kindText(task.driver)}</Chip>
+          )}
           {changed !== undefined ? (
             <Chip tone="draft" icon="cap3">
               {draftChip(changed)}

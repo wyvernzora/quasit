@@ -26,14 +26,14 @@ interface Props {
 /**
  * The working state's tasks, with the workflows of the settings document that start each, and the page of the task the
  * route names. The list stays mounted under a page, so it keeps its filters; only one page is. The draft is read again
- * when a task's page opens, and a task whose manifest it deletes is not in it, its page offering Revert task.
+ * when a task's page opens, and the page of a task whose manifest it deletes offers Revert task.
  */
 export function TasksView({ active, at, settings }: Props) {
   const tasks = useWorkingTasks();
   const draft = useDraftState();
   useReadAgainOnOpen(active);
   const { answer, error: settingsError } = settings.state;
-  const shown = shownTasks(tasks, draft);
+  const shown = shownTasks(tasks, draft.files);
   const rows = shown && taskRows(shown.tasks, answer?.settings, answer?.problems ?? []);
   return (
     <>
@@ -62,7 +62,7 @@ interface Open extends Props {
 /** The page of the task the address names, or that there is none. */
 function OpenTask({ name, at, active, settings, tasks, draft, shown, rows = [] }: Open) {
   const { files } = draft;
-  const row = useRowInView(rows, name);
+  const row = useRowInView(rows, name, tasks.published);
   const commit = useShownCommit(tasks);
   useEffect(() => {
     if (draftState().status !== "off") {
@@ -78,7 +78,6 @@ function OpenTask({ name, at, active, settings, tasks, draft, shown, rows = [] }
     <TaskPage
       key={path ?? row.task.name}
       row={row}
-      unread={path !== undefined && shown.unread.has(path)}
       tasks={shown.tasks}
       commit={commit}
       at={at}
@@ -108,10 +107,10 @@ function useCreatedNews(shown: string | undefined) {
   }, [shown]);
 }
 
-/** The row of the task the address names; as its manifest renames it, its page stays and the address follows. */
-function useRowInView(rows: readonly TaskRow[], name: string) {
+/** The row of the task the address names, which follows the task's name; the task shown is remembered for `rowInView`. */
+function useRowInView(rows: readonly TaskRow[], name: string, published: WorkingTasks["published"]) {
   const last = useRef<TaskEntry>(undefined);
-  const row = rowInView(rows, name, last.current);
+  const row = rowInView(rows, name, last.current, published);
   useEffect(() => {
     const moved = renamedHash(location.hash, name, row?.task.name);
     if (moved === undefined) {
