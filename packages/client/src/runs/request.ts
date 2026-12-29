@@ -38,7 +38,7 @@ export async function testRun(task: string, values: RunFlags, workspace: string)
       ? await readCaseFile(casePath(await taskDirectory(workspace, task), values.case))
       : { input: {}, live: [], answers: {} };
   const file = values["input-file"];
-  const input =
+  const input: Record<string, unknown> =
     values.input !== undefined
       ? inputObject(values.input, "--input")
       : file !== undefined
