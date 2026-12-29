@@ -4,7 +4,7 @@ import type { Json, JsonObject } from "@quasit/core";
 
 import { encodeJson } from "../../../src/durable/encode-json.js";
 import { frameVersion, openFrame, sealFrame } from "../../../src/durable/frames/seal.js";
-import { ceilingsFor } from "../../../src/durable/journal/ceilings.js";
+import { ceilingsFor, maxNameBytes } from "../../../src/durable/journal/ceilings.js";
 import { stepNames } from "../../../src/durable/step-name.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
 import { refusal, refused } from "../../support/durable/refused.js";
@@ -75,6 +75,22 @@ it("the longest failure is recorded, also in a run that may have no bytes", asyn
   };
   const naming = { keys: fakeRing, keyId: "fake-new", lineage: "run-1", maxBytes: none.subject };
   expect(stepNames(naming)({ epoch: 1, protocol: 1, path: "0/1", kind: "close", subject })).toContain("close");
+});
+
+it("the longest names are recorded beside the longest failures, also in a run that may have no bytes", async () => {
+  const path = "0/1";
+  const none = ceilingsFor(0);
+  const name = "\u0000".repeat(8000);
+  const driver = "b".repeat(1000);
+  const revision = "c".repeat(maxNameBytes - 49_000 - path.length);
+  const open = { at, name, driver, revision, readOnly: true, mode: "refused", unlisted: true } as const;
+  const head = { kind: "open", path } as const;
+  await expect(sealFrame(head, open, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
+  const failure = { error: "unavailable", message: longest.message } as const;
+  const subject = { target: name, revision: driver + revision, mode: "refused", refusal: failure } as const;
+  const naming = stepNames({ keys: fakeRing, keyId: "fake-new", lineage: "run-1", maxBytes: none.subject });
+  const outcome = { status: "cancelled", ...failure } as const;
+  expect(naming({ epoch: 1, protocol: 1, path, kind: "close", subject: { ...subject, outcome } })).toContain("close");
 });
 
 it("a frame of one byte more than its ceiling is refused", async () => {

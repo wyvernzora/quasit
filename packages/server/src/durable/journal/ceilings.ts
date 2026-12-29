@@ -2,12 +2,16 @@
 export const maxRunBytes = 67_108_864;
 
 /**
- * Room for all of a record but the values of the run, in bytes of its JSON text, escapes included. A message and what a
- * tool reported are at most 1,024 characters each, and no character takes more than 6 bytes, so two of them leave more
- * than 50,000 bytes for the path and the names: those of a target and its driver, and the revision. Core bounds none of
- * these. A name of 15,000 NUL characters takes 90,000 bytes.
+ * Room in a record for a call's path and names: those of its target and its driver, and the revision. Core bounds none
+ * of these. In bytes of the JSON text, escapes included, so a name of 15,000 NUL characters takes 90,000.
  */
-const besideValues = 65_536;
+export const maxNameBytes = 50_000;
+
+/**
+ * Room for all of a record but the values of the run. A message and what a tool reported are at most 1,024 characters
+ * each, and no character takes more than 6 bytes, so two of them leave over 3,000 bytes for the record's own members.
+ */
+const besideValues = maxNameBytes + 15_536;
 
 /**
  * The most bytes that `encodeJson` can write for a value of which core counted `maxBytes`. Core counts the text of

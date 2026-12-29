@@ -561,6 +561,9 @@ than that, whatever the limits: the run's records could not be sure to hold them
 - **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
   these. A task of such a name is a task like any other.
 - **A task of another driver** than `typescript`, inference included, since durable runs have only that one.
+- **Names too long for a record**: a call whose path, target, driver and revision could together take more
+  than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and
+  the tasks' tools. Of a tool that is no task only the name counts, since its driver is not known yet.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure. Sealing can still refuse an
@@ -2502,11 +2505,12 @@ read from the configuration, and no run that it serves goes through them.
   `L`: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
   Core counts the text of `JSON.stringify`, where `-0` is one byte short, and at most every second
   byte of a value is such a zero. The 65,536 bytes hold two texts of 1,024 characters of at most 6
-  bytes each and leave more than 50,000 for the path and the names: those of the target and its driver,
-  and the revision. That room is in bytes of the JSON text, escapes included: a driver's name of 15,000
+  bytes each and 50,000 bytes for the path and the names: those of the target and its driver, and the
+  revision. That room is in bytes of the JSON text, escapes included: a driver's name of 15,000
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
   record, with these exceptions:
-  - The path and the names take more than their room. The run ends as `record_too_large`.
+  - The path and the names take more than their room. The run ends as `record_too_large`. Admission refuses
+    what it can foresee of this, which is all but the driver of a tool that is no task.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
   - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of

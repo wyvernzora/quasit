@@ -5,6 +5,7 @@ import { writingTools } from "../../engine/tools/writers.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
+import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput } from "./sizes.js";
 
 /** The one task driver that the host of durable runs has. */
@@ -36,6 +37,7 @@ export async function admitRun(
   refuseLargeInput(input);
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
+  refuseLongNames(reached, tasks, limits.maxDepth);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
   await revisions.keep(reached);
   const listed = reached.map(({ revision }) => revision);
