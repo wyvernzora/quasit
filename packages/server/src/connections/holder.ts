@@ -1,8 +1,8 @@
 import type { Secrets } from "@quasit/connections";
 import type { JsonObject } from "@quasit/core";
 
-import { type Built, lease } from "./lease.js";
-import { type Offer, offerOf, problemsOf } from "./offer.js";
+import type { Built } from "./lease.js";
+import { leaseOn, type Offer, offerOf, problemsOf } from "./offer.js";
 import type { Deployed } from "./problems.js";
 import { closeUntaken, forgetWhenClosed, retireReplaced, trackBuilt } from "./replaced.js";
 import { nextSlots, type Slot } from "./slot.js";
@@ -28,7 +28,7 @@ export function connectionHolder(secrets: Secrets) {
   /** What the last check built for entries the document did not hold, which the next write that holds them takes up. */
   let trial = new Map<string, Slot>();
   const every = new Set<Built>();
-  let offered: Offer = { using: [], sources: [], broken: new Set(), names: [] };
+  let offered: Offer = { using: [], sources: [], broken: new Set(), working: new Map() };
   /**
    * The slot of each entry: the one held or last checked when the entry is structurally unchanged, key order ignored,
    * and its secrets answer as they did, else a new one. What the last check built and `next` does not take up is
@@ -42,9 +42,11 @@ export function connectionHolder(secrets: Secrets) {
   }
   return {
     /** Hold the connections offered now until the lease is released. */
-    acquire: () => lease(offered.using, offered.sources, offered.broken),
+    acquire: () => leaseOn(() => offered),
+    /** The fingerprint of the working connection of that name, or null when there is none. */
+    identity: (name: string) => offered.working.get(name)?.identity ?? null,
     /** The names of the working connections. */
-    names: () => offered.names,
+    names: () => [...offered.working.keys()],
     /**
      * The problems `connections` would have over `deployed` once the secrets `setting` hold their values, so that what
      * it builds is taken up by the write that sets them. Changes nothing that runs.
