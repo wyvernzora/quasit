@@ -107,6 +107,34 @@ common in real use. Planned features belong in [ROADMAP.md](ROADMAP.md), not her
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
+- **The Problems strip can say "No errors." of a task that was not checked.** The server's check
+  stops at the first directory that does not load, so while one task does not load, no other is
+  checked. A task that loads then says "No errors." whatever its code holds, over a row that counts
+  the error elsewhere. A task whose manifest was broken a moment ago says so too, until the task
+  list has been read again (`packages/web/test/task/code/problems.test.ts`). A fix would have the
+  check name every directory that does not load and check the tasks that do.
+- **A refusal over a task that does not load can name the file with its commit.** While the deployed
+  commit holds such a task, `GET /files` is refused, and while the draft leaves one or makes one, a
+  test that carries its changes is, with the catalog's message,
+  `<commit>:tasks/<name>/<file>: <error>`. The Code tabs of every task and of a workflow
+  (`packages/web/src/task/code/draft.tsx`,
+  `packages/web/src/task/code/published-body.tsx`, `packages/web/src/workflows/workflow-tabs.tsx`)
+  and the test panel (`packages/web/src/task/test-panel/store.ts`) show it as it is, where the list
+  of tasks names the file alone. The refusal does not say which directory failed, which the page
+  needs to word the error. A fix would have the server send that directory with the message.
+- **The deployed commit's load error is named without the task's set.** When the deployed commit
+  itself holds a task that does not load, a workflow's page and the connections list say "The tasks
+  could not be read" with the file as the task's own page names it, `b/task.yaml` for
+  `tasks/ops/b`, and nothing beside the message says which set. It bites two sets that each hold a
+  task of that name. A fix would name the whole directory there
+  (`packages/web/src/tasks/working.ts`).
+- **The Problems strip can say "Reading the check…" while nothing is read.** While the list of
+  tasks cannot be read, as when `mounts.yaml` does not parse, the strip of a task takes no answer of
+  the check as current: it shows the last problems under "Reading the check…" for as long as the
+  reads fail, though the check has answered. The page says above it that the tasks could not be
+  read. On a working tree, a task repaired on disk can also show its old error as current for the
+  moment between the check's answer and the list's. A fix would word the strip for a list that
+  cannot be read (`packages/web/src/task/code/problems.ts`).
 
 ## Build
 
