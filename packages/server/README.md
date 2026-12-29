@@ -1333,8 +1333,8 @@ runs exactly as they were, but for one at step 11, which leaves the branch at th
 "unreachable", "unusable", "unverified", "references", "unreferenced" } }`, the check's diagnostics exactly as `POST /check`
    answers them, without `types`: each names its file and position, and its message can quote the
    source, as there, such as `Cannot find name 'x'.`. The log line quotes none of it. A check that stops, past its deadline or its memory
-   limit or because the client went away, is answered and logged as `POST /check` answers it, and
-   so is one that cannot read the repository, `503` `unavailable`.
+   limit or because the client went away, is answered and logged as `POST /check` answers it. One
+   that cannot read the repository is `503` `unavailable`, which no log line says.
 7. The draft is written as one commit whose only parent is the deployed commit, with the catalog's
    [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft,
    a saved case's as any other, set or removed, the [publisher](#server-settings) of the settings as author and committer, the
@@ -1377,9 +1377,12 @@ and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `
 check, and `paths` for `stale` from the draft's files; a `stale` for a `base` the publish named
 carries none.
 Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
-client as no answer at all, as a pull does; its log line says `closed`. A publish answered `413` logs nothing. Each other publish but one whose
-check stops logs one line, and that one logs `check stopped`, as `POST /check` does, and no
-`publish refused`. The line is `published` with `version`, `from`, `to` and the `tasks` and
+client as no answer at all, as a pull does; its log line says `closed`. A request refused before
+its body is checked against the API document logs nothing. Any other publish logs `published` or
+`publish refused`, except one whose check does not finish: a check that stops logs `check stopped`,
+as `POST /check` does, and one that fails otherwise, as when it cannot read the repository, logs
+nothing. A publish that is deployed but whose draft could not be stored logs `draft not stored` after
+`published`. The line of a publish is `published` with `version`, `from`, `to` and the `tasks` and
 `workflows` the server runs now, or `publish refused` at `level: "error"` with `code`,
 `from`, `to` when a commit was written, and `reason`, a sentence that may name a file but never quotes a file's text, a secret or a
 value of the settings. A refused publish sends no [failure notification](#failure-notification):
