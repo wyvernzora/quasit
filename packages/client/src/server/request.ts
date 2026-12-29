@@ -1,3 +1,5 @@
+import type { Sender } from "@quasit/api";
+
 import { serverUrl } from "./url.js";
 
 /**
@@ -24,43 +26,41 @@ function parsed(text: string): unknown {
   }
 }
 
-export interface ServerRequest {
+export interface SendRules {
   readonly timeoutMs: number;
-  readonly body?: string | undefined;
   readonly expected?: number;
-  readonly method?: string;
 }
 
 /**
- * Send one request to `path` of the server at `server` and resolve with the JSON of an answer of status `expected`,
- * `200` unless given, waiting `timeoutMs` at most for the whole answer. Without a body it is a `GET`, and with one a
- * `POST` unless `method` names another. A URL that is not `http:` on a loopback host is refused before any request is sent,
- * and a redirect is not followed, so no request leaves the machine. Any other status rejects with its code.
+ * What sends an operation's request to the server at `server` and resolves with the JSON of an answer of status
+ * `expected`, `200` unless given, waiting `timeoutMs` at most for the whole answer. A URL that is not `http:` on a
+ * loopback host is refused before any request is sent, and a redirect is not followed, so no request leaves the machine.
+ * Any other status rejects with its code.
  */
-export async function requestServer(server: string, path: string, request: ServerRequest): Promise<unknown> {
-  const { timeoutMs, body, expected = 200, method = "POST" } = request;
-  const base = serverUrl(server);
-  if (!base) {
-    throw new ClientError("The server must be an http: URL on localhost or 127.0.0.1, with no user or password");
-  }
-  let status: number;
-  let text: string;
+export function serverSender(server: string, { timeoutMs, expected = 200 }: SendRules): Sender {
+  return async (path, request) => {
+    const base = serverUrl(server);
+    if (!base) {
+      throw new ClientError("The server must be an http: URL on localhost or 127.0.0.1, with no user or password");
+    }
+    const { status, answer } = await exchange(new URL(path, base), request, timeoutMs);
+    if (status !== expected) {
+      throw refusalError(status, answer);
+    }
+    return answer;
+  };
+}
+
+async function exchange(url: URL, request: RequestInit, timeoutMs: number) {
   try {
     // The signal covers the body too, so a server that trickles it forever is cut off as well.
     const signal = AbortSignal.timeout(timeoutMs);
-    const sent = body === undefined ? {} : { method, headers: { "content-type": "application/json" }, body };
-    const response = await fetch(new URL(path, base), { redirect: "manual", signal, ...sent });
-    status = response.status;
+    const response = await fetch(url, { ...request, redirect: "manual", signal });
     // ponytail: the answer is buffered whole and bounded only by the deadline, not by a byte ceiling.
-    text = await response.text();
+    return { status: response.status, answer: parsed(await response.text()) };
   } catch {
-    throw new ClientError("No complete answer came from " + base.origin);
+    throw new ClientError("No complete answer came from " + url.origin);
   }
-  const answer = parsed(text);
-  if (status !== expected) {
-    throw refusalError(status, answer);
-  }
-  return answer;
 }
 
 function answerCode(answer: unknown) {

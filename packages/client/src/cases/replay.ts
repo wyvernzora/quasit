@@ -1,4 +1,5 @@
-import type { Overlay } from "../checkout/overlay.js";
+import type { Overlay } from "@quasit/api";
+
 import { printable } from "../json/printable.js";
 
 import type { FoundCase } from "./search.js";

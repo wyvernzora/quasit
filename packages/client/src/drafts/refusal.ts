@@ -1,4 +1,6 @@
-import { type CheckAnswer, isCheck } from "../check/answer.js";
+import type { CheckAnswer } from "@quasit/api";
+
+import { isCheck } from "../check/answer.js";
 import { ClientError, isObject } from "../server/request.js";
 
 /** What each refusal of a push means, and what to do about it, by its status and code. */

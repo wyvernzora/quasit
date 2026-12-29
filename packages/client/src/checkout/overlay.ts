@@ -1,16 +1,16 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import { ClientError, isObject, requestServer } from "../server/request.js";
+import * as api from "@quasit/api";
+
+import { ClientError, isObject, serverSender } from "../server/request.js";
 
 import { checkoutGit, fields, rawDiffEntries } from "./git.js";
 import { overlayPath } from "./overlay-path.js";
 
-export type Overlay = Record<string, string | null>;
-
 /** The commit the server runs, or undefined when it reads a working tree. */
 export async function serverCommit(server: string) {
-  const answer = await requestServer(server, "/commit", { timeoutMs: 30_000 });
+  const answer: unknown = await api.readCommit({ via: serverSender(server, { timeoutMs: 30_000 }) });
   const commit = isObject(answer) ? answer.commit : null;
   if (commit === undefined || (typeof commit === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))) {
     return commit;
@@ -60,7 +60,7 @@ export async function difference(checkout: string, commit: string, warn: (line: 
     throw new ClientError(`The checkout does not hold the server's commit ${shortCommit}: fetch it, then try again`);
   }
   const sent = (path: string) => overlayPath(path) && (cases || !isCase(path));
-  const overlay: Overlay = {};
+  const overlay: api.Overlay = {};
   const diff = await checkoutGit(root, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", commit, "--"]);
   for (const { modes, path } of rawDiffEntries(diff)) {
     if (/(^|\s|:)160000\s/.test(modes)) {
@@ -86,7 +86,7 @@ export async function difference(checkout: string, commit: string, warn: (line: 
  * The task files of a difference, without its saved cases, or undefined when it holds none. A load ignores cases, so a
  * run gains nothing from them, while a case the server refuses would refuse every run that carried it.
  */
-export function taskFiles(overlay: Overlay) {
+export function taskFiles(overlay: api.Overlay) {
   const files = Object.entries(overlay).filter(([path]) => !isCase(path));
   return files.length > 0 ? Object.fromEntries(files) : undefined;
 }

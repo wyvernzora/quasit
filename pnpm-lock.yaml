@@ -74,6 +74,9 @@ importers:
 
   packages/client:
     dependencies:
+      '@quasit/api':
+        specifier: workspace:*
+        version: link:../api
       '@quasit/catalog':
         specifier: workspace:*
         version: link:../catalog

@@ -1,25 +1,6 @@
-import { ClientError, isObject, requestServer } from "../server/request.js";
+import * as api from "@quasit/api";
 
-/** One callable as `GET /contracts` lists it. */
-export interface ListedTool {
-  readonly name: string;
-  readonly kind: "task" | "host" | "connection";
-  readonly driver: string;
-  readonly description: string;
-  readonly input: Record<string, unknown>;
-  readonly output: Record<string, unknown>;
-  readonly schemaTier?: "foreign";
-  /** Only for a tool that declared it only reads. The tool's own claim, which nothing enforces. */
-  readonly readOnly?: true;
-}
-
-/** The answer of `GET /contracts`. */
-export interface ContractList {
-  readonly tools: readonly ListedTool[];
-  readonly unreachable: readonly string[];
-  readonly unusable: readonly string[];
-  readonly commit?: string;
-}
+import { ClientError, isObject, serverSender } from "../server/request.js";
 
 function isTool(value: unknown) {
   if (!isObject(value)) {
@@ -38,7 +19,7 @@ function isTool(value: unknown) {
 
 export const isNames = (value: unknown) => Array.isArray(value) && value.every(name => typeof name === "string");
 
-function isList(value: unknown): value is ContractList {
+function isList(value: unknown): value is api.ListContracts200 {
   if (!isObject(value)) {
     return false;
   }
@@ -53,8 +34,8 @@ function isList(value: unknown): value is ContractList {
 }
 
 /** Ask the server at `server` for everything its workspace can call, waiting `timeoutMs` at most for the whole answer. */
-export async function listContracts(server: string, timeoutMs = 30_000): Promise<ContractList> {
-  const body = await requestServer(server, "/contracts", { timeoutMs });
+export async function listContracts(server: string, timeoutMs = 30_000): Promise<api.ListContracts200> {
+  const body: unknown = await api.listContracts({ via: serverSender(server, { timeoutMs }) });
   if (!isList(body)) {
     throw new ClientError("The server's answer is not a list of contracts");
   }

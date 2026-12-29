@@ -1,18 +1,14 @@
-import { ClientError, isObject, requestServer } from "../server/request.js";
+import * as api from "@quasit/api";
+
+import { ClientError, isObject, serverSender } from "../server/request.js";
 
 import { explained } from "./refusal.js";
 
 const isCommit = (value: unknown): value is string =>
   typeof value === "string" && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
 
-/** The answer of a publish: the commit deployed now and the one before. */
-export interface Published {
-  readonly commit: string;
-  readonly previous: string;
-}
-
 export interface Push {
-  readonly overlay: object;
+  readonly overlay: api.Overlay;
   readonly message: string;
   readonly base: string;
 }
@@ -23,10 +19,9 @@ export interface Push {
  * a draft. It waits five minutes at most, since the server checks the whole workspace.
  */
 export async function pushChanges(server: string, { overlay, message, base }: Push) {
-  const body = JSON.stringify({ overlay, message, base });
   let answer: unknown;
   try {
-    answer = await requestServer(server, "/draft/publish", { timeoutMs: 300_000, body, method: "POST" });
+    answer = await api.publishDraft({ overlay, message, base }, { via: serverSender(server, { timeoutMs: 300_000 }) });
   } catch (error) {
     if (error instanceof ClientError && !error.refusal) {
       throw new ClientError(
@@ -39,5 +34,5 @@ export async function pushChanges(server: string, { overlay, message, base }: Pu
   if (!isCommit(commit) || !isCommit(previous)) {
     throw new ClientError("The server's answer is not a publish");
   }
-  return { commit, previous } satisfies Published;
+  return { commit, previous } satisfies api.PublishDraft200;
 }

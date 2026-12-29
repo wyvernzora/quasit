@@ -1,4 +1,6 @@
-import { ClientError, isObject, requestServer } from "../server/request.js";
+import * as api from "@quasit/api";
+
+import { ClientError, isObject, serverSender } from "../server/request.js";
 
 /** One event of a run's trace as the server records it. Only what the client reads is named. */
 export interface TraceEvent {
@@ -41,7 +43,9 @@ function isAnswer(value: unknown): value is RunAnswer {
  * server loads the overlaid workspace first and may take a check's deadline doing so.
  */
 export async function startRun(server: string, body: object, timeoutMs = "overlay" in body ? 120_000 : 30_000) {
-  const answer = await requestServer(server, "/runs", { timeoutMs, body: JSON.stringify(body), expected: 202 });
+  const via = serverSender(server, { timeoutMs, expected: 202 });
+  // The server judges the body, so whatever object the caller gives is sent.
+  const answer: unknown = await api.startRun(body as api.StartRunBody, { via });
   if (!isObject(answer) || typeof answer.runId !== "string" || !runId.test(answer.runId)) {
     throw new ClientError("The server's answer is not a started run");
   }
@@ -50,7 +54,7 @@ export async function startRun(server: string, body: object, timeoutMs = "overla
 
 /** Read a run with `GET /runs/<runId>`. */
 export async function readRun(server: string, id: string, timeoutMs = 30_000) {
-  const answer = await requestServer(server, "/runs/" + id, { timeoutMs });
+  const answer: unknown = await api.readRun(id, { via: serverSender(server, { timeoutMs }) });
   if (!isAnswer(answer)) {
     throw new ClientError("The server's answer is not a run");
   }

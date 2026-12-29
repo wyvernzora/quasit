@@ -5,8 +5,9 @@ operation is an operation of the server, so the client holds no logic of its own
 requests and prints the answers, `check` also writes the answer's generated types, `run` waits
 for the run it starts and `publish` replays the saved cases before it pushes the checkout's changes. The `quasit` executable of [`@quasit/server`](../server/README.md)
 runs the client's commands, and the package depends on Node, on `yaml`, which reads the `name` of
-a task's manifest and a settings file, and on [`@quasit/catalog`](../catalog/README.md), whose
-rule for a case file it reads and writes cases by, so the client and the server judge a case alike.
+a task's manifest and a settings file, on [`@quasit/api`](../api/README.md), whose generated
+functions make its requests, and on [`@quasit/catalog`](../catalog/README.md), whose rule for a case
+file it reads and writes cases by, so the client and the server judge a case alike.
 
 ## List what a workspace can call
 

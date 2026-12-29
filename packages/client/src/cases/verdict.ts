@@ -1,4 +1,5 @@
-import type { Overlay } from "../checkout/overlay.js";
+import type { Overlay } from "@quasit/api";
+
 import { canonical } from "../json/canonical.js";
 import { type RunAnswer, startRun, type TraceEvent, waitForRun } from "../runs/answer.js";
 import { ClientError } from "../server/request.js";

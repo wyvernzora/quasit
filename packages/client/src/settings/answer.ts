@@ -1,4 +1,6 @@
-import { ClientError, isObject, requestServer } from "../server/request.js";
+import * as api from "@quasit/api";
+
+import { ClientError, isObject, serverSender } from "../server/request.js";
 
 /** The stored settings document and the version it was stored as, as `GET /settings` answers them. */
 export interface StoredSettings {
@@ -14,7 +16,7 @@ const isVersion = (value: unknown): value is number =>
  * `problems` are left out: they are what the server makes of the document, not part of it.
  */
 export async function readSettings(server: string, timeoutMs = 30_000): Promise<StoredSettings> {
-  const body = await requestServer(server, "/settings", { timeoutMs });
+  const body: unknown = await api.readSettings({ via: serverSender(server, { timeoutMs }) });
   if (!isObject(body) || !isVersion(body.version) || !isObject(body.settings)) {
     throw new ClientError("The server's answer is not a settings document");
   }
@@ -36,15 +38,15 @@ const conflict = "The server answered 409 conflict";
  */
 export async function applySettings(server: string, settings: unknown, timeoutMs = 30_000): Promise<AppliedSettings> {
   const { version } = await readSettings(server, timeoutMs);
-  const sent = JSON.stringify({ version, settings });
-  const body = await requestServer(server, "/settings", { timeoutMs, body: sent, method: "PUT" }).catch(
-    (error: unknown) => {
-      if (error instanceof ClientError && error.message === conflict) {
-        throw new ClientError(conflict + ": the settings changed after they were read, so run the command again");
-      }
-      throw error;
-    },
-  );
+  // The server checks the document, so whatever the file held is sent.
+  const sent = { version, settings: settings as api.WrittenSettings };
+  const via = serverSender(server, { timeoutMs });
+  const body: unknown = await api.writeSettings(sent, { via }).catch((error: unknown) => {
+    if (error instanceof ClientError && error.message === conflict) {
+      throw new ClientError(conflict + ": the settings changed after they were read, so run the command again");
+    }
+    throw error;
+  });
   if (!isObject(body) || !isVersion(body.version) || !Array.isArray(body.problems)) {
     throw new ClientError("The server's answer is not a stored settings document");
   }

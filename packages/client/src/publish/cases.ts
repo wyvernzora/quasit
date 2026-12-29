@@ -1,10 +1,11 @@
 import { join } from "node:path";
 
+import type { Overlay } from "@quasit/api";
+
 import { caseOf } from "../cases/files.js";
 import { checkManifestName } from "../cases/manifest.js";
 import { caseOrder, type FoundCase } from "../cases/search.js";
 import { checkoutGit, fields } from "../checkout/git.js";
-import type { Overlay } from "../checkout/overlay.js";
 import { markers } from "../checkout/overlay-path.js";
 import { ClientError } from "../server/request.js";
 
