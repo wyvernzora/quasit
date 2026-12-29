@@ -20,6 +20,7 @@ const standardPackages = [
   'api',
   'core',
   'server',
+  'web',
 ];
 
 // `[a, b] = [x, y]`, written to save a line. A selector cannot compare two lengths, so it lists each length. No swap
@@ -114,6 +115,12 @@ export default defineConfig(
       '@typescript-eslint/consistent-type-definitions': 'off',
       '@typescript-eslint/no-confusing-void-expression': 'off',
       '@typescript-eslint/restrict-template-expressions': 'off',
+      'max-lines-per-function': 'off',
+      'max-depth': 'off',
+      'max-params': 'off',
+      complexity: 'off',
+      curly: 'off',
+      'no-restricted-syntax': 'off',
     },
   },
   {
