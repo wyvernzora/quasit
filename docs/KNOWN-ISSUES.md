@@ -122,6 +122,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `result` find a run by its ID alone, also one of another application in the same database; `close`
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
+- **A durable run whose end is not stored before a close cuts it off can end otherwise.** The run stays
+  pending, and the next launch takes it up from its saved steps. If a call was open, as when a tool was
+  cut off by the run's timeout, the run then ends as `run_interrupted` and not with its first outcome.
+  The same holds when the library fails to store the end. After such a cutoff the timer of the library's
+  own retry can also keep the process alive a little longer. A fix would store the outcome as a step of
+  the run before the body ends.
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
   waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
   cannot save that it was interrupted. With as many such runs as the queue has places, 10 by default, no
@@ -682,6 +688,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/durable/host/shutdown.test.ts`, do not launch it when an assertion fails in
   between. The later tests then fail with "The durable runs are closed", so only the first failure says
   what is wrong. A fix would launch again as each such test finishes.
+- **That a change of the system clock does not move the end of a close has no test.** With `Date.now()` in
+  place of `performance.now()` in `earliestCutoff` (`packages/server/src/durable/closing.ts`) every test
+  passes. A fix would set the system clock while a close waits.
+- **That an attempt at a durable run waits a turn before it counts its steps has no test.** With a
+  microtask in place of the turn in `allStored` (`packages/server/src/durable/workflow.ts`) the tests of
+  a close pass, and no input is known that shows the difference. A fix would hold a step that gets its
+  body late in the turn in which its attempt ends, and see the close wait for it.
 - **A test of a durable run's discovery gives the check of the owner a signal that never closes.**
   `discovering` in `packages/server/test/durable/discovery/list.test.ts` hands that check the open
   signal whatever signal the discovery gets, where the server hands it the closing one. So "a run
