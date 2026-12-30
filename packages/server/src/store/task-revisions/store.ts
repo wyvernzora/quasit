@@ -1,4 +1,4 @@
-import type { TaskRevision } from "@quasit/core";
+import { codes, QuasitError, type TaskRevision } from "@quasit/core";
 
 import { guarded } from "../failure.js";
 import type { Queryable } from "../queryable.js";
@@ -16,7 +16,7 @@ const readRevisions = "SELECT task FROM quasit_task_revisions WHERE revision = A
 export interface TaskRevisionStore {
   /** Store those that are not stored yet, all or none. */
   keep(tasks: readonly TaskRevision[]): Promise<void>;
-  /** Those of the revisions that are stored, in any order. */
+  /** Those of the revisions that are stored, in any order. Rejects as `internal` when the text of one is not JSON. */
   read(revisions: readonly string[]): Promise<TaskRevision[]>;
 }
 
@@ -30,12 +30,19 @@ export function postgresTaskRevisionStore(db: Queryable): TaskRevisionStore {
       const texts = tasks.map(task => JSON.stringify(task));
       await guarded(db.query(keepRevisions, [revisions, texts]));
     },
-    read(revisions) {
-      // Parsed inside the guard, so stored text that is not JSON is kept only as the cause.
-      const read = db
-        .query(readRevisions, [revisions])
-        .then(({ rows }) => (rows as { task: string }[]).map(({ task }) => JSON.parse(task) as TaskRevision));
-      return guarded(read);
+    async read(revisions) {
+      const { rows } = await guarded(db.query(readRevisions, [revisions]));
+      return (rows as { task: string }[]).map(({ task }) => parsed(task));
     },
   };
+}
+
+/** The parser's own error quotes the text, so it is not kept. */
+function parsed(task: string) {
+  try {
+    return JSON.parse(task) as TaskRevision;
+  } catch {
+    // Not `unavailable`, as for a query that failed: the text stays what it is.
+    throw new QuasitError(codes.internal, "A stored task revision is not JSON");
+  }
 }

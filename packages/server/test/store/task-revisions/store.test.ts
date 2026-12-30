@@ -68,10 +68,12 @@ withPostgres("postgresTaskRevisionStore", url => {
     expect(await store.read([revisionOf("a"), revisionOf("c")])).toEqual([]);
   });
 
-  it("fails with the fixed message on stored text that is not JSON", async () => {
+  it("fails as internal, and quotes nothing, on stored text that is not JSON", async () => {
     await pool.query("INSERT INTO quasit_task_revisions VALUES ($1, 'planted')", [revisionOf("a")]);
     const reading = postgresTaskRevisionStore(pool).read([revisionOf("a")]);
-    await expect(reading).rejects.toMatchObject({ code: codes.unavailable, message: "Database request failed" });
+    const failed = { code: codes.internal, message: "A stored task revision is not JSON" };
+    await expect(reading).rejects.toMatchObject(failed);
+    await expect(reading).rejects.not.toHaveProperty("cause");
   });
 
   /** Resolves once a session of this database waits for another's transaction to end. */
