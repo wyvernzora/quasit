@@ -57,9 +57,9 @@ async function listAll(discovering: Discovering, asked: Set<Promise<unknown>>, c
     return [];
   }
   await stayOwner(discovering);
-  const { stop, clear } = timeFor(clock, closing);
+  const { clear, ...waiting } = timeFor(clock, closing);
   try {
-    const found = await Promise.all(terms.sources.map(pin => askSource(pin, { connections, stop, asked })));
+    const found = await Promise.all(terms.sources.map(pin => askSource(pin, { ...waiting, connections, asked })));
     // Again, since another execution may own the run by now.
     await stayOwner(discovering);
     return listingsOf(discovering, found);
@@ -80,11 +80,13 @@ async function stayOwner({ clock, checkOwner }: Discovering) {
 
 /** Aborts `stop` when the time that the sources may take is over, or the runs close. */
 function timeFor(clock: RunClock, closing: AbortSignal) {
+  const time = clock.within(longestMs);
   const expiry = new AbortController();
-  const clear = clock.within(longestMs).onEnd(() => {
+  const clear = time.onEnd(() => {
     expiry.abort();
   });
-  return { stop: AbortSignal.any([closing, expiry.signal]), clear };
+  const stop = AbortSignal.any([closing, expiry.signal]);
+  return { stop, isOver: () => stop.aborted || time.remainingMs() === 0, clear };
 }
 
 type Tools = ReadonlyMap<string, HostTool>;

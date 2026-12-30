@@ -223,12 +223,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   cannot be repeated. The server does not use this code yet. A fix would follow the open tasks while
   scanning. Core refuses such steps when it evaluates the run again, since each step it then takes
   must have the name that is saved at its position.
-- **A source that holds the process does not keep the next from being asked.** The sources of a
-  durable run are asked one after the other without a look at the clock between them
-  (`packages/server/src/durable/discovery/list.ts`), so if asking one keeps the process busy past the
-  time that all have, the others are asked all the same and what they answer at once is recorded as
-  listed. The server's drivers hold the process for about a millisecond at most, which a new session
-  of an MCP connection takes to build its client. A fix would compare the clock before each source.
 - **A test run of a durable run can answer for a tool that the server does not have.** A name beside the
   server's own tools, such as `kv/gett`, is recorded as a source that is unavailable
   (`packages/server/src/durable/admission/terms.ts`). A run that binds no real tool of that namespace

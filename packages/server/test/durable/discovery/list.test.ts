@@ -192,6 +192,50 @@ it.each([
   },
 );
 
+it.each([
+  ["and is no longer waited for", 30_000, [unavailable("a"), unavailable("b")], ["list a.sentinel sentinel-1"]],
+  [
+    "within the time of all",
+    29_999,
+    [listed("a", ["a/one"]), listed("b", ["b/one"])],
+    ["list a.sentinel sentinel-1", "list b.sentinel sentinel-1"],
+  ],
+])("a source that holds the process %s lets the next be asked only in time", async (_, ms, listing, requests) => {
+  const world = twoSources();
+  world.answer("a", () => {
+    // Unlike an advance, this calls nothing that has come due.
+    clock.set(ms);
+    return Promise.resolve([toolOf("a/one")]);
+  });
+  expect(await discover(discovering(both, world), open)).toEqual(listing);
+  expect(world.requests).toEqual(requests);
+  expect(world.leases).toEqual({ acquired: requests.length, released: requests.length });
+});
+
+it("a source whose connections take all of the time to hand over is not asked", async () => {
+  const world = twoSources();
+  const { connections } = world;
+  const acquire = () => {
+    clock.set(30_000);
+    return connections.acquire();
+  };
+  const given = discovering(both, world, { connections: { ...connections, acquire } });
+  expect(await discover(given, open)).toEqual([unavailable("a"), unavailable("b")]);
+  expect(world.requests).toEqual([]);
+  expect(world.leases).toEqual({ acquired: 1, released: 1 });
+});
+
+it("an answer that comes while the process was too busy for the timer is late, and an earlier one is not", async () => {
+  const world = twoSources();
+  world.answer("a", async () => {
+    await setImmediate();
+    clock.set(30_000);
+    return [toolOf("a/one")];
+  });
+  expect(await discover(discovering(both, world), open)).toEqual([unavailable("a"), listed("b", ["b/one"])]);
+  expect(world.leases).toEqual({ acquired: 2, released: 2 });
+});
+
 it("sources that go on when the run's own time ends leave no listing, but its end", async () => {
   const { world, stopped, letGo } = lateSource();
   const checkOwner = vi.fn(() => Promise.resolve());
