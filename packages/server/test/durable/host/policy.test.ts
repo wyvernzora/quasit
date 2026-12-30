@@ -31,3 +31,24 @@ it("grants no tool that writes, whatever was decided", () => {
   const task = { kind: "task", revision: step.revision, contract: write.contract } as const;
   expect(policy(root, { alias: "write", target: "kv/set" }, task)).toBe(true);
 });
+
+it("lets a stand-in for a tool of a lost source be bound by the pins of its binding alone", () => {
+  const lenient = recordedPolicy(
+    [{ ...open, alias: "decided", target: "away/tool", allowed: false }],
+    [
+      { name: "away", status: "unavailable" },
+      { name: "kv", status: "unavailable" },
+    ],
+  );
+  const away = { kind: "host", contract: toolOf("away/tool").contract } as const;
+  expect(lenient(root, { alias: "any", target: "away/tool" }, away)).toBe(true);
+  expect(lenient(root, { alias: "decided", target: "away/tool" }, away)).toBe(false);
+  expect(lenient(root, { alias: "any", target: "other/tool" }, away)).toBe(false);
+  expect(policy(root, { alias: "any", target: "away/tool" }, away)).toBe(false);
+  const task = { kind: "task", revision: step.revision, contract: away.contract } as const;
+  expect(lenient(root, { alias: "any", target: "away/tool" }, task)).toBe(false);
+  expect(lenient(root, { alias: "any", target: "kv/get" }, read)).toBe(false);
+  expect(lenient(root, { alias: "any", target: "kv/get", with: { namespace: "a" } }, read)).toBe(true);
+  const write = { kind: "host", contract: toolOf("kv/set").contract } as const;
+  expect(lenient(root, { alias: "any", target: "kv/set", with: { namespace: "a" } }, write)).toBe(false);
+});

@@ -593,7 +593,8 @@ revision yet, so one that is no longer stored is an `internal` failure.
 
 ### Sources of tools
 
-`src/durable/discovery/` asks the sources of a run's tools. No host puts it to use yet.
+`src/durable/discovery/` asks the sources of a run's tools, and binds the run from its records. No host puts
+these parts together yet.
 
 - **`discover`** asks each source of the run's terms once, all at the same time, on the run's first
   attempt. The answer is the run's first record. It has for each source, in the order of the terms, the
@@ -606,6 +607,10 @@ revision yet, so one that is no longer stored is an `internal` failure.
   stops the lists and records nothing, so the next launch asks again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
   and names are found too long now that the drivers are known.
+- **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its
+  terms and that record alone, and refuses a record that is not of those terms. A run binds the same
+  however the server has changed. A lost source fails the run, except in a test run none of whose
+  tools of that source is live: core then binds stand-ins, which its plan answers or refuses.
 - **The owner** is asked by a function that the host gives, before a source is contacted and once more when
   all have answered. When that function rejects, nothing is recorded of the sources but its error, as
   `internal`. An error of the library, that the run was cancelled or taken over, leaves the run to its
