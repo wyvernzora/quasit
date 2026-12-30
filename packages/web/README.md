@@ -605,7 +605,8 @@ one panel of three labelled columns joined by arrows. **Started by** lists the w
 the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
 those whose trigger polls it, a workflow that does both among these alone, then **Told about failures** for the failure task, and then the tasks
 that call it, as the list's row has them; with none it says **Nothing starts it**, and under the
-boxes [**Grant to a task**](#granting-a-task-to-others) adds callers. When one workflow alone starts
+boxes, for a task that loads, **New workflow** opens a new one that starts the task, as on its
+**Workflows** tab, and [**Grant to a task**](#granting-a-task-to-others) adds callers. When one workflow alone starts
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** has one box per binding, in the manifest's order, each with what its target is in the

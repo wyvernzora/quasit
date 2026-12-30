@@ -17,6 +17,7 @@ import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
 import { heldGrants, useGrantEdits } from "./may-call/edits.js";
 import { grantsOf } from "./may-call/grants.js";
 import type { useManifestFile } from "./manifest/file.js";
+import { NewWorkflow } from "./new-workflow.js";
 import type { TaskReads } from "./reads.js";
 
 interface Props {
@@ -63,7 +64,9 @@ export function TaskOverview({ row, tasks, commit, changed = 0, problems, reads:
         {taskBox(task, changed > 0)}
         <Arrow />
         <MayCallColumn {...{ task, grants, contracts, calls, edits }} />
-        <GrantToTask {...{ task, tasks, commit }} {...pickerOf("task")} />
+        <GrantToTask {...{ task, tasks, commit }} {...pickerOf("task")}>
+          <NewWorkflow task={task.name} icon="now" small />
+        </GrantToTask>
         <GrantTool {...{ task, tasks, contracts, file }} {...pickerOf("tool")} />
       </div>
     </Panel>

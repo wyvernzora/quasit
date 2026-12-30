@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
 
-import { ConsoleButton } from "../controls/button.js";
-import { Icon } from "../controls/icon.js";
 import { Note } from "../controls/panel.js";
 import { SettingsFailure } from "../controls/read-failure.js";
-import { newWorkflowHash } from "../routes/hashes.js";
 import type { TaskRow } from "../tasks/entries.js";
 import type { SettingsStore } from "../settings/use-document.js";
 import { useWorkflowLive } from "../workflows/use-live.js";
 import { useWorkflowActions } from "../workflows/actions.js";
 import { WorkflowsTable } from "../workflows/table.js";
 
+import { NewWorkflow } from "./new-workflow.js";
 import { noWorkflowNote, taskWorkflowRows } from "./workflow-rows.js";
 
 interface Props {
@@ -62,21 +60,10 @@ export function TaskWorkflows({ row, settings, active }: Props) {
 function newWorkflowNote(row: TaskRow, failure: ReactNode) {
   const { task } = row;
   const note = noWorkflowNote(task.name, row);
-  const open = () => {
-    location.hash = newWorkflowHash(undefined, task.name);
-  };
   return (
     <>
       {failure}
-      <Note
-        title={note.title}
-        action={
-          <ConsoleButton look="now" onClick={open}>
-            <Icon name="plus" />
-            New workflow
-          </ConsoleButton>
-        }
-      >
+      <Note title={note.title} action={<NewWorkflow task={task.name} icon="plus" />}>
         {note.text}
       </Note>
     </>

@@ -14,13 +14,15 @@ interface Props {
   readonly text: string;
   /** The button's column of the grid. */
   readonly className: string;
+  /** What stands before the button in its column. */
+  readonly children?: ReactNode;
   readonly open: boolean;
   readonly onOpen: (open: boolean) => void;
   readonly picker: (closing: Closing) => ReactNode;
 }
 
 /** A button under a column of the overview's grid and the picker it opens below. Closed, the picker leaves the focus on it. */
-export function Opener({ text, className, open, onOpen, picker }: Props) {
+export function Opener({ text, className, children, open, onOpen, picker }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const close = () => {
     onOpen(false);
@@ -34,7 +36,8 @@ export function Opener({ text, className, open, onOpen, picker }: Props) {
   };
   return (
     <>
-      <div className={cn("row-start-3", className)}>
+      <div className={cn("row-start-3 flex flex-wrap gap-1.5", className)}>
+        {children}
         <ConsoleButton
           ref={button}
           small
