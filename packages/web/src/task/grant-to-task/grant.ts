@@ -63,6 +63,6 @@ export function grantToControl(task: string, count: number, takers: readonly Tak
 }
 
 /** The toast once the draft has the grants of `task` to those picked, `started` when that began the draft. */
-export const grantedToText = (task: string, picked: readonly Pick<Offered, "name">[], started: boolean) =>
+export const grantedToText = (task: string, picked: readonly Pick<Offered, "name" | "target">[], started: boolean) =>
   (started ? "Started a draft. " : "") +
   ("Granted " + shortName(task) + " to " + namesText(picked) + " in the draft. They may call it once you publish.");

@@ -539,10 +539,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   scalar that begins with a tab, and a file that is empty, only comments, or ends in `...` are
   refused, with "Grant in draft" off (`packages/web/src/manifest/new-grants.ts`). A fix would open
   each of those forms.
-- **Two picked tasks of one last name read alike in both pickers.** The footer and the toast name a
-  task by its last segment, so `a/find` and `b/find` give "2 selected: find, find" and "Granted
-  find, find to …", or "Granted … to find, find" (`packages/web/src/task/grant-tool/grant.ts`).
-  The cards themselves stand under their sets. A fix would give the full name where two are alike.
 - **"Grant to a task" does not say that the files could not be read.** When the read of Published's
   files fails, the title of the button that is off leads to the Code tab, as it does for a file that
   cannot take the grant, and they are read again only once no card is picked and one is picked anew

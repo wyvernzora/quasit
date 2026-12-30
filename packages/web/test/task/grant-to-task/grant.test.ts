@@ -64,7 +64,10 @@ test("a picked task's text is the draft's, else Published's, and none when the d
 });
 
 test("the footer and the toast name those picked, and the toast says when the draft was started for them", () => {
-  const picked = [{ name: "triage" }, { name: "digest" }];
+  const picked = [
+    { name: "triage", target: "ops/triage" },
+    { name: "digest", target: "ops/digest" },
+  ];
   expect(pickedText(picked)).toBe("2 selected: triage, digest");
   const both = "Granted match to triage, digest in the draft. They may call it once you publish.";
   expect(grantedToText("rules/match", picked, false)).toBe(both);

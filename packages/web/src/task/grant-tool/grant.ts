@@ -1,5 +1,5 @@
 import { addGrants, grantsIn, type NewGrant } from "../../manifest/new-grants.js";
-import { shortName } from "../../tasks/sets.js";
+import { namesApart, shortName } from "../../tasks/sets.js";
 
 import { isNamespace, namespaceRule } from "./namespace.js";
 import type { Offered } from "./offered.js";
@@ -58,13 +58,21 @@ export function grantControl(picked: readonly Picked[], namespace: string, sourc
 
 export const needsNamespace = (picked: readonly Picked[]) => picked.some(({ namespaced }) => namespaced);
 
-export const namesText = (picked: readonly Pick<Offered, "name">[]) => picked.map(({ name }) => name).join(", ");
+type Named = Pick<Offered, "name" | "target">;
+
+/** What was picked by the names on the cards, in the order picked, in full where two are alike. */
+export const namesText = (picked: readonly Named[]) =>
+  namesApart(
+    picked,
+    ({ name }) => name,
+    ({ target }) => target,
+  ).join(", ");
 
 /** The footer's line: how many were picked and which, in the order picked. */
-export const pickedText = (picked: readonly Pick<Offered, "name">[]) =>
+export const pickedText = (picked: readonly Named[]) =>
   picked.length === 0 ? "Nothing selected" : String(picked.length) + " selected: " + namesText(picked);
 
 /** The toast once the grants are in the draft's `task.yaml` of `task`, `started` when that began the draft. */
-export const grantedText = (picked: readonly Pick<Offered, "name">[], task: string, started: boolean) =>
+export const grantedText = (picked: readonly Named[], task: string, started: boolean) =>
   (started ? "Started a draft. " : "") +
   ("Granted " + namesText(picked) + " to " + task + " in the draft. It applies when you publish.");

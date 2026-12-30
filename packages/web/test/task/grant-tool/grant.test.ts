@@ -7,6 +7,7 @@ import {
   newGrants,
   pickedText,
 } from "../../../src/task/grant-tool/grant.js";
+import { shortName } from "../../../src/tasks/sets.js";
 
 const aliases = (targets: string[], held: string[] = []) =>
   newGrants(
@@ -74,6 +75,12 @@ test("the footer says how many were picked and which, in that order", () => {
   expect(pickedText([])).toBe("Nothing selected");
   expect(pickedText([find])).toBe("1 selected: crm/find");
   expect(pickedText([get, find])).toBe("2 selected: kv/get, crm/find");
+});
+
+test("tasks of one last name are named in full, and the others as their cards are", () => {
+  const picked = ["a/find", "b/note", "find"].map(target => ({ target, name: shortName(target) }));
+  expect(pickedText(picked)).toBe("3 selected: a/find, note, find");
+  expect(pickedText(picked.slice(0, 2))).toBe("2 selected: find, note");
 });
 
 test("the toast names the grants and the task, and says when the draft was started for them", () => {
