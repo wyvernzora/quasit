@@ -14,13 +14,15 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
 import { greeting } from "./greeting.ts";
+import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
 import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 import { events } from "./world.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
-let worker: (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void> }) | undefined;
+let worker:
+  (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void>; leases?: object }) | undefined;
 
 /** Every socket, of TLS too, connects with this method, and says each address it tries. */
 const dialled: string[] = [];
@@ -75,6 +77,12 @@ const commands = {
   reopen: async (database: string, options?: SentOptions) => {
     worker = await reopenDurableWorker(database, launchOptions(options), await openWith(database, options));
   },
+  /** Open the server's own host of durable runs on a database that has the server's tables. */
+  host: async (database: string, options?: HostedOptions) => {
+    worker = await openHostedWorker(database, options);
+  },
+  /** How many leases on its connections the host took, and how many it gave back. */
+  leases: () => worker?.leases,
   /** Let this many milliseconds pass on the clock of the durable runs. */
   advance: (ms: string) => {
     clock.advance(Number(ms));

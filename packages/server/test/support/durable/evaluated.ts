@@ -1,29 +1,29 @@
-import type { JsonObject } from "@quasit/core";
+import { type JsonObject, limitsFor, type TaskLimits } from "@quasit/core";
 
 import { evaluatingBody, type PreparedRun } from "../../../dist/durable/evaluation.js";
-import { openFrame, sealFrame } from "../../../dist/durable/frames/seal.js";
-import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
+import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
+import { openFrame } from "../../../dist/durable/frames/seal.js";
+import type { Reading, ReadSchedule } from "../../../dist/durable/patient-read.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { bare } from "./bare.ts";
 import { builtRing } from "./built-ring.ts";
 import { events, prepared } from "./world.ts";
 
-const envelopeHead = { kind: "envelope", path: "0" } as const;
-const sealingFor = (id: string) => ({ keys: builtRing, lineage: id, maxBytes: 1_000_000 });
+const sealingFor = (id: string) => ({ keys: builtRing, lineage: id });
 
-/** The input of a run that evaluates a task. `maxBytes` in the task's own input is the run's limit. */
-export const envelopeOf = (id: string, task: string, input: JsonObject) =>
-  sealFrame(envelopeHead, { task, input, ...bare }, sealingFor(id));
+/** The input of a run that evaluates a task. */
+export const envelopeOf = (id: string, task: string, input: JsonObject, limits: Partial<TaskLimits> = {}) =>
+  sealEnvelope({ task, input, ...bare, limits: limitsFor({ maxBytes: 1_000_000, ...limits }) }, sealingFor(id));
 
 /** How the runs that a test of this process prepares itself are prepared, by their ID. */
-export const preparing = new Map<string, (envelope: string) => Promise<PreparedRun>>();
+export const preparing = new Map<string, (envelope: string, reading: Reading) => Promise<PreparedRun>>();
 
 export const isEnvelope = (input: string) => input.startsWith("{");
 
 /** What the root answered, from the result of its run. */
 export async function outputOf(id: string, result: unknown) {
-  const close = await openFrame(result, { kind: "close", path: "0" }, sealingFor(id));
+  const close = await openFrame(result, { kind: "close", path: "0" }, { ...sealingFor(id), maxBytes: 200_000_000 });
   return close.status === "succeeded" ? close.output : undefined;
 }
 
@@ -31,20 +31,22 @@ export async function outputOf(id: string, result: unknown) {
 export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBody {
   const body = evaluatingBody({
     keys: builtRing,
-    prepare: async (id, envelope) => {
+    prepare: async (id, envelope, reading) => {
       const own = preparing.get(id);
-      if (own) {
-        return own(envelope);
-      }
-      const { task, input } = await openFrame(envelope, envelopeHead, sealingFor(id));
-      return prepared(database, id, { task, input }, input.maxBytes as number | undefined);
+      return own ? own(envelope, reading) : prepared(database, id, await openEnvelope(envelope, sealingFor(id)));
     },
     log: entry => {
       console.log(JSON.stringify(entry));
     },
     ...(schedule && { schedule }),
   });
-  return async (...given) => {
+  return noting(body);
+}
+
+/** The body, which also notes what it throws towards the library. */
+export const noting =
+  (body: RunBody): RunBody =>
+  async (...given) => {
     try {
       return await body(...given);
     } catch (error) {
@@ -52,4 +54,3 @@ export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBod
       throw error;
     }
   };
-}

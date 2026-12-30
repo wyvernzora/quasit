@@ -1,0 +1,150 @@
+import { randomUUID } from "node:crypto";
+
+import { onTestFinished } from "vitest";
+
+import type { JsonObject, TaskLimits, TestPlan } from "@quasit/core";
+
+import { serveMcp, text } from "../../../../driver-mcp/test/mcp-server.js";
+import { connectionIdentity } from "../../../dist/connections/identity.js";
+import { admitRun } from "../../../dist/durable/admission/admit.js";
+import { sealEnvelope } from "../../../dist/durable/frames/envelope.js";
+import { type FrameHead, openFrame } from "../../../dist/durable/frames/seal.js";
+import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds.js";
+import { applySchema } from "../../../dist/store/schema.js";
+import { postgresTaskRevisionStore } from "../../../dist/store/task-revisions/store.js";
+import { admissionHost, catalogAt } from "../admission.js";
+import { binding, manifest } from "../check-workspace.js";
+import { asAdmin, createDatabase, databaseUrl, openPool, randomName } from "../store/database.js";
+
+import { builtRing } from "./built-ring.ts";
+import { durableProcess } from "./child.ts";
+import { type HostedOptions, rotatedRing } from "./hosting.ts";
+import { storedRun, storedSteps } from "./recorded.ts";
+
+export const patience = { timeout: 15_000, interval: 20 };
+
+const open = "{ type: object }";
+
+/** A TypeScript task whose module has this body, with the aliases it calls the targets by. */
+export function scriptOf(name: string, body: string, tools: Record<string, string> = {}) {
+  const bindings = Object.entries(tools).map(([alias, target]) => binding(alias, target));
+  return {
+    [`tasks/${name}/task.yaml`]: manifest(open, open, bindings.join("")),
+    [`tasks/${name}/task.ts`]: `export default async (input: any, { tools }: any) => {\n${body}\n};\n`,
+  };
+}
+
+/** A database with the server's own tables, dropped when the test finishes. */
+export async function hostedDatabase() {
+  const database = randomName("quasit_test");
+  const drop = await createDatabase(database);
+  onTestFinished(async () => {
+    await drop();
+  });
+  const pool = openPool(databaseUrl(database));
+  onTestFinished(() => pool.end());
+  await applySchema(pool);
+  return { database, revisions: postgresTaskRevisionStore(pool) };
+}
+
+type Hosted = Awaited<ReturnType<typeof hostedDatabase>>;
+
+/**
+ * An MCP server of this process, so that what reached it outlives the server that is killed. Each tool answers with its
+ * name, or waits while it is held.
+ */
+export async function deskOf(answers: Record<string, string>) {
+  const entries: string[] = [];
+  const gates = new Map<string, PromiseWithResolvers<undefined>>();
+  const enter = async (what: string) => {
+    entries.push(what);
+    const nth = entries.filter(entry => entry === what).length;
+    await gates.get(`${what} ${String(nth)}`)?.promise;
+  };
+  const tools = Object.entries(answers).map(([name, answer]) => ({
+    definition: { name, description: name, inputSchema: { type: "object" as const } },
+    call: async () => {
+      await enter(name);
+      return text(answer);
+    },
+  }));
+  const server = await serveMcp(tools, { onList: () => enter("list") });
+  const connections = { desk: { driver: "mcp", url: server.url, auth: { header: "Authorization", secret: "token" } } };
+  return {
+    /** What reached the server, in order: `list`, or the name of a tool. */
+    entries,
+    connections,
+    stop: server.stop,
+    /** Keep the nth of its kind from being answered, and no other, until it is released. */
+    hold: (what: string, nth = 1) => {
+      gates.set(`${what} ${String(nth)}`, Promise.withResolvers());
+    },
+    release: (what: string, nth = 1) => {
+      gates.get(`${what} ${String(nth)}`)?.resolve(undefined);
+    },
+  };
+}
+
+interface Admission {
+  readonly input?: JsonObject;
+  readonly limits?: Partial<TaskLimits>;
+  readonly test?: TestPlan;
+  readonly connections?: JsonObject;
+  /** Makes what is sealed another than what was admitted. */
+  readonly change?: (body: EnvelopeBody) => EnvelopeBody;
+}
+
+/** Admit a run of `jobs/root` as the workspace is at `head`, and seal what it is started with. */
+export async function admitted({ revisions }: Hosted, at: { root: string; head: string }, given: Admission = {}) {
+  const { connections = {}, input = {}, change = body => body, ...rest } = given;
+  const identity = (name: string) => {
+    const entry = connections[name];
+    return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
+  };
+  const host = admissionHost(await catalogAt(at.root, at.head), revisions, { connections: { identity } });
+  const body = change(await admitRun(host, { task: "jobs/root", input, ...rest }));
+  const id = randomUUID();
+  return { id, body, sealed: await sealEnvelope(body, { keys: builtRing, lineage: id }) };
+}
+
+export type Admitted = Awaited<ReturnType<typeof admitted>>;
+
+/** A process with the server's own host on the database, which lets runs begin. */
+export async function hostedProcess(database: string, options: HostedOptions = {}) {
+  const server = durableProcess();
+  await server.ask("host", database, options);
+  await server.ask("ready");
+  return server;
+}
+
+export type HostedProcess = Awaited<ReturnType<typeof hostedProcess>>;
+
+export const startRun = (server: HostedProcess, { id, sealed }: Admitted) => server.ask("start", id, { input: sealed });
+
+/** What the root answered. */
+export async function hostedOutput(server: HostedProcess, id: string) {
+  const close = await opened(await server.ask("result", id), id, { kind: "close", path: "0" });
+  return close.status === "succeeded" ? close.output : undefined;
+}
+
+const opened = <K extends FrameKind>(sealed: unknown, id: string, head: FrameHead<K>) =>
+  openFrame(sealed, head, { keys: rotatedRing, lineage: id, maxBytes: 200_000_000 });
+
+/** What the library stored as the step of this number, opened with either key. */
+export async function recordedStep<K extends FrameKind>(
+  database: string,
+  id: string,
+  step: number,
+  head: FrameHead<K>,
+) {
+  const query = "SELECT output FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_id = $2";
+  const { rows } = await asAdmin(query, database, [id, step]);
+  const [row] = rows as { output: string }[];
+  return opened((JSON.parse(row?.output ?? "{}") as { json?: unknown }).json, id, head);
+}
+
+/** The kind and path of each step the library stored, by its number. */
+export const outline = async (database: string, id: string) =>
+  (await storedSteps(database, id)).map(([number, name]) => `${String(number)} ${String(name).replace(/:[^:]*$/, "")}`);
+
+export const statusOf = async (database: string, id: string) => (await storedRun(database, id))?.status;

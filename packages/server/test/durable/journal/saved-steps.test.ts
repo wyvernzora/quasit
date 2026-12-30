@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { readSchedule } from "../../../dist/durable/journal/saved-steps.js";
+import { readSchedule } from "../../../dist/durable/patient-read.js";
 import { asAdmin, randomName } from "../../support/store/database.js";
 import { durableProcess } from "../../support/durable/child.ts";
 import { envelopeOf, outputOf } from "../../support/durable/evaluated.ts";

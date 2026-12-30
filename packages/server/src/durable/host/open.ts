@@ -1,0 +1,33 @@
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
+
+import { unbounded } from "../../engine/open.js";
+import { type Evaluating, evaluatingBody } from "../evaluation.js";
+import type { LibraryOptions } from "../library.js";
+import { type DurableRuns, openDurableRuns } from "../runs.js";
+import type { StartUpOptions } from "../start-up/decision.js";
+
+import { type PreparingHost, preparingOn } from "./prepare.js";
+
+/** What the runs are carried out with. None of it says what a run may do or use: that is in its envelope. */
+export interface DurableHost extends Omit<PreparingHost, "driver">, Pick<Evaluating, "log" | "schedule"> {}
+
+/**
+ * Open the durable runs of a database, each resumed from its envelope, its stored tasks and its journal alone. The
+ * close also ends the sandboxes, once the runs have stopped or its grace is over. `open` is for tests.
+ */
+export async function openDurableHost(
+  { log, schedule, ...host }: DurableHost,
+  options: LibraryOptions & StartUpOptions,
+  open = openDurableRuns,
+): Promise<DurableRuns> {
+  const driver = createTypeScriptDriver({ timeoutMs: unbounded });
+  const prepare = preparingOn({ ...host, driver });
+  const body = evaluatingBody({ keys: host.keys, prepare, log, ...(schedule && { schedule }) });
+  try {
+    const runs = await open({ ...options, body });
+    return { ...runs, close: graceMs => runs.close(graceMs).finally(() => driver.close()) };
+  } catch (error) {
+    await driver.close();
+    throw error;
+  }
+}

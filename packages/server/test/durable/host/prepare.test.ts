@@ -1,0 +1,162 @@
+import { rm } from "node:fs/promises";
+
+import { expect, it } from "vitest";
+
+import { commit } from "../../../../../test/git-fixture.js";
+import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
+import { asAdmin } from "../../support/store/admin.ts";
+import {
+  admitted,
+  deskOf,
+  hostedDatabase,
+  hostedOutput,
+  hostedProcess,
+  outline,
+  patience,
+  recordedStep,
+  scriptOf,
+  startRun,
+  statusOf,
+} from "../../support/durable/hosted.ts";
+import { credential } from "../../support/durable/hosting.ts";
+import { holdLock } from "../../support/durable/lock.ts";
+import { repository } from "../../support/ref-workspace.js";
+import { put } from "../../support/server-workspace.js";
+
+const large = "x".repeat(300_000);
+
+/** A root that calls a tool with a large answer, one that can be held, and a task, and then one call too many. */
+const versionOf = (says: string) => ({
+  ...scriptOf(
+    "jobs/root",
+    `const [{ text }] = (await tools.large({})).content;
+    await tools.wait({});
+    const step = await tools.step({});
+    const over = await tools.step({}).then(() => "answered", () => "refused");
+    return { says: ${JSON.stringify(says)}, length: text.length, step: step.says, over };`,
+    { large: "desk/large", wait: "desk/wait", step: "jobs/step" },
+  ),
+  ...scriptOf("jobs/step", `return { says: ${JSON.stringify(says)} };`),
+});
+
+it("a run taken up by another process is the one that was admitted, whatever has changed since", async () => {
+  const stored = await hostedDatabase();
+  const { database } = stored;
+  const desk = await deskOf({ large, wait: "waited" });
+  const { connections } = desk;
+  const workspace = await repository(versionOf("admitted"));
+  const run = await admitted(stored, workspace, { connections, limits: { maxToolCalls: 3, maxBytes: 4_000_000 } });
+  desk.hold("wait");
+  const server = await hostedProcess(database, { connections });
+  await startRun(server, run);
+  await expect.poll(() => desk.entries.includes("wait"), patience).toBe(true);
+  await server.kill();
+
+  await put(workspace.root, versionOf("published"));
+  const published = { root: workspace.root, head: commit(workspace.root) };
+  const later = await admitted(stored, published, { connections });
+  await put(workspace.root, versionOf("drafted"));
+  await rm(workspace.root, { recursive: true });
+  desk.release("wait");
+
+  const next = await hostedProcess(database, { connections, isRotated: true });
+  const output = { says: "admitted", length: large.length, step: "admitted", over: "refused" };
+  await expect(hostedOutput(next, run.id)).resolves.toEqual(output);
+  expect(desk.entries.filter(entry => entry !== "list")).toEqual(["large", "wait", "wait"]);
+  await startRun(next, later);
+  await expect(hostedOutput(next, later.id)).resolves.toMatchObject({
+    says: "published",
+    step: "published",
+    over: "answered",
+  });
+});
+
+const echo = scriptOf("jobs/root", "return { given: input };");
+/** Ends as another failure than that of a limit once it begins. */
+const failing = scriptOf("jobs/root", 'throw new Error("begun");');
+
+it("a member of the input called maxBytes is no limit, and an input over the limit is recorded", async () => {
+  const stored = await hostedDatabase();
+  const workspace = await repository(echo);
+  // More than the room that a record has beside its values.
+  const input = { maxBytes: 1, text: "a".repeat(100_000) };
+  const within = await admitted(stored, workspace, { input, limits: { maxBytes: 1_000_000 } });
+  const over = await admitted(stored, await repository(failing), { input, limits: { maxBytes: 40 } });
+  const server = await hostedProcess(stored.database);
+  await startRun(server, within);
+  await expect(hostedOutput(server, within.id)).resolves.toEqual({ given: input });
+  await startRun(server, over);
+  await expect(server.ask("result", over.id)).rejects.toThrow("SafeFailure: limit");
+  const open = await recordedStep(stored.database, over.id, 1, { kind: "open", path: "0" });
+  expect(open).toMatchObject({ input });
+});
+
+const tasks = "quasit_task_revisions";
+
+it("a run waits out a database that does not answer the read of its tasks", async () => {
+  const stored = await hostedDatabase();
+  const { database } = stored;
+  const run = await admitted(stored, await repository(echo));
+  const server = await hostedProcess(database, { schedule: { soonMs: [50], slowMs: 200 } });
+  const unlock = await holdLock(database, `BEGIN; LOCK TABLE ${tasks}`);
+  await startRun(server, run);
+  const waiting = { level: "warn", msg: "run waiting for its stored tasks", code: "stored_tasks_unavailable" };
+  const line = JSON.stringify({ ...waiting, runId: run.id }) + "\n";
+  await expect.poll(() => server.output(), patience).toContain(line);
+  await unlock();
+  await expect(hostedOutput(server, run.id)).resolves.toEqual({ given: {} });
+  expect(server.output()).toBe(line);
+});
+
+it.each([
+  ["are gone", `DELETE FROM ${tasks} WHERE revision = $1`],
+  ["are no JSON", `UPDATE ${tasks} SET task = '${credential}' WHERE revision = $1`],
+  ["are of no task", `UPDATE ${tasks} SET task = '{"revision":"' || revision || '"}' WHERE revision = $1`],
+  ["are of another revision", `UPDATE ${tasks} SET task = '{"revision":"${"0".repeat(64)}"}' WHERE revision = $1`],
+])("a run whose stored tasks %s ends at once with one line, and another goes on", async (_, change) => {
+  const stored = await hostedDatabase();
+  const { database } = stored;
+  const lost = await admitted(stored, await repository(echo));
+  const other = await admitted(stored, await repository(scriptOf("jobs/root", "return { other: true };")));
+  await asAdmin(change, database, lost.body.snapshot.tasks.slice());
+  const server = await hostedProcess(database, { schedule: { soonMs: [600_000], slowMs: 600_000 } });
+  await startRun(server, lost);
+  await startRun(server, other);
+  await expect.poll(() => statusOf(database, lost.id), patience).toBe("ERROR");
+  await expect(server.ask("result", lost.id)).rejects.toThrow("SafeFailure: internal");
+  await expect(hostedOutput(server, other.id)).resolves.toEqual({ other: true });
+  const line = { level: "error", msg: "run not evaluated", runId: lost.id, phase: "preparation", code: "internal" };
+  const lines = server.output().match(/^\{.*$/gm);
+  expect(lines).toEqual([JSON.stringify(line)]);
+  expect(server.output()).not.toContain(credential);
+});
+
+it.each<[string, (body: EnvelopeBody) => EnvelopeBody]>([
+  ["tasks", body => ({ ...body, snapshot: { tasks: [...body.snapshot.tasks].reverse() } })],
+  ["terms", body => ({ ...body, terms: { ...body.terms, grants: [] } })],
+])("an envelope whose %s are not of its run ends the run before it begins", async (_, change) => {
+  const stored = await hostedDatabase();
+  const desk = await deskOf({ large: "", wait: "" });
+  const { connections } = desk;
+  const run = await admitted(stored, await repository(versionOf("admitted")), { connections, change });
+  const server = await hostedProcess(stored.database, { connections });
+  await startRun(server, run);
+  await expect(server.ask("result", run.id)).rejects.toThrow("SafeFailure: record_invalid");
+  expect(server.output()).toContain('"phase":"preparation","code":"record_invalid"');
+  expect(await outline(stored.database, run.id)).toEqual([]);
+  expect(desk.entries).toEqual([]);
+});
+
+it("a test run is answered by its plan and changes nothing of the server's", async () => {
+  const stored = await hostedDatabase();
+  const desk = await deskOf({ large: "real" });
+  const { connections } = desk;
+  const root = scriptOf("jobs/root", "return { answer: await tools.large({}) };", { large: "desk/large" });
+  const answer = { content: [{ type: "text", text: "planned" }] };
+  const test = { answers: { "desk/large": [{ output: answer }] } };
+  const run = await admitted(stored, await repository(root), { connections, test });
+  const server = await hostedProcess(stored.database, { connections });
+  await startRun(server, run);
+  await expect(hostedOutput(server, run.id)).resolves.toEqual({ answer });
+  expect(desk.entries).toEqual(["list"]);
+});

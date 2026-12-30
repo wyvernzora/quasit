@@ -2,10 +2,11 @@ import { type Journal, ReplayError } from "@quasit/core";
 
 import type { FrameBodies, Listing } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
+import { OutsideRunError } from "../library.js";
 import { stepNames } from "../step-name.js";
 
 import { ceilingsFor } from "./ceilings.js";
-import { OutsideRunError, recordFrame } from "./record.js";
+import { recordFrame } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
 const stepEpoch = 1;

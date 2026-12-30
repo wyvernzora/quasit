@@ -2,7 +2,7 @@ import { QuasitError, ReplayError } from "@quasit/core";
 
 import type { LogEntry } from "../triggers/run.js";
 
-import { OutsideRunError } from "./journal/record.js";
+import { OutsideRunError } from "./library.js";
 import { refusalCodes } from "./refusal.js";
 import { type SafeCode, safeFailure } from "./safe-failure.js";
 
@@ -27,6 +27,15 @@ export function failureLine(runId: string, error: unknown): LogEntry | undefined
   }
   return { level: "error", msg: "run not evaluated", runId, ...causeOf(error) };
 }
+
+/** The line for a run that could not be put together, whatever the error. Its task never began, so none of it is told. */
+export const preparationLine = (runId: string, error: unknown): LogEntry => ({
+  level: "error",
+  msg: "run not evaluated",
+  runId,
+  phase: "preparation",
+  code: safeFailure(error).code,
+});
 
 function causeOf(error: unknown) {
   if (error instanceof OutsideRunError) {

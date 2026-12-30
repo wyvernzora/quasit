@@ -1,4 +1,5 @@
 import { ConfiguredInstance, DBOS, type DBOSConfig, Error as LibraryError } from "@dbos-inc/dbos-sdk";
+import { assertStillOwnsWorkflow } from "@dbos-inc/dbos-sdk/datasource";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
@@ -91,6 +92,22 @@ export function shutDownLibrary(graceMs: number) {
 /** Rejects, as a step would, if the run is cancelled. The library's public ways to ask record a step in the run. */
 export async function refuseCancelled(id: string) {
   await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
+}
+
+/** The library would do the step's work and record nothing, record it in another run, or not know whose run to check. */
+export class OutsideRunError extends Error {
+  override name = "OutsideRunError";
+}
+
+/**
+ * Rejects, as a step would, if another execution has taken the run over since this one took it. For a step of the run,
+ * by whose context the library knows this execution: outside it, the library's own check would pass whoever asks.
+ */
+export async function refuseLostInStep(id: string) {
+  if (!DBOS.isInStep() || DBOS.workflowID !== id) {
+    throw new OutsideRunError("Only a step of the run can check its owner");
+  }
+  await assertStillOwnsWorkflow(id);
 }
 
 /** Whether the library threw it to stop a run that was cancelled or that another execution owns now. It is no outcome. */

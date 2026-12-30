@@ -2,13 +2,8 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { FrameBodies, FrameKind } from "../frames/kinds.js";
 import { type FrameHead, type FrameSealing, openFrame, sealFrame } from "../frames/seal.js";
-import { stopsRun } from "../library.js";
+import { OutsideRunError, stopsRun } from "../library.js";
 import { safeFailure } from "../safe-failure.js";
-
-/** The library would do the step's work and record nothing, or record it in another run. */
-export class OutsideRunError extends Error {
-  override name = "OutsideRunError";
-}
 
 /**
  * Record a frame as the next step, called `name`, of the run whose ID is the sealing's lineage, and answer what is then

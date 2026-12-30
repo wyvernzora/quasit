@@ -196,10 +196,10 @@ durableTest("a run over its limit fails as that, also when its own input is", as
   const runs = durable.runs();
   runs.ready();
   const started = { timeoutMs: 600_000, attributes: {} };
-  const small = await envelopeOf("small", "failing", { text: "a", maxBytes: 40 });
+  const small = await envelopeOf("small", "failing", { text: "a" }, { maxBytes: 20 });
   await runs.start({ id: "small", input: small, ...started });
   await expect(runs.result("small")).rejects.toThrow("limit");
-  const large = await envelopeOf("large", "failing", { text: "a".repeat(100_000), maxBytes: 10 });
+  const large = await envelopeOf("large", "failing", { text: "a".repeat(100_000) }, { maxBytes: 10 });
   await runs.start({ id: "large", input: large, ...started });
   await expect(runs.result("large")).rejects.toThrow("limit");
   expect(await executed(durable.database, "large")).toEqual([]);
@@ -216,7 +216,7 @@ durableTest.for([
   });
   const runs = durable.runs();
   runs.ready();
-  const input = await envelopeOf(task, task, { text: "a", maxBytes: 10_000 });
+  const input = await envelopeOf(task, task, { text: "a" }, { maxBytes: 10_000 });
   await runs.start({ id: task, input, timeoutMs: 600_000, attributes: {} });
   await expect(runs.result(task)).rejects.toThrow(stored);
   const line = { level: "error", msg: "run not evaluated", runId: task, code, reason };

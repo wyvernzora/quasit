@@ -2,7 +2,6 @@ import { AsyncResource } from "node:async_hooks";
 import { setImmediate, setTimeout } from "node:timers/promises";
 
 import {
-  type EvaluatedRun,
   type HostTool,
   inMemoryCatalog,
   type Invocation,
@@ -11,6 +10,8 @@ import {
   type TaskRevision,
   ToolError,
 } from "@quasit/core";
+
+import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
 
 import { isHeld, record, released } from "./recorded.ts";
 
@@ -143,8 +144,8 @@ function toolsOf(database: string, id: string): HostTool[] {
 }
 
 /** What a run of `task` is evaluated with. It has no sources. */
-export function prepared(database: string, id: string, run: EvaluatedRun, maxBytes = 1_000_000) {
+export function prepared(database: string, id: string, envelope: Pick<EnvelopeBody, "task" | "input" | "limits">) {
   const drivers = { fake: driverOf(handlersOf(database, id)) };
-  const host = { tasks: inMemoryCatalog(tasks), drivers, policy: () => true, tools: toolsOf(database, id) };
-  return { run, limits: { maxBytes }, discover: () => Promise.resolve([]), hostOf: () => host };
+  const host = { drivers, policy: () => true, tools: toolsOf(database, id) };
+  return { envelope, tasks: inMemoryCatalog(tasks), discover: () => Promise.resolve([]), hostOf: () => host };
 }

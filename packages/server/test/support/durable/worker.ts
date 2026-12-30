@@ -1,5 +1,5 @@
 import { openPostgres } from "../../../dist/store/open/postgres.js";
-import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
+import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
 import type { LibraryOptions } from "../../../dist/durable/library.js";
 import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { DBOS } from "@dbos-inc/dbos-sdk";
 import { expect, vi } from "vitest";
 
-import { evaluateRun, type Journal, type Json, type JournalStep } from "@quasit/core";
+import { evaluateRun, type Journal, type Json, type JournalStep, limitsFor } from "@quasit/core";
 
 import { stepNames } from "../../../dist/durable/step-name.js";
 import { asAdmin } from "../../support/store/admin.ts";
@@ -29,8 +29,10 @@ function steppedJournal() {
 
 durableTest("a run's steps are its discovery and then core's, in core's order", async ({ durable: { database } }) => {
   const id = randomUUID();
-  const { run, limits, hostOf } = prepared(database, id, { task: "root", input: { text: "a", zero: -0 } });
-  const host = { ...hostOf(), limits };
+  const run = { task: "root", input: { text: "a", zero: -0 } };
+  const limits = limitsFor();
+  const { tasks, hostOf } = prepared(database, id, { ...run, limits });
+  const host = { ...hostOf(), tasks, limits };
   const { steps, journal } = steppedJournal();
   const output = await evaluateRun(host, run, journal).result;
   expect(steps.map(({ kind, path }) => `${kind} ${path}`)).toEqual([

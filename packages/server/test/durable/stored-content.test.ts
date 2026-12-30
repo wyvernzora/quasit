@@ -49,7 +49,7 @@ durableTest("an evaluated run leaves neither its values nor its messages in any 
   const text = `sentinel-${randomUUID()}`;
   const start = async (task: string, limits: { maxBytes?: number } = {}) => {
     const id = randomUUID();
-    const input = await envelopeOf(id, task, { text, ...limits });
+    const input = await envelopeOf(id, task, { text }, limits);
     await runs.start({ id, input, timeoutMs: 600_000, attributes: {} });
     return id;
   };

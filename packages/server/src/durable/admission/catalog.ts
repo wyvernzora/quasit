@@ -5,7 +5,7 @@ import type { EnvelopeBody } from "../frames/kinds.js";
 
 /** The tasks a run was admitted with and no others, as the workspace held them then. Rejects unless all are stored. */
 export async function admittedCatalog(
-  revisions: TaskRevisionStore,
+  revisions: Pick<TaskRevisionStore, "read">,
   { snapshot }: Pick<EnvelopeBody, "snapshot">,
 ): Promise<TaskCatalog> {
   const { tasks: listed, commit, overlayDigest } = snapshot;

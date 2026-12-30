@@ -3,9 +3,8 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { getCurrentContextStore } from "@dbos-inc/dbos-sdk/internal/context";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 
+import { OutsideRunError } from "../library.js";
 import { metadataOfRuns } from "../records.js";
-
-import { OutsideRunError } from "./record.js";
 
 /**
  * Epoch milliseconds, the same on every attempt at the run. An operator's resume clears them, and the next claim then

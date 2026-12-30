@@ -89,11 +89,10 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }) };
   return {
-    run: { task, input, ...(test && { test }) },
-    limits,
+    envelope: { task, input, ...(test && { test }), limits },
+    tasks: inMemoryCatalog(tasks),
     discover: closing => discover({ graph, terms, limits, ...server }, closing),
     hostOf: (listing, stop) => ({
-      tasks: inMemoryCatalog(tasks),
       drivers,
       ...recordedTools(graph, terms, listing),
       decorateEdge: liveCalls({ terms, isTest: test !== undefined, stop, ...server }),
