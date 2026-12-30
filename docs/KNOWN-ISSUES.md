@@ -175,6 +175,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   its own `statement_timeout`, ends the run as `internal` with a line in the log
   (`packages/server/src/durable/library.ts`), though nothing is wrong with the run. The server does not
   use this code yet. A fix would try such a check again.
+- **An attempt that lost its durable run can log a failure of that run.** When the attempt's
+  evaluation had failed before the check found the run cancelled or taken over, or a check of the owner
+  had failed for another reason before that, the attempt ends with the earlier error
+  (`packages/server/src/durable/host/attempt.ts`). The body throws it as the run's failure and logs
+  it, unless the error has a code of the server's own, which is thrown without a line. Nothing is
+  stored: the library refuses an outcome from an execution that is not the owner and follows the
+  outcome that is stored. The server does not use this code yet. A fix would keep the library's error
+  apart from any other that the attempt is stopped with.
 - **A durable run waits for a check of its owner for as long as that takes.** The time that its sources
   have to list their tools does not bound the check before they are asked, nor the one after
   (`packages/server/src/durable/discovery/list.ts`). It bites when the database does not answer: the
