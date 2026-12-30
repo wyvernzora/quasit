@@ -182,6 +182,8 @@ it("a run that closes, is not shown to be its own or is marked from elsewhere ha
       { asked: ["mark"], ended: aborted },
       { asked: ["mark", "cancelled"], ended: aborted },
     ],
+    // Between the two checks that precede another try of a statement whose answer was lost.
+    closingRetried: { asked: ["mark", "cancelled"], ended: aborted },
     disowned: "Error: The run could not be marked as interrupted, though this execution owns it",
     // Without the code of the store's failure, which the run would end with.
     refused: "Error: The interruption of the run could not be saved",

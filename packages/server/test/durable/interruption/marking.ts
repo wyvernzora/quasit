@@ -48,8 +48,8 @@ const disowning: Queryable = {
   query: () => Promise.resolve({ rows: [{ owned: false, inserted: false }], rowCount: 1 }),
 };
 
-/** What a mark asks once it is told that its run is not its own, if the runs begin to close at one of the answers. */
-async function askedWhileClosing(marking: Marking, closesAt: "mark" | "cancelled") {
+/** What a mark asks of a database that answers as `db` does, if the runs begin to close at one of the answers. */
+async function askedWhileClosing(marking: Marking, closesAt: "mark" | "cancelled", answering = disowning) {
   const library = DBOSExecutor.globalInstance?.systemDatabase;
   if (!library) {
     throw new Error("The library is not launched");
@@ -70,7 +70,7 @@ async function askedWhileClosing(marking: Marking, closesAt: "mark" | "cancelled
   const getWorkflowOwner = library.getWorkflowOwner.bind(library);
   library.checkIfCanceled = noting("cancelled", checkIfCanceled);
   library.getWorkflowOwner = noting("owner", getWorkflowOwner);
-  const db = { query: noting("mark", () => disowning.query("")) };
+  const db = { query: noting("mark", () => answering.query("")) };
   const ended = await outcome({ ...marking, db, reading: { ...marking.reading, closing: closing.signal } });
   Object.assign(library, { checkIfCanceled, getWorkflowOwner });
   return { asked, ended };
@@ -88,6 +88,7 @@ const scripts: Record<string, (marking: Marking) => Promise<unknown>> = {
     await askedWhileClosing(marking, "mark"),
     await askedWhileClosing(marking, "cancelled"),
   ],
+  closingRetried: marking => askedWhileClosing(marking, "cancelled", losingAnAnswer(disowning)),
   twice: async marking => {
     const store = postgresInterruptionStore(marking.db);
     const retried = await outcome({ ...marking, db: losingAnAnswer(marking.db) });

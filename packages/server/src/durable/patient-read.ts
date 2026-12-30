@@ -54,6 +54,8 @@ export async function readPatiently<T>(
     const pauseMs = schedule.soonMs[failures - 1] ?? schedule.slowMs * (0.5 + Math.random());
     await sleep(pauseMs, undefined, { signal: closing });
     await refuseCancelled(id);
+    // The library tries a check again for as long as the database is away, so a close lets none begin.
+    closing.throwIfAborted();
     await refuseLost(id);
   }
 }
