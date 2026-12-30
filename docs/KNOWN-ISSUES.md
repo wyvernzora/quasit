@@ -60,6 +60,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   with the room there is, since no account takes it. It bites only a journal that holds what no
   evaluation wrote, which takes the server's key. A fix would record in the result what ended the
   call.
+- **The times of a saved entry are trusted beyond what bounds them.** A repeated evaluation checks only
+  that a called task's end follows from the time of its entry, its limit and its caller's end
+  (`packages/core/src/journal/open-call.ts`). A root's end of `-1` or of a fraction passes, and so does a
+  called task's time that is a fraction or beyond the safe integers when its caller's end is the tighter
+  bound. The server's frames refuse all of these, so only a journal of another kind can hold them. A fix
+  would refuse a time that is not in whole milliseconds as the entry is read.
 
 ## Drivers
 
