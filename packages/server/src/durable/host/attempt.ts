@@ -1,5 +1,7 @@
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
+import type { Park } from "../workflow.js";
+
 import { refuseOver, type RunClock, timeOver } from "./clock.js";
 
 /** What holds for one attempt at a run. */
@@ -12,6 +14,8 @@ export interface Conditions {
   readonly late: Set<Promise<unknown>>;
   /** Rejects in a step of the run when another execution owns it, its time is over or the runs close. */
   readonly checkOwner: () => Promise<void>;
+  /** Leaves the run pending for the next launch. Called once nothing of the attempt can still act. */
+  readonly park: Park;
 }
 
 export interface Attempting {

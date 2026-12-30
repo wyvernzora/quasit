@@ -90,7 +90,8 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
   const drivers = { typescript: driverOf({ ...own, ...handlers }) };
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
-    discover: ({ closing, clock, late }) => discover({ graph, terms, limits, clock, late, ...server }, closing),
+    discover: ({ closing, clock, late, park }) =>
+      discover({ graph, terms, limits, clock, late, park, ...server }, closing),
     hostOf: (listing, { clock, stop }) => ({
       drivers,
       ...recordedTools(graph, terms, listing),

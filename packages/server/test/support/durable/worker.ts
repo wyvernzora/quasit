@@ -68,7 +68,7 @@ export async function reopenDurableWorker(
   const changing = changingBody(database);
   const evaluated = evaluatedBody(database, schedule);
   const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
-  const body: RunBody = (id, input, closing) => bodyOf(input)(id, input, closing);
+  const body: RunBody = (id, input, ...given) => bodyOf(input)(id, input, ...given);
   const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
   let runs: DurableRuns = await launch();
   return {

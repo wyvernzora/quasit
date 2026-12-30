@@ -2,6 +2,7 @@ import { AsyncResource } from "node:async_hooks";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
+import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
 import { readRunTime } from "../../../dist/durable/journal/workflow-time.js";
 import { savedSteps } from "../../../dist/durable/library.js";
@@ -29,7 +30,7 @@ export const bodyOf =
     const steps = await savedSteps(id);
     const time = await readRunTime(id);
     const discover = () => Promise.resolve([]);
-    await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover });
+    await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover, storing: workUnderWay() });
     const inStep = await DBOS.runStep(() => timeOrRefusal(id), { name: "step" });
     const child = await DBOS.startWorkflow(foreign)(id);
     const inForeign = await child.getResult();

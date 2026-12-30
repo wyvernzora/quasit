@@ -44,8 +44,8 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
       const graph = await graphOf(envelope, tasks);
       return {
         tasks,
-        discover: ({ closing, clock, late, checkOwner }) =>
-          discover({ ...live, clock, late, checkOwner, graph, limits }, closing),
+        discover: ({ closing, clock, late, checkOwner, park }) =>
+          discover({ ...live, clock, late, checkOwner, park, graph, limits }, closing),
         hostOf: (listing, { checkOwner, clock, stop }) => ({
           drivers: { typescript: driver },
           ...recordedTools(graph, terms, listing),

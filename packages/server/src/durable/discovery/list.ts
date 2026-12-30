@@ -8,7 +8,7 @@ import type { Listing, Terms } from "../frames/kinds.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
 import { stopsRun } from "../library.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { stayPending } from "../workflow.js";
+import type { Park } from "../workflow.js";
 
 import { askSource } from "./ask.js";
 
@@ -28,6 +28,8 @@ export interface Discovering {
   readonly clock: RunClock;
   /** Gets each request to a source, which can go on after the time that the sources have. */
   readonly late: Set<Promise<unknown>>;
+  /** Ends a discovery that the close cut off, once each such request has settled. */
+  readonly park: Park;
 }
 
 /**
@@ -57,7 +59,7 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
     }
   }
   await Promise.allSettled(discovering.late);
-  return stayPending();
+  return discovering.park();
 }
 
 async function listAll(discovering: Discovering, closing: AbortSignal) {

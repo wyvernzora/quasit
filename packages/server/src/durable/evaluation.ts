@@ -19,7 +19,7 @@ import { refuseLostInStep, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule, refuseStopped } from "./patient-read.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
-import { type RunBody, stayPending } from "./workflow.js";
+import type { RunBody, Storing } from "./workflow.js";
 
 export interface PreparedRun {
   /** The run as it was admitted. Its limits also size its records, so they are the same at every launch. */
@@ -56,7 +56,7 @@ export interface Evaluating {
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
-  return async (id, sealed, closing) => {
+  return async (id, sealed, closing, { park, storing }) => {
     const reading = { schedule, log, closing };
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
     const enteredAt = momentNow(time);
@@ -73,7 +73,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
-      const attempt = { id, keys, keyId: sealingKeyId(sealed), steps, closing, clock, late, checkOwner };
+      const attempt = { id, keys, keyId: sealingKeyId(sealed), steps, closing, clock, late, checkOwner, park, storing };
       return await evaluate(run, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {
@@ -81,7 +81,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       }
       // Whatever it is, the close may have made it.
       if (closing.aborted) {
-        await stayPending();
+        await park();
       }
       const line = lineOf(id, error);
       if (line) {
@@ -106,10 +106,11 @@ interface Attempt extends Conditions {
   /** The key that sealed the run's envelope. */
   readonly keyId: string;
   readonly steps: ReadonlyMap<number, string>;
+  readonly storing: Storing;
 }
 
 async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Attempt) {
-  const { id, keys, keyId, steps, closing, clock } = attempt;
+  const { id, keys, keyId, steps, storing, closing, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
     refuseOver(clock);
@@ -118,7 +119,7 @@ async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Att
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
-  const recording = { id, keys, keyId, maxBytes, steps };
+  const recording = { id, keys, keyId, maxBytes, steps, storing };
   const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
     (signal, stop) =>

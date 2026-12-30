@@ -94,6 +94,38 @@ export async function refuseCancelled(id: string) {
   await checked(async () => DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id));
 }
 
+/** How often it is looked whether the library has let go of an execution, of which it tells nobody. */
+const releasePollMs = 20;
+
+/**
+ * What tells when the library is done with the execution of the run that calls: once it has stored how that ended or
+ * failed to, or has let go of it since another execution owns the outcome, for which it can then wait for ever. That is
+ * never while the run still executes, so the run itself must not wait for it.
+ *
+ * Call this before the run awaits anything. The library has then just added the execution as the last one of its run,
+ * and nothing else tells it from another execution. It gives the execution its promise only once the run first waits.
+ */
+export function executionEnd(id: string) {
+  const running = DBOSExecutor.globalInstance?.systemDatabase.runningWorkflowMap;
+  const execution = running?.get(id)?.at(-1);
+  if (!running || !execution) {
+    throw new OutsideRunError("The library does not know of this execution of the run");
+  }
+  const isReleased = () => !running.get(id)?.includes(execution);
+  return async () => {
+    const released = Promise.withResolvers<undefined>();
+    const timer = setInterval(() => {
+      if (isReleased()) {
+        released.resolve(undefined);
+      }
+    }, releasePollMs).unref();
+    if (!isReleased()) {
+      await Promise.race([execution.promise, released.promise]);
+    }
+    clearInterval(timer);
+  };
+}
+
 /** The library would do the step's work and record nothing, record it in another run, or not know whose run to check. */
 export class OutsideRunError extends Error {
   override name = "OutsideRunError";

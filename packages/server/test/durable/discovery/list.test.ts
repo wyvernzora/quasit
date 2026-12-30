@@ -48,6 +48,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     clock,
     late: new Set(),
     checkOwner: () => checkInTime(checkOwner, { clock, closing: open }),
+    park: () => new Promise(() => undefined),
     ...rest,
   };
 }
@@ -353,16 +354,19 @@ it("a close stops the lists and leaves no answer, also not once they have ended"
   const { world, stopped, letGo } = lateSource();
   const closing = new AbortController();
   const settled = vi.fn();
-  discover(discovering(both, world), closing.signal).then(settled, settled);
+  const park = vi.fn(() => new Promise<never>(() => undefined));
+  discover(discovering(both, world, { park }), closing.signal).then(settled, settled);
   await setImmediate();
   closing.abort();
   await setImmediate();
   expect(stopped).toHaveBeenCalledOnce();
   expect(world.leases).toEqual({ acquired: 2, released: 1 });
   expect(clock.armed()).toBe(0);
+  expect(park).not.toHaveBeenCalled();
   letGo();
   await setImmediate();
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
+  expect(park).toHaveBeenCalledOnce();
   expect(settled).not.toHaveBeenCalled();
 });
 

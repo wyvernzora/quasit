@@ -1,13 +1,29 @@
+import { setImmediate } from "node:timers/promises";
+
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
-import { refuseCancelled, stopsRun } from "./library.js";
+import { workUnderWay } from "./closing.js";
+import { executionEnd, refuseCancelled, stopsRun } from "./library.js";
 import { safeFailure } from "./safe-failure.js";
 
 /**
  * What a run does with its input. It may call the library's steps, and is called again when the run is recovered.
- * `closing` aborts when the runs begin to close.
+ * `closing` aborts when the runs begin to close. A run that a close is to leave pending ends in the attempt's `park`,
+ * and any other settles. It does either only once nothing that it began can still act.
  */
-export type RunBody = (id: string, input: string, closing: AbortSignal) => Promise<string>;
+export type RunBody = (id: string, input: string, closing: AbortSignal, attempt: BodyAttempt) => Promise<string>;
+
+/** What a body tells of its attempt, which counts as under way until it has ended and all it counted is stored. */
+export interface BodyAttempt {
+  readonly park: Park;
+  readonly storing: Storing;
+}
+
+/** Never settles, and says that the attempt that calls it does nothing any more. */
+export type Park = () => Promise<never>;
+
+/** Counts each step whose body there is, until the library has stored it. */
+export type Storing = Pick<ReturnType<typeof workUnderWay>, "begin">;
 
 /** The library finds the workflow of a stored run by this name. */
 export const runWorkflowName = "run";
@@ -19,36 +35,50 @@ export const runWorkflowName = "run";
 export const maxRecoveryAttempts = 100;
 
 /** What the launch does with a run the library hands it. Set before each launch; a run keeps the one it began under. */
-let execute: (id: string, input: string) => Promise<string>;
+let execute: (id: string, input: string, ended: ExecutionEnd) => Promise<string>;
+
+type ExecutionEnd = ReturnType<typeof executionEnd>;
 
 /** Never settles, so that the run is still pending when the process ends and the next launch takes it up. */
-export const stayPending = () => new Promise<never>(() => undefined);
+const stayPending = () => new Promise<never>(() => undefined);
 
 /** Give the workflow its body, before a launch, and return what lets runs begin and what lets no more begin. */
 export function hostRuns(body: RunBody) {
+  const hosting = attemptsWith(body);
+  execute = hosting.execute;
+  return hosting;
+}
+
+/** The attempts of one launch at its runs, and which of them are under way. */
+export function attemptsWith(body: RunBody) {
   const { promise: ready, resolve } = Promise.withResolvers<undefined>();
   const closing = new AbortController();
   const { signal } = closing;
-  execute = async (id, input) => {
-    await ready;
-    if (!signal.aborted) {
-      await refuseCancelled(id).catch((error: unknown) => {
-        if (stopsRun(error)) {
-          throw error;
-        }
-        // The library stores and logs any other error that a workflow throws, its cause too. A close may have made it.
-        if (!signal.aborted) {
-          throw safeFailure(error);
-        }
-      });
+  const underWay = workUnderWay();
+  const attempt = async (id: string, input: string, ended: ExecutionEnd) => {
+    const end = underWay.begin();
+    const storing = workUnderWay();
+    const park = async () => {
+      await allStored(storing);
+      end();
+      return stayPending();
+    };
+    try {
+      await refuseCancelledAtFirst(id, signal);
+      // A close may have begun while that was asked.
+      return await (signal.aborted ? park() : body(id, input, signal, { park, storing }));
+    } finally {
+      // Not awaited, since the library stores the outcome only once it has it.
+      void allStored(storing).then(ended).then(end);
     }
-    // Also a close that began while that was asked.
-    if (signal.aborted) {
-      await stayPending();
-    }
-    return body(id, input, signal);
   };
   return {
+    underWay,
+    /** `ended` tells when the library is done with the execution, once that has returned or thrown. */
+    execute: async (id: string, input: string, ended: ExecutionEnd) => {
+      await ready;
+      return signal.aborted ? stayPending() : attempt(id, input, ended);
+    },
     letRunsBegin: () => {
       resolve(undefined);
     },
@@ -58,8 +88,34 @@ export function hostRuns(body: RunBody) {
   };
 }
 
+/**
+ * Wait until the steps of an attempt that has ended are stored. None is counted after the first turn. An attempt ends
+ * only once core's evaluation has settled, and by then every call has ended and no position is taken any more. So each
+ * step has its body, and is counted before the turn is over, or never has one, as it waits for a turn that no longer
+ * comes or was stopped, after which core gives none.
+ */
+async function allStored(storing: ReturnType<typeof workUnderWay>) {
+  await setImmediate();
+  await storing.stopped();
+}
+
+async function refuseCancelledAtFirst(id: string, closing: AbortSignal) {
+  try {
+    await refuseCancelled(id);
+  } catch (error) {
+    if (stopsRun(error)) {
+      throw error;
+    }
+    // The library stores and logs any other error that a workflow throws, its cause too. A close may have made it.
+    if (!closing.aborted) {
+      throw safeFailure(error);
+    }
+  }
+}
+
 /** The one workflow every run executes. It is registered when this file is loaded, so before any launch. */
-DBOS.registerWorkflow(async (input: string) => execute(String(DBOS.workflowID), input), {
-  name: runWorkflowName,
-  maxRecoveryAttempts,
-});
+const runWorkflow = async (input: string) => {
+  const id = String(DBOS.workflowID);
+  return execute(id, input, executionEnd(id));
+};
+DBOS.registerWorkflow(runWorkflow, { name: runWorkflowName, maxRecoveryAttempts });

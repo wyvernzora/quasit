@@ -6,6 +6,7 @@ import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
 import { decodeStepName, stepNames } from "../step-name.js";
+import type { Storing } from "../workflow.js";
 
 import { ceilingsFor } from "./ceilings.js";
 import { recordFrame } from "./record.js";
@@ -36,13 +37,14 @@ export interface RunRecording {
   readonly steps: ReadonlyMap<number, string>;
   /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
   readonly discover: () => Promise<readonly Listing[]>;
+  readonly storing: Storing;
 }
 
 /**
  * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }: RunRecording) {
+export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, storing }: RunRecording) {
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -50,7 +52,7 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }
   const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = Date.now();
-  const recordNew = refusingRepeats(steps, sealing);
+  const recordNew = refusingRepeats(steps, sealing, storing);
   const discovery = await recordNew(0, discoveryName, { kind: "discovery", path: "0" }, async () => ({
     at: discoveredAt,
     listing: await discover(),
@@ -81,7 +83,7 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }
  * have been made then. The library asks for neither as long as it answers with what was read before. It would store
  * whatever a step throws, so a refused step never ends, and the refusal comes out beside it.
  */
-function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSealing) {
+function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSealing, storing: Storing) {
   const steps = new Set(saved.keys());
   return <K extends FrameKind>(
     step: number,
@@ -97,7 +99,13 @@ function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSeali
       reject(new ReplayError(`An earlier attempt had reached the step ${String(step)}: ${head.kind} of ${head.path}`));
       return new Promise<never>(() => undefined);
     };
-    return Promise.race([recordFrame(name, head, writeNew, sealing), refused]);
+    const recorded = recordFrame(name, head, () => writeNew().finally(countStoring), sealing);
+    // Not before there is a body, since a step that is stopped before that never ends.
+    const countStoring = () => {
+      const end = storing.begin();
+      recorded.then(end, end);
+    };
+    return Promise.race([recorded, refused]);
   };
 }
 

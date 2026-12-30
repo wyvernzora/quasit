@@ -2,6 +2,7 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { Journal } from "@quasit/core";
 
+import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
 import { savedSteps } from "../../../dist/durable/library.js";
 
@@ -15,7 +16,15 @@ const recording = DBOS.registerWorkflow(
   async () => {
     const id = String(DBOS.workflowID);
     const steps = await savedSteps(id);
-    const recording = { id, keys: builtRing, keyId: "fake", maxBytes: 100_000, steps, discover };
+    const recording = {
+      id,
+      keys: builtRing,
+      keyId: "fake",
+      maxBytes: 100_000,
+      steps,
+      discover,
+      storing: workUnderWay(),
+    };
     const { journal } = await openJournal(recording);
     await use(journal);
   },
