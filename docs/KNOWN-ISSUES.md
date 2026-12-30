@@ -432,6 +432,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   it is as published again. It bites until the file is changed and changed back once they are read
   again; reverting the task takes it out. A fix would compare the draft's files with Published's once
   those are read.
+- **A limit's note about the server can be out of date.** The Limits panel compares with the
+  server's settings as the console last read them (`packages/web/src/task/page.tsx`), and keeps those
+  when a later read fails. With the server's limit changed elsewhere and the read after it failed, the
+  note names the old limit, or stays away under a new, lower one. It bites until the settings are read
+  again. A fix would show no note while the last read of the settings failed.
+- **A panel's field that is disabled while it has the focus keeps its state.** The Limits panel keeps
+  its fields, and the Contract panel its box for the whole file, until a blur leaves them
+  (`packages/web/src/task/limits/panel.tsx`, `packages/web/src/task/contract/panel.tsx`), and a field
+  that is disabled while focused gets none. When the server stops keeping a draft while someone types
+  there, a file that parses stays shown as one disabled box, and a cleared limit's field stays, until
+  the tab is shown again. Nothing is written or lost. A fix would drop that state once the file's
+  draft is off.
 - **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
   line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
   for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes
@@ -582,6 +594,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   body that is neither JSON nor empty, a `TypeError` thrown while an answer's JSON is read, a body
   that fails to arrive on a refused answer or for a reason other than the deadline, and how long the
   deadline of a `POST` without a body is. A change to one of those passes the suite.
+- **What the Limits and Contract panels decide to show has no test.** Which hint a limit's field
+  has, when the Contract panel's chip is hidden, which fields and which box stay while they have the
+  focus, and that a failed read of Published's files stands over the draft's file are decided in the
+  views (`packages/web/src/task/limits/panel.tsx`, `contract/panel.tsx`, `manifest/file.tsx`,
+  `manifest/focus.ts`), which no test renders. A change to one of them passes the suite, as does one
+  that loses Published's text of a file the draft holds, in `manifest/read.ts`. A fix would move those
+  decisions into functions without a view and test them.
 - **Some request details of the console have no test.** The cursor of a task's history pages
   (`packages/web/src/task/history/use-pages.ts`), the commit of a commit's files
   (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
