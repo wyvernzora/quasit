@@ -645,6 +645,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
   later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
   `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
+- **Five tests of a durable run's sources depend on the order of the test files.** They look for the
+  word `sentinel` in all of the database that the durable tests share
+  (`packages/server/test/durable/discovery/run.test.ts`), and
+  `packages/server/test/durable/stored-content.test.ts` leaves that word there on purpose. If Vitest
+  runs that file first, as it can after a run in which it failed, the five fail. A fix would give each
+  of them a word of its own.
+- **Some of how a durable run's time is read has no test.** The read asks the library for the run by
+  its ID, its workflow's name and the application, without its input and result
+  (`packages/server/src/durable/journal/workflow-time.ts`). A change that drops the name or the
+  application, or that loads the input and the result too, passes the suite, as does one that takes
+  the stored deadline for the one the attempt was given, which the read compares. A fix would look at
+  what the read asks for, and read after an operator's resume from the attempt that it overtook. The
+  clock made of that time (`packages/server/src/durable/host/clock.ts`) has no test with a claim, a
+  cap or a system clock of zero.
 - **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
   edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
   produces. The check in `packages/api/scripts/generate.mjs` does look for it.
