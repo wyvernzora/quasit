@@ -264,7 +264,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
   over the row below it and neither can be read. It bites a task with one long error and a note or
   two. A fix would keep the rows from shrinking, as the strip scrolls
-  (`packages/web/src/task/code/problems-strip.tsx`).
+  (`packages/web/src/task/code/problems-strip.tsx`); the rows of the console's design shrink the same
+  way, so that fix departs from it.
 - **A description of several lines is edited as one line.** The field in a task's header shows its
   line breaks as spaces, and saving a change writes it so. It bites a description written as a block
   or with line breaks in quotes; the Code tab still edits it as it is. A fix would give such a
