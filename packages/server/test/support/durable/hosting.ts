@@ -11,6 +11,7 @@ import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
 import { openDurableRuns } from "../../../dist/durable/runs.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
+import type { Queryable } from "../../../dist/store/queryable.js";
 import { postgresTaskRevisionStore } from "../../../dist/store/task-revisions/store.js";
 import { fakeKey } from "../fake-key.ts";
 import { databaseUrl } from "../store/admin.ts";
@@ -36,6 +37,10 @@ export interface HostedOptions {
   readonly refuses?: string;
   /** The alias of the calls that the tasks of this host never come to make. */
   readonly holdsBefore?: string;
+  /** No run of this host hears that it was marked as interrupted. */
+  readonly holdsAfterMark?: boolean;
+  /** No run of this host hears that its step of this number was stored. */
+  readonly holdsAfterStep?: number;
 }
 
 /** How long a query of the host's own stores may take. */
@@ -44,7 +49,7 @@ export const statementTimeoutMs = 1_000;
 /** Open the server's own host of durable runs on a database that has the server's tables. */
 export async function openHostedWorker(database: string, options: HostedOptions = {}) {
   const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20 } = options;
-  const { refuses, holdsBefore } = options;
+  const { refuses, holdsBefore, holdsAfterMark = false, holdsAfterStep } = options;
   const url = databaseUrl(database);
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
@@ -60,7 +65,7 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
   const host = {
     keys: isRotated ? rotatedRing : builtRing,
-    db: pool,
+    db: holdsAfterMark ? unanswering(pool) : pool,
     revisions: { read },
     connections: { acquire: () => counted(holder.acquire(), leases) },
     keyValues: postgresKeyValueStore(pool),
@@ -81,6 +86,9 @@ export async function openHostedWorker(database: string, options: HostedOptions 
     });
   let runs = await launch();
   countSteps(asked);
+  if (holdsAfterStep !== undefined) {
+    holdAfterStep(holdsAfterStep);
+  }
   return {
     database,
     runs: () => runs,
@@ -93,12 +101,37 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
 }
 
-/** Count what the library that is launched reads and begins of its runs' steps. */
-function countSteps(asked: { saved: number; begun: number }) {
+/** Carries out each statement and never says so. */
+const unanswering = (db: Queryable): Queryable => ({
+  query: async (text, values) => {
+    await db.query(text, values);
+    return new Promise(() => undefined);
+  },
+});
+
+/** Never say that a step of this number was stored. */
+function holdAfterStep(held: number) {
+  const library = launchedLibrary();
+  const store = library.recordOperationResult.bind(library);
+  library.recordOperationResult = async (id, step, ...rest) => {
+    await store(id, step, ...rest);
+    if (step === held) {
+      await new Promise(() => undefined);
+    }
+  };
+}
+
+function launchedLibrary() {
   const library = DBOSExecutor.globalInstance?.systemDatabase;
   if (!library) {
     throw new Error("The library is not launched");
   }
+  return library;
+}
+
+/** Count what the library that is launched reads and begins of its runs' steps. */
+function countSteps(asked: { saved: number; begun: number }) {
+  const library = launchedLibrary();
   const readAll = library.getAllOperationResults.bind(library);
   library.getAllOperationResults = (...given) => {
     asked.saved += 1;
