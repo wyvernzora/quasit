@@ -257,8 +257,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   needs to word the error. A fix would have the server send that directory with the message.
 - **The Problems strip can count an error that was repaired on disk.** While the check stops at
   another directory that does not load, the strip takes a task's own error from the list of tasks.
-  On a working tree, a task repaired on disk can show its old error as current for the moment between
-  the check's answer and the list's. A fix would not take the list as current while it is read again
+  On a working tree, a task repaired on disk can show its old error as current from the check's
+  answer until the list of tasks is read again, which can be long after. A fix would not take the
+  list as current while it is read again, and would read it with the check
   (`packages/web/src/tasks/working.ts`).
 - **A long problem runs into the next one in the Problems strip.** The strip has a height of its own
   and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
@@ -283,6 +284,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   as it is while the workspace is busy. The field says the description was not changed; the server's
   draft holds it, and the revert waits to be sent again. A fix would word that case for what is
   stored.
+- **A description typed back can close its field over another window's newer one.** A save writes
+  nothing when the file, as this window holds the draft, already has the text typed. Another window
+  can have stored a newer description since this one read the draft. Typing the older text back and
+  saving then closes the field without a request or a word, and the draft keeps the newer one. It
+  bites two windows on one task's description. A fix would read the draft before comparing
+  (`packages/web/src/task/description/save.ts`).
+- **The toast about a description that was not saved can be wrong.** When another commit is deployed
+  while a description's field holds text typed and not stored, the field goes and a toast says "The
+  description of <task> was not saved." Three cases differ. A save whose answer was lost may have
+  stored the text, and the toast says the same. A letter typed and deleted again counts as typed, so
+  the toast comes though nothing was lost. And when the new commit has no such task any more, the
+  field goes without a toast. Each needs a publish from another window at that moment
+  (`packages/web/src/task/description/line.tsx`). A fix would say "may not be saved", compare the
+  text with what the field opened with, and speak when the task is gone too.
 - **A cancelled replay goes on running on the server.** The server cannot stop a run, so cancelling
   the replay of a saved case in the page only stops watching it. Cancelling and starting again
   several times leaves several runs going at once, and the server has no cap on them. Each keeps
@@ -581,6 +596,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `manifest/focus.ts`), which no test renders. A change to one of them passes the suite, as does one
   that loses Published's text of a file the draft holds, in `manifest/read.ts`. A fix would move those
   decisions into functions without a view and test them.
+- **What a description's field and the Problems strip decide has no test.** No test renders a view.
+  So these changes pass the suite: typing that does not mark the text as not saved, a refused save
+  that does not mark it again, the text sent with the blanks around it
+  (`packages/web/src/task/description/line.tsx`), and a strip that says "Reading the check…"
+  whenever it has no heading (`packages/web/src/task/code/problems-strip.tsx`), which is the fault
+  that strip had. A fix would move those decisions into functions without a view and test them.
 - **Some request details of the console have no test.** The cursor of a task's history pages
   (`packages/web/src/task/history/use-pages.ts`), the commit of a commit's files
   (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
