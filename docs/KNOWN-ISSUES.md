@@ -220,6 +220,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the
   database is silent, and the close of the server waits for it. The server does not use this code
   yet. A fix would limit the query in the database or end its session at the close.
+- **A request to a durable run's source does not remove its listener for the end of its time.** When
+  a source answers in time, the listener that waited for the time's end or the close stays on its
+  signal (`whenAborted` in `packages/server/src/durable/discovery/ask.ts`). In one probe on Node 24
+  the signals of a hundred answered requests stayed reachable until the close's signal aborted. How
+  long they stay in a server that runs on was not measured. The server does not use this code yet. A
+  fix would remove the listener once the request has settled.
 - **A durable run waits for the checks of its owner before its tasks for as long as they take.**
   Those between the reads that a run needs and after its saved steps are read
   (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are
@@ -647,6 +653,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   three calls at once and is killed leaves one. A fault that drops the saved positions after a second
   gap, as four calls at once leave, passes `packages/server/test/durable/evaluation.test.ts`. A fix
   would give the test's task a fourth call.
+- **A test of a durable run's discovery gives the check of the owner a signal that never closes.**
+  `discovering` in `packages/server/test/durable/discovery/list.test.ts` hands that check the open
+  signal whatever signal the discovery gets, where the server hands it the closing one. So "a run
+  that another execution took is left to it, also when the lists are closed meanwhile" does not show
+  what the check does when the close and the library's error come together. A fix would give the
+  fixture the signal of the test.
 - **Some rare paths of the console's sender have no test.** In `packages/web/src/api/client.ts`: a
   body that is neither JSON nor empty, a `TypeError` thrown while an answer's JSON is read, a body
   that fails to arrive on a refused answer or for a reason other than the deadline, and how long the
