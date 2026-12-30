@@ -90,13 +90,24 @@ export class RunBudget {
       this.deadline.check();
     }
     onDebit?.(amount);
+    this.debit(key, amount);
+    this.deadline.check();
+  }
+
+  /**
+   * Take the amount from this account and every one above it, whatever their clocks say, and end those that lack it.
+   * Answers whether all had it.
+   */
+  debit(key: Meter, amount: number) {
+    let hadRoom = true;
     for (const account of this.#accounts) {
       if (amount > account.#left[key]) {
+        hadRoom = false;
         account.deadline.exhaust(key);
       }
       account.#left[key] -= amount;
     }
-    this.deadline.check();
+    return hadRoom;
   }
 
   reserveModelRequest() {

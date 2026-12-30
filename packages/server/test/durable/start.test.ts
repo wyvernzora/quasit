@@ -27,7 +27,7 @@ durableTest("a start resolves once the run is stored, with everything it was giv
     name: "run",
     queue_name: "runs",
     application_name: "quasit",
-    application_version: engineEpoch,
+    application_version: "engine-2",
     workflow_timeout_ms: "123000",
     attributes: run.attributes,
   });

@@ -110,6 +110,12 @@ export class Replay {
     }
   }
 
+  /** Stop, since the saved result of the call at `path` cannot be its own. */
+  refuse(path: string): never {
+    this.#stop(new ReplayError(`What a saved result was charged is not what its call costs: result of ${path}`));
+    throw cancelled();
+  }
+
   /** The result of the evaluation, or else what stopped it, whatever a task made of that. */
   async conclude<T>(evaluation: Promise<T>): Promise<T> {
     const [ended] = await Promise.allSettled([unlessAborted(evaluation, this.signal)]);

@@ -113,6 +113,9 @@ function reporting(invocation: Invocation): Invocation {
   report();
   return {
     ...invocation,
+    get limits() {
+      return invocation.limits;
+    },
     call: (alias, input) => {
       const reply = invocation.call(alias, input);
       void reply.then(report, report);

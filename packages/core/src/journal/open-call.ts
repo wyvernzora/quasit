@@ -4,6 +4,7 @@ import { snapshotJson } from "../snapshot-json.js";
 
 import { outcomeOf } from "./outcome.js";
 import type { CallOutcome, JournalStep, Refusal } from "./port.js";
+import { type AnswerCharge, chargeSaved } from "./saved-charge.js";
 import type { Turns } from "./turns.js";
 
 type Run = () => Promise<JsonObject>;
@@ -14,8 +15,8 @@ interface Sent {
   /** A task can send any JSON value, a scalar included, which its target's contract then refuses. */
   readonly input?: JsonObject;
   readonly refusal?: Refusal;
-  /** What the answer of a host tool has been charged, once the call has ended. Absent if the call cannot run. */
-  readonly answerBytes?: () => number;
+  /** What the answer of a host tool costs. Absent if the call cannot run. */
+  readonly answer?: AnswerCharge;
 }
 
 type EndCall = (run: Run) => Promise<CallOutcome>;
@@ -35,7 +36,7 @@ export function openCall(
   turns: Turns,
   path: string,
   target: Parameters<typeof callIdentity>[0],
-  { input, refusal, answerBytes = () => 0 }: Sent,
+  { input, refusal, answer }: Sent,
 ): OpenCall {
   const { mode, ...identity } = callIdentity(target);
   const { name, revision } = identity;
@@ -45,7 +46,7 @@ export function openCall(
   const place = { path, subject: { ...versioned, ...details, ...(refusal && { refusal }) } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
   const { isSaved, end } =
-    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place, answerBytes);
+    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place, answer);
   return {
     isSaved,
     end: async run => {
@@ -67,19 +68,23 @@ function taskClose(turns: Turns, { path, subject }: Place): EndCall {
   };
 }
 
-/** The effect happens inside the write of its result, so a saved result means that nothing runs. */
-function hostResult(turns: Turns, place: Place, answerBytes: () => number): OpenCall {
+/** The effect happens inside the write of its result, so a saved result means that nothing runs, and is only charged. */
+function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined): OpenCall {
   const turn = Promise.withResolvers<Run>();
   let effect: Promise<CallOutcome> | undefined;
   const result = turns.replay.take({ ...place, kind: "result" }, async () => {
     effect = outcomeOf(await turn.promise);
     const outcome = await effect;
-    return { ...outcome, chargedBytes: answerBytes() };
+    return { ...outcome, chargedBytes: answer?.chargedBytes() ?? 0 };
   });
   const end: EndCall = async run => {
     turn.resolve(run);
     try {
-      return await turns.settle(place.path, result);
+      const body = await turns.settle(place.path, result);
+      if (result.isSaved && !chargeSaved(body, answer)) {
+        turns.replay.refuse(place.path);
+      }
+      return body;
     } finally {
       // An evaluation that stopped leaves the write unsettled, but its tool may still be running.
       await effect;

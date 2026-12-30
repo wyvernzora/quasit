@@ -373,14 +373,21 @@ A repeated evaluation keeps these promises:
 - A failed call is saved as its code, its message, cut to 1,024 characters, and the text the tool
   [reported](#tool-errors), if any. The task gets the failure from that, the first time too, so it
   takes the same branch when it is repeated.
-- A saved result also has `chargedBytes`, what its answer was charged: the bytes of the output, also of
+- What the run spent is spent again. A saved result is charged its `chargedBytes` once, right before the
+  task gets it, and all else is charged as it happens again. So every limit but `timeoutMs` refuses the
+  same call or stops the same task, also one that ended exactly at its limit.
+- A saved result has `chargedBytes`, what its answer was charged: the bytes of the output, also of
   one that broke the tool's contract or was over a limit, or of the reported text. It is zero where
   nothing was charged, and the largest safe integer for an output that counts more bytes than that.
   The task gets none of this, and a task's close has no such member, since a repeated evaluation
   charges what the task does as it does it again.
+- How a saved result ended is trusted. Only its charge is checked: against the output or the reported
+  text that it holds, and, if it is not zero, by whether it finds room exactly where the call did not end
+  with `limit`.
 - An evaluation that is no longer the same one stops with a `ReplayError`, which no task can catch:
-  when a name differs, or when something is saved that the evaluation cannot reach. When the journal
-  itself fails, the evaluation stops with the journal's own error.
+  when a name differs, when something is saved that the evaluation cannot reach, or when a saved result
+  cannot have cost what it says. When the journal itself fails, the evaluation stops with the journal's
+  own error.
 
 A step's name covers the version of this order (`journalProtocol`), the call's path, the kind of
 step and its subject, whose members are:
@@ -427,9 +434,8 @@ It does not promise more than that:
 - A tool that did its work without its result being saved is called again.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
-- Limits and deadlines are not replayed. Saved outputs are not charged again and time starts anew,
-  so a repeated evaluation can reach a limit at another call, or not at all. It stops with a
-  `ReplayError` if that leads elsewhere than what is saved.
+- Deadlines are not replayed. Time starts anew, so a repeated evaluation can reach a deadline at another
+  call, or not at all. It stops with a `ReplayError` if that leads elsewhere than what is saved.
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.

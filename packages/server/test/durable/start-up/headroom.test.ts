@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { engineEpoch } from "../../../dist/durable/library.js";
 import { asAdmin, randomName } from "../../support/store/database.js";
 import { durableProcess } from "../../support/durable/child.ts";
 import { storedRun } from "../../support/durable/recorded.ts";
@@ -9,9 +10,9 @@ it("a launch that could spend the last attempt of a run holds and names it, and 
   const first = durableProcess();
   await first.ask("open", database);
   const unfinished = [
-    { id: "pending", status: "PENDING", attempts: 100, epoch: "engine-1" },
-    { id: "queued", status: "ENQUEUED", attempts: 100, epoch: "engine-1" },
-    { id: "earlier", status: "PENDING", attempts: 99, epoch: "engine-1" },
+    { id: "pending", status: "PENDING", attempts: 100, epoch: engineEpoch },
+    { id: "queued", status: "ENQUEUED", attempts: 100, epoch: engineEpoch },
+    { id: "earlier", status: "PENDING", attempts: 99, epoch: engineEpoch },
     { id: "other", status: "PENDING", attempts: 100, epoch: "old" },
   ];
   for (const { id } of unfinished) {

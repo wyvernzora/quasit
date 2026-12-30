@@ -162,9 +162,12 @@ function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number)
 function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alias, target, input }: AdmittedCall) {
   if (!("task" in target)) {
     const { charge, chargedBytes } = byteCharge();
+    // An answered task has an account of its own, which its input was charged to as well.
+    const ownRoom = (target.limits?.maxBytes ?? Infinity) - input.bytes;
+    const debit = (bytes: number) => budget.debit("maxBytes", bytes) && bytes <= ownRoom;
     return {
       run: hostRun({ budget, onUncertainEffect: undefined, charge }, alias, target, input),
-      answerBytes: chargedBytes,
+      answer: { chargedBytes, debit },
     };
   }
   const run = async () => {

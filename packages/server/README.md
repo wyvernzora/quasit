@@ -516,7 +516,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 - A run that fails ends with its code, once its tasks and tools have stopped.
 - A run that is no longer the evaluation its journal holds ends as `internal`, before any new tool runs.
   The body then logs `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` with the
-  `runId` and a `reason`. That names the first step that differs by its position, kind and path. It names
+  `runId` and a `reason`. That names the first step that differs by its position, kind and path, or the
+  result whose [charge](../core/README.md#evaluating-a-run-against-a-journal) cannot be its call's. It names
   none when the saved steps do not begin with the discovery, or when the evaluation ends without
   reaching all of them. The library stores only `internal`.
 - A run that any other error ends, such as a refused record or a failure of the database, is logged as

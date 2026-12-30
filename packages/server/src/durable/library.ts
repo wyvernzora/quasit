@@ -9,7 +9,7 @@ import { localChangePool } from "./local-change.js";
  * What an unfinished run can be replayed by. Only a process of the epoch a run was started in executes it, so change
  * this when a change to the engine would replay one differently.
  */
-export const engineEpoch = "engine-1";
+export const engineEpoch = "engine-2";
 
 /** Recovery takes over the runs of the executor of the same name, so it stays the same across restarts. */
 const executorName = "quasit-server";
