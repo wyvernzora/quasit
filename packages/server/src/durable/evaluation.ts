@@ -105,7 +105,7 @@ interface Attempt extends Conditions {
   readonly keys: KeyRing;
   /** The key that sealed the run's envelope. */
   readonly keyId: string;
-  readonly steps: Map<number, string>;
+  readonly steps: ReadonlyMap<number, string>;
 }
 
 async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Attempt) {

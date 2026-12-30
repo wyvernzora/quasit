@@ -22,9 +22,14 @@ const recording = DBOS.registerWorkflow(
   { name: "recording" },
 );
 
+/** Do `work` with the journal of every attempt from now on. */
+export const useJournals = (work: typeof use) => {
+  use = work;
+};
+
 /** Do `work` with the journal of a new run, inside the run. */
 export async function withJournal(id: string, work: (journal: Journal) => Promise<void>) {
-  use = work;
+  useJournals(work);
   const run = await DBOS.startWorkflow(recording, { workflowID: id })();
   await run.getResult();
 }

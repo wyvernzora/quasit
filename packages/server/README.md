@@ -2635,7 +2635,9 @@ read from the configuration, and no run that it serves goes through them.
   with the discovery with core's `ReplayError`. A record is refused outside its own run, where the library
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
   library stopped, since another attempt may own the run by then. What is recorded after a close began
-  is stored until all of the run has stopped.
+  is stored until all of the run has stopped. If the library ever asks for a step that was among the saved
+  names, or for the result of a call whose open was, the call is not made and nothing is stored. The run
+  then ends as one that is not repeatable.
 - **The journal's ceilings.** They follow from `L`, the most bytes that core lets a value of the run
   have, or the bytes of the root's input when that is more, since core records the input before it
   charges it: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.

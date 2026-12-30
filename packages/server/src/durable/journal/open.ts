@@ -1,6 +1,7 @@
 import { type Journal, journalProtocol, ReplayError } from "@quasit/core";
 
-import type { FrameBodies, Listing } from "../frames/kinds.js";
+import type { FrameBodies, FrameKind, Listing } from "../frames/kinds.js";
+import type { FrameHead, FrameSealing } from "../frames/seal.js";
 import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
@@ -31,8 +32,8 @@ export interface RunRecording {
   readonly keyId: string;
   /** The most bytes any value of the run may have, as core counts them. */
   readonly maxBytes: number;
-  /** The names of the steps that earlier attempts saved, by their number. It is used up. */
-  readonly steps: Map<number, string>;
+  /** The names of the steps that earlier attempts saved, by their number. */
+  readonly steps: ReadonlyMap<number, string>;
   /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
   readonly discover: () => Promise<readonly Listing[]>;
 }
@@ -45,27 +46,25 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
-  steps.delete(0);
   const ceilings = ceilingsFor(maxBytes);
   const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = Date.now();
-  const discovery = await recordFrame(
-    discoveryName,
-    { kind: "discovery", path: "0" },
-    async () => ({ at: discoveredAt, listing: await discover() }),
-    sealing,
-  );
+  const recordNew = refusingRepeats(steps, sealing);
+  const discovery = await recordNew(0, discoveryName, { kind: "discovery", path: "0" }, async () => ({
+    at: discoveredAt,
+    listing: await discover(),
+  }));
   const { guard, revoke } = whileOwned();
   const journal: Journal = {
-    saved: new Map(Array.from(steps, ([step, name]) => [step - 1, name])),
+    saved: new Map([...steps].filter(([step]) => step !== 0).map(([step, name]) => [step - 1, name])),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
-    record: (_position, name, { kind, path }, write) =>
+    record: (position, name, { kind, path }, write) =>
       guard(() => {
         // Now, since the write waits for the call's turn.
         const at = Date.now();
         const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
-        return recordFrame(name, { kind, path }, timed, sealing);
+        return recordNew(position + 1, name, { kind, path }, timed);
       }),
   };
   return {
@@ -74,6 +73,31 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }
     discovery,
     /** Refuse every later record: another attempt may own the run now. One under way goes on. */
     revoke,
+  };
+}
+
+/**
+ * Lets a step be written only if no earlier attempt saved it or, for a result, the open right before it, whose call may
+ * have been made then. The library asks for neither as long as it answers with what was read before. It would store
+ * whatever a step throws, so a refused step never ends, and the refusal comes out beside it.
+ */
+function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSealing) {
+  const steps = new Set(saved.keys());
+  return <K extends FrameKind>(
+    step: number,
+    name: string,
+    head: FrameHead<K>,
+    write: () => Promise<FrameBodies[K]>,
+  ) => {
+    const { promise: refused, reject } = Promise.withResolvers<never>();
+    const writeNew = () => {
+      if (!steps.has(step) && !(head.kind === "result" && steps.has(step - 1))) {
+        return write();
+      }
+      reject(new ReplayError(`An earlier attempt had reached the step ${String(step)}: ${head.kind} of ${head.path}`));
+      return new Promise<never>(() => undefined);
+    };
+    return Promise.race([recordFrame(name, head, writeNew, sealing), refused]);
   };
 }
 
