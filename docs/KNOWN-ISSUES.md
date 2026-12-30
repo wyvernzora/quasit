@@ -209,6 +209,26 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   library tries again, so a limit on one query or connection does not end the wait, and the discovery
   goes on past its time until the check is answered. The server does not use this code yet. A fix would
   give the check a time of its own, after which the attempt ends without an outcome.
+- **A check of a durable run's owner that is under way does not end when the server closes.** The DBOS
+  SDK tries a query again for as long as the connection fails, and inside a workflow nothing cuts that
+  short. So when the database goes away during a check, the marking of an interrupted run
+  (`packages/server/src/durable/interruption/mark.ts`) or a read that is tried again after a pause
+  (`packages/server/src/durable/patient-read.ts`) waits past a close until the database is back or the
+  process ends. The marking begins nothing once it has seen the close, and a mark that was made stays.
+  Any other read that is tried again looks at the close during its pause and between its two checks, but
+  not before it reads again, so a close that comes while the owner is checked lets one more read begin.
+  The server does not use this code yet. A fix would give the wait for a check an end of its own, after
+  which the attempt ends without an outcome, and look at the close before each read.
+- **The scan for a durable run's unanswered calls does not check that its saved steps form a tree.**
+  `unansweredCalls` (`packages/server/src/durable/interruption/scan.ts`) checks each step's name and
+  that a result follows its own open, but not that a call's task was opened before it and is still open,
+  or that a path is opened once. Saved steps that no attempt can have written are then not refused:
+  a call without its root task, a call after its task's close, or two opens of one path that are not
+  side by side. Where such a call has no saved result it is counted as unanswered, and where it has
+  one the steps pass as sound. Such a run would end as interrupted where it should fail as one that
+  cannot be repeated. The server does not use this code yet. A fix would follow the open tasks while
+  scanning. Core refuses such steps when it evaluates the run again, since each step it then takes
+  must have the name that is saved at its position.
 - **A system clock that is set moves the end of the time a durable run's sources have.** After the
   first check of its owner the discovery compares the wall clock with the moment its time ends
   (`packages/server/src/durable/discovery/list.ts`). A clock that jumps past that moment during the
@@ -694,6 +714,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   checks the owner again at each write. The code does all of these rightly. A fix would count the texts
   parsed when a later row has a wrong digest, compare a hosted run's recorded grants and depth with its
   envelope, and count the records of a journal after such an error.
+- **Some details of the mark of an interrupted durable run have no test.** These changes pass the suite:
+  in `packages/server/src/durable/interruption/mark.ts`, a time stored with a fraction of a millisecond,
+  another text in the line that is logged while the mark waits for the database, and a query sent for a
+  caller that is not the run before it is refused; in `packages/server/src/store/interruptions/store.ts`,
+  a read that does not check that its run ID is valid text; and in `packages/server/src/store/schema.ts`,
+  a table that refuses the largest position its column can hold. The code does all of these rightly. A
+  fix would compare the stored time with its whole part, collect the logged lines, count the queries of a
+  refused caller, read by an ID with a NUL, and store a mark at that position.
 - **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
   edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
   produces. The check in `packages/api/scripts/generate.mjs` does look for it.
