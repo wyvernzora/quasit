@@ -223,14 +223,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   cannot be repeated. The server does not use this code yet. A fix would follow the open tasks while
   scanning. Core refuses such steps when it evaluates the run again, since each step it then takes
   must have the name that is saved at its position.
-- **A system clock that is set moves the end of the time a durable run's sources have.** After the
-  first check of its owner the discovery compares the wall clock with the moment its time ends
-  (`packages/server/src/durable/discovery/list.ts`). A clock that jumps past that moment during the
-  check has every source recorded as `unavailable` though none was asked, and the run keeps that record.
-  A clock set back during the check, with a timer that is late as well, has the sources asked after
-  the time ended; what they answer is true and is recorded as listed. A run without any time asks
-  nothing either way. The server does not use this code yet. A fix would measure the time with a clock
-  that only goes forward at its own pace.
 - **A source that holds the process does not keep the next from being asked.** The sources of a
   durable run are asked one after the other without a look at the clock between them
   (`packages/server/src/durable/discovery/list.ts`), so if asking one keeps the process busy past the
@@ -243,11 +235,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **A durable run gets its whole time again at each attempt.** The time that its sources take to list
-  their tools, at most 30 seconds, is not taken from its `timeoutMs`, and core starts its timer anew
-  each time the run is taken up (`packages/server/src/durable/evaluation.ts`). A run that is restarted
-  often can go on for longer than its limit, up to the time that the library gives it. The server does
-  not use this code yet. A fix would record when the run began and give an attempt what is left.
+- **Core gives a durable run its whole time again at each attempt.** What is left of the run's time bounds
+  only what comes before its tasks begin. Core starts a timer of its own each time the run is taken up
+  (`packages/server/src/durable/evaluation.ts`), so a run that is restarted often can go on for longer than
+  its limit, up to the time that the library gives it. The server does not use this code yet. A fix would
+  give core what is left.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has

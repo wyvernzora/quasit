@@ -1,5 +1,15 @@
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
+import type { RunClock } from "./clock.js";
+
+/** What holds for one attempt at a run. */
+export interface Conditions {
+  /** Aborts when the runs close. */
+  readonly closing: AbortSignal;
+  /** What is left of the run's time. */
+  readonly clock: RunClock;
+}
+
 export interface Attempting {
   /** Aborts when the runs close. */
   readonly closing: AbortSignal;

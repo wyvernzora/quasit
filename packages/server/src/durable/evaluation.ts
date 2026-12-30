@@ -6,10 +6,12 @@ import { encodeJson } from "./encode-json.js";
 import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
 import { sealFrame } from "./frames/seal.js";
-import { settle, type Stop } from "./host/attempt.js";
+import { type Conditions, settle, type Stop } from "./host/attempt.js";
+import { momentNow, refuseOver, runClock, type TimeSource } from "./host/clock.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
 import { awaitSavedSteps } from "./journal/saved-steps.js";
+import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
 import { refuseLost, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule } from "./patient-read.js";
@@ -26,7 +28,7 @@ export interface PreparedRun {
    * Ask the sources of the run's tools. It is called only while no attempt has recorded what they answered, and must not
    * settle once `closing` aborts.
    */
-  readonly discover: (closing: AbortSignal) => Promise<readonly Listing[]>;
+  readonly discover: (conditions: Conditions) => Promise<readonly Listing[]>;
   /** What the run is evaluated with, from what its sources answered the first attempt. */
   readonly hostOf: (listing: readonly Listing[], stop: Stop) => Omit<EvaluationHost, "tasks" | "limits">;
 }
@@ -39,19 +41,25 @@ export interface Evaluating {
   readonly log: (entry: LogEntry) => void;
   /** When a read that a run needs before it begins is tried again. Anything but the default is for tests. */
   readonly schedule?: ReadSchedule;
+  /** Anything but the system's is for tests. */
+  readonly time?: TimeSource;
 }
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
-export function evaluatingBody({ keys, prepare, log, schedule = readSchedule }: Evaluating): RunBody {
+export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
   return async (id, envelope, closing) => {
     const reading = { schedule, log, closing };
+    // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
+    const enteredAt = momentNow(time);
     let prepared: PreparedRun | undefined;
     try {
+      const runTime = await awaitRunTime(id, reading);
       prepared = await prepare(id, envelope, reading);
+      const clock = runClock(runTime, await timeoutsOf(prepared), time, enteredAt);
       const steps = await awaitSavedSteps(id, reading);
       // The steps are those of another attempt if one took the run over while they were read.
       await refuseLost(id);
-      return await evaluate(prepared, { id, keys, keyId: sealingKeyId(envelope), steps, closing });
+      return await evaluate(prepared, { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock });
     } catch (error) {
       if (stopsRun(error)) {
         throw error;
@@ -69,22 +77,31 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule }: 
   };
 }
 
-interface Attempt {
+async function timeoutsOf({ envelope, tasks }: PreparedRun) {
+  const hostMs = envelope.limits.timeoutMs;
+  const root = (await tasks.snapshot()).tasks.get(envelope.task);
+  return { hostMs, rootTaskMs: root?.manifest.limits?.timeoutMs ?? hostMs };
+}
+
+interface Attempt extends Conditions {
   readonly id: string;
   readonly keys: KeyRing;
   /** The key that sealed the run's envelope. */
   readonly keyId: string;
   readonly steps: Map<number, string>;
-  readonly closing: AbortSignal;
 }
 
 async function evaluate({ envelope, tasks, discover, hostOf }: PreparedRun, attempt: Attempt) {
-  const { id, keys, keyId, steps, closing } = attempt;
+  const { id, keys, keyId, steps, closing, clock } = attempt;
+  if (steps.size === 0) {
+    // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
+    refuseOver(clock);
+  }
   const { limits, ...run } = envelope;
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
-  const recording = { id, keys, keyId, maxBytes, steps, discover: () => discover(closing) };
+  const recording = { id, keys, keyId, maxBytes, steps, discover: () => discover(attempt) };
   const { journal, discovery, revoke } = await openJournal(recording);
   const output = await settle(
     (signal, stop) => evaluateRun({ ...hostOf(discovery.listing, stop), tasks, limits }, { ...run, signal }, journal),

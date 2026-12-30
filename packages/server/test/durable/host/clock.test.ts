@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { runClock } from "../../../dist/durable/host/clock.js";
+import { momentNow, refuseOver, runClock } from "../../../dist/durable/host/clock.js";
 import { fakeClock } from "../../support/durable/clock.js";
 
 const claimedAt = 1_000_000;
@@ -83,6 +83,56 @@ it("what passes while the system clock is read is taken off the time", () => {
     return claimedAt;
   };
   expect(runClock(time, { hostMs: 50_000, rootTaskMs: 50_000 }, { ...source, now }).remainingMs()).toBe(49_995);
+});
+
+it.each([
+  ["was set back before the attempt began", 1_000, 6_000, 0],
+  ["was set back before the attempt began, by less", 9_000, 4_999, 1],
+  ["is right", 11_000, 3_000, 1_000],
+  ["is right, and the time was over before", 16_000, 0, 0],
+])("what passes since the attempt began counts, with a system clock that %s", (_, now, ms, left) => {
+  const { wall, monotonic, source } = clocks(now);
+  const enteredAt = momentNow(source);
+  wall.advance(10 ** 9);
+  monotonic.advance(ms);
+  const claimed = { claimedAt: 10_000, capAt: 110_000 };
+  const clock = runClock(claimed, { hostMs: 50_000, rootTaskMs: 5_000 }, source, enteredAt);
+  expect(clock.remainingMs()).toBe(left);
+});
+
+it("a part of the time ends after its own length, or with the whole", () => {
+  const { monotonic, source } = clocks(claimedAt);
+  const clock = runClock(time, { hostMs: 50_000, rootTaskMs: 50_000 }, source);
+  monotonic.advance(10_000);
+  const part = clock.within(30_000);
+  const end = vi.fn();
+  part.onEnd(end);
+  monotonic.advance(29_999);
+  expect(part.remainingMs()).toBe(1);
+  expect(clock.within(30_000).remainingMs()).toBe(10_001);
+  expect(end).not.toHaveBeenCalled();
+  monotonic.advance(1);
+  expect(part.remainingMs()).toBe(0);
+  expect(end).toHaveBeenCalledOnce();
+  expect(() => {
+    refuseOver(clock);
+  }).not.toThrow();
+  monotonic.advance(10_000);
+  expect(() => {
+    refuseOver(clock);
+  }).toThrow(expect.objectContaining({ code: "timeout" }));
+});
+
+it("a part of the time loses nothing to what passes as it is made", () => {
+  const { monotonic, source } = clocks(claimedAt);
+  const clock = runClock(time, { hostMs: 50_000, rootTaskMs: 10 }, source);
+  const readings = [0, 6];
+  vi.spyOn(source, "monotonic").mockImplementation(() => {
+    monotonic.advance(readings.shift() ?? 0);
+    return monotonic.now();
+  });
+  expect(clock.within(30_000).remainingMs()).toBe(4);
+  expect(clock.remainingMs()).toBe(4);
 });
 
 it("without a clock given, a change of the system clock moves nothing and what elapses counts", () => {

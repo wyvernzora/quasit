@@ -5,9 +5,9 @@ import { type Edge, edgesInto, type Graph } from "../admission/graph.js";
 import { overlongCall } from "../admission/names.js";
 import { decide, edgesUnder, storedTool } from "../admission/terms.js";
 import type { Listing, Terms } from "../frames/kinds.js";
+import { refuseOver, type RunClock } from "../host/clock.js";
 import { stopsRun } from "../library.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { type Clock, systemClock } from "../start-up/launches.js";
 import { stayPending } from "../workflow.js";
 
 import { askSource } from "./ask.js";
@@ -18,22 +18,22 @@ const longestMs = 30_000;
 export interface Discovering {
   readonly graph: Graph;
   readonly terms: Terms;
-  /** The host's ceilings. The root's manifest can lower its timeout. */
-  readonly limits: Pick<TaskLimits, "timeoutMs" | "maxDepth">;
+  /** The host's ceilings. */
+  readonly limits: Pick<TaskLimits, "maxDepth">;
   readonly connections: Pick<ConnectionHolder, "acquire">;
   readonly policy: ToolPolicy;
   /** Rejects when another execution owns the run. */
   readonly checkOwner: () => Promise<void>;
-  /** Anything but the system's is for tests. */
-  readonly clock?: Clock;
+  /** What is left of the run's time. */
+  readonly clock: RunClock;
 }
 
 /**
  * Ask each source of the run's terms for its tools, once, and decide what the run may use of them. A source that fails,
  * is late or is no longer the connection that the run was admitted with is unavailable. Anything else that goes wrong is
- * no answer of a source, and rejects. A check of the owner is waited for as long as it takes. Once `closing` aborts this
- * never settles, since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it
- * asked.
+ * no answer of a source, and rejects, as does the end of the run's own time. A check of the owner is waited for as long
+ * as it takes. Once `closing` aborts this never settles, since whatever it came to would be stored as the run's, and by
+ * then holds nothing or waits for what it asked.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
   const asked = new Set<Promise<unknown>>();
@@ -52,41 +52,39 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
 }
 
 async function listAll(discovering: Discovering, asked: Set<Promise<unknown>>, closing: AbortSignal) {
-  const { terms, connections, checkOwner } = discovering;
+  const { terms, connections, clock } = discovering;
   if (terms.sources.length === 0) {
     return [];
   }
-  const { stop, expireIfOver, clear } = timeFor(discovering, closing);
+  await stayOwner(discovering);
+  const { stop, clear } = timeFor(clock, closing);
   try {
-    await checkOwner();
-    // The timer is late when the process was busy while the time ended.
-    expireIfOver();
     const found = await Promise.all(terms.sources.map(pin => askSource(pin, { connections, stop, asked })));
     // Again, since another execution may own the run by now.
-    await checkOwner();
+    await stayOwner(discovering);
     return listingsOf(discovering, found);
   } finally {
     clear();
   }
 }
 
+/**
+ * Rejects if another execution owns the run or the run's time is over. The latter is stored as the run's end, for which
+ * the library itself asks who owns the run.
+ */
+async function stayOwner({ clock, checkOwner }: Discovering) {
+  refuseOver(clock);
+  await checkOwner();
+  refuseOver(clock);
+}
+
 /** Aborts `stop` when the time that the sources may take is over, or the runs close. */
-function timeFor({ graph, limits, clock = systemClock }: Discovering, closing: AbortSignal) {
-  const own = graph.reached[0]?.manifest.limits?.timeoutMs ?? Infinity;
-  const timeoutMs = Math.min(longestMs, limits.timeoutMs, own);
+function timeFor(clock: RunClock, closing: AbortSignal) {
   const expiry = new AbortController();
-  const endsAt = clock.now() + timeoutMs;
-  const expire = () => {
+  const clear = clock.within(longestMs).onEnd(() => {
     expiry.abort();
-  };
-  const expireIfOver = () => {
-    // Without any time it is over whatever the clock says, also one that was set back.
-    if (timeoutMs === 0 || clock.now() >= endsAt) {
-      expire();
-    }
-  };
-  const clear = clock.after(timeoutMs, expire);
-  return { stop: AbortSignal.any([closing, expiry.signal]), expireIfOver, clear };
+  });
+  return { stop: AbortSignal.any([closing, expiry.signal]), clear };
 }
 
 type Tools = ReadonlyMap<string, HostTool>;

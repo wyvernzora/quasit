@@ -1,12 +1,15 @@
 import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
-import { expect, vi } from "vitest";
+import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
+import { expect, onTestFinished, vi } from "vitest";
 
 import { type HostTool, ToolError } from "@quasit/core";
 
 import { frameText } from "../../../dist/durable/frames/seal.js";
 import { ceilingsFor } from "../../../dist/durable/journal/ceilings.js";
 import { asAdmin } from "../../support/store/admin.ts";
+import { runsTime } from "../../support/durable/clock.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
+import { statusOf } from "../../support/durable/hosted.ts";
 import { storedRun, storedSteps } from "../../support/durable/recorded.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 import {
@@ -19,6 +22,7 @@ import {
   startSourced,
 } from "../../support/durable/sourced.ts";
 import { durableTest } from "../../support/durable/test.ts";
+import type { DurableWorker } from "../../support/durable/worker.ts";
 import { columnsHolding, logged } from "../../support/durable/traces.ts";
 import { events, type Handler } from "../../support/durable/world.ts";
 
@@ -117,6 +121,52 @@ durableTest(
     await durable.runs().cancel(id);
   },
 );
+
+/** Close the runs as soon as the library has stored the next step, before the run hears of it. */
+function closeOnceStored(durable: DurableWorker) {
+  const database = DBOSExecutor.globalInstance?.systemDatabase;
+  if (!database) {
+    throw new Error("The library is not launched");
+  }
+  const store = database.recordOperationResult.bind(database);
+  const closed = Promise.withResolvers<undefined>();
+  const spy = vi.spyOn(database, "recordOperationResult").mockImplementationOnce(async (...step) => {
+    await store(...step);
+    durable
+      .runs()
+      .close(0)
+      .then(() => {
+        closed.resolve(undefined);
+      }, closed.reject);
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return closed.promise;
+}
+
+durableTest("a discovery that failed in time is why the run ends, also by an attempt after it", async ({ durable }) => {
+  const world = scripted({ a: [toolOf("a/one")] });
+  const policy = vi.fn(() => {
+    throw new Error("the policy is broken");
+  });
+  const closed = closeOnceStored(durable);
+  const log = await logged(async () => {
+    const id = await startSourced(durable, serverOf(world, { policy }), [taskOf("root", ["a/one"])]);
+    await closed;
+    expect(await statusOf(durable.database, id)).toBe("PENDING");
+    expect(await outline(durable.database, id)).toEqual(["0 1"]);
+    onTestFinished(runsTime.reset);
+    runsTime.block(600_000);
+    await durable.launch();
+    durable.runs().ready();
+    await expect(durable.runs().result(id)).rejects.toThrow("internal");
+    expect(await outline(durable.database, id)).toEqual(["0 1"]);
+  });
+  expect(policy).toHaveBeenCalledOnce();
+  expect(log).toContain('"msg":"run not evaluated"');
+  expect(log).toContain('"code":"evaluation_failed"');
+});
 
 durableTest("a source that failed stays failed after a restart, and answers need it not", async ({ durable }) => {
   const world = scripted({ a: [] });

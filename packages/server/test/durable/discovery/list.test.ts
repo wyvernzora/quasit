@@ -7,6 +7,7 @@ import { type HostTool, limitsFor, type TaskRevision, type ToolPolicy } from "@q
 
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
 import { discover, type Discovering } from "../../../dist/durable/discovery/list.js";
+import { runClock } from "../../../dist/durable/host/clock.js";
 import { fakeClock } from "../../support/durable/clock.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
@@ -14,6 +15,15 @@ import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 const open = new AbortController().signal;
 /** The library runs in this process too, so the timers of the process are not to be stopped. */
 let clock = fakeClock();
+let wall = fakeClock();
+/** What is left of a run's time that began now. */
+const timed = (timeoutMs: number) =>
+  runClock(
+    { claimedAt: wall.now(), capAt: wall.now() + timeoutMs },
+    { hostMs: timeoutMs, rootTaskMs: timeoutMs },
+    { ...clock, now: () => wall.now(), monotonic: () => clock.now() },
+  );
+const timeOver = { code: "timeout" };
 const listed = (name: string, targets: string[]) => ({
   name,
   status: "listed",
@@ -33,7 +43,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     limits: limitsFor(),
     connections,
     policy,
-    clock,
+    clock: timed(1_800_000),
     checkOwner: () => Promise.resolve(),
     ...given,
   };
@@ -43,6 +53,7 @@ afterEach(() => {
   // Every way out of a discovery clears its timer.
   expect(clock.armed()).toBe(0);
   clock = fakeClock();
+  wall = fakeClock();
 });
 
 it("lists each source once and keeps what the run binds of it, in the order of the terms and of the source", async () => {
@@ -134,51 +145,84 @@ it("a source that did not work at admission is not contacted once it does", asyn
   expect(world.leases).toEqual({ acquired: 1, released: 1 });
 });
 
-it.each([
-  ["thirty seconds", {}, {}, 30_000],
-  ["the run's own time, if that is less", { timeoutMs: 8_000 }, {}, 8_000],
-  ["its root task's, if that is less still", { timeoutMs: 8_000 }, { limits: { timeoutMs: 5_000 } }, 5_000],
-])("all sources together have %s, and one that goes on keeps its lease until it ends", async (...given) => {
-  const [, ceilings, manifest, timeoutMs] = given;
+/** Lists of which the first goes on until it is let go, whatever its signal says. */
+function lateSource() {
   const world = twoSources();
   const late = Promise.withResolvers<HostTool[]>();
-  let isStopped = false;
+  const stopped = vi.fn();
   world.answer("a", signal => {
-    signal.addEventListener("abort", () => {
-      isStopped = true;
-    });
+    signal.addEventListener("abort", stopped);
     return late.promise;
   });
-  const root = taskOf("root", ["a/one", "b/one"], manifest);
-  const settled = vi.fn();
-  const found = discover(discovering([root], world, { limits: limitsFor(ceilings) }), open);
-  void found.then(settled);
+  return {
+    world,
+    stopped,
+    letGo: () => {
+      late.resolve([toolOf("a/one")]);
+    },
+  };
+}
+
+it.each([
+  ["stands still", 0],
+  ["jumps forward", 10 ** 9],
+  ["is set back", -(10 ** 9)],
+])(
+  "all sources together have thirty seconds while the system clock %s, and one that goes on keeps its lease until it ends",
+  async (_, jump) => {
+    const { world, stopped, letGo } = lateSource();
+    const settled = vi.fn();
+    const given = discovering(both, world);
+    wall.advance(jump);
+    const found = discover(given, open);
+    void found.then(settled);
+    await setImmediate();
+    wall.advance(jump);
+    clock.advance(29_999);
+    await setImmediate();
+    expect(settled).not.toHaveBeenCalled();
+    expect(stopped).not.toHaveBeenCalled();
+    clock.advance(1);
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(await found).toEqual([unavailable("a"), listed("b", ["b/one"])]);
+    expect(world.leases).toEqual({ acquired: 2, released: 1 });
+    letGo();
+    await setImmediate();
+    expect(world.leases).toEqual({ acquired: 2, released: 2 });
+  },
+);
+
+it("sources that go on when the run's own time ends leave no listing, but its end", async () => {
+  const { world, stopped, letGo } = lateSource();
+  const checkOwner = vi.fn(() => Promise.resolve());
+  const found = discover(discovering(both, world, { clock: timed(8_000), checkOwner }), open);
+  const ended = expect(found).rejects.toMatchObject(timeOver);
   await setImmediate();
-  clock.advance(timeoutMs - 1);
-  await setImmediate();
-  expect(settled).not.toHaveBeenCalled();
-  expect(isStopped).toBe(false);
+  clock.advance(7_999);
+  expect(stopped).not.toHaveBeenCalled();
   clock.advance(1);
-  expect(isStopped).toBe(true);
-  expect(await found).toEqual([unavailable("a"), listed("b", ["b/one"])]);
-  expect(world.leases).toEqual({ acquired: 2, released: 1 });
-  late.resolve([toolOf("a/one")]);
+  expect(stopped).toHaveBeenCalledOnce();
+  await ended;
+  expect(checkOwner).toHaveBeenCalledOnce();
+  letGo();
   await setImmediate();
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
 });
 
-it("a run without any time contacts nothing", async () => {
+it("a run without any time contacts nothing, nor asks who owns it", async () => {
   const world = twoSources();
-  const given = discovering(both, world, { limits: limitsFor({ timeoutMs: 0 }) });
-  expect(await discover(given, open)).toEqual([unavailable("a"), unavailable("b")]);
+  const checkOwner = vi.fn(() => Promise.resolve());
+  const given = discovering(both, world, { clock: timed(0), checkOwner });
+  await expect(discover(given, open)).rejects.toMatchObject(timeOver);
+  expect(checkOwner).not.toHaveBeenCalled();
   expect(world.requests).toEqual([]);
-  expect(world.leases.acquired).toBe(world.leases.released);
+  expect(world.leases.acquired).toBe(0);
 });
 
 it.each([
-  ["first", 1, [unavailable("a"), unavailable("b")], 0],
-  ["second", 2, [listed("a", ["a/one"]), listed("b", ["b/one"])], 2],
-])("the %s check of the owner is waited for after the time is over", async (_, pending, listing, requests) => {
+  ["first", 1],
+  ["second", 2],
+])("the %s check of the owner takes nothing off the time of the sources", async (_, pending) => {
   const world = twoSources();
   const owned = Promise.withResolvers<undefined>();
   let checks = 0;
@@ -188,41 +232,39 @@ it.each([
   void found.then(settled);
   await setImmediate();
   expect(checks).toBe(pending);
-  clock.advance(1_000_000);
+  clock.advance(30_000);
   await setImmediate();
   expect(settled).not.toHaveBeenCalled();
   owned.resolve(undefined);
-  expect(await found).toEqual(listing);
+  expect(await found).toEqual([listed("a", ["a/one"]), listed("b", ["b/one"])]);
   expect(checks).toBe(2);
-  expect(world.requests).toHaveLength(requests);
-  expect(world.leases).toEqual({ acquired: requests, released: requests });
-});
-
-it("a run without any time contacts nothing when the clock was set back while its owner was checked", async () => {
-  const world = twoSources();
-  const owned = Promise.withResolvers<undefined>();
-  const given = discovering(both, world, { limits: limitsFor({ timeoutMs: 0 }), checkOwner: () => owned.promise });
-  const found = discover(given, open);
-  clock.set(-1);
-  owned.resolve(undefined);
-  expect(await found).toEqual([unavailable("a"), unavailable("b")]);
-  expect(world.requests).toEqual([]);
+  expect(world.leases).toEqual({ acquired: 2, released: 2 });
 });
 
 it.each([
-  [7_999, [listed("a", ["a/one"]), listed("b", ["b/one"])], 2],
-  [8_000, [unavailable("a"), unavailable("b")], 0],
-])("a run of 8 seconds that was too busy for its timer until %d ms", async (now, listing, requests) => {
+  [1, 7_999, 2],
+  [1, 8_000, 0],
+  [2, 7_999, 2],
+  [2, 8_000, 2],
+])("a run of 8 seconds that was too busy for its timer in check %d of the owner until %d ms", async (...given) => {
+  const [busy, now, requests] = given;
   const world = twoSources();
-  const owned = Promise.withResolvers<undefined>();
-  const checkOwner = vi.fn(() => Promise.resolve()).mockReturnValueOnce(owned.promise);
-  const given = discovering(both, world, { limits: limitsFor({ timeoutMs: 8_000 }), checkOwner });
-  const found = discover(given, open);
-  // Unlike an advance, this calls nothing that has come due.
-  clock.set(now);
-  owned.resolve(undefined);
-  expect(await found).toEqual(listing);
+  let checks = 0;
+  const checkOwner = () => {
+    if (++checks === busy) {
+      // Unlike an advance, this calls nothing that has come due.
+      clock.set(now);
+    }
+    return Promise.resolve();
+  };
+  const found = discover(discovering(both, world, { clock: timed(8_000), checkOwner }), open);
+  if (now < 8_000) {
+    await expect(found).resolves.toEqual([listed("a", ["a/one"]), listed("b", ["b/one"])]);
+  } else {
+    await expect(found).rejects.toMatchObject(timeOver);
+  }
   expect(world.requests).toHaveLength(requests);
+  expect(world.leases).toEqual({ acquired: requests, released: requests });
 });
 
 it("a policy that throws at what a source listed ends the discovery", async () => {
@@ -234,13 +276,7 @@ it("a policy that throws at what a source listed ends the discovery", async () =
 });
 
 it("a close stops the lists and leaves no answer, also not once they have ended", async () => {
-  const world = twoSources();
-  const late = Promise.withResolvers<HostTool[]>();
-  const stopped = vi.fn();
-  world.answer("a", signal => {
-    signal.addEventListener("abort", stopped);
-    return late.promise;
-  });
+  const { world, stopped, letGo } = lateSource();
   const closing = new AbortController();
   const settled = vi.fn();
   discover(discovering(both, world), closing.signal).then(settled, settled);
@@ -250,7 +286,7 @@ it("a close stops the lists and leaves no answer, also not once they have ended"
   expect(stopped).toHaveBeenCalledOnce();
   expect(world.leases).toEqual({ acquired: 2, released: 1 });
   expect(clock.armed()).toBe(0);
-  late.resolve([toolOf("a/one")]);
+  letGo();
   await setImmediate();
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
   expect(settled).not.toHaveBeenCalled();

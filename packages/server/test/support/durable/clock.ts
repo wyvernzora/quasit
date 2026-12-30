@@ -1,3 +1,4 @@
+import type { TimeSource } from "../../../dist/durable/host/clock.js";
 import type { Clock } from "../../../dist/durable/start-up/launches.js";
 
 /** A clock that stands still until it is set or advanced, which calls what has come due. */
@@ -28,3 +29,56 @@ export function fakeClock(): Clock & { set(at: number): void; advance(ms: number
     },
   };
 }
+
+/** The process's own time, further on by what a test has skipped. */
+export function skippingTime() {
+  let skippedMs = 0;
+  let setMs = 0;
+  const waiting = new Map<() => void, number>();
+  const monotonic = () => performance.now() + skippedMs;
+  const source: TimeSource = {
+    now: () => Date.now() + Math.round(skippedMs) + setMs,
+    monotonic,
+    after(ms, work) {
+      const callOff = () => {
+        clearTimeout(timer);
+        waiting.delete(fire);
+      };
+      const fire = () => {
+        callOff();
+        work();
+      };
+      const timer = setTimeout(fire, ms).unref();
+      waiting.set(fire, monotonic() + ms);
+      return callOff;
+    },
+  };
+  /** As if the process were busy for so long: no timer is called for it. */
+  const block = (ms: number) => {
+    skippedMs += ms;
+  };
+  return {
+    source,
+    block,
+    /** Let so much time pass, and call what has come due by then. */
+    skip(ms: number) {
+      block(ms);
+      for (const [fire, due] of waiting) {
+        if (due <= monotonic()) {
+          fire();
+        }
+      }
+    },
+    /** Set the system clock forward by so much, or back. */
+    setWall(ms: number) {
+      setMs += ms;
+    },
+    reset: () => {
+      setMs = 0;
+      skippedMs = 0;
+    },
+  };
+}
+
+/** The time of the runs that this process evaluates. */
+export const runsTime = skippingTime();

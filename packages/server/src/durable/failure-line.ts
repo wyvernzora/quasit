@@ -1,4 +1,4 @@
-import { QuasitError, ReplayError } from "@quasit/core";
+import { codes, QuasitError, ReplayError } from "@quasit/core";
 
 import type { LogEntry } from "../triggers/run.js";
 
@@ -19,7 +19,8 @@ const refusalReasons: Partial<Record<SafeCode, string>> = {
  * of the error's own text is in it, except core's on a replay, which names only a position, a kind and a path.
  */
 export function failureLine(runId: string, error: unknown): LogEntry | undefined {
-  if (error instanceof QuasitError) {
+  // The end of the run's time comes out of a step as a failure without a type.
+  if (error instanceof QuasitError || safeFailure(error).code === codes.timeout) {
     return undefined;
   }
   if (error instanceof ReplayError) {

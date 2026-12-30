@@ -91,7 +91,7 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
   return {
     envelope: { task, input, ...(test && { test }), limits },
     tasks: inMemoryCatalog(tasks),
-    discover: closing => discover({ graph, terms, limits, ...server }, closing),
+    discover: ({ closing, clock }) => discover({ graph, terms, limits, clock, ...server }, closing),
     hostOf: (listing, stop) => ({
       drivers,
       ...recordedTools(graph, terms, listing),

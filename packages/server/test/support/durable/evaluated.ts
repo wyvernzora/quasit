@@ -8,6 +8,7 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { bare } from "./bare.ts";
 import { builtRing } from "./built-ring.ts";
+import { runsTime } from "./clock.ts";
 import { events, prepared } from "./world.ts";
 
 const sealingFor = (id: string) => ({ keys: builtRing, lineage: id });
@@ -38,6 +39,7 @@ export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBod
     log: entry => {
       console.log(JSON.stringify(entry));
     },
+    time: runsTime.source,
     ...(schedule && { schedule }),
   });
   return noting(body);

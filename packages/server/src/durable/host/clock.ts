@@ -1,3 +1,5 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import { isWholeMs, type RunTime } from "../journal/workflow-time.js";
 import { type Clock, systemClock } from "../start-up/launches.js";
 
@@ -7,6 +9,18 @@ export interface TimeSource extends Clock {
 }
 
 const systemTime: TimeSource = { ...systemClock, monotonic: () => performance.now() };
+
+/** What both clocks said at one time. */
+export interface Moment {
+  readonly wallMs: number;
+  readonly monotonicMs: number;
+}
+
+export function momentNow(time: TimeSource = systemTime): Moment {
+  // First, so that what passes between the two is taken off a run's time and not added.
+  const monotonicMs = Math.floor(time.monotonic());
+  return { wallMs: time.now(), monotonicMs };
+}
 
 export interface RunTimeouts {
   /** The one sealed for the run. */
@@ -19,13 +33,16 @@ export interface RunClock {
   remainingMs(): number;
   /** Call `work` once the time is over, unless the function returned is called before. */
   onEnd(work: () => void): () => void;
+  /** As much of the time as `ms` from now, or all that is left if that is less. */
+  within(ms: number): RunClock;
 }
 
 /** Node fires a longer timer at once. */
 const longestTimerMs = 2 ** 31 - 1;
 
 /**
- * What is left to this attempt of the time that the run has had since it was first claimed. Make one at each attempt.
+ * What is left to this attempt of the time that the run has had since it was first claimed. Make one at each attempt,
+ * from the moment at which the attempt began, so that no change of the system clock after that counts.
  * Its count ends never late. It ends early by less than a millisecond, since it counts in whole ones and fractions
  * would not add up, and by what passes between the two samples it starts from, which is taken off the time. `onEnd`
  * calls `work` once a timer finds the count over, which is as late as that timer runs.
@@ -35,16 +52,27 @@ export function runClock(
   { claimedAt, capAt }: RunTime,
   { hostMs, rootTaskMs }: RunTimeouts,
   time: TimeSource = systemTime,
+  { wallMs, monotonicMs }: Moment = momentNow(time),
 ): RunClock {
-  // Before the epoch, so that what passes between the two is taken off the time and not added.
-  const anchoredAt = Math.floor(time.monotonic());
-  const now = time.now();
-  if (![claimedAt, capAt, hostMs, rootTaskMs, now].every(isWholeMs)) {
+  if (![claimedAt, capAt, hostMs, rootTaskMs, wallMs].every(isWholeMs)) {
     throw new Error("The time of a run is not in whole milliseconds");
   }
   const durationMs = Math.min(capAt - claimedAt, hostMs, rootTaskMs);
-  const allowanceMs = Math.min(durationMs, claimedAt + durationMs - now);
-  const remainingMs = () => Math.max(0, allowanceMs - (Math.floor(time.monotonic()) - anchoredAt));
+  return countdown(Math.min(durationMs, claimedAt + durationMs - wallMs), monotonicMs, time);
+}
+
+/** Throws once the run's time is over, as core does when its own is. */
+export function refuseOver(clock: RunClock) {
+  if (clock.remainingMs() === 0) {
+    throw new QuasitError(codes.timeout, "The time of the run is over");
+  }
+}
+
+/** The clock of an allowance that began at this reading of the monotonic clock. */
+function countdown(allowanceMs: number, anchoredAt: number, time: TimeSource): RunClock {
+  const now = () => Math.floor(time.monotonic());
+  const leftAt = (moment: number) => Math.max(0, allowanceMs - (moment - anchoredAt));
+  const remainingMs = () => leftAt(now());
   return {
     remainingMs,
     onEnd(work) {
@@ -62,6 +90,11 @@ export function runClock(
       return () => {
         callOff();
       };
+    },
+    within(ms) {
+      // One reading for both, or what passes between two would be taken off twice.
+      const moment = now();
+      return countdown(Math.min(ms, leftAt(moment)), moment, time);
     },
   };
 }

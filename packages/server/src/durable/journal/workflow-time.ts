@@ -3,7 +3,8 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { getCurrentContextStore } from "@dbos-inc/dbos-sdk/internal/context";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 
-import { OutsideRunError } from "../library.js";
+import { isQueryTimeout, OutsideRunError } from "../library.js";
+import { type Reading, readPatiently } from "../patient-read.js";
 import { metadataOfRuns } from "../records.js";
 
 /**
@@ -39,6 +40,12 @@ export async function readRunTime(id: string): Promise<RunTime> {
   const stored = await storedStatus(id);
   return runTimeOf(capAt, stored?.deadlineEpochMS, stored?.timeoutMS);
 }
+
+const waiting = { msg: "run waiting for its time", code: "run_time_timeout" };
+
+/** As `readRunTime`, however long the database takes to answer. */
+export const awaitRunTime = (id: string, reading: Reading) =>
+  readPatiently(id, { read: () => readRunTime(id), isPassing: isQueryTimeout, waiting }, reading);
 
 async function storedStatus(id: string) {
   const database = DBOSExecutor.globalInstance?.systemDatabase;

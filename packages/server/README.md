@@ -542,6 +542,13 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   memory, disk or connections, or was ended by an operator. The line of such a run says
   `run waiting for its stored tasks` with the code `stored_tasks_unavailable`. A task that is missing or
   cannot be read as stored is not tried again.
+- A run has its limit `timeoutMs`, or that of the root task's manifest or the timeout that it was started with
+  where one is less, from when it was first taken off the queue. All that the body waits for before it asks
+  the run's [sources](#sources-of-tools) counts, by a clock that a change of the system clock does not move.
+  A run whose time is over by then ends as `timeout` without a step. An attempt that finds saved steps goes
+  on, and core times it anew. When that time was first counted is read before the stored tasks, and tried
+  again as the saved steps are. The line of a run that waits for it says `run waiting for its time` with the
+  code `run_time_timeout`.
 - After each of these pauses, and once all is read, the body checks that this execution still owns the
   run. One that does not begins nothing and leaves the run to the execution that does.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
@@ -624,11 +631,12 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   that the run was admitted with, or is replaced while it lists, also by a new value of its secret. One
   whose fingerprint in the terms is null is unavailable without being asked. The record does not say which.
   A later attempt does not ask it again.
-- **Its time** is 30 seconds for all sources together, or the run's `timeoutMs` or that of the root task's
-  manifest where one is less. A source that goes on after that keeps its connection until it ends. The two
-  checks of the owner, before the sources are asked and after, are not under this time and are waited for as
-  long as they take. If it is over before the first has ended, no source is asked. A close stops the lists
-  and records nothing, so the next launch asks again.
+- **Its time** is 30 seconds for all sources together from when they are asked, or what is left of the
+  [run's time](#evaluated-runs) where that is less. A source that goes on after that keeps its connection
+  until it ends. If the run's own time ends before all is asked and checked, the run ends as `timeout` and
+  there is no listing. The two checks of the owner, before the sources are asked and after, are not under the
+  30 seconds and are waited for as long as they take. A close stops the lists and records nothing, so the
+  next launch asks again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
   and names are found too long now that the drivers are known.
 - **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its
