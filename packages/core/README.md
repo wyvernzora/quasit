@@ -441,7 +441,9 @@ begun may still be going on after `settled`, which does not wait for it.
 
 It does not promise more than that:
 
-- A tool that did its work without its result being saved is called again.
+- A tool that did its work without its result being saved is called again. A host that must not repeat a
+  call has to look for one without a result before it evaluates the run, as the server's
+  [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
 - Deadlines are not replayed. Time starts anew, so a repeated evaluation can reach a deadline at another

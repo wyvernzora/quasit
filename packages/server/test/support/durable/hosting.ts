@@ -60,6 +60,7 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
   const host = {
     keys: isRotated ? rotatedRing : builtRing,
+    db: pool,
     revisions: { read },
     connections: { acquire: () => counted(holder.acquire(), leases) },
     keyValues: postgresKeyValueStore(pool),

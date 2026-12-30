@@ -2,7 +2,10 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { RecordRefusal, refusalCodes } from "./refusal.js";
 
-const safeCodes = [...Object.values(codes), ...Object.values(refusalCodes)] as const;
+/** Of a run that was taken up again with a call that has no saved result. */
+export const interruptedCode = "run_interrupted";
+
+const safeCodes = [...Object.values(codes), ...Object.values(refusalCodes), interruptedCode] as const;
 
 export type SafeCode = (typeof safeCodes)[number];
 

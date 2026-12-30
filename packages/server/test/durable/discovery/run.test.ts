@@ -10,7 +10,7 @@ import { asAdmin } from "../../support/store/admin.ts";
 import { runsTime } from "../../support/durable/clock.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { statusOf } from "../../support/durable/hosted.ts";
-import { storedRun, storedSteps } from "../../support/durable/recorded.ts";
+import { interruptions, storedRun, storedSteps } from "../../support/durable/recorded.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 import {
   outputOfRun,
@@ -30,28 +30,18 @@ const patience = { timeout: 10_000 };
 const refused = { refused: "Tool unavailable or no longer permitted" };
 const unavailable = (name: string) => ({ name, status: "unavailable" });
 
-/** A tool of the host's own whose calls go on until it is let go, unless they are stopped. */
+/** A tool of the host's own whose calls go on until they are stopped. */
 function holdingTool() {
   const calls: string[] = [];
-  let letGo = Promise.withResolvers<undefined>();
-  const execute: HostTool["execute"] = async (_, signal) => {
+  const execute: HostTool["execute"] = (_, signal) => {
     calls.push("held");
-    const stopped = new Promise<never>((_resolve, reject) => {
+    return new Promise<never>((_resolve, reject) => {
       signal.addEventListener("abort", () => {
         reject(new Error("stopped"));
       });
     });
-    await Promise.race([letGo.promise, stopped]);
-    return { from: "own/hold" };
   };
-  return {
-    tool: toolOf("own/hold", { execute }),
-    calls,
-    letGo: () => {
-      letGo.resolve(undefined);
-      letGo = Promise.withResolvers();
-    },
-  };
+  return { tool: toolOf("own/hold", { execute }), calls };
 }
 
 const serverOf = ({ connections }: Scripted, given: Partial<Server> = {}): Server => ({
@@ -99,7 +89,7 @@ durableTest("a run without sources records that first, and core's steps from the
 });
 
 durableTest(
-  "a run whose sources answer in the other order is replayed over a gap without them",
+  "a run whose sources answered in the other order is interrupted over a gap without them",
   async ({ durable }) => {
     const { tool, calls } = holdingTool();
     const world = scripted({ a: [], b: [toolOf("b/one")] });
@@ -127,14 +117,14 @@ durableTest(
 
     world.answer("a", () => Promise.reject(new Error("away")));
     await restart(durable);
-    await expect.poll(() => calls, patience).toHaveLength(2);
+    await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
+    await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+    expect(calls).toHaveLength(1);
     expect(world.requests).toEqual(before);
-    await restart(durable);
-    await expect.poll(() => calls, patience).toHaveLength(3);
+    expect(await interruptions(durable.database, id)).toEqual([{ position: 4, path: "0/1", count: 2 }]);
     expect(await outline(durable.database, id)).toEqual([
       ...["0 2", "1 2:3:0:open", "2 2:3:0/0:call", "3 2:3:0/0:result", "4 2:3:0/1:call", "6 2:3:0/2:call"],
     ]);
-    await durable.runs().cancel(id);
   },
 );
 

@@ -9,6 +9,7 @@ import { builtRing } from "../../support/durable/built-ring.ts";
 
 const host = {
   keys: builtRing,
+  db: { query: vi.fn() },
   revisions: { read: () => Promise.resolve([]) },
   connections: { acquire: vi.fn() },
   keyValues: inMemoryKeyValueStore(),

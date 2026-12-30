@@ -3,8 +3,9 @@ import { expect, it } from "vitest";
 import { QuasitError } from "@quasit/core";
 
 import { failureLine, preparationLine } from "../../dist/durable/failure-line.js";
+import { RunInterrupted } from "../../dist/durable/interruption/veto.js";
 import { RecordRefusal } from "../../dist/durable/refusal.js";
-import { SafeFailure } from "../../dist/durable/safe-failure.js";
+import { SafeFailure, safeFailure } from "../../dist/durable/safe-failure.js";
 
 it.each([
   ["an unexpected error", new Error("sentinel"), "evaluation_failed"],
@@ -15,6 +16,15 @@ it.each([
   expect(line).toMatchObject({ level: "error", msg: "run not evaluated", runId: "one", code });
   expect(line?.reason).toBeTypeOf("string");
   expect(JSON.stringify(line)).not.toContain("sentinel");
+});
+
+it("the line of an interrupted run says where, and what is stored of its failure is the code alone", () => {
+  const failure = new RunInterrupted({ position: 3, path: "0/0/1", count: 2 });
+  const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: "one", position: 3, count: 2 };
+  expect(failureLine("one", failure)).toEqual(line);
+  const stored = safeFailure(failure);
+  expect(stored.code).toBe("run_interrupted");
+  expect(Object.keys(stored).sort()).toEqual(["code", "name"]);
 });
 
 it("a failure of the run itself has no line", () => {

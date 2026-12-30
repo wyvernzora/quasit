@@ -8,9 +8,9 @@ import { guarded, isPassing } from "../../store/failure.js";
 import type { UnansweredCalls } from "../../store/interruptions/store.js";
 import type { Queryable } from "../../store/queryable.js";
 import { maxNameBytes } from "../journal/ceilings.js";
-import { OutsideRunError, refuseCancelled, refuseLost } from "../library.js";
+import { OutsideRunError } from "../library.js";
 import { pathPattern } from "../path.js";
-import { type Reading, readPatiently } from "../patient-read.js";
+import { type Reading, readPatiently, refuseStopped } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 /**
@@ -48,7 +48,8 @@ export async function markInterrupted(db: Queryable, id: string, calls: Unanswer
   };
   const { owned, inserted } = await readPatiently(id, { read: save, isPassing, waiting }, reading).catch(throwUncoded);
   if (!owned) {
-    await refuseUnowned(id, reading.closing);
+    await refuseStopped(id, reading.closing);
+    throw new Error("The run could not be marked as interrupted, though this execution owns it");
   }
   return inserted;
 }
@@ -72,16 +73,4 @@ function throwUncoded(error: unknown): never {
   throw error instanceof QuasitError
     ? new Error("The interruption of the run could not be saved", { cause: error })
     : error;
-}
-
-/**
- * A cancellation clears the claim, so it is asked for first: it would otherwise look like a run that was taken over. The
- * library tries each check again for as long as the database is away, so a close lets none begin.
- */
-async function refuseUnowned(id: string, closing: AbortSignal): Promise<never> {
-  closing.throwIfAborted();
-  await refuseCancelled(id);
-  closing.throwIfAborted();
-  await refuseLost(id);
-  throw new Error("The run could not be marked as interrupted, though this execution owns it");
 }

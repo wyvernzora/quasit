@@ -9,7 +9,7 @@ import type { StartUpOptions } from "../start-up/decision.js";
 import { type PreparingHost, preparingOn } from "./prepare.js";
 
 /** What the runs are carried out with. None of it says what a run may do or use: that is in its envelope. */
-export interface DurableHost extends Omit<PreparingHost, "driver">, Pick<Evaluating, "log" | "schedule"> {}
+export interface DurableHost extends Omit<PreparingHost, "driver">, Pick<Evaluating, "db" | "log" | "schedule"> {}
 
 /** What the host opens and closes. */
 const opening = {
@@ -22,14 +22,14 @@ const opening = {
  * close also ends the sandboxes, once the runs have stopped or its grace is over. `replaced` is for tests.
  */
 export async function openDurableHost(
-  { log, schedule, ...host }: DurableHost,
+  { db, log, schedule, ...host }: DurableHost,
   options: LibraryOptions & StartUpOptions,
   replaced: Partial<typeof opening> = {},
 ): Promise<DurableRuns> {
   const open = { ...opening, ...replaced };
   const driver = open.sandboxes();
   const prepare = preparingOn({ ...host, driver });
-  const body = evaluatingBody({ keys: host.keys, prepare, log, ...(schedule && { schedule }) });
+  const body = evaluatingBody({ keys: host.keys, db, prepare, log, ...(schedule && { schedule }) });
   try {
     const runs = await open.runs({ ...options, body });
     let closing: Promise<void> | undefined;

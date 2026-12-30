@@ -519,7 +519,26 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   `runId` and a `reason`. That names the first step that differs by its position, kind and path, or the
   result whose [charge](../core/README.md#evaluating-a-run-against-a-journal) cannot be its call's. It names
   none when the saved steps do not begin with the discovery, or when the evaluation ends without
-  reaching all of them. The library stores only `internal`.
+  reaching all of them. A saved step whose name is not one of this server's is named by its position
+  alone. A call's open or result beside a step that is not its other half is named by its position, its
+  path and `leaf-open` or `leaf-result`, words that no stored name has. The library stores only `internal`.
+- A run that is taken up while a call of it is open without a saved result ends as `run_interrupted`.
+  Nobody can tell whether such a call was made, so neither it nor any other is made, and no stored task
+  is read, no source asked and no task begun. That holds also for a call that only reads, that a test run
+  answers or that never left the server, and for a run whose time is over. A task that is still open is no
+  such call. The run first gets a mark in `quasit_run_interruption`. A failure of the database that can
+  pass, as for the stored tasks below, is waited out, however long it takes: the line of a run that waits
+  says `run waiting to be marked as interrupted` with the code `interruption_unavailable`. After any other
+  failure the run ends as `internal`, and its line is
+  `{"level":"error","msg":"run not evaluated","code":"interruption_mark_failed",...}` with the `runId`,
+  and the `position` and `count` below. Such a run can have a mark all the same, when only the answer was
+  lost. Once a run has its mark, the body logs
+  `{"level":"warn","msg":"run interrupted","code":"run_interrupted",...}` with the `runId`, the
+  `position` of the step that opened the first such call and the `count` of them. A run that is cancelled
+  or that another execution took over before it has the mark gets none from this attempt. After a close
+  no statement is sent, but one that was sent before can still save the mark. The run then stays pending
+  with it, as does one that closes between the mark and its end. The next launch ends such a run as
+  interrupted and writes no second mark.
 - A run that any other error ends, such as a refused record or a failure of the database, is logged as
   `{"level":"error","msg":"run not evaluated",...}` with the `runId`, a `code` and a `reason` from a
   fixed list. The code is the refusal's, `record_outside_run` or `evaluation_failed`. For the last two
@@ -559,8 +578,9 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 - After each of these pauses, after the saved steps and once all is read, the body checks that this execution
   still owns the run. One that does not begins nothing and leaves the run to the execution that does.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
-  cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
-  once all of it has stopped, but the library still waits for it, so the close takes its whole grace.
+  cuts off has no result, so the next launch ends the run as interrupted. Until then the run stays pending
+  and holds nothing once all of it has stopped, but the library still waits for it, so the close takes its
+  whole grace.
 - The body notices a cancel at its next record or at the next check of its [owner](#sources-of-tools), the
   last of which comes right before a tool begins. So a call that still waits for its turn, or for its
   source's list, begins no tool after `cancel` has answered. A tool that has begun by then goes on until the

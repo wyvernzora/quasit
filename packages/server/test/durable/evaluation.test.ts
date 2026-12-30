@@ -3,7 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { asAdmin, randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
 import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
-import { executed, hold, release, storedRun, storedSteps } from "../support/durable/recorded.ts";
+import { executed, hold, interruptions, release, storedRun, storedSteps } from "../support/durable/recorded.ts";
 import { durableTest } from "../support/durable/test.ts";
 
 const patience = { timeout: 10_000 };
@@ -13,6 +13,13 @@ const answers = [
   { from: "first", input: { text: "a", argument: "as before" } },
   { from: "inner", input: { text: "a" } },
   { from: "second", input: { text: "a" } },
+];
+
+/** What the task that makes its calls at once is answered. */
+const together = [
+  { from: "first", input: { text: "a" } },
+  { from: "second", input: { text: "a" } },
+  { from: "inner", input: { text: "a", argument: "as before" } },
 ];
 
 /** A process with a run, named `one`, of the task, in which no second tool ends. */
@@ -81,26 +88,19 @@ async function killedWithGap(database: string) {
   await release(database, "one");
 }
 
-it("a run killed with a gap in what it saved makes only the calls that have no result", async () => {
+it("a run killed with a gap in what it saved ends as interrupted, and other runs go on", async () => {
   const database = randomName("quasit_test");
   await killedWithGap(database);
+  const saved = await storedSteps(database, "one");
   const next = await relaunched(database);
-  const output = await outputOf("one", await next.ask("result", "one"));
-  expect(await executed(database, "one")).toEqual(["first", "second", "second", "inner"]);
-  expect(await storedSteps(database, "one")).toHaveLength(9);
+  await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
+  expect(await next.ask("events")).toEqual(["threw SafeFailure: run_interrupted"]);
+  expect(await executed(database, "one")).toEqual(["first", "second"]);
+  expect(await storedSteps(database, "one")).toEqual(saved);
+  expect(await interruptions(database, "one")).toEqual([{ position: 4, path: "0/1", count: 2 }]);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "parallel", { text: "a" }) });
-  expect(await outputOf("two", await next.ask("result", "two"))).toEqual(output);
-});
-
-it("a run whose call changed after a gap in what it saved stops before any new tool", async () => {
-  const database = randomName("quasit_test");
-  await killedWithGap(database);
-  const next = await relaunched(database, { QUASIT_TEST_ARGUMENT: "changed" });
-  await expect(next.ask("result", "one")).rejects.toThrow("internal");
-  expect(await executed(database, "one")).toEqual(["first", "second"]);
-  // The open of the third call, whose result is not saved.
-  await expect.poll(() => next.output(), patience).toContain("at position 5: open of 0/2");
+  expect(await outputOf("two", await next.ask("result", "two"))).toEqual({ text: "a", answers: together });
 });
 
 it("a run whose call changed stops before any new tool, though its task goes on, and ends as internal", async () => {
@@ -114,6 +114,7 @@ it("a run whose call changed stops before any new tool, though its task goes on,
   const reason = "The evaluation differs from its journal at position 1: open of 0/0";
   const line = { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId: "one", reason };
   await expect.poll(() => next.output(), patience).toContain(JSON.stringify(line));
+  expect(await interruptions(database, "one")).toEqual([]);
 });
 
 it.each([
@@ -183,7 +184,7 @@ it("a run that another execution took over is not ended by the one that lost it"
   expect(server.output()).not.toContain("run not evaluated");
 });
 
-it("a close stops the call under way and leaves the run pending for the next launch", async () => {
+it("a close stops the call under way and leaves the run pending until the next launch, which interrupts it", async () => {
   const database = randomName("quasit_test");
   const server = await serverInSecondTool(database);
   await server.ask("closeRuns", "1000");
@@ -196,8 +197,9 @@ it("a close stops the call under way and leaves the run pending for the next lau
   await server.kill();
   await release(database, "one");
   const next = await relaunched(database);
-  expect(await outputOf("one", await next.ask("result", "one"))).toEqual({ text: "a", answers });
-  expect(await executed(database, "one")).toEqual([...beforeSecond, "second stopped", "second"]);
+  await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
+  expect(await executed(database, "one")).toEqual([...beforeSecond, "second stopped"]);
+  expect(await interruptions(database, "one")).toEqual([{ position: 8, path: "0/2", count: 1 }]);
 });
 
 durableTest("a run over its limit fails as that, also when its own input is", async ({ durable }) => {

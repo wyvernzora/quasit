@@ -17,7 +17,7 @@ import {
 } from "../../support/durable/hosted.ts";
 import type { HostedOptions } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
-import { storedRun } from "../../support/durable/recorded.ts";
+import { interruptions, storedRun } from "../../support/durable/recorded.ts";
 import { repository } from "../../support/ref-workspace.js";
 
 /** Goes on to its second call whatever its first ends with. */
@@ -57,7 +57,7 @@ const claimOf = async ({ database, id }: Begun) => {
  * Pause the process of the run and let another take the run over, up to its first tool, which is held. Then do what the
  * paused one waited for and let it go on.
  */
-async function takeOver(taken: Begun, meanwhile: () => Promise<void>, afterwards: () => void = () => undefined) {
+async function takeOver(taken: Begun, meanwhile: () => Promise<void>) {
   const { database, desk, old } = taken;
   const before = await claimOf(taken);
   old.pause();
@@ -70,20 +70,21 @@ async function takeOver(taken: Begun, meanwhile: () => Promise<void>, afterwards
   expect(after.executor).toBe(before.executor);
   expect([before.claim, after.claim]).toEqual([expect.any(String), expect.any(String)]);
   expect(after.claim).not.toBe(before.claim);
-  afterwards();
   old.resume();
   return next;
 }
 
+const lostBy = (id: string) => `threw Error: Workflow ${id} is no longer owned by this execution`;
+
 /** The old attempt ends by the library's error alone, and the new one is the only that calls anything. */
-async function endsWithNext(taken: Begun, next: HostedProcess, leases: number) {
+async function endsWithNext(taken: Begun, next: HostedProcess) {
   const { database, desk, id, old } = taken;
-  const lost = `threw Error: Workflow ${id} is no longer owned by this execution`;
+  const lost = lostBy(id);
   const ends = async () => [...calls(desk).slice(1), ...((await old.ask("events")) as string[])];
   await expect.poll(ends, patience).not.toEqual([]);
   expect(calls(desk)).toEqual(["first"]);
   expect(await old.ask("events")).toEqual([lost]);
-  expect(await old.ask("leases")).toEqual({ acquired: leases, released: leases });
+  expect(await old.ask("leases")).toEqual({ acquired: 0, released: 0 });
   expect(await storedRun(database, id)).toMatchObject({ status: "PENDING" });
   desk.release("first");
   await expect(hostedOutput(next, id)).resolves.toEqual({ first: "answered", second: "answered" });
@@ -109,41 +110,52 @@ it.each([
   });
   await expect.poll(() => taken.old.output(), patience).toContain(`"code":"${code}"`);
   const next = await takeOver(taken, unlock);
-  await endsWithNext(taken, next, 0);
+  await endsWithNext(taken, next);
   expect(await taken.old.ask("asked")).toEqual({ ...asked, begun: 0 });
 });
 
-/** Wait until the run's attempt waits for the lock with its read of the saved steps. */
-const isReading = async (database: string) => {
+/** Wait until the run's attempt waits for the lock with its read of this table. */
+const isReading = async (database: string, table: string) => {
   const blocked = `SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
-    AND query LIKE '%operation_outputs%'`;
+    AND query LIKE '%${table}%'`;
   await expect.poll(async () => (await asAdmin(blocked, database)).rowCount, patience).toBe(1);
 };
 
-it("a run taken over while an attempt reads the saved steps is left to the other", async () => {
+it.each([
+  { what: "saved steps", lock: lockSteps, table: "operation_outputs", tasks: 0 },
+  { what: "stored tasks", lock: lockTasks, table: "quasit_task_revisions", tasks: 1 },
+])("a run taken over while an attempt reads its $what is left to the other", async ({ lock, table, tasks }) => {
   let unlock: () => Promise<void> = () => Promise.resolve();
   const taken = await begun({}, async database => {
-    unlock = await lockSteps(database);
+    unlock = await lock(database);
   });
-  await isReading(taken.database);
+  await isReading(taken.database, table);
   const next = await takeOver(taken, unlock);
-  await endsWithNext(taken, next, 0);
-  // Neither its stored tasks nor its first step, in which it would ask its sources.
-  expect(await taken.old.ask("asked")).toEqual({ tasks: 0, saved: 1, begun: 0 });
+  await endsWithNext(taken, next);
+  // Not its first step, in which it would ask its sources.
+  expect(await taken.old.ask("asked")).toEqual({ tasks, saved: 1, begun: 0 });
 });
 
-it("a run taken over while an attempt lists a connection for a call is left to the other", async () => {
+it("a run taken over while an attempt lists a connection for a call is interrupted by the other", async () => {
   const taken = await begun({}, (_, desk) => {
     // The first is that of the discovery.
     desk.hold("list", 2);
     return Promise.resolve();
   });
-  const { desk } = taken;
+  const { database, desk, id, old } = taken;
   await expect.poll(() => desk.entries, patience).toEqual(["list", "list"]);
-  const answerOld = () => {
-    desk.release("list", 2);
-  };
-  const next = await takeOver(taken, () => Promise.resolve(), answerOld);
+  old.pause();
+  const next = await hostedProcess(database, { connections: desk.connections });
+  await expect(next.ask("result", id)).rejects.toThrow("run_interrupted");
+  const ended = await storedRun(database, id);
+  desk.release("list", 2);
+  old.resume();
+  await expect.poll(() => old.ask("events"), patience).toEqual([lostBy(id)]);
   // One for the discovery and one for the call.
-  await endsWithNext(taken, next, 2);
+  expect(await old.ask("leases")).toEqual({ acquired: 2, released: 2 });
+  expect(await next.ask("leases")).toEqual({ acquired: 0, released: 0 });
+  expect(desk.entries).toEqual(["list", "list"]);
+  expect(await interruptions(database, id)).toEqual([{ position: 2, path: "0/0", count: 1 }]);
+  expect(await storedRun(database, id)).toEqual(ended);
+  expect(await outline(database, id)).toEqual(["0 2", "1 2:3:0:open", "2 2:3:0/0:call"]);
 });

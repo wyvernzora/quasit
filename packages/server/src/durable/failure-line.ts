@@ -2,6 +2,7 @@ import { codes, QuasitError, ReplayError } from "@quasit/core";
 
 import type { LogEntry } from "../triggers/run.js";
 
+import { MarkFailed, RunInterrupted } from "./interruption/veto.js";
 import { OutsideRunError } from "./library.js";
 import { refusalCodes } from "./refusal.js";
 import { type SafeCode, safeFailure } from "./safe-failure.js";
@@ -16,12 +17,20 @@ const refusalReasons: Partial<Record<SafeCode, string>> = {
 
 /**
  * The line for the server's log on an error that ended a run and is not the run's own outcome, which has none. Nothing
- * of the error's own text is in it, except core's on a replay, which names only a position, a kind and a path.
+ * of the error's own text is in it, except that on a replay, which names only a position, a kind and a path.
  */
 export function failureLine(runId: string, error: unknown): LogEntry | undefined {
   // The end of the run's time comes out of a step as a failure without a type.
   if (error instanceof QuasitError || safeFailure(error).code === codes.timeout) {
     return undefined;
+  }
+  if (error instanceof RunInterrupted) {
+    const { code, position, count } = error;
+    return { level: "warn", msg: "run interrupted", code, runId, position, count };
+  }
+  if (error instanceof MarkFailed) {
+    const { position, count } = error;
+    return { level: "error", msg: "run not evaluated", code: "interruption_mark_failed", runId, position, count };
   }
   if (error instanceof ReplayError) {
     return { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId, reason: error.message };

@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import type { HostTool } from "@quasit/core";
 
-import { outputOf } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
@@ -94,7 +93,7 @@ function deafTool() {
 }
 
 durableTest(
-  "a tool that goes on after a close keeps its connection, and its answer is not recorded",
+  "a tool that goes on after a close keeps its connection, and neither its answer nor its run is taken up",
   async ({ durable }) => {
     const stored = await hostedDatabase();
     const { tool, waiting, aborted } = deafTool();
@@ -119,13 +118,10 @@ durableTest(
 
     await durable.launch();
     durable.runs().ready();
-    await expect.poll(() => waiting, patience).toHaveLength(2);
-    waiting[1]?.resolve(undefined);
-    const output = durable
-      .runs()
-      .result(run.id)
-      .then(result => outputOf(run.id, result));
-    await expect(output).resolves.toEqual(answered);
-    expect(leases).toEqual({ acquired: 3, released: 3 });
+    await expect.poll(() => statusOf(durable.database, run.id), patience).toBe("ERROR");
+    await expect(durable.runs().result(run.id)).rejects.toThrow("run_interrupted");
+    expect(waiting).toHaveLength(1);
+    expect(leases).toEqual({ acquired: 2, released: 2 });
+    expect(await outline(durable.database, run.id)).toEqual(before);
   },
 );

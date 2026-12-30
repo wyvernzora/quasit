@@ -70,6 +70,17 @@ it("stops when the task returns before it issued all that is saved", async () =>
   }
 });
 
+it("stops when a call behind a missing result differs, before it makes any", async () => {
+  const batch = (id: number) => together(["a", {}], ["b", {}], ["c", { id }]);
+  const records = await recorded({ root: batch(1) });
+  expect(outline(records)[5]).toBe("5 open 0/2");
+  const again = world({ root: batch(2) });
+  const { result, settled } = attempt(again, only(records, 0, 1, 2, 3, 5));
+  await expect(result).rejects.toThrow("at position 5: open of 0/2");
+  await settled;
+  expect(again.ran).toEqual([]);
+});
+
 it("stops when something is saved beyond a root close that matches", async () => {
   const records = await recorded({ root: inTurn });
   const beyond: JournalRecord = { position: records.length, name: "more", body: "{}" };

@@ -1,5 +1,6 @@
 import { evaluateRun, type EvaluationHost, type TaskCatalog } from "@quasit/core";
 
+import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { encodeJson } from "./encode-json.js";
@@ -9,13 +10,13 @@ import { sealFrame } from "./frames/seal.js";
 import { type Conditions, settle, type Stoppable } from "./host/attempt.js";
 import { momentNow, refuseOver, runClock, type TimeSource } from "./host/clock.js";
 import { checkInTime } from "./host/ownership.js";
+import { answeredSteps } from "./interruption/veto.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
-import { awaitSavedSteps } from "./journal/saved-steps.js";
 import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
-import { refuseCancelled, refuseLost, refuseLostInStep, stopsRun } from "./library.js";
-import { type Reading, type ReadSchedule, readSchedule } from "./patient-read.js";
+import { refuseLostInStep, stopsRun } from "./library.js";
+import { type Reading, type ReadSchedule, readSchedule, refuseStopped } from "./patient-read.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
 import { type RunBody, stayPending } from "./workflow.js";
@@ -41,6 +42,8 @@ export interface LoadedRun {
 
 export interface Evaluating {
   readonly keys: KeyRing;
+  /** The database with the library's tables, in which a run that cannot go on is marked. */
+  readonly db: Queryable;
   /** Open a run by its ID and its sealed envelope. It must record no step and read nothing else. */
   readonly prepare: (id: string, envelope: string) => Promise<PreparedRun>;
   /** Never throws. */
@@ -52,7 +55,7 @@ export interface Evaluating {
 }
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
-export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
+export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
   return async (id, sealed, closing) => {
     const reading = { schedule, log, closing };
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
@@ -62,9 +65,7 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
       const runTime = await awaitRunTime(id, reading);
       const { envelope, load } = await prepare(id, sealed);
       lineOf = failureLine;
-      const steps = await awaitSavedSteps(id, reading);
-      // The steps are those of another attempt if one took the run over while they were read.
-      await refuseStopped(id, closing);
+      const steps = await answeredSteps(id, db, reading);
       lineOf = preparationLine;
       const run = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
@@ -89,18 +90,6 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
       throw safeFailure(error);
     }
   };
-}
-
-/**
- * Rejects if the runs close, or if the run was cancelled or taken over. A cancellation clears the claim, so it is asked
- * for first: it would otherwise look like a run that was taken over. The library tries each check again for as long as
- * the database is away, so a close lets none begin.
- */
-async function refuseStopped(id: string, closing: AbortSignal) {
-  closing.throwIfAborted();
-  await refuseCancelled(id);
-  closing.throwIfAborted();
-  await refuseLost(id);
 }
 
 type Run = Pick<PreparedRun, "envelope"> & LoadedRun;

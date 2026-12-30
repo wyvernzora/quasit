@@ -78,6 +78,12 @@ export async function storedSteps(database: string, id: string) {
   return (rows as { function_id: number; function_name: string }[]).map(row => [row.function_id, row.function_name]);
 }
 
+/** The marks of a run as interrupted, but for when each was made. */
+export async function interruptions(database: string, id: string) {
+  const query = "SELECT position, path, count FROM quasit_run_interruption WHERE run_id = $1";
+  return (await asAdmin(query, database, [id])).rows as object[];
+}
+
 /** How many launches the database has marked as neither closed nor healthy. */
 export async function marks(database: string) {
   return (await asAdmin("SELECT FROM quasit_durable_launches", database)).rowCount;

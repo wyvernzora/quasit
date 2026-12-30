@@ -15,6 +15,7 @@ import {
   startRun,
   statusOf,
 } from "../../support/durable/hosted.ts";
+import { interruptions } from "../../support/durable/recorded.ts";
 import { repository } from "../../support/ref-workspace.js";
 
 const caught = `const end = (call: Promise<unknown>) => call.then(() => "answered", () => "refused");`;
@@ -54,34 +55,27 @@ async function storedOutputs(database: string, id: string) {
 }
 
 it.each([
+  { during: "the list before its first call", held: "list", saved: 4, made: [], open: { position: 3, path: "0/0/0" } },
   {
-    after: "its discovery",
-    held: "list",
-    saved: 4,
-    made: [],
-    step: { first: "refused", second: "refused" },
-  },
-  {
-    after: "the result of a call of its child",
+    during: "the second call of its child",
     held: "second",
     saved: 6,
     made: ["first", "second"],
-    step: { first: "answered", second: "refused" },
+    open: { position: 5, path: "0/0/1" },
   },
   {
-    after: "the close of its child",
+    during: "the call after its child",
     held: "third",
     saved: 9,
     made: ["first", "second", "third"],
-    step: { first: "answered", second: "answered" },
+    open: { position: 8, path: "0/1" },
   },
-])("a run killed after $after goes on without the server that answered it", async ({ held, saved, made, step }) => {
+])("a run killed during $during ends as interrupted and makes no call", async ({ held, saved, made, open }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const workspace = await repository(files);
-  const run = await admitted(stored, workspace, { connections });
+  const run = await admitted(stored, await repository(files), { connections });
   // The first list is that of the discovery.
   const nth = held === "list" ? 2 : 1;
   desk.hold(held, nth);
@@ -94,13 +88,13 @@ it.each([
   await desk.stop();
 
   const next = await hostedProcess(database, { connections });
-  await expect.poll(() => statusOf(database, run.id), patience).toBe("SUCCESS");
-  const last = [{ n: 10 }, { n: 20 }];
-  await expect(hostedOutput(next, run.id)).resolves.toEqual({ step, third: "refused", last });
+  await expect(next.ask("result", run.id)).rejects.toThrow("run_interrupted");
+  expect(await statusOf(database, run.id)).toBe("ERROR");
+  expect(await interruptions(database, run.id)).toEqual([{ ...open, count: 1 }]);
   expect(calls(desk)).toEqual(made);
-  expect(await recordedStep(database, run.id, 7, { kind: "close", path: "0/0" })).toMatchObject({ output: step });
-  expect(await outline(database, run.id)).toEqual(whole);
-  expect((await storedOutputs(database, run.id)).slice(0, saved)).toEqual(before);
+  expect(await storedOutputs(database, run.id)).toEqual(before);
+  expect(await next.ask("asked")).toEqual({ tasks: 0, saved: 1, begun: 0 });
+  expect(await next.ask("leases")).toEqual({ acquired: 0, released: 0 });
 });
 
 it.each([

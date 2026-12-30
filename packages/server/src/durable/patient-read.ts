@@ -33,6 +33,18 @@ export interface PatientRead<T> {
   readonly waiting: { readonly msg: string; readonly code: string };
 }
 
+/**
+ * Rejects if the runs close, or if the run was cancelled or taken over. A cancellation clears the claim, so it is asked
+ * for first: it would otherwise look like a run that was taken over. The library tries each check again for as long as
+ * the database is away, so a close lets none begin.
+ */
+export async function refuseStopped(id: string, closing: AbortSignal) {
+  closing.throwIfAborted();
+  await refuseCancelled(id);
+  closing.throwIfAborted();
+  await refuseLost(id);
+}
+
 /** What `read` answers, however long the database takes. The run must not have recorded a step. */
 export async function readPatiently<T>(
   id: string,
