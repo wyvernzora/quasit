@@ -18,11 +18,12 @@ interface Props extends CardsProps {
   readonly offered: readonly Offered[];
   readonly sets: readonly PickerSet[];
   readonly view: View;
-  readonly contracts: TaskReads["contracts"];
+  /** The read of the tools among what is offered, none where only tasks are. */
+  readonly contracts: TaskReads["contracts"] | undefined;
 }
 
 /** The cards in view under their sets, and that the tools are being read or could not be. */
-export function Groups({ offered, sets, view, contracts: { data, error, reload }, ...cards }: Props) {
+export function Groups({ offered, sets, view, contracts, ...cards }: Props) {
   const groups = shownGroups(offered, sets, view);
   return (
     <div className="flex flex-col gap-3 overflow-y-auto pr-1">
@@ -36,8 +37,8 @@ export function Groups({ offered, sets, view, contracts: { data, error, reload }
           {set.silent ? <Help>Not answering</Help> : cardGrid(items, cards)}
         </section>
       ))}
-      {data === undefined ? (
-        <Reading what="The tools" error={error} onRetry={reload} />
+      {contracts && contracts.data === undefined ? (
+        <Reading what="The tools" error={contracts.error} onRetry={contracts.reload} />
       ) : (
         groups.length === 0 && <Help className="block">{emptyText(view.query)}</Help>
       )}
