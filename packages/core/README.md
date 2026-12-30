@@ -250,8 +250,10 @@ the answer against its output schema, with the same failure, `invalid`, and the 
 `maxToolCalls`, `maxBytes`, `maxDepth` and the concurrency of its caller. An answered task call is
 also charged its input and its answer against the `maxBytes` of the task's own manifest `limits`,
 and of every ancestor, as a run of it is, so a call over them fails with `limit` whether it runs or
-is answered. Its other limits, its calls, depth, concurrency, model requests, tokens and timeout,
-bound only what a task does while it runs, so they mean nothing for an answer. A refused call never reaches the tool. It fails as a host tool that
+is answered. The task's timeout counts too, from when the call has its slot until its answer is
+accepted, so one of zero fails every answer with `timeout`. Its other limits, its calls, depth,
+concurrency, model requests and tokens, bound only what a task does while it runs, so they mean
+nothing for an answer. A refused call never reaches the tool. It fails as a host tool that
 reported a [`ToolError`](#tool-errors) fails, so its direct caller can catch it and read
 `Refused in a test run. Name it in live or give it an answer: <target>`, capped at 1,024
 characters as any tool's error text. The text it reads costs bytes like an output. Binding is
