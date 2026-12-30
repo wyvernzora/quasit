@@ -390,7 +390,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   error also keeps its text when that schema is changed
   elsewhere, and its next keystroke that parses writes over that change. It bites whoever leaves the
   field like that: the draft's review shows what the draft holds, and so does the field, without the
-  error, when the tab is shown again. A fix would write when the field is left.
+  error, when the tab is shown again. A fix would write when the field is left, which is not what the
+  console's design does: it too writes at every keystroke, a text in error included.
 - **Clearing a limit can take more than its line, or be refused.** With the limit go a comment that
   stands alone between its key and its number, the anchor of its key (`&key timeoutMs: 5`), which the
   panel accepts though it refuses an anchored number, and the file's byte-order mark when `limits` is
