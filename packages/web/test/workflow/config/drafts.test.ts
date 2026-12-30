@@ -60,6 +60,12 @@ test("a new workflow opened for a task without a folder is filed in the task's s
   expect(filedIn({ task: "helpdesk/rules/match" })).toBe("helpdesk/rules");
 });
 
+test("the folder made from a task's set has the first eight parts at most, and one given is kept", () => {
+  expect(filedIn({ task: "a/b/c/d/e/f/g/h/task" })).toBe("a/b/c/d/e/f/g/h");
+  expect(newForm({ task: "a/b/c/d/e/f/g/h/i/j/task" }, [], []).folder).toBe("a/b/c/d/e/f/g/h");
+  expect(filedIn({ folder: "a/b/c/d/e/f/g/h/i", task: "ops/task" })).toBe("a/b/c/d/e/f/g/h/i");
+});
+
 test("the page of a new workflow is another one for each address, an empty folder's not that without one", () => {
   const task = "helpdesk/match";
   const opened = [{}, { folder: "" }, { task }, { folder: "", task }, { folder: "a", task }, { copy: "a" }];
