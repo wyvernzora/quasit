@@ -153,6 +153,53 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   two factories of today. A writer from another factory in `packages/server/src/engine/open.ts` would
   be admitted to a durable run. A fix would have every host tool declare whether it only reads, as
   `kv/get` and `kv/list` do, and refuse the rest.
+- **A durable run that loses its owner right after the check still makes its call.**
+  `packages/server/src/durable/discovery/dispatch.ts` asks whether the attempt owns the run just before
+  it executes a tool. Another execution that takes the run over between the answer and the effect makes
+  the same call again, and only one result is kept. The server does not use this code yet. A fix would
+  have the effect itself refuse an attempt that is no longer the owner.
+- **A check of a durable run's owner that fails ends the run for good.** Any error of the function that
+  a host gives for it, other than the library's own that the run was cancelled or taken over, is taken
+  as a failure of the run, which is stored as `internal`, or under the error's own code where it has one
+  of Quasit's, which reads as an outcome of the run itself
+  (`packages/server/src/durable/discovery/list.ts` and `dispatch.ts`). It bites when the database fails
+  for a moment at a check. The server does not use this code yet. A fix would try such a check again.
+- **A durable run waits for a check of its owner for as long as that takes.** The time that its sources
+  have to list their tools does not bound the check before they are asked, nor the one after
+  (`packages/server/src/durable/discovery/list.ts`). It bites when the database does not answer: the
+  library tries again, so a limit on one query or connection does not end the wait, and the discovery
+  goes on past its time until the check is answered. The server does not use this code yet. A fix would
+  give the check a time of its own, after which the attempt ends without an outcome.
+- **A system clock that is set moves the end of the time a durable run's sources have.** After the
+  first check of its owner the discovery compares the wall clock with the moment its time ends
+  (`packages/server/src/durable/discovery/list.ts`). A clock that jumps past that moment during the
+  check has every source recorded as `unavailable` though none was asked, and the run keeps that record.
+  A clock set back during the check, with a timer that is late as well, has the sources asked after
+  the time ended; what they answer is true and is recorded as listed. A run without any time asks
+  nothing either way. The server does not use this code yet. A fix would measure the time with a clock
+  that only goes forward at its own pace.
+- **A source that holds the process does not keep the next from being asked.** The sources of a
+  durable run are asked one after the other without a look at the clock between them
+  (`packages/server/src/durable/discovery/list.ts`), so if asking one keeps the process busy past the
+  time that all have, the others are asked all the same and what they answer at once is recorded as
+  listed. The server's drivers hold the process for about a millisecond at most, which a new session
+  of an MCP connection takes to build its client. A fix would compare the clock before each source.
+- **A test run of a durable run can answer for a tool that the server does not have.** A name beside the
+  server's own tools, such as `kv/gett`, is recorded as a source that is unavailable
+  (`packages/server/src/durable/admission/terms.ts`). A run that binds no real tool of that namespace
+  then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
+  tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
+  does not use this code yet. A fix would refuse such a name at admission.
+- **A durable run gets its whole time again at each attempt.** The time that its sources take to list
+  their tools, at most 30 seconds, is not taken from its `timeoutMs`, and core starts its timer anew
+  each time the run is taken up (`packages/server/src/durable/evaluation.ts`). A run that is restarted
+  often can go on for longer than its limit, up to the time that the library gives it. The server does
+  not use this code yet. A fix would record when the run began and give an attempt what is left.
+- **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
+  is checked against what was recorded over the very connection that executes it
+  (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
+  pages, for each call to an MCP server; an HTTP connection lists without one. The server does not use
+  this code yet. A fix would let calls share a list for as long as the connection stays the same.
 
 ## Console
 
@@ -608,6 +655,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.
+- **No test shows when the time of a durable run's sources ends, but for two values.** The tests in
+  `packages/server/test/durable/discovery/list.test.ts` compare the clock at no time at all and at
+  exactly the default of 30 seconds. A fault that ends the time at half of it, or that ignores a
+  lower time of the run or of its root task, passes them. A fix would give the test of a busy process
+  a time of 8 seconds, asked at 7,999 ms and not at 8,000.
+- **No test shows that a connection's kept entry is copied in depth.** The test in
+  `packages/server/test/connections/identity.test.ts` changes only the entry's address in place. A
+  copy of the first level alone (`packages/server/src/connections/slot.ts`) passes it, and would keep
+  a secret's name that is changed in place. A fix would change the name of the secret in that test.
+- **Two paths of a durable run's sources have no test.** A live call that stops passing its signal to
+  the list of its source (`packages/server/src/durable/discovery/dispatch.ts`) passes the suite, though
+  a list that hangs would then keep its lease past the run's time. So does a discovery that no longer
+  leaves a run whose owner is lost during a close to its new owner
+  (`packages/server/src/durable/discovery/list.ts`). A fix would add a list that ends only when it is
+  aborted, and an owner lost while the lists are closed.
 - **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
   later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
   `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
