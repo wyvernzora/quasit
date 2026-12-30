@@ -33,8 +33,13 @@ export function hostRuns(body: RunBody) {
     await ready;
     if (!signal.aborted) {
       await refuseCancelled(id).catch((error: unknown) => {
-        // The library stores and logs whatever a workflow throws, the cause of an error too.
-        throw stopsRun(error) ? error : safeFailure(error);
+        if (stopsRun(error)) {
+          throw error;
+        }
+        // The library stores and logs any other error that a workflow throws, its cause too. A close may have made it.
+        if (!signal.aborted) {
+          throw safeFailure(error);
+        }
       });
     }
     // Also a close that began while that was asked.

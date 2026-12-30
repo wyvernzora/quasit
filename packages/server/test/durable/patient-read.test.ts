@@ -193,6 +193,29 @@ durableTest(
   },
 );
 
+durableTest("a run that cannot be asked at first while the runs close stays pending", async ({ durable }) => {
+  const { id } = await closedRun(durable, false);
+  await durable.launch();
+  const closed = Promise.withResolvers<undefined>();
+  beforeAnswer(id, "checkIfCanceled", asked => {
+    if (asked === 1) {
+      durable
+        .runs()
+        .close(500)
+        .then(() => {
+          closed.resolve(undefined);
+        }, closed.reject);
+      throw databaseError("57014");
+    }
+  });
+  durable.runs().ready();
+  await closed.promise;
+  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  await durable.launch();
+  durable.runs().ready();
+  await endsAsUsual(durable, id, false);
+});
+
 durableTest.for(questions)(
   "a close ends the wait of a run for its %s, which stays pending",
   async (question, { durable }) => {
