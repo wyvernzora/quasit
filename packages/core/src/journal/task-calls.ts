@@ -105,11 +105,12 @@ interface Request {
 function grantedCall(evaluation: Evaluation, caller: Caller, path: string, request: Request): PendingCall {
   const { target, run, ...sent } = admit(evaluation, caller, path, request);
   const { isSaved, end } = openCall(evaluation.turns, path, target, sent);
+  const isRefused = "refusal" in sent;
   return {
     path,
     isSaved,
     answer: async () => deliver(await end(run)),
-    cancel: () => end(() => Promise.reject(unstarted(caller.budget))),
+    cancel: () => end(isRefused ? run : () => Promise.reject(unstarted(caller.budget))),
   };
 }
 

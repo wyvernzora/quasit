@@ -199,9 +199,9 @@ it("rejects what a stopped task waits for with the stop, a refused call included
     await Promise.all(calls);
     return {};
   };
-  await expect(attempt({ ...world({ root }), limits: { maxBytes: 8 } }).result).rejects.toMatchObject({
-    code: codes.limit,
-  });
+  const { result, settled, journal } = attempt({ ...world({ root }), limits: { maxBytes: 8 } });
+  await expect(result).rejects.toMatchObject({ code: codes.limit });
+  await settled;
   const stop = { code: codes.limit, message: "Exceeded maxBytes" };
   // The third is issued after the stop.
   expect(caught).toEqual([
@@ -209,6 +209,8 @@ it("rejects what a stopped task waits for with the stop, a refused call included
     ["b", stop],
     ["c", { code: codes.tool, message: "Tool not granted: c" }],
   ]);
+  // What is recorded is why each was refused, not what ended its caller.
+  expect(endings(journal.records)).toEqual([{ code: codes.invalid, message: "Expected JSON data" }, stop]);
 });
 
 function change(error: object) {
@@ -276,7 +278,7 @@ it("records nothing of what a task makes of a refusal it is handed", async () =>
   };
   const { result, journal } = attempt(world({ root }));
   await result;
-  expect(endings(journal.records)).toEqual([{ code: codes.cancelled, message: "Invocation cancelled" }]);
+  expect(endings(journal.records)).toEqual([{ code: codes.invalid, message: "Expected JSON data" }]);
 });
 
 it("names and records a refused call by its refusal, without its input", async () => {
@@ -294,4 +296,29 @@ it("names and records a refused call by its refusal, without its input", async (
     count,
   ]);
   expect(journal.records.map(({ name, body }) => name + body).join()).not.toMatch(/xx|yy|zz/);
+});
+
+it("records a dropped call that was refused by its refusal, and one that never began as cancelled", async () => {
+  const root: Handler = ({ call }) => {
+    const calls: [string, JsonObject][] = [
+      ["a", notJson],
+      ["child", { text: "longer than twenty bytes" }],
+      ["b", {}],
+    ];
+    for (const [alias, input] of calls) {
+      void call(alias, input);
+    }
+    return Promise.resolve({});
+  };
+  const revisions = family.map(one => (one.manifest.name === "child" ? limited(one, { maxBytes: 20 }) : one));
+  const made = { ...world({ root }), revisions };
+  const { result, journal } = attempt(made);
+  await result;
+  expect(endings(journal.records)).toEqual([
+    { code: codes.invalid, message: "Expected JSON data" },
+    { code: codes.limit, message: "Task failed: child" },
+    { code: codes.cancelled, message: "Invocation cancelled" },
+  ]);
+  await expect(attempt(made, journal.records).result).resolves.toEqual({});
+  expect(made.ran).toEqual([]);
 });

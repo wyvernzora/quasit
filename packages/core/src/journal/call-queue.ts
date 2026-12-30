@@ -4,7 +4,7 @@ import type { Turn, Turns } from "./turns.js";
 
 export interface PendingCall extends Pick<Turn, "isSaved" | "path"> {
   readonly answer: () => Promise<JsonObject>;
-  /** End the call without an effect, since its caller has ended. */
+  /** End the call without an effect, since its caller has ended. One that was refused before keeps its refusal. */
   readonly cancel: () => Promise<unknown>;
 }
 
@@ -43,7 +43,7 @@ export function callQueue(path: string, turns: Turns) {
         turns.rest(path);
       }
     },
-    /** Resolves once every call has ended. Those that never began are cancelled, in the order they were issued. */
+    /** Resolves once every call has ended. Those that never began end without an effect, in the order they were issued. */
     drain: async () => {
       turns.withdraw(waiting);
       await allEnded(underway, path, turns);
