@@ -66,6 +66,26 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/driver-typescript/src/sandbox/reports.ts`), outside the promise that `runSandbox`
   returns, so a throw there is caught by nothing. Core's own callback does not throw. A fix would
   fail the run instead.
+- **A tool call that the token limit cut off is replayed as a finished one.** Pi's OpenAI Responses
+  adapter refuses a call that never got its end only when the response ended as `toolUse`, so one that
+  ended as `length` can hold such a call. The record cannot tell which call it is, and `replayResponse`
+  (`packages/driver-inference/src/provider/replay.ts`) gives it an arguments delta and an end. Nothing
+  uses this code yet, and nothing would act on that end: Pi's agent loop fails every call of such a
+  message, and the driver refuses such a submission. A fix would give the calls of a response that
+  ended as `length` no delta and no end.
+- **`projectResponse` called directly can throw an error with text of the provider.** A message whose
+  getter throws, or that lacks its usage, makes it throw what it met, such as a `TypeError`, and not a
+  `ResponseError` (`packages/driver-inference/src/provider/response.ts`). Its one caller,
+  `collectResponse`, replaces every such error, and nothing uses either yet. A fix would catch it in
+  `projectResponse`.
+- **A model stream that breaks Pi's event shapes is read loosely in places.** In
+  `packages/driver-inference/src/provider/`: a message whose getter throws a `ResponseError` picks the
+  reason `collectResponse` rejects with, though its object does not come out; an event's `type` that
+  is no string is matched as text, so an array rejects as `source` and a `String` object is accepted;
+  a `delta` on a start or an end event is neither checked nor counted in the bound; and a `role` that
+  answers differently when read again is recorded as the second answer. No provider of pi-ai 1.10.0
+  sends any of these, and nothing uses this code yet. A fix would read each member once and refuse
+  a `type` that is no string.
 
 ## Server
 
@@ -690,3 +710,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   was given one, or the clock after a rejected call and inside a promise callback. A change that
   reads the host's clock and drops the answer also passes. A fix would run the cases of
   `limits.test.ts` once more with an instant, and add a child and a rejected call to the second test.
+- **Two details of a recorded model response have no test.** That an optional member that is `null`
+  counts as absent is shown for `namespace` and `responseId` only, so a `null` count or `durationMs`
+  could be refused again unseen. And `packages/driver-inference/test/provider/response.test.ts`
+  takes what it expects from its own input, so a member dropped from both the fixture and the
+  projection passes. A fix would add a `null` to each optional member of the fixture and write the
+  expected record out.
