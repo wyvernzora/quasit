@@ -1,0 +1,132 @@
+import { expect, it, onTestFinished, vi } from "vitest";
+
+import { runClock } from "../../../dist/durable/host/clock.js";
+import { fakeClock } from "../../support/durable/clock.js";
+
+const claimedAt = 1_000_000;
+const time = { claimedAt, capAt: claimedAt + 100_000 };
+
+/** A system clock at this moment and, beside it, a monotonic one, which alone moves the timers. */
+function clocks(now: number) {
+  const wall = fakeClock();
+  const monotonic = fakeClock();
+  wall.set(now);
+  monotonic.set(100.000003);
+  const delays: number[] = [];
+  // As Node does with a delay that its timers cannot hold.
+  const after = (ms: number, work: () => void) => {
+    delays.push(ms);
+    return monotonic.after(ms > 2 ** 31 - 1 ? 1 : ms, work);
+  };
+  return { delays, wall, monotonic, source: { now: () => wall.now(), monotonic: () => monotonic.now(), after } };
+}
+
+it.each([
+  { shortest: "the root task's timeout", hostMs: 50_000, rootTaskMs: 20_000, duration: 20_000 },
+  { shortest: "the host's timeout", hostMs: 20_000, rootTaskMs: 50_000, duration: 20_000 },
+  { shortest: "the library's cap", hostMs: 200_000, rootTaskMs: Number.MAX_SAFE_INTEGER, duration: 100_000 },
+])("a late attempt receives only the unused allowance of $shortest", ({ duration, ...timeouts }) => {
+  const { monotonic, source } = clocks(claimedAt + 15_000);
+  const clock = runClock(time, timeouts, source);
+  expect(clock.remainingMs()).toBe(duration - 15_000);
+  monotonic.advance(duration - 15_001);
+  expect(clock.remainingMs()).toBe(1);
+  monotonic.advance(1);
+  expect(clock.remainingMs()).toBe(0);
+  const remainingAt = (now: number) => runClock(time, timeouts, clocks(now).source).remainingMs();
+  expect(remainingAt(claimedAt + duration - 1)).toBe(1);
+  expect(remainingAt(claimedAt + duration)).toBe(0);
+  expect(remainingAt(claimedAt + duration + 1)).toBe(0);
+  // The system clock was set back since the claim.
+  expect(remainingAt(claimedAt - 5_000)).toBe(duration);
+});
+
+it("a time of zero is over at once, which is told in a later turn", () => {
+  const timeouts = { hostMs: 50_000, rootTaskMs: 50_000 };
+  const { monotonic, source } = clocks(claimedAt);
+  expect(runClock({ claimedAt, capAt: claimedAt }, timeouts, source).remainingMs()).toBe(0);
+  expect(runClock(time, { ...timeouts, hostMs: 0 }, source).remainingMs()).toBe(0);
+  const clock = runClock(time, { ...timeouts, rootTaskMs: 0 }, source);
+  expect(clock.remainingMs()).toBe(0);
+  const end = vi.fn();
+  clock.onEnd(end);
+  expect(end).not.toHaveBeenCalled();
+  monotonic.advance(0);
+  expect(end).toHaveBeenCalledOnce();
+});
+
+it.each(["claimedAt", "capAt", "hostMs", "rootTaskMs", "now"])("%s must be in whole milliseconds", name => {
+  for (const wrong of [NaN, Infinity, -1, 0.5, 2 ** 53]) {
+    const given = { ...time, hostMs: 50_000, rootTaskMs: 50_000, now: claimedAt, [name]: wrong };
+    expect(() => runClock(given, given, clocks(given.now).source)).toThrow("not in whole milliseconds");
+  }
+});
+
+it("fractions of the monotonic clock leave nothing at the exact end, which one timer tells", () => {
+  const { delays, monotonic, source } = clocks(claimedAt);
+  const end = vi.fn();
+  const clock = runClock(time, { hostMs: 50_000, rootTaskMs: 30 }, source);
+  clock.onEnd(end);
+  monotonic.advance(29.5);
+  expect(clock.remainingMs()).toBe(1);
+  monotonic.advance(0.5);
+  expect(monotonic.now()).toBe(130.000003);
+  expect(clock.remainingMs()).toBe(0);
+  expect(end).toHaveBeenCalledOnce();
+  expect(delays).toEqual([30]);
+});
+
+it("what passes while the system clock is read is taken off the time", () => {
+  const { monotonic, source } = clocks(claimedAt);
+  const now = () => {
+    monotonic.advance(5);
+    return claimedAt;
+  };
+  expect(runClock(time, { hostMs: 50_000, rootTaskMs: 50_000 }, { ...source, now }).remainingMs()).toBe(49_995);
+});
+
+it("without a clock given, a change of the system clock moves nothing and what elapses counts", () => {
+  vi.useFakeTimers({ now: claimedAt + 15_000 });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const end = vi.fn();
+  const clock = runClock(time, { hostMs: 50_000, rootTaskMs: 20_000 });
+  clock.onEnd(end);
+  vi.setSystemTime(claimedAt + 10 ** 9);
+  expect(clock.remainingMs()).toBe(5_000);
+  vi.advanceTimersByTime(4_999);
+  expect(clock.remainingMs()).toBe(1);
+  expect(end).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(clock.remainingMs()).toBe(0);
+  expect(end).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["forward", 10 ** 9],
+  ["back", -(10 ** 9)],
+])("a system clock that jumps %s moves no end, however long the wait", (_, jump) => {
+  const longMs = 2 ** 32;
+  const { delays, wall, monotonic, source } = clocks(claimedAt);
+  const end = vi.fn();
+  const calledOff = vi.fn();
+  const clock = runClock({ claimedAt, capAt: claimedAt + longMs }, { hostMs: longMs, rootTaskMs: longMs }, source);
+  clock.onEnd(end);
+  const callOff = clock.onEnd(calledOff);
+  wall.advance(jump);
+  expect(clock.remainingMs()).toBe(longMs);
+  monotonic.advance(2 ** 31 - 1);
+  callOff();
+  monotonic.advance(2 ** 31 - 1);
+  monotonic.advance(1);
+  expect(clock.remainingMs()).toBe(1);
+  expect(end).not.toHaveBeenCalled();
+  monotonic.advance(1);
+  expect(clock.remainingMs()).toBe(0);
+  expect(end).toHaveBeenCalledOnce();
+  expect(calledOff).not.toHaveBeenCalled();
+  const longest = 2 ** 31 - 1;
+  // Of the two waits, the second of which is called off after its second timer.
+  expect(delays).toEqual([longest, longest, longest, longest, 2]);
+});
