@@ -95,17 +95,20 @@ interface Admission {
   readonly limits?: Partial<TaskLimits>;
   readonly test?: TestPlan;
   readonly connections?: JsonObject;
+  /** The fingerprint of a connection, unless it is told by `connections`. */
+  readonly identity?: (name: string) => string | null;
   /** Makes what is sealed another than what was admitted. */
   readonly change?: (body: EnvelopeBody) => EnvelopeBody;
 }
 
+const identityIn = (connections: JsonObject) => (name: string) => {
+  const entry = connections[name];
+  return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
+};
+
 /** Admit a run of `jobs/root` as the workspace is at `head`, and seal what it is started with. */
 export async function admitted({ revisions }: Hosted, at: { root: string; head: string }, given: Admission = {}) {
-  const { connections = {}, input = {}, change, ...rest } = given;
-  const identity = (name: string) => {
-    const entry = connections[name];
-    return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
-  };
+  const { connections = {}, input = {}, change, identity = identityIn(connections), ...rest } = given;
   const host = admissionHost(await catalogAt(at.root, at.head), revisions, { connections: { identity } });
   const asked = await admitRun(host, { task: "jobs/root", input, ...rest });
   const body = change?.(asked) ?? asked;
