@@ -17,7 +17,6 @@ import type { Evaluating } from "../evaluation.js";
 import { openEnvelope } from "../frames/envelope.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
-import { refuseLostInStep } from "../library.js";
 import { type Reading, readPatiently } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
@@ -41,15 +40,16 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
     const tasks = await storedTasks(id, envelope, host.revisions, reading);
     const graph = await graphOf(envelope, tasks);
     const { terms, limits, test } = envelope;
-    const live = { terms, connections, policy, checkOwner: () => refuseLostInStep(id) };
+    const live = { terms, connections, policy };
     return {
       envelope: { task: envelope.task, input: envelope.input, ...(test && { test }), limits },
       tasks,
-      discover: ({ closing, clock, late }) => discover({ ...live, clock, late, graph, limits }, closing),
-      hostOf: (listing, stop) => ({
+      discover: ({ closing, clock, late, checkOwner }) =>
+        discover({ ...live, clock, late, checkOwner, graph, limits }, closing),
+      hostOf: (listing, { checkOwner, stop }) => ({
         drivers: { typescript: driver },
         ...recordedTools(graph, terms, listing),
-        decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, stop }),
+        decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, stop }),
       }),
     };
   };

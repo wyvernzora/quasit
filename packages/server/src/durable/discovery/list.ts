@@ -22,7 +22,7 @@ export interface Discovering {
   readonly limits: Pick<TaskLimits, "maxDepth">;
   readonly connections: Pick<ConnectionHolder, "acquire">;
   readonly policy: ToolPolicy;
-  /** Rejects when another execution owns the run. */
+  /** Rejects when another execution owns the run, its time is over or the runs close. */
   readonly checkOwner: () => Promise<void>;
   /** What is left of the run's time. */
   readonly clock: RunClock;
@@ -33,18 +33,26 @@ export interface Discovering {
 /**
  * Ask each source of the run's terms for its tools, once, and decide what the run may use of them. A source that fails,
  * is late or is no longer the connection that the run was admitted with is unavailable. Anything else that goes wrong is
- * no answer of a source, and rejects, as does the end of the run's own time. A check of the owner is waited for as long
- * as it takes. Once `closing` aborts this never settles, since whatever it came to would be stored as the run's, and by
- * then holds nothing or waits for what it asked.
+ * no answer of a source, and rejects, as does the end of the run's own time. Once `closing` aborts this never settles,
+ * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
   try {
     const listing = await listAll(discovering, closing);
     if (!closing.aborted) {
+      // The policy and the names of the tools have been asked for since the owner was.
+      refuseOver(discovering.clock);
       return listing;
     }
   } catch (error) {
-    if (!closing.aborted || stopsRun(error)) {
+    if (stopsRun(error)) {
+      throw error;
+    }
+    if (!closing.aborted) {
+      // A record that is refused stays why the run ends, as it does once the run's tasks have begun.
+      if (!(error instanceof RecordRefusal)) {
+        refuseOver(discovering.clock);
+      }
       throw error;
     }
   }
@@ -53,30 +61,20 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
 }
 
 async function listAll(discovering: Discovering, closing: AbortSignal) {
-  const { terms, connections, clock, late } = discovering;
+  const { terms, connections, clock, late, checkOwner } = discovering;
   if (terms.sources.length === 0) {
     return [];
   }
-  await stayOwner(discovering);
+  await checkOwner();
   const { clear, ...waiting } = timeFor(clock, closing);
   try {
     const found = await Promise.all(terms.sources.map(pin => askSource(pin, { ...waiting, connections, late })));
     // Again, since another execution may own the run by now.
-    await stayOwner(discovering);
+    await checkOwner();
     return listingsOf(discovering, found);
   } finally {
     clear();
   }
-}
-
-/**
- * Rejects if another execution owns the run or the run's time is over. The latter is stored as the run's end, for which
- * the library itself asks who owns the run.
- */
-async function stayOwner({ clock, checkOwner }: Discovering) {
-  refuseOver(clock);
-  await checkOwner();
-  refuseOver(clock);
 }
 
 /** Aborts `stop` when the time that the sources may take is over, or the runs close. */

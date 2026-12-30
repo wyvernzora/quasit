@@ -636,11 +636,11 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   answer, so a source that keeps the process busy past it is late and the next is not asked. A source that
   goes on after that keeps its connection until it ends. The run goes on without it and ends only once it has
   ended too. If the run's own time ends before all is asked and checked, the run ends as `timeout` and there
-  is no listing. The two checks of the owner, before the sources are asked and after, are not under the 30
-  seconds and are waited for as long as they take. A close stops the lists and records nothing, so the next
-  launch asks again.
+  is no listing. The two checks of the owner, before the sources are asked and after, are not under these 30
+  seconds, only under the run's time. A close stops the lists and records nothing, so the next launch asks
+  again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
-  and names are found too long now that the drivers are known.
+  and names are found too long now that the drivers are known, also when the run's time has ended meanwhile.
 - **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its
   terms and that record alone, and refuses a record that is not of those terms. A run binds the same however
   the server has changed. A name beside one of the host's own tools that the run binds is no source, so the
@@ -662,6 +662,11 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   no result, and the run is left as it is or to its new owner. A check that fails for any other reason ends
   the run as `internal` unless the run had failed or was lost before it, and one that fails while the
   sources are asked is recorded as that step's failure.
+- **A check that is not answered** is waited for until the run's time is over or the runs close, and is not
+  asked again. A close leaves the run pending. Otherwise the run ends as `timeout`, as one does whose check is
+  answered or fails after its time, except that a run found cancelled or taken over is left as it is whenever
+  that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
+  library stores none of this.
 
 ### Local changes
 

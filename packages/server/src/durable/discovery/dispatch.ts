@@ -28,7 +28,7 @@ export interface Dispatching {
   readonly policy: ToolPolicy;
   /** A test run executes no tool of a source, whatever its plan makes live. Its discovery still asks the sources. */
   readonly isTest: boolean;
-  /** Rejects when another execution owns the run. */
+  /** Rejects when another execution owns the run, its time is over or the runs close. */
   readonly checkOwner: () => Promise<void>;
   readonly stop: Stop;
 }
@@ -120,7 +120,7 @@ function execute({ recorded, input, signal }: Call, tool: HostTool | undefined) 
   return tool.execute(input, signal);
 }
 
-/** Core would keep what a tool throws as the call's outcome, so a run that lost its owner is stopped as well. */
+/** Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. */
 async function stayOwner({ checkOwner, stop }: Dispatching) {
   try {
     await checkOwner();

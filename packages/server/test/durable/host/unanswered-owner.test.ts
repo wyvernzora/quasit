@@ -1,0 +1,184 @@
+import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
+import { expect, it, onTestFinished, vi } from "vitest";
+
+import { asAdmin } from "../../support/store/admin.ts";
+import { runsTime } from "../../support/durable/clock.ts";
+import { outputOf } from "../../support/durable/evaluated.ts";
+import { toolOf } from "../../support/durable/graph.ts";
+import {
+  admitted,
+  hostedDatabase,
+  hostedProcess,
+  outline,
+  patience,
+  scriptOf,
+  startRun,
+  statusOf,
+} from "../../support/durable/hosted.ts";
+import { storedRun } from "../../support/durable/recorded.ts";
+import { scripted } from "../../support/durable/scripted.ts";
+import { restart } from "../../support/durable/sourced.ts";
+import { startHere } from "../../support/durable/started-here.ts";
+import { durableTest } from "../../support/durable/test.ts";
+import { logged } from "../../support/durable/traces.ts";
+import type { DurableWorker } from "../../support/durable/worker.ts";
+import { events } from "../../support/durable/world.ts";
+import { repository } from "../../support/ref-workspace.js";
+
+const wholeMs = 600_000;
+const answer = { from: "desk/first", input: {} };
+const called = ["1 1:2:0:open", "2 1:2:0/0:open"];
+
+/** Keep the answer to the nth question of who owns the run, of which the first comes before its sources are asked. */
+function holdOwner(id: string, nth: number) {
+  const database = DBOSExecutor.globalInstance?.systemDatabase;
+  if (!database) {
+    throw new Error("The library is not launched");
+  }
+  const ask = database.getWorkflowOwner.bind(database);
+  const gate = Promise.withResolvers<undefined>();
+  const asked: string[] = [];
+  const spy = vi.spyOn(database, "getWorkflowOwner").mockImplementation(async run => {
+    if (run === id && asked.push(run) === nth) {
+      await gate.promise;
+    }
+    return ask(run);
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return { asked, ...gate };
+}
+
+/** A run whose nth question of who owns it waits for an answer. Its task catches whatever its call ends with. */
+async function waiting(durable: DurableWorker, nth: number) {
+  const stored = await hostedDatabase();
+  const world = scripted({ desk: [toolOf("desk/first")] });
+  const { connections } = world;
+  const body = "try { return await tools.first({}); } catch { return {}; }";
+  const files = await repository(scriptOf("jobs/root", body, { first: "desk/first" }));
+  const { id, ...run } = await admitted(stored, files, { identity: connections.identity });
+  const owner = holdOwner(id, nth);
+  onTestFinished(runsTime.reset);
+  await startHere(durable, { id, ...run }, { revisions: stored.revisions, connections });
+  await expect.poll(() => owner.asked, patience).toHaveLength(nth);
+  return { id, world, owner };
+}
+
+const spots = [
+  { when: "before the sources are asked", nth: 2, lists: 0, steps: [] },
+  { when: "once the sources have answered", nth: 3, lists: 1, steps: [] },
+  { when: "before a call", nth: 4, lists: 1, steps: called },
+  { when: "once the source of a call has listed", nth: 5, lists: 2, steps: called },
+];
+const failure = new Error("the database is broken");
+const lates = ["an answer", "a failure"] as const;
+
+durableTest.for(
+  spots.flatMap(spot => lates.flatMap(late => [true, false].map(isTimely => ({ ...spot, late, isTimely })))),
+)(
+  "a run whose time ends as it waits for its owner $when ends as that, with $late after it, by a timer: $isTimely",
+  async ({ nth, lists, steps, late, isTimely }, { durable }) => {
+    const log = await logged(async () => {
+      const { id, world, owner } = await waiting(durable, nth);
+      const say = () => {
+        if (late === "an answer") {
+          owner.resolve(undefined);
+        } else {
+          owner.reject(failure);
+        }
+      };
+      if (isTimely) {
+        runsTime.skip(wholeMs);
+        await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
+        say();
+      } else {
+        runsTime.block(wholeMs);
+        say();
+      }
+      await expect(durable.runs().result(id)).rejects.toThrow("timeout");
+      await new Promise(setImmediate);
+      expect(owner.asked).toHaveLength(nth);
+      expect(world.requests).toEqual(Array.from({ length: lists }, () => "list desk.sentinel sentinel-1"));
+      expect(world.leases).toEqual({ acquired: lists, released: lists });
+      expect(await outline(durable.database, id)).toEqual(["0 1", ...steps]);
+    });
+    expect(log).not.toContain('"level":"error"');
+  },
+);
+
+const lost = "is no longer owned by this execution";
+
+// The library refuses the end of a step too, by its own look at the owner.
+durableTest.for([
+  { when: "before the sources are asked", nth: 2, isTold: false, steps: [], end: lost },
+  { when: "before a call", nth: 4, isTold: false, steps: ["0 1", ...called], end: "timeout" },
+  { when: "before the sources are asked", nth: 2, isTold: true, steps: [], end: lost },
+  { when: "before a call", nth: 4, isTold: true, steps: ["0 1", ...called], end: lost },
+])(
+  "a run taken over as it waits for its owner $when gets no outcome of the attempt that lost it, told: $isTold",
+  async ({ nth, isTold, steps, end }, { durable }) => {
+    const { id, world, owner } = await waiting(durable, nth);
+    const { requests } = world;
+    const before = [...requests];
+    const thrown = events.length;
+    const other = "UPDATE dbos.workflow_status SET owner_xid = 'another' WHERE workflow_uuid = $1";
+    await asAdmin(other, durable.database, [id]);
+    if (isTold) {
+      runsTime.block(wholeMs);
+      owner.resolve(undefined);
+    } else {
+      runsTime.skip(wholeMs);
+    }
+    await expect.poll(() => events.slice(thrown).join(), patience).toContain(end);
+    owner.resolve(undefined);
+    await new Promise(setImmediate);
+    expect(requests).toEqual(before);
+    expect(await outline(durable.database, id)).toEqual(steps);
+    expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING", owner_xid: "another" });
+    await durable.runs().cancel(id);
+    await restart(durable);
+  },
+);
+
+durableTest.for([
+  { when: "once the sources have answered", nth: 3, lists: 1, steps: [] },
+  { when: "once the source of a call has listed", nth: 5, lists: 2, steps: ["0 1", ...called] },
+])("a close does not wait for the owner $when, and leaves the run", async (given, { durable }) => {
+  const { nth, lists, steps } = given;
+  const { id, world, owner } = await waiting(durable, nth);
+  await durable.runs().close(0);
+  // A call gives its lease back only once it waits for nothing.
+  await expect.poll(() => world.leases, patience).toEqual({ acquired: lists, released: lists });
+  owner.resolve(undefined);
+  await new Promise(setImmediate);
+  expect(await outline(durable.database, id)).toEqual(steps);
+  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  await durable.launch();
+  if (steps.length > 0) {
+    await durable.runs().cancel(id);
+  }
+  durable.runs().ready();
+  if (steps.length === 0) {
+    expect(await outputOf(id, await durable.runs().result(id))).toEqual(answer);
+  }
+});
+
+it("runs that call a tool until their time is over all end as that, on a healthy database", async () => {
+  const stored = await hostedDatabase();
+  const body = "for (;;) { await tools.value({ key: 'one' }); }";
+  const files = await repository(scriptOf("jobs/root", body, { value: ["kv/get", "with: { namespace: notes }"] }));
+  const limits = { timeoutMs: 1_500, maxToolCalls: 100_000 };
+  const runs = await Promise.all(Array.from({ length: 16 }, () => admitted(stored, files, { limits })));
+  const server = await hostedProcess(stored.database);
+  for (const run of runs) {
+    await startRun(server, run);
+  }
+  const ends = () => Promise.all(runs.map(({ id }) => statusOf(stored.database, id)));
+  await expect.poll(ends, patience).toEqual(runs.map(() => "ERROR"));
+  for (const { id } of runs) {
+    await expect(server.ask("result", id)).rejects.toThrow("timeout");
+    expect((await outline(stored.database, id)).length).toBeGreaterThan(3);
+  }
+  expect(server.output()).not.toContain('"level":"error"');
+});

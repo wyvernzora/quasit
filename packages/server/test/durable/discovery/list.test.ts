@@ -8,6 +8,7 @@ import { type HostTool, limitsFor, type TaskRevision, type ToolPolicy } from "@q
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
 import { discover, type Discovering } from "../../../dist/durable/discovery/list.js";
 import { runClock } from "../../../dist/durable/host/clock.js";
+import { checkInTime } from "../../../dist/durable/host/ownership.js";
 import { fakeClock } from "../../support/durable/clock.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
@@ -34,6 +35,7 @@ const unavailable = (name: string) => ({ name, status: "unavailable" });
 
 /** What discovers for a run of the first task. Its terms are of now, so what changes later is no part of them. */
 function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Partial<Discovering> = {}): Discovering {
+  const { clock = timed(1_800_000), checkOwner = () => Promise.resolve(), ...rest } = given;
   const graph = graphOf(...tasks);
   const policy = () => true;
   const terms = currentTerms(graph, { tools: [], policy, connections });
@@ -43,10 +45,10 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     limits: limitsFor(),
     connections,
     policy,
-    clock: timed(1_800_000),
+    clock,
     late: new Set(),
-    checkOwner: () => Promise.resolve(),
-    ...given,
+    checkOwner: () => checkInTime(checkOwner, { clock, closing: open }),
+    ...rest,
   };
 }
 
@@ -312,12 +314,39 @@ it.each([
   expect(world.leases).toEqual({ acquired: requests, released: requests });
 });
 
-it("a policy that throws at what a source listed ends the discovery", async () => {
-  const broken = new Error("the policy is broken");
+const broken = new Error("the policy is broken");
+const lost = new LibraryError.DBOSWorkflowConflictError("one");
+
+it.each([
+  ["ends the discovery", 7_999, broken, broken],
+  ["once the run's time is over is not why it ends", 8_000, broken, expect.objectContaining(timeOver)],
+  ["as the library does is, whenever it comes", 8_000, lost, lost],
+])("a policy that throws at what a source listed %s", async (_, now, thrown, end) => {
   const policy = () => {
-    throw broken;
+    clock.set(now);
+    throw thrown;
   };
-  await expect(discover(discovering(both, twoSources(), { policy }), open)).rejects.toBe(broken);
+  const settled = vi.fn();
+  discover(discovering(both, twoSources(), { clock: timed(8_000), policy }), open).then(settled, settled);
+  await vi.waitFor(() => {
+    expect(settled.mock.calls).toEqual([[end]]);
+  });
+});
+
+it.each([
+  ["to the last millisecond", 7_999],
+  ["whole", 8_000],
+])("a policy that uses up the time of the run %s as the listing is built", async (_, now) => {
+  const policy = () => {
+    clock.set(now);
+    return true;
+  };
+  const found = discover(discovering(both, twoSources(), { clock: timed(8_000), policy }), open);
+  if (now < 8_000) {
+    await expect(found).resolves.toHaveLength(2);
+  } else {
+    await expect(found).rejects.toMatchObject(timeOver);
+  }
 });
 
 it("a close stops the lists and leaves no answer, also not once they have ended", async () => {
@@ -338,7 +367,6 @@ it("a close stops the lists and leaves no answer, also not once they have ended"
 });
 
 it("a run that another execution took is left to it, also when the lists are closed meanwhile", async () => {
-  const lost = new LibraryError.DBOSWorkflowConflictError("one");
   const closing = new AbortController();
   const owned = Promise.withResolvers<undefined>();
   const checkOwner = vi.fn<() => Promise<void>>().mockResolvedValueOnce().mockReturnValueOnce(owned.promise);
@@ -385,6 +413,30 @@ it.each([
   world.answer("a", [toolOf("a/one", { driver: nameOf(room + 1) })]);
   await expect(discover(given, open)).rejects.toThrow("record_too_large: the path and the names of a call");
   expect(world.requests.filter(request => !request.startsWith("list"))).toEqual([]);
+});
+
+const tooLong = () => scripted({ a: [toolOf("a/one", { driver: "d".repeat(room + 1) })] });
+
+it("names too long to record are why a discovery ends, also once the run's time is over", async () => {
+  const policy = () => {
+    clock.set(8_000);
+    return true;
+  };
+  const given = discovering([taskOf("root", ["a/one"])], tooLong(), { clock: timed(8_000), policy });
+  await expect(discover(given, open)).rejects.toThrow("record_too_large");
+});
+
+it("names too long to record leave no answer once the runs close", async () => {
+  const closing = new AbortController();
+  const policy = () => {
+    closing.abort();
+    return true;
+  };
+  const settled = vi.fn();
+  discover(discovering([taskOf("root", ["a/one"])], tooLong(), { policy }), closing.signal).then(settled, settled);
+  await setImmediate();
+  await setImmediate();
+  expect(settled).not.toHaveBeenCalled();
 });
 
 it("a tool of a lost source counts with the driver that an answer of the test plan is recorded under", async () => {

@@ -10,6 +10,8 @@ export interface Conditions {
   readonly clock: RunClock;
   /** Gets what may go on after the attempt has stopped waiting for it, and ends only once it holds nothing any more. */
   readonly late: Set<Promise<unknown>>;
+  /** Rejects in a step of the run when another execution owns it, its time is over or the runs close. */
+  readonly checkOwner: () => Promise<void>;
 }
 
 export interface Attempting {
@@ -21,6 +23,11 @@ export interface Attempting {
 
 /** Ends the attempt with an error that is no outcome of the run, or of the call in which it was met. */
 export type Stop = (error: unknown) => void;
+
+/** What holds for an attempt whose tasks have begun. */
+export interface Stoppable extends Conditions {
+  readonly stop: Stop;
+}
 
 const isCancellation = (error: unknown) => error instanceof QuasitError && error.code === codes.cancelled;
 

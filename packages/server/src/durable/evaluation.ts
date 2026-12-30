@@ -6,14 +6,15 @@ import { encodeJson } from "./encode-json.js";
 import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
 import { sealFrame } from "./frames/seal.js";
-import { type Conditions, settle, type Stop } from "./host/attempt.js";
+import { type Conditions, settle, type Stoppable } from "./host/attempt.js";
 import { momentNow, refuseOver, runClock, type TimeSource } from "./host/clock.js";
+import { checkInTime } from "./host/ownership.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
 import { awaitSavedSteps } from "./journal/saved-steps.js";
 import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
-import { refuseLost, stopsRun } from "./library.js";
+import { refuseLost, refuseLostInStep, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule } from "./patient-read.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
@@ -30,7 +31,7 @@ export interface PreparedRun {
    */
   readonly discover: (conditions: Conditions) => Promise<readonly Listing[]>;
   /** What the run is evaluated with, from what its sources answered the first attempt. */
-  readonly hostOf: (listing: readonly Listing[], stop: Stop) => Omit<EvaluationHost, "tasks" | "limits">;
+  readonly hostOf: (listing: readonly Listing[], attempt: Stoppable) => Omit<EvaluationHost, "tasks" | "limits">;
 }
 
 export interface Evaluating {
@@ -60,14 +61,15 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
       // The steps are those of another attempt if one took the run over while they were read.
       await refuseLost(id);
       const late = new Set<Promise<unknown>>();
-      const attempt = { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock, late };
+      const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
+      const attempt = { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock, late, checkOwner };
       return await evaluate(prepared, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {
         throw error;
       }
+      // Whatever it is, the close may have made it.
       if (closing.aborted) {
-        // Whatever it is, the close may have made it.
         await stayPending();
       }
       const line = prepared ? failureLine(id, error) : preparationLine(id, error);
@@ -103,10 +105,11 @@ async function evaluate({ envelope, tasks, discover, hostOf }: PreparedRun, atte
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
-  const recording = { id, keys, keyId, maxBytes, steps, discover: () => discover(attempt) };
-  const { journal, discovery, revoke } = await openJournal(recording);
+  const recording = { id, keys, keyId, maxBytes, steps };
+  const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
-    (signal, stop) => evaluateRun({ ...hostOf(discovery.listing, stop), tasks, limits }, { ...run, signal }, journal),
+    (signal, stop) =>
+      evaluateRun({ ...hostOf(discovery.listing, { ...attempt, stop }), tasks, limits }, { ...run, signal }, journal),
     { closing, revoke },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };

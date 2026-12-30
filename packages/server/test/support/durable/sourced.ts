@@ -92,7 +92,7 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
     envelope: { task, input, ...(test && { test }), limits },
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late }) => discover({ graph, terms, limits, clock, late, ...server }, closing),
-    hostOf: (listing, stop) => ({
+    hostOf: (listing, { stop }) => ({
       drivers,
       ...recordedTools(graph, terms, listing),
       decorateEdge: liveCalls({ terms, isTest: test !== undefined, stop, ...server }),

@@ -197,12 +197,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   stored: the library refuses an outcome from an execution that is not the owner and follows the
   outcome that is stored. The server does not use this code yet. A fix would keep the library's error
   apart from any other that the attempt is stopped with.
-- **A durable run waits for a check of its owner for as long as that takes.** The time that its sources
-  have to list their tools does not bound the check before they are asked, nor the one after
-  (`packages/server/src/durable/discovery/list.ts`). It bites when the database does not answer: the
-  library tries again, so a limit on one query or connection does not end the wait, and the discovery
-  goes on past its time until the check is answered. The server does not use this code yet. A fix would
-  give the check a time of its own, after which the attempt ends without an outcome.
+- **A query for a durable run's owner goes on after the run has stopped waiting for it.** The
+  library tries a query again without a limit when it lost the connection and has no way to end one,
+  so a run that ended as `timeout` can leave a query behind
+  (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the
+  database is silent, and the close of the server waits for it. The server does not use this code
+  yet. A fix would limit the query in the database or end its session at the close.
+- **A durable run waits for the checks of its owner before its tasks for as long as they take.**
+  Those between the reads that a run needs and after its saved steps are read
+  (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are
+  not bounded by the run's time. It bites when the database falls silent just then: the attempt goes
+  on only once it is answered. The server does not use this code yet. A fix would bound these reads
+  and checks by the run's time.
 - **A check of a durable run's owner that is under way does not end when the server closes.** The DBOS
   SDK tries a query again for as long as the connection fails, and inside a workflow nothing cuts that
   short. So when the database goes away during a check, the marking of an interrupted run
