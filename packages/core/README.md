@@ -395,10 +395,13 @@ A repeated evaluation keeps these promises:
 A step's name covers the version of this order (`journalProtocol`), the call's path, the kind of
 step and its subject, whose members are:
 
+- `alias`, the binding that the task called, since two can lead to one target. The root has none.
 - `target`, and `revision` when the target is a task.
 - `mode`, how a test run answers the call.
 - `input`, the exact input after pins, as it was when the call was issued, any JSON value a task sends
   included. The root always has it.
+- `pinConflict`, `true` when that input could not take the binding's [pins](#tool-grants), because it sends a
+  pinned key or is no object. A call that the pins fit can have the same input.
 - `refusal`, in place of `input` when a task issued the call and it was refused before it could run,
   as when it is over a limit: the code, the message, which says which limit, and `chargedBytes`, what
   the input was charged all the same. Two calls that one limit refuses can so have equal subjects, but

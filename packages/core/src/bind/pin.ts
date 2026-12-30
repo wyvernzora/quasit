@@ -5,7 +5,7 @@ import { compileSchema } from "../schema/compile.js";
 import { codes, QuasitError } from "../errors.js";
 import type { SchemaTier } from "../invocation/interface.js";
 import type { Json, JsonObject } from "../json.js";
-import { snapshotJson } from "../snapshot-json.js";
+import { type Snapshot, snapshotJson } from "../snapshot-json.js";
 import type { ToolBinding } from "../task/manifest.js";
 
 import type { BoundTool } from "./tools.js";
@@ -126,8 +126,16 @@ export function pinBinding(bound: BoundTool, binding: ToolBinding, schema: JsonO
   }
 }
 
+/** A call on the input that its target would receive. */
+export interface PinnedCall {
+  readonly target: BoundTool;
+  readonly input: Snapshot;
+  /** The pins could not be merged into what was sent, which is then the input, and any target refuses it. */
+  readonly pinConflict?: true;
+}
+
 /** Merge the alias's pins into a call's arguments. Neither side ever overrides the other. */
-export function pinCall(bound: BoundTool, args: JsonObject) {
+export function pinCall(bound: BoundTool, args: JsonObject): PinnedCall {
   const sent = snapshotJson(args);
   const { pin } = bound;
   if (!pin) {
@@ -135,7 +143,7 @@ export function pinCall(bound: BoundTool, args: JsonObject) {
   }
   const { data } = sent;
   if (!isObject(data) || Object.keys(pin.values).some(key => Object.hasOwn(data, key))) {
-    return { target: { ...bound, input: refuse }, input: sent };
+    return { target: { ...bound, input: refuse }, input: sent, pinConflict: true };
   }
   return { target: bound, input: snapshotJson({ ...data, ...pin.values }) };
 }

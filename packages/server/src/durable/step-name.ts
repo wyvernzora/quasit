@@ -34,8 +34,11 @@ export interface StepNaming {
 }
 
 /** The subject with its members in one order and without the absent ones. One that core adds does not compile here. */
-function encodable({ target, revision, mode, input, refusal, outcome }: StepSubject) {
-  const members = { target, revision, mode, input, refusal, outcome } satisfies Record<keyof StepSubject, unknown>;
+function encodable({ alias, target, revision, mode, input, pinConflict, refusal, outcome }: StepSubject) {
+  const members = { alias, target, revision, mode, input, pinConflict, refusal, outcome } satisfies Record<
+    keyof StepSubject,
+    unknown
+  >;
   return Object.fromEntries(Object.entries(members).filter(([, value]) => value !== undefined)) as Json;
 }
 

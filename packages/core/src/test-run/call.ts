@@ -1,7 +1,7 @@
 import type { BoundTool, HostBinding } from "../bind/tools.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
-import type { pinCall } from "../bind/pin.js";
+import type { PinnedCall } from "../bind/pin.js";
 import { ToolError } from "../tools/error.js";
 
 import type { CallMode, CallModes } from "./plan.js";
@@ -27,7 +27,7 @@ function substitute(target: BoundTool, mode: CallMode, output: JsonObject): Boun
  * Apply a test run's rule to a call, on the input the target would receive: an answer, a task that runs, a live host
  * call, or a refused one. Without a plan the call is untouched.
  */
-export function testCall(call: ReturnType<typeof pinCall>, modes: CallModes | undefined): ReturnType<typeof pinCall> {
+export function testCall(call: PinnedCall, modes: CallModes | undefined): PinnedCall {
   const { target, input } = call;
   if (!modes) {
     return call;
@@ -35,12 +35,12 @@ export function testCall(call: ReturnType<typeof pinCall>, modes: CallModes | un
   const name = "task" in target ? target.task.manifest.name : target.tool.contract.name;
   const answer = modes.answer(name, input.data);
   if (answer) {
-    return { input, target: substitute(target, answer.mode, answer.output) };
+    return { ...call, target: substitute(target, answer.mode, answer.output) };
   }
   if ("task" in target) {
     return call;
   }
-  return { input, target: { ...target, mode: modes.live(name) ? "live" : "refused" } };
+  return { ...call, target: { ...target, mode: modes.live(name) ? "live" : "refused" } };
 }
 
 /**

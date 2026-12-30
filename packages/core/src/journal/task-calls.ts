@@ -1,7 +1,7 @@
 import { addAbortListener } from "node:events";
 
 import type { BoundTask, BoundTool } from "../bind/tools.js";
-import { pinCall } from "../bind/pin.js";
+import { pinCall, type PinnedCall } from "../bind/pin.js";
 import type { RunBudget } from "../budget/run.js";
 import { refuseOversized } from "../call/child-scope.js";
 import { hostRun } from "../call/dispatch.js";
@@ -104,7 +104,7 @@ interface Request {
 
 function grantedCall(evaluation: Evaluation, caller: Caller, path: string, request: Request): PendingCall {
   const { target, run, ...sent } = admit(evaluation, caller, path, request);
-  const { isSaved, end } = openCall(evaluation.turns, path, target, sent);
+  const { isSaved, end } = openCall(evaluation.turns, path, target, { ...sent, alias: request.alias });
   const isRefused = "refusal" in sent;
   return {
     path,
@@ -133,6 +133,7 @@ function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias
       oversized(call, chargedBytes()) ?? {
         target,
         input: call.input.data,
+        ...(call.pinConflict && { pinConflict: true as const }),
         ...runCall(evaluation, budget, path, call),
       }
     );
@@ -146,7 +147,7 @@ function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias
   }
 }
 
-type AdmittedCall = ReturnType<typeof pinCall> & { readonly alias: string };
+type AdmittedCall = PinnedCall & { readonly alias: string };
 
 /** The refusal of an input that its target's own limit cannot hold. A task's caller is told only that the task failed. */
 function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number) {

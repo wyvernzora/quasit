@@ -10,6 +10,7 @@ export const maxNameBytes = 50_000;
 /**
  * Room for all of a record but the values of the run. A message and what a tool reported are at most 1,024 characters
  * each, and no character takes more than 6 bytes, so two of them leave over 3,000 bytes for the record's own members.
+ * The binding that a call used, which is in a subject alone, is at most 64 characters of one byte, and is among those.
  */
 const besideValues = maxNameBytes + 15_536;
 

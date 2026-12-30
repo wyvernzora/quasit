@@ -62,11 +62,17 @@ export interface JournalStep<K extends StepKind = StepKind> {
   readonly path: string;
   readonly kind: K;
   readonly subject: {
+    /** The binding that the caller used, since two can lead to one target. Absent for the root. */
+    readonly alias?: string;
     readonly target: string;
     readonly revision?: string;
     readonly mode?: CallMode;
     /** The exact input of the target, after pins, as it was when the call was issued. Absent only with a `refusal`. */
     readonly input?: Json;
+    /**
+     * The input could not take the binding's pins, so no target accepts it. A call that the pins fit can have the same.
+     */
+    readonly pinConflict?: true;
     /** In place of the input of a call that a task issued and that was refused before it could run. */
     readonly refusal?: Refusal;
     /** Only a close has it, so that a task that ends otherwise than it did has another name. */

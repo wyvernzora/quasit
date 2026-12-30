@@ -1,8 +1,15 @@
 import { expect, it } from "vitest";
 
-import { type HostTool, inMemoryCatalog, journalProtocol, type JsonObject, ReplayError } from "@quasit/core";
+import {
+  type EvaluatedRun,
+  type HostTool,
+  inMemoryCatalog,
+  journalProtocol,
+  type JsonObject,
+  ReplayError,
+} from "@quasit/core";
 
-import { attempt, ending, outline } from "../support/journal.js";
+import { attempt, ending, outline, type World } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
 import { doubled } from "../support/nested.js";
 import { type Handler, task } from "../support/test-run.js";
@@ -39,7 +46,7 @@ it("issues equal names in two attempts over an empty journal", async () => {
   expect(first.journal.issued).toHaveLength(10);
 });
 
-it("names a step by its target, a task's revision, the mode and the input after pins, and a close by its outcome too", async () => {
+it("names a step by its alias, its target, a task's revision, the mode and the input after pins, and a close by its outcome too", async () => {
   const pinned = { alias: "b", target: "t/b", with: { fixed: 1 } };
   const revisions = [task("root", [pinned, { alias: "child", target: "child" }]), ...family.slice(1)];
   const root: Handler = async ({ call }) => ({ b: await call("b", { sent: 2 }), child: await call("child", { x: 1 }) });
@@ -50,8 +57,8 @@ it("names a step by its target, a task's revision, the mode and the input after 
   const { result, journal } = attempt({ ...made, revisions, tools }, [], { test: { live: ["t/b"] } });
   await result;
   const step = (path: string, kind: string, subject: object) => ({ protocol: journalProtocol, path, kind, subject });
-  const pinnedCall = { target: "t/b", mode: "live", input: { sent: 2, fixed: 1 } };
-  const child = { target: "child", revision: "r-child", input: { x: 1 } };
+  const pinnedCall = { alias: "b", target: "t/b", mode: "live", input: { sent: 2, fixed: 1 } };
+  const child = { alias: "child", target: "child", revision: "r-child", input: { x: 1 } };
   const whole = { target: "root", revision: "r-root", input: {} };
   const childOutcome = { status: "succeeded", output: { ran: "child" } };
   const rootOutcome = { status: "succeeded", output: { b: { b: 1 }, child: { ran: "child" } } };
@@ -116,17 +123,23 @@ const sending =
 const small = { maxBytes: 20 };
 const revisions = family.map(one => (one.manifest.name === "child" ? limited(one, small) : one));
 
-/** What a run that sends `now` ends with, and which tools it ran, where an earlier attempt sent `before`. */
-async function repeatedWith(alias: string, before: unknown, now: unknown) {
-  const first = attempt({ ...world({ root: sending(alias, before) }), revisions });
+/**
+ * What a run ends with whose root is now `now`, and which tools it ran, where an earlier attempt was `before`. `host`
+ * changes the world that they run in.
+ */
+async function diverging(before: Handler, now: Handler, host: (made: World) => World, run: Partial<EvaluatedRun> = {}) {
+  const first = attempt(host(world({ root: before })), [], run);
   await first.result;
-  const again = world({ root: sending(alias, now) });
-  // The root's open, and both steps of the call: a task that is refused is closed at once.
-  const { result, settled } = attempt({ ...again, revisions }, first.journal.records.slice(0, 3));
+  const again = world({ root: now });
+  // The root's open, and both steps of the call: a task that makes no call is closed at once.
+  const { result, settled } = attempt(host(again), first.journal.records.slice(0, 3), run);
   const end = await ending(result);
   await settled;
   return { isStopped: end instanceof ReplayError, ran: again.ran };
 }
+
+const repeatedWith = (alias: string, before: unknown, now: unknown) =>
+  diverging(sending(alias, before), sending(alias, now), made => ({ ...made, revisions }));
 
 it("tells the empty inputs of a call apart before anything later is made", async () => {
   const empty = [false, null, 0, -0, ""];
@@ -152,4 +165,37 @@ it("names an input of more bytes than a number can count by the most that it can
   await expect(result).rejects.toMatchObject({ code: "limit" });
   const refusal = { error: "limit", message: "Exceeded maxBytes", chargedBytes: Number.MAX_SAFE_INTEGER };
   expect(JSON.parse(journal.issued[1] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a", refusal } });
+});
+
+const conflicting = { fixed: 1 };
+const fixing = { type: "object", properties: { fixed: { type: "integer" } } };
+
+/** Its root reaches one target by three bindings, one of which fixes a part of the input. */
+const binding = (target: string) => (made: World) => ({
+  ...made,
+  revisions: [
+    task("root", [
+      { alias: "one", target },
+      { alias: "two", target },
+      { alias: "pinned", target, with: conflicting },
+      { alias: "b", target: "t/b" },
+    ]),
+    task("child", [], fixing),
+  ],
+  tools: (made.tools ?? []).map(tool => ({ ...tool, contract: { ...tool.contract, input: fixing } })),
+});
+const answers = [{ output: {} }];
+const plan = { live: ["t/b"], answers: { "t/a": answers, child: answers } };
+
+it.each<[string, Handler, Handler]>([
+  ["two bindings of one target", sending("one", {}), sending("two", {})],
+  ["a call that a pin fits and one that sends the pin", sending("pinned", {}), sending("pinned", conflicting)],
+])("tells %s apart before anything later is made", async (_, one, other) => {
+  for (const host of [binding("t/a"), binding("child")]) {
+    for (const run of [{}, { test: { live: ["t/*"] } }, { test: plan }]) {
+      expect(await diverging(one, other, host, run)).toEqual({ isStopped: true, ran: [] });
+      expect(await diverging(other, one, host, run)).toEqual({ isStopped: true, ran: [] });
+      expect(await diverging(other, other, host, run)).toEqual({ isStopped: false, ran: ["b"] });
+    }
+  }
 });

@@ -2574,8 +2574,8 @@ read from the configuration, and no run that it serves goes through them.
 - **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
   subject, which reveals nothing of it. The versions are the server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that
-  [core](../core/README.md#evaluating-a-run-against-a-journal) puts in it: the target, its revision,
-  the mode, the exact input, a refusal and an outcome. Two steps that differ in any of these, in the
+  [core](../core/README.md#evaluating-a-run-against-a-journal) puts in it: the alias, the target, its
+  revision, the mode, the exact input, whether that conflicts with a pin, a refusal and an outcome. Two steps that differ in any of these, in the
   sign of a zero too, have different names. All but the digest is stored in the clear, and two steps
   of one lineage with the same subject have the same digest. The digest's key is derived from the key
   that sealed the run's envelope, so a replay finds the same names after another key became the

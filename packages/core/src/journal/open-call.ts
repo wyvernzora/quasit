@@ -12,8 +12,11 @@ type Place = Pick<JournalStep, "path" | "subject">;
 
 /** What a call sends, or why it was refused before it could run. */
 interface Sent {
+  /** The binding that a task called. The root has none. */
+  readonly alias?: string;
   /** A task can send any JSON value, a scalar included, which its target's contract then refuses. */
   readonly input?: JsonObject;
+  readonly pinConflict?: true;
   readonly refusal?: Refusal;
   /** What the answer of a host tool costs. Absent if the call cannot run. */
   readonly answer?: AnswerCharge;
@@ -36,14 +39,19 @@ export function openCall(
   turns: Turns,
   path: string,
   target: Parameters<typeof callIdentity>[0],
-  { input, refusal, answer }: Sent,
+  { alias, input, pinConflict, refusal, answer }: Sent,
 ): OpenCall {
   const { mode, ...identity } = callIdentity(target);
   const { name, revision } = identity;
   // A copy, since the task that gets the input can change it.
   const details = { ...(mode && { mode }), ...(input !== undefined && { input: snapshotJson(input).data }) };
-  const versioned = { target: name, ...(revision !== undefined && { revision }) };
-  const place = { path, subject: { ...versioned, ...details, ...(refusal && { refusal }) } };
+  const versioned = {
+    ...(alias !== undefined && { alias }),
+    target: name,
+    ...(revision !== undefined && { revision }),
+  };
+  const why = { ...(pinConflict && { pinConflict }), ...(refusal && { refusal }) };
+  const place = { path, subject: { ...versioned, ...details, ...why } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
   const { isSaved, end } =
     "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place, answer);

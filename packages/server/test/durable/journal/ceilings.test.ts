@@ -91,9 +91,12 @@ it("the longest names are recorded beside the longest failures, also in a run th
   await expect(sealFrame(head, open, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
   const failure = { error: "unavailable", message: longest.message } as const;
   const subject = {
+    // The longest that a binding can have.
+    alias: "a".repeat(64),
     target: name,
     revision: driver + revision,
     mode: "refused",
+    pinConflict: true,
     refusal: { ...failure, chargedBytes: mostBytes },
   } as const;
   const naming = stepNames({ keys: fakeRing, keyId: "fake-new", lineage: "run-1", maxBytes: none.subject });
