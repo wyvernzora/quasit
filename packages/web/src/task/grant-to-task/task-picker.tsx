@@ -3,10 +3,12 @@ import { draftState, typed, useDraftState } from "../../draft/store.js";
 import { useRead } from "../../reads/use-read.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
+import { namesText } from "../grant-tool/grant.js";
 import type { Offered } from "../grant-tool/offered.js";
 import type { Closing } from "../grant-tool/opener.js";
 import { Picker, usePicks } from "../grant-tool/picker.js";
 import { publishedFiles } from "../history/commit-files.js";
+import { grantsToast } from "../may-call/toast.js";
 
 import { type Addition, grantedToText, grantToControl, takersOf } from "./grant.js";
 import { offeredFrom } from "./offered.js";
@@ -55,6 +57,6 @@ function useWrite(task: string) {
     for (const { path, text, published } of additions) {
       typed(path, text, published);
     }
-    say(grantedToText(task, picked, starts), "draft");
+    say(grantsToast(additions, namesText(picked), grantedToText(task, picked, starts)), "draft");
   };
 }

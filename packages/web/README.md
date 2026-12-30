@@ -898,7 +898,8 @@ tool picked there is a **Namespace** field for all of them, the last segment of 
 first; it cannot be empty. **Grant in draft**, or "Grant 2 in draft", writes the `task.yaml` with
 all of them into the draft at once, as text typed into the file is. The toast says "Granted <names
 on the cards> to <task> in the draft. It applies when you publish.", after "Started a draft. " when
-the draft was empty, and the new boxes show at once.
+the draft was empty, or "The grants of <task> are as published again." when that gives Published's
+text again and the file leaves the draft. The new boxes show at once.
 **Cancel**, Escape and the button itself close the picker and leave the draft as it was.
 
 A binding's alias is its target's last segment, with a dash for each character an alias may not
@@ -924,7 +925,8 @@ tool](#granting-a-tool) does, its alias clear of those that file has, and all of
 draft in one request. When one of the files cannot be read or does not take the binding, nothing is
 written: the button is off, and its title names that task and leads to the Code tab. The toast says
 "Granted <task> to <tasks> in the draft. They may call it once you publish.", after "Started a draft. "
-when the draft was empty, and the callers show under **Started by** at once.
+when the draft was empty, or, when every file is Published's again, "The grants of <tasks> are as
+published again." The callers show under **Started by** at once.
 
 #### Removing a grant
 
@@ -932,7 +934,7 @@ On a server that keeps [a draft](#the-draft), once it and the files were read, e
 call** has a control that writes the `task.yaml` without that binding into the draft, as text typed
 into the file is. The box goes at once, and the toast says "Removed the grant for <name on the box>
 from <task> in the draft. It applies when you publish.", after "Started a draft. " when the draft was
-empty. A binding the code calls has its control disabled, with the line of the first call in its
+empty, or "The grants of <task> are as published again." when the file left the draft. A binding the code calls has its control disabled, with the line of the first call in its
 title. For a TypeScript task that takes a check of exactly the text shown, so until one has answered
 every control is disabled and says the check is being read; when the check fails, or the server takes
 no overlay, all can be used, also while a later check is read, since a publish checks again. A task without a `path` and a file that

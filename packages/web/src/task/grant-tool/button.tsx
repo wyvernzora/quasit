@@ -6,6 +6,7 @@ import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
 import type { ManifestFile } from "../manifest/file.js";
 import { editableFile } from "../may-call/edits.js";
+import { grantsToast } from "../may-call/toast.js";
 import type { TaskReads } from "../reads.js";
 
 import { grantedText } from "./grant.js";
@@ -49,6 +50,6 @@ function useGrant(task: string) {
   return ({ path, published }: ManifestFile, picked: readonly Offered[], text: string) => {
     const starts = draftState().files.size === 0;
     typed(path, text, published);
-    say(grantedText(picked, task, starts), "draft");
+    say(grantsToast([{ text, published }], task, grantedText(picked, task, starts)), "draft");
   };
 }

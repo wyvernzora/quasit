@@ -17,6 +17,7 @@ import type { Calls } from "./calls.js";
 import { removeControl, removedText } from "./control.js";
 import type { GrantEdits } from "./edits.js";
 import { type Grant, neverCalledText } from "./grants.js";
+import { grantsToast } from "./toast.js";
 
 /** The column's heading, with how many of the grants are never called when any is. */
 export function MayCallHeading({ grants }: { readonly grants: readonly Grant[] }) {
@@ -70,7 +71,7 @@ function useRemove(task: string): Remove {
   return ({ path, published }, { node }, text) => {
     const starts = draftState().files.size === 0;
     typed(path, text, published);
-    say(removedText(node.title, task, starts), "draft");
+    say(grantsToast([{ text, published }], task, removedText(node.title, task, starts)), "draft");
   };
 }
 

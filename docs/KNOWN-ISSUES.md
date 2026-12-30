@@ -478,15 +478,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/may-call/calls.ts`). A publish of a draft so changed is refused, and the
   Code tab names the error once the other task loads. It bites until that is repaired. A fix would
   have the server check the tasks that do load.
-- **The toast says a removed grant applies when you publish though nothing is left to publish.**
-  Removing a grant that only the draft added gives Published's text again, so the file leaves the
-  draft, and the toast still ends in "It applies when you publish."
-  (`packages/web/src/task/may-call/control.ts`). It bites whoever adds a grant and takes it back on
-  the Overview tab. The other way round is the same: granting again, with the picker, what the draft
-  had removed says "Granted … in the draft." though the file has left the draft
-  (`packages/web/src/task/grant-tool/grant.ts`), and so does "Grant to a task" for each such file
-  (`packages/web/src/task/grant-to-task/grant.ts`). A fix would say that the grants are as
-  published again.
 - **Two grants of one target have controls of the same name.** Each box says its alias, but both
   controls read "Remove the grant for kv/get" to a screen reader
   (`packages/web/src/task/may-call/control.ts`), and the toast does not say which one went; two
