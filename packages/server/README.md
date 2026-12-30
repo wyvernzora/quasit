@@ -395,7 +395,7 @@ a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read, or with `--ref`
 before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, seven tables whose statements are idempotent, so an empty database
+the server applies the schema, eight tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -2831,7 +2831,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ### Schema
 
-`applySchema(db)` creates seven tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates eight tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -2843,7 +2843,10 @@ event, keyed by run ID and sequence number), `quasit_trigger_states` (one row pe
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,
 with a string as `text` and the time of its last write in milliseconds since the Unix
-epoch) and `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task).
+epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task) and
+`quasit_run_interruption` (one row per durable run marked as interrupted, with the time of the mark
+in milliseconds since the Unix epoch, the position and the path of the run's first call without a
+saved result, and how many such calls it has).
 Events, trigger states, key-value values and tasks are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an

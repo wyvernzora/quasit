@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS quasit_task_revisions (
   revision text PRIMARY KEY,
   task text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS quasit_run_interruption (
+  run_id text PRIMARY KEY,
+  detected_at double precision NOT NULL,
+  position integer NOT NULL CHECK (position > 0),
+  path text NOT NULL,
+  count integer NOT NULL CHECK (count > 0)
+);
 `;
 
 /** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */
