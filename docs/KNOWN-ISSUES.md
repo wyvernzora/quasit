@@ -656,6 +656,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   what the read asks for, and read after an operator's resume from the attempt that it overtook. The
   clock made of that time (`packages/server/src/durable/host/clock.ts`) has no test with a claim, a
   cap or a system clock of zero.
+- **Some details of a hosted durable run have no test.** No test fails when a stored task's text is
+  parsed before the digests of the other texts are compared
+  (`packages/server/src/durable/admission/catalog.ts`). In
+  `packages/server/src/durable/host/prepare.ts` the discovery can be given a policy that grants
+  everything, or core's own depth in place of the envelope's, with every test green; a call is still
+  refused, since the policy is asked again before each. And a journal that goes on recording after the
+  library said the run was lost passes too (`packages/server/src/durable/journal/open.ts`); the library
+  checks the owner again at each write. The code does all of these rightly. A fix would count the texts
+  parsed when a later row has a wrong digest, compare a hosted run's recorded grants and depth with its
+  envelope, and count the records of a journal after such an error.
 - **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
   edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
   produces. The check in `packages/api/scripts/generate.mjs` does look for it.
