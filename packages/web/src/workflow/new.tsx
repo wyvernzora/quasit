@@ -9,7 +9,7 @@ import type { SettingsStore } from "../settings/use-document.js";
 
 import { useDraft } from "./config/use-draft.js";
 import { WorkflowConfig } from "./config/tab.js";
-import { missingCopy, startingForm } from "./config/drafts.js";
+import { filedIn, missingCopy, startingForm } from "./config/drafts.js";
 import { folderCrumbs } from "./header.js";
 
 interface Props {
@@ -19,8 +19,8 @@ interface Props {
 }
 
 /**
- * A workflow not saved yet: filed in the folder and starting the task it was opened with, or a copy of a workflow,
- * on a page with only its Configuration tab.
+ * A workflow not saved yet: starting the task it was opened with, filed in the folder given or else the task's set, or
+ * a copy of a workflow, on a page with only its Configuration tab.
  */
 export function NewWorkflowPage({ at, contracts: { data: contracts, error, reload }, settings }: Props) {
   const copied = settings.state.answer?.settings.workflows.find(workflow => workflow.id === at.copy);
@@ -30,7 +30,7 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
   const [form, setForm, saved] = useDraft(key, startingForm({ at, contracts, read, copied }));
   return (
     <Page label="New workflow">
-      {newHeader(form?.folder ?? at.folder ?? "")}
+      {newHeader(form?.folder ?? filedIn(at))}
       <Tabs value="config" className="gap-3.5">
         <PageTabs>
           <PageTab value="config">Configuration</PageTab>

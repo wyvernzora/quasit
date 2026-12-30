@@ -490,8 +490,8 @@ tool of a connection that answered does not exist.
   task without a `path` it says why instead, in the History tab's words.
 
 `#workflows/new` is a workflow not saved yet, with only its Configuration tab: `?folder=` files it
-and `?task=` makes it start that task, named after it; otherwise it starts the first task it can,
-on a daily schedule. **Create workflow, applies now** saves it switched on and opens its page.
+and `?task=` makes it start that task, named after it and, without a folder, filed in the task's
+set; otherwise it starts the first task it can, on a daily schedule. **Create workflow, applies now** saves it switched on and opens its page.
 
 ## Tasks
 

@@ -1,25 +1,29 @@
 import type { Route } from "../../routes/hashes.js";
 import type { Workflow } from "../../settings/document.js";
 import type { ContractsAnswer } from "../../tasks/may-call.js";
-import { shortName } from "../../tasks/sets.js";
+import { setOf, shortName } from "../../tasks/sets.js";
 import { everyText, triggerWords, unitSeconds } from "../../workflows/words.js";
 
 import { formOf, type WorkflowDraft, type WorkflowForm } from "./form.js";
 import { pollable, startable } from "./schema.js";
 
+/** What a new workflow is opened with: the folder to file it in and the task it starts. */
+type Opened = Pick<Route, "folder" | "task">;
+
+/** The folder a new workflow is filed in: the one it is opened with, else its task's set, "" for unsorted. */
+export const filedIn = ({ folder, task = "" }: Opened) => folder ?? setOf(task);
+
 /**
- * A workflow not saved yet: filed in `folder`, starting `task` named after it when one is given, else the first task
- * a workflow can start, on a daily schedule, and switched on. Switched to a poll, it polls the first task a workflow
- * can poll every 60 seconds.
+ * A workflow not saved yet: filed in `folder` or else the set of `task`, starting `task` named after it when one is
+ * given, else the first task a workflow can start, on a daily schedule, and switched on. Switched to a poll, it polls
+ * the first task a workflow can poll every 60 seconds.
  */
-export function newForm(
-  { folder, task }: { readonly folder?: string; readonly task?: string },
-  startable: readonly string[],
-  pollable: readonly string[],
-): WorkflowForm {
+export function newForm(opened: Opened, startable: readonly string[], pollable: readonly string[]): WorkflowForm {
+  const { task } = opened;
+  const folder = filedIn(opened);
   const base: WorkflowDraft = {
     name: task === undefined ? "" : shortName(task) + "-schedule",
-    ...(folder !== undefined && folder !== "" && { folder }),
+    ...(folder !== "" && { folder }),
     task: task ?? startable[0] ?? "",
     trigger: { source: "schedule", with: { cron: "@daily" } },
     enabled: true,
@@ -99,9 +103,5 @@ export function startingForm({ at, contracts, read, copied }: Starting) {
   if (copied) {
     return duplicateForm(copied);
   }
-  return newForm(
-    { ...(at.folder !== undefined && { folder: at.folder }), ...(at.task !== undefined && { task: at.task }) },
-    startable(contracts),
-    pollable(contracts),
-  );
+  return newForm(at, startable(contracts), pollable(contracts));
 }

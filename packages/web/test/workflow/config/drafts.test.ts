@@ -4,6 +4,7 @@ import type { Workflow } from "../../../src/settings/document.js";
 import {
   createdText,
   duplicateForm,
+  filedIn,
   missingCopy,
   nameError,
   newForm,
@@ -49,11 +50,21 @@ test("a new workflow is filed where it was opened, starts the task it was opened
   expect(newForm({}, ["a/one", "a/two"], [])).toMatchObject({ name: "", folder: "", task: "a/one", source: "" });
 });
 
+test("a new workflow opened for a task without a folder is filed in the task's set, unsorted for a task in none", () => {
+  const folder = (opened: Parameters<typeof newForm>[0]) => newForm(opened, ["a/one"], []).folder;
+  expect(folder({ task: "helpdesk/rules/match" })).toBe("helpdesk/rules");
+  expect(folder({ task: "heartbeat" })).toBe("");
+  expect(folder({ folder: "", task: "helpdesk/match" })).toBe("");
+  expect(folder({})).toBe("");
+  expect(filedIn({ task: "helpdesk/rules/match" })).toBe("helpdesk/rules");
+});
+
 test("a new workflow writes its defaults, and switched to a poll polls the first source every 60 seconds", () => {
   const form = newForm({ task: "a/one" }, ["a/one"], ["a/claim"]);
   expect(workflowOf(form, none).workflow).toEqual(form.base);
   expect(workflowOf({ ...form, kind: "poll" }, none).workflow).toEqual({
     name: "one-schedule",
+    folder: "a",
     task: "a/one",
     trigger: { source: "a/claim", every: 60 },
     enabled: true,
