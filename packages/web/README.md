@@ -607,10 +607,13 @@ those whose trigger polls it, a workflow that does both among these alone, then 
 that call it, as the list's row has them; with none it says **Nothing starts it**. When one workflow alone starts
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
-**May call** lists what it may call, in the manifest's order, each with its kind (**Task**, **Prompt
-task**, or **Tool** and the target's namespace) or **Does not load** for a task that does not, its
-alias when that is not the target's last
-segment, and the property names its `with` pins; with nothing it says it is granted no tools. A
+**May call** has one box per binding, in the manifest's order, each with what its target is in the
+words of [a workflow's page](#workflows), its alias when that is not the target's last segment, and
+the property names its `with` pins; [a control removes it](#removing-a-grant). A binding the
+TypeScript code never calls says **Granted, never called** in a dashed amber box instead, unless its
+target does not exist, and the heading counts those; with nothing the column says it is granted no
+tools. The task's own box adds "changed in draft", dashed in violet, while the draft holds a file of
+its. A
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
 **Show all** with the count.
 
@@ -658,7 +661,8 @@ counts the errors elsewhere in the workspace, in another task, in no task or in 
 that a test that meets one may be refused. The files, the tools' contracts and the check are read when
 the tab is first shown, again when the published commit changes, and when a failed read is tried
 again, never on a timer; on a working tree, which has no commit, they are also read again each time
-the tab is shown again. A task without a `path` shows why its files are not shown,
+the tab is shown again. The Overview tab shares the contracts and, for a TypeScript task, the check:
+whichever tab is shown first reads them for both. A task without a `path` shows why its files are not shown,
 as the workflow page does, and is not checked.
 
 The test panel runs the task once as a test run of `POST /runs`, which history records like any
@@ -868,6 +872,24 @@ Setting the old text back most often gives the same bytes. Where it gives the sa
 spelling, as after a text that needed double quotes the old one only happened to have, the file
 stays in the draft. A `task.yaml` that does not parse, or whose description is anchored, is not
 changed, and the field says to edit it in the Code tab.
+
+#### Removing a grant
+
+On a server that keeps [a draft](#the-draft), once it and the files were read, each box under **May
+call** has a control that writes the `task.yaml` without that binding into the draft, as text typed
+into the file is. The box goes at once, and the toast says "Removed the grant for <name on the box>
+from <task> in the draft. It applies when you publish.", after "Started a draft. " when the draft was
+empty. A binding the code calls has its control disabled, with the line of the first call in its
+title. For a TypeScript task that takes a check of exactly the text shown, so until one has answered
+every control is disabled and says the check is being read; when the check fails, or the server takes
+no overlay, all can be used, also while a later check is read, since a publish checks again. A task without a `path` and a file that
+cannot be read have no controls.
+
+The binding's lines leave the file, with a comment beside it, under it when indented deeper than its
+dash, or right above it at the dash's indent; every other line stays as it was. `tools` goes with
+the last one. The control is disabled, and its title leads to the Code tab, where `tools` is in flow
+style, such as `[{ alias: a, target: b }]`, where two bindings have one alias, and where the rest of
+the file would not read as before.
 
 #### Editing a task's limits
 

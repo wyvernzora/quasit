@@ -418,11 +418,70 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   The limit can then be put back only in the Code tab or by reverting the task. It bites whoever
   clears a field and looks the new number up elsewhere. A fix would keep the field until the focus
   goes to another part of the page.
-- **A task's page over a working tree reads every file twice.** It reads them for the task's cases
-  and again for the Limits and Contract panels each time the Overview tab is shown, though there both
-  are read-only. A commit's files are read once and shared; a working tree has no commit to keep them
-  by. It bites a large workspace served without `--ref`. A fix would hand the panels what
-  `packages/web/src/task/cases/use-cases.ts` has read.
+- **A task's page over a working tree reads every file twice.** It reads them for the task's
+  cases and again for the Limits and Contract panels each time the Overview tab is shown, though
+  there both are read-only. A commit's files are read once and shared; a working tree has no
+  commit to keep them by. It bites a large workspace served without `--ref`. A fix would hand
+  the panels what `packages/web/src/task/cases/use-cases.ts` has read. There, too, the first
+  showing of the Code tab after the Overview tab asks for the check twice for a task whose code
+  is not read for calls, such as a prompt task (`packages/web/src/task/reads.ts`).
+- **A grant the code calls can be removed while another task does not load.** The check stops at the
+  first directory that does not load and then names no calls, so on every other TypeScript task's
+  Overview tab nothing reads "Granted, never called" and every control can be used
+  (`packages/web/src/task/may-call/calls.ts`). A publish of a draft so changed is refused, and the
+  Code tab names the error once the other task loads. It bites until that is repaired. A fix would
+  have the server check the tasks that do load.
+- **The toast says a removed grant applies when you publish though nothing is left to publish.**
+  Removing a grant that only the draft added gives Published's text again, so the file leaves the
+  draft, and the toast still ends in "It applies when you publish."
+  (`packages/web/src/task/may-call/control.ts`). It bites whoever adds a grant in the Code tab and
+  takes it back on the Overview tab. A fix would say that the grants are as published again.
+- **A grant changed in the draft is missing on a server without `--overlays`.** Such a server
+  lists Published's tasks, and the Overview tab leaves out a grant whose alias the draft's
+  `task.yaml` does not have, or has for another target
+  (`packages/web/src/task/may-call/edits.ts`), so with its only grant renamed a task "is granted
+  no tools"; one added in the draft is not shown either, and of two entries the draft gives one
+  alias only the last keeps a box. The page says over it that the tasks may not be up to date. A
+  fix would take the grants from the draft's text there.
+- **Two grants of one target have controls of the same name.** Each box says its alias, but both
+  controls read "Remove the grant for kv/get" to a screen reader
+  (`packages/web/src/task/may-call/control.ts`), and the toast does not say which one went; two
+  granted tasks with one last name read alike too. It bites a task that binds a target twice. A fix
+  would add the alias to both.
+- **The task's own box starts with a dash while the task does not load.** It has no kind then, so with
+  a file in the draft it reads "—, changed in draft" (`packages/web/src/task/overview.tsx`). A fix
+  would leave the dash out.
+- **The controls that remove grants are out of view in a narrow window.** The overview's columns have
+  fixed least widths, so at 1,024 pixels the last one is cut off at its right edge, where the controls
+  are, until the page is scrolled sideways. A fix would let the columns shrink or stack.
+- **A workflow whose task does not exist says that the task is granted no tools.** The page says "Does
+  not exist" in the task's box and "Nothing: it is granted no tools." beside it
+  (`packages/web/src/workflow/overview.tsx`), though nobody knows what it would call. A fix would say
+  nothing there.
+- **A grant can be removed after one failed check though the code calls it.** A check that fails as
+  a request leaves the controls usable, and they stay so while the next check, of a later text, is
+  being read (`packages/web/src/task/may-call/calls.ts`), so a call typed since is not seen in that
+  time. A publish checks again and is refused. A fix would have the checker say which text its
+  failure is for.
+- **A grant the check cannot trace reads "Granted, never called".** For code that calls a tool
+  by a computed name the server lists as never called each grant the code does not also call by
+  its name, and for a task whose own schemas cannot be turned into types it lists no calls at
+  all, so a grant the code calls can be removed (`packages/web/src/task/may-call/calls.ts`). The
+  check names the fault in the Code tab, and a publish is refused. A fix would say nothing of
+  the calls of a task with such a fault.
+- **A form's write replaces what another window stored in the same file.** A write that meets a
+  newer draft reads it and writes its own whole text of the file over it
+  (`packages/web/src/draft/request.ts`), as typing in the Code tab does, so a description saved in
+  one window is lost to a grant removed in another that had not read it. Other files of the draft
+  are kept. A fix would refuse the write when the file changed since the window read it.
+- **Some forms of `tools` are refused or lose a mark when a grant is removed.** An entry with a
+  comment between its keys that is indented no deeper than its dash, and the last grant under a
+  key written `? tools` (every grant there when the first dash is on the line of its `:`), are
+  refused and removed in the text. A comment under an entry that is indented with a tab after
+  its spaces stays, as do the empty lines that end a `|+` scalar; a byte order mark goes when
+  `tools` is the file's first key and loses its last grant
+  (`packages/web/src/manifest/grants.ts`). No other value of the file changes. A fix would take
+  the entry's extent from the parser's tokens.
 
 ## Build
 
