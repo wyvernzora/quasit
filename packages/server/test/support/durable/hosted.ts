@@ -11,6 +11,7 @@ import { sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 import { type FrameHead, openFrame } from "../../../dist/durable/frames/seal.js";
 import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds.js";
 import { applySchema } from "../../../dist/store/schema.js";
+import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
 import { postgresTaskRevisionStore } from "../../../dist/store/task-revisions/store.js";
 import { admissionHost, catalogAt } from "../admission.js";
 import { binding, manifest } from "../check-workspace.js";
@@ -25,9 +26,15 @@ export const patience = { timeout: 15_000, interval: 20 };
 
 const open = "{ type: object }";
 
+/** The target of a binding, and further YAML lines of it. */
+type Target = string | readonly [target: string, ...lines: string[]];
+
 /** A TypeScript task whose module has this body, with the aliases it calls the targets by. */
-export function scriptOf(name: string, body: string, tools: Record<string, string> = {}) {
-  const bindings = Object.entries(tools).map(([alias, target]) => binding(alias, target));
+export function scriptOf(name: string, body: string, tools: Record<string, Target> = {}) {
+  const bindings = Object.entries(tools).map(([alias, given]) => {
+    const [target, ...lines] = typeof given === "string" ? [given] : given;
+    return binding(alias, target, ...lines);
+  });
   return {
     [`tasks/${name}/task.yaml`]: manifest(open, open, bindings.join("")),
     [`tasks/${name}/task.ts`]: `export default async (input: any, { tools }: any) => {\n${body}\n};\n`,
@@ -44,10 +51,10 @@ export async function hostedDatabase() {
   const pool = openPool(databaseUrl(database));
   onTestFinished(() => pool.end());
   await applySchema(pool);
-  return { database, revisions: postgresTaskRevisionStore(pool) };
+  return { database, revisions: postgresTaskRevisionStore(pool), keyValues: postgresKeyValueStore(pool) };
 }
 
-type Hosted = Awaited<ReturnType<typeof hostedDatabase>>;
+export type Hosted = Awaited<ReturnType<typeof hostedDatabase>>;
 
 /**
  * An MCP server of this process, so that what reached it outlives the server that is killed. Each tool answers with its
@@ -107,7 +114,11 @@ const identityIn = (connections: JsonObject) => (name: string) => {
 };
 
 /** Admit a run of `jobs/root` as the workspace is at `head`, and seal what it is started with. */
-export async function admitted({ revisions }: Hosted, at: { root: string; head: string }, given: Admission = {}) {
+export async function admitted(
+  { revisions }: Pick<Hosted, "revisions">,
+  at: { root: string; head: string },
+  given: Admission = {},
+) {
   const { connections = {}, input = {}, change, identity = identityIn(connections), ...rest } = given;
   const host = admissionHost(await catalogAt(at.root, at.head), revisions, { connections: { identity } });
   const asked = await admitRun(host, { task: "jobs/root", input, ...rest });

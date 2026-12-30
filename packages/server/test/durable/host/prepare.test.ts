@@ -99,11 +99,14 @@ it("a run waits out a database that does not answer the read of its tasks", asyn
   const run = await admitted(stored, await repository(echo));
   const server = await hostedProcess(database, { schedule: { soonMs: [50], slowMs: 200 } });
   const unlock = await holdLock(database, `BEGIN; LOCK TABLE ${tasks}`);
-  await startRun(server, run);
   const waiting = { level: "warn", msg: "run waiting for its stored tasks", code: "stored_tasks_unavailable" };
   const line = JSON.stringify({ ...waiting, runId: run.id }) + "\n";
-  await expect.poll(() => server.output(), patience).toContain(line);
-  await unlock();
+  try {
+    await startRun(server, run);
+    await expect.poll(() => server.output(), patience).toContain(line);
+  } finally {
+    await unlock();
+  }
   await expect(hostedOutput(server, run.id)).resolves.toEqual({ given: {} });
   expect(server.output()).toBe(line);
 });

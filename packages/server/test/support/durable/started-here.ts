@@ -1,0 +1,39 @@
+import { onTestFinished, vi } from "vitest";
+
+import { inMemoryKeyValueStore } from "@quasit/core";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
+
+import { type PreparingHost, preparingOn } from "../../../dist/durable/host/prepare.js";
+import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
+import { toolPolicy } from "../../../dist/engine/tools/policy.js";
+
+import { builtRing } from "./built-ring.ts";
+import { preparing } from "./evaluated.ts";
+import type { Admitted } from "./hosted.ts";
+import type { DurableWorker } from "./worker.ts";
+
+type Own = Pick<PreparingHost, "revisions"> & Partial<PreparingHost>;
+
+/** What the server prepares its runs with, but for what the test gives. */
+export function preparingHere(own: Own) {
+  const driver = createTypeScriptDriver({ timeoutMs: 600_000 });
+  onTestFinished(() => driver.close());
+  return preparingOn({
+    keys: builtRing,
+    connections: { acquire: vi.fn() },
+    keyValues: inMemoryKeyValueStore(),
+    policy: toolPolicy,
+    driver,
+    ...own,
+  });
+}
+
+/** Start a run on this process's own worker, put together as the server does it. */
+export async function startHere(durable: DurableWorker, run: Admitted, own: Own, schedule?: ReadSchedule) {
+  const prepare = preparingHere(own);
+  preparing.set(run.id, (envelope, reading) =>
+    prepare(run.id, envelope, { ...reading, ...(schedule && { schedule }) }),
+  );
+  durable.runs().ready();
+  await durable.runs().start({ id: run.id, input: run.sealed, timeoutMs: 600_000, attributes: {} });
+}

@@ -1,7 +1,7 @@
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { Pool } from "pg";
 
-import type { JsonObject } from "@quasit/core";
+import type { JsonObject, ToolPolicy } from "@quasit/core";
 
 import { connectionHolder } from "../../../dist/connections/holder.js";
 import { openDurableHost } from "../../../dist/durable/host/open.js";
@@ -30,6 +30,8 @@ export interface HostedOptions {
   readonly schedule?: ReadSchedule;
   readonly queryTimeoutMs?: number;
   readonly pollingIntervalMs?: number;
+  /** A target that the host's policy no longer grants. */
+  readonly refuses?: string;
 }
 
 /** How long a query of the host's own stores may take. */
@@ -37,7 +39,7 @@ export const statementTimeoutMs = 1_000;
 
 /** Open the server's own host of durable runs on a database that has the server's tables. */
 export async function openHostedWorker(database: string, options: HostedOptions = {}) {
-  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20 } = options;
+  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20, refuses } = options;
   const url = databaseUrl(database);
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
@@ -56,7 +58,8 @@ export async function openHostedWorker(database: string, options: HostedOptions 
     revisions: { read },
     connections: { acquire: () => counted(holder.acquire(), leases) },
     keyValues: postgresKeyValueStore(pool),
-    policy: toolPolicy,
+    policy: ((caller, binding, target) =>
+      binding.target !== refuses && toolPolicy(caller, binding, target)) satisfies ToolPolicy,
     log: (entry: object) => {
       console.log(JSON.stringify(entry));
     },
