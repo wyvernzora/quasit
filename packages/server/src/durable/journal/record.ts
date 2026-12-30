@@ -2,6 +2,7 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { FrameBodies, FrameKind } from "../frames/kinds.js";
 import { type FrameHead, type FrameSealing, openFrame, sealFrame } from "../frames/seal.js";
+import { stopsRun } from "../library.js";
 import { safeFailure } from "../safe-failure.js";
 
 /** The library would do the step's work and record nothing, or record it in another run. */
@@ -24,11 +25,12 @@ export async function recordFrame<K extends FrameKind>(
     throw new OutsideRunError("A step is recorded only by its own run");
   }
   const seal = async () => {
-    const body = await write();
-    // The library stores whatever a step throws.
-    return sealFrame(head, body, sealing).catch((error: unknown) => {
-      throw safeFailure(error);
-    });
+    try {
+      return await sealFrame(head, await write(), sealing);
+    } catch (error) {
+      // The library stores whatever else a step throws.
+      throw stopsRun(error) ? error : safeFailure(error);
+    }
   };
   return openFrame(await DBOS.runStep(seal, { name }), head, sealing);
 }

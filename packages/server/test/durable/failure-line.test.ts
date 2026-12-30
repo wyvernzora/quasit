@@ -2,9 +2,9 @@ import { expect, it } from "vitest";
 
 import { QuasitError } from "@quasit/core";
 
-import { failureLine } from "../../src/durable/failure-line.js";
-import { RecordRefusal } from "../../src/durable/refusal.js";
-import { SafeFailure } from "../../src/durable/safe-failure.js";
+import { failureLine } from "../../dist/durable/failure-line.js";
+import { RecordRefusal } from "../../dist/durable/refusal.js";
+import { SafeFailure } from "../../dist/durable/safe-failure.js";
 
 it.each([
   ["an unexpected error", new Error("sentinel"), "evaluation_failed"],

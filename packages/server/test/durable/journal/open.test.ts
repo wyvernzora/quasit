@@ -6,6 +6,7 @@ import { expect, vi } from "vitest";
 import { evaluateRun, type Journal, type Json, type JournalStep } from "@quasit/core";
 
 import { stepNames } from "../../../dist/durable/step-name.js";
+import { asAdmin } from "../../support/store/admin.ts";
 import { builtRing } from "../../support/durable/built-ring.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { withJournal } from "../../support/durable/recording.ts";
@@ -96,4 +97,16 @@ durableTest("a record that cannot be sealed fails with nothing but its code", as
     const failed = journal.record(0, journal.name(step), step, write);
     await expect(failed).rejects.toMatchObject({ name: "SafeFailure", message: "record_invalid" });
   });
+});
+
+durableTest("a write that fails tells the library nothing but a code", async ({ durable: { database } }) => {
+  const id = randomUUID();
+  await withJournal(id, async journal => {
+    const write = () => Promise.reject(new Error("sentinel"));
+    const failed = journal.record(0, journal.name(step), step, write);
+    await expect(failed).rejects.toMatchObject({ name: "SafeFailure", message: "internal" });
+  });
+  const stored = await asAdmin("SELECT error FROM dbos.operation_outputs WHERE workflow_uuid = $1", database, [id]);
+  expect(JSON.stringify(stored.rows)).toContain("internal");
+  expect(JSON.stringify(stored.rows)).not.toContain("sentinel");
 });
