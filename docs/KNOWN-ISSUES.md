@@ -197,6 +197,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   stored: the library refuses an outcome from an execution that is not the owner and follows the
   outcome that is stored. The server does not use this code yet. A fix would keep the library's error
   apart from any other that the attempt is stopped with.
+- **A source that never ends keeps an attempt at a durable run from ending.** A source that ignores
+  its signal goes on after the time that it has to list its tools, over a connection that the
+  attempt holds. The run goes on without it, but its outcome is stored only once the source has
+  ended (`packages/server/src/durable/evaluation.ts`). Until then the run is pending, unless the
+  library cancels it because the timeout that it was started with has passed. A run whose tasks ended
+  in time may still commit as a success then, however late the source ends and also once the server
+  closes. That is meant, since a run ends once it holds nothing any more, and bites only a source
+  without a time of its own. The server does not use this code yet. A fix would end the connection of
+  such a source by force.
 - **A query for a durable run's owner goes on after the run has stopped waiting for it.** The
   library tries a query again without a limit when it lost the connection and has no way to end one,
   so a run that ended as `timeout` can leave a query behind
