@@ -188,6 +188,7 @@ it("answers a refused result from the journal without running the tool again", a
     status: "failed",
     error: codes.invalid,
     message: "Expected JSON data",
+    chargedBytes: 0,
   });
   const again = attempt(
     world,

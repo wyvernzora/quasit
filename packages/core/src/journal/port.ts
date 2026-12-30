@@ -17,6 +17,15 @@ export type CallOutcome =
       readonly errorText?: string;
     };
 
+/** How a host tool's call ended, with what its answer was charged. */
+export type CallResult = CallOutcome & {
+  /**
+   * The bytes of the output or of the text that the tool reported, also when the output then broke the tool's contract
+   * or was over a limit. Zero when nothing was charged.
+   */
+  readonly chargedBytes: number;
+};
+
 /** Why a call failed. */
 export type Failure = Pick<Exclude<CallOutcome, { status: "succeeded" }>, "error" | "message">;
 
@@ -41,7 +50,7 @@ export interface CallOpening {
 /** What is recorded at each kind of step. A host tool's call has an open and a result, a task's an open and a close. */
 export interface JournalBodies {
   readonly open: CallOpening;
-  readonly result: CallOutcome;
+  readonly result: CallResult;
   readonly close: CallOutcome;
 }
 

@@ -14,7 +14,10 @@ const ended = "The attempt at the run that this journal is of has ended";
 /** What core would record of a call of `inner`, the first of its task. */
 const call = { protocol: journalProtocol, path: "0/0", subject: { target: "inner", input } };
 const open = { step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
-const result = { step: { ...call, kind: "result" }, body: { status: "succeeded", output: { from: "the journal" } } };
+const result = {
+  step: { ...call, kind: "result" },
+  body: { status: "succeeded", output: { from: "the journal" }, chargedBytes: 22 },
+};
 
 /** A process with a run, named `one`, of the task, once `held` are. */
 async function serverRunning(database: string, task: string, held: string[] = []) {

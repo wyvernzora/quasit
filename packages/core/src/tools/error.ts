@@ -1,6 +1,7 @@
 import { codes, QuasitError } from "../errors.js";
 
-const maxText = 1024;
+/** The most UTF-16 units that the text of a `ToolError` has. */
+export const maxToolErrorText = 1024;
 
 /**
  * Thrown by a host tool that answered, and whose answer is an error its caller can act on. The text reaches only the
@@ -10,7 +11,7 @@ export class ToolError extends Error {
   override name = "ToolError";
 
   constructor(text: string) {
-    super(text.slice(0, maxText));
+    super(text.slice(0, maxToolErrorText));
   }
 }
 
@@ -24,7 +25,7 @@ export function toolErrorText(value: unknown) {
       return undefined;
     }
     const text: unknown = value.message;
-    return typeof text === "string" ? text.slice(0, maxText) : undefined;
+    return typeof text === "string" ? text.slice(0, maxToolErrorText) : undefined;
   } catch {
     // A plugin may throw an arbitrary value, including a proxy.
     return undefined;

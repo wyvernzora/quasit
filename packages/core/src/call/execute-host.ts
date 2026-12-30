@@ -15,10 +15,14 @@ export interface HostCall {
   readonly input: JsonObject;
 }
 
+/** Charges the bytes of an answer to an account. */
+export type ChargeBytes = (account: RunBudget, bytes: number) => void;
+
 export async function executeHost(
   { alias, target, input }: HostCall,
   budget: RunBudget,
   onUncertainEffect: InvokeOptions["onUncertainEffect"],
+  charge: ChargeBytes,
 ) {
   const { deadline } = budget;
   const { signal } = deadline;
@@ -46,7 +50,7 @@ export async function executeHost(
   } finally {
     listener[Symbol.dispose]();
   }
-  return acceptAnswer({ alias, target }, answer, budget, deadline);
+  return acceptAnswer({ alias, target }, answer, budget, charge);
 }
 
 type ToolAnswer = { result: JsonObject } | { text: string };
@@ -56,17 +60,17 @@ function acceptAnswer(
   { alias, target }: Pick<HostCall, "alias" | "target">,
   answer: ToolAnswer,
   budget: RunBudget,
-  deadline: RunBudget["deadline"],
+  charge: ChargeBytes,
 ) {
   if ("text" in answer) {
-    budget.charge("maxBytes", Buffer.byteLength(answer.text));
+    charge(budget, Buffer.byteLength(answer.text));
     throw new QuasitError(codes.tool, "Tool failed: " + alias, { cause: new ToolError(answer.text) });
   }
   const output = snapshotJson(answer.result);
-  budget.charge("maxBytes", output.bytes);
+  charge(budget, output.bytes);
   if (!target.output(output.data)) {
     throw new QuasitError(codes.invalid, "Invalid result from " + alias);
   }
-  deadline.check();
+  budget.deadline.check();
   return output.data;
 }

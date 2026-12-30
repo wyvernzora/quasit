@@ -237,6 +237,7 @@ durableTest("a policy that throws at a call refuses it, and nothing keeps what i
       error: "tool",
       message: "Tool failed: a_one",
       errorText: refused.refused,
+      chargedBytes: refused.refused.length,
     });
   });
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);

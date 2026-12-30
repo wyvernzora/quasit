@@ -20,6 +20,14 @@ export const listOf = (items: Schema, ...keys: readonly string[]) => ({ type: "a
 const valueAt = (item: unknown, key: string) =>
   key.split("/").reduce((value, member) => (value as Record<string, unknown> | undefined)?.[member], item);
 
+/** At most this many UTF-16 units. The `maxLength` of a schema counts code points. */
+export const maxUnits = {
+  keyword: "maxUnits",
+  type: "string",
+  schemaType: "number",
+  validate: (most: number, value: string) => value.length <= most,
+} as const;
+
 /** The keyword of `listOf`, for Ajv. */
 export const distinct = {
   keyword: "distinct",

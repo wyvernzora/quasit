@@ -14,6 +14,8 @@ interface Sent {
   /** A task can send any JSON value, a scalar included, which its target's contract then refuses. */
   readonly input?: JsonObject;
   readonly refusal?: Refusal;
+  /** What the answer of a host tool has been charged, once the call has ended. Absent if the call cannot run. */
+  readonly answerBytes?: () => number;
 }
 
 type EndCall = (run: Run) => Promise<CallOutcome>;
@@ -33,7 +35,7 @@ export function openCall(
   turns: Turns,
   path: string,
   target: Parameters<typeof callIdentity>[0],
-  { input, refusal }: Sent,
+  { input, refusal, answerBytes = () => 0 }: Sent,
 ): OpenCall {
   const { mode, ...identity } = callIdentity(target);
   const { name, revision } = identity;
@@ -43,7 +45,7 @@ export function openCall(
   const place = { path, subject: { ...versioned, ...details, ...(refusal && { refusal }) } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
   const { isSaved, end } =
-    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place);
+    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place, answerBytes);
   return {
     isSaved,
     end: async run => {
@@ -66,12 +68,13 @@ function taskClose(turns: Turns, { path, subject }: Place): EndCall {
 }
 
 /** The effect happens inside the write of its result, so a saved result means that nothing runs. */
-function hostResult(turns: Turns, place: Place): OpenCall {
+function hostResult(turns: Turns, place: Place, answerBytes: () => number): OpenCall {
   const turn = Promise.withResolvers<Run>();
   let effect: Promise<CallOutcome> | undefined;
   const result = turns.replay.take({ ...place, kind: "result" }, async () => {
     effect = outcomeOf(await turn.promise);
-    return effect;
+    const outcome = await effect;
+    return { ...outcome, chargedBytes: answerBytes() };
   });
   const end: EndCall = async run => {
     turn.resolve(run);

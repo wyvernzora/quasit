@@ -2,7 +2,6 @@ import type { BoundTool, HostBinding } from "../bind/tools.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
 import type { pinCall } from "../bind/pin.js";
-import type { RunBudget } from "../budget/run.js";
 import { ToolError } from "../tools/error.js";
 
 import type { CallMode, CallModes } from "./plan.js";
@@ -48,9 +47,9 @@ export function testCall(call: ReturnType<typeof pinCall>, modes: CallModes | un
  * A refused call fails as a tool that reported why, and never reaches the tool. The text its caller reads, capped as any
  * tool's, costs bytes like an output. The target comes last, so a long one loses only its end to the cap.
  */
-export function refuse(target: HostBinding, budget: RunBudget): never {
+export function refuse(target: HostBinding, charge: (bytes: number) => void): never {
   const { name } = target.tool.contract;
   const reported = new ToolError("Refused in a test run. Name it in live or give it an answer: " + name);
-  budget.charge("maxBytes", Buffer.byteLength(reported.message));
+  charge(Buffer.byteLength(reported.message));
   throw new QuasitError(codes.tool, "Refused in a test run: " + name, { cause: reported });
 }

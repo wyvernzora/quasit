@@ -52,7 +52,7 @@ it.each(worst)("a value of exactly the limit is recorded: %s", async (_, value) 
   await expect(sealFrame({ kind: "open", path: "0/1" }, open, sealing)).resolves.toBeTypeOf("string");
   const subject = { target: "a", input: value, outcome: { status: "succeeded", output: value } } as const;
   expect(() => nameOf({ epoch: 1, protocol: 1, path: "0/1", kind: "close", subject })).not.toThrow();
-  const result = { at, status: "succeeded", output: value } as const;
+  const result = { at, status: "succeeded", output: value, chargedBytes: maxBytes } as const;
   const head = { kind: "result", path: "0/1" } as const;
   expect(await openFrame(await sealFrame(head, result, sealing), head, sealing)).toEqual(result);
 });
@@ -66,7 +66,9 @@ it("the longest failure is recorded, also in a run that may have no bytes", asyn
   const none = ceilingsFor(0);
   const failure = { status: "failed", error: "tool", ...longest } as const;
   const head = { kind: "result", path: "0/1" } as const;
-  await expect(sealFrame(head, { at, ...failure }, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
+  await expect(
+    sealFrame(head, { at, ...failure, chargedBytes: mostBytes }, { ...sealing, maxBytes: none.frame }),
+  ).resolves.toBeTypeOf("string");
   const refusalOfCall = { error: "limit", message: longest.message, chargedBytes: mostBytes } as const;
   const subject = {
     target: "a".repeat(20_000),
@@ -111,7 +113,7 @@ it("a frame of one byte more than its ceiling is refused", async () => {
 });
 
 it("a value nested one level deeper than there is room for is refused", async () => {
-  const body = { at, status: "succeeded", output: filled(nested(deepest)) } as const;
+  const body = { at, status: "succeeded", output: filled(nested(deepest)), chargedBytes: maxBytes } as const;
   const thrown = await refusal(sealFrame({ kind: "result", path: "0/1" }, body, sealing));
   expect(thrown.message).toBe("record_invalid: nested too deeply");
   const subject = { target: "a", outcome: { status: "succeeded", output: body.output } } as const;

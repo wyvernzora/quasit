@@ -1,13 +1,13 @@
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 
-import { codes, type TaskLimits } from "@quasit/core";
+import { codes, maxToolErrorText, type TaskLimits } from "@quasit/core";
 
 import { maxRunBytes } from "../journal/ceilings.js";
 import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { type FrameKind, retryReasons } from "./kinds.js";
-import { closed, distinct, flag, json, listOf, type Schema, sha256, text } from "./parts.js";
+import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, text } from "./parts.js";
 import { grantList, terms, toolList } from "./terms.js";
 
 /** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
@@ -31,12 +31,21 @@ const usage = {
   ],
 };
 
+const safeCount = { ...count, maximum: Number.MAX_SAFE_INTEGER };
 const success = { at: time, status: { const: "succeeded" }, output: json };
 const failure = {
   at: time,
   status: { enum: ["failed", "cancelled"] },
   error: { enum: Object.values(codes) },
   message: { type: "string", maxLength: 1024 },
+};
+
+const report = { type: "string", maxUnits: maxToolErrorText };
+/** Only a tool that failed reports a text. */
+const failedTool = { type: "object", properties: { status: { const: "failed" }, error: { const: codes.tool } } };
+const failedCall = {
+  ...closed({ ...failure, chargedBytes: safeCount }, { errorText: report }),
+  dependentSchemas: { errorText: failedTool },
 };
 
 const part = tagged("type", [
@@ -57,14 +66,13 @@ const callOptions = {
   input: anyJson,
 };
 
-const limit = { ...count, maximum: Number.MAX_SAFE_INTEGER };
 const limits = closed({
-  timeoutMs: limit,
-  maxDepth: limit,
-  maxConcurrency: limit,
-  maxToolCalls: limit,
-  maxModelRequests: limit,
-  maxTokens: limit,
+  timeoutMs: safeCount,
+  maxDepth: safeCount,
+  maxConcurrency: safeCount,
+  maxToolCalls: safeCount,
+  maxModelRequests: safeCount,
+  maxTokens: safeCount,
   maxBytes: { ...count, maximum: maxRunBytes },
 } satisfies Record<keyof TaskLimits, Schema>);
 const taskPin = closed({ revision: sha256, digest: sha256 });
@@ -85,7 +93,7 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
   discovery: closed({ at: time, listing: listOf(source, "name") }),
   open: closed({ at: time, name: text, driver: text }, callOptions),
-  result: tagged("status", [closed(success), closed(failure, { errorText: text })]),
+  result: tagged("status", [closed({ ...success, chargedBytes: safeCount }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),
   message: closed({ at: time, message }),
   retry: closed({ at: time, reason: { enum: retryReasons } }),
@@ -93,7 +101,7 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
 
 export const isFrameKind = (kind: string) => Object.hasOwn(bodies, kind);
 
-const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct] });
+const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct, maxUnits] });
 
 const compile = (kind: FrameKind) =>
   ajv.compile(

@@ -68,6 +68,17 @@ export function outline(records: readonly JournalRecord[]) {
   return records.toSorted((one, other) => one.position - other.position).map(line);
 }
 
+/** How each call of a host tool is recorded to have ended and what it was charged, in the order they ended. */
+export function chargesOf(records: readonly JournalRecord[]) {
+  const steps = records.map(({ name, body }) => ({
+    ...(JSON.parse(name) as { path: string; kind: string }),
+    ...(JSON.parse(body) as { status: string; error?: string; chargedBytes?: number }),
+  }));
+  return steps
+    .filter(({ kind }) => kind === "result")
+    .map(({ path, status, error, chargedBytes }) => ({ path, status, ...(error && { error }), chargedBytes }));
+}
+
 /** The records at these positions alone. */
 export const only = (records: readonly JournalRecord[], ...positions: number[]) =>
   records.filter(({ position }) => positions.includes(position));

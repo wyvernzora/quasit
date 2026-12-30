@@ -244,7 +244,7 @@ it("records nothing of what a task makes of an output it is handed", async () =>
   const first = attemptOn({ ...made, revisions }, keeping([]));
   await expect(first.result).resolves.toEqual(changed);
   await expect(attemptOn({ ...made, revisions }, keeping(first.journal.records)).result).resolves.toEqual(changed);
-  expect(bodies.get(2)).toEqual({ status: "succeeded", output: { list: [1] } });
+  expect(bodies.get(2)).toEqual({ status: "succeeded", output: { list: [1] }, chargedBytes: 12 });
 });
 
 it("records nothing of what a task makes of the stop it is handed", async () => {

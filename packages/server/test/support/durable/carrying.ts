@@ -52,13 +52,20 @@ const carrying = (carrier: Carrier) => async (envelope: unknown) => {
     const named = name({ epoch: 1, protocol: journalProtocol, ...resultHead, subject: { target: text, input } });
     return DBOS.runStep(() => Promise.resolve().then(body), { name: named });
   };
-  await step(() => carrier.write(lineage, resultHead, { at, status: "succeeded", output: input }));
+  await step(() => carrier.write(lineage, resultHead, { at, status: "succeeded", output: input, chargedBytes: 0 }));
   await step(() => {
     try {
       fail(text);
     } catch (error) {
       const errorText = (error as Error).message;
-      return carrier.write(lineage, resultHead, { at, status: "failed", error: "tool", message: text, errorText });
+      return carrier.write(lineage, resultHead, {
+        at,
+        status: "failed",
+        error: "tool",
+        message: text,
+        errorText,
+        chargedBytes: 0,
+      });
     }
   });
   const third = step(() => {

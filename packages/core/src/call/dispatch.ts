@@ -11,7 +11,7 @@ import type { Snapshot } from "../snapshot-json.js";
 import { refuse, testCall } from "../test-run/call.js";
 
 import { queuedCall } from "./queued.js";
-import { executeHost } from "./execute-host.js";
+import { type ChargeBytes, executeHost } from "./execute-host.js";
 import { childScope, refuseOversized } from "./child-scope.js";
 import { CallSlots } from "./slots.js";
 
@@ -137,16 +137,29 @@ function admitCall({ bindings, budget, deadline, modes, trace, track }: Dispatch
   return { target, input };
 }
 
+const chargeBytes: ChargeBytes = (account, bytes) => {
+  account.charge("maxBytes", bytes);
+};
+
+interface HostRun extends Pick<Dispatch, "budget" | "onUncertainEffect"> {
+  /** How the answer is charged, once it is measured. */
+  readonly charge?: ChargeBytes;
+}
+
 /** The work of an admitted call to a host tool, or of one that a test run answers or refuses. */
 export function hostRun(
-  { budget, onUncertainEffect }: Pick<Dispatch, "budget" | "onUncertainEffect">,
+  { budget, onUncertainEffect, charge = chargeBytes }: HostRun,
   alias: string,
   target: Exclude<BoundTool, BoundTask>,
   input: Snapshot,
 ) {
   // An answered task is charged in a scope of its own, by its manifest's limits, as a run of it is.
-  const host = (scope: RunBudget) => executeHost({ alias, target, input: input.data }, scope, onUncertainEffect);
+  const host = (scope: RunBudget) =>
+    executeHost({ alias, target, input: input.data }, scope, onUncertainEffect, charge);
   const answered = (scope = budget.child(target.limits, input.bytes)) => scope.deadline.observe(host(scope));
-  return () =>
-    target.mode === "refused" ? refuse(target, budget) : target.revision === undefined ? host(budget) : answered();
+  const refused = () =>
+    refuse(target, bytes => {
+      charge(budget, bytes);
+    });
+  return () => (target.mode === "refused" ? refused() : target.revision === undefined ? host(budget) : answered());
 }

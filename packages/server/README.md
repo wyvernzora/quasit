@@ -2563,8 +2563,9 @@ read from the configuration, and no run that it serves goes through them.
   `result` or `close`, a `message` and a `retry`. An `open`, a `result` and a `close` hold what core records at
   that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
   that is when the call was issued, for a `close` when the task ended. A frame is checked against its
-  kind's schema when it is written and when it is read. A refusal names the rule that was broken and
-  quotes nothing of the frame. All kinds share one schema version, now 4, and a frame of another
+  kind's schema when it is written and when it is read. A `result` has a tool's text only if the call
+  failed with `tool`, of at most 1,024 UTF-16 units. A refusal names the rule that was broken and
+  quotes nothing of the frame. All kinds share one schema version, now 5, and a frame of another
   version does not open.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest

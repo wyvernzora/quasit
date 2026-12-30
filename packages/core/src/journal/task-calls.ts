@@ -133,7 +133,7 @@ function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias
       oversized(call, chargedBytes()) ?? {
         target,
         input: call.input.data,
-        run: runCall(evaluation, budget, path, call),
+        ...runCall(evaluation, budget, path, call),
       }
     );
   } catch (error) {
@@ -161,9 +161,13 @@ function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number)
 
 function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alias, target, input }: AdmittedCall) {
   if (!("task" in target)) {
-    return hostRun({ budget, onUncertainEffect: undefined }, alias, target, input);
+    const { charge, chargedBytes } = byteCharge();
+    return {
+      run: hostRun({ budget, onUncertainEffect: undefined, charge }, alias, target, input),
+      answerBytes: chargedBytes,
+    };
   }
-  return async () => {
+  const run = async () => {
     try {
       const scope = budget.child(target.task.manifest.limits, input.bytes);
       return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope }, input.data));
@@ -171,4 +175,5 @@ function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alia
       throw new QuasitError(failureCode(error), "Task failed: " + alias);
     }
   };
+  return { run };
 }

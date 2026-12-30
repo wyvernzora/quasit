@@ -373,6 +373,11 @@ A repeated evaluation keeps these promises:
 - A failed call is saved as its code, its message, cut to 1,024 characters, and the text the tool
   [reported](#tool-errors), if any. The task gets the failure from that, the first time too, so it
   takes the same branch when it is repeated.
+- A saved result also has `chargedBytes`, what its answer was charged: the bytes of the output, also of
+  one that broke the tool's contract or was over a limit, or of the reported text. It is zero where
+  nothing was charged, and the largest safe integer for an output that counts more bytes than that.
+  The task gets none of this, and a task's close has no such member, since a repeated evaluation
+  charges what the task does as it does it again.
 - An evaluation that is no longer the same one stops with a `ReplayError`, which no task can catch:
   when a name differs, or when something is saved that the evaluation cannot reach. When the journal
   itself fails, the evaluation stops with the journal's own error.
