@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { readSchedule } from "../../../dist/durable/patient-read.js";
 import { asAdmin, randomName } from "../../support/store/database.js";
 import { durableProcess } from "../../support/durable/child.ts";
+import { longGraceMs, promptly } from "../../support/durable/closing.ts";
 import { envelopeOf, outputOf } from "../../support/durable/evaluated.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { executed, storedRun } from "../../support/durable/recorded.ts";
@@ -98,7 +99,8 @@ it("a close ends the wait for the saved steps at once, and the next launch compl
   await start(server, "one");
   await expect.poll(() => server.output(), patience).toContain(waitingLine);
   expect(await server.ask("isTiming")).toBe(true);
-  await server.ask("closeRuns", "500");
+  await promptly(server.ask("closeRuns", String(longGraceMs)));
+  // The rest of the grace is not waited for either.
   await expect.poll(() => server.ask("isTiming"), patience).toBe(false);
   expect(await server.ask("events")).toEqual([]);
   expect(await storedRun(database, "one")).toMatchObject({ status: "PENDING", completed_at: null });

@@ -476,17 +476,24 @@ is none. A process has the library open once at a time.
   for every epoch, and each launch writes its own: two processes running at once would both follow
   those of the later launch.
 - `close` refuses starts, results, lists and cancellations, takes nothing more off the queue, tells the
-  runs that have begun to stop and cancels none. It waits until none of them can still act, but no longer
-  than the grace it is given, and then shuts the library down. A run that stops for the close stays pending
-  for the next launch, and so does one that is still going after the grace, unless its timeout passes during
-  the wait. The close does not wait for a run that has not begun, such as one taken off the queue before
+  runs that have begun to stop and cancels none. It waits until none of them can still act, each step that
+  they were storing is stored and so is the end of each that returned or threw, but no longer than the
+  grace it is given, and then shuts the library down. A run that stops for the close stays pending for the
+  next launch, and so does one that is still going after the grace, unless its timeout passes during the
+  wait. The close does not wait for a run that has not begun, such as one taken off the queue before
   `ready()` or just as the close began. The grace counts from the call and is best finite: a longer one is
-  cut to the longest timer, about 24.8 days. It bounds neither the library's look at the queue that is under
-  way nor the end of the library's queries, which a slow database delays.
-- A body counts as stopped once it returns, throws or calls `park`, its last argument, which never settles
-  and so leaves the run pending. A body that the close is to leave pending calls it once nothing that it
-  began can still act. A close can shut the library down before it has stored what a body returned. That run
-  then stays pending too, and the next launch comes to the same end from its saved steps.
+  cut to the longest timer, about 24.8 days. It bounds neither the library's look at the queue that is
+  under way nor the end of the library's queries, which a slow database delays.
+- `close` can be called again, and every call answers with the same promise. A later grace counts only if
+  it ends the wait earlier, so `close(0)` ends it at once. The answer is `{ status: "stopped" }`, or
+  `{ status: "abandoned", count }` with the number of attempts at runs that it still waited for when the
+  wait ended. What fails while the library is shut down rejects instead.
+- A body counts as stopped once it returns, throws or calls the `park` of its last argument, which never
+  settles and so leaves the run pending. A body does any of these only once nothing that it began can still act.
+  Its run counts until its steps are stored and, if the body returned or threw, until the library has
+  stored that too or has left the run to the execution that owns it now. When the grace ends before that,
+  or the library fails to store the end, the run can stay pending. The next launch takes it up from its
+  saved steps, and ends it as interrupted, whatever its first end was, if a call was open.
 - A body still executing when the grace ends goes on until it ends or the process does. Once the close has
   ended the library refuses its later steps. Until the body has ended too, the same process cannot open
   durable runs again, so its work never goes on beside that of a later launch.
@@ -512,7 +519,7 @@ ring, the store of task revisions, the connections, the key-value store, the pol
 only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
 all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
 which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs and ends
-its sandboxes once the runs have closed. Nothing opens this host yet.
+its sandboxes once, when the runs have closed. Nothing opens this host yet.
 
 Saved records are sized by the envelope's `maxBytes`, or by the root's input where that is larger. So an
 input over the run's limit is recorded, and the run then ends as `limit`.
@@ -780,14 +787,16 @@ concerned.
   the run's 99th recovery that is the last one made without an operator.
 
 While they are held, no run is taken off the queue, recovered or executed, so none loses an attempt
-however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `close`
-waits for the calls it has accepted, up to its grace: the library tries a database that is away again
-for ever, so a call may never end. It then lets go of the database, which waits, without a limit, for
-a query under way, even if the database no longer answers it; a close while running does the same. A
-call that a close cuts off rejects unless its query is under way, held or running, and whether a
-cancellation took effect is then not known. `start` and `result` are refused with an error that says
-why the runs are held, and `ready` does nothing. The library does not look for passed timeouts either,
-but they go on counting: a run whose timeout passed meanwhile is cancelled after the next launch.
+however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `close` waits
+for the calls it has accepted, up to its grace, which a later `close` can shorten here too: the library
+tries a database that is away again for ever, so a call may never end. It then lets go of the database,
+which waits, without a limit, for a query under way, even if the database no longer answers it; a close
+while running does the same. The answer counts the calls that were cut off, and the process can open
+durable runs again once these have ended. A call that a close cuts off rejects unless its query is under
+way, held or running, and whether a cancellation took effect is then not known. `start` and `result` are
+refused with an error that says why the runs are held, and `ready` does nothing. The library does not look
+for passed timeouts either, but they go on counting: a run whose timeout passed meanwhile is cancelled
+after the next launch.
 
 Held runs do not start to run in the same process. To get out, cancel the run that is the cause and
 restart without `hold`:

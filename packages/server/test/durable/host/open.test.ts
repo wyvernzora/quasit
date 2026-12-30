@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { inMemoryKeyValueStore } from "@quasit/core";
 
+import type { CloseResult } from "../../../dist/durable/closing.js";
 import { openDurableHost } from "../../../dist/durable/host/open.js";
 import type { DurableRuns } from "../../../dist/durable/runs.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
@@ -24,18 +25,18 @@ function hostOver(runs: () => Promise<DurableRuns>) {
   return { closeSandboxes, opened: openDurableHost(host, { url: "" }, { runs, sandboxes }) };
 }
 
-it("a close ends the sandboxes once the runs have closed, and every close is the first one", async () => {
-  const closed = Promise.withResolvers<undefined>();
-  const close = vi.fn(() => closed.promise.then(() => undefined));
+it("a close ends the sandboxes once the runs have closed, and a later one is that but for its grace", async () => {
+  const closed = Promise.withResolvers<CloseResult>();
+  const close = vi.fn(() => closed.promise);
   const { closeSandboxes, opened } = hostOver(() => Promise.resolve({ close } as unknown as DurableRuns));
   const runs = await opened;
   const first = runs.close(5);
   expect(runs.close(0)).toBe(first);
-  expect(close.mock.calls).toEqual([[5]]);
+  expect(close.mock.calls).toEqual([[5], [0]]);
   await new Promise(setImmediate);
   expect(closeSandboxes).not.toHaveBeenCalled();
-  closed.resolve(undefined);
-  await first;
+  closed.resolve({ status: "abandoned", count: 2 });
+  expect(await first).toEqual({ status: "abandoned", count: 2 });
   expect(closeSandboxes).toHaveBeenCalledOnce();
 });
 

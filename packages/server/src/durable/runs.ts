@@ -1,3 +1,4 @@
+import type { CloseResult } from "./closing.js";
 import { heldRuns } from "./held.js";
 import { defaults, ignoreCloudEnvironment, type LibraryOptions, type LibrarySettings } from "./library.js";
 import type { RunAttributes, RunFilter, RunRecord } from "./records.js";
@@ -42,10 +43,12 @@ export interface DurableRuns {
   cancel(id: string): Promise<RunRecord | undefined>;
   /**
    * Refuse everything else, take no more runs off the queue and wait up to `graceMs` until none that has begun can
-   * still act. One that has not ended stays pending for the next launch. Every call returns the first one's promise.
+   * still act or is being stored, its end included. One that has not ended stays pending for the next launch. A later
+   * call can only shorten the wait, and returns the first one's promise, which says how many were still going at its
+   * end. While held, that is calls.
    * Until what is still going after that has stopped too, the process cannot open durable runs again.
    */
-  close(graceMs: number): Promise<void>;
+  close(graceMs: number): Promise<CloseResult>;
 }
 
 export type RunsSettings = LibrarySettings & StartUpSettings;

@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
@@ -8,6 +9,7 @@ import type { HostTool } from "@quasit/core";
 
 import { engineEpoch, runQueue } from "../../dist/durable/library.js";
 import { runWorkflowName } from "../../dist/durable/workflow.js";
+import { asAdmin } from "../support/store/admin.ts";
 import { runsTime } from "../support/durable/clock.ts";
 import { longGraceMs, promptly, shutDowns, unhandledRejections } from "../support/durable/closing.ts";
 import { marking } from "../support/durable/evaluated.ts";
@@ -18,7 +20,7 @@ import { type Scripted, scripted } from "../support/durable/scripted.ts";
 import { outputOfRun, startSourced } from "../support/durable/sourced.ts";
 import { durableTest } from "../support/durable/test.ts";
 import type { DurableWorker } from "../support/durable/worker.ts";
-import { events } from "../support/durable/world.ts";
+import { events, type Handler } from "../support/durable/world.ts";
 
 const patience = { timeout: 10_000 };
 
@@ -138,6 +140,41 @@ durableTest("a close waits for the late source of a run that has succeeded, whic
   expect(await outputOfRun(durable, id)).toEqual({ a_one: { mocked: true } });
   expect(await storedSteps(durable.database, id)).toEqual(saved);
   expect(world.requests).toHaveLength(1);
+});
+
+durableTest("a close does not wait for a step that is held until saved ones are reached", async ({ durable }) => {
+  const calling: Handler = ({ call }) => call("own_one", {});
+  const holding = vi.fn();
+  let isHeld = false;
+  const second: Handler = async invocation => {
+    if (isHeld) {
+      holding();
+      await once(invocation.signal, "abort");
+    }
+    const answer = await calling(invocation, {});
+    holding();
+    await once(invocation.signal, "abort");
+    return answer;
+  };
+  const root: Handler = async ({ call }) => ({ ends: await Promise.all([call("first", {}), call("second", {})]) });
+  const tasks = [taskOf("root", ["first", "second"]), ...["first", "second"].map(name => taskOf(name, ["own/one"]))];
+  const server = { ...serverOf(scripted({})), tools: [toolOf("own/one")] };
+  const id = await startSourced(durable, server, tasks, { handlers: { root, first: calling, second } });
+  await expect.poll(() => holding.mock.calls, patience).toHaveLength(1);
+  await promptly(durable.runs().close(longGraceMs));
+  // The end of the first task, which the second's steps come after.
+  const lost = "DELETE FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_name LIKE '%0/0:close:%'";
+  expect(await asAdmin(lost, durable.database, [id])).toMatchObject({ rowCount: 1 });
+  const saved = await storedSteps(durable.database, id);
+  isHeld = true;
+  await relaunch(durable);
+  await expect.poll(() => holding.mock.calls, patience).toHaveLength(2);
+  expect(await promptly(durable.runs().close(longGraceMs))).toEqual({ status: "stopped" });
+  expect(await storedSteps(durable.database, id)).toEqual(saved);
+  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  await durable.launch();
+  await durable.runs().cancel(id);
+  durable.runs().ready();
 });
 
 /** Watch the library stop what takes runs off its queue. */

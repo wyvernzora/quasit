@@ -27,7 +27,7 @@ async function serverWithRun(database: string) {
 it("a run still running when the grace ends is pending afterwards and completed by the next launch", async () => {
   const database = randomName("quasit_test");
   const server = await serverWithRun(database);
-  await server.ask("closeRuns", "100");
+  expect(await server.ask("closeRuns", "100")).toEqual({ status: "abandoned", count: 1 });
   expect(await storedRun(database, "one")).toMatchObject({ status: "PENDING", completed_at: null });
   await expect(server.ask("start", "late")).rejects.toThrow("The durable runs are closed");
   expect(await storedRun(database, "late")).toBeUndefined();
@@ -42,7 +42,7 @@ it.each(["20000", "Infinity"])("a close lets a run that ends within a grace of %
   const closed = server.ask("closeRuns", graceMs);
   await new Promise(resolve => setTimeout(resolve, 200));
   await release(database, "one");
-  await closed;
+  expect(await closed).toEqual({ status: "stopped" });
   expect(await storedRun(database, "one")).toMatchObject({ status: "SUCCESS" });
 });
 

@@ -69,7 +69,7 @@ durableTest("a policy that closes the runs as it is asked for a call sends nothi
   const world = scripted({ desk: [toolOf("desk/first")] });
   const { connections } = world;
   let asked = 0;
-  let closed: Promise<void> | undefined;
+  let closed: Promise<unknown> | undefined;
   const policy: typeof toolPolicy = (...edge) => {
     // The first time is as the sources are asked for the run.
     if (++asked === 2) {

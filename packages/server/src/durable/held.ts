@@ -1,7 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
-import { closeOnce } from "./closing.js";
-import { timedGraceMs } from "./library.js";
+import { closeOnce, endWork, workUnderWay } from "./closing.js";
 import { cancelRun, listOtherEpochs, listRuns } from "./records.js";
 import type { DurableRuns } from "./runs.js";
 import type { RunsDatabase } from "./start-up/database.js";
@@ -12,27 +9,26 @@ interface Holding {
   readonly database: RunsDatabase;
   readonly epoch: string;
   readonly hold: Hold;
-  /** Called once the process may open durable runs again. */
+  /** Called once the process may open durable runs again: the database is let go of and nothing is under way. */
   readonly release: () => void;
 }
 
 /** The runs as the database has them, with the library not launched. */
 export function heldRuns({ database, epoch, hold, release }: Holding): DurableRuns {
   const { client } = database;
-  /** Settles once every call accepted so far has. */
-  let accepted = Promise.resolve();
-  const { refuseClosed, close } = closeOnce(async graceMs => {
-    // The library tries a database that is away again for ever, so a call may never settle.
-    await Promise.race([accepted, sleep(timedGraceMs(graceMs), undefined, { ref: false })]);
-    // Closing is no sign that the runs are safe to launch, so the marks of the failed launches stay.
-    await database.close();
-    release();
-  });
-  const accept = <Answer>(call: () => Promise<Answer>) => {
+  // The calls that were accepted. The library tries a database that is away again for ever, so one may never settle.
+  const underWay = workUnderWay();
+  // Closing is no sign that the runs are safe to launch, so the marks of the failed launches stay.
+  const tearDown = () => database.close();
+  const { refuseClosed, close } = closeOnce(cutoff => endWork({ underWay, cutoff, tearDown, release }));
+  const accept = async <Answer>(call: () => Promise<Answer>) => {
     refuseClosed();
-    const answer = call();
-    accepted = Promise.allSettled([accepted, answer]).then(() => undefined);
-    return answer;
+    const end = underWay.begin();
+    try {
+      return await call();
+    } finally {
+      end();
+    }
   };
   const refuse = () => {
     refuseClosed();

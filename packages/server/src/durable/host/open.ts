@@ -1,6 +1,7 @@
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { unbounded } from "../../engine/open.js";
+import type { CloseResult } from "../closing.js";
 import { type Evaluating, evaluatingBody } from "../evaluation.js";
 import type { LibraryOptions } from "../library.js";
 import { type DurableRuns, openDurableRuns } from "../runs.js";
@@ -32,8 +33,11 @@ export async function openDurableHost(
   const body = evaluatingBody({ keys: host.keys, db, prepare, log, ...(schedule && { schedule }) });
   try {
     const runs = await open.runs({ ...options, body });
-    let closing: Promise<void> | undefined;
-    const close = (graceMs: number) => (closing ??= runs.close(graceMs).finally(() => driver.close()));
+    let closing: Promise<CloseResult> | undefined;
+    const close = (graceMs: number) => {
+      const closed = runs.close(graceMs);
+      return (closing ??= closed.finally(() => driver.close()));
+    };
     return { ...runs, close };
   } catch (error) {
     await driver.close();

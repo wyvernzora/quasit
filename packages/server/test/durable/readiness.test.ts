@@ -16,7 +16,7 @@ it("no run begins before the server is ready, recovered or new, and a close befo
   await first.ask("start", "recovered");
   await expect.poll(() => storedRun(database, "recovered"), patience).toMatchObject(taken("1"));
   const closing = performance.now();
-  await first.ask("closeRuns", "15000");
+  expect(await first.ask("closeRuns", "15000")).toEqual({ status: "stopped" });
   // It does not wait for what has not begun.
   expect(performance.now() - closing).toBeLessThan(10_000);
   // Nor does a ready that comes after the close let it begin.
