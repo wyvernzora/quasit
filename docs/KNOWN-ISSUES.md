@@ -534,9 +534,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   fails, the title of the button that is off says why, but they are read again only once no card is
   picked and one is picked anew (`packages/web/src/task/grant-to-task/task-picker.tsx`). A fix would
   say why in the picker, with **Try again**.
-- **The page of a new workflow does not take the focus.** The console's design puts it in the
-  **Name** field; the page leaves it nowhere (`packages/web/src/workflow/new.tsx`), so a person on
-  the keyboard starts again from the top of the page. A fix would focus the field as the page opens.
 
 ## Build
 

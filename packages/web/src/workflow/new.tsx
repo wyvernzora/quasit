@@ -8,6 +8,7 @@ import type { Route } from "../routes/hashes.js";
 import type { SettingsStore } from "../settings/use-document.js";
 
 import { useDraft } from "./config/use-draft.js";
+import { useNameFocus } from "./config/use-name-focus.js";
 import { WorkflowConfig } from "./config/tab.js";
 import { filedIn, missingCopy, openedKey, startingForm } from "./config/drafts.js";
 import { folderCrumbs } from "./header.js";
@@ -28,6 +29,7 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
   const read = at.copy === undefined || settings.state.answer !== undefined;
   const key = openedKey(at);
   const [form, setForm, saved] = useDraft(key, startingForm({ at, contracts, read, copied }));
+  useNameFocus(key, form !== undefined && settings.state.busy === undefined);
   return (
     <Page label="New workflow">
       {newHeader(form?.folder ?? filedIn(at))}

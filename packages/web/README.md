@@ -491,7 +491,10 @@ tool of a connection that answered does not exist.
 
 `#workflows/new` is a workflow not saved yet, with only its Configuration tab: `?folder=` files it
 and `?task=` makes it start that task, named after it and, without a folder, filed in the task's
-set, or in the first eight parts of a longer one, all a folder may have; otherwise it starts the first task it can, on a daily schedule. **Create workflow, applies now** saves it switched on and opens its page.
+set, or in the first eight parts of a longer one, all a folder may have; otherwise it starts the
+first task it can, on a daily schedule. The focus goes to **Name** as the page opens,
+once the form can be typed in, unless the person has moved it to another control by then. **Create
+workflow, applies now** saves it switched on and opens its page.
 
 ## Tasks
 
