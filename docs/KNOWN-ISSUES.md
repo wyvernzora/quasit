@@ -437,8 +437,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/may-call/control.ts`). It bites whoever adds a grant and takes it back on
   the Overview tab. The other way round is the same: granting again, with the picker, what the draft
   had removed says "Granted … in the draft." though the file has left the draft
-  (`packages/web/src/task/grant-tool/grant.ts`). A fix would say that the grants are as published
-  again.
+  (`packages/web/src/task/grant-tool/grant.ts`), and so does "Grant to a task" for each such file
+  (`packages/web/src/task/grant-to-task/grant.ts`). A fix would say that the grants are as
+  published again.
 - **A grant changed in the draft is missing on a server without `--overlays`.** Such a server
   lists Published's tasks, and the Overview tab leaves out a grant whose alias the draft's
   `task.yaml` does not have, or has for another target
@@ -446,8 +447,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   no tools"; one added in the draft is not shown either, and of two entries the draft gives one
   alias only the last keeps a box. The page says over it that the tasks may not be up to date. On
   any server the column says "Nothing: it is granted no tools." for about a second after a task's
-  first grant, until the draft is stored and its tasks are read again. A fix would take the grants
-  from the draft's text.
+  first grant, until the draft is stored and its tasks are read again. The same holds under
+  **Started by** for a task granted to others: its new callers show when that list has them, on a
+  server without `--overlays` only after a publish. A fix would take the grants from the draft's
+  text.
 - **Two grants of one target have controls of the same name.** Each box says its alias, but both
   controls read "Remove the grant for kv/get" to a screen reader
   (`packages/web/src/task/may-call/control.ts`), and the toast does not say which one went; two
@@ -488,7 +491,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/manifest/grants.ts`). No other value of the file changes. A fix would take
   the entry's extent from the parser's tokens.
 - **The picker of tools offers a namespace that the server refuses for some task names.** It fills in
-  the last segment of the task's name (`packages/web/src/task/grant-tool/picker.tsx`), while a
+  the last segment of the task's name (`packages/web/src/task/grant-tool/tool-picker.tsx`), while a
   namespace starts with a lower-case letter or a digit and goes on with those and dashes, 64
   characters at most; the field itself takes any text that is not blank. A grant of a key-value tool
   to a task such as `ops/Send_mail` then goes into the draft, and only the check objects, with
@@ -498,9 +501,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   never calls by its target alone, with no line, so for a task that binds `kv/get` twice neither note
   says which one it is about (`packages/web/src/task/code/problems.ts`). A fix would add the alias, or
   find the line of the binding.
-- **The picker of tools is cut off in a narrow window.** It is as wide as the overview's columns,
-  which have fixed least widths, so at 1,024 pixels its filter and its Cancel button are partly out of
-  view until the page is scrolled sideways. A fix would let the columns shrink or stack.
+- **The two pickers of grants are cut off in a narrow window.** They are as wide as the overview's
+  columns, which have fixed least widths, so at 1,024 pixels the filter and the Cancel button are
+  partly out of view until the page is scrolled sideways. A fix would let the columns shrink or stack.
 - **A note about a grant never called can be out of date.** The Problems strip keeps the notes of
   the last check while a newer one is read, as it keeps other problems, so right after a call is
   typed the note still says the code never calls the grant; and it names the target by the list of
@@ -509,9 +512,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   until the check of the text shown has answered, and name the target from the file's text.
 - **The picker of tools offers a task that would call back, right after the grant that makes it
   so.** "Would call itself" comes from the list of tasks, which is read again about a second after
-  a write, so with B just granted to A, B's picker still offers A
-  (`packages/web/src/task/grant-tool/picker.tsx`). The grant goes into the draft and the check then
-  says "Cyclic tool binding". A fix would follow the grants of the draft's text.
+  a write, so with B just granted to A, from either task's page, B's picker still offers A
+  (`packages/web/src/task/grant-tool/offered.ts`). The grant goes into the draft and the check then
+  says "Cyclic tool binding". A fix would follow the grants of the draft's text, as the picker of
+  "Grant to a task" does.
+- **"Grant to a task" goes by the draft that was, right after a revert.** It reads what a task binds
+  from the draft's text where the draft holds the file and from the list of tasks otherwise
+  (`packages/web/src/task/grant-to-task/offered.ts`), and after a revert that list still tells of
+  the draft until it is read again. So where the draft had removed A's grant of B, B's picker offers
+  A for that moment, and the grant gives A a second binding of B, as `b-2`; a task that the revert
+  made reach this one again is offered too, and the check then says "Cyclic tool binding". A fix
+  would read Published's text for a file the draft does not hold.
+- **A picked card that goes off is picked again when it comes back.** Both pickers keep the names
+  picked and only leave out those not on offer (`packages/web/src/task/grant-tool/picker.tsx`), so a
+  target that another change turns off and on again while the picker is open returns picked,
+  without a click. The footer names it. A fix would drop a pick once it is off.
 - **Granting into an empty `tools` list that is not on the key's line moves a comment.** With
   `tools:`, blank lines, and `[]` on a line of its own, the blank lines go and a comment beside the
   `[]` moves up to the `tools:` line, behind one that is there
@@ -522,10 +537,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   scalar that begins with a tab, and a file that is empty, only comments, or ends in `...` are
   refused, with "Grant in draft" off (`packages/web/src/manifest/new-grants.ts`). A fix would open
   each of those forms.
-- **Two picked tasks of one last name read alike in the picker.** The footer and the toast name a
+- **Two picked tasks of one last name read alike in both pickers.** The footer and the toast name a
   task by its last segment, so `a/find` and `b/find` give "2 selected: find, find" and "Granted
-  find, find to …" (`packages/web/src/task/grant-tool/grant.ts`). The cards themselves stand under
-  their sets. A fix would give the full name where two are alike.
+  find, find to …", or "Granted … to find, find" (`packages/web/src/task/grant-tool/grant.ts`).
+  The cards themselves stand under their sets. A fix would give the full name where two are alike.
+- **"Grant to a task" does not say that the files could not be read.** When the read of Published's
+  files fails, the title of the button that is off leads to the Code tab, as it does for a file that
+  cannot take the grant, and they are read again only once no card is picked and one is picked anew
+  (`packages/web/src/task/grant-to-task/task-picker.tsx`). The Limits panel below names the failure,
+  unless the task has no `path`. A fix would say why in the picker, with **Try again**.
+- **A new workflow of a deeply nested task starts in a folder the server refuses.** It is filed in the
+  task's set (`packages/web/src/workflow/config/drafts.ts`), and a folder has at most eight parts, so
+  for a task whose set has nine or more the save is refused with "Expected 1 to 8 parts joined by /"
+  until another folder is chosen. A fix would cut the set to a folder the server takes.
+- **The page of a new workflow does not take the focus.** The console's design puts it in the
+  **Name** field; the page leaves it nowhere (`packages/web/src/workflow/new.tsx`), so a person on
+  the keyboard starts again from the top of the page. A fix would focus the field as the page opens.
+- **A new workflow's page keeps its form between two addresses of one task.** The address without a
+  folder, which files the workflow in the task's set, and the one with an empty folder, which leaves
+  it unsorted, count as one page (`packages/web/src/workflow/new.tsx`), so going from one to the
+  other by the address bar keeps the first one's folder. No link of the console does that. A fix
+  would tell the two apart.
 
 ## Build
 
