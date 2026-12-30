@@ -103,6 +103,45 @@ it.each([
   expect((await storedOutputs(database, run.id)).slice(0, saved)).toEqual(before);
 });
 
+it.each([
+  { after: "its discovery", next: "first", saved: 3, made: [], step: { first: "refused", second: "refused" } },
+  {
+    after: "a call of its child",
+    next: "second",
+    saved: 5,
+    made: ["first"],
+    step: { first: "answered", second: "refused" },
+  },
+  {
+    after: "the close of its child",
+    next: "third",
+    saved: 8,
+    made: ["first", "second"],
+    step: { first: "answered", second: "answered" },
+  },
+])("a run killed after $after, with no call open, goes on without its server", async ({ next, saved, made, step }) => {
+  const stored = await hostedDatabase();
+  const { database } = stored;
+  const desk = await deskOf({ first: "1", second: "2", third: "3" });
+  const { connections } = desk;
+  const run = await admitted(stored, await repository(files), { connections });
+  const server = await hostedProcess(database, { connections, holdsBefore: next });
+  await startRun(server, run);
+  await expect.poll(() => outline(database, run.id), patience).toEqual(whole.slice(0, saved));
+  await server.kill();
+  const before = await storedOutputs(database, run.id);
+  await desk.stop();
+
+  const later = await hostedProcess(database, { connections });
+  await expect.poll(() => statusOf(database, run.id), patience).toBe("SUCCESS");
+  const last = [{ n: 10 }, { n: 20 }];
+  await expect(hostedOutput(later, run.id)).resolves.toEqual({ step, third: "refused", last });
+  expect(calls(desk)).toEqual(made);
+  expect(await recordedStep(database, run.id, 7, { kind: "close", path: "0/0" })).toMatchObject({ output: step });
+  expect(await outline(database, run.id)).toEqual(whole);
+  expect((await storedOutputs(database, run.id)).slice(0, saved)).toEqual(before);
+});
+
 it("a run that was not killed records the same steps", async () => {
   const stored = await hostedDatabase();
   const desk = await deskOf({ first: "1", second: "2", third: "3" });

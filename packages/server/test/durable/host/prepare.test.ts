@@ -25,7 +25,7 @@ import { put } from "../../support/server-workspace.js";
 
 const large = "x".repeat(300_000);
 
-/** A root that calls a tool with a large answer, one that can be held, and a task, and then one call too many. */
+/** A root that calls a tool with a large answer, another, and a task, and then one call too many. */
 const versionOf = (says: string) => ({
   ...scriptOf(
     "jobs/root",
@@ -46,10 +46,10 @@ it("a run taken up by another process is the one that was admitted, whatever has
   const { connections } = desk;
   const workspace = await repository(versionOf("admitted"));
   const run = await admitted(stored, workspace, { connections, limits: { maxToolCalls: 3, maxBytes: 4_000_000 } });
-  desk.hold("wait");
-  const server = await hostedProcess(database, { connections });
+  const server = await hostedProcess(database, { connections, holdsBefore: "wait" });
   await startRun(server, run);
-  await expect.poll(() => desk.entries.includes("wait"), patience).toBe(true);
+  // The discovery, the root's open, and the one call that was answered.
+  await expect.poll(() => outline(database, run.id), patience).toHaveLength(4);
   await server.kill();
 
   await put(workspace.root, versionOf("published"));
@@ -57,12 +57,11 @@ it("a run taken up by another process is the one that was admitted, whatever has
   const later = await admitted(stored, published, { connections });
   await put(workspace.root, versionOf("drafted"));
   await rm(workspace.root, { recursive: true });
-  desk.release("wait");
 
   const next = await hostedProcess(database, { connections, isRotated: true });
   const output = { says: "admitted", length: large.length, step: "admitted", over: "refused" };
   await expect(hostedOutput(next, run.id)).resolves.toEqual(output);
-  expect(desk.entries.filter(entry => entry !== "list")).toEqual(["large", "wait", "wait"]);
+  expect(desk.entries.filter(entry => entry !== "list")).toEqual(["large", "wait"]);
   await startRun(next, later);
   await expect(hostedOutput(next, later.id)).resolves.toMatchObject({
     says: "published",

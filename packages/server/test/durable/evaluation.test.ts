@@ -7,7 +7,8 @@ import { executed, hold, release, storedRun, storedSteps } from "../support/dura
 import { durableTest } from "../support/durable/test.ts";
 
 const patience = { timeout: 10_000 };
-const beforeSecond = ["first", "inner", "second"];
+const answered = ["first", "inner"];
+const beforeSecond = [...answered, "second"];
 const answers = [
   { from: "first", input: { text: "a", argument: "as before" } },
   { from: "inner", input: { text: "a" } },
@@ -32,10 +33,17 @@ async function serverInSecondTool(database: string) {
   return server;
 }
 
-async function killedInSecondTool(database: string) {
-  const server = await serverInSecondTool(database);
+/** Kill a run of the root task between its calls: all that it made were answered, and it has yet to make its last. */
+async function killedBetweenCalls(database: string) {
+  const server = durableProcess();
+  await server.ask("open", database);
+  await server.ask("ready");
+  await hold(database, "one before second");
+  await server.ask("start", "one", { input: await envelopeOf("one", "root", { text: "a" }) });
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(8);
   await server.kill();
-  await release(database, "one");
+  expect(await executed(database, "one")).toEqual(answered);
+  await release(database, "one before second");
 }
 
 async function relaunched(database: string, variables: Record<string, string> = {}) {
@@ -45,17 +53,17 @@ async function relaunched(database: string, variables: Record<string, string> = 
   return next;
 }
 
-it("a run killed between two calls makes only the second again and ends as one that was not", async () => {
+it("a run killed between two calls goes on with the second and ends as one that was not", async () => {
   const database = randomName("quasit_test");
-  await killedInSecondTool(database);
+  await killedBetweenCalls(database);
   const saved = await storedSteps(database, "one");
   const next = await relaunched(database);
   const output = await outputOf("one", await next.ask("result", "one"));
   expect(output).toEqual({ text: "a", answers });
-  expect(await executed(database, "one")).toEqual([...beforeSecond, "second"]);
+  expect(await executed(database, "one")).toEqual(beforeSecond);
   const steps = await storedSteps(database, "one");
   expect(steps).toHaveLength(11);
-  expect(steps).toEqual(expect.arrayContaining(saved));
+  expect(steps.slice(0, 8)).toEqual(saved);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "root", { text: "a" }) });
   expect(await outputOf("two", await next.ask("result", "two"))).toEqual(output);
@@ -97,10 +105,10 @@ it("a run whose call changed after a gap in what it saved stops before any new t
 
 it("a run whose call changed stops before any new tool, though its task goes on, and ends as internal", async () => {
   const database = randomName("quasit_test");
-  await killedInSecondTool(database);
+  await killedBetweenCalls(database);
   const next = await relaunched(database, { QUASIT_TEST_ARGUMENT: "changed" });
   await expect(next.ask("result", "one")).rejects.toThrow("internal");
-  expect(await executed(database, "one")).toEqual(beforeSecond);
+  expect(await executed(database, "one")).toEqual(answered);
   // The run ended only once its task had.
   expect(await next.ask("events")).toEqual(["disposed root", "threw SafeFailure: internal"]);
   const reason = "The evaluation differs from its journal at position 1: open of 0/0";
@@ -113,20 +121,20 @@ it.each([
   ["with another first", "UPDATE dbos.operation_outputs SET function_name = 'other' WHERE function_id = 0"],
 ])("saved steps %s are refused before anything else", async (_, change) => {
   const database = randomName("quasit_test");
-  await killedInSecondTool(database);
+  await killedBetweenCalls(database);
   await asAdmin(change, database);
   const saved = await storedSteps(database, "one");
   const next = await relaunched(database);
   await expect(next.ask("result", "one")).rejects.toThrow("internal");
   expect(await next.ask("events")).toEqual(["threw SafeFailure: internal"]);
-  expect(await executed(database, "one")).toEqual(beforeSecond);
+  expect(await executed(database, "one")).toEqual(answered);
   expect(await storedSteps(database, "one")).toEqual(saved);
   await expect.poll(() => next.output(), patience).toContain('"code":"replay_mismatch"');
 });
 
 it("a saved result that holds another call's ends the run as unreadable", async () => {
   const database = randomName("quasit_test");
-  await killedInSecondTool(database);
+  await killedBetweenCalls(database);
   // Steps 3 and 6 are the results of the calls of `first` and `inner`.
   const moved = "(SELECT output FROM dbos.operation_outputs WHERE function_id = 6)";
   const { rowCount } = await asAdmin(
@@ -136,7 +144,7 @@ it("a saved result that holds another call's ends the run as unreadable", async 
   expect(rowCount).toBe(1);
   const next = await relaunched(database);
   await expect(next.ask("result", "one")).rejects.toThrow("record_unreadable");
-  expect(await executed(database, "one")).toEqual(beforeSecond);
+  expect(await executed(database, "one")).toEqual(answered);
 });
 
 it("a run cancelled while its task makes no call stays cancelled, and its next call is not made", async () => {

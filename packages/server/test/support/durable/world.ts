@@ -29,11 +29,14 @@ const elsewhere = new AsyncResource("elsewhere");
 export type Handler = (invocation: Invocation, input: JsonObject) => Promise<JsonObject>;
 
 const handlersOf = (database: string, id: string): Record<string, Handler> => ({
-  /** Goes on whatever its calls end with. */
-  async root({ call }, { text }) {
+  /** Goes on whatever its calls end with. It makes none while `<run> before <alias>` is held. */
+  async root({ call, drained }, { text }) {
     const answers = [];
     for (const [alias, input] of Object.entries({ first: { text, argument }, nested: { text }, second: { text } })) {
-      answers.push(await call(alias, input as JsonObject).catch(() => ({ caught: true })));
+      await released(`${id} before ${alias}`, database);
+      const reply = call(alias, input as JsonObject);
+      drained?.();
+      answers.push(await reply.catch(() => ({ caught: true })));
     }
     return { text, answers } as JsonObject;
   },

@@ -71,6 +71,22 @@ const heldBy = (gate: Promise<unknown>, signal: AbortSignal) =>
     }),
   ]);
 
+/** Where a task waits between its calls until it is let go, or its run stops, and how often one has. */
+function holdBetween() {
+  const gate = Promise.withResolvers<undefined>();
+  const waiting = vi.fn();
+  return {
+    waiting,
+    wait: (signal: AbortSignal) => {
+      waiting();
+      return heldBy(gate.promise, signal);
+    },
+    letGo: () => {
+      gate.resolve(undefined);
+    },
+  };
+}
+
 /** What the library's name of each step says, without its digest. */
 const outline = async (database: string, id: string) =>
   (await storedSteps(database, id)).map(([number, name]) => `${String(number)} ${String(name).replace(/:[^:]*$/, "")}`);
@@ -302,24 +318,25 @@ durableTest("a close while the sources are asked leaves no answer for the next l
 });
 
 durableTest("a revoked binding keeps its saved results, and another of its tool goes on", async ({ durable }) => {
-  const { tool, calls, letGo } = holdingTool();
+  const { waiting, wait, letGo } = holdBetween();
   const world = scripted({ a: [toolOf("a/one")] });
-  const root: Handler = async ({ call }) => ({
-    before: await settled(call("a_one", {})),
-    held: await settled(call("own_hold", {})),
-    after: await settled(call("a_one", {})),
-    again: await settled(call("again", {})),
-  });
-  const server = serverOf(world, { tools: [tool] });
-  const tasks = [taskOf("root", ["a/one", { alias: "again", target: "a/one" }, "own/hold"])];
+  const root: Handler = async ({ call, signal, drained }) => {
+    const before = await settled(call("a_one", {}));
+    await wait(signal);
+    const next = settled(call("a_one", {}));
+    drained?.();
+    return { before, after: await next, again: await settled(call("again", {})) };
+  };
+  const server = serverOf(world);
+  const tasks = [taskOf("root", ["a/one", { alias: "again", target: "a/one" }])];
   const id = await startSourced(durable, server, tasks, { handlers: { root } });
-  await expect.poll(() => calls, patience).toHaveLength(1);
+  await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
   server.policy = (_, { alias }) => alias !== "a_one";
   await restart(durable);
-  await expect.poll(() => calls, patience).toHaveLength(2);
+  await expect.poll(() => waiting.mock.calls, patience).toHaveLength(2);
   letGo();
   const answer = { from: "a/one", input: {} };
-  const output = { before: answer, held: { from: "own/hold" }, after: refused, again: answer };
+  const output = { before: answer, after: refused, again: answer };
   expect(await outputOfRun(durable, id)).toEqual(output);
   // The discovery, then a list and a call for each of the two that were made.
   expect(world.requests).toHaveLength(5);
@@ -368,25 +385,27 @@ durableTest(
 );
 
 durableTest("a refused call is answered the same after a restart, without a request", async ({ durable }) => {
-  const { tool, calls, letGo } = holdingTool();
+  const before = holdBetween();
+  const after = holdBetween();
   const world = scripted({ a: [toolOf("a/one")] });
-  const root: Handler = async ({ call }) => {
-    await settled(call("own_hold", {}));
-    const caught = await settled(call("a_one", {}));
-    await settled(call("own_hold", {}));
+  const root: Handler = async ({ call, signal, drained }) => {
+    await before.wait(signal);
+    const refusal = settled(call("a_one", {}));
+    drained?.();
+    const caught = await refusal;
+    await after.wait(signal);
     return { caught };
   };
   const log = await logged(async () => {
-    const tasks = [taskOf("root", ["own/hold", "a/one"])];
-    const id = await startSourced(durable, serverOf(world, { tools: [tool] }), tasks, { handlers: { root } });
-    await expect.poll(() => calls, patience).toHaveLength(1);
+    const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { handlers: { root } });
+    await expect.poll(() => before.waiting.mock.calls, patience).toHaveLength(1);
     world.move("a");
-    letGo();
-    await expect.poll(() => calls, patience).toHaveLength(2);
+    before.letGo();
+    await expect.poll(() => after.waiting.mock.calls, patience).toHaveLength(1);
     world.moveBack("a");
     await restart(durable);
-    await expect.poll(() => calls, patience).toHaveLength(3);
-    letGo();
+    await expect.poll(() => after.waiting.mock.calls, patience).toHaveLength(2);
+    after.letGo();
     expect(await outputOfRun(durable, id)).toEqual({ caught: refused });
   });
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);

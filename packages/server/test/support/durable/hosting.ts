@@ -2,6 +2,7 @@ import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { Pool } from "pg";
 
 import type { JsonObject, ToolPolicy } from "@quasit/core";
+import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { connectionHolder } from "../../../dist/connections/holder.js";
 import { openDurableHost } from "../../../dist/durable/host/open.js";
@@ -16,6 +17,7 @@ import { databaseUrl } from "../store/admin.ts";
 
 import { builtRing } from "./built-ring.ts";
 import { noting } from "./evaluated.ts";
+import { holdingBefore } from "./holding.ts";
 
 /** The ring after another key was made the current one. */
 export const rotatedRing = new KeyRing("fake-new", { fake: fakeKey(1), "fake-new": fakeKey(2) });
@@ -32,6 +34,8 @@ export interface HostedOptions {
   readonly pollingIntervalMs?: number;
   /** A target that the host's policy no longer grants. */
   readonly refuses?: string;
+  /** The alias of the calls that the tasks of this host never come to make. */
+  readonly holdsBefore?: string;
 }
 
 /** How long a query of the host's own stores may take. */
@@ -39,7 +43,8 @@ export const statementTimeoutMs = 1_000;
 
 /** Open the server's own host of durable runs on a database that has the server's tables. */
 export async function openHostedWorker(database: string, options: HostedOptions = {}) {
-  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20, refuses } = options;
+  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20 } = options;
+  const { refuses, holdsBefore } = options;
   const url = databaseUrl(database);
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
@@ -69,6 +74,9 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   const launch = () =>
     openDurableHost(host, library, {
       runs: ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }),
+      ...(holdsBefore !== undefined && {
+        sandboxes: () => holdingBefore(createTypeScriptDriver({ timeoutMs: 600_000 }), holdsBefore),
+      }),
     });
   let runs = await launch();
   countSteps(asked);
