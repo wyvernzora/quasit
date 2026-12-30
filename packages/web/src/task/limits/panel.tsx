@@ -6,6 +6,7 @@ import { Help, Panel, PanelTitle } from "../../controls/panel.js";
 import { type LimitKey, type Limits, limitsOf, setLimit } from "../../manifest/limits.js";
 import { shortName } from "../../tasks/sets.js";
 import { type ManifestFile, refused, useEditManifest, type useManifestFile } from "../manifest/file.js";
+import { leftWithWindow } from "../manifest/focus.js";
 
 import { shownIn, type Typed, typeInto, type Write } from "./edit.js";
 import { type LimitField, limitFields } from "./fields.js";
@@ -52,7 +53,7 @@ interface FieldsProps extends ReadProps {
   readonly limits: Limits;
 }
 
-/** The fields, which all stay while one has the focus, so that one just cleared can be typed in again. */
+/** The fields, which all stay until the focus leaves the one that has it, so that one just cleared can be typed in again. */
 function LimitFields({ task, file, text, limits }: FieldsProps) {
   const [kept, setKept] = useState<readonly LimitKey[]>([]);
   const edit = useEditManifest(task, file, text);
@@ -64,10 +65,12 @@ function LimitFields({ task, file, text, limits }: FieldsProps) {
     <div
       className="flex flex-wrap gap-[18px]"
       onFocus={() => {
-        setKept([...limits.keys()]);
+        setKept(now => (now.length > 0 ? now : [...limits.keys()]));
       }}
-      onBlur={() => {
-        setKept([]);
+      onBlur={event => {
+        if (!leftWithWindow(event)) {
+          setKept([]);
+        }
       }}
     >
       {limitFields(limits, kept).map(field => (

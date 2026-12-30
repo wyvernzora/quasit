@@ -464,12 +464,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   Published's tasks, so there all three stay and nothing says why the file is refused. It bites
   whoever types such a number in the Code tab. A fix would refuse it in
   `packages/web/src/manifest/document.ts`.
-- **A limit's field that was just cleared goes away when the window loses the focus.** The field of a
-  limit other than the timeout stays without its limit only while it has the focus, and another
-  window or browser tab takes that as another field does (`packages/web/src/task/limits/panel.tsx`).
-  The limit can then be put back only in the Code tab or by reverting the task. It bites whoever
-  clears a field and looks the new number up elsewhere. A fix would keep the field until the focus
-  goes to another part of the page.
 - **A task's page over a working tree reads every file twice.** It reads them for the task's
   cases and again for the Limits and Contract panels each time the Overview tab is shown, though
   there both are read-only. A commit's files are read once and shared; a working tree has no

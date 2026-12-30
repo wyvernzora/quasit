@@ -974,7 +974,8 @@ draft says "Started a draft. Your change to <task> is in it; Published is unchan
 not read stays in the field with an error and is not written; the draft then holds what the field last
 read as. Clearing a field takes the limit out,
 and `limits` with the last one; the field of a limit other than the timeout then goes once the focus
-leaves it. On a server that keeps no draft the fields are disabled.
+goes to another part of the page, not with the window's. On a server that keeps no draft the fields
+are disabled.
 
 Only that limit changes in the file: its number is replaced, a new one gets a line under the last,
 or under a new `limits` at the end of the file, and one taken out takes its line, with a comment on
