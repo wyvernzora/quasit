@@ -28,11 +28,12 @@ type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits" | "terms"> & {
  */
 export async function admitRun(
   { catalog, revisions, ...host }: AdmissionHost,
-  { task, overlay, limits: ceilings, input: callerInput, test: callerPlan }: RunRequest,
+  { task, overlay: callerOverlay, limits: ceilings, input: callerInput, test: callerPlan }: RunRequest,
 ): Promise<EnvelopeBody> {
   // The caller can change its own while admission waits.
   const input = structuredClone(callerInput);
   const test = structuredClone(callerPlan);
+  const overlay = structuredClone(callerOverlay);
   if (overlay && !test) {
     throw new QuasitError(codes.invalid, "An overlay needs a test plan");
   }

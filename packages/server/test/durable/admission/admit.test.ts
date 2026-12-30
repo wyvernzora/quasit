@@ -71,18 +71,25 @@ withRevisions("admitting a run", stored => {
     const catalog = await catalogAt(root, head);
     const input = { list: [1] };
     const test = { live: ["kv/get"] };
-    const snapshot = () => {
+    const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
+    const digest = overlayDigest(overlay);
+    const tasks = revisionsOf(await catalog.overlaid(overlay), ["jobs/step"]);
+    const later = Object.entries(calling("jobs/step", "changed later"));
+    const overlaid: OverlayCatalog["overlaid"] = given => {
       input.list.push(2);
       test.live.push("kv/list");
-      return catalog.snapshot();
+      for (const [path, text] of later) {
+        (overlay as unknown as Map<string, string | null>).set(path, text);
+      }
+      return catalog.overlaid(given);
     };
-    const envelope = await admitRun(admissionHost({ ...catalog, snapshot }, stored().store), {
-      ...request,
-      input,
-      test,
-    });
+    const host = admissionHost({ ...catalog, overlaid }, stored().store);
+    const envelope = await admitRun(host, { ...request, input, test, overlay });
+    expect(overlayDigest(overlay)).not.toBe(digest);
     expect(envelope.input).toEqual({ list: [1] });
     expect(envelope.test).toEqual({ live: ["kv/get"] });
+    expect(envelope.snapshot.overlayDigest).toBe(digest);
+    expect(envelope.snapshot.tasks).toEqual(expect.arrayContaining(tasks));
     expect(await stored().rows()).toEqual(envelope.snapshot.tasks.toSorted());
   });
 
