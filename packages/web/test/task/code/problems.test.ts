@@ -10,6 +10,7 @@ import {
   loadDiagnostic,
   loadErrorText,
   markedLines,
+  pathedLoadErrorText,
   problemPlace,
   problemsHeading,
   shownProblems,
@@ -148,6 +149,10 @@ test("why a task does not load names the file as the bar does, and never the com
   expect(loadErrorText({ path, message: path + "/task.yaml: Missing manifest" })).toBe(
     "sum/task.yaml: Missing manifest",
   );
+});
+
+test("why a task does not load names the whole path of the file where no page says which task it is", () => {
+  expect(pathedLoadErrorText(unloaded)).toBe(path + "/task.yaml:3: Invalid YAML (BAD_INDENT) at line 3, column 1");
 });
 
 test("a task that does not load shows its own error when the check stopped at another that does not", () => {

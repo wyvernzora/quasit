@@ -255,12 +255,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and the test panel (`packages/web/src/task/test-panel/store.ts`) show it as it is, where the list
   of tasks names the file alone. The refusal does not say which directory failed, which the page
   needs to word the error. A fix would have the server send that directory with the message.
-- **The deployed commit's load error is named without the task's set.** When the deployed commit
-  itself holds a task that does not load, a workflow's page and the connections list say "The tasks
-  could not be read" with the file as the task's own page names it, `b/task.yaml` for
-  `tasks/ops/b`, and nothing beside the message says which set. It bites two sets that each hold a
-  task of that name. A fix would name the whole directory there
-  (`packages/web/src/tasks/working.ts`).
 - **The Problems strip can count an error that was repaired on disk.** While the check stops at
   another directory that does not load, the strip takes a task's own error from the list of tasks.
   On a working tree, a task repaired on disk can show its old error as current for the moment between

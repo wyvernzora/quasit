@@ -148,7 +148,7 @@ test("what describes the deployed commit is told no tasks while one of them does
   requests[0]?.send(
     answerOf([taskAt("tasks/a")], { path: "tasks/b", message: "3604fa611eaa:tasks/b/task.yaml: Invalid YAML" }),
   );
-  await expect(broken).rejects.toThrow(/^b\/task\.yaml: Invalid YAML$/);
+  await expect(broken).rejects.toThrow(/^tasks\/b\/task\.yaml: Invalid YAML$/);
   const whole = publishedTasks();
   requests[1]?.answer("tasks/a");
   expect((await whole).tasks).toEqual([taskAt("tasks/a")]);

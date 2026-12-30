@@ -138,14 +138,22 @@ export const elsewhereText = (count: number) =>
     ? "1 error lies elsewhere in the workspace; a test that meets it may be refused."
     : String(count) + " errors lie elsewhere in the workspace; a test that meets one may be refused.";
 
+const atLine = (file: string, line: number | undefined) => file + (line === undefined ? "" : ":" + String(line));
+
 /** Where a diagnostic is, as the Code tab's bar names a file: from the last segment of the task's `path`, with its line. */
 export const diagnosticPlace = ({ file, line }: Diagnostic, path: string) =>
-  shortName(path) + file.slice(path.length) + (line === undefined ? "" : ":" + String(line));
+  atLine(shortName(path) + file.slice(path.length), line);
 
 /** Why a task does not load, in words: the file and the error, without the commit the server read it at. */
 export function loadErrorText(unloaded: Unloaded) {
   const found = loadDiagnostic(unloaded);
   return diagnosticPlace(found, unloaded.path) + ": " + found.message;
+}
+
+/** The same by the file's whole path, for a page that does not say which task it is about. */
+export function pathedLoadErrorText(unloaded: Unloaded) {
+  const { file, line, message } = loadDiagnostic(unloaded);
+  return atLine(file, line) + ": " + message;
 }
 
 /** A place in one of a task's files, by the file's path in the task, and its line when it is known. */

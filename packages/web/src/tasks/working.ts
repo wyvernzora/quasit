@@ -7,7 +7,7 @@ import type { DraftFiles } from "../draft/server.js";
 import * as draft from "../draft/store.js";
 import * as published from "../version/published.js";
 import type { Outcome } from "../reads/poll-state.js";
-import { loadErrorText } from "../task/code/problems.js";
+import { pathedLoadErrorText } from "../task/code/problems.js";
 
 import type { TasksAnswer } from "./entries.js";
 
@@ -19,7 +19,7 @@ export async function publishedTasks() {
   const answer = await listTasks();
   const [broken] = answer.unloaded;
   if (broken) {
-    throw new ApiError(400, "invalid", loadErrorText(broken));
+    throw new ApiError(400, "invalid", pathedLoadErrorText(broken));
   }
   return answer;
 }

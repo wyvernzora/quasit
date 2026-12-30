@@ -534,7 +534,8 @@ leaves other files stored in it, never for text not stored yet, when the page sh
 [another commit](#the-deployed-commit), and each time the tasks screen is opened. An answer for an
 earlier state of the draft is dropped. The runs screen, the workflows and the connections describe
 what is deployed, so they read `GET /tasks` whatever the draft holds, and take one task there that
-does not load as a read that failed, since nobody knows what that task binds.
+does not load as a read that failed, since nobody knows what that task binds; why names the file by its
+whole path.
 
 An answer lists the tasks that load and the directories whose task does not, so a `task.yaml` that no
 longer parses, or an implementation that does not compile, leaves every other task current. A task's
