@@ -365,6 +365,25 @@ issued all it can until it gets a reply, and never while it is returning. A repo
 task's calls is unanswered changes nothing. A task whose driver does not report, or that waits for
 something other than a call, is stopped by its deadline.
 
+A task takes one more position, an `enter`, when it has its turn, and its time begins then. That is
+after its caller has issued all it could, so a child's `enter` can come long after its open. The driver
+is opened once the `enter` is written, unless the task was stopped by then, by its own deadline too. A
+task has no `enter` if it was refused, if its input breaks its contract, if a test run answered it, if
+it was cancelled before its turn, or if it could not start, because its limit is zero or its caller had
+stopped by then, at its time or at another limit. The root has none either if its run failed or ran out
+of time before its tools were bound.
+
+The journal stores each step with `at`, when the step took its position, in whole milliseconds since the
+epoch by a clock of its own. `record` gives that time to what makes the step's body and resolves with
+both. They time a task:
+
+- A task's `Invocation.startedAt` is the `at` of its open, however late the task starts, and the same in
+  every evaluation. A driver that fixes its task's clock there, as the
+  [TypeScript driver](../driver-typescript/README.md#dates) does, lets the task read one time each time.
+- An `enter` holds `deadlineAt`, until when the task may run: its `timeoutMs` from the `at` of the `enter`,
+  but never past the `deadlineAt` of its caller, or past that of the run for the root, which the host gives
+  with the run. Nothing stops a task at that time yet.
+
 A task gets an output as its JSON text would give it, so no two places in it are one object, but with
 the sign of each zero. A driver must not change an output or an error after handing it to the engine;
 one that does can make a repeated evaluation differ from the first.
@@ -378,7 +397,9 @@ A repeated evaluation keeps these promises:
   takes the same branch when it is repeated.
 - What the run spent is spent again. A saved result is charged its `chargedBytes` once, right before the
   task gets it, and all else is charged as it happens again. So every limit but `timeoutMs` refuses the
-  same call or stops the same task, also one that ended exactly at its limit.
+  same call or stops the same task, also one that ended exactly at its limit. One case is left open: a
+  limit that stops a caller while the open of a call of its is being stored leaves that task without an
+  `enter`, and a repeated evaluation can then differ from its journal.
 - A saved result has `chargedBytes`, what its answer was charged: the bytes of the output, also of
   one that broke the tool's contract or was over a limit, or of the reported text. It is zero where
   nothing was charged, and the largest safe integer for an output that counts more bytes than that.
@@ -387,10 +408,14 @@ A repeated evaluation keeps these promises:
 - How a saved result ended is trusted. Only its charge is checked: against the output or the reported
   text that it holds, and, if it is not zero, by whether it finds room exactly where the call did not end
   with `limit`.
-- An evaluation that is no longer the same one stops with a `ReplayError`, which no task can catch:
-  when a name differs, when something is saved that the evaluation cannot reach, or when a saved result
-  cannot have cost what it says. When the journal itself fails, the evaluation stops with the journal's
-  own error.
+- An evaluation that is no longer the same one stops with a `ReplayError`, which no task can catch: when
+  a name differs, when something is saved that the evaluation cannot reach, when a saved result cannot
+  have cost what it says, when steps of a task are saved without its `enter`, or when a saved `enter` of
+  a called task has another end than its own time and its caller give it. Such a task's driver is not
+  opened. The root's `enter` is taken as it is saved: its end is the one that the attempt which recorded it had, though a
+  host may give the run another since, and nothing enforces it yet. A task whose open alone is saved
+  starts as a new one does. When the journal itself fails, the evaluation stops with the journal's own
+  error.
 
 A step's name covers the version of this order (`journalProtocol`), the call's path, the kind of
 step and its subject, whose members are:
@@ -446,8 +471,9 @@ It does not promise more than that:
   [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
-- Deadlines are not replayed. Time starts anew, so a repeated evaluation can reach a deadline at another
-  call, or not at all. It stops with a `ReplayError` if that leads elsewhere than what is saved.
+- Deadlines are not replayed. The time of a task that runs starts anew, whatever its `enter` says, so a
+  repeated evaluation can reach a deadline at another call, or not at all. It stops with a `ReplayError`
+  if that leads elsewhere than what is saved.
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.

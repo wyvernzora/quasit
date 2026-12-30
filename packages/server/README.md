@@ -528,9 +528,10 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 - A run that is no longer the evaluation its journal holds ends as `internal`, before any new tool runs.
   The body then logs `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` with the
   `runId` and a `reason`. That names the first step that differs by its position, kind and path, or the
-  result whose [charge](../core/README.md#evaluating-a-run-against-a-journal) cannot be its call's. It names
-  none when the saved steps do not begin with the discovery, or when the evaluation ends without
-  reaching all of them. A saved step whose name is not one of this server's is named by its position
+  result whose [charge](../core/README.md#evaluating-a-run-against-a-journal) cannot be its call's, or the
+  `enter` of a task that is missing beside later steps of the task or, for a called task, whose end cannot be
+  its own. It names none when the saved steps do not begin with the discovery, or when the evaluation
+  ends without reaching all of them. A saved step whose name is not one of this server's is named by its position
   alone. A call's open or result beside a step that is not its other half is named by its position, its
   path and `leaf-open` or `leaf-result`, words that no stored name has. The library stores only `internal`.
 - A run that is taken up while a call of it is open without a saved result ends as `run_interrupted`.
@@ -586,6 +587,17 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   but the run ends as `timeout` all the same. An attempt that was stopped before for another reason ends for
   that one, and one that differs from its journal or meets a failure of the database says so. So does one
   that finds that asking the sources had failed in time.
+- A task records when it has its turn, and until when it may run, also if it is stopped before its
+  driver is opened. It records neither if it was refused, if its input breaks its contract, if a test
+  run answered it, if it was cancelled before its turn, or if it could not start, because its limit is
+  zero or its caller had stopped by then, at its time or at another limit. Nor does the root if its run
+  failed or ran out of time before its tools were bound. The end that the root records is the run's end
+  above, as the attempt that recorded it had it, or the time of its record plus its own limit if that is
+  earlier, as it is when the attempt's clock reads earlier than the one the run was taken off the queue
+  by. Nothing stops a task at its recorded end yet: a called task has its whole time again each time the
+  run is taken up.
+- `Date.now()` in a task is when its call was issued, by the clock of the attempt that issued it. A run that
+  is taken up again reads that from its records, so its tasks see the same time as before.
 - After each of these pauses, after the saved steps, after a mark and once all is read, the body checks that
   the run was not cancelled and that this execution still owns it. One that does not begins nothing and
   leaves the run to the execution that does. A check that the database fails is made again as the read of the
@@ -2624,18 +2636,19 @@ read from the configuration, and no run that it serves goes through them.
   before a refusal. Whoever seals or opens a frame names its ceiling. The encoded text can be longer
   than what it came from, since a number such as `1e20` is written out in 21 digits.
 - **Frames.** Each record is a frame of one kind: a run's `envelope` and `discovery`, a call's `open`,
-  `result` or `close`, a `message` and a `retry`. An `open`, a `result` and a `close` hold what core records at
+  `enter`, `result` or `close`, a `message` and a `retry`. The four of a call hold what core records at
   that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
-  that is when the call was issued, for a `close` when the task ended. A frame is checked against its
-  kind's schema when it is written and when it is read. A `result` has a tool's text only if the call
-  failed with `tool`, of at most 1,024 UTF-16 units. A refusal names the rule that was broken and
-  quotes nothing of the frame. All kinds share one schema version, now 5, and a frame of another
-  version does not open.
+  that is when the call was issued, for an `enter` when the time of the task began, for a `close` when
+  it ended. An `enter` has only that and `deadlineAt`, until when the task may run, both in whole
+  milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
+  `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
+  refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
+  version, now 6, and a frame of another version does not open.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.
 - **Step names.** A step is stored under two versions, its path, a tag and a keyed digest of its
-  subject, which reveals nothing of it. The tag is the step's kind, `result` or `close`, and for an open it is
+  subject, which reveals nothing of it. The tag is the step's kind, `enter`, `result` or `close`, and for an open it is
   `call` when a result belongs right after it, stored or not, and `open` when the call has a close, as a
   task's has. So the names alone tell which calls were opened and have no result. The versions are the
   server's epoch and core's
@@ -2650,7 +2663,9 @@ read from the configuration, and no run that it serves goes through them.
   steps. The run's first step, 0, is its [discovery](#sources-of-tools), what the sources of its tools
   list, which is recorded also when it has none. Core's position `n` is step `n + 1`. The journal is given the
   names of the saved steps, which are read before anything else, and refuses those that do not begin
-  with the discovery with core's `ReplayError`. A record is refused outside its own run, where the library
+  with the discovery, or that have a name of another form, with core's `ReplayError`. It times each step by
+  the clock that the run's own time is counted by, which a change of the system clock does not move while
+  the attempt goes on. A record is refused outside its own run, where the library
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
   library stopped, since another attempt may own the run by then. What is recorded after a close began
   is stored until all of the run has stopped. If the library ever asks for a step that was among the saved
