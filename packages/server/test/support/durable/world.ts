@@ -142,9 +142,9 @@ function toolsOf(database: string, id: string): HostTool[] {
   return [echo("first"), echo("inner"), second, deaf, fail];
 }
 
-/** What a run of `task` is evaluated with. */
+/** What a run of `task` is evaluated with. It has no sources. */
 export function prepared(database: string, id: string, run: EvaluatedRun, maxBytes = 1_000_000) {
   const drivers = { fake: driverOf(handlersOf(database, id)) };
-  const host = { tasks: inMemoryCatalog(tasks), drivers, policy: () => true, limits: { maxBytes } };
-  return { host: { ...host, tools: toolsOf(database, id) }, run };
+  const host = { tasks: inMemoryCatalog(tasks), drivers, policy: () => true, tools: toolsOf(database, id) };
+  return { run, limits: { maxBytes }, discover: () => Promise.resolve([]), hostOf: () => host };
 }

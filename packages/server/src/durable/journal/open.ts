@@ -1,6 +1,6 @@
 import { type Journal, ReplayError } from "@quasit/core";
 
-import type { FrameBodies } from "../frames/kinds.js";
+import type { FrameBodies, Listing } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
 import { stepNames } from "../step-name.js";
 
@@ -23,13 +23,15 @@ export interface RunRecording {
   readonly maxBytes: number;
   /** The names of the steps that earlier attempts saved, by their number. It is used up. */
   readonly steps: Map<number, string>;
+  /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
+  readonly discover: () => Promise<readonly Listing[]>;
 }
 
 /**
  * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes, steps }: RunRecording) {
+export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }: RunRecording) {
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -38,10 +40,10 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps }: RunRecor
   const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = Date.now();
-  await recordFrame(
+  const discovery = await recordFrame(
     discoveryName,
     { kind: "discovery", path: "0" },
-    () => Promise.resolve({ at: discoveredAt, listing: [] }),
+    async () => ({ at: discoveredAt, listing: await discover() }),
     sealing,
   );
   let isRevoked = false;
@@ -60,6 +62,8 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps }: RunRecor
   };
   return {
     journal,
+    /** What the sources answered the first attempt. */
+    discovery,
     /** Refuse every later record: another attempt may own the run now. One under way goes on. */
     revoke: () => {
       isRevoked = true;

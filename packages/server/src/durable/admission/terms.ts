@@ -43,11 +43,11 @@ export function currentTerms(graph: Graph, { tools, policy, connections }: Terms
   };
   // A name beside the host's own tools is one they lack, and no connection's.
   const own = new Set(Array.from(registry.keys(), namespace));
-  const sources = namespacesOf(unresolved).filter(name => !own.has(name));
+  const identityOf = (name: string) => (own.has(name) ? null : connections.identity(name));
   return {
     hosts: hosts.flatMap(name => registry.get(name) ?? []),
     grants: resolved.map(edge => decide(policy, edge, targetOf(edge.binding.target))),
-    sources: sources.map(name => ({ name, identity: connections.identity(name) })),
+    sources: namespacesOf(unresolved).map(name => ({ name, identity: identityOf(name) })),
   };
 }
 
@@ -73,13 +73,25 @@ export const namespacesOf = (edges: readonly Edge[]) => [
   ...new Set(edges.flatMap(({ binding }) => namespace(binding.target) ?? [])),
 ];
 
-/** Refuse terms that are not those of this graph: each binding that leads somewhere has its own decision, and no other. */
-export function refuseOtherTerms(graph: Graph, { hosts, grants, sources }: Terms) {
+/** What the run's bindings lead to when the host's own tools are those of the terms, whatever it has now. */
+export function edgesUnder(graph: Graph, { hosts }: Terms) {
   const stored = new Set(hosts.map(({ contract }) => contract.name));
-  const pinned = new Set(sources.map(({ name }) => name));
-  const { hosts: named, resolved, unresolved } = edgesOf(graph, name => stored.has(name));
-  const expected = [named, resolved.map(edgeKey), namespacesOf(unresolved).filter(name => pinned.has(name))];
-  if (!isDeepStrictEqual([[...stored], grants.map(grantKey), [...pinned]], expected)) {
+  return edgesOf(graph, name => stored.has(name));
+}
+
+/** The namespaces of the host's own tools in the terms. Core refuses a source of such a name. */
+export const ownNamespaces = ({ hosts }: Terms) => new Set(hosts.map(({ contract }) => namespace(contract.name)));
+
+/** Refuse terms that are not those of this graph: each binding that leads somewhere has its own decision, and no other. */
+export function refuseOtherTerms(graph: Graph, terms: Terms) {
+  const { hosts, grants, sources } = terms;
+  const stored = hosts.map(({ contract }) => contract.name);
+  const pinned = sources.map(({ name }) => name);
+  const own = ownNamespaces(terms);
+  const isOwnPinned = sources.some(({ name, identity }) => identity !== null && own.has(name));
+  const { hosts: named, resolved, unresolved } = edgesUnder(graph, terms);
+  const expected = [named, resolved.map(edgeKey), namespacesOf(unresolved)];
+  if (isOwnPinned || !isDeepStrictEqual([stored, grants.map(grantKey), pinned], expected)) {
     throw new RecordRefusal(refusalCodes.invalid, "the terms are of other tasks");
   }
 }

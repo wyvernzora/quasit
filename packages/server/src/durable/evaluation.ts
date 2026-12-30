@@ -4,6 +4,7 @@ import type { LogEntry } from "../triggers/run.js";
 
 import { encodeJson } from "./encode-json.js";
 import { failureLine } from "./failure-line.js";
+import type { Listing } from "./frames/kinds.js";
 import { sealFrame } from "./frames/seal.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
@@ -15,12 +16,19 @@ import { sealingKeyId } from "./sealed-record.js";
 import { type RunBody, stayPending } from "./workflow.js";
 
 export interface PreparedRun {
+  readonly run: Omit<EvaluatedRun, "signal">;
   /**
-   * Its `maxBytes` also bounds the run's records. It must be the same at every launch of a run: a lower one can end a
+   * `maxBytes` also bounds the run's records. It must be the same at every launch of a run: a lower one can end a
    * run that would have gone on, as `record_too_large`, `limit` or a replay difference.
    */
-  readonly host: EvaluationHost & { readonly limits: Partial<TaskLimits> & Pick<TaskLimits, "maxBytes"> };
-  readonly run: Omit<EvaluatedRun, "signal">;
+  readonly limits: Partial<TaskLimits> & Pick<TaskLimits, "maxBytes">;
+  /**
+   * Ask the sources of the run's tools. It is called only while no attempt has recorded what they answered, and must not
+   * settle once `closing` aborts.
+   */
+  readonly discover: (closing: AbortSignal) => Promise<readonly Listing[]>;
+  /** What the run is evaluated with, from what its sources answered the first attempt. */
+  readonly hostOf: (listing: readonly Listing[]) => Omit<EvaluationHost, "limits">;
 }
 
 export interface Evaluating {
@@ -57,12 +65,14 @@ export function evaluatingBody(evaluating: Evaluating): RunBody {
 
 async function evaluate(evaluating: Evaluating, id: string, envelope: string, closing: AbortSignal) {
   const { keys, prepare, log, schedule = readSchedule } = evaluating;
-  const { host, run } = await prepare(id, envelope);
+  const { run, limits, discover, hostOf } = await prepare(id, envelope);
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
-  const maxBytes = Math.max(host.limits.maxBytes, inputBytes);
+  const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const steps = await awaitSavedSteps(id, { schedule, log, closing });
-  const { journal, revoke } = await openJournal({ id, keys, keyId: sealingKeyId(envelope), maxBytes, steps });
+  const recording = { id, keys, keyId: sealingKeyId(envelope), maxBytes, steps, discover: () => discover(closing) };
+  const { journal, discovery, revoke } = await openJournal(recording);
+  const host = { ...hostOf(discovery.listing), limits };
   const { result, settled } = evaluateRun(host, { ...run, signal: closing }, journal);
   result.catch((error: unknown) => {
     if (stopsRun(error)) {

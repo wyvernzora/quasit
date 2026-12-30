@@ -498,9 +498,10 @@ console.
 `evaluatingBody` makes a body that evaluates a task with core's
 [`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) over the
 [journal](#durable-journal-records) in the run's own steps. The run's input is its sealed envelope, and
-its result a sealed `close` with the root's output. The body asks a function that it is given for the
-tasks, tools and limits to evaluate the run with, each time the run is taken up. That function must
-record no step.
+its result a sealed `close` with the root's output. Each time the run is taken up, the body asks a
+function that it is given for the input, the limits, how to ask the run's sources and what to evaluate
+the run with. That function must record no step. The body asks the [sources](#sources-of-tools) only
+where no earlier attempt has recorded their answer.
 
 The run's `maxBytes` has to be the same at every launch. A saved record is read under the ceiling of
 the launch that reads it, and core counts a saved value against the limit of the launch that repeats
@@ -561,15 +562,18 @@ server's own tools, policy and connections make them, and nothing of the request
   tier and whether it says that it only reads, so that a saved call can be checked after the tool changed.
 - **What the [policy](../core/README.md#tool-grants) answered** for each binding of a task or of one of these
   tools, denials included. An answer belongs to the revision of the calling task and the alias, so two
-  aliases of one tool can differ. `recordedPolicy` later answers a binding from its own entry alone.
+  aliases of one tool can differ. `recordedPolicy` later answers a binding from its own entry
+  alone.
 - **The connection behind each other source** that a binding names, as a fingerprint of its name, driver,
   URL as it is written, header and secret's name. Neither the order of the keys nor the secret's value
-  counts, and none of these is in the envelope itself. It is null for a source that had no working
-  connection, and one that is added later is not taken for it. What a source lists is not asked, so
-  nothing is decided of its tools yet.
+  counts, and of these the envelope itself holds the name alone. It is null for a source that had no working
+  connection, and one that is added later is not taken for it. It is null too for a name beside the server's
+  own tools, such as `kv/missing`, which no connection can have. What a source lists is not asked, so
+  nothing is decided of its tools before the [run asks it](#sources-of-tools).
 
-A binding to a name that is neither, or that both a task and a tool have, has no answer and fails when the
-run binds it. `refuseOtherTerms` refuses terms that are not exactly those of the run's tasks.
+A binding to a name that both a task and a tool have has no answer and fails when the run binds it. So does
+one to a name that no task, tool or source has, unless the plan of a test run answers it. `refuseOtherTerms`
+refuses terms that are not exactly those of the run's tasks.
 
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
@@ -586,6 +590,26 @@ refused, whatever a test plan would answer, for any of these that it can reach:
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
 revision yet, so one that is no longer stored is an `internal` failure.
+
+### Sources of tools
+
+`src/durable/discovery/` asks the sources of a run's tools. No host puts it to use yet.
+
+- **`discover`** asks each source of the run's terms once, all at the same time, on the run's first
+  attempt. The answer is the run's first record. It has for each source, in the order of the terms, the
+  whole descriptor of each tool that the run binds and what the policy answered for each binding of one.
+  A source is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the
+  connection that the run was admitted with, or is replaced while it lists, also by a new value of its
+  secret. The record does not say which. A later attempt does not ask it again.
+- **Its time** is 30 seconds for all sources together, or the run's `timeoutMs` or that of the root task's
+  manifest where one is less. A source that goes on after that keeps its connection until it ends. A close
+  stops the lists and records nothing, so the next launch asks again.
+- **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
+  and names are found too long now that the drivers are known.
+- **The owner** is asked by a function that the host gives, before a source is contacted and once more when
+  all have answered. When that function rejects, nothing is recorded of the sources but its error, as
+  `internal`. An error of the library, that the run was cancelled or taken over, leaves the run to its
+  new owner.
 
 ### Local changes
 
@@ -2514,8 +2538,8 @@ read from the configuration, and no run that it serves goes through them.
   that sealed the run's envelope, so a replay finds the same names after another key became the
   current one, as long as the ring still has the first.
 - **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's
-  steps. The run's first step, 0, is its discovery, what the sources of its tools list, which is
-  always recorded and still always empty. Core's position `n` is step `n + 1`. The journal is given the
+  steps. The run's first step, 0, is its [discovery](#sources-of-tools), what the sources of its tools
+  list, which is recorded also when it has none. Core's position `n` is step `n + 1`. The journal is given the
   names of the saved steps, which are read before anything else, and refuses those that do not begin
   with the discovery with core's `ReplayError`. A record is refused outside its own run, where the library
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
@@ -2531,7 +2555,8 @@ read from the configuration, and no run that it serves goes through them.
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
   record, with these exceptions:
   - The path and the names take more than their room. The run ends as `record_too_large`. Admission refuses
-    what it can foresee of this, which is all but the driver of a source's tool.
+    what it can foresee of this, which is all but the driver of a source's tool. The
+    [discovery](#sources-of-tools) refuses that.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
   - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of

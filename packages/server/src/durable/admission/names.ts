@@ -4,24 +4,33 @@ import { maxNameBytes } from "../journal/ceilings.js";
 
 import type { Graph, Tasks } from "./graph.js";
 
+type DriverOf = (target: string) => string | undefined;
+
 /**
- * Refuse a run for a call whose path and names do not fit their room in the run's records. `driverOf` is asked for the
- * driver of a tool that is no task. Where it knows none, only the target counts.
+ * The target of a call whose path and names do not fit their room in the run's records, with the bytes that they take,
+ * if the run can make one. `driverOf` is asked for the driver of a tool that is no task. Where it knows none, only the
+ * target counts.
  */
-export function refuseLongNames(
-  { reached, tasks }: Graph,
-  maxDepth: number,
-  driverOf: (target: string) => string | undefined,
-) {
+export function overlongCall({ reached, tasks }: Graph, maxDepth: number, driverOf: DriverOf) {
   for (const [target, level] of deepestCalls(reached, tasks, maxDepth)) {
     const task = tasks.get(target);
     const names = task ? [target, task.manifest.driver, task.revision] : [target, driverOf(target) ?? ""];
     const bytes = names.map(escapedBytes).reduce((sum, length) => sum + length, longestPath(level));
     if (bytes > maxNameBytes) {
-      const taken = `take ${String(bytes)} bytes, and a durable run's records have room for ${String(maxNameBytes)}`;
-      const call = `a call to ${beginning(target)}${callerOf(target, reached)}`;
-      throw new QuasitError(codes.invalid, `The path and the names of ${call} ${taken}`);
+      return { target, bytes };
     }
+  }
+  return undefined;
+}
+
+/** Refuse a run that can make such a call. */
+export function refuseLongNames(graph: Graph, maxDepth: number, driverOf: DriverOf) {
+  const found = overlongCall(graph, maxDepth, driverOf);
+  if (found) {
+    const { target, bytes } = found;
+    const taken = `take ${String(bytes)} bytes, and a durable run's records have room for ${String(maxNameBytes)}`;
+    const call = `a call to ${beginning(target)}${callerOf(target, graph.reached)}`;
+    throw new QuasitError(codes.invalid, `The path and the names of ${call} ${taken}`);
   }
 }
 

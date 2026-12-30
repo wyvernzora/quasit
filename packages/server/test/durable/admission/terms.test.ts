@@ -85,14 +85,23 @@ it("holds each other source once, with the connection it was then, and decides n
   expect(policy).toHaveBeenCalledOnce();
 });
 
-it("asks no connection for a name of a task or beside the host's own tools", () => {
+it("asks no connection for a name of a task, nor for one beside the host's own tools", () => {
   const identityOf = vi.fn(() => identity);
   const root = taskOf("root", ["jobs/step", "kv/get", "kv/none", "bare"]);
   const host = { ...granting, connections: { identity: identityOf }, tools: [toolOf("kv/get")] };
   const { sources, grants } = currentTerms(graphOf(root, taskOf("jobs/step")), host);
-  expect(sources).toEqual([]);
+  expect(sources).toEqual([{ name: "kv", identity: null }]);
   expect(identityOf).not.toHaveBeenCalled();
   expect(grants.map(({ target }) => target)).toEqual(["jobs/step", "kv/get"]);
+});
+
+it("asks no connection for a name beside a tool of the host's own that no task binds", () => {
+  const identityOf = vi.fn(() => identity);
+  const host = { ...granting, connections: { identity: identityOf }, tools: [toolOf("kv/get")] };
+  const { hosts, sources } = currentTerms(graphOf(taskOf("root", ["kv/missing"])), host);
+  expect(hosts).toEqual([]);
+  expect(sources).toEqual([{ name: "kv", identity: null }]);
+  expect(identityOf).not.toHaveBeenCalled();
 });
 
 it("holds the tool of a name that a task has too, and decides nothing of what is ambiguous", () => {
@@ -111,7 +120,10 @@ it("refuses two tools of one name", () => {
   expect(() => currentTerms(graphOf(taskOf("root")), host)).toThrow("Duplicate host tool");
 });
 
-const graph = graphOf(taskOf("root", ["kv/get", "tickets/a", "step"]), taskOf("step", ["kv/get", "kv/list"]));
+const graph = graphOf(
+  taskOf("root", ["kv/get", "tickets/a", "step"]),
+  taskOf("step", ["kv/get", "kv/list", "kv/none"]),
+);
 const own = currentTerms(graph, { ...granting, tools: [toolOf("kv/get"), toolOf("kv/list")] });
 const others = own.grants.slice(1);
 const first = { callerRevision: taskOf("root").revision, alias: "kv_get", target: "kv/get", allowed: true };
@@ -133,6 +145,12 @@ it.each<[string, Partial<Terms>]>([
   [
     "with a tool that no task binds",
     { hosts: [...own.hosts, { contract: toolOf("a").contract, driver: "host", schemaTier: "strict" }] },
+  ],
+  ["without its sources", { sources: [] }],
+  ["without the source beside the host's own tools", { sources: own.sources.slice(0, 1) }],
+  [
+    "with a connection beside the host's own tools",
+    { sources: [...own.sources.slice(0, 1), { name: "kv", identity }] },
   ],
   ["with a source that no task names", { sources: [...own.sources, { name: "other", identity: null }] }],
 ])("are refused %s", (_, changed) => {

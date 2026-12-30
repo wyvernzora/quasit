@@ -63,7 +63,17 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       terms,
     },
   ],
-  discovery: [{ at, listing: [] }],
+  discovery: [
+    { at, listing: [] },
+    {
+      at,
+      listing: [
+        { name: "b", status: "unavailable" },
+        { name: "a", status: "listed", tools: [foreignTool, strictTool], grants: terms.grants },
+        { name: "none", status: "listed", tools: [], grants: [] },
+      ],
+    },
+  ],
   open: [
     { at, name: "kv/get", driver: "host" },
     {
@@ -196,8 +206,21 @@ const wrongTerms: object[] = [
   { sources: [{ name: "a" }] },
 ];
 
+const source = { name: "a", status: "listed", tools: [strictTool], grants: [grant] };
+const wrongListings: unknown[][] = [
+  ["sentinel"],
+  [{ name: "a", status: "sentinel" }],
+  [{ name: "a", status: "unavailable", error: "sentinel" }],
+  [source, { name: "a", status: "unavailable" }],
+  [{ ...source, sentinel: 1 }],
+  [{ name: "a", status: "listed", tools: [] }],
+  [{ ...source, tools: [{ ...strictTool, sentinel: 1 }] }],
+  [{ ...source, tools: [strictTool, { ...foreignTool, contract }] }],
+  [{ ...source, grants: [grant, { ...grant, allowed: false }] }],
+];
+
 it.each([
-  ["discovery", { at, listing: ["sentinel"] }],
+  ...wrongListings.map(listing => ["discovery", { at, listing }]),
   ["open", { sentinel: 1 }],
   ["open", { at, name: { sentinel: 1 }, driver: "host" }],
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],

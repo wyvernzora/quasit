@@ -80,11 +80,29 @@ export interface RetryBody {
   readonly reason: (typeof retryReasons)[number];
 }
 
-/** What the sources of tools listed when the run began. */
+/**
+ * What the run binds of one source: the tools in the source's order, and what the policy answered for each binding of
+ * one of them. A tool that the source does not have is just missing.
+ */
+export interface Listed {
+  readonly name: string;
+  readonly status: "listed";
+  readonly tools: readonly StoredTool[];
+  readonly grants: readonly Grant[];
+}
+
+/** The source failed, was late, or is not the one that the run was admitted with. Which of these is not told. */
+export interface Unavailable {
+  readonly name: string;
+  readonly status: "unavailable";
+}
+
+export type Listing = Listed | Unavailable;
+
+/** What the sources of tools listed when the run began, one for each source of its terms, in their order. */
 export interface DiscoveryBody {
   readonly at: number;
-  /** Always empty so far: no run asks its sources before its first call yet. */
-  readonly listing: readonly [];
+  readonly listing: readonly Listing[];
 }
 
 /** The body of each kind of frame. */

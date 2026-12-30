@@ -29,7 +29,8 @@ function steppedJournal() {
 
 durableTest("a run's steps are its discovery and then core's, in core's order", async ({ durable: { database } }) => {
   const id = randomUUID();
-  const { host, run } = prepared(database, id, { task: "root", input: { text: "a", zero: -0 } });
+  const { run, limits, hostOf } = prepared(database, id, { task: "root", input: { text: "a", zero: -0 } });
+  const host = { ...hostOf(), limits };
   const { steps, journal } = steppedJournal();
   const output = await evaluateRun(host, run, journal).result;
   expect(steps.map(({ kind, path }) => `${kind} ${path}`)).toEqual([

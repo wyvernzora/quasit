@@ -7,8 +7,8 @@ import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { type FrameKind, retryReasons } from "./kinds.js";
-import { closed, distinct, flag, json, type Schema, sha256, text } from "./parts.js";
-import { terms } from "./terms.js";
+import { closed, distinct, flag, json, listOf, type Schema, sha256, text } from "./parts.js";
+import { grantList, terms, toolList } from "./terms.js";
 
 /** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
 const anyJson = {};
@@ -75,9 +75,14 @@ const envelope = {
   anyOf: [{ required: ["test"], properties: { test: true } }, { properties: { snapshot: withoutOverlay } }],
 };
 
+const source = tagged("status", [
+  closed({ name: text, status: { const: "listed" }, tools: toolList, grants: grantList }),
+  closed({ name: text, status: { const: "unavailable" } }),
+]);
+
 const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
-  discovery: closed({ at: time, listing: { type: "array", maxItems: 0 } }),
+  discovery: closed({ at: time, listing: listOf(source, "name") }),
   open: closed({ at: time, name: text, driver: text }, callOptions),
   result: tagged("status", [closed(success), closed(failure, { errorText: text })]),
   close: tagged("status", [closed(success), closed(failure)]),

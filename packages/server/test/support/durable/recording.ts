@@ -8,13 +8,15 @@ import { savedSteps } from "../../../dist/durable/library.js";
 import { builtRing } from "./built-ring.ts";
 
 let use: (journal: Journal) => Promise<void>;
+const discover = () => Promise.resolve([]);
 
 /** A run that opens its journal, and ends once `use` has. */
 const recording = DBOS.registerWorkflow(
   async () => {
     const id = String(DBOS.workflowID);
     const steps = await savedSteps(id);
-    const { journal } = await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 100_000, steps });
+    const recording = { id, keys: builtRing, keyId: "fake", maxBytes: 100_000, steps, discover };
+    const { journal } = await openJournal(recording);
     await use(journal);
   },
   { name: "recording" },

@@ -1,4 +1,4 @@
-import { codes, QuasitError, type TaskRevision, type TaskSnapshot, type ToolBinding } from "@quasit/core";
+import { codes, namespace, QuasitError, type TaskRevision, type TaskSnapshot, type ToolBinding } from "@quasit/core";
 
 import { writingTools } from "../../engine/tools/writers.js";
 
@@ -72,3 +72,7 @@ export function edgesOf({ reached, tasks }: Graph, isHostTool: (name: string) =>
   }
   return { hosts: [...hosts], resolved, unresolved };
 }
+
+/** Those of the bindings that lead into the namespace of the source. */
+export const edgesInto = (source: string, edges: readonly Edge[]) =>
+  edges.filter(({ binding }) => namespace(binding.target) === source);
