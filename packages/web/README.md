@@ -875,8 +875,9 @@ is not written, and the field only closes. An editor open on the file shows the 
 any change from outside. A field nobody typed in only closes too, whatever the file holds by then.
 The field stays open with its text, says why and leaves nothing to store when the write is refused
 or not answered, when anything typed or reverted is not stored yet, and when the draft changed while
-the files were read or the file did during the write. A refusal that finds another commit deployed
-makes the page anew, and the field goes with it.
+the files were read or the file did during the write. Another commit deployed makes the page
+anew, and the field goes with it; when that commit still has the task and text was typed that is not
+known to be stored, a toast says "The description of <task> was not saved."
 
 Only the description changes in the file: every comment, blank line, quote and line ending elsewhere
 stays as it was. The new text is written plain when it reads back as the same text, else in double

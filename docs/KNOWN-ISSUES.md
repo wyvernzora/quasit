@@ -265,12 +265,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   over the row below it and neither can be read. It bites a task with one long error and a note or
   two. A fix would keep the rows from shrinking, as the strip scrolls
   (`packages/web/src/task/code/problems-strip.tsx`).
-- **A publish from another window closes an open description field.** A save after it is refused, the
-  console reads the draft again and finds the new commit, and the task's page is made anew: the field
-  is gone with the text typed into it, and nothing says that it was not saved. It bites when another
-  window publishes while a description is being typed. The reset is in
-  `packages/web/src/draft/store.ts` and `packages/web/src/tasks/working.ts`; a fix would keep the
-  typed text outside the page, or say in a toast that it was not saved.
 - **A description of several lines is edited as one line.** The field in a task's header shows its
   line breaks as spaces, and saving a change writes it so. It bites a description written as a block
   or with line breaks in quotes; the Code tab still edits it as it is. A fix would give such a

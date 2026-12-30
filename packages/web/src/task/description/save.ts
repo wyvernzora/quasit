@@ -85,6 +85,13 @@ async function store(file: string, text: string | undefined) {
   return draftState().files.get(file) === text ? undefined : refusals.changed;
 }
 
+/**
+ * What a toast says of a field that is gone, if anything: that its text was not saved, when it was `unsaved` and the
+ * page `moved` to another commit. Whoever cancels it or leaves the page knows.
+ */
+export const lostText = (task: string, { unsaved, moved }: { unsaved: boolean; moved: boolean }) =>
+  unsaved && moved ? "The description of " + task + " was not saved." : undefined;
+
 const asPublishedText = (task: string) => "The description of " + task + " is as published again.";
 
 const changedText = (task: string, started: boolean) =>

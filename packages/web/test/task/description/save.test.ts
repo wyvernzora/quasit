@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { lostText } from "../../../src/task/description/save.js";
 import { fakeDrafts, settle } from "../../support/fake-drafts.js";
 
 const path = "tasks/x/task.yaml";
@@ -168,6 +169,12 @@ test("a description is not saved into a file the draft deletes", async () => {
     refusal: "The draft deletes this task.yaml, so its description cannot be changed.",
   });
   expect(server.puts).toHaveLength(0);
+});
+
+test("a field that goes as another commit is shown says that its text was not saved, if it held any", () => {
+  expect(lostText("x", { unsaved: true, moved: true })).toBe("The description of x was not saved.");
+  expect(lostText("x", { unsaved: false, moved: true })).toBeUndefined();
+  expect(lostText("x", { unsaved: true, moved: false })).toBeUndefined();
 });
 
 test("a field nobody typed in asks for nothing and writes nothing", async () => {

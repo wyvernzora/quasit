@@ -1,4 +1,4 @@
-import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { cn } from "../../components/ui/utils.js";
@@ -12,8 +12,9 @@ import { useDraftState } from "../../draft/store.js";
 import { useMounted } from "../../reads/use-mounted.js";
 import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
+import { publishedState } from "../../version/published.js";
 
-import { onOneLine, saveDescription } from "./save.js";
+import { lostText, onOneLine, saveDescription } from "./save.js";
 
 /**
  * The task's description under its title, with the design's pencil, seen while the pointer is over the line or the focus
@@ -116,6 +117,7 @@ function DescriptionField({ task, description, onClose }: FieldProps) {
 function useSave(task: FieldProps["task"], onClose: () => void) {
   const say = useSay();
   const mounted = useMounted();
+  const unsaved = useUnsaved(task.name);
   const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -127,12 +129,14 @@ function useSave(task: FieldProps["task"], onClose: () => void) {
     }
   }, [refusal]);
   const save = async () => {
+    unsaved.current = false;
     setSaving(true);
     setRefusal(undefined);
     const saved = await saveDescription(task, typed?.trim());
     setSaving(false);
     if ("refusal" in saved) {
       if (mounted.current) {
+        unsaved.current = true;
         setRefusal(saved.refusal);
       } else {
         say(saved.refusal, "info");
@@ -145,10 +149,30 @@ function useSave(task: FieldProps["task"], onClose: () => void) {
     onClose();
   };
   const type = (text: string) => {
+    unsaved.current = true;
     setTyped(text);
     setRefusal(undefined);
   };
   return { input, typed, type, saving, refusal, save: () => void save() };
+}
+
+/**
+ * Whether the field alone holds what was typed, neither stored nor on its way, for the caller to set. A toast says that
+ * it was not saved when the field goes with a page made anew for another commit.
+ */
+function useUnsaved(task: string) {
+  const say = useSay();
+  const unsaved = useRef(false);
+  useEffect(() => {
+    const { round } = publishedState();
+    return () => {
+      const lost = lostText(task, { unsaved: unsaved.current, moved: publishedState().round !== round });
+      if (lost !== undefined) {
+        say(lost, "info");
+      }
+    };
+  }, []);
+  return unsaved;
 }
 
 const buttons = ({ off, saving, onClose }: { off: boolean; saving: boolean; onClose: () => void }) => (
