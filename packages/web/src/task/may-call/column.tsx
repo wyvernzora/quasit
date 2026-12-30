@@ -68,10 +68,10 @@ type Remove = (file: ManifestFile, grant: Grant, text: string) => void;
 /** Writes the file without a grant into the draft as text typed into it is, and says so. */
 function useRemove(task: string): Remove {
   const say = useSay();
-  return ({ path, published }, { node }, text) => {
+  return ({ path, published }, { name }, text) => {
     const starts = draftState().files.size === 0;
     typed(path, text, published);
-    say(grantsToast([{ text, published }], task, removedText(node.title, task, starts)), "draft");
+    say(grantsToast([{ text, published }], task, removedText(name, task, starts)), "draft");
   };
 }
 

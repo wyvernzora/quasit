@@ -478,11 +478,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/may-call/calls.ts`). A publish of a draft so changed is refused, and the
   Code tab names the error once the other task loads. It bites until that is repaired. A fix would
   have the server check the tasks that do load.
-- **Two grants of one target have controls of the same name.** Each box says its alias, but both
-  controls read "Remove the grant for kv/get" to a screen reader
-  (`packages/web/src/task/may-call/control.ts`), and the toast does not say which one went; two
-  granted tasks with one last name read alike too. It bites a task that binds a target twice. A fix
-  would add the alias to both.
 - **The task's own box starts with a dash while the task does not load.** It has no kind then, so with
   a file in the draft it reads "—, changed in draft" (`packages/web/src/task/overview.tsx`). A fix
   would leave the dash out.
@@ -517,10 +512,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `tools` is the file's first key and loses its last grant
   (`packages/web/src/manifest/grants.ts`). No other value of the file changes. A fix would take
   the entry's extent from the parser's tokens.
-- **Two grants of one target have notes of the same words.** The Problems strip names a grant the code
-  never calls by its target alone, with no line, so for a task that binds `kv/get` twice neither note
-  says which one it is about (`packages/web/src/task/code/problems.ts`). A fix would add the alias, or
-  find the line of the binding.
 - **The two pickers of grants are cut off in a narrow window.** They are as wide as the overview's
   columns, which have fixed least widths, so at 1,024 pixels the filter and the Cancel button are
   partly out of view until the page is scrolled sideways. A fix would let the columns shrink or stack.

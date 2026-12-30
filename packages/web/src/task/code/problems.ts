@@ -2,7 +2,7 @@ import type { Diagnostic, UnreferencedBinding } from "@quasit/api";
 
 import type { DraftState } from "../../draft/store.js";
 import type { TaskEntry, TasksAnswer } from "../../tasks/entries.js";
-import { shortName } from "../../tasks/sets.js";
+import { namesApart, shortName } from "../../tasks/sets.js";
 import type { WorkingTasks } from "../../tasks/working.js";
 
 /**
@@ -11,14 +11,23 @@ import type { WorkingTasks } from "../../tasks/working.js";
  */
 export const isNote = ({ code }: Diagnostic) => code === "untyped" || code === "unreferenced";
 
-/** The notes for the grants of `task` that the check found its code never calls, by the target `tools` gives the alias. */
-export const uncalledNotes = (unreferenced: readonly UnreferencedBinding[], { path = "", tools }: TaskEntry) =>
-  unreferenced
+/**
+ * The notes for the grants of `task` that the check found its code never calls, each by the target `tools` gives its
+ * alias, with the alias where another grant has the same target.
+ */
+export function uncalledNotes(unreferenced: readonly UnreferencedBinding[], { path = "", tools }: TaskEntry) {
+  const names = namesApart(
+    tools,
+    ({ target }) => target,
+    ({ target, alias }) => target + " as " + alias,
+  );
+  return unreferenced
     .filter(({ file }) => file === path + "/task.yaml")
     .map(({ file, alias }): Diagnostic => {
-      const target = tools.find(each => each.alias === alias)?.target ?? alias;
-      return { file, code: "unreferenced", message: target + " is granted but task.ts never calls it." };
+      const name = names[tools.findIndex(each => each.alias === alias)] ?? alias;
+      return { file, code: "unreferenced", message: name + " is granted but task.ts never calls it." };
     });
+}
 
 /** The task a file belongs to: the one with the longest directory that holds it, since tasks may hold other tasks. */
 export const ownerOf = (file: string, paths: readonly string[]) =>

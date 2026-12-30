@@ -648,7 +648,9 @@ Under it, **Problems** lists what
 the task with the longest directory that holds its file, since a task's directory may hold other
 tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
 need, and so is each binding that the check finds the code never calls, as in "crm/find is granted
-but task.ts never calls it.", its target read from the file's text as shown; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
+but task.ts never calls it.", its target read from the file's text as shown and its alias added, as
+in "kv/get as other", where two bindings have one target; every other diagnostic is an error. The
+heading reads "No errors.", "No errors, 1 note.", or
 how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
 "Note", the file as the bar names it and its line, and the checker's message. A line of the file
 in view that an error names is marked red, and each row links to the file it names and shows its
@@ -935,14 +937,15 @@ published again." The callers show under **Started by** at once.
 
 On a server that keeps [a draft](#the-draft), once it and the files were read, each box under **May
 call** has a control that writes the `task.yaml` without that binding into the draft, as text typed
-into the file is. The box goes at once, and the toast says "Removed the grant for <name on the box>
-from <task> in the draft. It applies when you publish.", after "Started a draft. " when the draft
-was empty, or "The grants of <task> are as published again." when the file left the draft. A binding
-the code calls has its control disabled, with the line of the first call in its title. For a
-TypeScript task that takes a check of exactly the text shown, so until one has answered every
-control is disabled and says the check is being read; when the check fails, or the server takes no
-overlay, all can be used, also while a later check is read, since a publish checks again. A task
-without a `path` and a file that cannot be read have no controls.
+into the file is. Its name, to a screen reader and in the toast, has the alias too, as in "kv/get as
+other", where two boxes are named alike. The box goes at once, and the toast says "Removed the grant
+for <name on the box> from <task> in the draft. It applies when you publish.", after "Started a
+draft. " when the draft was empty, or "The grants of <task> are as published again." when the file
+left the draft. A binding the code calls has its control disabled, with the line of the first call
+in its title. For a TypeScript task that takes a check of exactly the text shown, so until one has
+answered every control is disabled and says the check is being read; when the check fails, or the
+server takes no overlay, all can be used, also while a later check is read, since a publish checks
+again. A task without a `path` and a file that cannot be read have no controls.
 
 The binding's lines leave the file, with a comment beside it, under it when indented deeper than its
 dash, or right above it at the dash's indent; every other line stays as it was. `tools` goes with

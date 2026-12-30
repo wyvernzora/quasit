@@ -6,6 +6,7 @@ import type { Grant } from "../../../src/task/may-call/grants.js";
 const grant: Grant = {
   alias: "save",
   node: { target: "kv/set", title: "kv/set", sub: "Writes, built in", icon: "cube" },
+  name: "kv/set",
   line: "Writes, built in, as save",
   uncalled: false,
 };
@@ -26,6 +27,9 @@ test("a grant the code does not call can be removed, and its control says when i
     ...control,
     label: "Remove the grant for kv/set, never called",
   });
+  expect(removeControl({ ...grant, name: "kv/set as save" }, none, removal).label).toBe(
+    "Remove the grant for kv/set as save",
+  );
 });
 
 test("a grant the code calls cannot, and its control names the line, whatever the form of the file", () => {

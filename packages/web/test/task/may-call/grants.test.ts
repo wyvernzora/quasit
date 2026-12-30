@@ -50,6 +50,20 @@ test("a grant's line says what its target is, one for each grant of the same tar
   ]);
 });
 
+test("a grant is named by its target, with its alias where another grant has the same name", () => {
+  const find = [
+    { alias: "find", target: "a/find" },
+    { alias: "find-2", target: "b/find" },
+    { alias: "get", target: "kv/get" },
+    { alias: "other", target: "kv/get" },
+    { alias: "save", target: "kv/set" },
+  ];
+  const tasks = [taskAt("tasks/a/find"), taskAt("tasks/b/find")];
+  expect(grants(find, never(), { ...known, tasks }).map(({ name }) => name)).toEqual([
+    ...["find as find", "find as find-2", "kv/get as get", "kv/get as other", "kv/set"],
+  ]);
+});
+
 test("after it stand the alias, when that is not the target's last segment, and the properties it pins", () => {
   const pinned = { alias: "note", target: "zendesk/update", pinned: ["channel", "tone"] };
   expect(lines([pinned])).toEqual(["Writes, zendesk, as note, Pinned: channel, tone"]);

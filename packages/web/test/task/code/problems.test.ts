@@ -77,6 +77,19 @@ test("a grant the code never calls is a note of its task that names the target, 
   expect(note && problemPlace(note, path)).toEqual({ name: "task.yaml", line: undefined });
 });
 
+test("the notes of two grants of one target name their aliases, also when the code calls one of them", () => {
+  const tools = [
+    { alias: "get", target: "kv/get" },
+    { alias: "other", target: "kv/get" },
+    { alias: "save", target: "kv/set" },
+  ];
+  const unreferenced = ["other", "save"].map(alias => ({ file: path + "/task.yaml", alias }));
+  expect(uncalledNotes(unreferenced, { ...taskAt(path), tools }).map(({ message }) => message)).toEqual([
+    "kv/get as other is granted but task.ts never calls it.",
+    "kv/set is granted but task.ts never calls it.",
+  ]);
+});
+
 test("the heading says none, one or how many errors keep the tests from running, notes counted after them", () => {
   expect(problemsHeading(0, 0)).toBe("No errors.");
   expect(problemsHeading(0, 1)).toBe("No errors, 1 note.");
