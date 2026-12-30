@@ -126,6 +126,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   repeat a run, or take away its last steps so that their calls are made again. It bites only once
   someone else has write access to the database. A fix would seal a count or a chain of the steps with
   them, and keep the rest where that writer cannot reach it.
+- **A change in how a task is written to its row would refuse the runs of unchanged tasks.** A durable
+  run is admitted with the SHA-256 of each task's JSON text as admission writes it, and a row that is
+  there already stays as it is (`packages/server/src/durable/admission/admit.ts`,
+  `packages/server/src/store/task-revisions/store.ts`). Today one revision has one text. A release that
+  orders the members of that text differently, or adds one outside what the revision covers, would
+  give an unchanged task a new text under its old revision: its row keeps the old text, and every new
+  run that reaches the task ends as `internal` when it is prepared. The server does not use this code
+  yet. A fix would store a text under its digest as well as its revision.
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
