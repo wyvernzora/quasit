@@ -12,9 +12,11 @@ export interface GrantEdits {
   readonly removals: ReadonlyMap<string, Edited>;
 }
 
-/** The file once it can be changed: none of a task whose files are not listed, before it is read, or without a draft. */
+/** The file once its grants can be changed: none of a task whose files are not listed or read, or without a draft. */
 export const editableFile = (file: FileRead) =>
-  file === undefined || "waiting" in file || file.draft === "off" || file.text === null ? undefined : file;
+  file === undefined || "waiting" in file || file.failure || file.draft === "off" || file.text === null
+    ? undefined
+    : file;
 
 /** What can be done to the grants in a file, or nothing when it cannot be changed or read. */
 export function useGrantEdits(read: FileRead): GrantEdits | undefined {

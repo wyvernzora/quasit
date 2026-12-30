@@ -988,6 +988,9 @@ edit it in the Code tab.
 
 Published's files are those the page reads for the task's cases. A working tree has no commit to keep
 them by, so on one they are read again, once for this panel and the next, each time the tab is shown.
+When they cannot be read, as while any published task does not load, both panels say why, with **Try
+again**, over the file where the draft holds it, which can still be edited; what the draft changes in
+the contract is not known then, so the next panel has no chip.
 
 #### Editing a task's contract
 

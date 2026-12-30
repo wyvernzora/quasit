@@ -11,5 +11,6 @@ test("a file can be changed once it and the draft are read, on a server that kee
   expect(editableFile({ ...file, draft: "off" })).toBeUndefined();
   expect(editableFile({ ...file, text: null })).toBeUndefined();
   expect(editableFile({ waiting: "Reading the draft…" })).toBeUndefined();
+  expect(editableFile({ ...changed, failure: "The files could not be read" })).toBeUndefined();
   expect(editableFile(undefined)).toBeUndefined();
 });

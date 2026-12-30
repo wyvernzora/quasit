@@ -28,7 +28,14 @@ export function TaskLimits({ task, file }: Props) {
         <PanelTitle id="limits-title">Limits</PanelTitle>
         <Help>Edits go into the draft and apply when you publish.</Help>
       </div>
-      {"waiting" in file ? file.waiting : <LimitsRead task={shortName(task)} file={file} />}
+      {"waiting" in file ? (
+        file.waiting
+      ) : (
+        <>
+          {file.failure}
+          <LimitsRead task={shortName(task)} file={file} />
+        </>
+      )}
     </Panel>
   );
 }

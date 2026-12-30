@@ -8,36 +8,23 @@ import { useRead } from "../../reads/use-read.js";
 import { publishedFiles } from "../history/commit-files.js";
 
 import { type Change, textBefore } from "./change.js";
+import { manifestAt, type ManifestFile } from "./read.js";
 
-/** The `task.yaml` of a task as the draft has it, or else as Published has it. */
-export interface ManifestFile {
-  /** Its path from the workspace root. */
-  readonly path: string;
-  /** Its text, or `null` when the draft deletes it. */
-  readonly text: string | null;
-  readonly published: string | undefined;
-  /** Whether the server keeps a draft, and whether that has any changes. */
-  readonly draft: "off" | "empty" | "changed";
-}
+export type { ManifestFile };
 
-/** The file at `path`, or what to show while the draft or Published's files are not read. */
+/** The file at `path`, under why Published's files could not be read, or what to show while there is none. */
 export function useManifestFile(path: string, commit: string | undefined): ManifestFile | { waiting: ReactNode } {
-  const { data, error, reload } = useRead(() => publishedFiles(commit), commit ?? "");
-  const { status, files, error: draftError } = useDraftState();
-  if (status === "unread") {
-    return { waiting: <Reading what="The draft" error={draftError} onRetry={() => void loadDraft()} /> };
+  const { reload, ...published } = useRead(() => publishedFiles(commit), commit ?? "");
+  const draft = useDraftState();
+  if (draft.status === "unread") {
+    return { waiting: <Reading what="The draft" error={draft.error} onRetry={() => void loadDraft()} /> };
   }
-  if (data === undefined) {
-    return { waiting: <Reading what="The files" error={error} onRetry={reload} /> };
+  const file = manifestAt(path, published, draft);
+  const reading = <Reading what="The files" error={published.error} onRetry={reload} />;
+  if (file === undefined) {
+    return { waiting: reading };
   }
-  const published = data[path];
-  const text = files.get(path);
-  return {
-    path,
-    text: text === undefined ? (published ?? "") : text,
-    published,
-    draft: status === "off" ? "off" : files.size === 0 ? "empty" : "changed",
-  };
+  return published.error === undefined ? file : { ...file, failure: reading };
 }
 
 /** Why a panel shows no fields. */

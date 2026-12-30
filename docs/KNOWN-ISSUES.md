@@ -429,12 +429,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   box, and the chip compares what the boxes show (`packages/web/src/task/contract/edit.ts`): a draft
   that only adds `output:` to the file reads "Same as Published, in draft". It bites whoever adds or
   removes such a key in the Code tab. A fix would also compare which keys the files have.
-- **The Limits and Contract panels are missing while any published task is broken.** The server
-  answers no deployed files while a deployed task does not load, and both panels then show only that
-  the files could not be read, on every task's page, also when the draft holds the task's `task.yaml`
-  (`packages/web/src/task/manifest/file.tsx`). It bites until the broken task is repaired, which the
-  Code tab, which shows the draft's file, still allows. A fix would show the panels over the draft's
-  file, under the failure, as the Code tab does.
 - **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
   line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
   for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes

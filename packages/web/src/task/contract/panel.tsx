@@ -43,10 +43,17 @@ export function TaskContract({ row: { task, callers }, file, commit }: Props) {
           publish.
         </Help>
         <span className="flex-1" />
-        {!("waiting" in file) && versionChip(file, commit)}
+        {!("waiting" in file || file.failure) && versionChip(file, commit)}
       </div>
       {notes(callers)}
-      {"waiting" in file ? file.waiting : <ContractRead task={shortName(task.name)} file={file} />}
+      {"waiting" in file ? (
+        file.waiting
+      ) : (
+        <>
+          {file.failure}
+          <ContractRead task={shortName(task.name)} file={file} />
+        </>
+      )}
       {failure && (
         <p id={failureId} className="flex items-center gap-[7px]">
           <Icon name="failed" className="text-bad" />
