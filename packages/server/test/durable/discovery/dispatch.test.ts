@@ -1,0 +1,313 @@
+import { expect, it, vi } from "vitest";
+
+import { type HostTool, inMemoryKeyValueStore, type JsonObject, ToolError, type ToolPolicy } from "@quasit/core";
+
+import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
+import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
+import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
+import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
+import { type Scripted, scripted } from "../../support/durable/scripted.ts";
+
+const root = taskOf("root", ["own/read", "a/one", { alias: "again", target: "a/one" }]);
+const graph = graphOf(root);
+const refusal = new ToolError("Tool unavailable or no longer permitted");
+const at = "a.sentinel sentinel-1";
+
+/** Whatever JSON has made of it, as a recorded tool is. */
+const reread = (tool: HostTool): HostTool => ({
+  ...(JSON.parse(JSON.stringify(storedTool(tool))) as ReturnType<typeof storedTool>),
+  execute: () => Promise.reject(new Error("A recorded tool cannot run")),
+});
+
+/** Calls by the root's bindings, each as it was recorded when `own` and `remote` were what the server had. */
+function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolOf("own/read")) {
+  const world = scripted({ a: [remote] });
+  const terms = currentTerms(graph, { tools: [own], policy: () => true, connections: world.connections });
+  const stop = vi.fn();
+  const decorate = liveCalls({
+    terms,
+    tools: [own],
+    connections: world.connections,
+    policy: () => true,
+    isTest: false,
+    checkOwner: () => Promise.resolve(),
+    stop,
+    ...given,
+  });
+  const call = (alias: string, signal = new AbortController().signal, input: JsonObject = { n: 1 }) => {
+    const binding = root.manifest.tools?.find(tool => tool.alias === alias);
+    if (!binding) {
+      throw new Error("No such binding");
+    }
+    const recorded = reread(binding.target === "a/one" ? remote : own);
+    return decorate(root, binding, recorded).execute(input, signal);
+  };
+  return { ...world, call, stop };
+}
+
+const released = ({ leases }: Pick<Scripted, "leases">, times: number) => {
+  expect(leases).toEqual({ acquired: times, released: times });
+};
+
+it("a call lists its source afresh and runs the tool of that list, over one lease", async () => {
+  const world = calling(toolOf("a/one"));
+  expect(await world.call("a_one")).toEqual({ from: "a/one", input: { n: 1 } });
+  released(world, 1);
+  world.answer("a", [toolOf("a/one", { execute: () => Promise.resolve({ from: "the next list" }) })]);
+  expect(await world.call("again")).toEqual({ from: "the next list" });
+  released(world, 2);
+  expect(world.requests).toEqual([`list ${at}`, `a/one ${at}`, `list ${at}`, `a/one ${at}`]);
+});
+
+it("a call after a new credential uses that one", async () => {
+  const world = calling(toolOf("a/one"));
+  await world.call("a_one");
+  world.rotate();
+  await world.call("a_one");
+  expect(world.requests.slice(2)).toEqual(["list a.sentinel sentinel-2", "a/one a.sentinel sentinel-2"]);
+  released(world, 2);
+});
+
+it("a source that leads elsewhere now is not contacted", async () => {
+  const world = calling(toolOf("a/one"));
+  world.move("a");
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([]);
+  released(world, 1);
+});
+
+it("a source that is replaced while it lists is not called, though only its credential changed", async () => {
+  const world = calling(toolOf("a/one"));
+  world.answer("a", () => {
+    world.rotate();
+    return Promise.resolve([toolOf("a/one")]);
+  });
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([`list ${at}`]);
+  released(world, 1);
+});
+
+const typed = (given: Partial<HostTool["contract"]>, tool: Partial<HostTool> = {}) => {
+  const { contract } = toolOf("a/one");
+  return toolOf("a/one", { driver: "http", ...tool, contract: { ...contract, ...given } });
+};
+const listing = { type: "object", required: ["a", "b"], default: 0 };
+
+it.each<[string, readonly HostTool[]]>([
+  ["is gone", []],
+  ["has another description", [typed({ description: "other" })]],
+  ["takes another input", [typed({ input: { ...listing, required: ["b", "a"] } })]],
+  ["takes another input, by the sign of a zero", [typed({ input: { ...listing, default: -0 } })]],
+  ["answers another output", [typed({ input: listing, output: listing })]],
+  ["has another driver", [typed({ input: listing }, { driver: "mcp" })]],
+  ["has schemas of another tier", [typed({ input: listing }, { schemaTier: "foreign" })]],
+  ["says that it only reads", [typed({ input: listing }, { readOnly: true })]],
+  ["is listed twice", [typed({ input: listing }), typed({ input: listing })]],
+])("a tool that %s is not called", async (_, tools) => {
+  const world = calling(typed({ input: listing }));
+  world.answer("a", tools);
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([`list ${at}`]);
+  released(world, 1);
+});
+
+it("a tool whose schema has its keys in another order is the same", async () => {
+  const world = calling(typed({ input: listing }));
+  world.answer("a", [typed({ input: { default: 0, required: ["a", "b"], type: "object" } })]);
+  await expect(world.call("a_one")).resolves.toMatchObject({ from: "a/one" });
+});
+
+it("a source that fails now says nothing of why", async () => {
+  const world = calling(toolOf("a/one"));
+  world.answer("a", () => Promise.reject(new ToolError("sentinel")));
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  released(world, 1);
+});
+
+it("a call that fails gives its lease back, and says what the tool did", async () => {
+  const failed = new ToolError("no such ticket");
+  const world = calling(toolOf("a/one", { execute: () => Promise.reject(failed) }));
+  await expect(world.call("a_one")).rejects.toBe(failed);
+  released(world, 1);
+});
+
+it("a call holds its lease until the tool has ended", async () => {
+  const late = Promise.withResolvers<JsonObject>();
+  const execute = vi.fn(() => late.promise);
+  const world = calling(toolOf("a/one", { execute }));
+  const called = world.call("a_one");
+  await vi.waitFor(() => {
+    expect(execute).toHaveBeenCalledOnce();
+  });
+  await new Promise(setImmediate);
+  expect(world.leases).toEqual({ acquired: 1, released: 0 });
+  late.resolve({ from: "late" });
+  expect(await called).toEqual({ from: "late" });
+  released(world, 1);
+});
+
+it("one binding of a tool can be revoked and another not", async () => {
+  const policy: ToolPolicy = (caller, { alias }, { kind }) =>
+    caller === root && kind === "host" && alias !== "a_one" && alias !== "own_read";
+  const world = calling(toolOf("a/one"), { policy });
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  await expect(world.call("own_read")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([]);
+  released(world, 0);
+  await expect(world.call("again")).resolves.toMatchObject({ from: "a/one" });
+});
+
+it("a binding that is revoked while its source lists does not call", async () => {
+  let isRevoked = false;
+  const world = calling(toolOf("a/one"), { policy: () => !isRevoked });
+  world.answer("a", () => {
+    isRevoked = true;
+    return Promise.resolve([toolOf("a/one")]);
+  });
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([`list ${at}`]);
+  released(world, 1);
+});
+
+it("a call that is stopped while its source lists keeps the lease until the list ends, and does not call", async () => {
+  const late = Promise.withResolvers<HostTool[]>();
+  const world = calling(toolOf("a/one"));
+  world.answer("a", () => late.promise);
+  const stopping = new AbortController();
+  const called = world.call("a_one", stopping.signal);
+  const ended = expect(called).rejects.toThrow("stopped by the test");
+  await vi.waitFor(() => {
+    expect(world.requests).toEqual([`list ${at}`]);
+  });
+  stopping.abort(new Error("stopped by the test"));
+  await new Promise(setImmediate);
+  expect(world.leases).toEqual({ acquired: 1, released: 0 });
+  late.resolve([toolOf("a/one")]);
+  await ended;
+  expect(world.requests).toEqual([`list ${at}`]);
+  released(world, 1);
+});
+
+it.each([
+  ["own_read", "its binding is revoked", 1, []],
+  ["a_one", "its binding is revoked", 1, []],
+  ["a_one", "its binding is revoked", 2, [`list ${at}`]],
+  ["a_one", "its source is replaced", 2, [`list ${at}`]],
+])("a call by %s is refused when %s during check %d of the owner", async (alias, change, changing, requests) => {
+  let checks = 0;
+  let isRevoked = false;
+  const execute = vi.fn<HostTool["execute"]>();
+  const checkOwner = async () => {
+    await new Promise(setImmediate);
+    if (++checks !== changing) {
+      return;
+    }
+    if (change === "its source is replaced") {
+      world.rotate();
+    } else {
+      isRevoked = true;
+    }
+  };
+  const given = { policy: () => !isRevoked, checkOwner };
+  const world = calling(toolOf("a/one"), given, toolOf("own/read", { execute }));
+  await expect(world.call(alias)).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual(requests);
+  expect(execute).not.toHaveBeenCalled();
+  expect(world.leases.released).toBe(world.leases.acquired);
+});
+
+it.each(["own_read", "a_one"])("a call by %s that is stopped while its owner is checked does nothing", async alias => {
+  const stopping = new AbortController();
+  const checkOwner = () => {
+    stopping.abort(new Error("stopped by the test"));
+    return Promise.resolve();
+  };
+  const execute = vi.fn<HostTool["execute"]>();
+  const world = calling(toolOf("a/one"), { checkOwner }, toolOf("own/read", { execute }));
+  await expect(world.call(alias, stopping.signal)).rejects.toThrow("stopped by the test");
+  expect(execute).not.toHaveBeenCalled();
+  expect(world.requests).toEqual([]);
+  released(world, 0);
+});
+
+const sentinel = new ToolError("policy-sentinel");
+
+it.each<[string, string, number, unknown, string[]]>([
+  ["own_read", "an error", 1, sentinel, []],
+  ["a_one", "an error", 1, sentinel, []],
+  ["a_one", "an error", 2, sentinel, [`list ${at}`]],
+  ["a_one", "a string", 1, "policy-sentinel", []],
+  ["a_one", "nothing", 1, undefined, []],
+])("a call by %s is refused when the policy throws %s as it is asked for time %d", async (...given) => {
+  const [alias, , asked, thrown, requests] = given;
+  const policy = vi.fn<ToolPolicy>(() => true);
+  if (asked === 2) {
+    policy.mockReturnValueOnce(true);
+  }
+  policy.mockThrowOnce(thrown);
+  const execute = vi.fn<HostTool["execute"]>();
+  const world = calling(toolOf("a/one"), { policy }, toolOf("own/read", { execute }));
+  await expect(world.call(alias)).rejects.toStrictEqual(refusal);
+  expect(policy).toHaveBeenCalledTimes(asked);
+  expect(execute).not.toHaveBeenCalled();
+  expect(world.requests).toEqual(requests);
+  expect(world.leases.released).toBe(world.leases.acquired);
+});
+
+it.each([
+  ["own_read", 1, []],
+  ["a_one", 1, []],
+  ["a_one", 2, [`list ${at}`]],
+])("a call by %s of a run that has another owner at check %d stops the run", async (alias, failing, requests) => {
+  const lost = new Error("another execution owns the run");
+  let checks = 0;
+  const checkOwner = () => (++checks === failing ? Promise.reject(lost) : Promise.resolve());
+  const execute = vi.fn<HostTool["execute"]>();
+  const world = calling(toolOf("a/one"), { checkOwner }, toolOf("own/read", { execute }));
+  await expect(world.call(alias)).rejects.toBe(lost);
+  expect(world.stop.mock.calls).toEqual([[lost]]);
+  expect(execute).not.toHaveBeenCalled();
+  expect(world.requests).toEqual(requests);
+  expect(world.leases.released).toBe(world.leases.acquired);
+});
+
+it("a tool of the host's own is the one that it has now, if that is as it was recorded", async () => {
+  const now = toolOf("own/read", { execute: () => Promise.resolve({ from: "now" }) });
+  await expect(calling(toolOf("a/one"), { tools: [now] }).call("own_read")).resolves.toEqual({ from: "now" });
+  const changed = toolOf("own/read", { readOnly: true });
+  await expect(calling(toolOf("a/one"), { tools: [changed] }).call("own_read")).rejects.toStrictEqual(refusal);
+  await expect(calling(toolOf("a/one"), { tools: [] }).call("own_read")).rejects.toStrictEqual(refusal);
+});
+
+it("a test run reaches neither a source nor the host's own tools", async () => {
+  const execute = vi.fn<HostTool["execute"]>();
+  const world = calling(toolOf("a/one"), { isTest: true }, toolOf("own/read", { execute }));
+  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
+  await expect(world.call("own_read")).rejects.toStrictEqual(refusal);
+  expect(world.requests).toEqual([]);
+  released(world, 0);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it("only the key-value store of the server has what it holds, and no call writes to it", async () => {
+  const store = inMemoryKeyValueStore();
+  const tools = keyValueTools(store);
+  const given = { namespace: "a", key: "b" };
+  const caller = taskOf("root", ["kv/set", "kv/get"]);
+  const terms = { hosts: tools.map(storedTool), grants: [], sources: [] };
+  const { signal } = new AbortController();
+  const callWith = (isTest: boolean) => (name: string, input: JsonObject) => {
+    const { connections } = scripted({});
+    const checkOwner = () => Promise.resolve();
+    const dispatching = { terms, tools, connections, policy: () => true, isTest, checkOwner, stop: () => undefined };
+    const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);
+    return liveCalls(dispatching)(caller, { alias: "kv", target: name }, reread(recorded)).execute(input, signal);
+  };
+  const live = callWith(false);
+  const nothing = await live("kv/get", given);
+  await expect(live("kv/set", { ...given, value: 1 })).rejects.toStrictEqual(refusal);
+  expect(await live("kv/get", given)).toEqual(nothing);
+  await tools.find(({ contract }) => contract.name === "kv/set")?.execute({ ...given, value: 1 }, signal);
+  expect(await live("kv/get", given)).not.toEqual(nothing);
+  expect(await callWith(true)("kv/get", given)).toEqual(nothing);
+});

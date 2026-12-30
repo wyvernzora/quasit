@@ -593,28 +593,41 @@ revision yet, so one that is no longer stored is an `internal` failure.
 
 ### Sources of tools
 
-`src/durable/discovery/` asks the sources of a run's tools, and binds the run from its records. No host puts
-these parts together yet.
+`src/durable/discovery/` binds a run's tools from its records, and lets a new call reach only what the run
+was granted and bound. No host puts these parts together yet.
 
-- **`discover`** asks each source of the run's terms once, all at the same time, on the run's first
-  attempt. The answer is the run's first record. It has for each source, in the order of the terms, the
-  whole descriptor of each tool that the run binds and what the policy answered for each binding of one.
-  A source is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the
-  connection that the run was admitted with, or is replaced while it lists, also by a new value of its
-  secret. The record does not say which. A later attempt does not ask it again.
+- **`discover`** asks each source of the run's terms once, all at the same time, on the run's first attempt.
+  The answer is the run's first record. It has for each source, in the order of the terms, the whole
+  descriptor of each tool that the run binds and what the policy answered for each binding of one. A source
+  is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the connection
+  that the run was admitted with, or is replaced while it lists, also by a new value of its secret. One
+  whose fingerprint in the terms is null is unavailable without being asked. The record does not say which.
+  A later attempt does not ask it again.
 - **Its time** is 30 seconds for all sources together, or the run's `timeoutMs` or that of the root task's
-  manifest where one is less. A source that goes on after that keeps its connection until it ends. A close
-  stops the lists and records nothing, so the next launch asks again.
+  manifest where one is less. A source that goes on after that keeps its connection until it ends. The two
+  checks of the owner, before the sources are asked and after, are not under this time and are waited for as
+  long as they take. If it is over before the first has ended, no source is asked. A close stops the lists
+  and records nothing, so the next launch asks again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
   and names are found too long now that the drivers are known.
 - **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its
-  terms and that record alone, and refuses a record that is not of those terms. A run binds the same
-  however the server has changed. A lost source fails the run, except in a test run none of whose
-  tools of that source is live: core then binds stand-ins, which its plan answers or refuses.
-- **The owner** is asked by a function that the host gives, before a source is contacted and once more when
-  all have answered. When that function rejects, nothing is recorded of the sources but its error, as
-  `internal`. An error of the library, that the run was cancelled or taken over, leaves the run to its
-  new owner.
+  terms and that record alone, and refuses a record that is not of those terms. A run binds the same however
+  the server has changed. A name beside one of the host's own tools that the run binds is no source, so the
+  run fails as it does for any tool that is missing. A lost source fails the run, except in a test run none
+  of whose tools of that source is live: core then binds stand-ins, which its plan answers or refuses.
+- **`liveCalls`** decides on each new call, which a saved result, an answer of a test plan or a refusal is
+  not. The policy must grant that one binding now, and one that throws grants nothing. The tool must be what
+  was recorded: the same description, schemas, driver, schema tier and mark of only reading. A source is
+  listed again for each call, over the connection that then executes it, which must be the one of the terms
+  and still applied when the list is there. A new value of a secret is used from the next call on. A call
+  that is refused for any of this fails with `Tool unavailable or no longer permitted`, which its task can
+  catch, and stays refused when the run is taken up again.
+- **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
+  empty store of its own. It still asks each source for its tools, as any run does.
+- **The owner** is asked by a function that the host gives: before a source is contacted, once more when it
+  has listed, and before each call. When that function rejects, the attempt ends with its error and the
+  call has no result. An error of the library, that the run was cancelled or taken over, leaves the run to
+  its new owner. Any other ends it as `internal`, or under its own code where it has one of Quasit's.
 
 ### Local changes
 

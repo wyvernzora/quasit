@@ -1,6 +1,6 @@
 import type { JsonObject } from "@quasit/core";
 
-import { evaluatingBody } from "../../../dist/durable/evaluation.js";
+import { evaluatingBody, type PreparedRun } from "../../../dist/durable/evaluation.js";
 import { openFrame, sealFrame } from "../../../dist/durable/frames/seal.js";
 import type { ReadSchedule } from "../../../dist/durable/journal/saved-steps.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
@@ -16,6 +16,9 @@ const sealingFor = (id: string) => ({ keys: builtRing, lineage: id, maxBytes: 1_
 export const envelopeOf = (id: string, task: string, input: JsonObject) =>
   sealFrame(envelopeHead, { task, input, ...bare }, sealingFor(id));
 
+/** How the runs that a test of this process prepares itself are prepared, by their ID. */
+export const preparing = new Map<string, (envelope: string) => Promise<PreparedRun>>();
+
 export const isEnvelope = (input: string) => input.startsWith("{");
 
 /** What the root answered, from the result of its run. */
@@ -29,6 +32,10 @@ export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBod
   const body = evaluatingBody({
     keys: builtRing,
     prepare: async (id, envelope) => {
+      const own = preparing.get(id);
+      if (own) {
+        return own(envelope);
+      }
       const { task, input } = await openFrame(envelope, envelopeHead, sealingFor(id));
       return prepared(database, id, { task, input }, input.maxBytes as number | undefined);
     },

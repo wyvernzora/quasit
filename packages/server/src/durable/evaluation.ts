@@ -27,8 +27,11 @@ export interface PreparedRun {
    * settle once `closing` aborts.
    */
   readonly discover: (closing: AbortSignal) => Promise<readonly Listing[]>;
-  /** What the run is evaluated with, from what its sources answered the first attempt. */
-  readonly hostOf: (listing: readonly Listing[]) => Omit<EvaluationHost, "limits">;
+  /**
+   * What the run is evaluated with, from what its sources answered the first attempt. `stop` ends the evaluation with an
+   * error that is no outcome of the run, which a tool cannot do by throwing it.
+   */
+  readonly hostOf: (listing: readonly Listing[], stop: (error: unknown) => void) => Omit<EvaluationHost, "limits">;
 }
 
 export interface Evaluating {
@@ -72,8 +75,12 @@ async function evaluate(evaluating: Evaluating, id: string, envelope: string, cl
   const steps = await awaitSavedSteps(id, { schedule, log, closing });
   const recording = { id, keys, keyId: sealingKeyId(envelope), maxBytes, steps, discover: () => discover(closing) };
   const { journal, discovery, revoke } = await openJournal(recording);
-  const host = { ...hostOf(discovery.listing), limits };
-  const { result, settled } = evaluateRun(host, { ...run, signal: closing }, journal);
+  const control = new AbortController();
+  const host = hostOf(discovery.listing, error => {
+    control.abort(error);
+  });
+  const signal = AbortSignal.any([closing, control.signal]);
+  const { result, settled } = evaluateRun({ ...host, limits }, { ...run, signal }, journal);
   result.catch((error: unknown) => {
     if (stopsRun(error)) {
       // Now, since another attempt may begin while the tools of this one are still stopping.
@@ -83,6 +90,8 @@ async function evaluate(evaluating: Evaluating, id: string, envelope: string, cl
   // Also when the run failed: its tasks and tools may still be stopping.
   await settled;
   revoke();
+  // The run itself only says that it was cancelled.
+  control.signal.throwIfAborted();
   const body = { at: Date.now(), status: "succeeded" as const, output: await result };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });
 }

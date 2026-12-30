@@ -25,7 +25,7 @@ export const events: string[] = [];
 /** A context outside any run. */
 const elsewhere = new AsyncResource("elsewhere");
 
-type Handler = (invocation: Invocation, input: JsonObject) => Promise<JsonObject>;
+export type Handler = (invocation: Invocation, input: JsonObject) => Promise<JsonObject>;
 
 const handlersOf = (database: string, id: string): Record<string, Handler> => ({
   /** Goes on whatever its calls end with. */
@@ -97,7 +97,7 @@ function reporting(invocation: Invocation): Invocation {
   };
 }
 
-const driverOf = (handlers: Record<string, Handler>): TaskDriver => ({
+export const driverOf = (handlers: Record<string, Handler>): TaskDriver => ({
   versions: [1],
   open: (_artifact, { name }, invocation) =>
     Promise.resolve({
