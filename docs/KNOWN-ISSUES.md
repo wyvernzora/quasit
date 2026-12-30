@@ -288,13 +288,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   as it is while the workspace is busy. The field says the description was not changed; the server's
   draft holds it, and the revert waits to be sent again. A fix would word that case for what is
   stored.
-- **The pencil of a description can take the focus when its task loads again.** Once a description
-  field has closed, its pencil is to take the focus back, and that stays so until the focus leaves
-  the pencil. When no pencil is there to lose it, a pencil made later takes the focus from wherever
-  it went meanwhile: the field was closed while the task did not load, or the task stopped loading
-  while the pencil held the focus. Both need a `task.yaml` broken while the field or its pencil has
-  the focus, as from another window (`packages/web/src/task/description/line.tsx`). A fix would give
-  the pencil the focus only at the moment the field closes.
 - **A description typed back to what the header shows is not saved.** A field that holds the text it
   opened with only closes, so that a field nobody typed in takes back nothing. The header can show
   an older text than the file holds: after a save whose answer was lost, or until the list of tasks

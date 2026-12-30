@@ -1,4 +1,5 @@
 import { type SubmitEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { cn } from "../../components/ui/utils.js";
 import { ConsoleButton } from "../../controls/button.js";
@@ -20,14 +21,18 @@ import { onOneLine, saveDescription } from "./save.js";
  * field stays, with what was typed, though the server keeps no draft any more.
  */
 export function TaskDescription({ task }: { readonly task: TaskEntry }) {
-  // The pencil takes the focus back from the field once it is `closed`, until the focus leaves it, and never on arrival.
-  const [field, setField] = useState<"initial" | "editing" | "closed">("initial");
+  const [editing, setEditing] = useState(false);
+  const pencil = useRef<HTMLButtonElement>(null);
   const { status } = useDraftState();
   const { path, description } = task;
   const name = shortName(task.name);
-  if (field === "editing" && path !== undefined) {
+  if (editing && path !== undefined) {
     const onClose = () => {
-      setField("closed");
+      // The pencil is there to take the focus back only once the field is gone.
+      flushSync(() => {
+        setEditing(false);
+      });
+      pencil.current?.focus();
     };
     return <DescriptionField task={{ name, path }} description={description} onClose={onClose} />;
   }
@@ -39,15 +44,11 @@ export function TaskDescription({ task }: { readonly task: TaskEntry }) {
     <p className={cn(subLine, "group flex items-center gap-1")}>
       {text}
       <button
+        ref={pencil}
         type="button"
         aria-label={"Edit the description of " + name}
-        autoFocus={field === "closed"}
-        onBlur={() => {
-          // Made anew later, as when the task loads again, it must not take the focus from where it went.
-          setField(now => (now === "closed" ? "initial" : now));
-        }}
         onClick={() => {
-          setField("editing");
+          setEditing(true);
         }}
         className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-transparent opacity-0 group-hover:opacity-100 hover:border-node hover:text-foreground focus-visible:opacity-100"
       >
