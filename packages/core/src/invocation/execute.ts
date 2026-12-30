@@ -19,7 +19,7 @@ export interface TaskCall {
   readonly calls?: TaskCalls;
 }
 
-export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained"> {
+export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained" | "startedAt"> {
   /** Resolves once the time of the task has begun. It may have been stopped by then. */
   enter?(): Promise<void>;
   /** Resolves once every call of the task has ended. */
@@ -82,6 +82,7 @@ interface HandleScope {
 function invocationHandle({ budget, deadline, calls, trace, options, lifetime }: HandleScope): Invocation {
   return {
     signal: deadline.signal,
+    ...(calls.startedAt !== undefined && { startedAt: calls.startedAt }),
     get limits() {
       return Object.freeze(budget.remaining());
     },

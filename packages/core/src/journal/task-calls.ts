@@ -58,7 +58,7 @@ export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: Ope
       turns.resume(path);
     });
   };
-  const calls = { ...taskCalls(evaluation, caller, queue), enter };
+  const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
   turns.resume(path);
   return executeTask({ resolved: target, input, calls }, context, budget);
 }

@@ -106,6 +106,25 @@ test("a repeated task makes only the calls that its journal has no result of", {
   }
 });
 
+test("a task's clock stands at the time that its call was issued, in every evaluation", async () => {
+  const source = "export default () => ({ now: Date.now() })";
+  const root = task(
+    "root",
+    "export default async (_, { tools }) => ({ now: Date.now(), child: await tools.child({}) })",
+    {
+      tools: [{ alias: "child", target: "child" }],
+    },
+  );
+  const tasks = [root, task("child", source)];
+  const { output, records } = await evaluate(tasks, []);
+  expect(outline(records).slice(0, 4)).toEqual(["open 0", "enter 0", "open 0/0", "enter 0/0"]);
+  const [ofRoot, , ofChild] = records.map(({ body }) => (JSON.parse(body) as { at: number }).at);
+  expect(output).toEqual({ now: ofRoot, child: { now: ofChild } });
+  // All but the two closes, so that both tasks run again and record how they end.
+  const again = await evaluate(tasks, [], records.slice(0, 4));
+  expect(again.output).toEqual(output);
+});
+
 test("a served task is given nothing to report to, and finishes", async () => {
   const { host } = reader();
   const driver = createTypeScriptDriver();

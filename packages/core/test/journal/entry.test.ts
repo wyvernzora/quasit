@@ -121,6 +121,31 @@ it("reads a saved entry back in a later evaluation, and bounds what the task cal
   });
 });
 
+it("tells each task the time that its call was issued, also if it starts later and is evaluated again", async () => {
+  const clock = steppingClock();
+  const told: Record<string, number | undefined> = {};
+  const telling =
+    (name: string, then: Handler = () => Promise.resolve({})): Handler =>
+    (invocation, input) => {
+      told[name] = invocation.startedAt;
+      return then(invocation, input);
+    };
+  const made = world({ root: telling("root", together(["a", {}], ["child", {}])), child: telling("child") });
+  const slow = hostTool("t/a", () => {
+    clock.pass(5000);
+    return Promise.resolve({});
+  });
+  const all = { ...made, tools: [slow, ...(made.tools ?? []).slice(1)] };
+  const memory = memoryJournal([], clock.read);
+  await attemptOn(all, memory).result;
+  expect(timesOf(memory.records)).toMatchObject({ "open 0/1": [0], "enter 0/1": [5000, expect.any(Number)] });
+  expect(told).toEqual({ root: issuedAt, child: issuedAt });
+
+  told.root = told.child = undefined;
+  await attemptOn(all, memoryJournal(memory.records, steppingClock(60_000).read)).result;
+  expect(told).toEqual({ root: issuedAt, child: issuedAt });
+});
+
 it("records no entry of a task that never starts", async () => {
   const names = ["large", "answered", "strict", "late", "idle"];
   const strict = { type: "object", required: ["x"], properties: { x: { type: "integer" } } };

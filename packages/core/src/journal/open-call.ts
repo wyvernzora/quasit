@@ -10,6 +10,8 @@ import type { Turns } from "./turns.js";
 
 /** A call whose open is durable. */
 export interface OpenedCall {
+  /** When the call was issued, the same in every evaluation of the run. */
+  readonly at: number;
   /**
    * Record that the task has its turn and its time begins, and answer until when it may run. A host tool's call has no
    * such step.
@@ -71,8 +73,8 @@ export function openCall(
   return {
     isSaved,
     end: async run => {
-      await turns.settle(path, open);
-      return end(() => run({ enter: bounds => enterTask(turns, place, bounds) }));
+      const { at } = await turns.settle(path, open);
+      return end(() => run({ at, enter: bounds => enterTask(turns, place, bounds) }));
     },
   };
 }
