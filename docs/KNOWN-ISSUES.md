@@ -45,6 +45,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/core/src/bind/pin.ts`). It bites only tasks built in code that hold getters or typed
   arrays; a manifest parsed from a file holds neither. A fix would compare the names first and tell
   a stack overflow from another range error.
+- **How a saved result ended is trusted as it was sealed.** A repeated evaluation checks a result's
+  charge against the answer it holds and against the room there is, and nothing else
+  (`packages/core/src/journal/saved-charge.ts`). A `limit` with a charge of zero is delivered though
+  the run had room, and the charge of a call that was refused before it could run is not compared
+  with the room there is, since no account takes it. It bites only a journal that holds what no
+  evaluation wrote, which takes the server's key. A fix would record in the result what ended the
+  call.
 
 ## Drivers
 
@@ -691,6 +698,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   what the read asks for, and read after an operator's resume from the attempt that it overtook. The
   clock made of that time (`packages/server/src/durable/host/clock.ts`) has no test with a claim, a
   cap or a system clock of zero.
+- **That a saved answer is charged whatever the clocks say has no test.** The charge that a repeated
+  evaluation takes for a saved answer (`packages/core/src/journal/task-calls.ts`) passes over the
+  deadlines, since a saved answer takes no time. One made to look at the caller's deadline first
+  passes the suite, though a deadline that had just passed would then stop the run without that
+  charge. So does a check that refuses a charge saved for a call that was refused before it could
+  run, which is accepted and taken from no account. A fix would repeat a run with a clock that is
+  past the deadline as a saved answer is charged, and one with such a charge.
 - **Some details of a hosted durable run have no test.** No test fails when a stored task's text is
   parsed before the digests of the other texts are compared
   (`packages/server/src/durable/admission/catalog.ts`). In
