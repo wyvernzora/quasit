@@ -54,10 +54,11 @@ async function reply(response: Response, out: ServerResponse, onDisconnect: () =
   out.end();
 }
 
-function mcpServer(tools: McpTool[], pageSize: number) {
+function mcpServer(tools: McpTool[], pageSize: number, onList: () => Promise<void>) {
   // The low-level server is needed to page the list. It is the high-level server's own protocol handler.
   const { server } = new McpServer({ name: "policy", version: "1.0.0" }, { capabilities: { tools: {} } });
-  server.setRequestHandler("tools/list", ({ params }) => {
+  server.setRequestHandler("tools/list", async ({ params }) => {
+    await onList();
     const start = Number(params?.cursor ?? 0);
     const end = start + pageSize;
     const page = tools.slice(start, end).map(tool => tool.definition);
@@ -73,8 +74,11 @@ function mcpServer(tools: McpTool[], pageSize: number) {
   return server;
 }
 
-/** An SDK server over Streamable HTTP on 127.0.0.1, one session per client. It closes when the test finishes. */
-export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = {}) {
+/**
+ * An SDK server over Streamable HTTP on 127.0.0.1, one session per client. It closes when the test finishes. Each page of
+ * its tools is answered once `onList` has.
+ */
+export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0, onList = () => Promise.resolve() } = {}) {
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
   const received: IncomingMessage["headers"][] = [];
   const disconnected = Promise.withResolvers<boolean>();
@@ -91,7 +95,7 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0 } = 
           sessionIdGenerator: () => crypto.randomUUID(),
           onsessioninitialized: session => void sessions.set(session, created),
         });
-        await mcpServer(tools, pageSize).connect(created);
+        await mcpServer(tools, pageSize, onList).connect(created);
         transport = created;
       }
       const url = "http://127.0.0.1" + (request.url ?? "/");
