@@ -604,7 +604,8 @@ whose path an overlay cannot name; and the description, or **No description yet.
 one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
 the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
 those whose trigger polls it, a workflow that does both among these alone, then **Told about failures** for the failure task, and then the tasks
-that call it, as the list's row has them; with none it says **Nothing starts it**. When one workflow alone starts
+that call it, as the list's row has them; with none it says **Nothing starts it**, and under the
+boxes [**Grant to a task**](#granting-a-task-to-others) adds callers. When one workflow alone starts
 the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** has one box per binding, in the manifest's order, each with what its target is in the
@@ -904,6 +905,24 @@ the list's indent, and every other line stays as it was, but for an empty `[]`, 
 without `tools` gets it at its end. **Grant in draft** is disabled, and its title leads to the Code
 tab, where `tools` is in flow style and not empty, and where the file would not read as before with
 the bindings added.
+
+#### Granting a task to others
+
+On a server that keeps [a draft](#the-draft), once it was read, **Grant to a task** under **Started
+by** opens the same picker over the tasks that may call this one, whose own file it does not write; a
+task that does not load has no such button. Opening one of the two pickers closes the other and drops
+what was picked in it. The cards are every other task that loads and has a `path`. A task with a
+binding to this one is off with **Already calls it**, and one that this task reaches through its
+bindings with **Would call itself**; a file the draft holds is read for its bindings there.
+
+Published's files are read once a card is picked, and until they are **Grant in draft** is off and
+its title says so. It writes the binding into the `task.yaml` of each task picked, as [granting a
+tool](#granting-a-tool) does, its alias clear of those that file has, and all of them go into the
+draft in one request. When one of the files cannot be read or does not take the binding, nothing is
+written: the button is off, and its title names that task and leads to the Code tab. The toast says
+"Granted <task> to <tasks> in the draft. They may call it once you publish.", after "Started a draft. "
+when the draft was empty, and the callers show under **Started by** once the draft is stored and its
+tasks are read again.
 
 #### Removing a grant
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { ComponentProps } from "react";
 
 import { useSay } from "../../controls/toast.js";
 import { draftState, typed } from "../../draft/store.js";
@@ -13,7 +13,7 @@ import type { Offered } from "./offered.js";
 import { Opener } from "./opener.js";
 import { ToolPicker } from "./tool-picker.js";
 
-interface Props {
+interface Props extends Pick<ComponentProps<typeof Opener>, "open" | "onOpen"> {
   readonly task: TaskEntry;
   readonly tasks: readonly TaskEntry[];
   readonly contracts: TaskReads["contracts"];
@@ -24,8 +24,7 @@ interface Props {
  * The button under what a task may call and the picker of what else it may. Neither is there for a file that cannot be
  * changed here or a task that does not load.
  */
-export function GrantTool({ task, tasks, contracts, file: read }: Props) {
-  const [open, setOpen] = useState(false);
+export function GrantTool({ task, tasks, contracts, file: read, open, onOpen }: Props) {
   const grant = useGrant(shortName(task.name));
   const file = editableFile(read);
   if (file === undefined || isUnloaded(task)) {
@@ -37,8 +36,8 @@ export function GrantTool({ task, tasks, contracts, file: read }: Props) {
   return (
     <Opener
       text="Grant a tool"
-      open={open}
-      onOpen={setOpen}
+      className="col-start-5"
+      {...{ open, onOpen }}
       picker={closing => <ToolPicker {...{ task, tasks, contracts, onGrant, closing }} source={file.text ?? ""} />}
     />
   );

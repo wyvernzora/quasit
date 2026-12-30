@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type KeyboardEventHandler, type ReactNode, useRef } from "react";
 
+import { cn } from "../../components/ui/utils.js";
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
 
@@ -11,13 +12,15 @@ export interface Closing {
 
 interface Props {
   readonly text: string;
+  /** The button's column of the grid. */
+  readonly className: string;
   readonly open: boolean;
   readonly onOpen: (open: boolean) => void;
   readonly picker: (closing: Closing) => ReactNode;
 }
 
 /** A button under a column of the overview's grid and the picker it opens below. Closed, the picker leaves the focus on it. */
-export function Opener({ text, open, onOpen, picker }: Props) {
+export function Opener({ text, className, open, onOpen, picker }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const close = () => {
     onOpen(false);
@@ -31,7 +34,7 @@ export function Opener({ text, open, onOpen, picker }: Props) {
   };
   return (
     <>
-      <div className="col-start-5">
+      <div className={cn("row-start-3", className)}>
         <ConsoleButton
           ref={button}
           small

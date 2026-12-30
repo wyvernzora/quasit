@@ -38,9 +38,11 @@ export interface GrantControl {
   readonly text?: string;
 }
 
+export const grantLabel = (count: number) => (count > 1 ? "Grant " + String(count) + " in draft" : "Grant in draft");
+
 /** The button for what was picked, off while that is nothing or needs a namespace that is empty, for the file `source`. */
 export function grantControl(picked: readonly Picked[], namespace: string, source: string): GrantControl {
-  const label = picked.length > 1 ? "Grant " + String(picked.length) + " in draft" : "Grant in draft";
+  const label = grantLabel(picked.length);
   const pinned = namespace.trim();
   if (picked.length === 0 || (pinned === "" && needsNamespace(picked))) {
     return { label };
@@ -52,13 +54,13 @@ export function grantControl(picked: readonly Picked[], namespace: string, sourc
 
 export const needsNamespace = (picked: readonly Picked[]) => picked.some(({ namespaced }) => namespaced);
 
-const names = (picked: readonly Pick<Offered, "name">[]) => picked.map(({ name }) => name).join(", ");
+export const namesText = (picked: readonly Pick<Offered, "name">[]) => picked.map(({ name }) => name).join(", ");
 
 /** The footer's line: how many were picked and which, in the order picked. */
 export const pickedText = (picked: readonly Pick<Offered, "name">[]) =>
-  picked.length === 0 ? "Nothing selected" : String(picked.length) + " selected: " + names(picked);
+  picked.length === 0 ? "Nothing selected" : String(picked.length) + " selected: " + namesText(picked);
 
 /** The toast once the grants are in the draft's `task.yaml` of `task`, `started` when that began the draft. */
 export const grantedText = (picked: readonly Pick<Offered, "name">[], task: string, started: boolean) =>
   (started ? "Started a draft. " : "") +
-  ("Granted " + names(picked) + " to " + task + " in the draft. It applies when you publish.");
+  ("Granted " + namesText(picked) + " to " + task + " in the draft. It applies when you publish.");

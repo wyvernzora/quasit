@@ -46,7 +46,7 @@ export function Picker({ title, offered, contracts, picks, ...footer }: Props) {
       // So that Escape is heard after a click beside its controls.
       tabIndex={-1}
       onKeyDown={footer.closing.onKeyDown}
-      className="col-span-full flex flex-col gap-2.5 rounded-lg border-[1.5px] border-dashed border-draft bg-[#fbfaff] px-3.5 py-3 outline-none dark:bg-card"
+      className="col-span-full row-start-4 flex flex-col gap-2.5 rounded-lg border-[1.5px] border-dashed border-draft bg-[#fbfaff] px-3.5 py-3 outline-none dark:bg-card"
     >
       {pickerTop(title, query, setQuery)}
       <div className="grid h-[260px] grid-cols-[210px_minmax(0,1fr)] gap-3">

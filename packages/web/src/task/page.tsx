@@ -108,11 +108,11 @@ interface OverviewProps {
 }
 
 const overview = ({
-  page: { row, tasks, changed, settings },
+  page: { row, tasks, commit, changed, settings },
   reads,
   file,
 }: OverviewProps & Pick<ComponentProps<typeof TaskOverview>, "file">) => (
-  <TaskOverview {...{ row, tasks, changed, reads, file }} problems={settings.state.answer?.problems ?? []} />
+  <TaskOverview {...{ row, tasks, commit, changed, reads, file }} problems={settings.state.answer?.problems ?? []} />
 );
 
 /**

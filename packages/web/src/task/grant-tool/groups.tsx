@@ -89,7 +89,7 @@ function Card({ item: { target, title, line, writes, off }, picked, onToggle }: 
           picked && "border-draft text-draft",
         )}
       >
-        {(picked || off === "Already granted") && <Icon name="check" className="size-3.5" />}
+        {(picked || off?.startsWith("Already")) && <Icon name="check" className="size-3.5" />}
       </span>
       <span className="min-w-0 flex-1">
         <strong className="block truncate">{title}</strong>

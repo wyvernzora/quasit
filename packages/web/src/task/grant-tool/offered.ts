@@ -19,12 +19,12 @@ export interface Offered {
   readonly name: string;
   readonly line: string;
   readonly writes: boolean;
-  readonly off?: "Already granted" | "Would call itself";
+  readonly off?: "Already granted" | "Already calls it" | "Would call itself";
   /** Whether the server grants it only with a namespace pinned. */
   readonly namespaced?: true;
 }
 
-const taskOffered = ({ name, driver }: TaskEntry): Offered => ({
+export const taskOffered = ({ name, driver }: TaskEntry): Offered => ({
   target: name,
   origin: { set: setOf(name) },
   title: shortName(name),
