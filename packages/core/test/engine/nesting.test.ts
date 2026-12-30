@@ -16,7 +16,7 @@ import {
   type TestPlan,
 } from "@quasit/core";
 
-import { attempt, ending, hostTool, outline } from "../support/journal.js";
+import { attempt, ending, hostTool, issuedAt, outline } from "../support/journal.js";
 import { buried, objects } from "../support/nested.js";
 import { counted, type Handler, task, testEngine } from "../support/test-run.js";
 
@@ -183,8 +183,9 @@ it("answers a refused result from the journal without running the tool again", a
   const output = await first.result;
   expect(output).toEqual({ code: codes.invalid, then: { ran: "child" } });
   const { records } = first.journal;
-  expect(outline(records)[2]).toBe("2 result 0/0 failed");
-  expect(JSON.parse(records.find(({ position }) => position === 2)?.body ?? "")).toEqual({
+  expect(outline(records)[3]).toBe("3 result 0/0 failed");
+  expect(JSON.parse(records.find(({ position }) => position === 3)?.body ?? "")).toEqual({
+    at: issuedAt,
     status: "failed",
     error: codes.invalid,
     message: "Expected JSON data",
@@ -192,7 +193,7 @@ it("answers a refused result from the journal without running the tool again", a
   });
   const again = attempt(
     world,
-    records.filter(({ position }) => position <= 2),
+    records.filter(({ position }) => position <= 3),
   );
   expect(await again.result).toEqual(output);
   expect(execute).toHaveBeenCalledTimes(1);

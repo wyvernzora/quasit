@@ -103,7 +103,7 @@ it("records no charge in a task's close", async () => {
   await result;
   const closes = journal.records.filter(({ name }) => name.includes('"kind":"close"'));
   expect(closes.map(({ body }) => Object.keys(JSON.parse(body) as object))).toEqual([
-    ["status", "output"],
-    ["status", "output"],
+    ["status", "output", "at"],
+    ["status", "output", "at"],
   ]);
 });

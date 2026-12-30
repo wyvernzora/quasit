@@ -9,7 +9,7 @@ import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
 /** The version of every kind's schema. Any change to one is another version. */
-export const frameVersion = 5;
+export const frameVersion = 6;
 
 /** Which frame: its kind, and the path of the call it belongs to. */
 export interface FrameHead<K extends FrameKind> {

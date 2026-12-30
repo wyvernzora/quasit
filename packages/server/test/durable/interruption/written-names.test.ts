@@ -50,9 +50,9 @@ async function written() {
   const journal: Journal = {
     saved: new Map(),
     name: step => nameOf({ epoch: stepNameForm.epoch, ...step }),
-    record: (_position, name, step, write) => {
+    record: async (_position, name, step, write) => {
       steps.push({ ...step, name });
-      return write();
+      return { ...(await write(0)), at: 0 };
     },
   };
   const tools = own.map(name =>

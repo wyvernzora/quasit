@@ -1,14 +1,10 @@
 import { once } from "node:events";
 
-import { DBOS } from "@dbos-inc/dbos-sdk";
 import { expect, vi } from "vitest";
 
 import { type HostTool, ToolError } from "@quasit/core";
 
-import { frameVersion } from "../../../dist/durable/frames/seal.js";
-import { sealRecord } from "../../../dist/durable/sealed-record.js";
-import { asAdmin } from "../../support/store/admin.ts";
-import { builtRing } from "../../support/durable/built-ring.ts";
+import { forge } from "../../support/durable/forged.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { scripted } from "../../support/durable/scripted.ts";
@@ -78,7 +74,7 @@ durableTest.for(Object.entries(ends))(
         const { tools, first, second } = toolsEnding(execute);
         const { id, waits, letGo } = await startWaiting(durable, tools, maxBytes);
         const saved = await storedSteps(durable.database, id);
-        expect(saved).toHaveLength(4);
+        expect(saved).toHaveLength(5);
         expect(await recordedResult(id)).toMatchObject({ chargedBytes });
         if (isRestarted) {
           await restart(durable);
@@ -90,29 +86,13 @@ durableTest.for(Object.entries(ends))(
         await expect(durable.runs().result(id)).rejects.toThrow("limit");
         expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, seconds]);
         const all = await storedSteps(durable.database, id);
-        expect(all.slice(0, 4)).toEqual(saved);
+        expect(all.slice(0, 5)).toEqual(saved);
         steps.push(all.map(([number, name]) => [number, String(name).replace(/:[^:]*$/, "")]));
       }
       expect(steps[1]).toEqual(steps[0]);
     }
   },
 );
-
-/** Put another body in place of the one that the run has saved of its first call, sealed as its own would be. */
-async function forge(database: string, id: string, body: object) {
-  const [, , , result] = (await DBOS.listWorkflowSteps(id)) ?? [];
-  const head = { kind: "result", path: "0/0", version: frameVersion };
-  const sealing = { keys: builtRing, maxBytes: 10_000 };
-  const sealed = await sealRecord(JSON.stringify({ ...head, body }), { lineage: id, ...head }, sealing);
-  const inText = (text: unknown) => JSON.stringify(text).slice(1, -1);
-  const { rowCount } = await asAdmin(
-    `UPDATE dbos.operation_outputs SET output = replace(output, $1, $2)
-      WHERE workflow_uuid = $3 AND function_id = 3 AND strpos(output, $1) > 0`,
-    database,
-    [inText(result?.output), inText(sealed), id],
-  );
-  expect(rowCount).toBe(1);
-}
 
 const mismatch = '"code":"replay_mismatch"';
 
@@ -128,12 +108,13 @@ durableTest.for([
   const log = await logged(async () => {
     await durable.runs().close(0);
     await durable.launch();
-    await forge(durable.database, id, body);
+    const place = { id, step: 4, head: { kind: "result", path: "0/0" } } as const;
+    expect(await forge(durable.database, place, body)).toMatchObject({ rowCount: 1 });
     durable.runs().ready();
     letGo();
     await expect(durable.runs().result(id)).rejects.toThrow(stored);
   });
   expect(log).toContain(line);
   expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 0]);
-  expect(await storedSteps(durable.database, id)).toHaveLength(4);
+  expect(await storedSteps(durable.database, id)).toHaveLength(5);
 });

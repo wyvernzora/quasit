@@ -96,7 +96,7 @@ function attemptWith(world: World, saved: readonly JournalRecord[], body: object
   const memory = memoryJournal(saved);
   const journal: typeof memory = {
     ...memory,
-    record: (position, ...rest) => (position === 2 ? Promise.resolve(body as never) : memory.record(position, ...rest)),
+    record: (position, ...rest) => (position === 3 ? Promise.resolve(body as never) : memory.record(position, ...rest)),
   };
   return attemptOn(world, journal);
 }
@@ -125,8 +125,8 @@ it.each<[string, string, Change]>([
   });
   const first = attempt(made({ ran: [] }));
   await first.result;
-  const saved = first.journal.records.slice(0, 3);
-  const body = change(JSON.parse(saved[2]?.body ?? "") as object);
+  const saved = first.journal.records.slice(0, 4);
+  const body = change(JSON.parse(saved[3]?.body ?? "") as object);
   const ran: string[] = [];
   const again = attemptWith(made({ ran }), saved, body);
   const end = await ending(again.result);
@@ -144,7 +144,7 @@ it("goes on after a limit that took no bytes, though there was room for more", a
   });
   const first = attempt(made([]));
   await first.result;
-  const saved = first.journal.records.slice(0, 3);
+  const saved = first.journal.records.slice(0, 4);
   const ran: string[] = [];
   const again = attemptWith(made(ran), saved, { status: "failed", error: codes.limit, message: "", chargedBytes: 0 });
   await expect(again.result).resolves.toEqual({});

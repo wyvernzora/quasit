@@ -1,8 +1,8 @@
 import type {
   Contract,
   ConversationMessage,
-  JournalBodies,
   JsonObject,
+  Recorded,
   SchemaTier,
   TaskLimits,
   TestPlan,
@@ -66,12 +66,6 @@ export interface EnvelopeBody {
   readonly terms: Terms;
 }
 
-/**
- * What core records of a step, with the time at which the step took its position: for an open and for a host tool's
- * result when the call was issued, for a task's close when the task ended.
- */
-type Recorded<K extends keyof JournalBodies> = JournalBodies[K] & { readonly at: number };
-
 /** One message of an inference task's conversation. */
 export interface MessageBody {
   readonly at: number;
@@ -111,11 +105,16 @@ export interface DiscoveryBody {
   readonly listing: readonly Listing[];
 }
 
-/** The body of each kind of frame. */
+/**
+ * The body of each kind of frame. Those that core records have the time at which the step took its position: for an
+ * open and for a host tool's result when the call was issued, for a task's entry when its time began and for its close
+ * when it ended.
+ */
 export interface FrameBodies {
   readonly envelope: EnvelopeBody;
   readonly discovery: DiscoveryBody;
   readonly open: Recorded<"open">;
+  readonly enter: Recorded<"enter">;
   readonly result: Recorded<"result">;
   readonly close: Recorded<"close">;
   readonly message: MessageBody;

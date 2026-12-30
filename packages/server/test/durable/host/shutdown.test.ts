@@ -80,14 +80,14 @@ it("a close while a run waits for its stored tasks ends the wait and leaves the 
   await expect(hostedOutput(next, run.id)).resolves.toEqual(answered);
 });
 
-/** Refuse the results of calls, as a server does whose connection is lost, until the function returned is called. */
-async function refuseResults(database: string) {
+/** Refuse the step of this number, as a server does whose connection is lost, until the function returned is called. */
+async function refuseStep(database: string, step: number) {
   await asAdmin(
     `CREATE SEQUENCE refusals;
      CREATE FUNCTION refuse_for_test() RETURNS trigger LANGUAGE plpgsql AS
        $$ BEGIN PERFORM nextval('refusals'); RAISE EXCEPTION 'Lost' USING ERRCODE = '08006'; END $$;
      CREATE TRIGGER refuse_for_test BEFORE INSERT ON dbos.operation_outputs
-       FOR EACH ROW WHEN (NEW.function_id = 3) EXECUTE FUNCTION refuse_for_test()`,
+       FOR EACH ROW WHEN (NEW.function_id = ${String(step)}) EXECUTE FUNCTION refuse_for_test()`,
     database,
   );
   const isRefused = async () => (await asAdmin("SELECT is_called FROM refusals", database)).rows[0] as unknown;
@@ -95,20 +95,23 @@ async function refuseResults(database: string) {
   return { isRefused, accept };
 }
 
-it("a close waits until the result of a call that has ended is stored, also when that is tried again", async () => {
+it.each([
+  { what: "the entry of the root", number: 2, step: "2 3:4:0:enter" },
+  { what: "the result of a call that has ended", number: 4, step: "4 3:4:0/0:result" },
+])("a close waits until $what is stored, also when that is tried again", async ({ number, step }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
   const desk = await deskOf({ first: "1" });
   const { connections } = desk;
   const run = await admitted(stored, await repository(files), { connections });
   const server = await hostedProcess(database, { connections });
-  const { isRefused, accept } = await refuseResults(database);
+  const { isRefused, accept } = await refuseStep(database, number);
   await startRun(server, run);
   await expect.poll(isRefused, patience).toEqual({ is_called: true });
   const closed = server.ask("closeRuns", graceMs);
   await accept();
   expect(await promptly(closed)).toEqual({ status: "stopped" });
-  expect(await outline(database, run.id)).toContain("3 2:3:0/0:result");
+  expect(await outline(database, run.id)).toContain(step);
   expect(await statusOf(database, run.id)).toBe("PENDING");
   await server.ask("launch");
   await server.ask("ready");
@@ -137,7 +140,7 @@ async function runCalling(durable: DurableWorker, stored: Hosted, { connections 
   const files = scriptOf("jobs/root", "return await tools.only({});", { only: target });
   const run = await admitted(stored, await repository(files), { identity: connections.identity });
   await startHere(durable, run, { revisions: stored.revisions, connections });
-  await expect.poll(() => outline(durable.database, run.id), patience).toHaveLength(3);
+  await expect.poll(() => outline(durable.database, run.id), patience).toHaveLength(4);
   return run.id;
 }
 
@@ -253,7 +256,7 @@ durableTest(
     const run = await admitted(stored, await repository(files), { identity: connections.identity });
     await startHere(durable, run, { revisions: stored.revisions, connections });
     await expect.poll(() => waiting, patience).toHaveLength(1);
-    const before = ["0 2", "1 2:3:0:open", "2 2:3:0/0:call"];
+    const before = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
     expect(await outline(durable.database, run.id)).toEqual(before);
 
     const closed = durable.runs().close(2_000);

@@ -30,8 +30,8 @@ const files = scriptOf(
   { first: "desk/first", second: "desk/second", third: "desk/third" },
 );
 
-const inFirst = ["0 2", "1 2:3:0:open", "2 2:3:0/0:call"];
-const mark = { position: 2, path: "0/0", count: 1 };
+const inFirst = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
+const mark = { position: 3, path: "0/0", count: 1 };
 
 /** All that the database holds of the run's steps. */
 const storedRows = async (database: string, id: string) =>
@@ -63,7 +63,7 @@ it("a call that was sent is not sent again, however often the server restarts, a
   await startRun(server, run);
   await expect.poll(() => calls(desk), patience).toEqual(["first"]);
   await startRun(server, other);
-  await expect.poll(async () => (await outline(database, other.id)).length, patience).toBe(6);
+  await expect.poll(async () => (await outline(database, other.id)).length, patience).toBe(7);
   expect(await outline(database, run.id)).toEqual(inFirst);
   await server.kill();
   const saved = await storedRows(database, run.id);
@@ -130,11 +130,11 @@ it.each([
   const { maxBytes, made, end } = given;
   const { database, desk, connections, workspace, admit } = await world({ first: long, second: long, third: "3" });
   const run = await admit({ maxBytes });
-  const server = await hostedProcess(database, { connections, holdsAfterStep: 3 });
+  const server = await hostedProcess(database, { connections, holdsAfterStep: 4 });
   await startRun(server, run);
-  await expect.poll(async () => (await outline(database, run.id)).length, patience).toBe(4);
+  await expect.poll(async () => (await outline(database, run.id)).length, patience).toBe(5);
   const result = { kind: "result", path: "0/0" } as const;
-  const { chargedBytes } = (await recordedStep(database, run.id, 3, result)) as { chargedBytes: number };
+  const { chargedBytes } = (await recordedStep(database, run.id, 4, result)) as { chargedBytes: number };
   expect(chargedBytes).toBeGreaterThan(long.length);
   await server.kill();
   expect(calls(desk)).toEqual(["first"]);

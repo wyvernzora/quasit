@@ -3,20 +3,20 @@ import { expect, it } from "vitest";
 import type { Json } from "@quasit/core";
 
 import { sealingKeyId, sealRecord } from "../../src/durable/sealed-record.js";
-import { decodeStepName, type Step, stepNames, type StepSubject } from "../../src/durable/step-name.js";
+import { decodeStepName, savedStepOf, type Step, stepNames, type StepSubject } from "../../src/durable/step-name.js";
 import { fakeRing, olderRing } from "../support/durable/fake-ring.js";
 import { refused } from "../support/durable/refused.js";
 
 const naming = { keys: fakeRing, keyId: "fake-old", lineage: "run-1", maxBytes: 10_000 };
 const ofTask = { target: "sentinel/get", revision: "sentinel-r1", mode: "live", input: { a: 1, b: 2 } } as const;
 const subject = { ...ofTask, leaf: true } as const;
-const step: Step = { epoch: 2, protocol: 3, path: "0/3", kind: "result", subject };
+const step: Step = { epoch: 3, protocol: 4, path: "0/3", kind: "result", subject };
 
 const name = (changed: Partial<Step> = {}) => stepNames(naming)({ ...step, ...changed });
 const about = (changed: Partial<StepSubject>) => name({ subject: { ...subject, ...changed } });
 
 it("a step has one name, which shows where it is and nothing of what it is about", () => {
-  expect(name()).toMatch(/^2:3:0\/3:result:[\w-]{43}$/);
+  expect(name()).toMatch(/^3:4:0\/3:result:[\w-]{43}$/);
   expect(name({ subject: structuredClone(subject) })).toBe(name());
   expect(name()).not.toContain("sentinel");
 });
@@ -25,11 +25,12 @@ it("the name differs with every part of the step", () => {
   const { target, input } = subject;
   const names = [
     name(),
-    name({ epoch: 3 }),
-    name({ protocol: 4 }),
+    name({ epoch: 4 }),
+    name({ protocol: 5 }),
     name({ path: "0/4" }),
     name({ kind: "open" }),
     name({ kind: "open", subject: ofTask }),
+    name({ kind: "enter", subject: ofTask }),
     name({ subject: ofTask }),
     about({ target: "sentinel/set" }),
     about({ alias: "one" }),
@@ -67,8 +68,8 @@ it("the name differs with every part of the step", () => {
 it("a call that has a result and a task of the same subject open under different names", () => {
   const leaf = name({ kind: "open" });
   const task = name({ kind: "open", subject: ofTask });
-  expect(leaf).toMatch(/^2:3:0\/3:call:/);
-  expect(task).toMatch(/^2:3:0\/3:open:/);
+  expect(leaf).toMatch(/^3:4:0\/3:call:/);
+  expect(task).toMatch(/^3:4:0\/3:open:/);
   const digest = (of: string) => of.split(":").at(-1);
   expect(digest(leaf)).toBe(digest(name()));
   expect(digest(leaf)).not.toBe(digest(task));
@@ -78,6 +79,7 @@ const longest = `0${"/1".repeat(24_998)}/10`;
 
 it.each([
   ["open", ofTask, "task-open"],
+  ["enter", ofTask, "task-enter"],
   ["close", ofTask, "task-close"],
   ["open", subject, "leaf-open"],
   ["result", subject, "leaf-result"],
@@ -91,6 +93,7 @@ it.each([
       const written = name({ epoch, protocol, path, kind, subject });
       const digest = written.slice(-43);
       expect(decodeStepName(written)).toEqual({ epoch, protocol, path, tag, digest });
+      expect(savedStepOf(written)).toEqual({ name: written, path, kind });
     }
   }
 });
@@ -103,30 +106,39 @@ const digest = `${"A".repeat(42)}E`;
 
 it.each([
   "",
-  "2:discovery",
-  "2",
+  "3:discovery",
+  "3",
   "sentinel",
-  `2:3:0/3:result`,
-  `2:3:0/3:result:${digest}:`,
-  `:2:3:0/3:result:${digest}`,
-  `2:3:0/3:result:${digest}\n`,
+  `3:4:0/3:result`,
+  `3:4:0/3:result:${digest}:`,
+  `:3:4:0/3:result:${digest}`,
+  `3:4:0/3:result:${digest}\n`,
   ...["", "0", "-1", "+2", "02", " 2", "2 ", "2.0", "0x2", "2e0", "9007199254740992", "NaN", "1".repeat(400)].flatMap(
-    version => [`${version}:3:0/3:result:${digest}`, `2:${version}:0/3:result:${digest}`],
+    version => [`${version}:4:0/3:result:${digest}`, `3:${version}:0/3:result:${digest}`],
   ),
-  ...["", "1", "0/", "0/01", "/0", "0/3\n", "0/-1", `${longest}0`].map(path => `2:3:${path}:result:${digest}`),
-  ...["", "Result", "leaf-result", "task-open", "discovery", "envelope", "message", "toString", "__proto__"].map(
-    tag => `2:3:0/3:${tag}:${digest}`,
-  ),
+  ...["", "1", "0/", "0/01", "/0", "0/3\n", "0/-1", `${longest}0`].map(path => `3:4:${path}:result:${digest}`),
+  ...[
+    "",
+    "Result",
+    "leaf-result",
+    "task-open",
+    "task-enter",
+    "discovery",
+    "envelope",
+    "message",
+    "toString",
+    "__proto__",
+  ].map(tag => `3:4:0/3:${tag}:${digest}`),
   // The last has bits that no digest leaves set, and the one before is of another alphabet.
   ...["", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}=`, `${"A".repeat(42)}+`, `${"A".repeat(42)}B`].map(
-    other => `2:3:0/3:result:${other}`,
+    other => `3:4:0/3:result:${other}`,
   ),
 ])("a text that names no step is not read: %#", text => {
   expect(decodeStepName(text)).toBeUndefined();
 });
 
 it("the digest that the texts above have can be read", () => {
-  expect(decodeStepName(`2:3:0/3:result:${digest}`)?.digest).toBe(digest);
+  expect(decodeStepName(`3:4:0/3:result:${digest}`)?.digest).toBe(digest);
 });
 
 it("the name differs with the sign of a zero", () => {

@@ -1,5 +1,6 @@
 import type { BoundTask } from "../bind/tools.js";
 import type { Execution } from "../task/driver.js";
+import type { TaskManifest } from "../task/manifest.js";
 import { dispatcher } from "../call/dispatch.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
@@ -19,6 +20,8 @@ export interface TaskCall {
 }
 
 export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained"> {
+  /** Resolves once the time of the task has begun. It may have been stopped by then. */
+  enter?(): Promise<void>;
   /** Resolves once every call of the task has ended. */
   drain(): Promise<unknown>;
 }
@@ -36,20 +39,21 @@ export async function executeTask(
   let execution: Execution | undefined;
   const lifetime = { disposed: false };
   try {
-    if (!resolved.input(input)) {
-      throw new QuasitError(codes.invalid, "Invalid input for " + manifest.name);
-    }
+    acceptInput(resolved, input);
     const invocation = invocationHandle({ budget, deadline, calls, trace, options, lifetime });
+    if (calls.enter) {
+      // Also past the deadline, so that the task's steps do not depend on the moment its time ran out.
+      await calls.enter();
+    }
+    // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
     deadline.check();
-    const { name, description, input: inputSchema, output: outputSchema } = manifest;
-    const contract = { name, description, input: inputSchema, output: outputSchema };
-    execution = await driver.open(artifact, contract, invocation);
+    execution = await driver.open(artifact, contractOf(manifest), invocation);
     // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
     deadline.restart();
     deadline.check();
     const result = await execution.run(input);
     deadline.check();
-    return acceptOutput({ resolved, name }, result, budget, deadline);
+    return acceptOutput({ resolved, name: manifest.name }, result, budget, deadline);
   } catch (error) {
     deadline.check();
     throw failTask(deadline, error);
@@ -114,6 +118,14 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
     },
   };
 }
+
+function acceptInput({ input: accepts, task }: BoundTask, input: JsonObject) {
+  if (!accepts(input)) {
+    throw new QuasitError(codes.invalid, "Invalid input for " + task.manifest.name);
+  }
+}
+
+const contractOf = ({ name, description, input, output }: TaskManifest) => ({ name, description, input, output });
 
 function acceptOutput(
   { resolved, name }: { resolved: BoundTask; name: string },

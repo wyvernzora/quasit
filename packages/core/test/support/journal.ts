@@ -13,6 +13,8 @@ import {
   type JournalBodies,
   type JournalStep,
   type JsonObject,
+  type Recorded,
+  type SavedStep,
   type TaskDriver,
   type TaskRevision,
 } from "@quasit/core";
@@ -33,26 +35,42 @@ const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
 const textOf = (value: unknown) =>
   JSON.stringify(value, (_key, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value));
 
+/** When every step of a journal takes its position, unless a test gives it a clock. */
+export const issuedAt = 1_700_000_000_000;
+
+const savedStep = ({ name }: JournalRecord): SavedStep => {
+  const { kind, path } = JSON.parse(name) as JournalStep;
+  return { name, kind, path };
+};
+
+/** A saved step that no evaluation of these tests takes. */
+export const beyond = (position: number): JournalRecord => ({
+  position,
+  name: '{"path":"9","kind":"open"}',
+  body: "{}",
+});
+
 /** A journal that holds `saved` from earlier attempts. `records` has those and then this attempt's, as they became durable. */
-export function memoryJournal(saved: readonly JournalRecord[] = []) {
+export function memoryJournal(saved: readonly JournalRecord[] = [], clock = () => issuedAt) {
   const records = [...saved];
   const issued: string[] = [];
   const journal: Journal = {
-    saved: new Map(saved.map(({ position, name }) => [position, name])),
+    saved: new Map(saved.map(record => [record.position, savedStep(record)])),
     name: (step: JournalStep) => textOf(step),
     async record<K extends keyof JournalBodies>(
       position: number,
       name: string,
       _step: unknown,
-      write: () => Promise<JournalBodies[K]>,
+      write: (at: number) => Promise<JournalBodies[K]>,
     ) {
       issued.push(name);
+      const at = clock();
       let record = saved.find(one => one.position === position);
       if (!record) {
-        record = { position, name, body: textOf(await write()) };
+        record = { position, name, body: textOf({ ...(await write(at)), at }) };
         records.push(record);
       }
-      return JSON.parse(record.body) as JournalBodies[K];
+      return JSON.parse(record.body) as Recorded<K>;
     },
   };
   return { ...journal, records, issued };

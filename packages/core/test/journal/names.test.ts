@@ -29,15 +29,17 @@ it("gives a tool's call two positions when it is issued, and a task's its close 
   await expect(result).resolves.toEqual({ a: { a: 1 }, child: { c: 1 }, b: { b: 1 } });
   expect(outline(journal.records)).toEqual([
     "0 open 0",
-    "1 open 0/0",
-    "2 result 0/0 succeeded",
-    "3 open 0/1",
-    "4 open 0/2",
-    "5 result 0/2 succeeded",
-    "6 open 0/1/0",
-    "7 result 0/1/0 succeeded",
-    "8 close 0/1 succeeded",
-    "9 close 0 succeeded",
+    "1 enter 0",
+    "2 open 0/0",
+    "3 result 0/0 succeeded",
+    "4 open 0/1",
+    "5 open 0/2",
+    "6 result 0/2 succeeded",
+    "7 enter 0/1",
+    "8 open 0/1/0",
+    "9 result 0/1/0 succeeded",
+    "10 close 0/1 succeeded",
+    "11 close 0 succeeded",
   ]);
 });
 
@@ -48,7 +50,7 @@ it("issues equal names in two attempts over an empty journal", async () => {
   const second = attempt(world(handlers));
   await second.result;
   expect(second.journal.issued).toEqual(first.journal.issued);
-  expect(first.journal.issued).toHaveLength(10);
+  expect(first.journal.issued).toHaveLength(12);
 });
 
 it("names a step by its alias, its target, a task's revision, the mode and the input after pins, and a close by its outcome too", async () => {
@@ -69,9 +71,11 @@ it("names a step by its alias, its target, a task's revision, the mode and the i
   const rootOutcome = { status: "succeeded", output: { b: { b: 1 }, child: { ran: "child" } } };
   expect(journal.issued.map(name => JSON.parse(name) as unknown)).toEqual([
     step("0", "open", whole),
+    step("0", "enter", whole),
     step("0/0", "open", pinnedCall),
     step("0/0", "result", pinnedCall),
     step("0/1", "open", child),
+    step("0/1", "enter", child),
     step("0/1", "close", { ...child, outcome: childOutcome }),
     step("0", "close", { ...whole, outcome: rootOutcome }),
   ]);
@@ -120,11 +124,12 @@ it("says of each call whether it has a result by the positions that it took, how
   );
   expect(kinds).toEqual([
     "open 0",
+    "enter 0",
     ...["open 0/0 live leaf", "result 0/0 live leaf"],
     ...["open 0/1 mocked leaf", "result 0/1 mocked leaf"],
     ...["open 0/2 refused leaf", "result 0/2 refused leaf"],
     ...["open 0/3 mocked leaf", "result 0/3 mocked leaf"],
-    ...["open 0/4", "close 0/4"],
+    ...["open 0/4", "enter 0/4", "close 0/4"],
     ...["open 0/5 over a limit", "close 0/5 over a limit"],
     ...["open 0/6 over a limit leaf", "result 0/6 over a limit leaf"],
     ...["open 0/7 over a limit", "close 0/7 over a limit"],
@@ -136,12 +141,12 @@ it("keeps two equal calls apart and makes only the one whose result was not save
   const root: Handler = async ({ call }) => ({ out: await Promise.all([call("a", {}), call("a", {})]) });
   const first = attempt(world({ root }));
   await expect(first.result).resolves.toEqual({ out: [{ a: 1 }, { a: 2 }] });
-  // Both opens, then the first result.
+  // The root's open and entry, both steps of the first call, and the open of the second.
   const second = world({ root });
-  const { result, journal } = attempt(second, first.journal.records.slice(0, 4));
+  const { result, journal } = attempt(second, first.journal.records.slice(0, 5));
   await expect(result).resolves.toEqual({ out: [{ a: 1 }, { a: 1 }] });
   expect(second.ran).toEqual(["a"]);
-  expect(new Set(journal.issued).size).toBe(6);
+  expect(new Set(journal.issued).size).toBe(7);
 });
 
 it("stops when a task it reaches has another revision", async () => {
@@ -166,7 +171,7 @@ it("names a call's input as it was issued, whatever a task does to it, and tells
   const { result, journal } = attempt(world({ root, child: change }), [], { input: { x: 1 } });
   await result;
   const inputs = journal.issued.map(name => (JSON.parse(name) as { subject: { input: unknown } }).subject.input);
-  expect(inputs).toEqual([{ x: 1 }, { x: 1 }, { x: 1 }, { x: 1 }]);
+  expect(inputs).toEqual(Array(6).fill({ x: 1 }));
   const records = await recorded({ root: together(["a", { zero: 0 }]) });
   const again = attempt(world({ root: together(["a", { zero: -0 }]) }), records);
   await expect(again.result).rejects.toThrow(ReplayError);
@@ -191,8 +196,8 @@ async function diverging(before: Handler, now: Handler, host: (made: World) => W
   const first = attempt(host(world({ root: before })), [], run);
   await first.result;
   const again = world({ root: now });
-  // The root's open, and both steps of the call: a task that makes no call is closed at once.
-  const { result, settled } = attempt(host(again), first.journal.records.slice(0, 3), run);
+  // The root's open and entry, and both steps of the call: a task that makes no call is closed at once.
+  const { result, settled } = attempt(host(again), first.journal.records.slice(0, 4), run);
   const end = await ending(result);
   await settled;
   return { isStopped: end instanceof ReplayError, ran: again.ran };
@@ -224,7 +229,7 @@ it("names an input of more bytes than a number can count by the most that it can
   const { result, journal } = attempt(world({ root: sending("a", doubled(60)) }));
   await expect(result).rejects.toMatchObject({ code: "limit" });
   const refusal = { error: "limit", message: "Exceeded maxBytes", chargedBytes: Number.MAX_SAFE_INTEGER };
-  expect(JSON.parse(journal.issued[1] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a", refusal } });
+  expect(JSON.parse(journal.issued[2] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a", refusal } });
 });
 
 const conflicting = { fixed: 1 };

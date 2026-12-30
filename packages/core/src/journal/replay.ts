@@ -9,6 +9,7 @@ import {
   type JournalBodies,
   journalProtocol,
   type JournalStep,
+  type Recorded,
   ReplayError,
   type StepKind,
 } from "./port.js";
@@ -89,8 +90,8 @@ export class Replay {
   /** Take the next position, synchronously. `write` makes its body, and runs once every saved position is matched. */
   take<K extends StepKind>(
     step: Omit<JournalStep<K>, "protocol">,
-    write: () => Promise<JournalBodies[K]>,
-  ): Taken<JournalBodies[K]> {
+    write: (at: number) => Promise<JournalBodies[K]>,
+  ): Taken<Recorded<K>> {
     const isSaved = this.#journal.saved.has(this.#next);
     const body = this.#record({ protocol: journalProtocol, ...step }, write);
     // A failure stops the evaluation, also when nothing waits for this body.
@@ -110,10 +111,16 @@ export class Replay {
     }
   }
 
-  /** Stop, since the saved result of the call at `path` cannot be its own. */
-  refuse(path: string): never {
-    this.#stop(new ReplayError(`What a saved result was charged is not what its call costs: result of ${path}`));
+  /** Stop, since what is saved cannot be of this evaluation. */
+  refuse(reason: string): never {
+    this.#stop(new ReplayError(reason));
     throw cancelled();
+  }
+
+  /** Whether an earlier attempt saved more of the task at `path` than that it was called. */
+  hasStepsAfterOpen(path: string) {
+    const steps = [...this.#journal.saved.values()];
+    return steps.some(step => step.path.startsWith(path + "/") || (step.path === path && step.kind !== "open"));
   }
 
   /** The result of the evaluation, or else what stopped it, whatever a task made of that. */
@@ -129,7 +136,7 @@ export class Replay {
     return ended.value;
   }
 
-  async #record<K extends StepKind>(step: JournalStep<K>, write: () => Promise<JournalBodies[K]>) {
+  async #record<K extends StepKind>(step: JournalStep<K>, write: (at: number) => Promise<JournalBodies[K]>) {
     if (this.signal.aborted) {
       throw cancelled();
     }
@@ -137,7 +144,7 @@ export class Replay {
     try {
       const name = this.#journal.name(step);
       this.#match(position, name, step);
-      return await this.#journal.record(position, name, step, () => this.#write(write));
+      return await this.#journal.record(position, name, step, at => this.#write(() => write(at)));
     } catch (error) {
       this.#stop(error);
       throw cancelled();
@@ -145,7 +152,7 @@ export class Replay {
   }
 
   #match(position: number, name: string, { kind, path }: JournalStep) {
-    const saved = this.#journal.saved.get(position);
+    const saved = this.#journal.saved.get(position)?.name;
     if (saved === undefined) {
       return;
     }

@@ -15,12 +15,12 @@ import { repository } from "../../support/ref-workspace.js";
 const body = "try { return await tools.first({}); } catch { return {}; }";
 const list = "list desk.sentinel sentinel-1";
 
-const called = ["0 2", "1 2:3:0:open", "2 2:3:0/0:call"];
+const called = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
 
 /** What the run's time ends in: the policy as it is asked for time `asked`, or the source as it lists for time `listed`. */
 durableTest.for([
-  { when: "the policy is asked for what its sources listed", asked: 1, requests: [list], steps: ["0 2"] },
-  { when: "the policy fails at what its sources listed", asked: 1, isBroken: true, requests: [list], steps: ["0 2"] },
+  { when: "the policy is asked for what its sources listed", asked: 1, requests: [list], steps: ["0 3"] },
+  { when: "the policy fails at what its sources listed", asked: 1, isBroken: true, requests: [list], steps: ["0 3"] },
   { when: "the policy is asked before the source of a call", asked: 2, requests: [list], steps: called },
   { when: "the policy refuses a call", asked: 2, isRefused: true, requests: [list], steps: called },
   { when: "the source of a call lists", listed: 2, requests: [list, list], steps: called },

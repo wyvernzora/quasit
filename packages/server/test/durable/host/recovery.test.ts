@@ -41,10 +41,11 @@ const files = {
 };
 
 const whole = [
-  ...["0 2", "1 2:3:0:open", "2 2:3:0/0:open"],
-  ...["3 2:3:0/0/0:call", "4 2:3:0/0/0:result", "5 2:3:0/0/1:call", "6 2:3:0/0/1:result", "7 2:3:0/0:close"],
-  ...["8 2:3:0/1:call", "9 2:3:0/1:result"],
-  ...["10 2:3:0/2:open", "11 2:3:0/3:open", "12 2:3:0/2:close", "13 2:3:0/3:close", "14 2:3:0:close"],
+  ...["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:open", "4 3:4:0/0:enter"],
+  ...["5 3:4:0/0/0:call", "6 3:4:0/0/0:result", "7 3:4:0/0/1:call", "8 3:4:0/0/1:result", "9 3:4:0/0:close"],
+  ...["10 3:4:0/1:call", "11 3:4:0/1:result"],
+  ...["12 3:4:0/2:open", "13 3:4:0/3:open", "14 3:4:0/2:enter", "15 3:4:0/2:close"],
+  ...["16 3:4:0/3:enter", "17 3:4:0/3:close", "18 3:4:0:close"],
 ];
 
 /** All that the library stored of each step but when. */
@@ -55,20 +56,20 @@ async function storedOutputs(database: string, id: string) {
 }
 
 it.each([
-  { during: "the list before its first call", held: "list", saved: 4, made: [], open: { position: 3, path: "0/0/0" } },
+  { during: "the list before its first call", held: "list", saved: 6, made: [], open: { position: 5, path: "0/0/0" } },
   {
     during: "the second call of its child",
     held: "second",
-    saved: 6,
+    saved: 8,
     made: ["first", "second"],
-    open: { position: 5, path: "0/0/1" },
+    open: { position: 7, path: "0/0/1" },
   },
   {
     during: "the call after its child",
     held: "third",
-    saved: 9,
+    saved: 11,
     made: ["first", "second", "third"],
-    open: { position: 8, path: "0/1" },
+    open: { position: 10, path: "0/1" },
   },
 ])("a run killed during $during ends as interrupted and makes no call", async ({ held, saved, made, open }) => {
   const stored = await hostedDatabase();
@@ -98,18 +99,18 @@ it.each([
 });
 
 it.each([
-  { after: "its discovery", next: "first", saved: 3, made: [], step: { first: "refused", second: "refused" } },
+  { after: "its discovery", next: "first", saved: 5, made: [], step: { first: "refused", second: "refused" } },
   {
     after: "a call of its child",
     next: "second",
-    saved: 5,
+    saved: 7,
     made: ["first"],
     step: { first: "answered", second: "refused" },
   },
   {
     after: "the close of its child",
     next: "third",
-    saved: 8,
+    saved: 10,
     made: ["first", "second"],
     step: { first: "answered", second: "answered" },
   },
@@ -131,7 +132,7 @@ it.each([
   const last = [{ n: 10 }, { n: 20 }];
   await expect(hostedOutput(later, run.id)).resolves.toEqual({ step, third: "refused", last });
   expect(calls(desk)).toEqual(made);
-  expect(await recordedStep(database, run.id, 7, { kind: "close", path: "0/0" })).toMatchObject({ output: step });
+  expect(await recordedStep(database, run.id, 9, { kind: "close", path: "0/0" })).toMatchObject({ output: step });
   expect(await outline(database, run.id)).toEqual(whole);
   expect((await storedOutputs(database, run.id)).slice(0, saved)).toEqual(before);
 });

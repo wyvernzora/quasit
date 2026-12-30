@@ -37,6 +37,14 @@ export interface RunClock {
   within(ms: number): RunClock;
 }
 
+/** What a run's records are timed by, in whole milliseconds since the epoch. */
+export interface RunTimes {
+  /** What the system clock said as the attempt began and what has passed since, so that no change of it counts. */
+  readonly now: () => number;
+  /** When the run's time is over. The same at every attempt, unless an operator's resume starts that time anew. */
+  readonly deadlineAt: number;
+}
+
 /** Node fires a longer timer at once. */
 const longestTimerMs = 2 ** 31 - 1;
 
@@ -53,12 +61,17 @@ export function runClock(
   { hostMs, rootTaskMs }: RunTimeouts,
   time: TimeSource = systemTime,
   { wallMs, monotonicMs }: Moment = momentNow(time),
-): RunClock {
+): RunClock & RunTimes {
   if (![claimedAt, capAt, hostMs, rootTaskMs, wallMs].every(isWholeMs)) {
     throw new Error("The time of a run is not in whole milliseconds");
   }
   const durationMs = Math.min(capAt - claimedAt, hostMs, rootTaskMs);
-  return countdown(Math.min(durationMs, claimedAt + durationMs - wallMs), monotonicMs, time);
+  const deadlineAt = claimedAt + durationMs;
+  return {
+    ...countdown(Math.min(durationMs, deadlineAt - wallMs), monotonicMs, time),
+    now: () => wallMs + Math.floor(time.monotonic()) - monotonicMs,
+    deadlineAt,
+  };
 }
 
 /** What a run ends with once its time is over, as it does when core's own is. */

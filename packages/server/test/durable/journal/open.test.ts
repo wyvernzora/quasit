@@ -8,6 +8,7 @@ import { evaluateRun, type Journal, type Json, type JournalStep, limitsFor } fro
 import { stepNames } from "../../../dist/durable/step-name.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { builtRing } from "../../support/durable/built-ring.ts";
+import { savedBody } from "../../support/durable/forged.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { withJournal } from "../../support/durable/recording.ts";
 import { durableTest } from "../../support/durable/test.ts";
@@ -19,9 +20,9 @@ function steppedJournal() {
   const journal: Journal = {
     saved: new Map(),
     name: step => JSON.stringify(step),
-    record: (_position, _name, step, write) => {
+    record: async (_position, _name, step, write) => {
       steps.push(step);
-      return write();
+      return { ...(await write(0)), at: 0 };
     },
   };
   return { steps, journal };
@@ -36,7 +37,17 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
   const { steps, journal } = steppedJournal();
   const output = await evaluateRun(host, run, journal).result;
   expect(steps.map(({ kind, path }) => `${kind} ${path}`)).toEqual([
-    ...["open 0", "open 0/0", "result 0/0", "open 0/1", "open 0/1/0", "result 0/1/0", "close 0/1"],
+    ...[
+      "open 0",
+      "enter 0",
+      "open 0/0",
+      "result 0/0",
+      "open 0/1",
+      "enter 0/1",
+      "open 0/1/0",
+      "result 0/1/0",
+      "close 0/1",
+    ],
     ...["open 0/2", "result 0/2", "close 0"],
   ]);
 
@@ -44,7 +55,7 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
     expect(await evaluateRun(host, run, recorded).result).toEqual(output);
   });
   const nameOf = stepNames({ keys: builtRing, keyId: "fake", lineage: id, maxBytes: 100_000 });
-  const names = ["2:discovery", ...steps.map(step => nameOf({ epoch: 2, ...step }))];
+  const names = ["3:discovery", ...steps.map(step => nameOf({ epoch: 3, ...step }))];
   expect(await storedSteps(database, id)).toEqual(names.map((name, step) => [step, name]));
 });
 
@@ -71,23 +82,27 @@ durableTest("a journal records nothing outside its own run", async ({ durable: {
   await run;
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(database, id)).toEqual([
-    [0, "2:discovery"],
+    [0, "3:discovery"],
     [1, "outer"],
   ]);
-  expect(await storedSteps(database, other)).toEqual([[0, "2:discovery"]]);
+  expect(await storedSteps(database, other)).toEqual([[0, "3:discovery"]]);
 });
 
-durableTest("a record says when its call was issued, however late it is written", async () => {
-  await withJournal(randomUUID(), async journal => {
-    const before = Date.now();
-    const write = async () => {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      return { name: "a", driver: "host", input: {} };
+durableTest("a step says when it was issued by the clock of its journal, however late it is written", async () => {
+  const id = randomUUID();
+  let now = 5_000;
+  const record = async (journal: Journal) => {
+    now = 6_000;
+    const write = () => {
+      now = 9_000;
+      return Promise.resolve({ name: "a", driver: "host", input: {} });
     };
     const body = await journal.record(0, journal.name(step), step, write);
-    expect((body as { at?: number }).at).toBeLessThan(before + 500);
-    expect(body).toMatchObject({ name: "a", driver: "host", input: {} });
-  });
+    expect(body).toEqual({ name: "a", driver: "host", input: {}, at: 6_000 });
+  };
+  await withJournal(id, record, () => now);
+  const discovery = await savedBody({ id, step: 0, head: { kind: "discovery", path: "0" } });
+  expect(discovery).toEqual({ at: 5_000, listing: [] });
 });
 
 durableTest("a record that cannot be sealed fails with nothing but its code", async () => {

@@ -36,7 +36,7 @@ async function serverHolding(database: string, task: string) {
 async function serverInSecondTool(database: string) {
   const server = await serverHolding(database, "root");
   await expect.poll(() => executed(database, "one"), patience).toEqual(beforeSecond);
-  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(9);
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(11);
   return server;
 }
 
@@ -47,7 +47,7 @@ async function killedBetweenCalls(database: string) {
   await server.ask("ready");
   await hold(database, "one before second");
   await server.ask("start", "one", { input: await envelopeOf("one", "root", { text: "a" }) });
-  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(8);
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(10);
   await server.kill();
   expect(await executed(database, "one")).toEqual(answered);
   await release(database, "one before second");
@@ -69,8 +69,8 @@ it("a run killed between two calls goes on with the second and ends as one that 
   expect(output).toEqual({ text: "a", answers });
   expect(await executed(database, "one")).toEqual(beforeSecond);
   const steps = await storedSteps(database, "one");
-  expect(steps).toHaveLength(11);
-  expect(steps.slice(0, 8)).toEqual(saved);
+  expect(steps).toHaveLength(13);
+  expect(steps.slice(0, 10)).toEqual(saved);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "root", { text: "a" }) });
   expect(await outputOf("two", await next.ask("result", "two"))).toEqual(output);
@@ -81,10 +81,10 @@ async function killedWithGap(database: string) {
   const server = await serverHolding(database, "parallel");
   const saved = async () => (await storedSteps(database, "one")).map(([step]) => step);
   await expect.poll(() => executed(database, "one"), patience).toEqual(["first", "second"]);
-  // The discovery and the root's open, then an open and a result of each call.
-  await expect.poll(saved, patience).toEqual([0, 1, 2, 3, 4, 6]);
+  // The discovery and the root's open and entry, then an open and a result of each call.
+  await expect.poll(saved, patience).toEqual([0, 1, 2, 3, 4, 5, 7]);
   await server.kill();
-  expect(await saved()).toEqual([0, 1, 2, 3, 4, 6]);
+  expect(await saved()).toEqual([0, 1, 2, 3, 4, 5, 7]);
   await release(database, "one");
 }
 
@@ -97,7 +97,7 @@ it("a run killed with a gap in what it saved ends as interrupted, and other runs
   expect(await next.ask("events")).toEqual(["threw SafeFailure: run_interrupted"]);
   expect(await executed(database, "one")).toEqual(["first", "second"]);
   expect(await storedSteps(database, "one")).toEqual(saved);
-  expect(await interruptions(database, "one")).toEqual([{ position: 4, path: "0/1", count: 2 }]);
+  expect(await interruptions(database, "one")).toEqual([{ position: 5, path: "0/1", count: 2 }]);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "parallel", { text: "a" }) });
   expect(await outputOf("two", await next.ask("result", "two"))).toEqual({ text: "a", answers: together });
@@ -111,7 +111,7 @@ it("a run whose call changed stops before any new tool, though its task goes on,
   expect(await executed(database, "one")).toEqual(answered);
   // The run ended only once its task had.
   expect(await next.ask("events")).toEqual(["disposed root", "threw SafeFailure: internal"]);
-  const reason = "The evaluation differs from its journal at position 1: open of 0/0";
+  const reason = "The evaluation differs from its journal at position 2: open of 0/0";
   const line = { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId: "one", reason };
   await expect.poll(() => next.output(), patience).toContain(JSON.stringify(line));
   expect(await interruptions(database, "one")).toEqual([]);
@@ -136,10 +136,10 @@ it.each([
 it("a saved result that holds another call's ends the run as unreadable", async () => {
   const database = randomName("quasit_test");
   await killedBetweenCalls(database);
-  // Steps 3 and 6 are the results of the calls of `first` and `inner`.
-  const moved = "(SELECT output FROM dbos.operation_outputs WHERE function_id = 6)";
+  // Steps 4 and 8 are the results of the calls of `first` and `inner`.
+  const moved = "(SELECT output FROM dbos.operation_outputs WHERE function_id = 8)";
   const { rowCount } = await asAdmin(
-    `UPDATE dbos.operation_outputs SET output = ${moved} WHERE function_id = 3 AND function_name LIKE '%:0/0:result:%'`,
+    `UPDATE dbos.operation_outputs SET output = ${moved} WHERE function_id = 4 AND function_name LIKE '%:0/0:result:%'`,
     database,
   );
   expect(rowCount).toBe(1);
@@ -151,7 +151,7 @@ it("a saved result that holds another call's ends the run as unreadable", async 
 it("a run cancelled while its task makes no call stays cancelled, and its next call is not made", async () => {
   const database = randomName("quasit_test");
   const server = await serverHolding(database, "waiting");
-  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(2);
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(3);
   await server.ask("cancel", "one");
   await release(database, "one");
   await expect.poll(() => server.ask("events"), patience).toHaveLength(2);
@@ -192,14 +192,14 @@ it("a close stops the call under way and leaves the run pending until the next l
   expect(await storedRun(database, "one")).toMatchObject({ status: "PENDING", completed_at: null });
   // Its tasks ended, and the run itself threw nothing.
   expect(await server.ask("events")).toEqual(["disposed nested", "disposed root"]);
-  expect(await storedSteps(database, "one")).toHaveLength(9);
+  expect(await storedSteps(database, "one")).toHaveLength(11);
   expect(server.output()).not.toContain("run not evaluated");
   await server.kill();
   await release(database, "one");
   const next = await relaunched(database);
   await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
   expect(await executed(database, "one")).toEqual([...beforeSecond, "second stopped"]);
-  expect(await interruptions(database, "one")).toEqual([{ position: 8, path: "0/2", count: 1 }]);
+  expect(await interruptions(database, "one")).toEqual([{ position: 10, path: "0/2", count: 1 }]);
 });
 
 durableTest("a run over its limit fails as that, also when its own input is", async ({ durable }) => {

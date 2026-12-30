@@ -1,6 +1,6 @@
 import { createHmac, hkdfSync } from "node:crypto";
 
-import type { Json, JournalStep } from "@quasit/core";
+import type { Json, JournalStep, SavedStep } from "@quasit/core";
 
 import { encodeJson } from "./encode-json.js";
 import { type NamedStep, stepTags } from "./interruption/scan.js";
@@ -16,6 +16,7 @@ const isVersion = (value: number) => Number.isSafeInteger(value) && value >= 1;
 /** What a name says of its step, and what that is. */
 const tagsInNames = {
   open: stepTags.taskOpen,
+  enter: stepTags.taskEnter,
   close: stepTags.taskClose,
   call: stepTags.leafOpen,
   result: stepTags.leafResult,
@@ -24,6 +25,7 @@ const tagsInNames = {
 type TagInName = keyof typeof tagsInNames;
 
 const isTag = (tag: unknown): tag is TagInName => typeof tag === "string" && Object.hasOwn(tagsInNames, tag);
+const kindOf = (tag: TagInName) => (tag === "call" ? "open" : tag);
 const tagOf = ({ kind, subject }: JournalStep): TagInName => (kind === "open" && subject.leaf ? "call" : kind);
 
 export type StepSubject = JournalStep["subject"];
@@ -104,4 +106,10 @@ export function decodeStepName(name: string): NamedStep | undefined {
     return undefined;
   }
   return { epoch, protocol, path, tag: tagsInNames[tag], digest };
+}
+
+/** A saved step as core's journal has it. Nothing for a name that `decodeStepName` does not read. */
+export function savedStepOf(name: string): SavedStep | undefined {
+  const [, , , path = "", tag] = nameRule.exec(name) ?? [];
+  return decodeStepName(name) && isTag(tag) ? { name, path, kind: kindOf(tag) } : undefined;
 }

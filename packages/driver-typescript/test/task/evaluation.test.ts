@@ -73,10 +73,12 @@ test("the journal holds a nested task's calls between its open and its close", a
   expect(output).toEqual({ child: { id: 1 }, own: { id: 2 } });
   expect(outline(records)).toEqual([
     "open 0",
+    "enter 0",
     // Both calls were issued before either began.
     "open 0/0",
     "open 0/1",
     "result 0/1",
+    "enter 0/0",
     "open 0/0/0",
     "result 0/0/0",
     "close 0/0",
@@ -84,7 +86,7 @@ test("the journal holds a nested task's calls between its open and its close", a
   ]);
 });
 
-// Ten evaluations, each with a worker of its own.
+// Eleven evaluations, each with a worker of its own.
 test("a repeated task makes only the calls that its journal has no result of", { timeout: 45_000 }, async () => {
   const source = `export default async (_, { tools }) => {
     const first = await tools.read({ id: 1 });
@@ -93,7 +95,7 @@ test("a repeated task makes only the calls that its journal has no result of", {
   const root = task("root", source, { tools });
   const { output, records } = await evaluate([root], reader().host);
   expect(output).toEqual({ replies: [{ id: 1 }, { id: 2 }, { id: 3 }] });
-  expect(records).toHaveLength(8);
+  expect(records).toHaveLength(9);
   for (let saved = records.length; saved >= 0; saved--) {
     const { ran, host } = reader();
     const again = await evaluate([root], host, records.slice(0, saved));

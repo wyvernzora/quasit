@@ -11,7 +11,10 @@ const boundMs = 4000;
 const emptyJournal: Journal = {
   saved: new Map(),
   name: step => JSON.stringify(step),
-  record: (_position, _name, _step, write) => write(),
+  async record(_position, _name, _step, write) {
+    const at = Date.now();
+    return { ...(await write(at)), at };
+  },
 };
 
 /** Evaluate a task against an empty journal. */

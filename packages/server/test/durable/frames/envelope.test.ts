@@ -23,7 +23,7 @@ it("an envelope opens without its run's limits being known, however low they are
 });
 
 it("an envelope of the earlier version does not open", async () => {
-  expect(frameVersion).toBe(5);
+  expect(frameVersion).toBe(6);
   const place = { lineage: "run-1", path: "0", kind: "envelope", version: frameVersion };
   const text = envelopeText(body);
   const seal = (version: number) => sealRecord(text, { ...place, version }, { keys: fakeRing, maxBytes: 10_000 });

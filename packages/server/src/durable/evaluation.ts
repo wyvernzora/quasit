@@ -8,7 +8,7 @@ import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
 import { sealFrame } from "./frames/seal.js";
 import { type Conditions, settle, type Stoppable } from "./host/attempt.js";
-import { momentNow, refuseOver, runClock, type TimeSource } from "./host/clock.js";
+import { momentNow, refuseOver, runClock, type RunTimes, type TimeSource } from "./host/clock.js";
 import { checkInTime } from "./host/ownership.js";
 import { answeredSteps } from "./interruption/veto.js";
 import { ceilingsFor } from "./journal/ceilings.js";
@@ -67,9 +67,10 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       lineOf = failureLine;
       const steps = await answeredSteps(id, db, reading);
       lineOf = preparationLine;
-      const run = { envelope, ...(await load(reading)) };
+      const loaded = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
-      const clock = runClock(runTime, await timeoutsOf(run), time, enteredAt);
+      const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
+      const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt };
       await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
@@ -92,9 +93,9 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
   };
 }
 
-type Run = Pick<PreparedRun, "envelope"> & LoadedRun;
+interface Run extends Pick<PreparedRun, "envelope">, LoadedRun, RunTimes {}
 
-async function timeoutsOf({ envelope, tasks }: Run) {
+async function timeoutsOf({ envelope, tasks }: Pick<Run, "envelope" | "tasks">) {
   const hostMs = envelope.limits.timeoutMs;
   const root = (await tasks.snapshot()).tasks.get(envelope.task);
   return { hostMs, rootTaskMs: root?.manifest.limits?.timeoutMs ?? hostMs };
@@ -109,7 +110,7 @@ interface Attempt extends Conditions {
   readonly storing: Storing;
 }
 
-async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Attempt) {
+async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt }: Run, attempt: Attempt) {
   const { id, keys, keyId, steps, storing, closing, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
@@ -119,11 +120,15 @@ async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Att
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
-  const recording = { id, keys, keyId, maxBytes, steps, storing };
+  const recording = { id, keys, keyId, maxBytes, steps, storing, now };
   const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
     (signal, stop) =>
-      evaluateRun({ ...hostOf(discovery.listing, { ...attempt, stop }), tasks, limits }, { ...run, signal }, journal),
+      evaluateRun(
+        { ...hostOf(discovery.listing, { ...attempt, stop }), tasks, limits },
+        { ...run, signal, deadlineAt },
+        journal,
+      ),
     { closing, revoke, clock },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };

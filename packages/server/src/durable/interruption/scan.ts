@@ -4,9 +4,10 @@ import type { UnansweredCalls } from "../../store/interruptions/store.js";
 import { maxNameBytes } from "../journal/ceilings.js";
 import { pathPattern } from "../path.js";
 
-/** What a step is to its call. A task's open and close span the steps of its calls, a leaf's open and result are adjacent. */
+/** What a step is to its call. A task's open, entry and close span the steps of its calls, a leaf's open and result are adjacent. */
 export const stepTags = {
   taskOpen: "task-open",
+  taskEnter: "task-enter",
   taskClose: "task-close",
   leafOpen: "leaf-open",
   leafResult: "leaf-result",

@@ -1,18 +1,18 @@
-import { type Journal, journalProtocol, ReplayError } from "@quasit/core";
+import { type Journal, journalProtocol, ReplayError, type SavedStep } from "@quasit/core";
 
 import type { FrameBodies, FrameKind, Listing } from "../frames/kinds.js";
 import type { FrameHead, FrameSealing } from "../frames/seal.js";
 import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
-import { decodeStepName, stepNames } from "../step-name.js";
+import { decodeStepName, savedStepOf, stepNames } from "../step-name.js";
 import type { Storing } from "../workflow.js";
 
 import { ceilingsFor } from "./ceilings.js";
 import { recordFrame } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
-const stepEpoch = 2;
+const stepEpoch = 3;
 
 /** The first step of every run. Core's position `n` is the library's step `n + 1`. */
 const discoveryName = `${String(stepEpoch)}:discovery`;
@@ -38,20 +38,22 @@ export interface RunRecording {
   /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
   readonly discover: () => Promise<readonly Listing[]>;
   readonly storing: Storing;
+  /** Whole milliseconds since the epoch, by which each step is timed. */
+  readonly now: () => number;
 }
 
 /**
  * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, storing }: RunRecording) {
+export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, storing, now }: RunRecording) {
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
   const ceilings = ceilingsFor(maxBytes);
   const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
-  const discoveredAt = Date.now();
+  const discoveredAt = now();
   const recordNew = refusingRepeats(steps, sealing, storing);
   const discovery = await recordNew(0, discoveryName, { kind: "discovery", path: "0" }, async () => ({
     at: discoveredAt,
@@ -59,13 +61,13 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
   }));
   const { guard, revoke } = whileOwned();
   const journal: Journal = {
-    saved: new Map([...steps].filter(([step]) => step !== 0).map(([step, name]) => [step - 1, name])),
+    saved: savedByCore(steps),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
     record: (position, name, { kind, path }, write) =>
       guard(() => {
         // Now, since the write waits for the call's turn.
-        const at = Date.now();
-        const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
+        const at = now();
+        const timed = async () => ({ ...(await write(at)), at }) as FrameBodies[typeof kind];
         return recordNew(position + 1, name, { kind, path }, timed);
       }),
   };
@@ -76,6 +78,20 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
     /** Refuse every later record: another attempt may own the run now. One under way goes on. */
     revoke,
   };
+}
+
+/** The saved steps but the discovery, by core's positions. */
+function savedByCore(steps: ReadonlyMap<number, string>) {
+  const saved = new Map<number, SavedStep>();
+  for (const [step, name] of steps) {
+    const one = savedStepOf(name);
+    if (one) {
+      saved.set(step - 1, one);
+    } else if (step !== 0) {
+      throw new ReplayError(`The saved step ${String(step)} is not one of this server's`);
+    }
+  }
+  return saved;
 }
 
 /**

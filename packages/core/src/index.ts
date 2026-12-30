@@ -36,7 +36,7 @@ export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from 
 export { limitsFor } from "./budget/limits.js";
 export { evaluateRun, type EvaluatedRun, type EvaluationHandle, type EvaluationHost } from "./engine/evaluate.js";
 export { type Journal, type JournalBodies, journalProtocol, type JournalStep, ReplayError } from "./journal/port.js";
-export type { CallOpening, CallOutcome, CallResult, Refusal } from "./journal/port.js";
+export type { CallOpening, CallOutcome, CallResult, Recorded, Refusal, SavedStep } from "./journal/port.js";
 export type { Answer, CallMode, TestPlan } from "./test-run/plan.js";
 export { compileContract, type EdgeDecorator, type ToolPolicy, type ToolTarget } from "./bind/tools.js";
 export { type BindingCheck, type BindingChecks, checkBindings } from "./bind/check.js";

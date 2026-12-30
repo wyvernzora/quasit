@@ -33,6 +33,8 @@ it.each([
   expect(clock.remainingMs()).toBe(1);
   monotonic.advance(1);
   expect(clock.remainingMs()).toBe(0);
+  expect(clock.now()).toBe(claimedAt + duration);
+  expect(clock.deadlineAt).toBe(claimedAt + duration);
   const remainingAt = (now: number) => runClock(time, timeouts, clocks(now).source).remainingMs();
   expect(remainingAt(claimedAt + duration - 1)).toBe(1);
   expect(remainingAt(claimedAt + duration)).toBe(0);

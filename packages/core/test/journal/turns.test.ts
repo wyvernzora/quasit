@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import { codes, ReplayError } from "@quasit/core";
 
-import { attempt, ending, hostTool, memoryJournal, attemptOn, only, outline } from "../support/journal.js";
+import { attempt, beyond, ending, hostTool, memoryJournal, attemptOn, only, outline } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
 import { type Handler, task } from "../support/test-run.js";
 
@@ -32,7 +32,7 @@ it("starts a call only when its open is durable", async () => {
     ...memory,
     async record(position, name, step, write) {
       const body = await memory.record(position, name, step, write);
-      if (position === 1) {
+      if (position === 2) {
         asked.resolve(undefined);
         await store.promise;
       }
@@ -54,11 +54,11 @@ it("makes nothing new while something saved was not issued again, and stops when
   // Saved is a call that this evaluation never makes, and nothing of those it does make.
   const records = await recorded({ root: together(["a", {}], ["b", {}], ["c", {}]) });
   const again = world({ root: together(["a", {}], ["b", {}]) });
-  const { result, settled, journal } = attempt(again, only(records, 0, 5, 6));
+  const { result, settled, journal } = attempt(again, only(records, 0, 1, 6, 7));
   expect(await ending(result)).toBeInstanceOf(ReplayError);
   await settled;
   expect(again.ran).toEqual([]);
-  expect(journal.records).toHaveLength(3);
+  expect(journal.records).toHaveLength(4);
 });
 
 it("compares a call issued later in the same turn before it makes an earlier one", async () => {
@@ -69,7 +69,7 @@ it("compares a call issued later in the same turn before it makes an earlier one
     return { out: await Promise.all([a, call("b", { id: 2 })]) };
   };
   const again = world({ root });
-  const { result, settled } = attempt(again, only(records, 0, 3));
+  const { result, settled } = attempt(again, only(records, 0, 1, 4));
   await expect(result).rejects.toThrow(ReplayError);
   await settled;
   expect(again.ran).toEqual([]);
@@ -83,7 +83,7 @@ it("does not take a call that nobody can answer yet for work that is done", asyn
     return new Promise(() => undefined);
   };
   const again = world({ root });
-  const { result } = attempt(again, only(records, 0, 1, 3));
+  const { result } = attempt(again, only(records, 0, 1, 2, 4));
   expect(await ending(result)).toBeInstanceOf(ReplayError);
   expect(again.ran).toEqual([]);
 });
@@ -94,9 +94,16 @@ it("enters a saved child behind an unsaved call to match what the child issued",
     child: (async ({ call }) => ({ b: await call("b", { id }), c: await call("c", {}) })) satisfies Handler,
   });
   const records = await recorded(handlers(1));
-  // The open of the root, that of the child, and in it `b` with its result.
-  const saved = only(records, 0, 3, 4, 5);
-  expect(outline(saved)).toEqual(["0 open 0", "3 open 0/1", "4 open 0/1/0", "5 result 0/1/0 succeeded"]);
+  // The root, the child, and in it `b` with its result.
+  const saved = only(records, 0, 1, 4, 5, 6, 7);
+  expect(outline(saved)).toEqual([
+    "0 open 0",
+    "1 enter 0",
+    "4 open 0/1",
+    "5 enter 0/1",
+    "6 open 0/1/0",
+    "7 result 0/1/0 succeeded",
+  ]);
   const again = world(handlers(1));
   const { result, journal } = attempt(again, saved);
   await expect(result).resolves.toEqual({ out: [{ a: 1 }, { b: { b: 1 }, c: { c: 1 } }] });
@@ -120,19 +127,22 @@ it("lets another task go on while one waits for something new, and stops when no
   const journal = memoryJournal(await recorded(handlers));
   expect(outline(journal.records)).toEqual([
     "0 open 0",
-    "1 open 0/0",
-    "2 open 0/1",
-    "3 open 0/0/0",
-    "4 result 0/0/0 succeeded",
-    "5 close 0/0 succeeded",
-    "6 open 0/1/0",
-    "7 result 0/1/0 succeeded",
-    "8 close 0/1 succeeded",
-    "9 close 0 succeeded",
+    "1 enter 0",
+    "2 open 0/0",
+    "3 open 0/1",
+    "4 enter 0/0",
+    "5 open 0/0/0",
+    "6 result 0/0/0 succeeded",
+    "7 close 0/0 succeeded",
+    "8 enter 0/1",
+    "9 open 0/1/0",
+    "10 result 0/1/0 succeeded",
+    "11 close 0/1 succeeded",
+    "12 close 0 succeeded",
   ]);
-  // As if both had run at once: `other` had issued `b` right after `child` issued `a`, of which nothing was saved.
-  const moved = only(journal.records, 6, 7).map(record => ({ ...record, position: record.position - 1 }));
-  const saved = [...only(journal.records, 0, 1, 2), ...moved];
+  // As if both had run at once: `other` was entered right after `child` issued `a`, of which nothing was saved.
+  const moved = only(journal.records, 8, 9, 10).map(record => ({ ...record, position: record.position - 1 }));
+  const saved = [...only(journal.records, 0, 1, 2, 3, 4), ...moved];
   const again = world(handlers);
   await expect(attempt(again, saved).result).resolves.toEqual({
     out: [{ out: [{ a: 1 }] }, { out: [{ b: 1 }] }],
@@ -140,7 +150,7 @@ it("lets another task go on while one waits for something new, and stops when no
   expect(again.ran).toEqual(["a"]);
   // With something more that neither of them issues.
   const lacking = world(handlers);
-  const stopped = attempt(lacking, [...saved, { position: 99, name: "more", body: "{}" }]);
+  const stopped = attempt(lacking, [...saved, beyond(99)]);
   expect(await ending(stopped.result)).toBeInstanceOf(ReplayError);
   expect(lacking.ran).toEqual([]);
 });
@@ -148,8 +158,8 @@ it("lets another task go on while one waits for something new, and stops when no
 it("lets others go on when a task ended whose close is not saved", async () => {
   const handlers = { root: together(["child", {}], ["other", {}]), other: together(["b", {}]) };
   const records = await recorded(handlers);
-  // Positions: open 0, open child, open other, close child, open b, result b.
-  const saved = only(records, 0, 1, 2, 4, 5);
+  // Positions: open 0, enter 0, open child, open other, enter child, close child, enter other, open b, result b.
+  const saved = only(records, 0, 1, 2, 3, 4, 6, 7, 8);
   const again = world(handlers);
   const { result, journal } = attempt(again, saved);
   await expect(result).resolves.toEqual({ out: [{ ran: "child" }, { out: [{ b: 1 }] }] });
@@ -163,9 +173,15 @@ it("answers a refusal of a tool that was not granted in its turn, without a posi
     return { refused, a: await call("a", {}) };
   };
   const records = await recorded({ root });
-  expect(outline(records)).toEqual(["0 open 0", "1 open 0/1", "2 result 0/1 succeeded", "3 close 0 succeeded"]);
+  expect(outline(records)).toEqual([
+    "0 open 0",
+    "1 enter 0",
+    "2 open 0/1",
+    "3 result 0/1 succeeded",
+    "4 close 0 succeeded",
+  ]);
   const again = world({ root });
-  await expect(attempt(again, records.slice(0, 3)).result).resolves.toEqual({
+  await expect(attempt(again, records.slice(0, 4)).result).resolves.toEqual({
     refused: { code: codes.tool },
     a: { a: 1 },
   });
@@ -199,10 +215,10 @@ it("stops when a task has returned while its child waits for something saved tha
     return call("b", {});
   };
   const records = await recorded({ root });
-  // All but the child's close, at position 4.
-  const saved = only(records, 0, 1, 2, 3, 5);
-  expect(outline(records)[4]).toBe("4 close 0/0 succeeded");
-  for (const more of [[], [{ position: 99, name: "more", body: "{}" }]]) {
+  // All but the child's close, at position 6.
+  const saved = only(records, 0, 1, 2, 3, 4, 5, 7);
+  expect(outline(records)[6]).toBe("6 close 0/0 succeeded");
+  for (const more of [[], [beyond(99)]]) {
     const again = world({ root });
     const { result, settled } = attempt(again, [...saved, ...more]);
     expect(await ending(result)).toBeInstanceOf(ReplayError);
@@ -214,10 +230,10 @@ it("stops when a task has returned while its child waits for something saved tha
 it("lets the children that waited be closed after their caller has returned", async () => {
   const other = together(["b", {}]);
   const records = await recorded({ root: together(["child", {}], ["child", {}], ["other", {}]), other });
-  // All but the closes of the two, at positions 4 and 5, and that of the root.
+  // All but the closes of the two, at positions 6 and 8, and that of the root.
   const root: Handler = ({ call }) => Promise.race([call("child", {}), call("child", {}), call("other", {})]);
   const again = world({ root, other });
-  const { result, journal } = attempt(again, only(records, 0, 1, 2, 3, 6, 7, 8));
+  const { result, journal } = attempt(again, only(records, 0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12));
   expect(await ending(result)).toEqual({ out: [{ b: 1 }] });
   expect(outline(journal.records)).toEqual(outline(records));
   expect(again.ran).toEqual([]);
@@ -231,18 +247,18 @@ it("does not begin what a child waited for once the child's caller has returned"
   const first = attempt({ ...world(handlers), revisions });
   await first.result;
   // As if both had run at once: what `other` did comes right after the open of `third`, which was not saved.
-  const moved = only(first.journal.records, 6, 7, 8).map(one => ({ ...one, position: one.position - 2 }));
+  const moved = only(first.journal.records, 9, 10, 11, 12).map(one => ({ ...one, position: one.position - 3 }));
   const root: Handler = ({ call }) => Promise.race([call("child", {}), call("other", {})]);
-  const saved = [...only(first.journal.records, 0, 1, 2), ...moved];
+  const saved = [...only(first.journal.records, 0, 1, 2, 3, 4), ...moved];
   const { result, journal, opened } = attempt({ ...world({ ...handlers, root }), revisions }, saved);
   expect(await ending(result)).toEqual({ out: [{ b: 1 }] });
   expect(opened).toEqual(["root", "child", "other"]);
   expect(outline(journal.records).slice(-3)).toEqual([
-    "7 close 0/0/0 cancelled",
-    "8 close 0/0 cancelled",
-    "9 close 0 succeeded",
+    "10 close 0/0/0 cancelled",
+    "11 close 0/0 cancelled",
+    "12 close 0 succeeded",
   ]);
-  expect(journal.issued[7]).toContain("Invocation cancelled");
+  expect(journal.issued[10]).toContain("Invocation cancelled");
 });
 
 it("takes no notice of a report while none of the task's own calls is unanswered", async () => {
@@ -253,7 +269,7 @@ it("takes no notice of a report while none of the task's own calls is unanswered
     return reply;
   };
   const records = await recorded({ root: early });
-  for (const saved of [[], records.slice(0, 3)]) {
+  for (const saved of [[], records.slice(0, 4)]) {
     const { result } = attempt({ ...world({ root: early }), reports: false }, saved);
     expect(await ending(result)).toEqual({ a: 1 });
   }
@@ -278,15 +294,15 @@ it("takes a report while a call of the task is under way, though none of them wa
     child: (async ({ call }) => ({ a: await call("a", {}), c: await call("c", {}) })) satisfies Handler,
     other: twice,
   };
-  const records = await recorded(handlers);
-  // As if both had run at once: the first `b` was issued right after `a`, of which nothing was saved.
-  const moved = records
-    .filter(({ name }) => name.includes('"path":"0/1/0"'))
-    .map(one => ({ ...one, position: one.position - 3 }));
-  const saved = [...only(records, 0, 1, 2), ...moved];
-  expect(outline(saved).slice(3)).toEqual(["5 open 0/1/0", "6 result 0/1/0 succeeded"]);
-  // `other` runs out of time while `a` is under way, and the root then waits for `child` alone.
   const revisions = family.map(one => (one.manifest.name === "other" ? limited(one, { timeoutMs: 250 }) : one));
+  const first = attempt({ ...world(handlers), revisions });
+  await first.result;
+  const { records } = first.journal;
+  // As if both had run at once: the first `b` was issued right after `a`, of which nothing was saved.
+  const moved = only(records, 10, 11, 12).map(one => ({ ...one, position: one.position - 3 }));
+  const saved = [...only(records, 0, 1, 2, 3, 4), ...moved];
+  expect(outline(saved).slice(5)).toEqual(["7 enter 0/1", "8 open 0/1/0", "9 result 0/1/0 succeeded"]);
+  // `other` runs out of time while `a` is under way, and the root then waits for `child` alone.
   const slow = hostTool("t/a", () => setTimeout(500, {}));
   const made = world(handlers);
   const again = { ...made, revisions, tools: [slow, ...(made.tools ?? []).slice(1)] };
@@ -305,7 +321,7 @@ it("does not begin a call of a task past its deadline, though its driver still r
   const revisions = family.map(one => limited(one, { timeoutMs: 300 }));
   const { result, journal } = attempt({ ...made, revisions, tools: [slow, ...(made.tools ?? []).slice(1)] });
   await expect(result).rejects.toMatchObject({ code: codes.timeout });
-  expect(outline(journal.records).slice(-2)).toEqual(["4 result 0/1 cancelled", "5 close 0 failed"]);
+  expect(outline(journal.records).slice(-2)).toEqual(["5 result 0/1 cancelled", "6 close 0 failed"]);
 });
 
 it("does not begin a call again that was cancelled because its task had returned", async () => {
@@ -332,7 +348,7 @@ it("repeats a run of more than ten calls in the order of their numbers", async (
     const records = await recorded({ root });
     const out = calls.map((_, index) => ({ a: index + 1 }));
     expect(JSON.parse(records.at(-1)?.body ?? "")).toMatchObject({ output: { out } });
-    for (let saved = 7; saved <= records.length; saved++) {
+    for (let saved = 8; saved <= records.length; saved++) {
       const made: unknown[] = [];
       const answers = hostTool("t/a", ({ id }) => {
         made.push(id);
@@ -342,8 +358,8 @@ it("repeats a run of more than ten calls in the order of their numbers", async (
       const again = { ...world({ root }), tools: [answers, ...(world({}).tools ?? []).slice(1)] };
       const { result, journal } = attempt(again, only(records, ...positions));
       expect(await ending(result)).toEqual({ out });
-      // Each call has two positions after the root's, of which the second is its result.
-      const answered = Math.min(12, Math.floor((saved - 1) / 2));
+      // Each call has two positions after the root's two, of which the second is its result.
+      const answered = Math.min(12, Math.floor((saved - 2) / 2));
       expect(made).toEqual(calls.slice(answered).map(([, { id }]) => id));
       expect(outline(journal.records)).toEqual(outline(records));
     }

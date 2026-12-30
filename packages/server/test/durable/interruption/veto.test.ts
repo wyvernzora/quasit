@@ -77,7 +77,7 @@ async function endsInterrupted(durable: DurableWorker, id: string) {
   await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
 }
 
-const inCall = { position: 2, path: "0/0", count: 1 };
+const inCall = { position: 3, path: "0/0", count: 1 };
 
 durableTest(
   "a run with a call that has no result ends as interrupted, for which nothing is read",
@@ -86,7 +86,7 @@ durableTest(
     const { id, asked, leases } = await closedInCall(durable);
     const before = asked();
     const saved = await storedSteps(database, id);
-    expect(await outline(database, id)).toEqual(["0 2", "1 2:3:0:open", "2 2:3:0/0:call"]);
+    expect(await outline(database, id)).toEqual(["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"]);
     expect(await interruptions(database, id)).toEqual([]);
     const log = await logged(async () => {
       await relaunch(durable);
@@ -96,7 +96,7 @@ durableTest(
     expect(leases).toEqual({ acquired: 2, released: 2 });
     expect(await interruptions(database, id)).toEqual([inCall]);
     expect(await storedSteps(database, id)).toEqual(saved);
-    const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: id, position: 2, count: 1 };
+    const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: id, position: 3, count: 1 };
     expect(log.split(JSON.stringify(line))).toHaveLength(2);
     expect(log).not.toContain('"level":"error"');
     expect(log).not.toContain("sentinel");
@@ -109,9 +109,9 @@ durableTest(
   async ({ durable }) => {
     const { database } = durable;
     const { id, asked } = await started(durable, afterThree);
-    await expect.poll(() => storedSteps(database, id), patience).toHaveLength(8);
+    await expect.poll(() => storedSteps(database, id), patience).toHaveLength(9);
     await durable.runs().close(0);
-    const results = "DELETE FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_id IN (3, 5)";
+    const results = "DELETE FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_id IN (4, 6)";
     expect(await asAdmin(results, database, [id])).toMatchObject({ rowCount: 2 });
     const before = asked();
     await relaunch(durable);
@@ -147,7 +147,7 @@ durableTest("a run whose mark is refused for good ends as internal, with a line 
   await expect(durable.runs().result(id)).rejects.toThrow("internal");
   expect(send).toHaveBeenCalledOnce();
   expect(asked()).toEqual(before);
-  const failed = { code: "interruption_mark_failed", runId: id, position: 2, count: 1 };
+  const failed = { code: "interruption_mark_failed", runId: id, position: 3, count: 1 };
   expect(log).toContain(JSON.stringify({ level: "error", msg: "run not evaluated", ...failed }));
   expect(log.split('"level":')).toHaveLength(2);
   expect(log).not.toContain("sentinel");

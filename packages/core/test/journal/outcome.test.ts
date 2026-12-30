@@ -2,7 +2,16 @@ import { expect, it } from "vitest";
 
 import { codes, type JsonObject, QuasitError, reportedError, type TaskLimits, ToolError } from "@quasit/core";
 
-import { attempt, attemptOn, ending, hostTool, type JournalRecord, memoryJournal, serve } from "../support/journal.js";
+import {
+  attempt,
+  attemptOn,
+  ending,
+  hostTool,
+  issuedAt,
+  type JournalRecord,
+  memoryJournal,
+  serve,
+} from "../support/journal.js";
 import { family, limited, world } from "../support/journal-world.js";
 import { type Handler, task } from "../support/test-run.js";
 
@@ -116,8 +125,8 @@ it("records arguments that are not JSON as a failed call without its input", asy
   await result;
   expect(live).toMatchObject([{ code: codes.invalid, message: "Expected JSON data" }]);
   expect(made.ran).toEqual([]);
-  expect(JSON.parse(journal.issued[1] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a" } });
-  expect(journal.issued[1]).not.toContain("input");
+  expect(JSON.parse(journal.issued[2] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a" } });
+  expect(journal.issued[2]).not.toContain("input");
 });
 
 it("bounds a failure's message", async () => {
@@ -152,7 +161,7 @@ function endings(records: readonly JournalRecord[]) {
     ...(JSON.parse(body) as { error?: string; message?: string }),
   }));
   return steps
-    .filter(({ path, kind }) => path !== "0" && kind !== "open")
+    .filter(({ path, kind }) => path !== "0" && kind !== "open" && kind !== "enter")
     .toSorted((one, other) => one.path.localeCompare(other.path))
     .map(({ error, message }) => brief({ code: error, message }));
 }
@@ -226,11 +235,11 @@ function keeping(bodies: Map<number, unknown>, saved: readonly JournalRecord[]) 
     async record(position, name, step, write) {
       let body = bodies.get(position);
       if (!body) {
-        body = await write();
+        body = { ...(await write(issuedAt)), at: issuedAt };
         await memory.record(position, name, step, () => Promise.resolve(body as never));
         bodies.set(position, body);
       }
-      return body as Awaited<ReturnType<typeof write>>;
+      return body as Awaited<ReturnType<typeof write>> & { at: number };
     },
   };
   return journal;
@@ -251,7 +260,7 @@ it("records nothing of what a task makes of an output it is handed", async () =>
   await expect(attemptOn({ ...made, revisions }, keeping(bodies, first.journal.records)).result).resolves.toEqual(
     changed,
   );
-  expect(bodies.get(2)).toEqual({ status: "succeeded", output: { list: [1] }, chargedBytes: 12 });
+  expect(bodies.get(3)).toEqual({ at: issuedAt, status: "succeeded", output: { list: [1] }, chargedBytes: 12 });
 });
 
 it("records nothing of what a task makes of the stop it is handed", async () => {
@@ -349,7 +358,7 @@ it("gives a task an object of its own at each place of an output, in both evalua
   const bodies = new Map<number, unknown>();
   const first = attemptOn(made, keeping(bodies, []));
   await first.result;
-  const saved = first.journal.records.slice(0, 3);
+  const saved = first.journal.records.slice(0, 4);
   await expect(attemptOn(made, keeping(bodies, saved)).result).resolves.toBeDefined();
   // And from text, as another process has it.
   await expect(attempt(made, first.journal.records).result).resolves.toBeDefined();

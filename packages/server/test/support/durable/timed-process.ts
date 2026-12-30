@@ -27,10 +27,13 @@ export const bodyOf =
   (database: string): RunBody =>
   async id => {
     // Asked first, so that a step the reading recorded would show among the stored ones and not end the run.
-    const steps = await savedSteps(id);
+    const saved = await savedSteps(id);
+    // All but the first are this body's own, which no journal of core's has.
+    const steps = new Map([...saved].filter(([step]) => step === 0));
     const time = await readRunTime(id);
     const discover = () => Promise.resolve([]);
-    await openJournal({ id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover, storing: workUnderWay() });
+    const recording = { id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover, storing: workUnderWay() };
+    await openJournal({ ...recording, now: Date.now });
     const inStep = await DBOS.runStep(() => timeOrRefusal(id), { name: "step" });
     const child = await DBOS.startWorkflow(foreign)(id);
     const inForeign = await child.getResult();

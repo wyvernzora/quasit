@@ -5,9 +5,20 @@ import { snapshotJson } from "../snapshot-json.js";
 import { outcomeOf } from "./outcome.js";
 import type { CallOutcome, JournalStep, Refusal } from "./port.js";
 import { type AnswerCharge, chargeSaved } from "./saved-charge.js";
+import { endOf, type TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
 
-type Run = () => Promise<JsonObject>;
+/** A call whose open is durable. */
+export interface OpenedCall {
+  /**
+   * Record that the task has its turn and its time begins, and answer until when it may run. A host tool's call has no
+   * such step.
+   */
+  readonly enter: (bounds: TimeBounds) => Promise<number>;
+}
+
+type Run = (opened: OpenedCall) => Promise<JsonObject>;
+type Effect = () => Promise<JsonObject>;
 type Place = Pick<JournalStep, "path" | "subject">;
 
 /** What a call sends, or why it was refused before it could run. */
@@ -22,13 +33,13 @@ interface Sent {
   readonly answer?: AnswerCharge;
 }
 
-type EndCall = (run: Run) => Promise<CallOutcome>;
+type EndCall = (run: Effect) => Promise<CallOutcome>;
 
 export interface OpenCall {
   /** The journal holds what the call needs to go on: a host tool's result, or a task's open. */
   readonly isSaved: boolean;
   /** End the call with what `run` does, or with what the journal holds of it. */
-  readonly end: EndCall;
+  readonly end: (run: Run) => Promise<CallOutcome>;
 }
 
 /**
@@ -61,9 +72,25 @@ export function openCall(
     isSaved,
     end: async run => {
       await turns.settle(path, open);
-      return end(run);
+      return end(() => run({ enter: bounds => enterTask(turns, place, bounds) }));
     },
   };
+}
+
+/** Take the next position for the entry of a task, whose driver may be opened once this resolves. */
+async function enterTask(turns: Turns, { path, subject }: Place, bounds: TimeBounds) {
+  const { replay } = turns;
+  const entry = replay.take({ path, kind: "enter", subject }, at => Promise.resolve({ deadlineAt: endOf(at, bounds) }));
+  if (!entry.isSaved && !replay.isCaughtUp && replay.hasStepsAfterOpen(path)) {
+    replay.refuse(`The journal holds steps of a task without its entry: enter of ${path}`);
+  }
+  const body = await turns.settle(path, entry);
+  // The root, whose path has no slash, has no caller whose recorded end would bound it, and keeps the end that was
+  // recorded for it.
+  if (path.includes("/") && body.deadlineAt !== endOf(body.at, bounds)) {
+    replay.refuse(`What a saved entry says of a task's time is not what bounds it: enter of ${path}`);
+  }
+  return body.deadlineAt;
 }
 
 /** The task runs also when its close is saved. That close has another name if the task now ends otherwise. */
@@ -79,8 +106,8 @@ function taskClose(turns: Turns, { path, subject }: Place): EndCall {
 }
 
 /** The effect happens inside the write of its result, so a saved result means that nothing runs, and is only charged. */
-function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined): OpenCall {
-  const turn = Promise.withResolvers<Run>();
+function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined) {
+  const turn = Promise.withResolvers<Effect>();
   let effect: Promise<CallOutcome> | undefined;
   const result = turns.replay.take({ ...place, kind: "result" }, async () => {
     effect = outcomeOf(await turn.promise);
@@ -92,7 +119,7 @@ function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined
     try {
       const body = await turns.settle(place.path, result);
       if (result.isSaved && !chargeSaved(body, answer)) {
-        turns.replay.refuse(place.path);
+        turns.replay.refuse(`What a saved result was charged is not what its call costs: result of ${place.path}`);
       }
       return body;
     } finally {

@@ -3,7 +3,14 @@ import { setTimeout } from "node:timers/promises";
 
 import { onTestFinished } from "vitest";
 
-import { evaluateRun, type HostTool, inMemoryCatalog, type Journal, type TaskRevision } from "@quasit/core";
+import {
+  evaluateRun,
+  type HostTool,
+  inMemoryCatalog,
+  type Journal,
+  type JournalStep,
+  type TaskRevision,
+} from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 /** Its index among the records is its position. */
@@ -20,11 +27,12 @@ const boundMs = 4000;
 
 function memoryJournal(records: JournalRecord[]): Journal {
   return {
-    saved: new Map(records.map(({ name }, position) => [position, name])),
+    saved: new Map(records.map(({ name }, position) => [position, { ...(JSON.parse(name) as JournalStep), name }])),
     name: step => JSON.stringify(step),
     async record(position, name, _step, write) {
-      const { body } = (records[position] ??= { name, body: JSON.stringify(await write()) });
-      return JSON.parse(body) as Awaited<ReturnType<typeof write>>;
+      const at = Date.now();
+      const { body } = (records[position] ??= { name, body: JSON.stringify({ ...(await write(at)), at }) });
+      return JSON.parse(body) as Awaited<ReturnType<typeof write>> & { at: number };
     },
   };
 }

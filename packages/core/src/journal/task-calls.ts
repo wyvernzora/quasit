@@ -15,9 +15,10 @@ import { describeTool } from "../tools/describe.js";
 
 import { byteCharge } from "./byte-charge.js";
 import { callQueue, type PendingCall } from "./call-queue.js";
-import { openCall } from "./open-call.js";
+import { openCall, type OpenedCall } from "./open-call.js";
 import { deliver, describeFailure, failureOf } from "./outcome.js";
 import { cancelled, stopOf, unlessAborted } from "./replay.js";
+import type { TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
 
 /** What every task of an evaluation shares. */
@@ -26,18 +27,49 @@ export interface Evaluation {
   readonly context: RunContext;
 }
 
-/** A task that runs at its place in the call tree. */
-interface Caller {
+/** A task at its place in the call tree. */
+interface PlacedTask {
   readonly path: string;
   readonly target: BoundTask;
   readonly budget: RunBudget;
 }
 
+/** A task that was entered, and so can call. */
+interface Caller extends PlacedTask {
+  /** Its recorded end. */
+  readonly deadlineAt: number;
+}
+
+/** A task whose call is open, and what bounds its time. */
+interface OpenedTask extends PlacedTask {
+  readonly opened: OpenedCall;
+  readonly bounds: TimeBounds;
+}
+
 /** Run a task and the calls it makes, to the end of all of it. */
-export function runTask(evaluation: Evaluation, caller: Caller, input: JsonObject) {
-  const calls = taskCalls(evaluation, caller);
-  evaluation.turns.resume(caller.path);
-  return executeTask({ resolved: caller.target, input, calls }, evaluation.context, caller.budget);
+export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: OpenedTask, input: JsonObject) {
+  const { turns, context } = evaluation;
+  const { path, target, budget } = task;
+  const queue = callQueue(path, turns);
+  const caller = { ...task, deadlineAt: bounds.callerEnd };
+  const enter = async () => {
+    caller.deadlineAt = await opened.enter(bounds);
+    freeWhenStopped(budget, () => {
+      turns.resume(path);
+    });
+  };
+  const calls = { ...taskCalls(evaluation, caller, queue), enter };
+  turns.resume(path);
+  return executeTask({ resolved: target, input, calls }, context, budget);
+}
+
+/** A driver that waits for a reply gets none any more once its task is stopped, and goes on to its end. */
+function freeWhenStopped({ deadline: { signal } }: RunBudget, free: () => void) {
+  addAbortListener(signal, () => {
+    // The driver has the signal, and what the evaluation records of the stop comes from its reason.
+    Object.freeze(signal.reason);
+    free();
+  });
 }
 
 /** Wait for all of `work`, also past its deadline, whose timer then stops. */
@@ -47,19 +79,11 @@ export async function toItsEnd({ deadline }: RunBudget, work: Promise<JsonObject
 }
 
 /** A task's calls. Each takes its positions when it is issued, and is answered when it has its turn. */
-function taskCalls(evaluation: Evaluation, caller: Caller): TaskCalls {
-  const { turns } = evaluation;
+function taskCalls(evaluation: Evaluation, caller: Caller, queue: ReturnType<typeof callQueue>): TaskCalls {
   const { bindings } = caller.target;
   const { deadline } = caller.budget;
   const { signal } = deadline;
-  const queue = callQueue(caller.path, turns);
   let issued = 0;
-  // A driver that waits for a reply gets none any more, and goes on to its end.
-  addAbortListener(signal, () => {
-    // The driver has the signal, and what the evaluation records of the stop comes from its reason.
-    Object.freeze(signal.reason);
-    turns.resume(caller.path);
-  });
 
   function issue(alias: string, args: JsonObject) {
     const bound = bindings.get(alias);
@@ -121,7 +145,8 @@ function unstarted({ deadline }: RunBudget) {
 }
 
 /** Charge the call, and work out what its target would receive, or why it is refused, in the served engine's order. */
-function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias, bound, args }: Request) {
+function admit(evaluation: Evaluation, caller: Caller, path: string, { alias, bound, args }: Request) {
+  const { budget } = caller;
   const { charge, chargedBytes } = byteCharge();
   let target = bound;
   try {
@@ -134,7 +159,7 @@ function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias
         target,
         input: call.input.data,
         ...(call.pinConflict && { pinConflict: true as const }),
-        ...runCall(evaluation, budget, path, call),
+        ...runCall(evaluation, caller, path, call),
       }
     );
   } catch (error) {
@@ -160,7 +185,8 @@ function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number)
   }
 }
 
-function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alias, target, input }: AdmittedCall) {
+function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, target, input }: AdmittedCall) {
+  const { budget } = caller;
   if (!("task" in target)) {
     const { charge, chargedBytes } = byteCharge();
     // An answered task has an account of its own, which its input was charged to as well.
@@ -171,10 +197,12 @@ function runCall(evaluation: Evaluation, budget: RunBudget, path: string, { alia
       answer: { chargedBytes, debit },
     };
   }
-  const run = async () => {
+  const { limits } = target.task.manifest;
+  const run = async (opened: OpenedCall) => {
     try {
-      const scope = budget.child(target.task.manifest.limits, input.bytes);
-      return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope }, input.data));
+      const scope = budget.child(limits, input.bytes);
+      const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd: caller.deadlineAt };
+      return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope, opened, bounds }, input.data));
     } catch (error) {
       throw new QuasitError(failureCode(error), "Task failed: " + alias);
     }

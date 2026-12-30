@@ -35,8 +35,9 @@ function loseStep(id: string, step: number) {
 
 durableTest.for([
   { what: "its discovery", step: 0, place: "discovery of 0" },
-  { what: "the open of a call", step: 2, place: "open of 0/0" },
-  { what: "the result of a call", step: 3, place: "result of 0/0" },
+  { what: "the entry of its task", step: 2, place: "enter of 0" },
+  { what: "the open of a call", step: 3, place: "open of 0/0" },
+  { what: "the result of a call", step: 4, place: "result of 0/0" },
 ])(
   "a run is not asked again for $what that it saved, though its task goes on",
   async ({ step, place }, { durable }) => {
@@ -62,7 +63,7 @@ durableTest.for([
     await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
     const requests = [...world.requests];
     const saved = await storedSteps(durable.database, id);
-    expect(saved).toHaveLength(4);
+    expect(saved).toHaveLength(5);
     await durable.runs().close(0);
     const log = await logged(async () => {
       await durable.launch();
@@ -82,10 +83,11 @@ durableTest("a call that an earlier attempt opened is not made for its result", 
   const id = randomUUID();
   const subject = { target: "a", leaf: true, input: {} } as const;
   const step = { protocol: 1, path: "0/0", subject } as const;
+  const open = { ...step, kind: "open" } as const;
   const opened = Promise.withResolvers<undefined>();
   const first = withJournal(id, async journal => {
     const body = { name: "a", driver: "host", input: {} };
-    await journal.record(0, "an open", { ...step, kind: "open" }, () => Promise.resolve(body));
+    await journal.record(0, journal.name(open), open, () => Promise.resolve(body));
     opened.resolve(undefined);
     await new Promise(() => undefined);
   });
@@ -95,8 +97,7 @@ durableTest("a call that an earlier attempt opened is not made for its result", 
   const write = vi.fn(() => Promise.resolve({ status: "succeeded" as const, output: {}, chargedBytes: 0 }));
   const refused = Promise.withResolvers<string>();
   useJournals(async journal => {
-    const open = { ...step, kind: "open" } as const;
-    await journal.record(0, "an open", open, () => Promise.reject(new Error("The open is saved")));
+    await journal.record(0, journal.name(open), open, () => Promise.reject(new Error("The open is saved")));
     const result = journal.record(1, "a result", { ...step, kind: "result" }, write);
     refused.resolve(await result.then(() => "recorded", String));
   });
@@ -104,7 +105,7 @@ durableTest("a call that an earlier attempt opened is not made for its result", 
   expect(await refused.promise).toBe("ReplayError: An earlier attempt had reached the step 2: result of 0/0");
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(durable.database, id)).toEqual([
-    [0, "2:discovery"],
-    [1, "an open"],
+    [0, "3:discovery"],
+    [1, expect.stringMatching(/^3:1:0\/0:call:/)],
   ]);
 });

@@ -1,8 +1,8 @@
 import type { EdgeDecorator } from "../bind/tools.js";
-import { ceilingsOf } from "../budget/limits.js";
+import { ceilingsOf, limitsFor } from "../budget/limits.js";
 import { RunBudget } from "../budget/run.js";
 import { QuasitError } from "../errors.js";
-import { openCall } from "../journal/open-call.js";
+import { openCall, type OpenedCall } from "../journal/open-call.js";
 import { deliver } from "../journal/outcome.js";
 import type { Journal } from "../journal/port.js";
 import { Replay } from "../journal/replay.js";
@@ -33,6 +33,11 @@ export type EvaluationHost = Pick<
 export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
   /** Stops the evaluation. It gives a call that this cuts off no outcome. */
   readonly signal?: AbortSignal;
+  /**
+   * When the time of the run is over, in whole milliseconds since the epoch. It bounds what the evaluation that enters
+   * the root records of its time, and stops nothing. By default the root's time is bounded by its own limit alone.
+   */
+  readonly deadlineAt?: number;
   readonly task: string;
   readonly input: JsonObject;
 }
@@ -73,19 +78,24 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
   const turns = new Turns(replay);
   const evaluation = { turns, context: { modes, onCleanupError: host.onCleanupError } };
 
-  async function runRoot(budget: RunBudget) {
+  async function runRoot(budget: RunBudget, opened: OpenedCall, timeoutMs: number) {
     budget.tighten(root.task.manifest.limits);
     budget.charge("maxBytes", bytes);
     const { policy, decorateEdge } = host;
     const target = await bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
-    return runTask(evaluation, { path, target, budget }, data);
+    const callerEnd = run.deadlineAt ?? Number.MAX_SAFE_INTEGER;
+    const bounds = { timeoutMs, callerEnd };
+    return runTask(evaluation, { path, target, budget, opened, bounds }, data);
   }
 
   const { end } = openCall(turns, path, root, { input: data });
-  const outcome = await end(async () => {
+  const outcome = await end(async opened => {
     try {
-      const budget = new RunBudget(ceilingsOf(host.limits)(), replay.signal);
-      return await toItsEnd(budget, runRoot(budget));
+      const ceilings = ceilingsOf(host.limits)();
+      // Before the budget, which starts a timer that nothing would stop.
+      const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
+      const budget = new RunBudget(ceilings, replay.signal);
+      return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
       throw new QuasitError(failureCode(error), "Task failed: " + run.task);
     }

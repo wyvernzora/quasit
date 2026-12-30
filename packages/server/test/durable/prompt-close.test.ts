@@ -46,7 +46,7 @@ async function closedInCall(durable: DurableWorker) {
     });
   const world = scripted({ a: [toolOf("a/one", { execute })] });
   const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
-  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(3);
+  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(4);
   await promptly(durable.runs().close(longGraceMs));
   return id;
 }
@@ -83,7 +83,7 @@ durableTest("a close waits for a mark that was sent, which the next launch ends 
   await promptly(closed);
   expect(events.slice(thrown)).toEqual([]);
   expect(await statusOf(durable.database, id)).toBe("PENDING");
-  expect(await interruptions(durable.database, id)).toEqual([{ position: 2, path: "0/0", count: 1 }]);
+  expect(await interruptions(durable.database, id)).toEqual([{ position: 3, path: "0/0", count: 1 }]);
   await relaunch(durable);
   await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
   expect(await interruptions(durable.database, id)).toHaveLength(1);
@@ -124,7 +124,7 @@ durableTest("a close waits for the late source of a run that has succeeded, whic
   await expect.poll(() => world.requests, patience).toHaveLength(1);
   onTestFinished(runsTime.reset);
   runsTime.skip(30_000);
-  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(5);
+  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(6);
   const saved = await storedSteps(durable.database, id);
   const thrown = events.length;
   const shutDown = shutDowns();

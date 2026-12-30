@@ -81,7 +81,7 @@ async function relaunchWithout(durable: DurableWorker, id: string) {
 }
 
 /** The open of the second call, which is stored as the first call executes. */
-const siblingStep = 4;
+const siblingStep = 5;
 
 durableTest.for([
   { how: "lost its run", isLost: true },
@@ -128,7 +128,7 @@ durableTest(
     end.open();
     expect(await promptly(closed)).toEqual({ status: "stopped" });
     expect(await statusOf(durable.database, id)).toBe("ERROR");
-    expect(await outline(durable.database, id)).toHaveLength(3);
+    expect(await outline(durable.database, id)).toHaveLength(4);
     await relaunch(durable);
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");
   },

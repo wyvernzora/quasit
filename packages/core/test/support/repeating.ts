@@ -19,9 +19,11 @@ interface Step {
 /** Whether nothing is under way after these records but the tasks above the last of them. */
 function isBetweenCalls(records: readonly JournalRecord[]) {
   const steps = records.map(({ name }) => JSON.parse(name) as Step);
-  const last = steps.at(-1)?.path ?? "";
-  const ended = new Set(steps.filter(({ kind }) => kind !== "open").map(({ path }) => path));
-  return steps.every(({ path }) => ended.has(path) || last.startsWith(path + "/"));
+  const { kind: lastKind, path: lastPath } = steps.at(-1) ?? { kind: "", path: "" };
+  // A task that was just entered has no call under way.
+  const place = lastKind === "enter" ? lastPath + "/" : lastPath;
+  const ended = new Set(steps.filter(({ kind }) => kind === "result" || kind === "close").map(({ path }) => path));
+  return steps.every(({ path }) => ended.has(path) || place.startsWith(path + "/"));
 }
 
 /** What a run ended with, once all of it has. */

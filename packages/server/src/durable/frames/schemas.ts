@@ -92,7 +92,8 @@ const source = tagged("status", [
 const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
   discovery: closed({ at: time, listing: listOf(source, "name") }),
-  open: closed({ at: time, name: text, driver: text }, callOptions),
+  open: closed({ at: safeCount, name: text, driver: text }, callOptions),
+  enter: closed({ at: safeCount, deadlineAt: safeCount }),
   result: tagged("status", [closed({ ...success, chargedBytes: safeCount }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),
   message: closed({ at: time, message }),

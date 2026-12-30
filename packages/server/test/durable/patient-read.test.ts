@@ -54,7 +54,7 @@ async function closedRun(durable: DurableWorker, isInCall: boolean) {
   const { connections, requests } = scripted({ a: [toolOf("a/one", { execute })] });
   const server = { connections, tools: [], policy: () => true, checkOwner: () => Promise.resolve() };
   const id = await startSourced(durable, server, [taskOf("root", ["a/one"])], { handlers: { root } });
-  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(isInCall ? 3 : 4);
+  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(isInCall ? 4 : 5);
   await durable.runs().close(0);
   return { id, requests };
 }
@@ -97,7 +97,7 @@ const failFrom =
   };
 
 const waiting = '"msg":"run waiting for the check of its owner","code":"owner_check_unavailable"';
-const mark = { position: 2, path: "0/0", count: 1 };
+const mark = { position: 3, path: "0/0", count: 1 };
 
 /** A run without a gap goes on without another call, and one with a gap ends as interrupted. */
 async function endsAsUsual(durable: DurableWorker, id: string, isInCall: boolean) {

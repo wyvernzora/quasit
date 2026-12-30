@@ -120,7 +120,7 @@ export async function recordedListing(id: string) {
 
 /** How the root's first call ended, as the run recorded it when it made no other call meanwhile. */
 export async function recordedResult(id: string) {
-  // After the listing, the opening of the root and that of the call.
-  const [, , , result] = (await DBOS.listWorkflowSteps(id)) ?? [];
+  // After the listing, the opening and the entry of the root and the opening of the call.
+  const [, , , , result] = (await DBOS.listWorkflowSteps(id)) ?? [];
   return openFrame(result?.output, { kind: "result", path: "0/0" }, sealingOf(id));
 }

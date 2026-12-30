@@ -96,6 +96,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       input: value,
     },
   ],
+  enter: [{ at, deadlineAt: at + 1000 }],
   result: [
     { at, status: "succeeded", output: value, chargedBytes: 12 },
     {
@@ -255,6 +256,15 @@ it.each([
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],
   ["open", { at, name: "a", driver: "host", readOnly: false }],
   ["open", { at, name: "a", driver: "host", queuedAt: at }],
+  ["open", { at: at + 0.5, name: "a", driver: "host" }],
+  ["enter", { at }],
+  ["enter", { deadlineAt: at }],
+  ["enter", { at: "sentinel", deadlineAt: at }],
+  ["enter", { at: at + 0.5, deadlineAt: at + 1 }],
+  ["enter", { at, deadlineAt: at + 0.5 }],
+  ["enter", { at, deadlineAt: -1 }],
+  ["enter", { at, deadlineAt: 2 ** 53 }],
+  ["enter", { at, deadlineAt: at, sentinel: 1 }],
   ["result", { at, status: "sentinel" }],
   ["result", { at, status: "succeeded", chargedBytes: 2 }],
   ["result", { at, status: "succeeded", output: {}, error: "tool", chargedBytes: 2 }],

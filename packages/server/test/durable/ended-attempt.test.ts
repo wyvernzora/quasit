@@ -67,12 +67,12 @@ it("a record from an attempt that the library stopped is refused, also while a t
 it("a result recorded after a close began is stored until all of the run has stopped, and answers the next launch", async () => {
   const database = randomName("quasit_test");
   const server = await serverRunning(database, "waiting", ["one"]);
-  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(2);
+  await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(3);
   const closed = server.ask("closeRuns", "5000");
   await expect(server.ask("record", "", open)).resolves.toBeUndefined();
   await expect(server.ask("record", "", result)).resolves.toBeUndefined();
   const saved = await storedSteps(database, "one");
-  expect(saved).toHaveLength(4);
+  expect(saved).toHaveLength(5);
   await release(database, "one");
   await expect.poll(() => server.ask("events"), patience).toEqual(["disposed waiting"]);
   await expect(server.ask("record", "", open)).rejects.toThrow(ended);

@@ -4,16 +4,7 @@ import { expect, it, vi } from "vitest";
 
 import { codes, type HostTool, QuasitError, ReplayError } from "@quasit/core";
 
-import {
-  attempt,
-  attemptOn,
-  ending,
-  type JournalRecord,
-  hostTool,
-  memoryJournal,
-  only,
-  outline,
-} from "../support/journal.js";
+import { attempt, attemptOn, beyond, ending, hostTool, memoryJournal, only, outline } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
 import type { Handler } from "../support/test-run.js";
 
@@ -25,8 +16,8 @@ it("answers what an earlier attempt saved and makes only the rest", async () => 
     const again = world({ root: inTurn });
     const { result, journal } = attempt(again, records.slice(0, saved));
     await expect(result).resolves.toEqual({ a: { a: 1 }, b: { b: 1 } });
-    // The records are: open 0, open a, result a, open b, result b, close 0.
-    expect(again.ran).toEqual([...(saved < 3 ? ["a"] : []), ...(saved < 5 ? ["b"] : [])]);
+    // The records are: open 0, enter 0, open a, result a, open b, result b, close 0.
+    expect(again.ran).toEqual([...(saved < 4 ? ["a"] : []), ...(saved < 6 ? ["b"] : [])]);
     expect(outline(journal.records)).toEqual(outline(records));
   }
 });
@@ -46,7 +37,7 @@ it("stops also a task that catches the difference, and makes none of its later c
     return { fine: true };
   };
   const again = world({ root });
-  const { result, settled, journal, signals } = attempt(again, records.slice(0, 2));
+  const { result, settled, journal, signals } = attempt(again, records.slice(0, 3));
   await expect(result).rejects.toThrow(ReplayError);
   await settled;
   expect(caught.mock.calls).toEqual([
@@ -54,7 +45,7 @@ it("stops also a task that catches the difference, and makes none of its later c
     [expect.objectContaining({ code: codes.tool })],
   ]);
   expect(again.ran).toEqual([]);
-  expect(journal.records).toHaveLength(2);
+  expect(journal.records).toHaveLength(3);
   expect(signals[0]?.aborted).toBe(true);
 });
 
@@ -62,7 +53,7 @@ it("stops when the task returns before it issued all that is saved", async () =>
   const records = await recorded({ root: inTurn });
   const root: Handler = async ({ call }) => ({ a: await call("a", {}) });
   // The close comes where the open of `b` is saved, and then where nothing is, with the result of `b` beyond it.
-  for (const saved of [only(records, 0, 1, 2, 3), only(records, 0, 1, 2, 4)]) {
+  for (const saved of [only(records, 0, 1, 2, 3, 4), only(records, 0, 1, 2, 3, 5)]) {
     const { result, settled, journal } = attempt(world({ root }), saved);
     await expect(result).rejects.toThrow(ReplayError);
     await settled;
@@ -73,18 +64,19 @@ it("stops when the task returns before it issued all that is saved", async () =>
 it("stops when a call behind a missing result differs, before it makes any", async () => {
   const batch = (id: number) => together(["a", {}], ["b", {}], ["c", { id }]);
   const records = await recorded({ root: batch(1) });
-  expect(outline(records)[5]).toBe("5 open 0/2");
+  expect(outline(records)[6]).toBe("6 open 0/2");
   const again = world({ root: batch(2) });
-  const { result, settled } = attempt(again, only(records, 0, 1, 2, 3, 5));
-  await expect(result).rejects.toThrow("at position 5: open of 0/2");
+  const { result, settled } = attempt(again, only(records, 0, 1, 2, 3, 4, 6));
+  await expect(result).rejects.toThrow("at position 6: open of 0/2");
   await settled;
   expect(again.ran).toEqual([]);
 });
 
 it("stops when something is saved beyond a root close that matches", async () => {
   const records = await recorded({ root: inTurn });
-  const beyond: JournalRecord = { position: records.length, name: "more", body: "{}" };
-  await expect(attempt(world({ root: inTurn }), [...records, beyond]).result).rejects.toThrow(ReplayError);
+  await expect(attempt(world({ root: inTurn }), [...records, beyond(records.length)]).result).rejects.toThrow(
+    ReplayError,
+  );
 });
 
 it("rejects at once when it stops, and is settled only when its tools are", async () => {
@@ -96,7 +88,7 @@ it("rejects at once when it stops, and is settled only when its tools are", asyn
   const journal: typeof memory = {
     ...memory,
     // The open of the second call is lost while the first one runs.
-    record: (position, ...rest) => (position === 3 ? lose.promise : memory.record(position, ...rest)),
+    record: (position, ...rest) => (position === 4 ? lose.promise : memory.record(position, ...rest)),
   };
   let toolSignal: AbortSignal | undefined;
   const slow = hostTool("t/a", (_input, signal) => {
@@ -119,7 +111,7 @@ it("rejects at once when it stops, and is settled only when its tools are", asyn
   await settled;
   expect(base.ran).toEqual([]);
   // Neither the call that was cut off nor anything after it is recorded.
-  expect(outline(memory.records)).toEqual(["0 open 0", "1 open 0/0"]);
+  expect(outline(memory.records)).toEqual(["0 open 0", "1 enter 0", "2 open 0/0"]);
 });
 
 it("rejects with what the journal itself fails with, whatever the task makes of it", async () => {
@@ -143,7 +135,7 @@ it("rejects with what the journal itself fails with, whatever the task makes of 
     // As when the tool ran and its result could not be stored.
     async record(position, name, step, write) {
       const body = await memory.record(position, name, step, write);
-      return position === 2 ? fail() : body;
+      return position === 3 ? fail() : body;
     },
   };
   await expect(attemptOn(world({ root }), failing).result).rejects.toBe(lost);
@@ -164,7 +156,7 @@ it("records nothing of a call that the host's signal cuts off, so a repeated eva
   await expect(result).rejects.toMatchObject({ code: codes.cancelled });
   await expect(result).rejects.toBeInstanceOf(QuasitError);
   await settled;
-  expect(outline(journal.records)).toEqual(["0 open 0", "1 open 0/0"]);
+  expect(outline(journal.records)).toEqual(["0 open 0", "1 enter 0", "2 open 0/0"]);
   const again = world({ root });
   await expect(attempt(again, journal.records).result).resolves.toEqual({ a: { a: 1 } });
   expect(again.ran).toEqual(["a"]);
@@ -176,12 +168,12 @@ it("records nothing of a call that the host's signal cuts off, so a repeated eva
 it("stops when only the name of a saved result differs", async () => {
   const handlers = { root: together(["a", {}]) };
   const records = await recorded(handlers);
-  const renamed = records.slice(0, 3).map(one => (one.position === 2 ? { ...one, name: one.name + " " } : one));
+  const renamed = records.slice(0, 4).map(one => (one.position === 3 ? { ...one, name: one.name + " " } : one));
   const again = world(handlers);
   const { result, journal } = attempt(again, renamed);
   expect(await ending(result)).toBeInstanceOf(ReplayError);
   expect(again.ran).toEqual([]);
-  expect(journal.records).toHaveLength(3);
+  expect(journal.records).toHaveLength(4);
 });
 
 it("disposes of the task before it is settled, whatever stopped it while a call waited", async () => {
@@ -191,7 +183,7 @@ it("disposes of the task before it is settled, whatever stopped it while a call 
   const memory = memoryJournal();
   const losing: typeof memory = {
     ...memory,
-    record: (position, ...rest) => (position === 2 ? Promise.reject(lost) : memory.record(position, ...rest)),
+    record: (position, ...rest) => (position === 3 ? Promise.reject(lost) : memory.record(position, ...rest)),
   };
   const aborting = hostTool("t/a", () => {
     host.abort();
@@ -201,7 +193,7 @@ it("disposes of the task before it is settled, whatever stopped it while a call 
   const made = world(handlers);
   const attempts = [
     attempt({ ...made, tools: [aborting, ...(made.tools ?? []).slice(1)] }, [], { signal: host.signal }),
-    attempt(world(handlers), only(changed, 0, 1)),
+    attempt(world(handlers), only(changed, 0, 1, 2)),
     attemptOn(world(handlers), losing),
   ];
   for (const { result, settled, disposed } of attempts) {
@@ -219,7 +211,9 @@ it("rejects with a difference or the journal's own error at the root's close, al
   const memory = memoryJournal();
   const losing: typeof memory = {
     ...memory,
-    record: (position, ...rest) => (position === 1 ? Promise.reject(lost) : memory.record(position, ...rest)),
+    // By its kind and not its position, which depends on whether the root's time ran out before its entry.
+    record: (position, name, step, write) =>
+      step.kind === "close" ? Promise.reject(lost) : memory.record(position, name, step, write),
   };
   await expect(attempt({ ...world({ root }), revisions }, records).result).rejects.toThrow(ReplayError);
   await expect(attemptOn({ ...world({ root }), revisions }, losing).result).rejects.toBe(lost);

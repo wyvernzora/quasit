@@ -3,7 +3,7 @@ import type { Json, JsonObject } from "../json.js";
 import type { CallMode } from "../test-run/plan.js";
 
 /** The version of the order and the form in which an evaluation takes its positions. */
-export const journalProtocol = 3;
+export const journalProtocol = 4;
 
 /** How a call ended, as data. A task's failure never has an `errorText`. */
 export type CallOutcome =
@@ -47,14 +47,37 @@ export interface CallOpening {
   readonly input?: Json;
 }
 
-/** What is recorded at each kind of step. A host tool's call has an open and a result, a task's an open and a close. */
+/** Until when a task that was entered may run. */
+export interface TaskEntry {
+  /** Whole milliseconds since the epoch, and never after the end of the task that called it. */
+  readonly deadlineAt: number;
+}
+
+/**
+ * What core gives to be recorded at each kind of step. A host tool's call has an open and a result. A task's has an
+ * open and a close, and between them an `enter` from its turn, from which its time counts. It has none if it was refused,
+ * its input breaks its contract, it was cancelled before its turn, or its limit is zero or its caller had stopped.
+ * Nor has the root if its run failed or ran out of time before its tools were bound. A task that is stopped before its
+ * driver is opened, by its own deadline too, has one.
+ */
 export interface JournalBodies {
   readonly open: CallOpening;
+  readonly enter: TaskEntry;
   readonly result: CallResult;
   readonly close: CallOutcome;
 }
 
 export type StepKind = keyof JournalBodies;
+
+/** What a journal stores of a step, and when the step took its position: whole milliseconds since the epoch. */
+export type Recorded<K extends StepKind> = JournalBodies[K] & { readonly at: number };
+
+/** A step that an earlier attempt saved. The name alone decides whether it is the evaluation's own. */
+export interface SavedStep {
+  readonly name: string;
+  readonly kind: StepKind;
+  readonly path: string;
+}
 
 export interface JournalStep<K extends StepKind = StepKind> {
   readonly protocol: number;
@@ -87,8 +110,8 @@ export interface JournalStep<K extends StepKind = StepKind> {
 
 /** One run's record of its calls, which a repeated evaluation of the run is answered from. */
 export interface Journal {
-  /** The names that earlier attempts saved, by position. It does not change during an evaluation. */
-  readonly saved: ReadonlyMap<number, string>;
+  /** The steps that earlier attempts saved, by position. It does not change during an evaluation. */
+  readonly saved: ReadonlyMap<number, SavedStep>;
   /**
    * Equal steps have equal names, and any difference between two steps makes their names differ, the sign of a zero in
    * an input included. A throw is a failure of the journal and ends the run. A close's subject holds the outcome as well,
@@ -97,7 +120,8 @@ export interface Journal {
   name(step: JournalStep): string;
   /**
    * Called once for each position, synchronously and in order from 0. Resolves with the position's body as it is stored:
-   * the saved one, without calling `write`, or else what `write` resolves with, once that is durable. `write` is called
+   * the saved one, without calling `write`, or else what `write` resolves with, and the time `at` that it was given,
+   * once that is durable. That time is when this was called, by the journal's one clock. `write` is called
    * at most once and never rejects. It may take as long as the call, or as long as others before it, and may never
    * settle once the evaluation stopped, which gives a call that it cuts off no outcome. What becomes of a write that had
    * begun is the journal's affair. Until the call has its turn the write does nothing, so nothing scarce, such as a
@@ -108,8 +132,8 @@ export interface Journal {
     position: number,
     name: string,
     step: JournalStep<K>,
-    write: () => Promise<JournalBodies[K]>,
-  ): Promise<JournalBodies[K]>;
+    write: (at: number) => Promise<JournalBodies[K]>,
+  ): Promise<Recorded<K>>;
 }
 
 /** The evaluation is not the one its journal records. No task sees this error, so none can catch it. */
