@@ -927,11 +927,12 @@ bindings with **Would call itself**.
 Published's files are read once a card is picked, and until they are **Grant in draft** is off and
 its title says so. It writes the binding into the `task.yaml` of each task picked, as [granting a
 tool](#granting-a-tool) does, its alias clear of those that file has, and all of them go into the
-draft in one request. When one of the files cannot be read or does not take the binding, nothing is
-written: the button is off, and its title names that task and leads to the Code tab. The toast says
-"Granted <task> to <tasks> in the draft. They may call it once you publish.", after "Started a draft. "
-when the draft was empty, or, when every file is Published's again, "The grants of <tasks> are as
-published again." The callers show under **Started by** at once.
+draft in one request. When one of the files does not take the binding, nothing is written: the
+button is off, and its title names that task and leads to the Code tab; when they could not be read
+it says why. The toast says "Granted <task> to <tasks> in the draft. They may call it once you
+publish.", after "Started a draft. " when the draft was empty, or, when every file is Published's
+again, "The grants of <tasks> are as published again." The callers show under **Started by** at
+once.
 
 #### Removing a grant
 

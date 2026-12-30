@@ -13,7 +13,9 @@ const flow = "tools: [{ alias: find, target: crm/find }]\n";
 const refusal = "Make the grant to ops/flow in the text of its task.yaml, in the Code tab.";
 
 test("each picked task's file gets the grant in its own text, its alias clear of those that file has", () => {
-  const { label, title, additions } = grantToControl("rules/match", 2, [taker("ops/a", plain), taker("ops/b", holds)]);
+  const { label, title, additions } = grantToControl("rules/match", 2, {
+    takers: [taker("ops/a", plain), taker("ops/b", holds)],
+  });
   expect({ label, title }).toEqual({ label: "Grant 2 in draft", title: undefined });
   expect(additions).toEqual([
     {
@@ -32,14 +34,23 @@ test("each picked task's file gets the grant in its own text, its alias clear of
 test("one picked file that takes no grant or was not read keeps every other from being written, and is named", () => {
   const ready = taker("ops/a", plain);
   const refused = { label: "Grant 2 in draft", title: refusal };
-  expect(grantToControl("rules/match", 2, [ready, taker("ops/flow", flow)])).toEqual(refused);
-  expect(grantToControl("rules/match", 2, [taker("ops/flow", undefined), ready])).toEqual(refused);
-  expect(grantToControl("rules/match", 1, [ready]).additions).toHaveLength(1);
+  expect(grantToControl("rules/match", 2, { takers: [ready, taker("ops/flow", flow)] })).toEqual(refused);
+  expect(grantToControl("rules/match", 2, { takers: [taker("ops/flow", undefined), ready] })).toEqual(refused);
+  expect(grantToControl("rules/match", 1, { takers: [ready] }).additions).toHaveLength(1);
+});
+
+test("files that could not be read keep the button off, with why, unless the draft has them all", () => {
+  const error = "Failed to fetch";
+  const read = { takers: [taker("ops/a", plain), taker("ops/b", undefined)], error };
+  const title = "The files could not be read: Failed to fetch";
+  expect(grantToControl("rules/match", 2, read)).toEqual({ label: "Grant 2 in draft", title });
+  const { additions } = grantToControl("rules/match", 1, { takers: [taker("ops/a", plain)], error });
+  expect(additions).toHaveLength(1);
 });
 
 test("the button is off while nothing is picked, and says so while the files are read", () => {
   expect(grantToControl("rules/match", 0, "reading")).toEqual({ label: "Grant in draft" });
-  expect(grantToControl("rules/match", 0, [])).toEqual({ label: "Grant in draft" });
+  expect(grantToControl("rules/match", 0, { takers: [] })).toEqual({ label: "Grant in draft" });
   expect(grantToControl("rules/match", 1, "reading")).toEqual({ label: "Grant in draft", title: "Reading the files…" });
   expect(grantToControl("rules/match", 3, "reading").label).toBe("Grant 3 in draft");
 });

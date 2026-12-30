@@ -41,13 +41,13 @@ export function TaskPicker({ task: { name }, tasks, commit, closing }: Props) {
   );
 }
 
-/** The files of the tasks picked, Published's read once any is; one the draft does not hold has no text when that failed. */
+/** The files of the tasks picked, Published's read once any is. */
 function useTakers(picked: readonly Offered[], tasks: readonly TaskEntry[], commit: string | undefined) {
   const { files: drafted } = useDraftState();
   const { data, error } = useRead(() => publishedFiles(commit), picked.length > 0 ? (commit ?? "") : undefined);
   return data === undefined && error === undefined
     ? "reading"
-    : takersOf(picked, tasks, { drafted, published: data ?? {} });
+    : { takers: takersOf(picked, tasks, { drafted, published: data ?? {} }), error };
 }
 
 /** Writes the files into the draft as text typed into them is, which stores them in one request, and says so. */

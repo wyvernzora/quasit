@@ -40,16 +40,26 @@ export interface GrantToControl extends Pick<GrantControl, "label" | "title"> {
   readonly additions?: readonly Addition[];
 }
 
+/** What is known of the files of the tasks picked: with why Published's could not be read, where only the draft's have a text. */
+export interface TakersRead {
+  readonly takers: readonly Taker[];
+  readonly error?: string | undefined;
+}
+
 const refusal = (target: string) => "Make the grant to " + target + " in the text of its task.yaml, in the Code tab.";
 
 /** The button that grants `task` to the `count` tasks picked, off until all their files are read and take the grant. */
-export function grantToControl(task: string, count: number, takers: readonly Taker[] | "reading"): GrantToControl {
+export function grantToControl(task: string, count: number, read: TakersRead | "reading"): GrantToControl {
   const label = grantLabel(count);
   if (count === 0) {
     return { label };
   }
-  if (takers === "reading") {
+  if (read === "reading") {
     return { label, title: "Reading the files…" };
+  }
+  const { takers, error } = read;
+  if (error !== undefined && takers.some(({ text }) => text === undefined)) {
+    return { label, title: "The files could not be read: " + error };
   }
   const additions: Addition[] = [];
   for (const { target, path, text: source, published } of takers) {

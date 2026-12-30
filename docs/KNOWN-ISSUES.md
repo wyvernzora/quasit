@@ -530,11 +530,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   scalar that begins with a tab, and a file that is empty, only comments, or ends in `...` are
   refused, with "Grant in draft" off (`packages/web/src/manifest/new-grants.ts`). A fix would open
   each of those forms.
-- **"Grant to a task" does not say that the files could not be read.** When the read of Published's
-  files fails, the title of the button that is off leads to the Code tab, as it does for a file that
-  cannot take the grant, and they are read again only once no card is picked and one is picked anew
-  (`packages/web/src/task/grant-to-task/task-picker.tsx`). The Limits panel below names the failure,
-  unless the task has no `path`. A fix would say why in the picker, with **Try again**.
+- **"Grant to a task" does not offer to read the files again.** When the read of Published's files
+  fails, the title of the button that is off says why, but they are read again only once no card is
+  picked and one is picked anew (`packages/web/src/task/grant-to-task/task-picker.tsx`). A fix would
+  say why in the picker, with **Try again**.
 - **A new workflow of a deeply nested task starts in a folder the server refuses.** It is filed in the
   task's set (`packages/web/src/workflow/config/drafts.ts`), and a folder has at most eight parts, so
   for a task whose set has nine or more the save is refused with "Expected 1 to 8 parts joined by /"
