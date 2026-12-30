@@ -6,7 +6,8 @@ import { shortName } from "../../tasks/sets.js";
 import { namesText } from "../grant-tool/grant.js";
 import type { Offered } from "../grant-tool/offered.js";
 import type { Closing } from "../grant-tool/opener.js";
-import { Picker, usePicks } from "../grant-tool/picker.js";
+import { Picker } from "../grant-tool/picker.js";
+import { usePicks } from "../grant-tool/picks.js";
 import { publishedFiles } from "../history/commit-files.js";
 import { grantsToast } from "../may-call/toast.js";
 

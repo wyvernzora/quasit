@@ -892,17 +892,18 @@ is **Already granted**, or, for a task that reaches this one through its binding
 refuses a binding that leads back: **Would call itself**. Until the tools are read only the tasks are
 there; when they could not be, the picker says why, with **Try again**.
 
-Cards are picked in any number and stay picked while the sets and the filter change. A key-value
-tool needs a namespace pinned, which the server's schema of it says by requiring one, so with such a
-tool picked there is a **Namespace** field for all of them, at first the last segment of the task's
-name in lower case, with a dash for each character a namespace may not have. While it holds what the
-server would refuse, **Grant in draft** is off and its title says what a namespace may hold. **Grant
-in draft**, or "Grant 2 in draft", writes the `task.yaml` with all of them into the draft at once,
-as text typed into the file is. The toast says "Granted <names on the cards> to <task> in the draft.
-It applies when you publish.", after "Started a draft. " when the draft was empty, or "The grants of
-<task> are as published again." when that gives Published's text again and the file leaves the
-draft. The new boxes show at once. **Cancel**, Escape and the button itself close the picker and
-leave the draft as it was.
+Cards are picked in any number and stay picked while the sets and the filter change; one that goes
+off meanwhile is no longer picked, also when it is on again. A key-value tool needs a namespace
+pinned, which the server's schema of it says by requiring one, so with such a tool picked there is a
+**Namespace** field for all of them, at first the last segment of the task's name in lower case,
+with a dash for each character a namespace may not have. While it holds what the server would
+refuse, **Grant in draft** is off and its title says what a namespace may hold. **Grant in draft**,
+or "Grant 2 in draft", writes the `task.yaml` with all of them into the draft at once, as text typed
+into the file is. The toast says "Granted <names on the cards> to <task> in the draft. It applies
+when you publish.", after "Started a draft. " when the draft was empty, or "The grants of <task> are
+as published again." when that gives Published's text again and the file leaves the draft. The new
+boxes show at once. **Cancel**, Escape and the button itself close the picker and leave the draft as
+it was.
 
 A binding's alias is its target's last segment, with a dash for each character an alias may not
 have, cut to 64, and with `-2`, `-3` and so on when the task has that alias already or it is

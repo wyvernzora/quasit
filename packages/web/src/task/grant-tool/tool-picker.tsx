@@ -10,7 +10,8 @@ import { grantControl, needsNamespace } from "./grant.js";
 import { isNamespace, namespaceOf } from "./namespace.js";
 import { type Offered, offeredTo } from "./offered.js";
 import type { Closing } from "./opener.js";
-import { Picker, usePicks } from "./picker.js";
+import { Picker } from "./picker.js";
+import { usePicks } from "./picks.js";
 
 interface Props {
   readonly task: TaskEntry;

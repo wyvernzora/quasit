@@ -10,18 +10,9 @@ import { Groups } from "./groups.js";
 import { type GrantControl, pickedText } from "./grant.js";
 import type { Offered } from "./offered.js";
 import type { Closing } from "./opener.js";
+import type { usePicks } from "./picks.js";
 import { pickerSets } from "./sets.js";
 import { SetList } from "./set-list.js";
-
-/** What was picked, in that order, of what is `offered`: what can no longer be granted is not picked any more. */
-export function usePicks(offered: readonly Offered[]) {
-  const [targets, setTargets] = useState<readonly string[]>([]);
-  const picked = targets.flatMap(target => offered.find(each => each.target === target && !each.off) ?? []);
-  const onToggle = (target: string) => {
-    setTargets(targets.includes(target) ? targets.filter(each => each !== target) : [...targets, target]);
-  };
-  return { picked, onToggle };
-}
 
 interface Props extends Omit<FooterProps, "picked"> {
   readonly title: string;

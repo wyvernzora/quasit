@@ -529,10 +529,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   typed the note still says the code never calls the grant
   (`packages/web/src/task/code/problems.ts`). A fix would hold the notes back until the check of the
   text shown has answered.
-- **A picked card that goes off is picked again when it comes back.** Both pickers keep the names
-  picked and only leave out those not on offer (`packages/web/src/task/grant-tool/picker.tsx`), so a
-  target that another change turns off and on again while the picker is open returns picked,
-  without a click. The footer names it. A fix would drop a pick once it is off.
 - **Granting into an empty `tools` list that is not on the key's line moves a comment.** With
   `tools:`, blank lines, and `[]` on a line of its own, the blank lines go and a comment beside the
   `[]` moves up to the `tools:` line, behind one that is there
