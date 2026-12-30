@@ -1,6 +1,7 @@
 import { addGrants, grantsIn, type NewGrant } from "../../manifest/new-grants.js";
 import { shortName } from "../../tasks/sets.js";
 
+import { isNamespace, namespaceRule } from "./namespace.js";
 import type { Offered } from "./offered.js";
 
 const maxLength = 64;
@@ -33,19 +34,22 @@ export function newGrants(picked: readonly Picked[], held: readonly string[], na
 /** The button that grants what was picked: its words, and the `task.yaml` with the grants when it can be used. */
 export interface GrantControl {
   readonly label: string;
-  /** Why the file does not take them. */
+  /** Why it cannot be used: the file does not take them, or the server not the namespace. */
   readonly title?: string;
   readonly text?: string;
 }
 
 export const grantLabel = (count: number) => (count > 1 ? "Grant " + String(count) + " in draft" : "Grant in draft");
 
-/** The button for what was picked, off while that is nothing or needs a namespace that is empty, for the file `source`. */
+/** The button for what was picked, off while that is nothing or needs another namespace, for the file `source`. */
 export function grantControl(picked: readonly Picked[], namespace: string, source: string): GrantControl {
   const label = grantLabel(picked.length);
   const pinned = namespace.trim();
-  if (picked.length === 0 || (pinned === "" && needsNamespace(picked))) {
+  if (picked.length === 0) {
     return { label };
+  }
+  if (needsNamespace(picked) && !isNamespace(pinned)) {
+    return { label, title: namespaceRule };
   }
   const held = (grantsIn(source) ?? []).map(({ alias }) => alias);
   const edited = addGrants(source, newGrants(picked, held, pinned));

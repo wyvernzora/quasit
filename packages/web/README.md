@@ -894,13 +894,15 @@ there; when they could not be, the picker says why, with **Try again**.
 
 Cards are picked in any number and stay picked while the sets and the filter change. A key-value
 tool needs a namespace pinned, which the server's schema of it says by requiring one, so with such a
-tool picked there is a **Namespace** field for all of them, the last segment of the task's name at
-first; it cannot be empty. **Grant in draft**, or "Grant 2 in draft", writes the `task.yaml` with
-all of them into the draft at once, as text typed into the file is. The toast says "Granted <names
-on the cards> to <task> in the draft. It applies when you publish.", after "Started a draft. " when
-the draft was empty, or "The grants of <task> are as published again." when that gives Published's
-text again and the file leaves the draft. The new boxes show at once.
-**Cancel**, Escape and the button itself close the picker and leave the draft as it was.
+tool picked there is a **Namespace** field for all of them, at first the last segment of the task's
+name in lower case, with a dash for each character a namespace may not have. While it holds what the
+server would refuse, **Grant in draft** is off and its title says what a namespace may hold. **Grant
+in draft**, or "Grant 2 in draft", writes the `task.yaml` with all of them into the draft at once,
+as text typed into the file is. The toast says "Granted <names on the cards> to <task> in the draft.
+It applies when you publish.", after "Started a draft. " when the draft was empty, or "The grants of
+<task> are as published again." when that gives Published's text again and the file leaves the
+draft. The new boxes show at once. **Cancel**, Escape and the button itself close the picker and
+leave the draft as it was.
 
 A binding's alias is its target's last segment, with a dash for each character an alias may not
 have, cut to 64, and with `-2`, `-3` and so on when the task has that alias already or it is
@@ -933,12 +935,13 @@ published again." The callers show under **Started by** at once.
 On a server that keeps [a draft](#the-draft), once it and the files were read, each box under **May
 call** has a control that writes the `task.yaml` without that binding into the draft, as text typed
 into the file is. The box goes at once, and the toast says "Removed the grant for <name on the box>
-from <task> in the draft. It applies when you publish.", after "Started a draft. " when the draft was
-empty, or "The grants of <task> are as published again." when the file left the draft. A binding the code calls has its control disabled, with the line of the first call in its
-title. For a TypeScript task that takes a check of exactly the text shown, so until one has answered
-every control is disabled and says the check is being read; when the check fails, or the server takes
-no overlay, all can be used, also while a later check is read, since a publish checks again. A task without a `path` and a file that
-cannot be read have no controls.
+from <task> in the draft. It applies when you publish.", after "Started a draft. " when the draft
+was empty, or "The grants of <task> are as published again." when the file left the draft. A binding
+the code calls has its control disabled, with the line of the first call in its title. For a
+TypeScript task that takes a check of exactly the text shown, so until one has answered every
+control is disabled and says the check is being read; when the check fails, or the server takes no
+overlay, all can be used, also while a later check is read, since a publish checks again. A task
+without a `path` and a file that cannot be read have no controls.
 
 The binding's lines leave the file, with a comment beside it, under it when indented deeper than its
 dash, or right above it at the dash's indent; every other line stays as it was. `tools` goes with

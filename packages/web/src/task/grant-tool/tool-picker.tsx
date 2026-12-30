@@ -7,6 +7,7 @@ import { shortName } from "../../tasks/sets.js";
 import type { TaskReads } from "../reads.js";
 
 import { grantControl, needsNamespace } from "./grant.js";
+import { isNamespace, namespaceOf } from "./namespace.js";
 import { type Offered, offeredTo } from "./offered.js";
 import type { Closing } from "./opener.js";
 import { Picker, usePicks } from "./picker.js";
@@ -26,7 +27,7 @@ export function ToolPicker({ task, tasks, contracts, source, onGrant, closing }:
   const granted = new Set(task.tools.map(({ target }) => target));
   const offered = offeredTo(task.name, tasks, contracts.data, granted);
   const picks = usePicks(offered);
-  const [namespace, setNamespace] = useState(shortName(task.name));
+  const [namespace, setNamespace] = useState(namespaceOf(task.name));
   const { picked } = picks;
   const { text, ...words } = grantControl(picked, namespace, source);
   const grant = (granting: string) => () => {
@@ -50,7 +51,7 @@ const namespaceField = (namespace: string, onNamespace: (namespace: string) => v
       autoComplete="off"
       spellCheck={false}
       className={cn(control, "min-h-[30px]")}
-      aria-invalid={namespace.trim() === ""}
+      aria-invalid={!isNamespace(namespace.trim())}
       value={namespace}
       onChange={event => {
         onNamespace(event.target.value);

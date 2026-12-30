@@ -54,9 +54,12 @@ test("the button grants what was picked in one text of the file, and counts it w
   });
 });
 
-test("the button is off while nothing is picked, or a namespace is needed and empty", () => {
+test("the button is off while nothing is picked, or a namespace is needed that the server does not take", () => {
   expect(grantControl([], "triage", source)).toEqual({ label: "Grant in draft" });
-  expect(grantControl([get, find], " ", source)).toEqual({ label: "Grant 2 in draft" });
+  const title = "A namespace has up to 64 lower-case letters, digits and dashes, and starts with a letter or a digit.";
+  for (const namespace of [" ", "Send_mail"]) {
+    expect(grantControl([get, find], namespace, source)).toEqual({ label: "Grant 2 in draft", title });
+  }
   expect(grantControl([find], "", source).text).toBeDefined();
 });
 

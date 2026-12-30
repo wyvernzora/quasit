@@ -517,13 +517,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `tools` is the file's first key and loses its last grant
   (`packages/web/src/manifest/grants.ts`). No other value of the file changes. A fix would take
   the entry's extent from the parser's tokens.
-- **The picker of tools offers a namespace that the server refuses for some task names.** It fills in
-  the last segment of the task's name (`packages/web/src/task/grant-tool/tool-picker.tsx`), while a
-  namespace starts with a lower-case letter or a digit and goes on with those and dashes, 64
-  characters at most; the field itself takes any text that is not blank. A grant of a key-value tool
-  to a task such as `ops/Send_mail` then goes into the draft, and only the check objects, with
-  "Invalid pinned input" and the binding's alias, not a word about the namespace. It bites whoever
-  does not change the field. A fix would fill in a valid name and refuse any other in the field.
 - **Two grants of one target have notes of the same words.** The Problems strip names a grant the code
   never calls by its target alone, with no line, so for a task that binds `kv/get` twice neither note
   says which one it is about (`packages/web/src/task/code/problems.ts`). A fix would add the alias, or
