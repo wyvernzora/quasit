@@ -286,8 +286,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Core gives a called task its whole time again at each attempt.** The run ends with its own time, but core
   starts the timer of a task that another task calls each time the run is taken up
   (`packages/server/src/durable/evaluation.ts`). So a called task with a shorter limit in its manifest can go
-  on for longer than that limit after a restart, up to what is left of the run's time. The server does not use
-  this code yet. A fix would record when each task began.
+  on for longer than that limit after a restart, up to what is left of the run's time. It can also run after
+  it had ended. A task whose time is over before its driver is opened, since its input took long to check
+  or its entry long to write, ends without the driver, which may be opened after a restart. A write of 350 ms
+  against a limit of 150 ms showed that: the run then ended as `internal` with `replay_mismatch`. The server
+  does not use this code yet. The run records until when each task may run, and a fix would stop the task
+  then.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
