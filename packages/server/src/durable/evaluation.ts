@@ -110,7 +110,7 @@ async function evaluate({ envelope, tasks, discover, hostOf }: PreparedRun, atte
   const output = await settle(
     (signal, stop) =>
       evaluateRun({ ...hostOf(discovery.listing, { ...attempt, stop }), tasks, limits }, { ...run, signal }, journal),
-    { closing, revoke },
+    { closing, revoke, clock },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });

@@ -46,10 +46,10 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
       tasks,
       discover: ({ closing, clock, late, checkOwner }) =>
         discover({ ...live, clock, late, checkOwner, graph, limits }, closing),
-      hostOf: (listing, { checkOwner, stop }) => ({
+      hostOf: (listing, { checkOwner, clock, stop }) => ({
         drivers: { typescript: driver },
         ...recordedTools(graph, terms, listing),
-        decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, stop }),
+        decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, clock, stop }),
       }),
     };
   };

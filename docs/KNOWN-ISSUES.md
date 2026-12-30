@@ -235,11 +235,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **Core gives a durable run its whole time again at each attempt.** What is left of the run's time bounds
-  only what comes before its tasks begin. Core starts a timer of its own each time the run is taken up
-  (`packages/server/src/durable/evaluation.ts`), so a run that is restarted often can go on for longer than
-  its limit, up to the time that the library gives it. The server does not use this code yet. A fix would
-  give core what is left.
+- **Core gives a called task its whole time again at each attempt.** The run ends with its own time, but core
+  starts the timer of a task that another task calls each time the run is taken up
+  (`packages/server/src/durable/evaluation.ts`). So a called task with a shorter limit in its manifest can go
+  on for longer than that limit after a restart, up to what is left of the run's time. The server does not use
+  this code yet. A fix would record when each task began.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has

@@ -2,13 +2,16 @@ import { randomUUID } from "node:crypto";
 
 import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, type JsonObject, limitsFor, QuasitError } from "@quasit/core";
+import { codes, type JsonObject, limitsFor, QuasitError, ReplayError } from "@quasit/core";
 
 import { settle, type Stop } from "../../../dist/durable/host/attempt.js";
+import { runClock } from "../../../dist/durable/host/clock.js";
 import { refuseLost, refuseLostInStep } from "../../../dist/durable/library.js";
+import { RecordRefusal, refusalCodes } from "../../../dist/durable/refusal.js";
 import { SafeFailure } from "../../../dist/durable/safe-failure.js";
+import { fakeClock } from "../../support/durable/clock.ts";
 import { envelopeOf, preparing } from "../../support/durable/evaluated.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { durableTest } from "../../support/durable/test.ts";
@@ -16,7 +19,18 @@ import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { events, prepared } from "../../support/durable/world.ts";
 
-/** An evaluation that a test ends by hand, and what happened to it in order. */
+let time: ReturnType<typeof fakeClock>;
+
+beforeEach(() => {
+  time = fakeClock();
+});
+
+afterEach(() => {
+  // However an attempt ends, it leaves no timer.
+  expect(time.armed()).toBe(0);
+});
+
+/** An evaluation that a test ends by hand in a run with 8 seconds left, and what happened to it in order. */
 function evaluation() {
   const seen: string[] = [];
   const result = Promise.withResolvers<JsonObject>();
@@ -34,7 +48,9 @@ function evaluation() {
   const revoke = () => {
     seen.push("revoked");
   };
-  const output = settle(evaluate, { closing: closing.signal, revoke });
+  const limits = { hostMs: 8_000, rootTaskMs: 8_000 };
+  const clock = runClock({ claimedAt: 0, capAt: 8_000 }, limits, { ...time, monotonic: () => time.now() });
+  const output = settle(evaluate, { closing: closing.signal, revoke, clock });
   output.then(
     () => seen.push("ended"),
     () => seen.push("failed"),
@@ -91,6 +107,86 @@ it("a close aborts an attempt, which can still record until all of it has stoppe
   expect(seen).toEqual(["aborted"]);
   settled.resolve(undefined);
   await expect(output).rejects.toMatchObject({ code: codes.cancelled });
+});
+
+const timeOver = expect.objectContaining({ code: codes.timeout }) as unknown;
+
+it("an attempt is stopped as the run's time ends, and not before", async () => {
+  const { seen, settled, output } = evaluation();
+  time.advance(7_999);
+  expect(seen).toEqual([]);
+  time.advance(1);
+  expect(seen).toEqual(["revoked", "aborted"]);
+  settled.resolve(undefined);
+  await expect(output).rejects.toEqual(timeOver);
+});
+
+const failed = new QuasitError(codes.tool, "Task failed: root");
+const differs = new ReplayError("sentinel");
+const refused = new RecordRefusal(refusalCodes.unreadable, "sentinel");
+const conflict = new LibraryError.DBOSWorkflowConflictError("one");
+const broken = new Error("the database is broken");
+
+it.each([
+  ["a failure of the tasks in time is that", 7_999, failed, failed],
+  ["a failure of the tasks at the end is late", 8_000, failed, timeOver],
+  ["an answer at the end is late", 8_000, undefined, timeOver],
+  ["an evaluation that differs from its journal is told whenever it comes", 8_000, differs, differs],
+  ["a record that is refused is told whenever it comes", 8_000, refused, refused],
+  ["a loss of the run is told whenever it comes", 8_000, conflict, conflict],
+  ["a failure of the database is told whenever it comes", 8_000, broken, broken],
+])("%s, though the process is too busy for the timer", async (_, now, error, end) => {
+  const { result, settled, output } = evaluation();
+  // Unlike an advance, this calls nothing that has come due.
+  time.set(now);
+  if (error) {
+    result.reject(error);
+  } else {
+    result.resolve({});
+  }
+  settled.resolve(undefined);
+  await expect(output).rejects.toEqual(end);
+});
+
+it.each([
+  [
+    "stopped",
+    (given: ReturnType<typeof evaluation>) => {
+      given.stop(conflict);
+    },
+    conflict,
+  ],
+  [
+    "that failed",
+    (given: ReturnType<typeof evaluation>) => {
+      given.result.reject(failed);
+    },
+    failed,
+  ],
+  [
+    "that answered",
+    (given: ReturnType<typeof evaluation>) => {
+      given.result.resolve({});
+    },
+    timeOver,
+  ],
+])("an attempt %s in time, all of which stops only after the end, ends as it should", async (_, first, end) => {
+  for (const pass of [
+    (ms: number) => {
+      time.advance(ms);
+    },
+    (ms: number) => {
+      time.set(ms);
+    },
+  ]) {
+    time = fakeClock();
+    const given = evaluation();
+    first(given);
+    await turn();
+    pass(8_000);
+    given.settled.resolve(undefined);
+    await expect(given.output).rejects.toEqual(end);
+  }
 });
 
 /** The library's next answer to who owns a run is this failure. */

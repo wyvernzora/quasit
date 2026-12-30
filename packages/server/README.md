@@ -545,20 +545,27 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 - A run has its limit `timeoutMs`, or that of the root task's manifest or the timeout that it was started with
   where one is less, from when it was first taken off the queue. All that the body waits for before it asks
   the run's [sources](#sources-of-tools) counts, by a clock that a change of the system clock does not move.
-  A run whose time is over by then ends as `timeout` without a step. An attempt that finds saved steps goes
-  on, and core times it anew. When that time was first counted is read before the stored tasks, and tried
-  again as the saved steps are. The line of a run that waits for it says `run waiting for its time` with the
-  code `run_time_timeout`.
+  A run whose time is over by then ends as `timeout` without a step. One whose time ends while its sources
+  are asked has that `timeout` as its first step, the check of the owner before them included. When that time
+  was first counted is read before the stored tasks, and tried again as the saved steps are. The line of a
+  run that waits for it says `run waiting for its time` with the code `run_time_timeout`.
+- Once that time is over a run whose tasks have begun ends as `timeout`, whatever they catch or return, and
+  also when it is taken up only then. As soon as the process notices, further records are refused and the
+  tasks and tools are stopped. A busy process notices late. What its tasks record until then is still stored,
+  the late result of a tool and the root's close included, and so is a record that is being written just then,
+  but the run ends as `timeout` all the same. An attempt that was stopped before for another reason ends for
+  that one, and one that differs from its journal or meets a failure of the database says so. So does one
+  that finds that asking the sources had failed in time.
 - After each of these pauses, and once all is read, the body checks that this execution still owns the
   run. One that does not begins nothing and leaves the run to the execution that does.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
   cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
   once all of it has stopped, but the library still waits for it, so the close takes its whole grace.
-- The body notices a cancel, and the run's own timeout, at its next record or at the next check of its
-  [owner](#sources-of-tools), the last of which comes right before a tool begins. So a call that still
-  waits for its turn, or for its source's list, begins no tool after `cancel` has answered. A tool that has
-  begun by then goes on until the body notices, and so does one that begins just as the check has passed.
-  Nothing may be served from these runs until a cancel stops these too.
+- The body notices a cancel at its next record or at the next check of its [owner](#sources-of-tools), the
+  last of which comes right before a tool begins. So a call that still waits for its turn, or for its
+  source's list, begins no tool after `cancel` has answered. A tool that has begun by then goes on until the
+  body notices, and so does one that begins just as the check has passed. Nothing may be served from these
+  runs until a cancel stops these too.
 - The library's own errors, for a run that was cancelled or that another execution took over, pass
   through the body as they are when the attempt ends with one. Neither is stored as a failure or logged
   by the body.
@@ -653,6 +660,9 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   and still applied when the list is there. A new value of a secret is used from the next call on. A call
   that is refused for any of this fails with `Tool unavailable or no longer permitted`, which its task can
   catch, and stays refused when the run is taken up again.
+- **The run's time** is looked at again for each new call, and so is whether the run was stopped: just before
+  the connection is taken, just before its source is asked and just before the tool begins. A call that finds
+  the time over begins nothing more, and the run [ends as `timeout`](#evaluated-runs).
 - **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
   empty store of its own. It still asks each source for its tools, as any run does.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each

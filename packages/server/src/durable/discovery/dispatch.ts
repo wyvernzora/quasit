@@ -15,6 +15,7 @@ import { writingTools } from "../../engine/tools/writers.js";
 import type { Edge } from "../admission/graph.js";
 import { decide, storedTool } from "../admission/terms.js";
 import type { Stop } from "../host/attempt.js";
+import { refuseOver, type RunClock } from "../host/clock.js";
 import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
 
 import { listTools } from "./ask.js";
@@ -30,6 +31,8 @@ export interface Dispatching {
   readonly isTest: boolean;
   /** Rejects when another execution owns the run, its time is over or the runs close. */
   readonly checkOwner: () => Promise<void>;
+  /** What is left of the run's time. */
+  readonly clock: RunClock;
   readonly stop: Stop;
 }
 
@@ -58,6 +61,7 @@ async function callOwn(dispatching: Dispatching, call: Call) {
   refuseRevoked(dispatching, call);
   const { target } = call.binding;
   return execute(
+    dispatching,
     call,
     dispatching.tools.find(({ contract }) => contract.name === target),
   );
@@ -70,9 +74,8 @@ async function callSource(dispatching: Dispatching, call: Call) {
     throw unavailable();
   }
   await stayOwner(dispatching);
-  // Before a source is asked for a call that nobody waits for any more.
-  call.signal.throwIfAborted();
   refuseRevoked(dispatching, call);
+  refuseEnded(dispatching, call);
   return callHeld(dispatching, call, pin);
 }
 
@@ -83,13 +86,14 @@ async function callHeld(dispatching: Dispatching, call: Call, { name, identity }
     if (identity === null || lease.identity(name) !== identity) {
       throw unavailable();
     }
+    refuseEnded(dispatching, call);
     const tools = await listTools(lease, name, call.signal).catch(() => {
       throw unavailable();
     });
     // Again, since the run, the settings and the policy can have changed while the source answered.
     await stayOwner(dispatching);
     refuseRevoked(dispatching, call);
-    return await execute(call, lease.isCurrent(name) ? tools.get(call.binding.target) : undefined);
+    return await execute(dispatching, call, lease.isCurrent(name) ? tools.get(call.binding.target) : undefined);
   } finally {
     lease.release();
   }
@@ -111,12 +115,22 @@ function isGranted(policy: ToolPolicy, call: Call) {
   }
 }
 
-/** Execute the tool if it is what was recorded and the call has not been stopped. Nothing is awaited before that. */
-function execute({ recorded, input, signal }: Call, tool: HostTool | undefined) {
+/**
+ * Refuse a call that nobody waits for any more or whose run's time is over. It comes right before anything goes out for
+ * the call, since a policy or a connection can take time or close the runs.
+ */
+function refuseEnded({ clock }: Dispatching, { signal }: Call) {
   signal.throwIfAborted();
+  refuseOver(clock);
+}
+
+/** Execute the tool if it is what was recorded and the call may still begin. Nothing is awaited before that. */
+function execute(dispatching: Dispatching, call: Call, tool: HostTool | undefined) {
+  const { recorded, input, signal } = call;
   if (!tool || !isDeepStrictEqual(storedTool(tool), recorded)) {
     throw unavailable();
   }
+  refuseEnded(dispatching, call);
   return tool.execute(input, signal);
 }
 

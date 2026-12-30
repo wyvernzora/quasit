@@ -61,10 +61,12 @@ export function runClock(
   return countdown(Math.min(durationMs, claimedAt + durationMs - wallMs), monotonicMs, time);
 }
 
-/** Throws once the run's time is over, as core does when its own is. */
+/** What a run ends with once its time is over, as it does when core's own is. */
+export const timeOver = () => new QuasitError(codes.timeout, "The time of the run is over");
+
 export function refuseOver(clock: RunClock) {
   if (clock.remainingMs() === 0) {
-    throw new QuasitError(codes.timeout, "The time of the run is over");
+    throw timeOver();
   }
 }
 

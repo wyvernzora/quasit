@@ -122,6 +122,30 @@ durableTest(
   },
 );
 
+durableTest(
+  "an attempt that begins once the run's time is over ends as that, though its saved steps lead into its tasks",
+  async ({ durable }) => {
+    const world = scripted({ a: [toolOf("a/one")] });
+    const waiting = vi.fn();
+    const root: Handler = async ({ call, signal }) => {
+      await call("a_one", {});
+      waiting();
+      await heldBy(new Promise(() => undefined), signal);
+      return {};
+    };
+    const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { handlers: { root } });
+    await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
+    const saved = await outline(durable.database, id);
+    onTestFinished(runsTime.reset);
+    runsTime.block(600_000);
+    await restart(durable);
+    await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
+    await expect(durable.runs().result(id)).rejects.toThrow("timeout");
+    expect(await outline(durable.database, id)).toEqual(saved);
+    expect(world.requests).toHaveLength(3);
+  },
+);
+
 /** Close the runs as soon as the library has stored the next step, before the run hears of it. */
 function closeOnceStored(durable: DurableWorker) {
   const database = DBOSExecutor.globalInstance?.systemDatabase;

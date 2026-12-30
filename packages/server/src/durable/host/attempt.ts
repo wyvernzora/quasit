@@ -1,6 +1,6 @@
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
-import type { RunClock } from "./clock.js";
+import { refuseOver, type RunClock, timeOver } from "./clock.js";
 
 /** What holds for one attempt at a run. */
 export interface Conditions {
@@ -19,6 +19,8 @@ export interface Attempting {
   readonly closing: AbortSignal;
   /** Refuses every later record of this attempt. */
   readonly revoke: () => void;
+  /** What is left of the run's time, at whose end the attempt is stopped. */
+  readonly clock: RunClock;
 }
 
 /** Ends the attempt with an error that is no outcome of the run, or of the call in which it was met. */
@@ -37,10 +39,13 @@ const isCancellation = (error: unknown) => error instanceof QuasitError && error
  * as the outcome of its call. A failure of the evaluation's own comes before that error unless it is a cancellation,
  * which is all an evaluation fails with once it was aborted. So an attempt that lost its run can end with an error
  * that is not the library's. The library stores no outcome of such an attempt and follows the one that is stored.
+ *
+ * Once the run's time is over nothing that its tasks come to is its outcome, whatever they caught. That is looked at as
+ * the evaluation ends too, since a busy process runs a timer late. A failure of the journal or the library stays that.
  */
 export async function settle(
   evaluate: (signal: AbortSignal, stop: Stop) => EvaluationHandle,
-  { closing, revoke }: Attempting,
+  { closing, revoke, clock }: Attempting,
 ): Promise<JsonObject> {
   const control = new AbortController();
   const stop = (error: unknown) => {
@@ -48,18 +53,34 @@ export async function settle(
     revoke();
     control.abort(error);
   };
-  const { result, settled } = evaluate(AbortSignal.any([closing, control.signal]), stop);
-  // Until all has stopped nothing waits for the result, which would end the process if it failed meanwhile.
-  const failed = result.then(
-    () => undefined,
-    (error: unknown) => ({ error }),
-  );
-  await settled;
-  revoke();
-  const failure = await failed;
-  if (failure && !isCancellation(failure.error)) {
-    throw failure.error;
+  const end = () => {
+    stop(timeOver());
+  };
+  const callOff = clock.onEnd(end);
+  try {
+    const { result, settled } = evaluate(AbortSignal.any([closing, control.signal]), stop);
+    // Until all has stopped nothing waits for the result, which would end the process if it failed meanwhile.
+    const failed = result.then(
+      () => undefined,
+      (error: unknown) => {
+        // Core gives a failure of the tasks this type, and leaves any other as it is.
+        if (error instanceof QuasitError && clock.remainingMs() === 0) {
+          end();
+          return undefined;
+        }
+        return { error };
+      },
+    );
+    await settled;
+    revoke();
+    const failure = await failed;
+    if (failure && !isCancellation(failure.error)) {
+      throw failure.error;
+    }
+    control.signal.throwIfAborted();
+    refuseOver(clock);
+    return await result;
+  } finally {
+    callOff();
   }
-  control.signal.throwIfAborted();
-  return result;
 }

@@ -1,12 +1,13 @@
 import { once } from "node:events";
 
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { type HostTool, inMemoryKeyValueStore, type JsonObject, ToolError, type ToolPolicy } from "@quasit/core";
 
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
+import { runsTime, timeLeft } from "../../support/durable/clock.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 
@@ -33,6 +34,7 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
     policy: () => true,
     isTest: false,
     checkOwner: () => Promise.resolve(),
+    clock: timeLeft(600_000),
     stop,
     ...given,
   });
@@ -236,20 +238,6 @@ it.each([
   expect(world.leases.released).toBe(world.leases.acquired);
 });
 
-it.each(["own_read", "a_one"])("a call by %s that is stopped while its owner is checked does nothing", async alias => {
-  const stopping = new AbortController();
-  const checkOwner = () => {
-    stopping.abort(new Error("stopped by the test"));
-    return Promise.resolve();
-  };
-  const execute = vi.fn<HostTool["execute"]>();
-  const world = calling(toolOf("a/one"), { checkOwner }, toolOf("own/read", { execute }));
-  await expect(world.call(alias, stopping.signal)).rejects.toThrow("stopped by the test");
-  expect(execute).not.toHaveBeenCalled();
-  expect(world.requests).toEqual([]);
-  released(world, 0);
-});
-
 const sentinel = new ToolError("policy-sentinel");
 
 it.each<[string, string, number, unknown, string[]]>([
@@ -291,6 +279,56 @@ it.each([
   expect(world.leases.released).toBe(world.leases.acquired);
 });
 
+const spots = [
+  { alias: "own_read", during: "checkOwner", nth: 1, leases: 0, requests: [] },
+  { alias: "own_read", during: "policy", nth: 1, leases: 0, requests: [] },
+  { alias: "a_one", during: "checkOwner", nth: 1, leases: 0, requests: [] },
+  { alias: "a_one", during: "policy", nth: 1, leases: 0, requests: [] },
+  { alias: "a_one", during: "acquire", nth: 1, leases: 1, requests: [] },
+  { alias: "a_one", during: "checkOwner", nth: 2, leases: 1, requests: [`list ${at}`] },
+  { alias: "a_one", during: "policy", nth: 2, leases: 1, requests: [`list ${at}`] },
+];
+
+it.each(spots.flatMap(spot => ["is over", "is stopped"].map(end => ({ ...spot, end }))))(
+  "a call by $alias whose run $end during $during number $nth sends nothing more",
+  async ({ alias, during, nth, leases, requests, end }) => {
+    onTestFinished(runsTime.reset);
+    const stopping = new AbortController();
+    const asked: string[] = [];
+    const passing = (what: string) => {
+      asked.push(what);
+      if (what !== during || asked.filter(one => one === what).length !== nth) {
+        return;
+      }
+      if (end === "is over") {
+        runsTime.block(600_000);
+      } else {
+        stopping.abort(new Error("stopped by the test"));
+      }
+    };
+    const policy = () => {
+      passing("policy");
+      return true;
+    };
+    const checkOwner = () => {
+      passing("checkOwner");
+      return Promise.resolve();
+    };
+    const acquire = () => {
+      passing("acquire");
+      return world.connections.acquire();
+    };
+    const execute = vi.fn<HostTool["execute"]>();
+    const given = { policy, checkOwner, connections: { acquire } };
+    const world = calling(toolOf("a/one"), given, toolOf("own/read", { execute }));
+    const why = end === "is over" ? "The time of the run is over" : "stopped by the test";
+    await expect(world.call(alias, stopping.signal)).rejects.toThrow(why);
+    expect(execute).not.toHaveBeenCalled();
+    expect(world.requests).toEqual(requests);
+    released(world, leases);
+  },
+);
+
 it("a tool of the host's own is the one that it has now, if that is as it was recorded", async () => {
   const now = toolOf("own/read", { execute: () => Promise.resolve({ from: "now" }) });
   await expect(calling(toolOf("a/one"), { tools: [now] }).call("own_read")).resolves.toEqual({ from: "now" });
@@ -319,7 +357,8 @@ it("only the key-value store of the server has what it holds, and no call writes
   const callWith = (isTest: boolean) => (name: string, input: JsonObject) => {
     const { connections } = scripted({});
     const checkOwner = () => Promise.resolve();
-    const dispatching = { terms, tools, connections, policy: () => true, isTest, checkOwner, stop: () => undefined };
+    const attempt = { checkOwner, clock: timeLeft(600_000), stop: () => undefined };
+    const dispatching = { terms, tools, connections, policy: () => true, isTest, ...attempt };
     const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);
     return liveCalls(dispatching)(caller, { alias: "kv", target: name }, reread(recorded)).execute(input, signal);
   };

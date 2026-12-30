@@ -1,4 +1,4 @@
-import type { TimeSource } from "../../../dist/durable/host/clock.js";
+import { runClock, type TimeSource } from "../../../dist/durable/host/clock.js";
 import type { Clock } from "../../../dist/durable/start-up/launches.js";
 
 /** A clock that stands still until it is set or advanced, which calls what has come due. */
@@ -82,3 +82,9 @@ export function skippingTime() {
 
 /** The time of the runs that this process evaluates. */
 export const runsTime = skippingTime();
+
+/** The clock of a run that has so much left of that time. */
+export function timeLeft(ms: number) {
+  const claimedAt = runsTime.source.now();
+  return runClock({ claimedAt, capAt: claimedAt + ms }, { hostMs: ms, rootTaskMs: ms }, runsTime.source);
+}
