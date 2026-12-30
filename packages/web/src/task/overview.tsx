@@ -10,7 +10,9 @@ import { kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
 
 import { callsOf } from "./may-call/calls.js";
 import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
+import { heldGrants, useGrantEdits } from "./may-call/edits.js";
 import { grantsOf } from "./may-call/grants.js";
+import type { useManifestFile } from "./manifest/file.js";
 import type { TaskReads } from "./reads.js";
 
 interface Props {
@@ -21,6 +23,8 @@ interface Props {
   /** The settings' problems, which say which connections are broken. */
   readonly problems: readonly Problem[];
   readonly reads: TaskReads;
+  /** The task's `task.yaml`, none for a task whose files are not listed. */
+  readonly file: ReturnType<typeof useManifestFile> | undefined;
 }
 
 const heading = "text-[13px] font-bold text-ink-2";
@@ -29,10 +33,12 @@ const heading = "text-[13px] font-bold text-ink-2";
  * What starts the task, the workflows that start or poll it, the failure settings and the tasks that call it, then the
  * task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
  */
-export function TaskOverview({ row, tasks, changed = 0, problems, reads: { contracts, check } }: Props) {
+export function TaskOverview({ row, tasks, changed = 0, problems, reads: { contracts, check }, file }: Props) {
   const { task, starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
-  const grants = grantsOf(task, { tasks, contracts: contracts.data, problems }, callsOf(task, check));
+  const calls = callsOf(task, check);
+  const edits = useGrantEdits(file);
+  const grants = heldGrants(grantsOf(task, { tasks, contracts: contracts.data, problems }, calls), edits);
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
       <div className="flex items-center gap-2.5">
@@ -49,7 +55,7 @@ export function TaskOverview({ row, tasks, changed = 0, problems, reads: { contr
         <Arrow {...(input && { above: input, below: "fixed input" })} />
         {taskBox(task, changed > 0)}
         <Arrow />
-        <MayCallColumn {...{ task, grants, contracts }} />
+        <MayCallColumn {...{ task, grants, contracts, calls, edits }} />
       </div>
     </Panel>
   );

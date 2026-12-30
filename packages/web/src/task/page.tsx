@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
@@ -92,23 +92,39 @@ function useReplacedAddress(address: string | undefined) {
 }
 
 /** The Overview tab: what starts the task and what it may call, then the parts of its `task.yaml`. */
-const overviewTab = ({ row, tasks, commit, changed, settings }: Props, reads: TaskReads) => (
+const overviewTab = (page: Props, reads: TaskReads) => (
   <TabsContent value="overview" className="flex flex-col gap-3.5">
-    <TaskOverview {...{ row, tasks, changed, reads }} problems={settings.state.answer?.problems ?? []} />
-    {row.task.path !== undefined && <ManifestPanels row={row} path={row.task.path} commit={commit} />}
+    {page.row.task.path === undefined ? (
+      overview({ page, reads, file: undefined })
+    ) : (
+      <ManifestOverview page={page} reads={reads} path={page.row.task.path} />
+    )}
   </TabsContent>
 );
 
-interface ManifestPanelsProps extends Pick<Props, "row" | "commit"> {
-  /** The task's directory. */
-  readonly path: string;
+interface OverviewProps {
+  readonly page: Props;
+  readonly reads: TaskReads;
 }
 
-/** The panels that show parts of a task's `task.yaml` and, on a server that keeps a draft, change them there. */
-function ManifestPanels({ row, path, commit }: ManifestPanelsProps) {
+const overview = ({
+  page: { row, tasks, changed, settings },
+  reads,
+  file,
+}: OverviewProps & Pick<ComponentProps<typeof TaskOverview>, "file">) => (
+  <TaskOverview {...{ row, tasks, changed, reads, file }} problems={settings.state.answer?.problems ?? []} />
+);
+
+/**
+ * The overview over the panels that show parts of the `task.yaml` of the task in the directory `path`. On a server that
+ * keeps a draft each changes its part there.
+ */
+function ManifestOverview({ path, page, reads }: OverviewProps & { readonly path: string }) {
+  const { row, commit } = page;
   const file = useManifestFile(path + "/task.yaml", commit);
   return (
     <>
+      {overview({ page, reads, file })}
       <TaskLimits task={row.task.name} file={file} />
       <TaskContract row={row} file={file} commit={commit} />
     </>
