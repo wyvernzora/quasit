@@ -1,0 +1,64 @@
+import { addGrants, grantsIn, type NewGrant } from "../../manifest/new-grants.js";
+import { shortName } from "../../tasks/sets.js";
+
+import type { Offered } from "./offered.js";
+
+const maxLength = 64;
+
+/** The first of `base`, `base-2`, `base-3` and so on that is not taken, `base` cut so that it is no longer than an alias may be. */
+function freeAlias(base: string, taken: ReadonlySet<string>) {
+  let alias = base.slice(0, maxLength);
+  for (let count = 2; taken.has(alias); count++) {
+    const suffix = "-" + String(count);
+    alias = base.slice(0, maxLength - suffix.length) + suffix;
+  }
+  return alias;
+}
+
+type Picked = Pick<Offered, "target" | "namespaced">;
+
+/**
+ * The grants of what was picked, for a file that has the aliases `held`. Each alias is its target's last segment in the
+ * characters an alias may have; one that is taken, or reserved for a prompt task's answer, gets a number.
+ */
+export function newGrants(picked: readonly Picked[], held: readonly string[], namespace: string): NewGrant[] {
+  const taken = new Set(["submit_response", ...held]);
+  return picked.map(({ target, namespaced }) => {
+    const alias = freeAlias(shortName(target).replace(/[^a-zA-Z0-9_-]/gu, "-"), taken);
+    taken.add(alias);
+    return { alias, target, ...(namespaced && { with: { namespace } }) };
+  });
+}
+
+/** The button that grants what was picked: its words, and the `task.yaml` with the grants when it can be used. */
+export interface GrantControl {
+  readonly label: string;
+  /** Why the file does not take them. */
+  readonly title?: string;
+  readonly text?: string;
+}
+
+/** The button for what was picked, off while that is nothing or needs a namespace that is empty, for the file `source`. */
+export function grantControl(picked: readonly Picked[], namespace: string, source: string): GrantControl {
+  const label = picked.length > 1 ? "Grant " + String(picked.length) + " in draft" : "Grant in draft";
+  const pinned = namespace.trim();
+  if (picked.length === 0 || (pinned === "" && needsNamespace(picked))) {
+    return { label };
+  }
+  const held = grantsIn(source).map(({ alias }) => alias);
+  const edited = addGrants(source, newGrants(picked, held, pinned));
+  return "text" in edited ? { label, text: edited.text } : { label, title: edited.refusal };
+}
+
+export const needsNamespace = (picked: readonly Picked[]) => picked.some(({ namespaced }) => namespaced);
+
+const names = (picked: readonly Pick<Offered, "name">[]) => picked.map(({ name }) => name).join(", ");
+
+/** The footer's line: how many were picked and which, in the order picked. */
+export const pickedText = (picked: readonly Pick<Offered, "name">[]) =>
+  picked.length === 0 ? "Nothing selected" : String(picked.length) + " selected: " + names(picked);
+
+/** The toast once the grants are in the draft's `task.yaml` of `task`, `started` when that began the draft. */
+export const grantedText = (picked: readonly Pick<Offered, "name">[], task: string, started: boolean) =>
+  (started ? "Started a draft. " : "") +
+  ("Granted " + names(picked) + " to " + task + " in the draft. It applies when you publish.");

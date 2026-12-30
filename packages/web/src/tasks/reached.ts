@@ -19,3 +19,16 @@ export function reachedTasks<T extends Binder>(tasks: readonly T[], start: strin
   }
   return [...names].flatMap(name => byName.get(name) ?? []);
 }
+
+/** The names of `target` and of every task that reaches it through its bindings and theirs, among `tasks`. */
+export function namesReaching(tasks: readonly Binder[], target: string): ReadonlySet<string> {
+  const names = new Set([target]);
+  for (const reached of names) {
+    for (const { name, tools } of tasks) {
+      if (tools.some(tool => tool.target === reached)) {
+        names.add(name);
+      }
+    }
+  }
+  return names;
+}
