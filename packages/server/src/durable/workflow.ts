@@ -1,6 +1,7 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
-import { refuseCancelled } from "./library.js";
+import { refuseCancelled, stopsRun } from "./library.js";
+import { safeFailure } from "./safe-failure.js";
 
 /**
  * What a run does with its input. It may call the library's steps, and is called again when the run is recovered.
@@ -31,7 +32,10 @@ export function hostRuns(body: RunBody) {
   execute = async (id, input) => {
     await ready;
     if (!signal.aborted) {
-      await refuseCancelled(id);
+      await refuseCancelled(id).catch((error: unknown) => {
+        // The library stores and logs whatever a workflow throws, the cause of an error too.
+        throw stopsRun(error) ? error : safeFailure(error);
+      });
     }
     // Also a close that began while that was asked.
     if (signal.aborted) {

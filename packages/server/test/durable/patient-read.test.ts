@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
@@ -11,7 +13,7 @@ import { interruptions, storedSteps } from "../support/durable/recorded.ts";
 import { scripted } from "../support/durable/scripted.ts";
 import { outputOfRun, restart, startSourced } from "../support/durable/sourced.ts";
 import { durableTest } from "../support/durable/test.ts";
-import { logged } from "../support/durable/traces.ts";
+import { columnsHolding, logged } from "../support/durable/traces.ts";
 import type { DurableWorker } from "../support/durable/worker.ts";
 import { events, type Handler } from "../support/durable/world.ts";
 
@@ -169,6 +171,27 @@ durableTest.for(questions)("a run whose %s is refused for good ends at once", as
   expect(await interruptions(durable.database, id)).toEqual([]);
   expect(log).toContain('"code":"evaluation_failed"');
 });
+
+durableTest(
+  "a run that cannot be asked at first whether it was cancelled ends without the error's text",
+  async ({ durable }) => {
+    const { id } = await closedRun(durable, false);
+    await durable.launch();
+    const text = `sentinel-${randomUUID()}`;
+    beforeAnswer(id, "checkIfCanceled", asked => {
+      if (asked === 1) {
+        throw Object.assign(new Error(text), { code: "57014" });
+      }
+    });
+    const log = await logged(async () => {
+      durable.runs().ready();
+      await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
+    });
+    expect(await columnsHolding(text, durable.database)).toEqual([]);
+    expect(log).not.toContain(text);
+    await expect(durable.runs().result(id)).rejects.toThrow("internal");
+  },
+);
 
 durableTest.for(questions)(
   "a close ends the wait of a run for its %s, which stays pending",
