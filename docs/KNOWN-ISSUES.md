@@ -262,6 +262,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   read. On a working tree, a task repaired on disk can also show its old error as current for the
   moment between the check's answer and the list's. A fix would word the strip for a list that
   cannot be read (`packages/web/src/task/code/problems.ts`).
+- **A long problem runs into the next one in the Problems strip.** The strip has a height of its own
+  and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
+  over the row below it and neither can be read. It bites a task with one long error and a note or
+  two. A fix would keep the rows from shrinking, as the strip scrolls
+  (`packages/web/src/task/code/problems-strip.tsx`).
 - **A publish from another window closes an open description field.** A save after it is refused, the
   console reads the draft again and finds the new commit, and the task's page is made anew: the field
   is gone with the text typed into it, and nothing says that it was not saved. It bites when another
@@ -518,8 +523,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A note about a grant never called can be out of date.** The Problems strip keeps the notes of
   the last check while a newer one is read, as it keeps other problems, so right after a call is
   typed the note still says the code never calls the grant
-  (`packages/web/src/task/code/problems.ts`). A fix would hold the notes back until the check of the
-  text shown has answered.
+  (`packages/web/src/task/code/problems.ts`). Right after a grant is removed, the note of the last
+  check stays and names it by its alias, since the file no longer gives the alias a target. A fix
+  would hold the notes back until the check of the text shown has answered.
+- **On a server run from a working tree, "May call" can show the grants of an older `task.yaml`.**
+  Such a server has no commit, so the file is read once for as long as the Overview tab stays mounted
+  (`packages/web/src/task/manifest/file.tsx`), and the column shows what that text binds
+  (`packages/web/src/task/page.tsx`). After **New workflow** and back, with the file changed on disk
+  meanwhile, the list of tasks is read again and the file is not, so the column shows the old grants
+  until the tab is left and shown again. Nothing can be written there, since a working tree keeps no
+  draft. A fix would read the file again when the page is shown again.
+- **"Grant to a task" can say "once you publish" of a file that is as published again.** Granting
+  again what the draft had removed can give Published's text, and the toast says that the grants are as
+  published again only when every file written is, and only when Published's files could be read
+  (`packages/web/src/task/grant-to-task/task-picker.tsx`). Of several tasks picked of which some are
+  as published again, and of any after a failed read, it says "They may call it once you publish."
+  After a failed read such a file also stays in the draft, equal to Published's. A fix would name the
+  tasks that are as published again apart from the others.
 - **Granting into an empty `tools` list that is not on the key's line moves a comment.** With
   `tools:`, blank lines, and `[]` on a line of its own, the blank lines go and a comment beside the
   `[]` moves up to the `tools:` line, behind one that is there
@@ -534,6 +554,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   fails, the title of the button that is off says why, but they are read again only once no card is
   picked and one is picked anew (`packages/web/src/task/grant-to-task/task-picker.tsx`). A fix would
   say why in the picker, with **Try again**.
+- **A new workflow of a task in a set with a very long part starts in a folder the server refuses.**
+  It is filed in the first eight parts of the task's set
+  (`packages/web/src/workflow/config/drafts.ts`), and a part of a folder has at most 100 characters,
+  which a part of a task's name may exceed. The save is then refused until another folder is chosen.
+  A fix would leave such a workflow unsorted.
 
 ## Build
 
@@ -581,6 +606,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/driver-inference/test/support/journal.ts` name a step with `JSON.stringify`, which loses
   the sign of a zero, where a journal must give any two steps that differ different names. No test
   of either driver passes `-0`; one that did would not see the difference.
+- **Some paths of a task's grants in the console have no test.** Which list a task keeps its grants
+  from when the draft deletes its `task.yaml` or the text cannot be read, Published's or the working
+  one, in `packages/web/src/task/drafted-grants.ts`; a `with` that is empty or a text in
+  `packages/web/src/manifest/new-grants.ts`; the toast of "Grant a tool" for two names
+  that end alike (`packages/web/src/task/grant-tool/grant.ts`); a namespace made of a name with
+  characters outside the first 65,536 (`packages/web/src/task/grant-tool/namespace.ts`); and a copy
+  and a task of one name as two pages of a new workflow (`packages/web/src/workflow/config/drafts.ts`).
+  A change to one of those passes the suite.
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.
