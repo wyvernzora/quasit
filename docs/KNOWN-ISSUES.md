@@ -123,22 +123,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
-  waits until the database answers (`packages/server/src/durable/patient-read.ts`). With as many such
-  runs as the queue has places, 10 by default, no other run begins until then. It bites when one of the
-  two tables stays locked or too slow to read while the rest of the database works. The server does not
+  waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
+  cannot save that it was interrupted. With as many such runs as the queue has places, 10 by default, no
+  other run begins until then. It bites when one of the three tables stays locked or too slow to use
+  while the rest of the database works. The server does not
   use this code yet. A fix would give up the place while the run waits.
 - **A durable run can end for good on a failure of the database that would have passed.** The
-  library retries a lost connection only for the kinds it knows. A host name that does not resolve
-  at all or a broken pipe is an error of the run. So is a statement the database cancels by its own
-  `statement_timeout` while the run asks whether it was cancelled, and a read of the saved steps that
-  the database's `lock_timeout` ends. The read of the stored tasks is tried again after more kinds
-  (`packages/server/src/store/failure.ts`), but not after a name that does not resolve, nor when the
-  file of a Unix socket is absent (`ENOENT`), as while Postgres restarts. The run is then stored as
-  failed, or stays pending with nothing evaluating it until the next launch when that failure cannot be
-  stored either, though no task or tool of it had run. It bites where the database is reached by a name
-  that can stop resolving or over a Unix socket, or its role has a statement or lock timeout. The server
-  does not use this code yet. A fix would try again after these, as after the query timeout, wherever
-  the query changes nothing.
+  library retries a lost connection only for the kinds it knows. A broken pipe, or a read that the
+  database's `lock_timeout` ends, is an error of the run while its time or its saved steps are read. So is
+  one of these, or a statement that the database cancels by its own `statement_timeout`, when the run is
+  first asked whether it was cancelled (`packages/server/src/durable/workflow.ts`). The read of the stored
+  tasks, the checks whether the run was cancelled or taken over that follow the read of its saved
+  steps, its mark and the read of its stored tasks (`refuseStopped`), and the statement that marks an
+  interrupted run are tried again after more kinds (`packages/server/src/store/failure.ts`). None of these is tried again when a host name does not resolve
+  (`ENOTFOUND`) or when the file of a Unix socket is absent (`ENOENT`), as while Postgres restarts. Nor is
+  the mark when the database is read-only during a failover (`25006`). The run is then stored as failed, or
+  stays pending with nothing evaluating it until the next launch when that failure cannot be stored either.
+  This attempt began no task or tool, but a run with an unanswered call may have made that call before, and
+  is then stored as `internal` and not as interrupted. It bites where the database is reached by a name
+  that can stop resolving or over a Unix socket, where it fails over, or where its role has a statement or lock timeout.
+  The server does not use this code yet. A fix would try again after these too, as the mark is written only
+  once and the other queries change nothing.
 - **Whoever can write to the database can still steer a durable run.** The run's envelope and records are
   sealed, and its tasks' texts are compared with the envelope
   (`packages/server/src/durable/admission/catalog.ts`). What a run reads live is not protected:
@@ -189,14 +194,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `kv/get` and `kv/list` do, and refuse the rest.
 - **A durable run that loses its owner right after the check still makes its call.**
   `packages/server/src/durable/discovery/dispatch.ts` asks whether the attempt owns the run just before
-  it executes a tool. Another execution that takes the run over between the answer and the effect makes
-  the same call again, and only one result is kept. The server does not use this code yet. A fix would
-  have the effect itself refuse an attempt that is no longer the owner.
+  it executes a tool. Another execution that takes the run over between the answer and the effect finds
+  the call without a result and ends the run as interrupted, and the call goes out all the same, after
+  the run has ended. The server does not use this code yet. A fix would have the effect itself refuse an
+  attempt that is no longer the owner.
 - **A check of a durable run's owner that fails can end the run for good.** The library tries a check
-  again when it lost the connection. Any other error, such as a statement that the database cancels by
-  its own `statement_timeout`, ends the run as `internal` with a line in the log
-  (`packages/server/src/durable/library.ts`), though nothing is wrong with the run. The server does not
-  use this code yet. A fix would try such a check again.
+  again when it lost the connection. Any other error of a check that is made once the run's sources are to
+  be asked or its tasks have begun, such as a statement that the database cancels by its own
+  `statement_timeout`, ends the run as `internal` with a line in the log
+  (`packages/server/src/durable/host/ownership.ts`), though nothing is wrong with the run. The checks
+  before that are tried again after a failure that may pass, though not after any other
+  (`packages/server/src/durable/patient-read.ts`). The server does not
+  use this code yet. A fix would try the later ones again too, within the run's time.
 - **An attempt that lost its durable run can log a failure of that run.** When the attempt's
   evaluation had failed before the check found the run cancelled or taken over, or a check of the owner
   had failed for another reason before that, the attempt ends with the earlier error
@@ -214,6 +223,19 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   closes. That is meant, since a run ends once it holds nothing any more, and bites only a source
   without a time of its own. The server does not use this code yet. A fix would end the connection of
   such a source by force.
+- **The library logs the text of a database error when it tries a query again.** The DBOS SDK writes
+  `Database connection failed:` with the message of the error to its own logger, at the level of a
+  warning, each time it repeats one of its queries (`retriablePostgresException` in its
+  `system_database.js`). The server's own lines keep that text out, since it can name the host, the
+  user, the database or a statement. It bites whenever the database is away or a deadlock is met while
+  a durable run is hosted. The server does not use this code yet. A fix would give the library a
+  logger that drops the text, or keep its level above warnings.
+- **A durable run can say more than once that it waits for the check of its owner.** A read that
+  keeps failing checks the run after each pause, and each of those checks counts its own failures
+  (`refuseStopped` in `packages/server/src/durable/patient-read.ts`). When the checks fail long
+  enough for the line each time and recover while the read still fails, the log has
+  `owner_check_unavailable` once for each try of the read. A fix would count the failures of the
+  checks over the whole wait.
 - **A query for a durable run's owner goes on after the run has stopped waiting for it.** The
   library tries a query again without a limit when it lost the connection and has no way to end one,
   so a run that ended as `timeout` can leave a query behind
@@ -234,21 +256,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and checks by the run's time.
 - **A check of a durable run's owner that is under way does not end when the server closes.** The DBOS
   SDK tries a query again for as long as the connection fails, and inside a workflow nothing cuts that
-  short. So when the database goes away during a check, the marking of an interrupted run
-  (`packages/server/src/durable/interruption/mark.ts`) or a read that is tried again after a pause
-  (`packages/server/src/durable/patient-read.ts`) waits past a close until the database is back or the
-  process ends. The marking begins nothing once it has seen the close, and a mark that was made stays.
-  Any other read that is tried again looks at the close during its pause and between its two checks, but
-  not before it reads again, so a close that comes while the owner is checked lets one more read begin.
+  short. So when the database goes away during a check before the run's sources are asked
+  (`packages/server/src/durable/patient-read.ts`), the attempt waits past a close until the database is
+  back or the process ends. It begins nothing once it has seen the close, and a mark that was made stays.
   The server does not use this code yet. A fix would give the wait for a check an end of its own, after
-  which the attempt ends without an outcome, and look at the close before each read.
+  which the attempt ends without an outcome.
 - **The scan for a durable run's unanswered calls does not check that its saved steps form a tree.**
   `unansweredCalls` (`packages/server/src/durable/interruption/scan.ts`) checks each step's name and
   that a result follows its own open, but not that a call's task was opened before it and is still open,
   or that a path is opened once. Saved steps that no attempt can have written are then not refused:
   a call without its root task, a call after its task's close, or two opens of one path that are not
   side by side. Where such a call has no saved result it is counted as unanswered, and where it has
-  one the steps pass as sound. Such a run would end as interrupted where it should fail as one that
+  one the steps pass as sound. Such a run ends as interrupted where it should fail as one that
   cannot be repeated. The server does not use this code yet. A fix would follow the open tasks while
   scanning. Core refuses such steps when it evaluates the run again, since each step it then takes
   must have the name that is saved at its position.
@@ -649,10 +668,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 
 ## Tests
 
-- **The durable journal's tests leave one gap in the saved steps, never two.** A task that makes
-  three calls at once and is killed leaves one. A fault that drops the saved positions after a second
-  gap, as four calls at once leave, passes `packages/server/test/durable/evaluation.test.ts`. A fix
-  would give the test's task a fourth call.
+- **Three tests of the checks that a durable run waits for prove less than they say.** In
+  `packages/server/test/durable/patient-read.test.ts`: "a close ends the wait of a run for its …"
+  passes when the pause ignores the close, since its shortened pause ends by itself within the
+  grace; "a run that is … while it waits for its … ends as that" passes when the library's error
+  that stops a run is tried again once; and a failed assertion between a close and the next launch
+  leaves the shared worker closed, which fails the files that follow. That a close ends a pause is
+  shown for the same pause in `journal/saved-steps.test.ts`. A fix would hold a long pause open
+  across the close, count the queries after the library's error, and launch again in a `finally`.
 - **A test of a durable run's discovery gives the check of the owner a signal that never closes.**
   `discovering` in `packages/server/test/durable/discovery/list.test.ts` hands that check the open
   signal whatever signal the discovery gets, where the server hands it the closing one. So "a run
