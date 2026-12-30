@@ -25,6 +25,8 @@ export type DriverEvent =
 export interface Invocation {
   readonly signal: AbortSignal;
   readonly limits: Readonly<TaskLimits>;
+  /** The current time for a driver that fixes its task's clock, in whole milliseconds since the epoch. Absent, it takes its own. */
+  readonly startedAt?: number;
   readonly tools: readonly (Contract & Pick<HostTool, "schemaTier">)[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
   /**

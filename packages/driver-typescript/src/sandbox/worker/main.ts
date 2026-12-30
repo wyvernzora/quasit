@@ -48,8 +48,8 @@ function createVm(job: Job, failures: CallFailures) {
   });
 }
 
-// QuickJS reads time only through this import, for `Date` and its PRNG seed. Every clock answers the instant the
-// host started the invocation, so the guest gets dates but no moving clock of its own.
+// QuickJS reads time only through this import, for `Date` and its PRNG seed. Every clock answers the one instant
+// the job carries, so the guest gets dates but no moving clock of its own.
 function frozenClock(startedAt: number) {
   return (memory: { buffer: ArrayBuffer }) => ({
     fd_write: () => 8,

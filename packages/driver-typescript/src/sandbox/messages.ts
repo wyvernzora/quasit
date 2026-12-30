@@ -7,7 +7,7 @@ export interface Job {
   memoryBytes: number;
   maxCalls: number;
   maxToolBytes: number;
-  /** Milliseconds since the epoch when the host started this invocation. */
+  /** Milliseconds since the epoch that the guest's clock answers: the caller's instant, else when the host started. */
   startedAt: number;
 }
 

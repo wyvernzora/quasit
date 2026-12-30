@@ -5,6 +5,8 @@ import { maxBytes, type Job } from "./messages.js";
 
 const encode = createEncoder(maxBytes);
 export const defaultTimeoutMs = 5000;
+/** The guest's clock import holds nanoseconds in 64 unsigned bits, which wrap past this many milliseconds. */
+const latestInstant = 18_446_744_073_709;
 
 export function serialize(value: unknown): string {
   let text: string | undefined;
@@ -37,6 +39,13 @@ export function nonnegativeCap(n: number | undefined, unset: number) {
   return n;
 }
 
+function guestInstant(milliseconds: number) {
+  if (!Number.isInteger(milliseconds) || milliseconds < 0 || milliseconds > latestInstant) {
+    throw new SandboxError("invalid");
+  }
+  return milliseconds;
+}
+
 function isRecord(value: unknown) {
   if (value === null || typeof value !== "object") {
     return false;
@@ -65,7 +74,7 @@ function toolEntries(tools: NonNullable<SandboxOptions["tools"]>) {
   return entries;
 }
 
-export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptions) {
+export function prepare({ source, input, tools = {}, limits = {}, startedAt = Date.now() }: SandboxOptions) {
   checkSource(source);
   const entries = toolEntries(tools);
   const job: Job = {
@@ -75,7 +84,7 @@ export function prepare({ source, input, tools = {}, limits = {} }: SandboxOptio
     memoryBytes: positiveLimit(limits.memoryBytes ?? 16 * maxBytes, 256 * maxBytes),
     maxCalls: nonnegativeCap(limits.maxCalls, Infinity),
     maxToolBytes: nonnegativeCap(limits.maxToolBytes, 4 * maxBytes),
-    startedAt: Date.now(),
+    startedAt: guestInstant(startedAt),
   };
   return {
     job,

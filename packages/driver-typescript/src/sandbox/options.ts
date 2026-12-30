@@ -10,6 +10,8 @@ export interface SandboxOptions {
   signal?: AbortSignal;
   /** Called when the guest has made every call it can and its entry point has not settled: at first, and after each reply. */
   drained?: (() => void) | undefined;
+  /** The guest's frozen clock, in whole milliseconds since the epoch. Defaults to the host's time. No limit is measured from it. */
+  startedAt?: number | undefined;
   limits?: {
     cpuMs?: number;
     timeoutMs?: number;

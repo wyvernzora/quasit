@@ -125,11 +125,11 @@ identify an interrupted host operation and reconcile it before retrying.
 
 A task gets the standard `Date`, in UTC, with one difference: the current time is frozen.
 `Date.now()`, `new Date()` and `Date()` all give the instant at which the driver started this
-invocation, however long it runs and however many calls it awaits. A child task has its own
-instant, taken when it starts. Parsing, formatting, getters, setters and arithmetic work as usual.
+invocation, or the one it was given in `Invocation.startedAt`, however long it runs and however many
+calls it awaits. A child task has its own instant, taken when it starts unless one was given. Parsing,
+formatting, getters, setters and arithmetic work as usual.
 The sandbox has no other clock. That is not a barrier against timing: a task can learn a later
-time from what a call returns, and a child task's `Date.now()` is the host's time when that child
-started.
+time from what a call returns.
 
 ```ts
 const day = 24 * 60 * 60 * 1000;
