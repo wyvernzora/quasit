@@ -15,7 +15,9 @@ import {
   shownProblems,
   stripHeading,
   taskDiagnostics,
+  uncalledNotes,
 } from "../../../src/task/code/problems.js";
+import { taskAt } from "../../support/fake-tasks.js";
 
 const at = (file: string, line?: number, code = "TS2322"): Diagnostic => ({
   file,
@@ -56,6 +58,23 @@ test("a schema typed as unknown is a note of its task, which neither blocks it n
     notes: 1,
     elsewhere: 0,
   });
+});
+
+test("a grant the code never calls is a note of its task that names the target, or the alias until the list has it", () => {
+  const task = { ...taskAt(path), tools: [{ alias: "save", target: "kv/set" }] };
+  const unreferenced = [
+    { file: path + "/inner/task.yaml", alias: "save" },
+    { file: path + "/task.yaml", alias: "save" },
+    { file: path + "/task.yaml", alias: "find" },
+  ];
+  const notes = uncalledNotes(unreferenced, task);
+  expect(notes).toEqual([
+    { file: path + "/task.yaml", code: "unreferenced", message: "kv/set is granted but task.ts never calls it." },
+    { file: path + "/task.yaml", code: "unreferenced", message: "find is granted but task.ts never calls it." },
+  ]);
+  expect(taskDiagnostics(notes, path, [path])).toEqual({ own: notes, errors: 0, notes: 2, elsewhere: 0 });
+  const [note] = notes;
+  expect(note && problemPlace(note, path)).toEqual({ name: "task.yaml", line: undefined });
 });
 
 test("the heading says none, one or how many errors keep the tests from running, notes counted after them", () => {

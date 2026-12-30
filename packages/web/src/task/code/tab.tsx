@@ -15,7 +15,7 @@ import { useRead } from "../../reads/use-read.js";
 import { testedTask } from "../parts.js";
 import { type TaskReads, useOpened, useReadAgainWhenShown } from "../reads.js";
 
-import { listCurrent, noProblems, shownProblems, taskDiagnostics } from "./problems.js";
+import { listCurrent, noProblems, shownProblems, taskDiagnostics, uncalledNotes } from "./problems.js";
 import { CodeView } from "./view.js";
 
 interface Props {
@@ -44,7 +44,7 @@ export function TaskCode({ task, tasks, commit, file, shown, problems, reads }: 
   const draft = useDraftState();
   const { contracts, check } = reads;
   useReadAgainWhenShown({ shown, commit, reads: [files.reload] });
-  const { found, current } = useProblems(task.path, check, draft);
+  const { found, current } = useProblems(task, check, draft);
   const unread = draftUnread(draft);
   const last = useRef<TaskEntry>(undefined);
   const tested = testedTask(task, last.current);
@@ -70,13 +70,16 @@ export function TaskCode({ task, tasks, commit, file, shown, problems, reads }: 
   );
 }
 
-/** What the strip shows of the task at `path`, which is not checked without one. */
-function useProblems(path: string | undefined, check: TaskReads["check"], draft: DraftState) {
+/** What the strip shows of a task, which is not checked without a path. */
+function useProblems(task: TaskEntry, check: TaskReads["check"], draft: DraftState) {
   const tasks = useWorkingTasks();
+  const { path } = task;
   if (check.data === undefined || path === undefined) {
     return { found: noProblems, current: check.current };
   }
-  const found = taskDiagnostics(check.data.diagnostics, path, workingTasks(owningPaths(tasks), draft.files));
+  const { diagnostics, unreferenced } = check.data;
+  const all = [...diagnostics, ...uncalledNotes(unreferenced, task)];
+  const found = taskDiagnostics(all, path, workingTasks(owningPaths(tasks), draft.files));
   const unloaded = tasks.data?.unloaded.find(each => each.path === path);
   return shownProblems(found, unloaded, { check: check.current, list: listCurrent(tasks, draft) });
 }

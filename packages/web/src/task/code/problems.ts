@@ -1,12 +1,24 @@
-import type { Diagnostic } from "@quasit/api";
+import type { Diagnostic, UnreferencedBinding } from "@quasit/api";
 
 import type { DraftState } from "../../draft/store.js";
-import type { TasksAnswer } from "../../tasks/entries.js";
+import type { TaskEntry, TasksAnswer } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
 import type { WorkingTasks } from "../../tasks/working.js";
 
-/** A note: a schema the check could not convert to types, typed as unknown, which a run does not need. */
-export const isNote = ({ code }: Diagnostic) => code === "untyped";
+/**
+ * A note, which keeps nothing from running: a schema the check could not convert to types, typed as unknown, or a grant
+ * the code never calls.
+ */
+export const isNote = ({ code }: Diagnostic) => code === "untyped" || code === "unreferenced";
+
+/** The notes for the grants of `task` that the check found its code never calls, by target once the list has the alias. */
+export const uncalledNotes = (unreferenced: readonly UnreferencedBinding[], { path = "", tools }: TaskEntry) =>
+  unreferenced
+    .filter(({ file }) => file === path + "/task.yaml")
+    .map(({ file, alias }): Diagnostic => {
+      const target = tools.find(each => each.alias === alias)?.target ?? alias;
+      return { file, code: "unreferenced", message: target + " is granted but task.ts never calls it." };
+    });
 
 /** The task a file belongs to: the one with the longest directory that holds it, since tasks may hold other tasks. */
 export const ownerOf = (file: string, paths: readonly string[]) =>

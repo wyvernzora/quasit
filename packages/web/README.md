@@ -643,7 +643,8 @@ Under it, **Problems** lists what
 [`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
 the task with the longest directory that holds its file, since a task's directory may hold other
 tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
-need; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
+need, and so is each binding that the check finds the code never calls, as in "crm/find is granted
+but task.ts never calls it."; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
 how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
 "Note", the file as the bar names it and its line, and the checker's message. A line of the file
 in view that an error names is marked red, and each row links to the file it names and shows its
