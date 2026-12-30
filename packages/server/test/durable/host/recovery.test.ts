@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { asAdmin } from "../../support/store/admin.ts";
 import {
   admitted,
-  type Desk,
+  calls,
   deskOf,
   hostedDatabase,
   hostedOutput,
@@ -53,15 +53,6 @@ async function storedOutputs(database: string, id: string) {
   return (await asAdmin(query, database, [id])).rows as object[];
 }
 
-/** Hold the list of the desk that follows its first. */
-async function holdSecondList(desk: Desk) {
-  await expect.poll(() => desk.entries, patience).toEqual(["list"]);
-  desk.release("list");
-  desk.hold("list");
-}
-
-const calls = ({ entries }: Desk) => entries.filter(entry => entry !== "list");
-
 it.each([
   {
     after: "its discovery",
@@ -96,9 +87,6 @@ it.each([
   desk.hold(held, nth);
   const server = await hostedProcess(database, { connections });
   await startRun(server, run);
-  if (held === "list") {
-    await holdSecondList(desk);
-  }
   await expect.poll(() => desk.entries.filter(entry => entry === held), patience).toHaveLength(nth);
   await expect.poll(() => outline(database, run.id), patience).toEqual(whole.slice(0, saved));
   await server.kill();

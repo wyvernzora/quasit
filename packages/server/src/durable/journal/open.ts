@@ -2,7 +2,7 @@ import { type Journal, ReplayError } from "@quasit/core";
 
 import type { FrameBodies, Listing } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
-import { OutsideRunError } from "../library.js";
+import { OutsideRunError, stopsRun } from "../library.js";
 import { stepNames } from "../step-name.js";
 
 import { ceilingsFor } from "./ceilings.js";
@@ -47,27 +47,45 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover }
     async () => ({ at: discoveredAt, listing: await discover() }),
     sealing,
   );
-  let isRevoked = false;
+  const { guard, revoke } = whileOwned();
   const journal: Journal = {
     saved: new Map(Array.from(steps, ([step, name]) => [step - 1, name])),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
-    record: async (_position, name, { kind, path }, write) => {
-      if (isRevoked) {
-        throw new OutsideRunError("The attempt at the run that this journal is of has ended");
-      }
-      // Now, since the write waits for the call's turn.
-      const at = Date.now();
-      const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
-      return recordFrame(name, { kind, path }, timed, sealing);
-    },
+    record: (_position, name, { kind, path }, write) =>
+      guard(() => {
+        // Now, since the write waits for the call's turn.
+        const at = Date.now();
+        const timed = async () => ({ ...(await write()), at }) as FrameBodies[typeof kind];
+        return recordFrame(name, { kind, path }, timed, sealing);
+      }),
   };
   return {
     journal,
     /** What the sources answered the first attempt. */
     discovery,
     /** Refuse every later record: another attempt may own the run now. One under way goes on. */
-    revoke: () => {
-      isRevoked = true;
-    },
+    revoke,
   };
+}
+
+/** Lets an attempt record until it is revoked, or until the library stops it, since another may own the run then. */
+function whileOwned() {
+  let isRevoked = false;
+  const revoke = () => {
+    isRevoked = true;
+  };
+  const guard = async <T>(record: () => Promise<T>) => {
+    if (isRevoked) {
+      throw new OutsideRunError("The attempt at the run that this journal is of has ended");
+    }
+    try {
+      return await record();
+    } catch (error) {
+      if (stopsRun(error)) {
+        revoke();
+      }
+      throw error;
+    }
+  };
+  return { guard, revoke };
 }

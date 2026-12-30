@@ -87,6 +87,9 @@ export async function deskOf(answers: Record<string, string>) {
 
 export type Desk = Awaited<ReturnType<typeof deskOf>>;
 
+/** The tools that were called, in order. */
+export const calls = ({ entries }: Desk) => entries.filter(entry => entry !== "list");
+
 interface Admission {
   readonly input?: JsonObject;
   readonly limits?: Partial<TaskLimits>;

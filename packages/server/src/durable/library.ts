@@ -100,14 +100,34 @@ export class OutsideRunError extends Error {
 }
 
 /**
- * Rejects, as a step would, if another execution has taken the run over since this one took it. For a step of the run,
- * by whose context the library knows this execution: outside it, the library's own check would pass whoever asks.
+ * Rejects, as a step would, if another execution has taken the run over since this one took it. For the run itself,
+ * between its steps.
  */
+export async function refuseLost(id: string) {
+  if (!DBOS.isInWorkflow() || DBOS.workflowID !== id) {
+    throw new OutsideRunError("Only the run itself can check its owner between its steps");
+  }
+  await refuseOtherOwner(id);
+}
+
+/** As `refuseLost`, for a step of the run. */
 export async function refuseLostInStep(id: string) {
   if (!DBOS.isInStep() || DBOS.workflowID !== id) {
     throw new OutsideRunError("Only a step of the run can check its owner");
   }
-  await assertStillOwnsWorkflow(id);
+  await refuseOtherOwner(id);
+}
+
+/**
+ * The library knows this execution by the context that calls, and passes any other without a look. Its own errors that
+ * stop a run come out as they are, and all else without a code, which would end the run as if its task had failed.
+ */
+async function refuseOtherOwner(id: string) {
+  try {
+    await assertStillOwnsWorkflow(id);
+  } catch (error) {
+    throw stopsRun(error) ? error : new Error("The owner of the run could not be read", { cause: error });
+  }
 }
 
 /** Whether the library threw it to stop a run that was cancelled or that another execution owns now. It is no outcome. */

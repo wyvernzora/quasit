@@ -71,5 +71,8 @@ export function durableProcess(variables: Record<string, string | undefined> = {
     }
     return answer.result;
   };
-  return { ask, kill, ended, output: () => written.join("") };
+  /** Let the process do nothing until `resume`, whatever it waits for meanwhile. */
+  const pause = () => child.kill("SIGSTOP");
+  const resume = () => child.kill("SIGCONT");
+  return { ask, kill, pause, resume, ended, output: () => written.join("") };
 }

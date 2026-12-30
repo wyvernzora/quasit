@@ -22,7 +22,8 @@ import { events } from "./world.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
 let worker:
-  (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void>; leases?: object }) | undefined;
+  | (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void>; leases?: object; asked?: object })
+  | undefined;
 
 /** Every socket, of TLS too, connects with this method, and says each address it tries. */
 const dialled: string[] = [];
@@ -83,6 +84,8 @@ const commands = {
   },
   /** How many leases on its connections the host took, and how many it gave back. */
   leases: () => worker?.leases,
+  /** How often the host read stored tasks and saved steps, and how many steps it began. */
+  asked: () => worker?.asked,
   /** Let this many milliseconds pass on the clock of the durable runs. */
   advance: (ms: string) => {
     clock.advance(Number(ms));

@@ -6,11 +6,12 @@ import { encodeJson } from "./encode-json.js";
 import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
 import { sealFrame } from "./frames/seal.js";
+import { settle, type Stop } from "./host/attempt.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
 import { awaitSavedSteps } from "./journal/saved-steps.js";
 import type { KeyRing } from "./key-ring.js";
-import { stopsRun } from "./library.js";
+import { refuseLost, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule } from "./patient-read.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
@@ -26,14 +27,8 @@ export interface PreparedRun {
    * settle once `closing` aborts.
    */
   readonly discover: (closing: AbortSignal) => Promise<readonly Listing[]>;
-  /**
-   * What the run is evaluated with, from what its sources answered the first attempt. `stop` ends the evaluation with an
-   * error that is no outcome of the run, which a tool cannot do by throwing it.
-   */
-  readonly hostOf: (
-    listing: readonly Listing[],
-    stop: (error: unknown) => void,
-  ) => Omit<EvaluationHost, "tasks" | "limits">;
+  /** What the run is evaluated with, from what its sources answered the first attempt. */
+  readonly hostOf: (listing: readonly Listing[], stop: Stop) => Omit<EvaluationHost, "tasks" | "limits">;
 }
 
 export interface Evaluating {
@@ -54,6 +49,8 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule }: 
     try {
       prepared = await prepare(id, envelope, reading);
       const steps = await awaitSavedSteps(id, reading);
+      // The steps are those of another attempt if one took the run over while they were read.
+      await refuseLost(id);
       return await evaluate(prepared, { id, keys, keyId: sealingKeyId(envelope), steps, closing });
     } catch (error) {
       if (stopsRun(error)) {
@@ -89,23 +86,10 @@ async function evaluate({ envelope, tasks, discover, hostOf }: PreparedRun, atte
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const recording = { id, keys, keyId, maxBytes, steps, discover: () => discover(closing) };
   const { journal, discovery, revoke } = await openJournal(recording);
-  const control = new AbortController();
-  const host = hostOf(discovery.listing, error => {
-    control.abort(error);
-  });
-  const signal = AbortSignal.any([closing, control.signal]);
-  const { result, settled } = evaluateRun({ ...host, tasks, limits }, { ...run, signal }, journal);
-  result.catch((error: unknown) => {
-    if (stopsRun(error)) {
-      // Now, since another attempt may begin while the tools of this one are still stopping.
-      revoke();
-    }
-  });
-  // Also when the run failed: its tasks and tools may still be stopping.
-  await settled;
-  revoke();
-  // The run itself only says that it was cancelled.
-  control.signal.throwIfAborted();
-  const body = { at: Date.now(), status: "succeeded" as const, output: await result };
+  const output = await settle(
+    (signal, stop) => evaluateRun({ ...hostOf(discovery.listing, stop), tasks, limits }, { ...run, signal }, journal),
+    { closing, revoke },
+  );
+  const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });
 }

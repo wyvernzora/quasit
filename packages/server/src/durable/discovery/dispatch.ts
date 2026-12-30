@@ -14,6 +14,7 @@ import { keyValueTools } from "../../engine/tools/key-value.js";
 import { writingTools } from "../../engine/tools/writers.js";
 import type { Edge } from "../admission/graph.js";
 import { decide, storedTool } from "../admission/terms.js";
+import type { Stop } from "../host/attempt.js";
 import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
 
 import { listTools } from "./ask.js";
@@ -29,8 +30,7 @@ export interface Dispatching {
   readonly isTest: boolean;
   /** Rejects when another execution owns the run. */
   readonly checkOwner: () => Promise<void>;
-  /** Ends the evaluation with an error that is no outcome of the call. */
-  readonly stop: (error: unknown) => void;
+  readonly stop: Stop;
 }
 
 interface Call extends Edge {

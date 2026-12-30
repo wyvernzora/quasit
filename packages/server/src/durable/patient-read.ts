@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { LogEntry } from "../triggers/run.js";
 
-import { refuseCancelled } from "./library.js";
+import { refuseCancelled, refuseLost } from "./library.js";
 
 export interface ReadSchedule {
   /** The pauses before the tries that follow soon. */
@@ -54,5 +54,6 @@ export async function readPatiently<T>(
     const pauseMs = schedule.soonMs[failures - 1] ?? schedule.slowMs * (0.5 + Math.random());
     await sleep(pauseMs, undefined, { signal: closing });
     await refuseCancelled(id);
+    await refuseLost(id);
   }
 }

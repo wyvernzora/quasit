@@ -1,3 +1,4 @@
+import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { Pool } from "pg";
 
 import type { JsonObject } from "@quasit/core";
@@ -28,6 +29,7 @@ export interface HostedOptions {
   readonly isRotated?: boolean;
   readonly schedule?: ReadSchedule;
   readonly queryTimeoutMs?: number;
+  readonly pollingIntervalMs?: number;
 }
 
 /** How long a query of the host's own stores may take. */
@@ -35,16 +37,23 @@ export const statementTimeoutMs = 1_000;
 
 /** Open the server's own host of durable runs on a database that has the server's tables. */
 export async function openHostedWorker(database: string, options: HostedOptions = {}) {
-  const { connections = {}, isRotated = false, schedule, queryTimeoutMs } = options;
+  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20 } = options;
   const url = databaseUrl(database);
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
   const holder = connectionHolder(() => ({ value: credential }));
   holder.apply(connections, { tasks: new Map(), mounts: [] });
   const leases = { acquired: 0, released: 0 };
+  /** The reads of stored tasks and of saved steps, and the steps that were begun, whether they were saved or not. */
+  const asked = { tasks: 0, saved: 0, begun: 0 };
+  const store = postgresTaskRevisionStore(pool);
+  const read: typeof store.read = revisions => {
+    asked.tasks += 1;
+    return store.read(revisions);
+  };
   const host = {
     keys: isRotated ? rotatedRing : builtRing,
-    revisions: postgresTaskRevisionStore(pool),
+    revisions: { read },
     connections: { acquire: () => counted(holder.acquire(), leases) },
     keyValues: postgresKeyValueStore(pool),
     policy: toolPolicy,
@@ -53,18 +62,39 @@ export async function openHostedWorker(database: string, options: HostedOptions 
     },
     ...(schedule && { schedule }),
   };
-  const library = { url, pollingIntervalMs: 20, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
+  const library = { url, pollingIntervalMs, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
   const launch = () =>
     openDurableHost(host, library, ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }));
   let runs = await launch();
+  countSteps(asked);
   return {
     database,
     runs: () => runs,
     leases,
+    asked,
     launch: async () => {
       runs = await launch();
     },
     shutdown: () => runs.close(0),
+  };
+}
+
+/** Count what the library that is launched reads and begins of its runs' steps. */
+function countSteps(asked: { saved: number; begun: number }) {
+  const library = DBOSExecutor.globalInstance?.systemDatabase;
+  if (!library) {
+    throw new Error("The library is not launched");
+  }
+  const readAll = library.getAllOperationResults.bind(library);
+  library.getAllOperationResults = (...given) => {
+    asked.saved += 1;
+    return readAll(...given);
+  };
+  // The library asks for the result of each step before it begins it.
+  const readOne = library.getOperationResultAndThrowIfCancelled.bind(library);
+  library.getOperationResultAndThrowIfCancelled = (...given) => {
+    asked.begun += 1;
+    return readOne(...given);
   };
 }
 
