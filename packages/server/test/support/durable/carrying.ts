@@ -49,7 +49,8 @@ const carrying = (carrier: Carrier) => async (envelope: unknown) => {
   const text = input.text as string;
   const at = Date.now();
   const step = (body: () => unknown) => {
-    const named = name({ epoch: 1, protocol: journalProtocol, ...resultHead, subject: { target: text, input } });
+    const subject = { target: text, leaf: true, input } as const;
+    const named = name({ epoch: 2, protocol: journalProtocol, ...resultHead, subject });
     return DBOS.runStep(() => Promise.resolve().then(body), { name: named });
   };
   await step(() => carrier.write(lineage, resultHead, { at, status: "succeeded", output: input, chargedBytes: 0 }));

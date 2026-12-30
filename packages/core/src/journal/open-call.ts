@@ -50,11 +50,13 @@ export function openCall(
     target: name,
     ...(revision !== undefined && { revision }),
   };
+  const isLeaf = !("task" in target);
   const why = { ...(pinConflict && { pinConflict }), ...(refusal && { refusal }) };
-  const place = { path, subject: { ...versioned, ...details, ...why } };
+  const place = { path, subject: { ...versioned, ...(isLeaf && { leaf: true as const }), ...details, ...why } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
-  const { isSaved, end } =
-    "task" in target ? { isSaved: open.isSaved, end: taskClose(turns, place) } : hostResult(turns, place, answer);
+  const { isSaved, end } = isLeaf
+    ? hostResult(turns, place, answer)
+    : { isSaved: open.isSaved, end: taskClose(turns, place) };
   return {
     isSaved,
     end: async run => {

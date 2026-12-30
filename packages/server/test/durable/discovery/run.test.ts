@@ -78,7 +78,7 @@ const outline = async (database: string, id: string) =>
 durableTest("a run without sources records that first, and core's steps from the next on", async ({ durable }) => {
   const id = await startSourced(durable, serverOf(scripted({})), [taskOf("root")]);
   expect(await outputOfRun(durable, id)).toEqual({});
-  expect(await outline(durable.database, id)).toEqual(["0 1", "1 1:2:0:open", "2 1:2:0:close"]);
+  expect(await outline(durable.database, id)).toEqual(["0 2", "1 2:3:0:open", "2 2:3:0:close"]);
   expect(await recordedListing(id)).toEqual([]);
 });
 
@@ -116,7 +116,7 @@ durableTest(
     await restart(durable);
     await expect.poll(() => calls, patience).toHaveLength(3);
     expect(await outline(durable.database, id)).toEqual([
-      ...["0 1", "1 1:2:0:open", "2 1:2:0/0:open", "3 1:2:0/0:result", "4 1:2:0/1:open", "6 1:2:0/2:open"],
+      ...["0 2", "1 2:3:0:open", "2 2:3:0/0:call", "3 2:3:0/0:result", "4 2:3:0/1:call", "6 2:3:0/2:call"],
     ]);
     await durable.runs().cancel(id);
   },
@@ -179,13 +179,13 @@ durableTest("a discovery that failed in time is why the run ends, also by an att
     const id = await startSourced(durable, serverOf(world, { policy }), [taskOf("root", ["a/one"])]);
     await closed;
     expect(await statusOf(durable.database, id)).toBe("PENDING");
-    expect(await outline(durable.database, id)).toEqual(["0 1"]);
+    expect(await outline(durable.database, id)).toEqual(["0 2"]);
     onTestFinished(runsTime.reset);
     runsTime.block(600_000);
     await durable.launch();
     durable.runs().ready();
     await expect(durable.runs().result(id)).rejects.toThrow("internal");
-    expect(await outline(durable.database, id)).toEqual(["0 1"]);
+    expect(await outline(durable.database, id)).toEqual(["0 2"]);
   });
   expect(policy).toHaveBeenCalledOnce();
   expect(log).toContain('"msg":"run not evaluated"');
@@ -254,7 +254,7 @@ durableTest("a run goes on without a source that is late, and ends once that has
   await expect.poll(() => world.requests, patience).toHaveLength(1);
   onTestFinished(runsTime.reset);
   runsTime.skip(30_000);
-  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("4 1:2:0:close");
+  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("4 2:3:0:close");
   // By the end of another run this one would have ended as well.
   await outputOfRun(durable, await startSourced(durable, serverOf(scripted({})), [taskOf("root")]));
   expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING" });

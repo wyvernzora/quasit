@@ -3,7 +3,7 @@ import type { Json, JsonObject } from "../json.js";
 import type { CallMode } from "../test-run/plan.js";
 
 /** The version of the order and the form in which an evaluation takes its positions. */
-export const journalProtocol = 2;
+export const journalProtocol = 3;
 
 /** How a call ended, as data. A task's failure never has an `errorText`. */
 export type CallOutcome =
@@ -67,6 +67,11 @@ export interface JournalStep<K extends StepKind = StepKind> {
     readonly target: string;
     readonly revision?: string;
     readonly mode?: CallMode;
+    /**
+     * The call has a result, whose position is the next after its open's: a host tool's, or that of a task which a test
+     * run answers. Both steps have it, and neither step of a call that has a close.
+     */
+    readonly leaf?: true;
     /** The exact input of the target, after pins, as it was when the call was issued. Absent only with a `refusal`. */
     readonly input?: Json;
     /**

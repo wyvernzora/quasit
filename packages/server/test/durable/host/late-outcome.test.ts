@@ -57,8 +57,8 @@ durableTest.for<[string, string, () => Promise<JsonObject>]>([
     expect(await statusOf(durable.database, id)).toBe("ERROR");
     // No timer has run, so all that came late is stored.
     const steps = await outline(durable.database, id);
-    expect(steps).toContain("3 1:2:0/0:result");
-    expect(steps.at(-1)).toMatch(/ 1:2:0:close$/);
+    expect(steps).toContain("3 2:3:0/0:result");
+    expect(steps.at(-1)).toMatch(/ 2:3:0:close$/);
   });
   expect(execute).toHaveBeenCalledOnce();
   expect(log).not.toContain('"level":"error"');

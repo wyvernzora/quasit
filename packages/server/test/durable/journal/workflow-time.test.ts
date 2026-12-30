@@ -72,7 +72,7 @@ it("reading a cap leaves discovery at zero, and only its own run reads one that 
   await server.ask("result", "one");
   const time = timeIn(await storedRun(database, "one"));
   expect((await storedSteps(database, "one")).slice(0, 2)).toEqual([
-    [0, "1:discovery"],
+    [0, "2:discovery"],
     [1, "step"],
   ]);
   expect(await attempts(database, "one")).toEqual([

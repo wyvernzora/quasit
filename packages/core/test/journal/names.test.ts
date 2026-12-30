@@ -5,11 +5,16 @@ import {
   type HostTool,
   inMemoryCatalog,
   journalProtocol,
+  type JournalStep,
   type JsonObject,
+  limitsFor,
   ReplayError,
 } from "@quasit/core";
 
-import { attempt, ending, outline, type World } from "../support/journal.js";
+import { openCall } from "../../dist/journal/open-call.js";
+import { Replay } from "../../dist/journal/replay.js";
+import { Turns } from "../../dist/journal/turns.js";
+import { attempt, ending, hostTool, memoryJournal, outline, type World } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
 import { doubled } from "../support/nested.js";
 import { type Handler, task } from "../support/test-run.js";
@@ -57,7 +62,7 @@ it("names a step by its alias, its target, a task's revision, the mode and the i
   const { result, journal } = attempt({ ...made, revisions, tools }, [], { test: { live: ["t/b"] } });
   await result;
   const step = (path: string, kind: string, subject: object) => ({ protocol: journalProtocol, path, kind, subject });
-  const pinnedCall = { alias: "b", target: "t/b", mode: "live", input: { sent: 2, fixed: 1 } };
+  const pinnedCall = { alias: "b", target: "t/b", mode: "live", leaf: true, input: { sent: 2, fixed: 1 } };
   const child = { alias: "child", target: "child", revision: "r-child", input: { x: 1 } };
   const whole = { target: "root", revision: "r-root", input: {} };
   const childOutcome = { status: "succeeded", output: { ran: "child" } };
@@ -69,6 +74,61 @@ it("names a step by its alias, its target, a task's revision, the mode and the i
     step("0/1", "open", child),
     step("0/1", "close", { ...child, outcome: childOutcome }),
     step("0", "close", { ...whole, outcome: rootOutcome }),
+  ]);
+});
+
+it("opens a call that has a result and a task under different names, though all else of them is equal", () => {
+  const issued = [
+    { task: task("same"), driver: undefined },
+    { tool: hostTool("same", () => Promise.resolve({})), revision: "r-same" },
+    { tool: { ...hostTool("same", () => Promise.resolve({})), readOnly: true }, revision: "r-same" },
+  ].map(target => {
+    const journal = memoryJournal();
+    openCall(new Turns(new Replay(journal, undefined)), "0/0", target as never, { alias: "one", input: {} });
+    return journal.issued;
+  });
+  const subject = { alias: "one", target: "same", revision: "r-same", input: {} };
+  const step = (kind: string, subject: object) => ({ protocol: journalProtocol, path: "0/0", kind, subject });
+  const leaf = [step("open", { ...subject, leaf: true }), step("result", { ...subject, leaf: true })];
+  expect(issued.map(names => names.map(name => JSON.parse(name) as unknown))).toEqual([
+    [step("open", subject)],
+    leaf,
+    leaf,
+  ]);
+});
+
+it("says of each call whether it has a result by the positions that it took, however it was answered", async () => {
+  const root: Handler = async ({ call }) => {
+    for (const alias of ["a", "b", "c", "other", "child"]) {
+      await call(alias, {}).catch(() => undefined);
+    }
+    // Over the limit of the task, and then over the number of calls.
+    await call("child", { text: "x".repeat(30) }).catch(() => undefined);
+    await call("a", {}).catch(() => undefined);
+    await call("child", {}).catch(() => undefined);
+    return {};
+  };
+  const test = { live: ["t/a"], answers: { "t/b": [{ output: {} }], other: [{ output: {} }] } };
+  const host = { ...world({ root }), revisions, limits: limitsFor({ maxToolCalls: 6 }) };
+  const { result, journal } = attempt(host, [], { test });
+  await result;
+  const steps = journal.issued.map(
+    name => JSON.parse(name) as { kind: string; path: string; subject: JournalStep["subject"] },
+  );
+  const kinds = steps.map(({ kind, path, subject: { leaf, mode, refusal } }) =>
+    [kind, path, mode, ...(refusal ? ["over a limit"] : []), ...(leaf ? ["leaf"] : [])].filter(Boolean).join(" "),
+  );
+  expect(kinds).toEqual([
+    "open 0",
+    ...["open 0/0 live leaf", "result 0/0 live leaf"],
+    ...["open 0/1 mocked leaf", "result 0/1 mocked leaf"],
+    ...["open 0/2 refused leaf", "result 0/2 refused leaf"],
+    ...["open 0/3 mocked leaf", "result 0/3 mocked leaf"],
+    ...["open 0/4", "close 0/4"],
+    ...["open 0/5 over a limit", "close 0/5 over a limit"],
+    ...["open 0/6 over a limit leaf", "result 0/6 over a limit leaf"],
+    ...["open 0/7 over a limit", "close 0/7 over a limit"],
+    "close 0",
   ]);
 });
 

@@ -33,9 +33,9 @@ durableTest("a run leaves what it handled in none of the library's tables and lo
   expect(await sealed.read(id, envelopeHead, stored)).toEqual({ task: text, input: { text }, ...bare });
   const steps = (await DBOS.listWorkflowSteps(id)) ?? [];
   expect(steps.map(({ name }) => name.replace(/[\w-]{43}$/, "<digest>"))).toEqual([
-    "1:2:0/0:result:<digest>",
-    "1:2:0/0:result:<digest>",
-    "1:2:0/0:result:<digest>",
+    "2:3:0/0:result:<digest>",
+    "2:3:0/0:result:<digest>",
+    "2:3:0/0:result:<digest>",
   ]);
   const [answered, failed, thrown] = steps;
   expect(await sealed.read(id, resultHead, answered?.output)).toMatchObject({ status: "succeeded", output: { text } });

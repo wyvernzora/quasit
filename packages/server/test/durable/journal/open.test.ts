@@ -44,7 +44,7 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
     expect(await evaluateRun(host, run, recorded).result).toEqual(output);
   });
   const nameOf = stepNames({ keys: builtRing, keyId: "fake", lineage: id, maxBytes: 100_000 });
-  const names = ["1:discovery", ...steps.map(step => nameOf({ epoch: 1, ...step }))];
+  const names = ["2:discovery", ...steps.map(step => nameOf({ epoch: 2, ...step }))];
   expect(await storedSteps(database, id)).toEqual(names.map((name, step) => [step, name]));
 });
 
@@ -71,10 +71,10 @@ durableTest("a journal records nothing outside its own run", async ({ durable: {
   await run;
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(database, id)).toEqual([
-    [0, "1:discovery"],
+    [0, "2:discovery"],
     [1, "outer"],
   ]);
-  expect(await storedSteps(database, other)).toEqual([[0, "1:discovery"]]);
+  expect(await storedSteps(database, other)).toEqual([[0, "2:discovery"]]);
 });
 
 durableTest("a record says when its call was issued, however late it is written", async () => {

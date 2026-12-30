@@ -12,7 +12,11 @@ const input = { text: "a" };
 const ended = "The attempt at the run that this journal is of has ended";
 
 /** What core would record of a call of `inner`, the first of its task. */
-const call = { protocol: journalProtocol, path: "0/0", subject: { alias: "inner", target: "inner", input } };
+const call = {
+  protocol: journalProtocol,
+  path: "0/0",
+  subject: { alias: "inner", target: "inner", leaf: true, input },
+};
 const open = { step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
 const result = {
   step: { ...call, kind: "result" },

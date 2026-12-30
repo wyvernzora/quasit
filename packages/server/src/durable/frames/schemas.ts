@@ -99,8 +99,6 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   retry: closed({ at: time, reason: { enum: retryReasons } }),
 };
 
-export const isFrameKind = (kind: string) => Object.hasOwn(bodies, kind);
-
 const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct, maxUnits] });
 
 const compile = (kind: FrameKind) =>

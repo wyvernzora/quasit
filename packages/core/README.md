@@ -398,6 +398,10 @@ step and its subject, whose members are:
 - `alias`, the binding that the task called, since two can lead to one target. The root has none.
 - `target`, and `revision` when the target is a task.
 - `mode`, how a test run answers the call.
+- `leaf`, `true` in the open and the result of a call that has both, which are then at adjacent positions. A
+  call that has a close instead lacks it. It follows from which positions the call took, not from the name or
+  the kind of its target: a task that a test run answers has a result, and a task's call that was refused has a
+  close.
 - `input`, the exact input after pins, as it was when the call was issued, any JSON value a task sends
   included. The root always has it.
 - `pinConflict`, `true` when that input could not take the binding's [pins](#tool-grants), because it sends a

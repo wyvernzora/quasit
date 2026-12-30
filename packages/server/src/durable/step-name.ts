@@ -3,15 +3,28 @@ import { createHmac, hkdfSync } from "node:crypto";
 import type { Json, JournalStep } from "@quasit/core";
 
 import { encodeJson } from "./encode-json.js";
-import { isFrameKind } from "./frames/schemas.js";
+import { type NamedStep, stepTags } from "./interruption/scan.js";
+import { maxNameBytes } from "./journal/ceilings.js";
 import type { KeyRing } from "./key-ring.js";
 import { pathPattern } from "./path.js";
 import { RecordRefusal, refusalCodes } from "./refusal.js";
 
 const pathRule = new RegExp(pathPattern);
 const isPath = (path: unknown) => typeof path === "string" && pathRule.test(path);
-const isKind = (kind: unknown) => typeof kind === "string" && isFrameKind(kind);
 const isVersion = (value: number) => Number.isSafeInteger(value) && value >= 1;
+
+/** What a name says of its step, and what that is. */
+const tagsInNames = {
+  open: stepTags.taskOpen,
+  close: stepTags.taskClose,
+  call: stepTags.leafOpen,
+  result: stepTags.leafResult,
+} as const;
+
+type TagInName = keyof typeof tagsInNames;
+
+const isTag = (tag: unknown): tag is TagInName => typeof tag === "string" && Object.hasOwn(tagsInNames, tag);
+const tagOf = ({ kind, subject }: JournalStep): TagInName => (kind === "open" && subject.leaf ? "call" : kind);
 
 export type StepSubject = JournalStep["subject"];
 
@@ -34,8 +47,8 @@ export interface StepNaming {
 }
 
 /** The subject with its members in one order and without the absent ones. One that core adds does not compile here. */
-function encodable({ alias, target, revision, mode, input, pinConflict, refusal, outcome }: StepSubject) {
-  const members = { alias, target, revision, mode, input, pinConflict, refusal, outcome } satisfies Record<
+function encodable({ alias, target, revision, mode, leaf, input, pinConflict, refusal, outcome }: StepSubject) {
+  const members = { alias, target, revision, mode, leaf, input, pinConflict, refusal, outcome } satisfies Record<
     keyof StepSubject,
     unknown
   >;
@@ -43,7 +56,8 @@ function encodable({ alias, target, revision, mode, input, pinConflict, refusal,
 }
 
 /**
- * Names a run's steps: `<epoch>:<protocol>:<path>:<kind>:<digest>`. The digest is an HMAC-SHA-256, in unpadded
+ * Names a run's steps: `<epoch>:<protocol>:<path>:<tag>:<digest>`. The tag is the step's kind, or `call` for the open
+ * of a call that has a result beside it, so that the names alone show which calls have none. The digest is an HMAC-SHA-256, in unpadded
  * base64url, of the `encodeJson` text of the subject. Its key is derived from the ring's with the lineage, so the name
  * reveals nothing of the subject and two runs that do the same do not show it. Two steps of one lineage with the same
  * subject do: they have the same digest.
@@ -54,14 +68,40 @@ export function stepNames({ keys, keyId, lineage, maxBytes }: StepNaming) {
     throw new RecordRefusal(refusalCodes.keyMissing);
   }
   const key = Buffer.from(hkdfSync("sha256", ringKey, lineage, "quasit step names", 32));
-  return ({ epoch, protocol, path, kind, subject }: Step) => {
+  return (step: Step) => {
+    const { epoch, protocol, path, subject } = step;
+    const tag = tagOf(step);
     // These are in the name as they are, so anything else in their place would be readable.
-    if (!isVersion(epoch) || !isVersion(protocol) || !isPath(path) || !isKind(kind)) {
+    if (!isVersion(epoch) || !isVersion(protocol) || !isPath(path) || !isTag(tag)) {
       throw new RecordRefusal(refusalCodes.invalid, "not a step's place");
+    }
+    if (path.length > maxNameBytes) {
+      throw new RecordRefusal(refusalCodes.tooLarge, "the path of a step");
     }
     const digest = createHmac("sha256", key)
       .update(encodeJson(encodable(subject), maxBytes))
       .digest("base64url");
-    return [epoch, protocol, path, kind, digest].join(":");
+    return [epoch, protocol, path, tag, digest].join(":");
   };
+}
+
+/** The fields of a name. A number is in the one way to write it. */
+const nameRule = /^([1-9]\d*):([1-9]\d*):([^:]*):([^:]*):([\w-]{43})$/;
+
+/** Whether these 43 characters are the one way to write 32 bytes, which leaves two bits of the last unused. */
+const isDigest = (text: string) => Buffer.from(text, "base64url").toString("base64url") === text;
+
+/**
+ * The parts of a name that `stepNames` can have given, of any versions, or nothing for any other text. The digest is
+ * not checked against a subject, which the name does not have.
+ */
+export function decodeStepName(name: string): NamedStep | undefined {
+  const [, epochText, protocolText, path = "", tag, digest = ""] = nameRule.exec(name) ?? [];
+  const epoch = Number(epochText);
+  const protocol = Number(protocolText);
+  const isPlaced = path.length <= maxNameBytes && isPath(path);
+  if (!isVersion(epoch) || !isVersion(protocol) || !isPlaced || !isTag(tag) || !isDigest(digest)) {
+    return undefined;
+  }
+  return { epoch, protocol, path, tag: tagsInNames[tag], digest };
 }

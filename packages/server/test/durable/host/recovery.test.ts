@@ -40,10 +40,10 @@ const files = {
 };
 
 const whole = [
-  ...["0 1", "1 1:2:0:open", "2 1:2:0/0:open"],
-  ...["3 1:2:0/0/0:open", "4 1:2:0/0/0:result", "5 1:2:0/0/1:open", "6 1:2:0/0/1:result", "7 1:2:0/0:close"],
-  ...["8 1:2:0/1:open", "9 1:2:0/1:result"],
-  ...["10 1:2:0/2:open", "11 1:2:0/3:open", "12 1:2:0/2:close", "13 1:2:0/3:close", "14 1:2:0:close"],
+  ...["0 2", "1 2:3:0:open", "2 2:3:0/0:open"],
+  ...["3 2:3:0/0/0:call", "4 2:3:0/0/0:result", "5 2:3:0/0/1:call", "6 2:3:0/0/1:result", "7 2:3:0/0:close"],
+  ...["8 2:3:0/1:call", "9 2:3:0/1:result"],
+  ...["10 2:3:0/2:open", "11 2:3:0/3:open", "12 2:3:0/2:close", "13 2:3:0/3:close", "14 2:3:0:close"],
 ];
 
 /** All that the library stored of each step but when. */

@@ -1,18 +1,27 @@
-import { type Journal, ReplayError } from "@quasit/core";
+import { type Journal, journalProtocol, ReplayError } from "@quasit/core";
 
 import type { FrameBodies, Listing } from "../frames/kinds.js";
+import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
-import { stepNames } from "../step-name.js";
+import { decodeStepName, stepNames } from "../step-name.js";
 
 import { ceilingsFor } from "./ceilings.js";
 import { recordFrame } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
-const stepEpoch = 1;
+const stepEpoch = 2;
 
 /** The first step of every run. Core's position `n` is the library's step `n + 1`. */
 const discoveryName = `${String(stepEpoch)}:discovery`;
+
+/** How this journal names the steps of a run. */
+export const stepNameForm: StepNameForm = {
+  discovery: discoveryName,
+  epoch: stepEpoch,
+  protocol: journalProtocol,
+  decode: decodeStepName,
+};
 
 export interface RunRecording {
   /** The run that calls. No run is forked, so it is also the lineage of the run's records. */

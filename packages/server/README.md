@@ -2596,12 +2596,15 @@ read from the configuration, and no run that it serves goes through them.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.
-- **Step names.** A step is stored under two versions, its path, its kind and a keyed digest of its
-  subject, which reveals nothing of it. The versions are the server's epoch and core's
+- **Step names.** A step is stored under two versions, its path, a tag and a keyed digest of its
+  subject, which reveals nothing of it. The tag is the step's kind, `result` or `close`, and for an open it is
+  `call` when a result belongs right after it, stored or not, and `open` when the call has a close, as a
+  task's has. So the names alone tell which calls were opened and have no result. The versions are the
+  server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that
   [core](../core/README.md#evaluating-a-run-against-a-journal) puts in it: the alias, the target, its
-  revision, the mode, the exact input, whether that conflicts with a pin, a refusal and an outcome. Two steps that differ in any of these, in the
-  sign of a zero too, have different names. All but the digest is stored in the clear, and two steps
+  revision, the mode, whether the call has a result, the exact input, whether that conflicts with a pin, a
+  refusal and an outcome. Two steps that differ in any of these, in the sign of a zero too, have different names. All but the digest is stored in the clear, and two steps
   of one lineage with the same subject have the same digest. The digest's key is derived from the key
   that sealed the run's envelope, so a replay finds the same names after another key became the
   current one, as long as the ring still has the first.
