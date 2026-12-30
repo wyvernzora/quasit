@@ -65,7 +65,7 @@ export async function startSourced(durable: DurableWorker, server: Server, tasks
     task: "root",
     input: {},
     limits: limitsFor(limits),
-    snapshot: { tasks: tasks.map(({ revision }) => revision) },
+    snapshot: { tasks: tasks.map(({ revision }) => ({ revision, digest: revision })) },
     terms: currentTerms(graphOf(...tasks), server),
     ...(test && { test }),
   };

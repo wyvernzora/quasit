@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import { admitting, admittingChanged, calling, withRevisions } from "../../support/admission.js";
+import { admitting, admittingChanged, calling, revisionsOf, withRevisions } from "../../support/admission.js";
 import { inference } from "../../support/server-workspace.js";
 
 const refusalOf = (task: string, writer: string) => ({
@@ -64,7 +64,7 @@ withRevisions("a run that reaches a tool that writes", stored => {
     const reading = { ...root, ...calling("kv/set", "set", ["jobs/deep"]), ...calling("jobs/deep", "deep") };
     const { snapshot } = await admitting(reading, stored().store);
     expect(snapshot.tasks).toHaveLength(3);
-    expect(await stored().rows()).toEqual(snapshot.tasks.toSorted());
+    expect(await stored().rows()).toEqual(revisionsOf(snapshot.tasks));
   });
 });
 
@@ -99,6 +99,6 @@ withRevisions("a run that reaches a task of another driver", stored => {
 
   it("is admitted when it does not reach that task", async () => {
     const { snapshot } = await admitting({ ...calling("jobs/root", "root"), ...model }, stored().store);
-    expect(await stored().rows()).toEqual(snapshot.tasks);
+    expect(await stored().rows()).toEqual(revisionsOf(snapshot.tasks));
   });
 });

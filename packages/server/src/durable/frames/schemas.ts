@@ -67,7 +67,8 @@ const limits = closed({
   maxTokens: limit,
   maxBytes: { ...count, maximum: maxRunBytes },
 } satisfies Record<keyof TaskLimits, Schema>);
-const snapshot = closed({ tasks: { type: "array", items: sha256 } }, { commit: text, overlayDigest: sha256 });
+const taskPin = closed({ revision: sha256, digest: sha256 });
+const snapshot = closed({ tasks: { type: "array", items: taskPin } }, { commit: text, overlayDigest: sha256 });
 const withoutOverlay = { type: "object", properties: { overlayDigest: false } };
 const envelope = {
   ...closed({ task: text, input: json, limits, snapshot, terms }, { test: json }),

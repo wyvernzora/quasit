@@ -12,6 +12,7 @@ import {
   calling,
   catalogAt,
   graph,
+  pinsOf,
   reachable,
   revisionsOf,
   withRevisions,
@@ -36,9 +37,9 @@ withRevisions("admitting a run", stored => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
     const envelope = await admitRun(admissionHost(catalog, stored().store), request);
-    const tasks = revisionsOf(await catalog.snapshot(), reachable);
+    const tasks = pinsOf(await catalog.snapshot(), reachable);
     expect(envelope).toStrictEqual({ ...request, limits, snapshot: { commit: head, tasks }, terms });
-    expect(await stored().rows()).toEqual(tasks.toSorted());
+    expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
 
   it("names the overlay of a test run and the tasks as it makes them", async () => {
@@ -49,11 +50,11 @@ withRevisions("admitting a run", stored => {
     const envelope = await admitRun(admissionHost(catalog, stored().store), { ...request, test, overlay });
     // The step no longer calls `jobs/deep`.
     const names = reachable.filter(name => name !== "jobs/deep");
-    const tasks = revisionsOf(await catalog.overlaid(overlay), names);
+    const tasks = pinsOf(await catalog.overlaid(overlay), names);
     const snapshot = { commit: head, overlayDigest: overlayDigest(overlay), tasks };
     expect(envelope).toStrictEqual({ ...request, test, limits, snapshot, terms });
-    expect(tasks).not.toEqual(revisionsOf(await catalog.snapshot(), names));
-    expect(await stored().rows()).toEqual(tasks.toSorted());
+    expect(tasks).not.toEqual(pinsOf(await catalog.snapshot(), names));
+    expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
 
   it("holds the ceilings given then over the defaults, also once they have changed", async () => {
@@ -73,7 +74,7 @@ withRevisions("admitting a run", stored => {
     const test = { live: ["kv/get"] };
     const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
     const digest = overlayDigest(overlay);
-    const tasks = revisionsOf(await catalog.overlaid(overlay), ["jobs/step"]);
+    const tasks = pinsOf(await catalog.overlaid(overlay), ["jobs/step"]);
     const later = Object.entries(calling("jobs/step", "changed later"));
     const overlaid: OverlayCatalog["overlaid"] = given => {
       input.list.push(2);
@@ -90,7 +91,7 @@ withRevisions("admitting a run", stored => {
     expect(envelope.test).toEqual({ live: ["kv/get"] });
     expect(envelope.snapshot.overlayDigest).toBe(digest);
     expect(envelope.snapshot.tasks).toEqual(expect.arrayContaining(tasks));
-    expect(await stored().rows()).toEqual(envelope.snapshot.tasks.toSorted());
+    expect(await stored().rows()).toEqual(revisionsOf(envelope.snapshot.tasks));
   });
 
   it("takes no terms from whoever asks for the run", async () => {
@@ -160,20 +161,20 @@ withRevisions("admitting a run", stored => {
       overlaid: overlay => later.overlaid(overlay),
     };
     const { snapshot } = await admitRun(admissionHost(moving, stored().store), request);
-    const tasks = revisionsOf(await first.snapshot(), reachable);
+    const tasks = pinsOf(await first.snapshot(), reachable);
     expect(asked).toBe(1);
     expect(snapshot).toStrictEqual({ commit: head, tasks });
-    expect(await stored().rows()).toEqual(tasks.toSorted());
+    expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
 
   it("answers equal envelopes and keeps each revision once, for repeats and at once", async () => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
     const admit = () => admitRun(admissionHost(catalog, stored().store), request);
-    const tasks = revisionsOf(await catalog.snapshot(), reachable);
+    const tasks = pinsOf(await catalog.snapshot(), reachable);
     const envelope = { ...request, limits, snapshot: { commit: head, tasks }, terms };
     await expect(Promise.all([admit(), admit()])).resolves.toStrictEqual([envelope, envelope]);
     await expect(admit()).resolves.toStrictEqual(envelope);
-    expect(await stored().rows()).toEqual(tasks.toSorted());
+    expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
 });

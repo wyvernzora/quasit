@@ -506,8 +506,8 @@ where no earlier attempt has recorded their answer.
 `openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
 ring, the store of task revisions, the connections, the key-value store, the policy and the log. These
 only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
-all seven limits come from the envelope, and the tasks from the stored revisions that it lists, so nothing
-that changed since admission changes them. The host has one TypeScript driver for all its runs and ends
+all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
+which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs and ends
 its sandboxes once the runs have closed. Nothing opens this host yet.
 
 Saved records are sized by the envelope's `maxBytes`, or by the root's input where that is larger. So an
@@ -565,7 +565,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 run and the workspace it was admitted from. It reads the workspace once and stores the root and every
 task that it reaches, each revision once, in the table `quasit_task_revisions` of the server's database.
 The envelope lists those revisions, so the run keeps its tasks when the workspace changes or its
-repository is gone. For a test run with an overlay it stores the tasks as the overlay made them, and the
+repository is gone. With each it has the SHA-256 of the task's JSON text as admission wrote it, not as a
+row that was there already has it. For a test run with an overlay it stores the tasks as the overlay made them, and the
 envelope holds the overlay's digest rather than its files.
 
 The envelope also holds the run's seven [limits](../core/README.md#run-budgets-and-cancellation): core's
@@ -605,8 +606,10 @@ refused, whatever a test plan would answer, for any of these that it can reach:
   than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and
   the tasks' tools. Of a source's tool only the name counts, since its driver is not known yet.
 
-`admittedCatalog` makes a catalog of exactly those tasks from an envelope. Nothing deletes a stored
-revision yet, so one that is no longer stored is an `internal` failure.
+`admittedCatalog` makes a catalog of exactly those tasks from an envelope. Before it parses any, it
+compares the SHA-256 of each stored text with the envelope's, so a row that was changed, whether the run
+calls that task or not, is an `internal` failure. So is a revision that is no longer stored, since nothing
+deletes one yet.
 
 ### Sources of tools
 
@@ -2561,7 +2564,7 @@ read from the configuration, and no run that it serves goes through them.
   that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
   that is when the call was issued, for a `close` when the task ended. A frame is checked against its
   kind's schema when it is written and when it is read. A refusal names the rule that was broken and
-  quotes nothing of the frame. All kinds share one schema version, now 3, and a frame of another
+  quotes nothing of the frame. All kinds share one schema version, now 4, and a frame of another
   version does not open.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest

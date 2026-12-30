@@ -1,9 +1,10 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
-import { codes, QuasitError, type TaskLimits, type TaskSnapshot } from "@quasit/core";
+import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
+import { digestOf } from "./catalog.js";
 import { reachedTasks } from "./graph.js";
 import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
@@ -44,13 +45,17 @@ export async function admitRun(
   const terms = currentTerms({ reached, tasks }, host);
   const drivers = new Map(terms.hosts.map(({ contract, driver }) => [contract.name, driver]));
   refuseLongNames({ reached, tasks }, limits.maxDepth, target => drivers.get(target));
-  const listed = reached.map(({ revision }) => revision);
-  const envelope = { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: listed }, terms };
+  // Once, so that the digests are of the very texts that are kept, and not of a row that is there already.
+  const texts = reached.map(textOf);
+  const pins = texts.map(({ revision, text }) => ({ revision, digest: digestOf(text) }));
+  const envelope = { task, input, ...(test && { test }), limits, snapshot: { ...source, tasks: pins }, terms };
   refuseUnsealable(envelope);
   // Before the answer, so no started run lists a revision that is not stored. One that no run lists does no harm.
-  await revisions.keep(reached);
+  await revisions.keep(texts);
   return envelope;
 }
+
+const textOf = (task: TaskRevision) => ({ revision: task.revision, text: JSON.stringify(task) });
 
 async function readWorkspace(catalog: OverlayCatalog, overlay: Overlay | undefined): Promise<TaskSnapshot> {
   const { tasks, commit } = await (overlay ? catalog.overlaid(overlay) : catalog.snapshot());

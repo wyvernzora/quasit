@@ -1,20 +1,16 @@
 import type { Pool, PoolClient } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { codes, type TaskRevision } from "@quasit/core";
+import { codes } from "@quasit/core";
 
 import type { Queryable } from "../../../src/store/queryable.js";
 import { applySchema } from "../../../src/store/schema.js";
-import { postgresTaskRevisionStore } from "../../../src/store/task-revisions/store.js";
+import { postgresTaskRevisionStore, type TaskText } from "../../../src/store/task-revisions/store.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 const revisionOf = (character: string) => character.repeat(64);
 
-const taskAt = (character: string, payload: TaskRevision["artifact"]["payload"] = {}): TaskRevision => ({
-  revision: revisionOf(character),
-  manifest: { name: "jobs/one", description: "One", driver: "typescript", input: {}, output: {} },
-  artifact: { version: 1, payload },
-});
+const textAt = (character: string, text = "{}") => ({ revision: revisionOf(character), text });
 
 withPostgres("postgresTaskRevisionStore", url => {
   let pool: Pool;
@@ -30,50 +26,39 @@ withPostgres("postgresTaskRevisionStore", url => {
     await pool.query("TRUNCATE quasit_task_revisions");
   });
 
-  it("gives a task back as it was, with a NUL, a lone surrogate and its keys in order", async () => {
+  it("gives a text back as it was, blanks and escapes too", async () => {
     const store = postgresTaskRevisionStore(pool);
-    const task = taskAt("a", { "z\0": 'a\0b"\\,{}', 10: "\ud800", a: [null, 1.5, { y: "é", b: "NULL" }] });
-    await store.keep([task]);
-    const [read] = await store.read([task.revision]);
-    expect(read).toStrictEqual(task);
-    // Key order too, which `toStrictEqual` does not compare.
-    expect(JSON.stringify(read)).toBe(JSON.stringify(task));
+    const kept = textAt("a", ' { "z\\u0000": "a\\\\\\"{}",\n"10": "\\ud800", "é": "NULL" }\t');
+    await store.keep([kept]);
+    expect(await store.read([kept.revision])).toEqual([kept]);
   });
 
   it("gives those of the revisions asked for that it holds", async () => {
     const store = postgresTaskRevisionStore(pool);
-    await store.keep([taskAt("a"), taskAt("b"), taskAt("c")]);
+    await store.keep([textAt("a"), textAt("b"), textAt("c")]);
     const read = await store.read([revisionOf("c"), revisionOf("d"), revisionOf("a")]);
     expect(read.map(({ revision }) => revision).sort()).toEqual([revisionOf("a"), revisionOf("c")]);
   });
 
   it("gives nothing when no revision is asked for", async () => {
     const store = postgresTaskRevisionStore(pool);
-    await store.keep([taskAt("a")]);
+    await store.keep([textAt("a")]);
     await expect(store.read([])).resolves.toEqual([]);
   });
 
   it("leaves a revision that it holds as it is and adds the others", async () => {
     const store = postgresTaskRevisionStore(pool);
-    await store.keep([taskAt("a", { from: "first" })]);
-    await store.keep([taskAt("a", { from: "second" }), taskAt("b")]);
-    expect(await store.read([revisionOf("a")])).toEqual([taskAt("a", { from: "first" })]);
-    expect(await store.read([revisionOf("b")])).toEqual([taskAt("b")]);
+    await store.keep([textAt("a", "first")]);
+    await store.keep([textAt("a", "second"), textAt("b")]);
+    expect(await store.read([revisionOf("a")])).toEqual([textAt("a", "first")]);
+    expect(await store.read([revisionOf("b")])).toEqual([textAt("b")]);
   });
 
   it("keeps none of the tasks if one cannot be stored", async () => {
     const store = postgresTaskRevisionStore(pool);
-    const nameless = { ...taskAt("b"), revision: null } as unknown as TaskRevision;
-    await expect(store.keep([taskAt("a"), nameless, taskAt("c")])).rejects.toMatchObject({ code: codes.unavailable });
+    const nameless = { ...textAt("b"), revision: null } as unknown as TaskText;
+    await expect(store.keep([textAt("a"), nameless, textAt("c")])).rejects.toMatchObject({ code: codes.unavailable });
     expect(await store.read([revisionOf("a"), revisionOf("c")])).toEqual([]);
-  });
-
-  it("fails as internal, and quotes nothing, on stored text that is not JSON", async () => {
-    await pool.query("INSERT INTO quasit_task_revisions VALUES ($1, 'planted')", [revisionOf("a")]);
-    const reading = postgresTaskRevisionStore(pool).read([revisionOf("a")]);
-    const failed = { code: codes.internal, message: "A stored task revision is not JSON" };
-    await expect(reading).rejects.toMatchObject(failed);
-    await expect(reading).rejects.not.toHaveProperty("cause");
   });
 
   /** Resolves once a session of this database waits for another's transaction to end. */
@@ -102,7 +87,7 @@ withPostgres("postgresTaskRevisionStore", url => {
     let keeping: Promise<void> = Promise.resolve();
     try {
       await insertInTurn(other, async () => {
-        keeping = store.keep([taskAt("c"), taskAt("b")]);
+        keeping = store.keep([textAt("c"), textAt("b")]);
         keeping.catch(() => undefined);
         await someoneWaits();
       });
@@ -119,7 +104,7 @@ it("fails as unavailable with a fixed message that quotes no task", async () => 
     query: (_text, values) => Promise.reject(new Error("refused " + JSON.stringify(values))),
   };
   const store = postgresTaskRevisionStore(failing);
-  for (const call of [() => store.keep([taskAt("a")]), () => store.read([revisionOf("a")])]) {
+  for (const call of [() => store.keep([textAt("a")]), () => store.read([revisionOf("a")])]) {
     await expect(call()).rejects.toMatchObject({ code: codes.unavailable, message: "Database request failed" });
   }
 });

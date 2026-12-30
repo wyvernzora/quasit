@@ -42,6 +42,12 @@ export interface Terms {
   readonly sources: readonly SourcePin[];
 }
 
+/** A task that the run can reach: its revision, and the SHA-256 of the text that it was admitted with. */
+export interface TaskPin {
+  readonly revision: string;
+  readonly digest: string;
+}
+
 /** The run's frozen inputs. */
 export interface EnvelopeBody {
   readonly task: string;
@@ -54,8 +60,8 @@ export interface EnvelopeBody {
     readonly commit?: string;
     /** Only a test run has one. */
     readonly overlayDigest?: string;
-    /** The revisions of the tasks that the run can reach. */
-    readonly tasks: readonly string[];
+    /** Every task that the run can reach, the root first. */
+    readonly tasks: readonly TaskPin[];
   };
   readonly terms: Terms;
 }

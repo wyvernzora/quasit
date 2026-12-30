@@ -40,7 +40,7 @@ withRevisions("the terms of an admitted run", stored => {
     connections.apply({ tickets: { ...entry, baseUrl: "http://sentinel.example/other" } }, deployed);
 
     const { terms, snapshot } = await openEnvelope(sealed, sealing);
-    const [root, step] = snapshot.tasks;
+    const [root, step] = snapshot.tasks.map(({ revision }) => revision);
     expect(terms.hosts).toStrictEqual([{ contract, driver: "host", schemaTier: "strict", readOnly: true }]);
     expect(terms.grants).toStrictEqual([
       { callerRevision: root, alias: "tool0", target: "own/read", allowed: true },

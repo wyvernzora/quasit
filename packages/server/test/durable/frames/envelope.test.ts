@@ -15,7 +15,7 @@ const body = {
   task: "jobs/one",
   input: { text: "more than one byte" },
   limits: limitsFor({ maxBytes: 1 }),
-  snapshot: { tasks: ["0123456789abcdef".repeat(4)] },
+  snapshot: { tasks: [{ revision: "0123456789abcdef".repeat(4), digest: "fedcba9876543210".repeat(4) }] },
 };
 
 it("an envelope opens without its run's limits being known, however low they are", async () => {
@@ -23,7 +23,7 @@ it("an envelope opens without its run's limits being known, however low they are
 });
 
 it("an envelope of the earlier version does not open", async () => {
-  expect(frameVersion).toBe(3);
+  expect(frameVersion).toBe(4);
   const place = { lineage: "run-1", path: "0", kind: "envelope", version: frameVersion };
   const text = envelopeText(body);
   const seal = (version: number) => sealRecord(text, { ...place, version }, { keys: fakeRing, maxBytes: 10_000 });

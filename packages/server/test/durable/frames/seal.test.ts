@@ -25,7 +25,16 @@ const usage = {
 const value = { b: [0, null], a: "text" };
 const sha256 = "0123456789abcdef".repeat(4);
 const limits = limitsFor();
-const snapshot = { tasks: [sha256] };
+const pin = { revision: sha256, digest: sha256 };
+const snapshot = { tasks: [pin] };
+const wrongPins = [
+  { sentinel: pin },
+  [sha256],
+  [{ revision: sha256 }],
+  ...[{ revision: "sentinel" }, { digest: sha256.toUpperCase() }, { digest: sha256 + "0" }, { sentinel: 1 }].map(
+    wrong => [pin, { ...pin, ...wrong }],
+  ),
+];
 const { terms: none } = bare;
 const test = { live: ["kv/*"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
 
@@ -240,10 +249,7 @@ it.each([
   ["retry", { at, reason: "sentinel" }],
   ["envelope", { task: "sentinel", input: {}, limits, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits, snapshot: { ...snapshot, overlayDigest: sha256 }, terms: none }],
-  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256, "sentinel"] }, terms: none }],
-  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256.toUpperCase()] }, terms: none }],
-  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [sha256 + "0"] }, terms: none }],
-  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: { sentinel: sha256 } }, terms: none }],
+  ...wrongPins.map(wrong => ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: wrong }, terms: none }]),
   [
     "envelope",
     { task: "a", input: {}, limits, test: {}, snapshot: { ...snapshot, overlayDigest: "sentinel" }, terms: none },

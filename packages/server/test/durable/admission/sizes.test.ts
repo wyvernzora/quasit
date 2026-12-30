@@ -59,7 +59,7 @@ withRevisions("a run too large for its journal", stored => {
       tools: [toolOf("own/tool", { contract: { ...contract, description } })],
     });
     const small = await admitting(bound, stored().store, {}, describing(""));
-    await stored().delete(small.snapshot.tasks[0] ?? "");
+    await stored().delete(small.snapshot.tasks[0]?.revision ?? "");
     const left = maxEnvelopeBytes - Buffer.byteLength(envelopeText(small));
     const refused = admitting(bound, stored().store, {}, describing("x".repeat(left + 1)));
     await expect(refused).rejects.toMatchObject({ code: codes.invalid });
@@ -72,7 +72,7 @@ withRevisions("a run too large for its journal", stored => {
     const planned = (length: number) => ({ answers: { "jobs/one": [{ output: { text: "x".repeat(length) } }] } });
     const input = inputOf(most);
     const small = await admitting(files, stored().store, { input: {}, test: planned(0) });
-    await stored().delete(small.snapshot.tasks[0] ?? "");
+    await stored().delete(small.snapshot.tasks[0]?.revision ?? "");
     const left = maxEnvelopeBytes - (most - "{}".length) - Buffer.byteLength(envelopeText(small));
     await expect(admitting(files, stored().store, { input, test: planned(left + 1) })).rejects.toMatchObject({
       name: "QuasitError",

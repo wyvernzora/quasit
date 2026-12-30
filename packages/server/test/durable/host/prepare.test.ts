@@ -108,23 +108,33 @@ it("a run waits out a database that does not answer the read of its tasks", asyn
   expect(server.output()).toBe(line);
 });
 
+/** A root that binds a task and never calls it. */
+const binding = {
+  ...scriptOf("jobs/root", "return { given: input };", { idle: "jobs/idle" }),
+  ...scriptOf("jobs/idle", "return { given: input };"),
+};
+const otherSource = `UPDATE ${tasks} SET task = replace(task, 'given', '${credential}') WHERE revision = $1`;
+
 it.each([
-  ["are gone", `DELETE FROM ${tasks} WHERE revision = $1`],
-  ["are no JSON", `UPDATE ${tasks} SET task = '${credential}' WHERE revision = $1`],
-  ["are of no task", `UPDATE ${tasks} SET task = '{"revision":"' || revision || '"}' WHERE revision = $1`],
-  ["are of another revision", `UPDATE ${tasks} SET task = '{"revision":"${"0".repeat(64)}"}' WHERE revision = $1`],
-])("a run whose stored tasks %s ends at once with one line, and another goes on", async (_, change) => {
+  { what: "root is gone", change: `DELETE FROM ${tasks} WHERE revision = $1`, index: 0 },
+  { what: "root has another source", change: otherSource, index: 0 },
+  { what: "uncalled task has another source", change: otherSource, index: 1 },
+  { what: "root had another source before it was admitted", change: otherSource, index: 0, isBefore: true },
+])("a run whose stored $what ends at once with one line, and another goes on", async ({ change, index, isBefore }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
-  const lost = await admitted(stored, await repository(echo));
+  const workspace = await repository(binding);
+  const first = await admitted(stored, workspace);
+  await asAdmin(change, database, [first.body.snapshot.tasks[index]?.revision]);
+  const lost = isBefore ? await admitted(stored, workspace) : first;
   const other = await admitted(stored, await repository(scriptOf("jobs/root", "return { other: true };")));
-  await asAdmin(change, database, lost.body.snapshot.tasks.slice());
   const server = await hostedProcess(database, { schedule: { soonMs: [600_000], slowMs: 600_000 } });
   await startRun(server, lost);
   await startRun(server, other);
   await expect.poll(() => statusOf(database, lost.id), patience).toBe("ERROR");
   await expect(server.ask("result", lost.id)).rejects.toThrow("SafeFailure: internal");
   await expect(hostedOutput(server, other.id)).resolves.toEqual({ other: true });
+  expect(await outline(database, lost.id)).toEqual([]);
   const line = { level: "error", msg: "run not evaluated", runId: lost.id, phase: "preparation", code: "internal" };
   const lines = server.output().match(/^\{.*$/gm);
   expect(lines).toEqual([JSON.stringify(line)]);

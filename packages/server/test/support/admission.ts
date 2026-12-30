@@ -5,6 +5,8 @@ import { inMemoryKeyValueStore, inMemoryLeaseStore, type TaskRevision, type Task
 import { taskFormats } from "@quasit/server";
 
 import { type AdmissionHost, admitRun } from "../../src/durable/admission/admit.js";
+import { digestOf } from "../../src/durable/admission/catalog.js";
+import type { TaskPin } from "../../src/durable/frames/kinds.js";
 import { keyValueTools } from "../../src/engine/tools/key-value.js";
 import { leaseTools } from "../../src/engine/tools/lease.js";
 import { toolPolicy } from "../../src/engine/tools/policy.js";
@@ -20,6 +22,8 @@ interface StoredRevisions {
   /** The revisions in the table, in order. */
   rows(): Promise<string[]>;
   delete(revision: string): Promise<void>;
+  /** Run a statement on the table, which it knows as `tasks`. */
+  change(set: string, ...values: string[]): Promise<void>;
 }
 
 /** Describe tests over the real table, which is empty before each. */
@@ -42,6 +46,9 @@ export function withRevisions(name: string, tests: (stored: () => StoredRevision
       },
       async delete(revision) {
         await pool.query("DELETE FROM quasit_task_revisions WHERE revision = $1", [revision]);
+      },
+      async change(set, ...values) {
+        await pool.query(`UPDATE quasit_task_revisions AS tasks SET ${set}`, values);
       },
     }));
   });
@@ -117,6 +124,12 @@ export async function admittingChanged(
 export const only = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
   new Map<string, TaskRevision>([...tasks].filter(([name]) => names.includes(name)));
 
-/** The revisions of the snapshot's tasks of these names, in the order of the names. */
-export const revisionsOf = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
-  names.map(name => tasks.get(name)?.revision ?? `no ${name}`);
+/** What an envelope says of the snapshot's tasks of these names, in the order of the names. */
+export const pinsOf = ({ tasks }: TaskSnapshot, names: readonly string[]) =>
+  names.map(name => {
+    const task = tasks.get(name);
+    return { revision: task?.revision ?? `no ${name}`, digest: digestOf(JSON.stringify(task)) };
+  });
+
+/** In the order in which `rows` answers them. */
+export const revisionsOf = (pins: readonly TaskPin[]) => pins.map(({ revision }) => revision).sort();

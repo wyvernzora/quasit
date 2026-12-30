@@ -60,12 +60,13 @@ const waiting = { msg: "run waiting for its stored tasks", code: "stored_tasks_u
 const storedTasks = (id: string, envelope: EnvelopeBody, revisions: PreparingHost["revisions"], reading: Reading) =>
   readPatiently(id, { read: () => admittedCatalog(revisions, envelope), isPassing, waiting }, reading);
 
-/** The tasks that the run reaches. Refuses stored tasks, or terms, that are not those the run was admitted with. */
+/** The tasks that the run reaches. Refuses an envelope whose tasks or terms are not exactly those of that graph. */
 async function graphOf({ task, snapshot, terms }: EnvelopeBody, catalog: TaskCatalog): Promise<Graph> {
   const { tasks } = await catalog.snapshot();
   const reached = reachedTasks(tasks, task);
   const revisions = reached.map(({ revision }) => revision);
-  if (!isDeepStrictEqual(revisions, snapshot.tasks)) {
+  const admitted = snapshot.tasks.map(({ revision }) => revision);
+  if (!isDeepStrictEqual(revisions, admitted)) {
     throw new RecordRefusal(refusalCodes.invalid, "the tasks are not those that the run reaches");
   }
   const graph = { reached, tasks };
