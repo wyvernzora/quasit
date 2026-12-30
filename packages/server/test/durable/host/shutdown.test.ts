@@ -1,12 +1,8 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
-import { type HostTool, inMemoryKeyValueStore } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/driver-typescript";
+import type { HostTool } from "@quasit/core";
 
-import { preparingOn } from "../../../dist/durable/host/prepare.js";
-import { toolPolicy } from "../../../dist/engine/tools/policy.js";
-import { builtRing } from "../../support/durable/built-ring.ts";
-import { outputOf, preparing } from "../../support/durable/evaluated.ts";
+import { outputOf } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
@@ -23,6 +19,7 @@ import {
 } from "../../support/durable/hosted.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { scripted } from "../../support/durable/scripted.ts";
+import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { repository } from "../../support/ref-workspace.js";
 
@@ -80,48 +77,39 @@ it("a close while a run waits for its stored tasks ends the wait and leaves the 
   await expect(hostedOutput(next, run.id)).resolves.toEqual(answered);
 });
 
-/** A tool whose calls end when the test says, whatever their signal does. */
+/** A tool whose calls end when the test says, whatever their signal does, and the calls that heard theirs abort. */
 function deafTool() {
   const waiting: PromiseWithResolvers<undefined>[] = [];
-  const execute: HostTool["execute"] = async () => {
+  const aborted: string[] = [];
+  const execute: HostTool["execute"] = async (_, signal) => {
+    signal.addEventListener("abort", () => {
+      aborted.push("desk/first");
+    });
     const gate = Promise.withResolvers<undefined>();
     waiting.push(gate);
     await gate.promise;
     return { from: "desk/first" };
   };
-  return { tool: toolOf("desk/first", { execute }), waiting };
+  return { tool: toolOf("desk/first", { execute }), waiting, aborted };
 }
 
 durableTest(
   "a tool that goes on after a close keeps its connection, and its answer is not recorded",
   async ({ durable }) => {
     const stored = await hostedDatabase();
-    const { tool, waiting } = deafTool();
+    const { tool, waiting, aborted } = deafTool();
     const world = scripted({ desk: [tool] });
     const { connections, leases } = world;
     const run = await admitted(stored, await repository(files), { identity: connections.identity });
-    const driver = createTypeScriptDriver({ timeoutMs: 600_000 });
-    onTestFinished(() => driver.close());
-    const { revisions } = stored;
-    const host = {
-      keys: builtRing,
-      revisions,
-      connections,
-      keyValues: inMemoryKeyValueStore(),
-      policy: toolPolicy,
-      driver,
-    };
-    const prepare = preparingOn(host);
-    preparing.set(run.id, (envelope, reading) => prepare(run.id, envelope, reading));
-    durable.runs().ready();
-    await durable.runs().start({ id: run.id, input: run.sealed, timeoutMs: 600_000, attributes: {} });
+    await startHere(durable, run, { revisions: stored.revisions, connections });
     await expect.poll(() => waiting, patience).toHaveLength(1);
     const before = ["0 1", "1 1:1:0:open", "2 1:1:0/0:open"];
     expect(await outline(durable.database, run.id)).toEqual(before);
 
     const closed = durable.runs().close(2_000);
-    // All that listens to the signals of the run has heard them by now.
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await expect.poll(() => aborted, patience).toEqual(["desk/first"]);
+    // By then all that an abort ends without waiting for the tool has ended.
+    await new Promise(setImmediate);
     expect(leases).toEqual({ acquired: 2, released: 1 });
     waiting[0]?.resolve(undefined);
     await expect.poll(() => leases, patience).toEqual({ acquired: 2, released: 2 });
