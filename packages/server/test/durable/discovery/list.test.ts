@@ -1,5 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 
+import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { type HostTool, limitsFor, type TaskRevision, type ToolPolicy } from "@quasit/core";
@@ -208,15 +209,20 @@ it("a run without any time contacts nothing when the clock was set back while it
   expect(world.requests).toEqual([]);
 });
 
-it("a run whose time ended while the process was too busy for its timer contacts nothing", async () => {
+it.each([
+  [7_999, [listed("a", ["a/one"]), listed("b", ["b/one"])], 2],
+  [8_000, [unavailable("a"), unavailable("b")], 0],
+])("a run of 8 seconds that was too busy for its timer until %d ms", async (now, listing, requests) => {
   const world = twoSources();
   const owned = Promise.withResolvers<undefined>();
-  const found = discover(discovering(both, world, { checkOwner: () => owned.promise }), open);
+  const checkOwner = vi.fn(() => Promise.resolve()).mockReturnValueOnce(owned.promise);
+  const given = discovering(both, world, { limits: limitsFor({ timeoutMs: 8_000 }), checkOwner });
+  const found = discover(given, open);
   // Unlike an advance, this calls nothing that has come due.
-  clock.set(30_000);
+  clock.set(now);
   owned.resolve(undefined);
-  expect(await found).toEqual([unavailable("a"), unavailable("b")]);
-  expect(world.requests).toEqual([]);
+  expect(await found).toEqual(listing);
+  expect(world.requests).toHaveLength(requests);
 });
 
 it("a policy that throws at what a source listed ends the discovery", async () => {
@@ -248,6 +254,22 @@ it("a close stops the lists and leaves no answer, also not once they have ended"
   await setImmediate();
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
   expect(settled).not.toHaveBeenCalled();
+});
+
+it("a run that another execution took is left to it, also when the lists are closed meanwhile", async () => {
+  const lost = new LibraryError.DBOSWorkflowConflictError("one");
+  const closing = new AbortController();
+  const owned = Promise.withResolvers<undefined>();
+  const checkOwner = vi.fn<() => Promise<void>>().mockResolvedValueOnce().mockReturnValueOnce(owned.promise);
+  const settled = vi.fn();
+  discover(discovering(both, twoSources(), { checkOwner }), closing.signal).then(settled, settled);
+  await vi.waitFor(() => {
+    expect(checkOwner).toHaveBeenCalledTimes(2);
+  });
+  closing.abort();
+  owned.reject(lost);
+  await setImmediate();
+  expect(settled.mock.calls).toEqual([[lost]]);
 });
 
 it.each([

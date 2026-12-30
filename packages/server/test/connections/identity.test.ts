@@ -103,7 +103,7 @@ function notingLists() {
   return listed;
 }
 
-it("an entry that is changed in place and applied again as a copy is built again", async () => {
+it("an entry whose URL is changed in place and applied again as a copy is built again", async () => {
   const listed = notingLists();
   const supplied = { ...entry };
   const { holder, apply } = holding(supplied);
@@ -118,6 +118,16 @@ it("an entry that is changed in place and applied again as a copy is built again
   expect(holder.identity("tickets")).toBe(fresh);
   expect(after.identity("tickets")).toBe(fresh);
   expect(before.identity("tickets")).toBe(connectionIdentity("tickets", entry));
+});
+
+it("an entry whose secret's name is changed in place and applied again as a copy is built again", () => {
+  const supplied = { ...entry, auth: { ...auth } };
+  const { holder, apply } = holding(supplied);
+  const before = holder.acquire();
+  supplied.auth.secret = "other-token";
+  apply(structuredClone(supplied));
+  expect(before.isCurrent("tickets")).toBe(false);
+  expect(holder.identity("tickets")).toBe(connectionIdentity("tickets", supplied));
 });
 
 it("an edit that is only checked changes nothing", () => {

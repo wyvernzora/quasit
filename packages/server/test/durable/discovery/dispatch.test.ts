@@ -1,3 +1,5 @@
+import { once } from "node:events";
+
 import { expect, it, vi } from "vitest";
 
 import { type HostTool, inMemoryKeyValueStore, type JsonObject, ToolError, type ToolPolicy } from "@quasit/core";
@@ -185,6 +187,24 @@ it("a call that is stopped while its source lists keeps the lease until the list
   late.resolve([toolOf("a/one")]);
   await ended;
   expect(world.requests).toEqual([`list ${at}`]);
+  released(world, 1);
+});
+
+it("a call whose source lists until it is stopped ends with its run's time, and gives its lease back", async () => {
+  const world = calling(toolOf("a/one"));
+  world.answer("a", async signal => {
+    await once(signal, "abort");
+    throw new Error("Stopped");
+  });
+  const running = new AbortController();
+  const settled = vi.fn();
+  world.call("a_one", running.signal).then(settled, settled);
+  await vi.waitFor(() => {
+    expect(world.requests).toEqual([`list ${at}`]);
+  });
+  running.abort(new Error("the run's time is over"));
+  await new Promise(setImmediate);
+  expect(settled.mock.calls).toEqual([[refusal]]);
   released(world, 1);
 });
 

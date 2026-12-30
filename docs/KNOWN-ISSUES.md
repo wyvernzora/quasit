@@ -628,21 +628,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.
-- **No test shows when the time of a durable run's sources ends, but for two values.** The tests in
-  `packages/server/test/durable/discovery/list.test.ts` compare the clock at no time at all and at
-  exactly the default of 30 seconds. A fault that ends the time at half of it, or that ignores a
-  lower time of the run or of its root task, passes them. A fix would give the test of a busy process
-  a time of 8 seconds, asked at 7,999 ms and not at 8,000.
-- **No test shows that a connection's kept entry is copied in depth.** The test in
-  `packages/server/test/connections/identity.test.ts` changes only the entry's address in place. A
-  copy of the first level alone (`packages/server/src/connections/slot.ts`) passes it, and would keep
-  a secret's name that is changed in place. A fix would change the name of the secret in that test.
-- **Two paths of a durable run's sources have no test.** A live call that stops passing its signal to
-  the list of its source (`packages/server/src/durable/discovery/dispatch.ts`) passes the suite, though
-  a list that hangs would then keep its lease past the run's time. So does a discovery that no longer
-  leaves a run whose owner is lost during a close to its new owner
-  (`packages/server/src/durable/discovery/list.ts`). A fix would add a list that ends only when it is
-  aborted, and an owner lost while the lists are closed.
 - **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
   later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
   `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
