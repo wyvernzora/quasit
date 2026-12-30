@@ -11,21 +11,30 @@ import { type PreparingHost, preparingOn } from "./prepare.js";
 /** What the runs are carried out with. None of it says what a run may do or use: that is in its envelope. */
 export interface DurableHost extends Omit<PreparingHost, "driver">, Pick<Evaluating, "log" | "schedule"> {}
 
+/** What the host opens and closes. */
+const opening = {
+  runs: openDurableRuns,
+  sandboxes: () => createTypeScriptDriver({ timeoutMs: unbounded }),
+};
+
 /**
  * Open the durable runs of a database, each resumed from its envelope, its stored tasks and its journal alone. The
- * close also ends the sandboxes, once the runs have stopped or its grace is over. `open` is for tests.
+ * close also ends the sandboxes, once the runs have stopped or its grace is over. `replaced` is for tests.
  */
 export async function openDurableHost(
   { log, schedule, ...host }: DurableHost,
   options: LibraryOptions & StartUpOptions,
-  open = openDurableRuns,
+  replaced: Partial<typeof opening> = {},
 ): Promise<DurableRuns> {
-  const driver = createTypeScriptDriver({ timeoutMs: unbounded });
+  const open = { ...opening, ...replaced };
+  const driver = open.sandboxes();
   const prepare = preparingOn({ ...host, driver });
   const body = evaluatingBody({ keys: host.keys, prepare, log, ...(schedule && { schedule }) });
   try {
-    const runs = await open({ ...options, body });
-    return { ...runs, close: graceMs => runs.close(graceMs).finally(() => driver.close()) };
+    const runs = await open.runs({ ...options, body });
+    let closing: Promise<void> | undefined;
+    const close = (graceMs: number) => (closing ??= runs.close(graceMs).finally(() => driver.close()));
+    return { ...runs, close };
   } catch (error) {
     await driver.close();
     throw error;

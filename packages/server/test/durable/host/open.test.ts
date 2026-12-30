@@ -1,0 +1,46 @@
+import { expect, it, vi } from "vitest";
+
+import { inMemoryKeyValueStore } from "@quasit/core";
+
+import { openDurableHost } from "../../../dist/durable/host/open.js";
+import type { DurableRuns } from "../../../dist/durable/runs.js";
+import { toolPolicy } from "../../../dist/engine/tools/policy.js";
+import { builtRing } from "../../support/durable/built-ring.ts";
+
+const host = {
+  keys: builtRing,
+  revisions: { read: () => Promise.resolve([]) },
+  connections: { acquire: vi.fn() },
+  keyValues: inMemoryKeyValueStore(),
+  policy: toolPolicy,
+  log: () => undefined,
+};
+
+/** A host over these runs, and the close of its sandboxes. */
+function hostOver(runs: () => Promise<DurableRuns>) {
+  const closeSandboxes = vi.fn(() => Promise.resolve());
+  const sandboxes = () => ({ versions: [1], open: vi.fn(), close: closeSandboxes });
+  return { closeSandboxes, opened: openDurableHost(host, { url: "" }, { runs, sandboxes }) };
+}
+
+it("a close ends the sandboxes once the runs have closed, and every close is the first one", async () => {
+  const closed = Promise.withResolvers<undefined>();
+  const close = vi.fn(() => closed.promise.then(() => undefined));
+  const { closeSandboxes, opened } = hostOver(() => Promise.resolve({ close } as unknown as DurableRuns));
+  const runs = await opened;
+  const first = runs.close(5);
+  expect(runs.close(0)).toBe(first);
+  expect(close.mock.calls).toEqual([[5]]);
+  await new Promise(setImmediate);
+  expect(closeSandboxes).not.toHaveBeenCalled();
+  closed.resolve(undefined);
+  await first;
+  expect(closeSandboxes).toHaveBeenCalledOnce();
+});
+
+it("a host that cannot open its runs leaves no sandboxes", async () => {
+  const failure = new Error("refused");
+  const { closeSandboxes, opened } = hostOver(() => Promise.reject(failure));
+  await expect(opened).rejects.toBe(failure);
+  expect(closeSandboxes).toHaveBeenCalledOnce();
+});

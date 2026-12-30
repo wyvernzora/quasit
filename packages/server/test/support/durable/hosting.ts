@@ -64,7 +64,9 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
   const library = { url, pollingIntervalMs, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
   const launch = () =>
-    openDurableHost(host, library, ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }));
+    openDurableHost(host, library, {
+      runs: ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }),
+    });
   let runs = await launch();
   countSteps(asked);
   return {
