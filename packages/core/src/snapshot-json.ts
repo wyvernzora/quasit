@@ -1,5 +1,5 @@
 import { codes, QuasitError } from "./errors.js";
-import type { JsonObject } from "./json.js";
+import type { Json, JsonObject } from "./json.js";
 
 /** Counts the outermost object or array as one. Whatever encodes a value after core can rely on it. */
 const maxNesting = 256;
@@ -76,6 +76,20 @@ export function snapshotJson(value: JsonObject) {
   } catch {
     throw new QuasitError(codes.invalid, "Expected JSON data");
   }
+}
+
+/**
+ * A copy in which no two places hold one object, as in the value's JSON text, and every zero keeps its sign. It can take
+ * as much room as that text, so measure the value first.
+ */
+export function copyTree(value: Json): Json {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(copyTree);
+  }
+  return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, copyTree(member)]));
 }
 
 export type Snapshot = ReturnType<typeof snapshotJson>;

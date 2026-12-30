@@ -363,8 +363,9 @@ issued all it can until it gets a reply, and never while it is returning. A repo
 task's calls is unanswered changes nothing. A task whose driver does not report, or that waits for
 something other than a call, is stopped by its deadline.
 
-A driver must not change an output or an error after handing it to the engine; one that does can
-make a repeated evaluation differ from the first.
+A task gets an output as its JSON text would give it, so no two places in it are one object, but with
+the sign of each zero. A driver must not change an output or an error after handing it to the engine;
+one that does can make a repeated evaluation differ from the first.
 
 A repeated evaluation keeps these promises:
 

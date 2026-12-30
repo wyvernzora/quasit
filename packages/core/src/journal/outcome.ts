@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
+import { copyTree } from "../snapshot-json.js";
 import { reportedError, ToolError } from "../tools/error.js";
 
 import type { CallOutcome, Failure } from "./port.js";
@@ -29,10 +30,13 @@ export async function outcomeOf(run: () => Promise<JsonObject>): Promise<CallOut
   }
 }
 
-/** What the caller gets of a recorded outcome, in the first evaluation as in a repeated one. */
+/**
+ * What the caller gets of a recorded outcome, in the first evaluation as in a repeated one. Its output was charged, so
+ * its text is within a limit.
+ */
 export function deliver(outcome: CallOutcome): JsonObject {
   if (outcome.status === "succeeded") {
-    return structuredClone(outcome.output);
+    return copyTree(outcome.output) as JsonObject;
   }
   const { error, message, errorText } = outcome;
   throw new QuasitError(error, message, errorText === undefined ? undefined : { cause: new ToolError(errorText) });

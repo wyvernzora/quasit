@@ -29,9 +29,9 @@ export interface JournalRecord {
 // TypeScript's library does not have it yet.
 const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
 
-/** The step as JSON text. `JSON.stringify` would write a negative zero as `0`. */
-const nameOf = (step: JournalStep) =>
-  JSON.stringify(step, (_key, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value));
+/** The value as JSON text. `JSON.stringify` would write a negative zero as `0`. */
+const textOf = (value: unknown) =>
+  JSON.stringify(value, (_key, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value));
 
 /** A journal that holds `saved` from earlier attempts. `records` has those and then this attempt's, as they became durable. */
 export function memoryJournal(saved: readonly JournalRecord[] = []) {
@@ -39,7 +39,7 @@ export function memoryJournal(saved: readonly JournalRecord[] = []) {
   const issued: string[] = [];
   const journal: Journal = {
     saved: new Map(saved.map(({ position, name }) => [position, name])),
-    name: nameOf,
+    name: (step: JournalStep) => textOf(step),
     async record<K extends keyof JournalBodies>(
       position: number,
       name: string,
@@ -49,7 +49,7 @@ export function memoryJournal(saved: readonly JournalRecord[] = []) {
       issued.push(name);
       let record = saved.find(one => one.position === position);
       if (!record) {
-        record = { position, name, body: JSON.stringify(await write()) };
+        record = { position, name, body: textOf(await write()) };
         records.push(record);
       }
       return JSON.parse(record.body) as JournalBodies[K];

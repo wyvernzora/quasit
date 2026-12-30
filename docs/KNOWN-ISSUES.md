@@ -25,13 +25,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   task code in the engine's own process and hands over the task's own error object; the TypeScript
   driver builds its errors on the host side of its worker. A fix would read the code when the error
   is caught, in `packages/core/src/invocation/execute.ts`.
-- **An output that holds one object in two places can make a repeated evaluation differ.** The copy
-  a task is handed keeps that sharing, and JSON text does not. A task that changes the object
-  through one place sees the change through the other the first time, but not on a repeat answered
-  from stored JSON, which can then stop with `ReplayError`. It bites only a driver that runs task
-  code in the engine's own process, with a journal that answers a first `record` with the object
-  `write` made instead of its stored form. A fix would copy an output through JSON text in
-  `packages/core/src/journal/outcome.ts`.
 - **A child task's schema that nests too deeply ends a run as `internal`.** The descriptor of a task
   another task may call is copied for the policy before the child's `input` and `output` schemas are
   compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be

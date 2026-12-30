@@ -218,21 +218,26 @@ function change(error: object) {
   Reflect.set(error, "message", "changed");
 }
 
-it("records nothing of what a task makes of an output it is handed", async () => {
-  // Unlike the support journal, this one hands out the very objects that it keeps.
-  const bodies = new Map<number, unknown>();
-  const keeping = (saved: readonly JournalRecord[]) => {
-    const memory = memoryJournal(saved);
-    const journal: typeof memory = {
-      ...memory,
-      async record(position, name, step, write) {
-        const body = bodies.get(position) ?? (await memory.record(position, name, step, write));
+/** Unlike the support journal, this one hands out the very objects that it is given and keeps them in `bodies`. */
+function keeping(bodies: Map<number, unknown>, saved: readonly JournalRecord[]) {
+  const memory = memoryJournal(saved);
+  const journal: typeof memory = {
+    ...memory,
+    async record(position, name, step, write) {
+      let body = bodies.get(position);
+      if (!body) {
+        body = await write();
+        await memory.record(position, name, step, () => Promise.resolve(body as never));
         bodies.set(position, body);
-        return body as Awaited<ReturnType<typeof write>>;
-      },
-    };
-    return journal;
+      }
+      return body as Awaited<ReturnType<typeof write>>;
+    },
   };
+  return journal;
+}
+
+it("records nothing of what a task makes of an output it is handed", async () => {
+  const bodies = new Map<number, unknown>();
   const root: Handler = async ({ call }) => {
     const output = await call("a", {});
     (output.list as number[]).push(2);
@@ -241,9 +246,11 @@ it("records nothing of what a task makes of an output it is handed", async () =>
   const made = { ...world({ root }), tools: [hostTool("t/a", () => Promise.resolve({ list: [1] }))] };
   const revisions = [task("root", [{ alias: "a", target: "t/a" }])];
   const changed = { list: [1, 2], more: true };
-  const first = attemptOn({ ...made, revisions }, keeping([]));
+  const first = attemptOn({ ...made, revisions }, keeping(bodies, []));
   await expect(first.result).resolves.toEqual(changed);
-  await expect(attemptOn({ ...made, revisions }, keeping(first.journal.records)).result).resolves.toEqual(changed);
+  await expect(attemptOn({ ...made, revisions }, keeping(bodies, first.journal.records)).result).resolves.toEqual(
+    changed,
+  );
   expect(bodies.get(2)).toEqual({ status: "succeeded", output: { list: [1] }, chargedBytes: 12 });
 });
 
@@ -321,4 +328,50 @@ it("records a dropped call that was refused by its refusal, and one that never b
   ]);
   await expect(attempt(made, journal.records).result).resolves.toEqual({});
   expect(made.ran).toEqual([]);
+});
+
+it("gives a task an object of its own at each place of an output, in both evaluations", async () => {
+  const shared = { list: [1] };
+  const large = { zero: -0, one: shared, other: { deep: [shared, shared.list] } };
+  const seen: unknown[] = [];
+  const root: Handler = async ({ call }) => {
+    const output = (await call("a", {})) as { zero: number; one: { list: number[] } };
+    output.one.list.push(2);
+    seen.push(output);
+    return { changed: output };
+  };
+  const made = {
+    revisions: [task("root", [{ alias: "a", target: "t/a" }])],
+    handlers: { root },
+    tools: [hostTool("t/a", () => Promise.resolve(large))],
+  };
+  // It hands out what `write` made, and the same again from what it saved.
+  const bodies = new Map<number, unknown>();
+  const first = attemptOn(made, keeping(bodies, []));
+  await first.result;
+  const saved = first.journal.records.slice(0, 3);
+  await expect(attemptOn(made, keeping(bodies, saved)).result).resolves.toBeDefined();
+  // And from text, as another process has it.
+  await expect(attempt(made, first.journal.records).result).resolves.toBeDefined();
+  const changed = { one: { list: [1, 2] }, other: { deep: [{ list: [1] }, [1]] } };
+  expect(seen).toEqual([
+    { zero: -0, ...changed },
+    { zero: -0, ...changed },
+    { zero: -0, ...changed },
+  ]);
+});
+
+it("gives a task a member named `__proto__` of an output as any other", async () => {
+  const output = JSON.parse('{"__proto__":{"n":1}}') as JsonObject;
+  let seen: string[] = [];
+  const root: Handler = async ({ call }) => {
+    seen = Object.keys(await call("a", {}));
+    return {};
+  };
+  await attempt({
+    ...world({ root }),
+    tools: [hostTool("t/a", () => Promise.resolve(output))],
+    revisions: [task("root", [{ alias: "a", target: "t/a" }])],
+  }).result;
+  expect(seen).toEqual(["__proto__"]);
 });
