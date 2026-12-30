@@ -1,19 +1,23 @@
 import type { ReactNode } from "react";
 
+import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
 import type { IconName } from "../controls/icons.js";
 import { setHash } from "../routes/hashes.js";
 
 import { setTile, taskSets } from "./sets.js";
 
-interface RowProps {
+interface RowContent {
+  readonly tile: ReactNode;
+  readonly text: string;
+  readonly count: number;
+}
+
+interface RowProps extends RowContent {
   readonly href: string;
   readonly current: boolean;
   readonly depth: number;
   readonly label: string;
-  readonly tile: ReactNode;
-  readonly text: string;
-  readonly count: number;
 }
 
 const tileClass =
@@ -36,20 +40,60 @@ export function SetTile({ set }: { readonly set: string }) {
   );
 }
 
+/** The tile of a connection: a set's letters, outlined. */
+export const ConnectionTile = ({ name }: { readonly name: string }) => (
+  <span aria-hidden="true" className={tileClass + " border-[1.5px] border-input bg-card text-foreground"}>
+    {setTile(name).monogram}
+  </span>
+);
+
+export const Count = ({ count }: { readonly count: number }) => (
+  <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
+);
+
+const rowClass =
+  "flex min-h-8 w-full items-center gap-2 rounded-[5px] py-1 pr-2 hover:bg-accent aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_0_0_0_1.5px_var(--ring)]";
+
+const rowContent = ({ tile, text, count }: RowContent, textClass = "") => (
+  <>
+    {tile}
+    <span className={cn("min-w-0 flex-1", textClass)}>{text}</span>
+    <Count count={count} />
+  </>
+);
+
 /** One row of a tree: a link to the list narrowed to it, indented by its depth, with its tile and count. */
-export function TreeRow({ href, current, depth, label, tile, text, count }: RowProps) {
+export function TreeRow({ href, current, depth, label, ...content }: RowProps) {
   return (
     <a
       href={href}
       aria-current={current ? "true" : undefined}
       aria-label={label}
-      className="flex min-h-8 w-full items-center gap-2 rounded-[5px] py-1 pr-2 hover:bg-accent aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_0_0_0_1.5px_var(--ring)]"
+      className={rowClass}
       style={{ paddingLeft: 8 + depth * 16 }}
     >
-      {tile}
-      <span className="min-w-0 flex-1">{text}</span>
-      <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
+      {rowContent(content)}
     </a>
+  );
+}
+
+interface ButtonProps extends Omit<RowProps, "href"> {
+  readonly onClick: () => void;
+}
+
+/** One row of a tree that narrows what is beside it in place, cut to one line. */
+export function TreeButton({ current, depth, label, onClick, ...content }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-current={current ? "true" : undefined}
+      aria-label={label}
+      className={rowClass + " text-left"}
+      style={{ paddingLeft: 8 + depth * 18 }}
+      onClick={onClick}
+    >
+      {rowContent(content, "truncate")}
+    </button>
   );
 }
 

@@ -8,6 +8,7 @@ import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
 import { kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
 
+import { GrantTool } from "./grant-tool/button.js";
 import { callsOf } from "./may-call/calls.js";
 import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
 import { heldGrants, useGrantEdits } from "./may-call/edits.js";
@@ -56,6 +57,7 @@ export function TaskOverview({ row, tasks, changed = 0, problems, reads: { contr
         {taskBox(task, changed > 0)}
         <Arrow />
         <MayCallColumn {...{ task, grants, contracts, calls, edits }} />
+        <GrantTool {...{ task, tasks, contracts, file }} />
       </div>
     </Panel>
   );

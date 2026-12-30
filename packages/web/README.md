@@ -609,7 +609,8 @@ the task, the arrow carries its fixed input, cut to its first two fields. **Task
 A task's box, in any column, shows the last segment of its name, and a tool's its full target.
 **May call** has one box per binding, in the manifest's order, each with what its target is in the
 words of [a workflow's page](#workflows), its alias when that is not the target's last segment, and
-the property names its `with` pins; [a control removes it](#removing-a-grant). A binding the
+the property names its `with` pins; [a control removes it](#removing-a-grant), and under the boxes
+[**Grant a tool**](#granting-a-tool) adds more. A binding the
 TypeScript code never calls says **Granted, never called** in a dashed amber box instead, unless its
 target does not exist, and the heading counts those; with nothing the column says it is granted no
 tools. The task's own box adds "changed in draft", dashed in violet, while the draft holds a file of
@@ -872,6 +873,36 @@ Setting the old text back most often gives the same bytes. Where it gives the sa
 spelling, as after a text that needed double quotes the old one only happened to have, the file
 stays in the draft. A `task.yaml` that does not parse, or whose description is anchored, is not
 changed, and the field says to edit it in the Code tab.
+
+#### Granting a tool
+
+On a server that keeps [a draft](#the-draft), once it and the files were read, **Grant a tool** under
+**May call** opens a picker across the overview; a task without a `path` or that does not load has no
+such button. Each other task that loads and each tool the server lists is a card, a tool's saying
+whether it **Reads** or **Writes**, under its set: the task sets as a tree, **unsorted** for tasks in
+none, the connections, and **Built in** for the server's own tools. A connection that did not answer
+says "Not answering". A set in the list at the left narrows the cards to it and its sub-sets, and the
+filter to those whose full name, or whose set's name, holds the text. A card is off when its target
+is **Already granted**, or, for a task that reaches this one through its bindings, as the server
+refuses a binding that leads back: **Would call itself**. Until the tools are read only the tasks are
+there; when they could not be, the picker says why, with **Try again**.
+
+Cards are picked in any number and stay picked while the sets and the filter change. A key-value
+tool needs a namespace pinned, which the server's schema of it says by requiring one, so with such a
+tool picked there is a **Namespace** field for all of them, the last segment of the task's name at
+first; it cannot be empty. **Grant in draft**, or "Grant 2 in draft", writes the `task.yaml` with
+all of them into the draft at once, as text typed into the file is. The toast says "Granted <names
+on the cards> to <task> in the draft. It applies when you publish.", after "Started a draft. " when
+the draft was empty, and the new boxes show once the draft is stored and its tasks are read again.
+**Cancel**, Escape and the button itself close the picker and leave the draft as it was.
+
+A binding's alias is its target's last segment, with a dash for each character an alias may not
+have, cut to 64, and with `-2`, `-3` and so on when the task has that alias already or it is
+`submit_response`, which prompt tasks reserve. The bindings go after the last one, in block style at
+the list's indent, and every other line stays as it was, but for an empty `[]`, which goes; a file
+without `tools` gets it at its end. **Grant in draft** is disabled, and its title leads to the Code
+tab, where `tools` is in flow style and not empty, and where the file would not read as before with
+the bindings added.
 
 #### Removing a grant
 
