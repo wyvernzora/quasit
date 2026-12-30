@@ -1,5 +1,3 @@
-import { timedGraceMs } from "./library.js";
-
 /** Whether all work had stopped when the close went on without it, or how much had not. */
 export type CloseResult = { readonly status: "stopped" } | { readonly status: "abandoned"; readonly count: number };
 
@@ -76,6 +74,12 @@ export function closeOnce(close: (cutoff: Promise<void>) => Promise<CloseResult>
     },
   };
 }
+
+/** The longest wait of a timer, which fires at once if given more. */
+const longestGraceMs = 2 ** 31 - 1;
+
+/** What is out of a timer's range, NaN included, is brought into it. */
+const timedGraceMs = (graceMs: number) => Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
 
 /** The end of the shortest of the graces given, each counted from when it was. */
 function earliestCutoff() {

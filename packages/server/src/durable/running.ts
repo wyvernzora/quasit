@@ -23,7 +23,7 @@ export async function launchRuns(launching: Launching): Promise<DurableRuns> {
     return hostedRuns(launching, hosting);
   } catch (error) {
     // Why the opening failed is what is worth reading, also when the shutdown then fails.
-    await shutDownLibrary(0).catch(() => undefined);
+    await shutDownLibrary().catch(() => undefined);
     throw error;
   }
 }
@@ -35,9 +35,7 @@ function hostedRuns({ settings, launch, release }: Launching, hosting: ReturnTyp
     hosting.letNoMoreBegin();
     endProbation();
     stopReceivers().catch(() => undefined);
-    // Without a grace, since the library itself would also wait for the runs that stay pending.
-    const tearDown = () => shutDownLibrary(0);
-    const result = await endWork({ underWay: hosting.underWay, cutoff, tearDown, release });
+    const result = await endWork({ underWay: hosting.underWay, cutoff, tearDown: shutDownLibrary, release });
     await clear();
     return result;
   });
