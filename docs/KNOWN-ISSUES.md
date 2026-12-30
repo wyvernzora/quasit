@@ -441,11 +441,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and says to edit the file in the Code tab. A comment after a schema that begins with a tab is left
   out of the box and stays when the schema is cut. A fix would tell a comment from a text's line by the
   parsed document.
-- **The box for a whole `task.yaml` goes away while it is typed in.** The Contract panel shows it only
-  while the file does not parse, so the keystroke that repairs the file replaces it by the two boxes,
-  and the focus is lost. It also writes every line break as the file's first one, so a file that mixes
-  them has more lines changed than were typed in. It bites whoever repairs a file there and types on.
-  A fix would keep the box until the focus leaves it.
+- **The box for a whole `task.yaml` evens out line breaks.** The Contract panel's box for a file that
+  does not parse writes every line break as the file's first one
+  (`packages/web/src/task/contract/panel.tsx`), so a file that mixes them has more lines changed than
+  were typed in. It bites whoever repairs such a file there. A fix would keep the breaks of the lines
+  that were not typed in.
 - **A server without `--overlays` does not say that a schema breaks a rule.** It goes on listing
   Published's tasks while the draft holds `type: strin`, so nothing stands under the Contract panel's
   boxes and the page keeps every tab. It bites a server with drafts started so. A fix would have the

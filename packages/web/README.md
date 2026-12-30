@@ -1002,7 +1002,8 @@ does. An empty box, a text that is no mapping and one that does not parse, whose
 the box with an error and are not written. A schema that breaks a rule of the manifest, such as
 `type: strin`, is written: the task no longer loads, and the server's reason stands under the boxes as
 under the task's name. While the whole file does not parse, one box, **task.yaml**, holds all of it,
-with the line at fault under it, and every keystroke in it is written. A change made elsewhere shows
+with the line at fault under it, and every keystroke in it is written; once the file parses, the two
+boxes take its place as the focus goes to another part of the page. A change made elsewhere shows
 in a box at once, unless that holds a text in error. On a server that keeps no draft the boxes are
 disabled.
 

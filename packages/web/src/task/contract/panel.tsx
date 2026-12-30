@@ -16,6 +16,7 @@ import {
   type useManifestFile,
   useTypeManifest,
 } from "../manifest/file.js";
+import { leftWithWindow } from "../manifest/focus.js";
 
 import { isChanged, rowsFor, shownIn, type Typed, typeInto, type Write } from "./edit.js";
 import { contractChip, fileError, inputNote, outputNote } from "./words.js";
@@ -28,8 +29,8 @@ interface Props {
 
 /**
  * The input and output in the `task.yaml` of a task, each in a box that writes every keystroke that is a YAML mapping
- * into the draft, or the whole file in one box while it does not parse; disabled on a server that keeps no draft. Under
- * them stands why the task does not load, when it does not.
+ * into the draft, or the whole file in one box while it does not parse or is typed in there; disabled on a server that
+ * keeps no draft. Under them stands why the task does not load, when it does not.
  */
 export function TaskContract({ row: { task, callers }, file, commit }: Props) {
   const failure = "waiting" in file ? undefined : fileError(file.text, isUnloaded(task) ? task.description : undefined);
@@ -86,12 +87,23 @@ interface ReadProps {
 
 function ContractRead({ task, file }: ReadProps) {
   const { text } = file;
-  if (text === null) {
-    return refused("The draft deletes this task.yaml, so its input and output cannot be changed.");
-  }
+  return text === null ? (
+    refused("The draft deletes this task.yaml, so its input and output cannot be changed.")
+  ) : (
+    <ContractText {...{ task, file, text }} />
+  );
+}
+
+interface TextProps extends ReadProps {
+  readonly text: string;
+}
+
+/** The two boxes, or the whole file's while it does not parse, which stays until the focus leaves it. */
+function ContractText({ task, file, text }: TextProps) {
+  const [inWhole, setInWhole] = useState(false);
   const contract = contractOf(text);
-  if (contract === "unread") {
-    return <WholeFile {...{ task, file, text }} />;
+  if (contract === "unread" || inWhole) {
+    return <WholeFile {...{ task, file, text }} onFocused={setInWhole} />;
   }
   return "refusal" in contract ? (
     refused(contract.refusal)
@@ -100,12 +112,12 @@ function ContractRead({ task, file }: ReadProps) {
   );
 }
 
-interface TextProps extends ReadProps {
-  readonly text: string;
+interface WholeProps extends TextProps {
+  readonly onFocused: (focused: boolean) => void;
 }
 
 /** The file as one text, every keystroke of which is written, with the line breaks the file has. */
-function WholeFile({ task, file, text }: TextProps) {
+function WholeFile({ task, file, text, onFocused }: WholeProps) {
   const type = useTypeManifest(task, file);
   const shown = text.replaceAll("\r\n", "\n");
   return (
@@ -116,6 +128,12 @@ function WholeFile({ task, file, text }: TextProps) {
         disabled={file.draft === "off"}
         rows={rowsFor(shown)}
         value={shown}
+        onFocus={() => {
+          onFocused(true);
+        }}
+        onBlur={event => {
+          onFocused(leftWithWindow(event));
+        }}
         onChange={({ target }) => {
           type(target.value.replaceAll("\n", lineBreakOf(text)));
         }}
