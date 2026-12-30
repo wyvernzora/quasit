@@ -18,7 +18,7 @@ import { currentTerms } from "../../../dist/durable/admission/terms.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
-import type { PreparedRun } from "../../../dist/durable/evaluation.js";
+import type { LoadedRun, PreparedRun } from "../../../dist/durable/evaluation.js";
 import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 import { openFrame } from "../../../dist/durable/frames/seal.js";
 
@@ -88,8 +88,7 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
   const graph = graphOf(...tasks);
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }) };
-  return {
-    envelope: { task, input, ...(test && { test }), limits },
+  const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late }) => discover({ graph, terms, limits, clock, late, ...server }, closing),
     hostOf: (listing, { clock, stop }) => ({
@@ -98,6 +97,7 @@ async function prepare(id: string, sealed: string, { server, tasks, handlers }: 
       decorateEdge: liveCalls({ terms, isTest: test !== undefined, clock, stop, ...server }),
     }),
   };
+  return { envelope: { task, input, ...(test && { test }), limits }, load: () => Promise.resolve(loaded) };
 }
 
 /** Close the library with whatever goes on, and launch it again, which takes up the runs that have not ended. */

@@ -13,7 +13,7 @@ import { refuseOtherTerms } from "../admission/terms.js";
 import { liveCalls } from "../discovery/dispatch.js";
 import { discover } from "../discovery/list.js";
 import { recordedTools } from "../discovery/sources.js";
-import type { Evaluating } from "../evaluation.js";
+import type { Evaluating, LoadedRun } from "../evaluation.js";
 import { openEnvelope } from "../frames/envelope.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
@@ -35,23 +35,25 @@ export interface PreparingHost {
 export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   const { keys, connections, policy, driver } = host;
   const tools = keyValueTools(host.keyValues).filter(({ contract }) => !writingTools.has(contract.name));
-  return async (id, sealed, reading) => {
+  return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
-    const tasks = await storedTasks(id, envelope, host.revisions, reading);
-    const graph = await graphOf(envelope, tasks);
     const { terms, limits, test } = envelope;
     const live = { terms, connections, policy };
-    return {
-      envelope: { task: envelope.task, input: envelope.input, ...(test && { test }), limits },
-      tasks,
-      discover: ({ closing, clock, late, checkOwner }) =>
-        discover({ ...live, clock, late, checkOwner, graph, limits }, closing),
-      hostOf: (listing, { checkOwner, clock, stop }) => ({
-        drivers: { typescript: driver },
-        ...recordedTools(graph, terms, listing),
-        decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, clock, stop }),
-      }),
+    const load = async (reading: Reading): Promise<LoadedRun> => {
+      const tasks = await storedTasks(id, envelope, host.revisions, reading);
+      const graph = await graphOf(envelope, tasks);
+      return {
+        tasks,
+        discover: ({ closing, clock, late, checkOwner }) =>
+          discover({ ...live, clock, late, checkOwner, graph, limits }, closing),
+        hostOf: (listing, { checkOwner, clock, stop }) => ({
+          drivers: { typescript: driver },
+          ...recordedTools(graph, terms, listing),
+          decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, clock, stop }),
+        }),
+      };
     };
+    return { envelope: { task: envelope.task, input: envelope.input, ...(test && { test }), limits }, load };
   };
 }
 

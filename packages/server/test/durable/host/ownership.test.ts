@@ -99,8 +99,8 @@ async function endsWithNext(taken: Begun, next: HostedProcess, leases: number) {
 const lockTasks = (database: string) => holdLock(database, "BEGIN; LOCK TABLE quasit_task_revisions");
 
 it.each([
-  { what: "stored tasks", lock: lockTasks, code: "stored_tasks_unavailable", asked: { tasks: 1, saved: 0 } },
-  { what: "saved steps", lock: lockSteps, code: "saved_steps_timeout", asked: { tasks: 1, saved: 1 } },
+  { what: "stored tasks", lock: lockTasks, code: "stored_tasks_unavailable", asked: { tasks: 1, saved: 1 } },
+  { what: "saved steps", lock: lockSteps, code: "saved_steps_timeout", asked: { tasks: 0, saved: 1 } },
 ])("an attempt whose run is taken over while it pauses reads its $what no more", async ({ lock, code, asked }) => {
   let unlock: () => Promise<void> = () => Promise.resolve();
   const options = { queryTimeoutMs: 1_000, schedule: { soonMs: [], slowMs: 4_000 } };
@@ -128,8 +128,8 @@ it("a run taken over while an attempt reads the saved steps is left to the other
   await isReading(taken.database);
   const next = await takeOver(taken, unlock);
   await endsWithNext(taken, next, 0);
-  // Not even its first step, in which it would ask its sources.
-  expect(await taken.old.ask("asked")).toEqual({ tasks: 1, saved: 1, begun: 0 });
+  // Neither its stored tasks nor its first step, in which it would ask its sources.
+  expect(await taken.old.ask("asked")).toEqual({ tasks: 0, saved: 1, begun: 0 });
 });
 
 it("a run taken over while an attempt lists a connection for a call is left to the other", async () => {

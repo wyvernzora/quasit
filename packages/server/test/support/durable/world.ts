@@ -150,5 +150,6 @@ function toolsOf(database: string, id: string): HostTool[] {
 export function prepared(database: string, id: string, envelope: Pick<EnvelopeBody, "task" | "input" | "limits">) {
   const drivers = { fake: driverOf(handlersOf(database, id)) };
   const host = { drivers, policy: () => true, tools: toolsOf(database, id) };
-  return { envelope, tasks: inMemoryCatalog(tasks), discover: () => Promise.resolve([]), hostOf: () => host };
+  const loaded = { tasks: inMemoryCatalog(tasks), discover: () => Promise.resolve([]), hostOf: () => host };
+  return { envelope, load: () => Promise.resolve(loaded) };
 }

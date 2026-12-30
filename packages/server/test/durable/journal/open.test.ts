@@ -31,7 +31,7 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
   const id = randomUUID();
   const run = { task: "root", input: { text: "a", zero: -0 } };
   const limits = limitsFor();
-  const { tasks, hostOf } = prepared(database, id, { ...run, limits });
+  const { tasks, hostOf } = await prepared(database, id, { ...run, limits }).load();
   const host = { ...hostOf(), tasks, limits };
   const { steps, journal } = steppedJournal();
   const output = await evaluateRun(host, run, journal).result;

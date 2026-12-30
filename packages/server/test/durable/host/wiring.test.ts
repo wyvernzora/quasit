@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import { codes, limitsFor, QuasitError } from "@quasit/core";
 
-import { readSchedule } from "../../../dist/durable/patient-read.js";
 import { outputOf } from "../../support/durable/evaluated.ts";
 import {
   admitted,
@@ -71,8 +70,7 @@ const limits = {
 it("a run is prepared with all the limits of its envelope, over and under core's own", async () => {
   const stored = await hostedDatabase();
   const run = await admitted(stored, await repository(scriptOf("jobs/root", "return {};")), { limits });
-  const reading = { schedule: readSchedule, log: () => undefined, closing: new AbortController().signal };
-  const { envelope } = await preparingHere(stored)(run.id, run.sealed, reading);
+  const { envelope } = await preparingHere(stored)(run.id, run.sealed);
   expect(envelope.limits).toEqual(limits);
   for (const [name, own] of Object.entries(limitsFor())) {
     expect(limits).not.toHaveProperty(name, own);

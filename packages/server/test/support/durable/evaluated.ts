@@ -3,7 +3,7 @@ import { type JsonObject, limitsFor, type TaskLimits } from "@quasit/core";
 import { evaluatingBody, type PreparedRun } from "../../../dist/durable/evaluation.js";
 import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 import { openFrame } from "../../../dist/durable/frames/seal.js";
-import type { Reading, ReadSchedule } from "../../../dist/durable/patient-read.js";
+import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { bare } from "./bare.ts";
@@ -18,7 +18,7 @@ export const envelopeOf = (id: string, task: string, input: JsonObject, limits: 
   sealEnvelope({ task, input, ...bare, limits: limitsFor({ maxBytes: 1_000_000, ...limits }) }, sealingFor(id));
 
 /** How the runs that a test of this process prepares itself are prepared, by their ID. */
-export const preparing = new Map<string, (envelope: string, reading: Reading) => Promise<PreparedRun>>();
+export const preparing = new Map<string, (envelope: string) => Promise<PreparedRun>>();
 
 export const isEnvelope = (input: string) => input.startsWith("{");
 
@@ -32,9 +32,9 @@ export async function outputOf(id: string, result: unknown) {
 export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBody {
   const body = evaluatingBody({
     keys: builtRing,
-    prepare: async (id, envelope, reading) => {
+    prepare: async (id, envelope) => {
       const own = preparing.get(id);
-      return own ? own(envelope, reading) : prepared(database, id, await openEnvelope(envelope, sealingFor(id)));
+      return own ? own(envelope) : prepared(database, id, await openEnvelope(envelope, sealingFor(id)));
     },
     log: entry => {
       console.log(JSON.stringify(entry));

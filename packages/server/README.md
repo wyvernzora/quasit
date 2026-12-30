@@ -499,9 +499,9 @@ console.
 [`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) over the
 [journal](#durable-journal-records) in the run's own steps. The run's input is its sealed envelope, and
 its result a sealed `close` with the root's output. Each time the run is taken up, the body asks a
-function that it is given for the envelope, the run's tasks, how to ask its sources and what to evaluate
-it with. That function must record no step. The body asks the [sources](#sources-of-tools) only
-where no earlier attempt has recorded their answer.
+function that it is given for the envelope, reads the run's saved steps, and then asks for the run's
+tasks, how to ask its sources and what to evaluate it with. None of that may record a step. The body
+asks the [sources](#sources-of-tools) only where no earlier attempt has recorded their answer.
 
 `openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
 ring, the store of task revisions, the connections, the key-value store, the policy and the log. These
@@ -537,7 +537,7 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   its own timeout it ends as cancelled at the next try, and a close leaves it pending. A lost connection
   is the library's to retry, which it does for the kinds it knows. Any other error of the read ends the
   run.
-- The run's stored tasks are read before that, and tried again after the same pauses when the query lost
+- The run's stored tasks are read after that, and tried again after the same pauses when the query lost
   its connection, was cancelled, met another transaction, found the server out of a resource such as
   memory, disk or connections, or was ended by an operator. The line of such a run says
   `run waiting for its stored tasks` with the code `stored_tasks_unavailable`. A task that is missing or
@@ -547,7 +547,7 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   the run's [sources](#sources-of-tools) counts, by a clock that a change of the system clock does not move.
   A run whose time is over by then ends as `timeout` without a step. One whose time ends while its sources
   are asked has that `timeout` as its first step, the check of the owner before them included. When that time
-  was first counted is read before the stored tasks, and tried again as the saved steps are. The line of a
+  was first counted is read before the saved steps, and tried again as the saved steps are. The line of a
   run that waits for it says `run waiting for its time` with the code `run_time_timeout`.
 - Once that time is over a run whose tasks have begun ends as `timeout`, whatever they catch or return, and
   also when it is taken up only then. As soon as the process notices, further records are refused and the
@@ -556,8 +556,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   but the run ends as `timeout` all the same. An attempt that was stopped before for another reason ends for
   that one, and one that differs from its journal or meets a failure of the database says so. So does one
   that finds that asking the sources had failed in time.
-- After each of these pauses, and once all is read, the body checks that this execution still owns the
-  run. One that does not begins nothing and leaves the run to the execution that does.
+- After each of these pauses, after the saved steps and once all is read, the body checks that this execution
+  still owns the run. One that does not begins nothing and leaves the run to the execution that does.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
   cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
   once all of it has stopped, but the library still waits for it, so the close takes its whole grace.

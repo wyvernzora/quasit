@@ -29,7 +29,7 @@ const wholeMs = 600_000;
 const answer = { from: "desk/first", input: {} };
 const called = ["1 2:3:0:open", "2 2:3:0/0:call"];
 
-/** Keep the answer to the nth question of who owns the run, of which the first comes before its sources are asked. */
+/** Keep the answer to the nth question of who owns the run, of which the first two come before its attempt begins. */
 function holdOwner(id: string, nth: number) {
   const database = DBOSExecutor.globalInstance?.systemDatabase;
   if (!database) {
@@ -66,10 +66,10 @@ async function waiting(durable: DurableWorker, nth: number) {
 }
 
 const spots = [
-  { when: "before the sources are asked", nth: 2, lists: 0, steps: [] },
-  { when: "once the sources have answered", nth: 3, lists: 1, steps: [] },
-  { when: "before a call", nth: 4, lists: 1, steps: called },
-  { when: "once the source of a call has listed", nth: 5, lists: 2, steps: called },
+  { when: "before the sources are asked", nth: 3, lists: 0, steps: [] },
+  { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
+  { when: "before a call", nth: 5, lists: 1, steps: called },
+  { when: "once the source of a call has listed", nth: 6, lists: 2, steps: called },
 ];
 const failure = new Error("the database is broken");
 const lates = ["an answer", "a failure"] as const;
@@ -111,10 +111,10 @@ const lost = "is no longer owned by this execution";
 
 // The library refuses the end of a step too, by its own look at the owner.
 durableTest.for([
-  { when: "before the sources are asked", nth: 2, isTold: false, steps: [], end: lost },
-  { when: "before a call", nth: 4, isTold: false, steps: ["0 2", ...called], end: "timeout" },
-  { when: "before the sources are asked", nth: 2, isTold: true, steps: [], end: lost },
-  { when: "before a call", nth: 4, isTold: true, steps: ["0 2", ...called], end: lost },
+  { when: "before the sources are asked", nth: 3, isTold: false, steps: [], end: lost },
+  { when: "before a call", nth: 5, isTold: false, steps: ["0 2", ...called], end: "timeout" },
+  { when: "before the sources are asked", nth: 3, isTold: true, steps: [], end: lost },
+  { when: "before a call", nth: 5, isTold: true, steps: ["0 2", ...called], end: lost },
 ])(
   "a run taken over as it waits for its owner $when gets no outcome of the attempt that lost it, told: $isTold",
   async ({ nth, isTold, steps, end }, { durable }) => {
@@ -142,8 +142,8 @@ durableTest.for([
 );
 
 durableTest.for([
-  { when: "once the sources have answered", nth: 3, lists: 1, steps: [] },
-  { when: "once the source of a call has listed", nth: 5, lists: 2, steps: ["0 2", ...called] },
+  { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
+  { when: "once the source of a call has listed", nth: 6, lists: 2, steps: ["0 2", ...called] },
 ])("a close does not wait for the owner $when, and leaves the run", async (given, { durable }) => {
   const { nth, lists, steps } = given;
   const { id, world, owner } = await waiting(durable, nth);

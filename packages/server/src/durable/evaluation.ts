@@ -14,7 +14,7 @@ import { openJournal } from "./journal/open.js";
 import { awaitSavedSteps } from "./journal/saved-steps.js";
 import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
-import { refuseLost, refuseLostInStep, stopsRun } from "./library.js";
+import { refuseCancelled, refuseLost, refuseLostInStep, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule } from "./patient-read.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
@@ -23,6 +23,11 @@ import { type RunBody, stayPending } from "./workflow.js";
 export interface PreparedRun {
   /** The run as it was admitted. Its limits also size its records, so they are the same at every launch. */
   readonly envelope: Pick<EnvelopeBody, "task" | "input" | "test" | "limits">;
+  /** Read all else of the run. It must record no step, and is called only once the run's saved steps were read. */
+  readonly load: (reading: Reading) => Promise<LoadedRun>;
+}
+
+export interface LoadedRun {
   /** The tasks it was admitted with. */
   readonly tasks: TaskCatalog;
   /**
@@ -36,8 +41,8 @@ export interface PreparedRun {
 
 export interface Evaluating {
   readonly keys: KeyRing;
-  /** What the run is evaluated with, from its ID and its sealed envelope. It must record no step. */
-  readonly prepare: (id: string, envelope: string, reading: Reading) => Promise<PreparedRun>;
+  /** Open a run by its ID and its sealed envelope. It must record no step and read nothing else. */
+  readonly prepare: (id: string, envelope: string) => Promise<PreparedRun>;
   /** Never throws. */
   readonly log: (entry: LogEntry) => void;
   /** When a read that a run needs before it begins is tried again. Anything but the default is for tests. */
@@ -48,22 +53,27 @@ export interface Evaluating {
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
-  return async (id, envelope, closing) => {
+  return async (id, sealed, closing) => {
     const reading = { schedule, log, closing };
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
     const enteredAt = momentNow(time);
-    let prepared: PreparedRun | undefined;
+    let lineOf: typeof failureLine = preparationLine;
     try {
       const runTime = await awaitRunTime(id, reading);
-      prepared = await prepare(id, envelope, reading);
-      const clock = runClock(runTime, await timeoutsOf(prepared), time, enteredAt);
+      const { envelope, load } = await prepare(id, sealed);
+      lineOf = failureLine;
       const steps = await awaitSavedSteps(id, reading);
       // The steps are those of another attempt if one took the run over while they were read.
-      await refuseLost(id);
+      await refuseStopped(id, closing);
+      lineOf = preparationLine;
+      const run = { envelope, ...(await load(reading)) };
+      lineOf = failureLine;
+      const clock = runClock(runTime, await timeoutsOf(run), time, enteredAt);
+      await refuseStopped(id, closing);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
-      const attempt = { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock, late, checkOwner };
-      return await evaluate(prepared, attempt).finally(() => Promise.allSettled(late));
+      const attempt = { id, keys, keyId: sealingKeyId(sealed), steps, closing, clock, late, checkOwner };
+      return await evaluate(run, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {
         throw error;
@@ -72,7 +82,7 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
       if (closing.aborted) {
         await stayPending();
       }
-      const line = prepared ? failureLine(id, error) : preparationLine(id, error);
+      const line = lineOf(id, error);
       if (line) {
         log(line);
       }
@@ -81,7 +91,21 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
   };
 }
 
-async function timeoutsOf({ envelope, tasks }: PreparedRun) {
+/**
+ * Rejects if the runs close, or if the run was cancelled or taken over. A cancellation clears the claim, so it is asked
+ * for first: it would otherwise look like a run that was taken over. The library tries each check again for as long as
+ * the database is away, so a close lets none begin.
+ */
+async function refuseStopped(id: string, closing: AbortSignal) {
+  closing.throwIfAborted();
+  await refuseCancelled(id);
+  closing.throwIfAborted();
+  await refuseLost(id);
+}
+
+type Run = Pick<PreparedRun, "envelope"> & LoadedRun;
+
+async function timeoutsOf({ envelope, tasks }: Run) {
   const hostMs = envelope.limits.timeoutMs;
   const root = (await tasks.snapshot()).tasks.get(envelope.task);
   return { hostMs, rootTaskMs: root?.manifest.limits?.timeoutMs ?? hostMs };
@@ -95,7 +119,7 @@ interface Attempt extends Conditions {
   readonly steps: Map<number, string>;
 }
 
-async function evaluate({ envelope, tasks, discover, hostOf }: PreparedRun, attempt: Attempt) {
+async function evaluate({ envelope, tasks, discover, hostOf }: Run, attempt: Attempt) {
   const { id, keys, keyId, steps, closing, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
