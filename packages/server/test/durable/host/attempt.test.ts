@@ -127,7 +127,8 @@ const refused = new RecordRefusal(refusalCodes.unreadable, "sentinel");
 const conflict = new LibraryError.DBOSWorkflowConflictError("one");
 const broken = new Error("the database is broken");
 
-it.each([
+// Typed, since the compiler would name one of these classes for all of them, and which one is its choice.
+it.each<[string, number, Error | undefined, unknown]>([
   ["a failure of the tasks in time is that", 7_999, failed, failed],
   ["a failure of the tasks at the end is late", 8_000, failed, timeOver],
   ["an answer at the end is late", 8_000, undefined, timeOver],
