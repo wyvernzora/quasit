@@ -374,13 +374,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **After a rebase the toast may not ask to run the cases again.** Pressed before the review has read
   the files, **Rebase on the latest commit** counts the changed tasks as having no cases. A fix would
   look for them once the rebase is done.
-- **A limit above what the server allows is stored and has no effect.** A task's Limits panel takes
-  any time or number and says nothing of the server's own limits, of which a run gets the lower
-  (`packages/core/src/budget/limits.ts`). A timeout of `2h` on a server that allows 30 minutes is
-  published as written, and the run still ends after 30. The panel does not compare what is typed
-  with `server.limits` of the settings, which the console has read, and the server does not tell the
-  default it uses for a limit they leave out. A fix would compare with the former and have the server
-  answer the latter.
+- **A limit above the server's default gets no note.** Under a limit above the one in the server's
+  settings, a task's Limits panel says what the server allows. For a limit the settings leave out the
+  server uses a default of its own (`packages/core/src/budget/limits.ts`) and does not tell it, so a
+  timeout of `2h` shows no note and the server still applies its 30 minutes. It bites a server whose
+  settings leave limits out, as they do at first. A fix would have the server answer the limits it
+  uses.
 - **A field in error may already have changed the draft.** The Limits panel writes at every keystroke
   that reads (`packages/web/src/task/limits/edit.ts`). With `30s` cleared and `45` typed, the field
   shows `45` with an error while the draft has no `timeoutMs`; `1m30s` typed over the old time shows

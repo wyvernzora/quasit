@@ -128,7 +128,7 @@ const overview = ({
  * keeps a draft each changes its part there.
  */
 function ManifestOverview({ path, page, reads }: OverviewProps & { readonly path: string }) {
-  const { commit } = page;
+  const { commit, settings } = page;
   const file = useManifestFile(path + "/task.yaml", commit);
   const task = boundBy(page.row.task, "text" in file ? file.text : undefined);
   const row = { ...page.row, task };
@@ -136,7 +136,7 @@ function ManifestOverview({ path, page, reads }: OverviewProps & { readonly path
   return (
     <>
       {overview({ page: { ...page, row, tasks }, reads, file })}
-      <TaskLimits task={row.task.name} file={file} />
+      <TaskLimits task={row.task.name} file={file} ceilings={settings.state.answer?.settings.server.limits} />
       <TaskContract row={row} file={file} commit={commit} />
     </>
   );

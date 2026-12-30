@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { limitFields } from "../../../src/task/limits/fields.js";
+import { ceilingNote, limitFields } from "../../../src/task/limits/fields.js";
 
 const labels = (...args: Parameters<typeof limitFields>) => limitFields(...args).map(({ label }) => label);
 
@@ -34,4 +34,17 @@ test("a limit other than the timeout reads and shows a whole number", () => {
   for (const text of ["", "1.5", "-1", "1e3", "2m", "9007199254740993"]) {
     expect(field?.read(text)).toBeUndefined();
   }
+});
+
+test("a limit above the server's says what that allows, in the field's own words", () => {
+  const [timeout, depth] = limitFields(new Map([["maxDepth", 2]]), []);
+  if (timeout === undefined || depth === undefined) {
+    throw new Error("The timeout and each limit of the file get a field");
+  }
+  expect(ceilingNote(timeout, 7_200_000, 1_800_000)).toBe("The server allows less: 30m.");
+  expect(ceilingNote(depth, 1, 0)).toBe("The server allows less: 0.");
+  expect(ceilingNote(depth, 2, 2)).toBeUndefined();
+  expect(ceilingNote(depth, 1, 2)).toBeUndefined();
+  expect(ceilingNote(depth, undefined, 2)).toBeUndefined();
+  expect(ceilingNote(depth, 2, undefined)).toBeUndefined();
 });

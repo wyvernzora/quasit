@@ -25,3 +25,9 @@ export const limitFields = (limits: Limits, kept: readonly LimitKey[]) =>
 
 /** A field of the Limits panel: how it names its limit, by its key or not, shows its number and reads what is typed. */
 export type LimitField = ReturnType<typeof limitFields>[number];
+
+/** What the server allows when that is less than a field's `amount`, none when it is not or is not known. */
+export const ceilingNote = (field: LimitField, amount: number | undefined, ceiling: number | undefined) =>
+  amount !== undefined && ceiling !== undefined && amount > ceiling
+    ? "The server allows less: " + field.textOf(ceiling) + "."
+    : undefined;

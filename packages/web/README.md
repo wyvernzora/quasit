@@ -965,8 +965,11 @@ Under the overview, the **Limits** panel has a field for each limit in the task'
 such panel. **Timeout per run**, `timeoutMs`, is always there and empty when the file does not set
 it. It shows the time in the largest of `h`, `m`, `s` and `ms` that divides it evenly, and reads a
 whole number with one of them, such as `30s`. Every other limit the file sets follows under its key
-and holds a whole number; one the file does not set can only be added in the Code tab. The panel
-does not say what the server allows, which a file can only lower.
+and holds a whole number; one the file does not set can only be added in the Code tab. A file
+can only lower what the server allows, so under a limit above the one in the server's settings the
+panel says "The server allows less: 30m.", with the settings' value, in place of the field's hint; the
+limit is written all the same. For one the settings leave out it says nothing, since the server does
+not tell its default.
 
 Every keystroke that reads as another number goes into the draft as text typed into the file does in
 the Code tab, and the file leaves the draft once its text is Published's again. A change that starts a
