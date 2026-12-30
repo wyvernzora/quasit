@@ -541,11 +541,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The page of a new workflow does not take the focus.** The console's design puts it in the
   **Name** field; the page leaves it nowhere (`packages/web/src/workflow/new.tsx`), so a person on
   the keyboard starts again from the top of the page. A fix would focus the field as the page opens.
-- **A new workflow's page keeps its form between two addresses of one task.** The address without a
-  folder, which files the workflow in the task's set, and the one with an empty folder, which leaves
-  it unsorted, count as one page (`packages/web/src/workflow/new.tsx`), so going from one to the
-  other by the address bar keeps the first one's folder. No link of the console does that. A fix
-  would tell the two apart.
 
 ## Build
 

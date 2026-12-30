@@ -8,6 +8,7 @@ import {
   missingCopy,
   nameError,
   newForm,
+  openedKey,
   savedText,
   triggerHelp,
   withTask,
@@ -57,6 +58,13 @@ test("a new workflow opened for a task without a folder is filed in the task's s
   expect(folder({ folder: "", task: "helpdesk/match" })).toBe("");
   expect(folder({})).toBe("");
   expect(filedIn({ task: "helpdesk/rules/match" })).toBe("helpdesk/rules");
+});
+
+test("the page of a new workflow is another one for each address, an empty folder's not that without one", () => {
+  const task = "helpdesk/match";
+  const opened = [{}, { folder: "" }, { task }, { folder: "", task }, { folder: "a", task }, { copy: "a" }];
+  expect(new Set(opened.map(openedKey)).size).toBe(opened.length);
+  expect(openedKey({ folder: "a", task })).toBe(openedKey({ task, folder: "a" }));
 });
 
 test("a new workflow writes its defaults, and switched to a poll polls the first source every 60 seconds", () => {

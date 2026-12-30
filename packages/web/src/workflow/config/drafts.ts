@@ -10,6 +10,9 @@ import { pollable, startable } from "./schema.js";
 /** What a new workflow is opened with: the folder to file it in and the task it starts. */
 type Opened = Pick<Route, "folder" | "task">;
 
+/** What tells one new workflow's page from another: every part of the address it is opened with, "" and none apart. */
+export const openedKey = ({ folder, task, copy }: Opened & Pick<Route, "copy">) => JSON.stringify([folder, task, copy]);
+
 /** The folder a new workflow is filed in: the one it is opened with, else its task's set, "" for unsorted. */
 export const filedIn = ({ folder, task = "" }: Opened) => folder ?? setOf(task);
 

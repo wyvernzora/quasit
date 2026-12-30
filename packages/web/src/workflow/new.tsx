@@ -9,7 +9,7 @@ import type { SettingsStore } from "../settings/use-document.js";
 
 import { useDraft } from "./config/use-draft.js";
 import { WorkflowConfig } from "./config/tab.js";
-import { filedIn, missingCopy, startingForm } from "./config/drafts.js";
+import { filedIn, missingCopy, openedKey, startingForm } from "./config/drafts.js";
 import { folderCrumbs } from "./header.js";
 
 interface Props {
@@ -26,7 +26,7 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
   const copied = settings.state.answer?.settings.workflows.find(workflow => workflow.id === at.copy);
   const missing = missingCopy(at.copy, settings.state.answer?.settings.workflows);
   const read = at.copy === undefined || settings.state.answer !== undefined;
-  const key = [at.folder, at.task, at.copy].join("\n");
+  const key = openedKey(at);
   const [form, setForm, saved] = useDraft(key, startingForm({ at, contracts, read, copied }));
   return (
     <Page label="New workflow">
