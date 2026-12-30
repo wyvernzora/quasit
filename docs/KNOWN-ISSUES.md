@@ -117,6 +117,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   that can stop resolving or over a Unix socket, or its role has a statement or lock timeout. The server
   does not use this code yet. A fix would try again after these, as after the query timeout, wherever
   the query changes nothing.
+- **Whoever can write to the database can still steer a durable run.** The run's envelope and records are
+  sealed, and its tasks' texts are compared with the envelope
+  (`packages/server/src/durable/admission/catalog.ts`). What a run reads live is not protected:
+  key-value entries, the settings of connections, and what the library keeps of a run, which is its
+  status, its owner, its deadline and the list of its saved steps. A record's seal says which run, path,
+  kind and version it is of, not that the saved steps are all there or the latest. So a writer can end or
+  repeat a run, or take away its last steps so that their calls are made again. It bites only once
+  someone else has write access to the database. A fix would seal a count or a chain of the steps with
+  them, and keep the rest where that writer cannot reach it.
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
