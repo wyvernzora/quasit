@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Icon } from "../controls/icon.js";
+import type { IconName } from "../controls/icons.js";
 import { setHash } from "../routes/hashes.js";
 
 import { setTile, taskSets } from "./sets.js";
@@ -15,8 +16,25 @@ interface RowProps {
   readonly count: number;
 }
 
-export const tileClass =
+const tileClass =
   "inline-flex size-[22px] flex-none items-center justify-center rounded-[5px] text-[10.5px] font-bold tracking-[.02em]";
+
+/** A tile with an icon, for what is no set. */
+export const IconTile = ({ icon }: { readonly icon: IconName }) => (
+  <span aria-hidden="true" className={tileClass + " bg-hairline text-foreground"}>
+    <Icon name={icon} className="size-3.5" />
+  </span>
+);
+
+/** The tile of a set, or of a folder of workflows. */
+export function SetTile({ set }: { readonly set: string }) {
+  const { monogram, colour } = setTile(set);
+  return (
+    <span aria-hidden="true" className={tileClass + " text-white"} style={{ background: colour }}>
+      {monogram}
+    </span>
+  );
+}
 
 /** One row of a tree: a link to the list narrowed to it, indented by its depth, with its tile and count. */
 export function TreeRow({ href, current, depth, label, tile, text, count }: RowProps) {
@@ -45,33 +63,22 @@ export function TaskSetsPanel({ names, current }: { readonly names: readonly str
         current={current === ""}
         depth={0}
         label={"All tasks, " + String(names.length)}
-        tile={
-          <span aria-hidden="true" className={tileClass + " bg-hairline text-foreground"}>
-            <Icon name="task" className="size-3.5" />
-          </span>
-        }
+        tile={<IconTile icon="task" />}
         text="All tasks"
         count={names.length}
       />
-      {taskSets(names).map(({ set, leaf, depth, count }) => {
-        const { monogram, colour } = setTile(set);
-        return (
-          <TreeRow
-            key={set}
-            href={setHash(set)}
-            current={current === set}
-            depth={depth}
-            label={"Task set " + set + ", " + String(count) + " tasks"}
-            tile={
-              <span aria-hidden="true" className={tileClass + " text-white"} style={{ background: colour }}>
-                {monogram}
-              </span>
-            }
-            text={leaf}
-            count={count}
-          />
-        );
-      })}
+      {taskSets(names).map(({ set, leaf, depth, count }) => (
+        <TreeRow
+          key={set}
+          href={setHash(set)}
+          current={current === set}
+          depth={depth}
+          label={"Task set " + set + ", " + String(count) + " tasks"}
+          tile={<SetTile set={set} />}
+          text={leaf}
+          count={count}
+        />
+      ))}
     </nav>
   );
 }

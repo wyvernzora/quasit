@@ -1,8 +1,6 @@
-import { Icon } from "../controls/icon.js";
 import { folderHash } from "../routes/hashes.js";
 import type { Workflow } from "../settings/document.js";
-import { setTile } from "../tasks/sets.js";
-import { tileClass, TreeRow } from "../tasks/sets-panel.js";
+import { IconTile, SetTile, TreeRow } from "../tasks/sets-panel.js";
 
 import { folderTree } from "./folders.js";
 
@@ -25,33 +23,22 @@ export function FolderPanel({ workflows, current }: Props) {
         current={current === undefined}
         depth={0}
         label={"All workflows, " + String(workflows.length)}
-        tile={
-          <span aria-hidden="true" className={tileClass + " bg-hairline text-foreground"}>
-            <Icon name="wf" className="size-3.5" />
-          </span>
-        }
+        tile={<IconTile icon="wf" />}
         text="All workflows"
         count={workflows.length}
       />
-      {folderTree(workflows).map(({ folder, leaf, depth, count }) => {
-        const { monogram, colour } = setTile(folder || leaf);
-        return (
-          <TreeRow
-            key={folder}
-            href={folderHash(folder)}
-            current={current === folder}
-            depth={depth}
-            label={"Folder " + (folder || leaf) + ", " + String(count)}
-            tile={
-              <span aria-hidden="true" className={tileClass + " text-white"} style={{ background: colour }}>
-                {monogram}
-              </span>
-            }
-            text={leaf}
-            count={count}
-          />
-        );
-      })}
+      {folderTree(workflows).map(({ folder, leaf, depth, count }) => (
+        <TreeRow
+          key={folder}
+          href={folderHash(folder)}
+          current={current === folder}
+          depth={depth}
+          label={"Folder " + (folder || leaf) + ", " + String(count)}
+          tile={<SetTile set={folder || leaf} />}
+          text={leaf}
+          count={count}
+        />
+      ))}
     </nav>
   );
 }
