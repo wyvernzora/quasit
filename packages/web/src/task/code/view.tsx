@@ -23,11 +23,12 @@ export interface ReadState<T> {
 }
 
 /**
- * The check, whether its answer is of exactly the text shown, whether it failed as the server takes no files, and what
- * could not be read when not the check.
+ * The check, whether its answer is of exactly the text shown, and else whether such an answer is being read; whether it
+ * failed as the server takes no files, and what could not be read when not the check.
  */
 export interface CheckRead extends ReadState<CheckAnswer> {
   readonly current: boolean;
+  readonly reading: boolean;
   readonly off?: boolean;
   readonly what?: string;
 }

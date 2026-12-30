@@ -64,8 +64,8 @@ function ProblemRow({ diagnostic, task, addressOf, onGo }: RowProps) {
 /**
  * The Problems strip under the code: what `POST /check` found that is the task's own, then a muted row for the errors
  * elsewhere in the workspace; or that it is being read, or why it could not be, with a button that checks again. Over
- * an answer for other text than is shown it says the check is being read, never a count. A row opens the
- * file it names at its line.
+ * an answer for other text than is shown it says the check is being read, or nothing when nothing is, never a count. A
+ * row opens the file it names at its line.
  */
 export function ProblemsStrip({ task, check, found, addressOf, onGo }: Props) {
   const heading = stripHeading(check.current, found);
@@ -86,11 +86,8 @@ export function ProblemsStrip({ task, check, found, addressOf, onGo }: Props) {
         (failed ?? <Reading what="The check" error={undefined} onRetry={check.reload} />)
       ) : (
         <>
-          {heading === undefined ? (
-            <Reading what="The check" error={undefined} onRetry={check.reload} />
-          ) : (
-            <h3 className="text-[13px] font-bold text-ink-2">{heading}</h3>
-          )}
+          {heading !== undefined && <h3 className="text-[13px] font-bold text-ink-2">{heading}</h3>}
+          {check.reading && <Reading what="The check" error={undefined} onRetry={check.reload} />}
           {found.own.map((diagnostic, index) => (
             <ProblemRow key={index} {...{ diagnostic, task, addressOf, onGo }} />
           ))}

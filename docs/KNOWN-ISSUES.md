@@ -261,13 +261,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `tasks/ops/b`, and nothing beside the message says which set. It bites two sets that each hold a
   task of that name. A fix would name the whole directory there
   (`packages/web/src/tasks/working.ts`).
-- **The Problems strip can say "Reading the check…" while nothing is read.** While the list of
-  tasks cannot be read, as when `mounts.yaml` does not parse, the strip of a task takes no answer of
-  the check as current: it shows the last problems under "Reading the check…" for as long as the
-  reads fail, though the check has answered. The page says above it that the tasks could not be
-  read. On a working tree, a task repaired on disk can also show its old error as current for the
-  moment between the check's answer and the list's. A fix would word the strip for a list that
-  cannot be read (`packages/web/src/task/code/problems.ts`).
+- **The Problems strip can count an error that was repaired on disk.** While the check stops at
+  another directory that does not load, the strip takes a task's own error from the list of tasks.
+  On a working tree, a task repaired on disk can show its old error as current for the moment between
+  the check's answer and the list's. A fix would not take the list as current while it is read again
+  (`packages/web/src/tasks/working.ts`).
 - **A long problem runs into the next one in the Problems strip.** The strip has a height of its own
   and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
   over the row below it and neither can be read. It bites a task with one long error and a note or

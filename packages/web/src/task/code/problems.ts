@@ -78,27 +78,42 @@ export function loadDiagnostic({ path, message }: Unloaded): Diagnostic {
   };
 }
 
-/** Whether the list of tasks is of exactly the text shown: read since the last change was stored, and not in vain. */
-export const listCurrent = (tasks: Pick<WorkingTasks, "settled" | "error">, draft: Pick<DraftState, "saving">) =>
-  tasks.settled && tasks.error === undefined && !draft.saving;
+/**
+ * How the list of tasks stands to the text shown: of exactly it, still to be read for it, or not to be had, as its read
+ * failed or the change it waits for could not be stored.
+ */
+export function listState(
+  { settled, error }: Pick<WorkingTasks, "settled" | "error">,
+  { saving, failure }: Pick<DraftState, "saving" | "failure">,
+) {
+  if (failure !== undefined) {
+    return "unknown";
+  }
+  if (saving || !settled) {
+    return "reading";
+  }
+  return error === undefined ? "current" : "unknown";
+}
 
-/** Which answers are of exactly the text shown. */
-interface Current {
+interface Answers {
+  /** Whether the check's answer is of exactly the text shown. */
   readonly check: boolean;
-  readonly list: boolean;
+  readonly list: ReturnType<typeof listState>;
 }
 
 /**
- * What the strip shows of a task, and whether it is of exactly the text shown. The check stops at the first directory
- * that does not load, so for another one, `unloaded`, the error is the one the list of tasks gives.
+ * What the strip shows of a task, whether it is of exactly the text shown, and else whether what is of it is being read.
+ * The check stops at the first directory that does not load, so for another one, `unloaded`, the error is the one the
+ * list of tasks gives.
  */
-export function shownProblems(found: TaskProblems, unloaded: Unloaded | undefined, current: Current) {
+export function shownProblems(found: TaskProblems, unloaded: Unloaded | undefined, { check, list }: Answers) {
   if (unloaded === undefined || found.own.length > 0 || found.elsewhere === 0) {
-    return { found, current: current.check };
+    return { found, current: check, reading: !check };
   }
   return {
     found: { ...found, own: [loadDiagnostic(unloaded)], errors: 1 },
-    current: current.check && current.list,
+    current: check && list === "current",
+    reading: !check || list === "reading",
   };
 }
 
@@ -113,7 +128,7 @@ export function problemsHeading(errors: number, notes: number) {
   return counted(errors, "error") + also + ". Tests can’t run until they are fixed.";
 }
 
-/** The strip's heading for an answer of exactly the text shown; none over an older one, while it is being checked. */
+/** The strip's heading for an answer of exactly the text shown; none over an older one. */
 export const stripHeading = (current: boolean, { errors, notes }: Pick<TaskProblems, "errors" | "notes">) =>
   current ? problemsHeading(errors, notes) : undefined;
 

@@ -16,7 +16,7 @@ import { draftedGrants } from "../drafted-grants.js";
 import { testedTask } from "../parts.js";
 import { type TaskReads, useOpened, useReadAgainWhenShown } from "../reads.js";
 
-import { listCurrent, noProblems, shownProblems, taskDiagnostics, uncalledNotes } from "./problems.js";
+import { listState, noProblems, shownProblems, taskDiagnostics, uncalledNotes } from "./problems.js";
 import { CodeView } from "./view.js";
 
 interface Props {
@@ -45,14 +45,14 @@ export function TaskCode({ task, tasks, commit, file, shown, problems, reads }: 
   const draft = useDraftState();
   const { contracts, check } = reads;
   useReadAgainWhenShown({ shown, commit, reads: [files.reload] });
-  const { found, current } = useProblems(task, check, draft);
+  const { found, ...answered } = useProblems(task, check, draft);
   const unread = draftUnread(draft);
   const last = useRef<TaskEntry>(undefined);
   const tested = testedTask(task, last.current);
   last.current = tested;
   return (
     <div className="-mx-6 grid min-h-0 flex-1 grid-flow-col auto-cols-[minmax(330px,410px)] grid-cols-[minmax(50vw,1fr)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <CodeView {...{ task, commit, files, found }} check={unread ?? { ...check, current }} wanted={file} />
+      <CodeView {...{ task, commit, files, found }} check={unread ?? { ...check, ...answered }} wanted={file} />
       {tested && (
         <TaskTestPanel
           task={tested}
@@ -76,7 +76,7 @@ function useProblems(task: TaskEntry, check: TaskReads["check"], draft: DraftSta
   const tasks = useWorkingTasks();
   const { path } = task;
   if (check.data === undefined || path === undefined) {
-    return { found: noProblems, current: check.current };
+    return { found: noProblems, current: check.current, reading: !check.current };
   }
   const { diagnostics, unreferenced } = check.data;
   const all = [
@@ -85,10 +85,10 @@ function useProblems(task: TaskEntry, check: TaskReads["check"], draft: DraftSta
   ];
   const found = taskDiagnostics(all, path, workingTasks(owningPaths(tasks), draft.files));
   const unloaded = tasks.data?.unloaded.find(each => each.path === path);
-  return shownProblems(found, unloaded, { check: check.current, list: listCurrent(tasks, draft) });
+  return shownProblems(found, unloaded, { check: check.current, list: listState(tasks, draft) });
 }
 
 const draftUnread = (draft: DraftState) =>
   draft.status === "unread" && draft.error !== undefined
-    ? { what: "The draft", error: draft.error, current: false, reload: () => void loadDraft() }
+    ? { what: "The draft", error: draft.error, current: false, reading: false, reload: () => void loadDraft() }
     : undefined;

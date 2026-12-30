@@ -6,7 +6,7 @@ import {
   diagnosticPlace,
   elsewhereText,
   isNote,
-  listCurrent,
+  listState,
   loadDiagnostic,
   loadErrorText,
   markedLines,
@@ -151,28 +151,42 @@ test("why a task does not load names the file as the bar does, and never the com
 });
 
 test("a task that does not load shows its own error when the check stopped at another that does not", () => {
-  const { found, current } = shownProblems(others, unloaded, { check: true, list: true });
+  const { found, current } = shownProblems(others, unloaded, { check: true, list: "current" });
   expect(found).toEqual({ own: [loadDiagnostic(unloaded)], errors: 1, notes: 0, elsewhere: 1 });
   expect(stripHeading(current, found)).toBe("1 error. Tests can’t run until they are fixed.");
 });
 
 test("a load error listed for older text is not counted for the text shown", () => {
-  expect(shownProblems(others, unloaded, { check: true, list: false }).current).toBe(false);
-  expect(shownProblems(others, unloaded, { check: false, list: true }).current).toBe(false);
+  const reading = { current: false, reading: true };
+  expect(shownProblems(others, unloaded, { check: true, list: "reading" })).toMatchObject(reading);
+  expect(shownProblems(others, unloaded, { check: false, list: "current" })).toMatchObject(reading);
 });
 
-test("the list of tasks is of the text shown once it is read again for the stored draft, unless that read failed", () => {
-  expect(listCurrent({ settled: true }, { saving: false })).toBe(true);
-  expect(listCurrent({ settled: false }, { saving: false })).toBe(false);
-  expect(listCurrent({ settled: true, error: "Failed to fetch" }, { saving: false })).toBe(false);
-  expect(listCurrent({ settled: true }, { saving: true })).toBe(false);
+test("a load error of a list that cannot be read is neither counted nor said to be read", () => {
+  const { found, ...answered } = shownProblems(others, unloaded, { check: true, list: "unknown" });
+  expect(found.own).toEqual([loadDiagnostic(unloaded)]);
+  expect(answered).toEqual({ current: false, reading: false });
+  expect(shownProblems(others, unloaded, { check: false, list: "unknown" }).reading).toBe(true);
+});
+
+test("the list of tasks is of the text shown once it is read again for the stored draft, unless that read or the write failed", () => {
+  const stored = { saving: false, failure: undefined };
+  expect(listState({ settled: true }, stored)).toBe("current");
+  expect(listState({ settled: false }, stored)).toBe("reading");
+  expect(listState({ settled: true }, { ...stored, saving: true })).toBe("reading");
+  expect(listState({ settled: true, error: "Failed to fetch" }, stored)).toBe("unknown");
+  expect(listState({ settled: false, error: "Failed to fetch" }, stored)).toBe("reading");
+  expect(listState({ settled: true }, { saving: true, failure: "Failed to fetch" })).toBe("unknown");
 });
 
 test("the check's own answer stands when it names the task, finds nothing at all, or the task loads", () => {
   const own = taskDiagnostics([at(path + "/task.ts", 3), at("tasks/other/task.ts")], path, [path]);
   const none = taskDiagnostics([], path, [path]);
-  const current = { check: true, list: false };
-  expect(shownProblems(own, unloaded, current)).toEqual({ found: own, current: true });
-  expect(shownProblems(none, unloaded, current)).toEqual({ found: none, current: true });
-  expect(shownProblems(others, undefined, current)).toEqual({ found: others, current: true });
+  const answers = { check: true, list: "reading" } as const;
+  const current = { current: true, reading: false };
+  expect(shownProblems(own, unloaded, answers)).toEqual({ found: own, ...current });
+  expect(shownProblems(none, unloaded, answers)).toEqual({ found: none, ...current });
+  expect(shownProblems(others, undefined, answers)).toEqual({ found: others, ...current });
+  const unanswered = { check: false, list: "current" } as const;
+  expect(shownProblems(others, undefined, unanswered)).toEqual({ found: others, current: false, reading: true });
 });
