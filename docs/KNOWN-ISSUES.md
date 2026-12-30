@@ -100,20 +100,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `result` find a run by its ID alone, also one of another application in the same database; `close`
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
-- **A durable run that cannot read its saved steps keeps its place in the queue.** It waits until the
-  database answers (`packages/server/src/durable/journal/saved-steps.ts`). With as many such runs as
-  the queue has places, 10 by default, no other run begins until then. It bites when the table of
-  steps stays locked or too slow to read while the rest of the database works. The server does not use
-  this code yet. A fix would give up the place while the run waits.
+- **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
+  waits until the database answers (`packages/server/src/durable/patient-read.ts`). With as many such
+  runs as the queue has places, 10 by default, no other run begins until then. It bites when one of the
+  two tables stays locked or too slow to read while the rest of the database works. The server does not
+  use this code yet. A fix would give up the place while the run waits.
 - **A durable run can end for good on a failure of the database that would have passed.** The
   library retries a lost connection only for the kinds it knows. A host name that does not resolve
   at all or a broken pipe is an error of the run. So is a statement the database cancels by its own
   `statement_timeout` while the run asks whether it was cancelled, and a read of the saved steps that
-  the database's `lock_timeout` ends. The run is then stored as failed, or stays pending with nothing
-  evaluating it until the next launch when that failure cannot be stored either, though no task or
-  tool of it had run. It bites where the database is reached by a name that can stop resolving, or
-  its role has a statement or lock timeout. The server does not use this code yet. A fix would try
-  again after these, as after the query timeout, wherever the query changes nothing.
+  the database's `lock_timeout` ends. The read of the stored tasks is tried again after more kinds
+  (`packages/server/src/store/failure.ts`), but not after a name that does not resolve, nor when the
+  file of a Unix socket is absent (`ENOENT`), as while Postgres restarts. The run is then stored as
+  failed, or stays pending with nothing evaluating it until the next launch when that failure cannot be
+  stored either, though no task or tool of it had run. It bites where the database is reached by a name
+  that can stop resolving or over a Unix socket, or its role has a statement or lock timeout. The server
+  does not use this code yet. A fix would try again after these, as after the query timeout, wherever
+  the query changes nothing.
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
   grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
