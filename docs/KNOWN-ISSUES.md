@@ -424,6 +424,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   written.", blames the text typed, which is sound. It bites files written so; the Code tab takes the
   change. A fix, in `packages/web/src/manifest/contract.ts`, would put the key after the last one, as
   deep as that.
+- **A file typed back to Published's text can stay in the draft.** While Published's files cannot be
+  read, as while any published task is broken, the console has no text of Published's to compare with,
+  so a `task.yaml` edited then in the Limits or Contract panel
+  (`packages/web/src/task/manifest/file.tsx`), as any file in the Code tab, stays in the draft though
+  it is as published again. It bites until the file is changed and changed back once they are read
+  again; reverting the task takes it out. A fix would compare the draft's files with Published's once
+  those are read.
 - **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
   line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
   for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes
