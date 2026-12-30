@@ -45,7 +45,7 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
     return {
       envelope: { task: envelope.task, input: envelope.input, ...(test && { test }), limits },
       tasks,
-      discover: ({ closing, clock }) => discover({ ...live, clock, graph, limits }, closing),
+      discover: ({ closing, clock, late }) => discover({ ...live, clock, late, graph, limits }, closing),
       hostOf: (listing, stop) => ({
         drivers: { typescript: driver },
         ...recordedTools(graph, terms, listing),

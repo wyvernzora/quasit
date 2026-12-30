@@ -634,10 +634,11 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
 - **Its time** is 30 seconds for all sources together from when they are asked, or what is left of the
   [run's time](#evaluated-runs) where that is less. It is looked at before each source is asked and at each
   answer, so a source that keeps the process busy past it is late and the next is not asked. A source that
-  goes on after that keeps its connection until it ends. If the run's own time ends before all is asked and
-  checked, the run ends as `timeout` and there is no listing. The two checks of the owner, before the sources
-  are asked and after, are not under the 30 seconds and are waited for as long as they take. A close stops
-  the lists and records nothing, so the next launch asks again.
+  goes on after that keeps its connection until it ends. The run goes on without it and ends only once it has
+  ended too. If the run's own time ends before all is asked and checked, the run ends as `timeout` and there
+  is no listing. The two checks of the owner, before the sources are asked and after, are not under the 30
+  seconds and are waited for as long as they take. A close stops the lists and records nothing, so the next
+  launch asks again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
   and names are found too long now that the drivers are known.
 - **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its

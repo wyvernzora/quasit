@@ -220,6 +220,44 @@ durableTest("a test run does not call a source, though its plan makes all of it 
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);
 });
 
+durableTest("a run goes on without a source that is late, and ends once that has ended too", async ({ durable }) => {
+  const world = scripted({ a: [] });
+  const late = Promise.withResolvers<HostTool[]>();
+  world.answer("a", () => late.promise);
+  const tasks = [taskOf("root", ["a/one"])];
+  const test = { answers: { "a/one": [{ output: { mocked: true } }] } };
+  const id = await startSourced(durable, serverOf(world), tasks, { test });
+  await expect.poll(() => world.requests, patience).toHaveLength(1);
+  onTestFinished(runsTime.reset);
+  runsTime.skip(30_000);
+  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("4 1:2:0:close");
+  // By the end of another run this one would have ended as well.
+  await outputOfRun(durable, await startSourced(durable, serverOf(scripted({})), [taskOf("root")]));
+  expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING" });
+  expect(world.leases).toEqual({ acquired: 1, released: 0 });
+  late.resolve([toolOf("a/one")]);
+  expect(await outputOfRun(durable, id)).toEqual({ a_one: { mocked: true } });
+  expect(world.leases).toEqual({ acquired: 1, released: 1 });
+  expect(await recordedListing(id)).toEqual([unavailable("a")]);
+});
+
+durableTest("a run that fails without a source that is late also ends once that has ended", async ({ durable }) => {
+  const world = scripted({ a: [], b: [] });
+  const late = Promise.withResolvers<HostTool[]>();
+  world.answer("a", () => late.promise);
+  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
+  await expect.poll(() => world.requests, patience).toHaveLength(1);
+  onTestFinished(runsTime.reset);
+  runsTime.skip(30_000);
+  await expect.poll(() => outline(durable.database, id), patience).not.toEqual([]);
+  // By the end of another run this one would have ended as well.
+  await outputOfRun(durable, await startSourced(durable, serverOf(scripted({})), [taskOf("root")]));
+  expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING" });
+  late.resolve([]);
+  await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
+  expect(world.leases).toEqual({ acquired: 1, released: 1 });
+});
+
 durableTest("a close while the sources are asked leaves no answer for the next launch", async ({ durable }) => {
   const world = scripted({ a: [] });
   const late = Promise.withResolvers<HostTool[]>();

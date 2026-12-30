@@ -44,6 +44,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     connections,
     policy,
     clock: timed(1_800_000),
+    late: new Set(),
     checkOwner: () => Promise.resolve(),
     ...given,
   };

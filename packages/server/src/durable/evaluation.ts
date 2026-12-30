@@ -59,7 +59,9 @@ export function evaluatingBody({ keys, prepare, log, schedule = readSchedule, ti
       const steps = await awaitSavedSteps(id, reading);
       // The steps are those of another attempt if one took the run over while they were read.
       await refuseLost(id);
-      return await evaluate(prepared, { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock });
+      const late = new Set<Promise<unknown>>();
+      const attempt = { id, keys, keyId: sealingKeyId(envelope), steps, closing, clock, late };
+      return await evaluate(prepared, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {
         throw error;

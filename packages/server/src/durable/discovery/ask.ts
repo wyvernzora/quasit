@@ -24,11 +24,11 @@ export interface Asking {
   /** Whether nothing more is waited for, also when the process was too busy for `stop` to abort. */
   readonly isOver: () => boolean;
   /** Gets each request, which settles once its source has, however late, and its connection is released. */
-  readonly asked: Set<Promise<unknown>>;
+  readonly late: Set<Promise<unknown>>;
 }
 
 /** The tools of the connection that the run was admitted with, or nothing when it is another, fails or is late. */
-export async function askSource({ name, identity }: SourcePin, { connections, stop, isOver, asked }: Asking) {
+export async function askSource({ name, identity }: SourcePin, { connections, stop, isOver, late }: Asking) {
   if (identity === null || isOver()) {
     return undefined;
   }
@@ -38,7 +38,7 @@ export async function askSource({ name, identity }: SourcePin, { connections, st
     return undefined;
   }
   const listing = listTools(lease, name, stop).finally(lease.release);
-  asked.add(listing);
+  late.add(listing);
   try {
     const tools = await Promise.race([listing, whenAborted(stop)]);
     return lease.isCurrent(name) && !isOver() ? tools : undefined;

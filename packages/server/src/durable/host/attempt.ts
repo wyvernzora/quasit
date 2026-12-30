@@ -8,6 +8,8 @@ export interface Conditions {
   readonly closing: AbortSignal;
   /** What is left of the run's time. */
   readonly clock: RunClock;
+  /** Gets what may go on after the attempt has stopped waiting for it, and ends only once it holds nothing any more. */
+  readonly late: Set<Promise<unknown>>;
 }
 
 export interface Attempting {

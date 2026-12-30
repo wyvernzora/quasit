@@ -26,6 +26,8 @@ export interface Discovering {
   readonly checkOwner: () => Promise<void>;
   /** What is left of the run's time. */
   readonly clock: RunClock;
+  /** Gets each request to a source, which can go on after the time that the sources have. */
+  readonly late: Set<Promise<unknown>>;
 }
 
 /**
@@ -36,9 +38,8 @@ export interface Discovering {
  * then holds nothing or waits for what it asked.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
-  const asked = new Set<Promise<unknown>>();
   try {
-    const listing = await listAll(discovering, asked, closing);
+    const listing = await listAll(discovering, closing);
     if (!closing.aborted) {
       return listing;
     }
@@ -47,19 +48,19 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
       throw error;
     }
   }
-  await Promise.allSettled(asked);
+  await Promise.allSettled(discovering.late);
   return stayPending();
 }
 
-async function listAll(discovering: Discovering, asked: Set<Promise<unknown>>, closing: AbortSignal) {
-  const { terms, connections, clock } = discovering;
+async function listAll(discovering: Discovering, closing: AbortSignal) {
+  const { terms, connections, clock, late } = discovering;
   if (terms.sources.length === 0) {
     return [];
   }
   await stayOwner(discovering);
   const { clear, ...waiting } = timeFor(clock, closing);
   try {
-    const found = await Promise.all(terms.sources.map(pin => askSource(pin, { ...waiting, connections, asked })));
+    const found = await Promise.all(terms.sources.map(pin => askSource(pin, { ...waiting, connections, late })));
     // Again, since another execution may own the run by now.
     await stayOwner(discovering);
     return listingsOf(discovering, found);
