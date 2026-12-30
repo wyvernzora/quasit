@@ -3,7 +3,7 @@ import type { Json, JsonObject } from "../json.js";
 import type { CallMode } from "../test-run/plan.js";
 
 /** The version of the order and the form in which an evaluation takes its positions. */
-export const journalProtocol = 1;
+export const journalProtocol = 2;
 
 /** How a call ended, as data. A task's failure never has an `errorText`. */
 export type CallOutcome =
@@ -17,8 +17,14 @@ export type CallOutcome =
       readonly errorText?: string;
     };
 
+/** Why a call failed. */
+export type Failure = Pick<Exclude<CallOutcome, { status: "succeeded" }>, "error" | "message">;
+
 /** Why a call was refused before it could run, such as the limit it would exceed. */
-export type Refusal = Pick<Exclude<CallOutcome, { status: "succeeded" }>, "error" | "message">;
+export interface Refusal extends Failure {
+  /** What its input was charged all the same. Zero when it was refused before that. */
+  readonly chargedBytes: number;
+}
 
 /** What a call was before any of its work. */
 export interface CallOpening {
@@ -29,7 +35,7 @@ export interface CallOpening {
   readonly mode?: CallMode;
   readonly unlisted?: true;
   /** Absent only in a call that a task issued and that was refused before it could run. The root always has it. */
-  readonly input?: JsonObject;
+  readonly input?: Json;
 }
 
 /** What is recorded at each kind of step. A host tool's call has an open and a result, a task's an open and a close. */

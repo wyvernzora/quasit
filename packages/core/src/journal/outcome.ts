@@ -2,7 +2,7 @@ import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
 import { reportedError, ToolError } from "../tools/error.js";
 
-import type { CallOutcome, Refusal } from "./port.js";
+import type { CallOutcome, Failure } from "./port.js";
 
 const maxMessage = 1024;
 
@@ -10,7 +10,7 @@ export const failureOf = (error: unknown) =>
   error instanceof QuasitError ? error : new QuasitError(codes.internal, "Call failed");
 
 /** The code and the message of a failure, without a stack or a cause. */
-export function describeFailure({ code, message }: QuasitError): Refusal {
+export function describeFailure({ code, message }: QuasitError): Failure {
   return { error: code, message: message.slice(0, maxMessage).toWellFormed() };
 }
 

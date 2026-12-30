@@ -32,12 +32,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   code in the engine's own process, with a journal that answers a first `record` with the object
   `write` made instead of its stored form. A fix would copy an output through JSON text in
   `packages/core/src/journal/outcome.ts`.
-- **A journal does not tell the empty inputs of a refused call apart.** A call whose input is `0`,
-  `false`, `""` or `null` is refused, and its step is named without the input
-  (`packages/core/src/journal/open-call.ts`). A repeated evaluation therefore accepts a task that now
-  sends another of those values, where it should stop with `ReplayError`. The call is refused either
-  way. The values count different bytes against the run's limit, so a repeat of a run within a few
-  bytes of that limit can end differently. A fix would keep every input that is not `undefined`.
 - **A child task's schema that nests too deeply ends a run as `internal`.** The descriptor of a task
   another task may call is copied for the policy before the child's `input` and `output` schemas are
   compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be

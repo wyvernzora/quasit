@@ -103,7 +103,7 @@ durableTest(
     const run = await admitted(stored, await repository(files), { identity: connections.identity });
     await startHere(durable, run, { revisions: stored.revisions, connections });
     await expect.poll(() => waiting, patience).toHaveLength(1);
-    const before = ["0 1", "1 1:1:0:open", "2 1:1:0/0:open"];
+    const before = ["0 1", "1 1:2:0:open", "2 1:2:0/0:open"];
     expect(await outline(durable.database, run.id)).toEqual(before);
 
     const closed = durable.runs().close(2_000);

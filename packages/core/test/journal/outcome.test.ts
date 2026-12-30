@@ -285,8 +285,8 @@ it("names and records a refused call by its refusal, without its input", async (
   await result;
   const subjects = journal.issued.map(name => JSON.parse(name) as { kind: string; subject: object });
   const child = { target: "child", revision: "r-child" };
-  const size = { ...child, refusal: { error: codes.limit, message: "Exceeded maxBytes" } };
-  const count = { ...child, refusal: { error: codes.limit, message: "Tool call budget exhausted" } };
+  const size = { ...child, refusal: { error: codes.limit, message: "Exceeded maxBytes", chargedBytes: 511 } };
+  const count = { ...child, refusal: { error: codes.limit, message: "Tool call budget exhausted", chargedBytes: 0 } };
   expect(subjects.filter(({ kind }) => kind === "open").map(({ subject }) => subject)).toEqual([
     { target: "root", revision: "r-root", input: {} },
     size,

@@ -13,6 +13,7 @@ import type { JsonObject } from "../json.js";
 import { testCall } from "../test-run/call.js";
 import { describeTool } from "../tools/describe.js";
 
+import { byteCharge } from "./byte-charge.js";
 import { callQueue, type PendingCall } from "./call-queue.js";
 import { openCall } from "./open-call.js";
 import { deliver, describeFailure, failureOf } from "./outcome.js";
@@ -120,28 +121,39 @@ function unstarted({ deadline }: RunBudget) {
 
 /** Charge the call, and work out what its target would receive, or why it is refused, in the served engine's order. */
 function admit(evaluation: Evaluation, { budget }: Caller, path: string, { alias, bound, args }: Request) {
+  const { charge, chargedBytes } = byteCharge();
   let target = bound;
   try {
     budget.reserveCall();
     const call = { alias, ...testCall(pinCall(bound, args), evaluation.context.modes) };
     target = call.target;
-    budget.charge("maxBytes", call.input.bytes);
-    return oversized(call) ?? { target, input: call.input.data, run: runCall(evaluation, budget, path, call) };
+    charge(budget, call.input.bytes);
+    return (
+      oversized(call, chargedBytes()) ?? {
+        target,
+        input: call.input.data,
+        run: runCall(evaluation, budget, path, call),
+      }
+    );
   } catch (error) {
     const failure = failureOf(error);
-    return { target, refusal: describeFailure(failure), run: () => Promise.reject(failure) };
+    return {
+      target,
+      refusal: { ...describeFailure(failure), chargedBytes: chargedBytes() },
+      run: () => Promise.reject(failure),
+    };
   }
 }
 
 type AdmittedCall = ReturnType<typeof pinCall> & { readonly alias: string };
 
 /** The refusal of an input that its target's own limit cannot hold. A task's caller is told only that the task failed. */
-function oversized({ alias, target, input }: AdmittedCall) {
+function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number) {
   try {
     refuseOversized(alias, target, input, { record: undefined, track: () => undefined });
     return undefined;
   } catch (error) {
-    const refusal = { error: codes.limit, message: "Exceeded maxBytes" };
+    const refusal = { error: codes.limit, message: "Exceeded maxBytes", chargedBytes };
     return { target, refusal, run: () => Promise.reject(failureOf(error)) };
   }
 }

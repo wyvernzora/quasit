@@ -74,7 +74,7 @@ const outline = async (database: string, id: string) =>
 durableTest("a run without sources records that first, and core's steps from the next on", async ({ durable }) => {
   const id = await startSourced(durable, serverOf(scripted({})), [taskOf("root")]);
   expect(await outputOfRun(durable, id)).toEqual({});
-  expect(await outline(durable.database, id)).toEqual(["0 1", "1 1:1:0:open", "2 1:1:0:close"]);
+  expect(await outline(durable.database, id)).toEqual(["0 1", "1 1:2:0:open", "2 1:2:0:close"]);
   expect(await recordedListing(id)).toEqual([]);
 });
 
@@ -112,7 +112,7 @@ durableTest(
     await restart(durable);
     await expect.poll(() => calls, patience).toHaveLength(3);
     expect(await outline(durable.database, id)).toEqual([
-      ...["0 1", "1 1:1:0:open", "2 1:1:0/0:open", "3 1:1:0/0:result", "4 1:1:0/1:open", "6 1:1:0/2:open"],
+      ...["0 1", "1 1:2:0:open", "2 1:2:0/0:open", "3 1:2:0/0:result", "4 1:2:0/1:open", "6 1:2:0/2:open"],
     ]);
     await durable.runs().cancel(id);
   },

@@ -89,8 +89,8 @@ async function endsWithNext(taken: Begun, next: HostedProcess, leases: number) {
   await expect(hostedOutput(next, id)).resolves.toEqual({ first: "answered", second: "answered" });
   expect(calls(desk)).toEqual(["first", "second"]);
   expect(await outline(database, id)).toEqual([
-    ...["0 1", "1 1:1:0:open", "2 1:1:0/0:open", "3 1:1:0/0:result", "4 1:1:0/1:open", "5 1:1:0/1:result"],
-    "6 1:1:0:close",
+    ...["0 1", "1 1:2:0:open", "2 1:2:0/0:open", "3 1:2:0/0:result", "4 1:2:0/1:open", "5 1:2:0/1:result"],
+    "6 1:2:0:close",
   ]);
   expect(await old.ask("events")).toEqual([lost]);
   expect(old.output() + next.output()).not.toContain('"level":"error"');

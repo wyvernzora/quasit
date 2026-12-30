@@ -11,6 +11,7 @@ type Place = Pick<JournalStep, "path" | "subject">;
 
 /** What a call sends, or why it was refused before it could run. */
 interface Sent {
+  /** A task can send any JSON value, a scalar included, which its target's contract then refuses. */
   readonly input?: JsonObject;
   readonly refusal?: Refusal;
 }
@@ -37,7 +38,7 @@ export function openCall(
   const { mode, ...identity } = callIdentity(target);
   const { name, revision } = identity;
   // A copy, since the task that gets the input can change it.
-  const details = { ...(mode && { mode }), ...(input && { input: snapshotJson(input).data }) };
+  const details = { ...(mode && { mode }), ...(input !== undefined && { input: snapshotJson(input).data }) };
   const versioned = { target: name, ...(revision !== undefined && { revision }) };
   const place = { path, subject: { ...versioned, ...details, ...(refusal && { refusal }) } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));

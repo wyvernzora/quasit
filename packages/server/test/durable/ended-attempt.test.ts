@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 
+import { journalProtocol } from "@quasit/core";
+
 import { randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
 import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
@@ -10,7 +12,7 @@ const input = { text: "a" };
 const ended = "The attempt at the run that this journal is of has ended";
 
 /** What core would record of a call of `inner`, the first of its task. */
-const call = { protocol: 1, path: "0/0", subject: { target: "inner", input } };
+const call = { protocol: journalProtocol, path: "0/0", subject: { target: "inner", input } };
 const open = { step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
 const result = { step: { ...call, kind: "result" }, body: { status: "succeeded", output: { from: "the journal" } } };
 

@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 
-import { type HostTool, inMemoryCatalog, journalProtocol, ReplayError } from "@quasit/core";
+import { type HostTool, inMemoryCatalog, journalProtocol, type JsonObject, ReplayError } from "@quasit/core";
 
-import { attempt, outline } from "../support/journal.js";
-import { family, recorded, together, world } from "../support/journal-world.js";
+import { attempt, ending, outline } from "../support/journal.js";
+import { family, limited, recorded, together, world } from "../support/journal-world.js";
+import { doubled } from "../support/nested.js";
 import { type Handler, task } from "../support/test-run.js";
 
 const mixed: Handler = async ({ call }) => {
@@ -102,4 +103,53 @@ it("names a call's input as it was issued, whatever a task does to it, and tells
   const records = await recorded({ root: together(["a", { zero: 0 }]) });
   const again = attempt(world({ root: together(["a", { zero: -0 }]) }), records);
   await expect(again.result).rejects.toThrow(ReplayError);
+});
+
+/** Sends `input` to `alias` whatever becomes of it, and then calls `b`. */
+const sending =
+  (alias: string, input: unknown): Handler =>
+  async ({ call }) => {
+    await call(alias, input as JsonObject).catch(() => undefined);
+    return call("b", {});
+  };
+
+const small = { maxBytes: 20 };
+const revisions = family.map(one => (one.manifest.name === "child" ? limited(one, small) : one));
+
+/** What a run that sends `now` ends with, and which tools it ran, where an earlier attempt sent `before`. */
+async function repeatedWith(alias: string, before: unknown, now: unknown) {
+  const first = attempt({ ...world({ root: sending(alias, before) }), revisions });
+  await first.result;
+  const again = world({ root: sending(alias, now) });
+  // The root's open, and both steps of the call: a task that is refused is closed at once.
+  const { result, settled } = attempt({ ...again, revisions }, first.journal.records.slice(0, 3));
+  const end = await ending(result);
+  await settled;
+  return { isStopped: end instanceof ReplayError, ran: again.ran };
+}
+
+it("tells the empty inputs of a call apart before anything later is made", async () => {
+  const empty = [false, null, 0, -0, ""];
+  for (const alias of ["a", "child"]) {
+    for (const [index, before] of empty.entries()) {
+      const now = empty[(index + 1) % empty.length];
+      expect(await repeatedWith(alias, before, now)).toEqual({ isStopped: true, ran: [] });
+      expect(await repeatedWith(alias, before, before)).toEqual({ isStopped: false, ran: ["b"] });
+    }
+  }
+});
+
+it("tells two refused inputs apart by what they cost, and only by that", async () => {
+  const text = (letter: string, length: number) => ({ text: letter.repeat(length) });
+  expect(await repeatedWith("child", text("x", 30), text("x", 31))).toEqual({ isStopped: true, ran: [] });
+  expect(await repeatedWith("child", text("x", 30), text("y", 30))).toEqual({ isStopped: false, ran: ["b"] });
+  // Neither is JSON, so neither was charged.
+  expect(await repeatedWith("a", { x: new Date(0) }, { x: new Map() })).toEqual({ isStopped: false, ran: ["b"] });
+});
+
+it("names an input of more bytes than a number can count by the most that it can", async () => {
+  const { result, journal } = attempt(world({ root: sending("a", doubled(60)) }));
+  await expect(result).rejects.toMatchObject({ code: "limit" });
+  const refusal = { error: "limit", message: "Exceeded maxBytes", chargedBytes: Number.MAX_SAFE_INTEGER };
+  expect(JSON.parse(journal.issued[1] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a", refusal } });
 });

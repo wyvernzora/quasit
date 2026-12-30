@@ -14,3 +14,12 @@ export function nest(levels: number, wrap: (inner: Json, level: number) => Json)
 
 /** Objects in one another, `levels` deep. */
 export const objects = (levels: number) => nest(levels, inner => ({ a: inner })) as JsonObject;
+
+/** An object whose two members are one object, and so on `levels` deep, so that each level doubles its text. */
+export function doubled(levels: number): JsonObject {
+  let value: JsonObject = {};
+  for (let level = 0; level < levels; level++) {
+    value = { a: value, b: value };
+  }
+  return value;
+}

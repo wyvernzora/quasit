@@ -43,6 +43,7 @@ const worst: [string, JsonObject][] = [
   ["negative zeros", zeros],
   ["the deepest nesting", filled(nested(deepest - 1))],
 ];
+const mostBytes = Number.MAX_SAFE_INTEGER;
 const longest = { message: "\u0000".repeat(1024), errorText: "\ud800".repeat(1024) };
 
 it.each(worst)("a value of exactly the limit is recorded: %s", async (_, value) => {
@@ -66,7 +67,7 @@ it("the longest failure is recorded, also in a run that may have no bytes", asyn
   const failure = { status: "failed", error: "tool", ...longest } as const;
   const head = { kind: "result", path: "0/1" } as const;
   await expect(sealFrame(head, { at, ...failure }, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
-  const refusalOfCall = { error: "limit", message: longest.message } as const;
+  const refusalOfCall = { error: "limit", message: longest.message, chargedBytes: mostBytes } as const;
   const subject = {
     target: "a".repeat(20_000),
     revision: "b".repeat(20_000),
@@ -87,7 +88,12 @@ it("the longest names are recorded beside the longest failures, also in a run th
   const head = { kind: "open", path } as const;
   await expect(sealFrame(head, open, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
   const failure = { error: "unavailable", message: longest.message } as const;
-  const subject = { target: name, revision: driver + revision, mode: "refused", refusal: failure } as const;
+  const subject = {
+    target: name,
+    revision: driver + revision,
+    mode: "refused",
+    refusal: { ...failure, chargedBytes: mostBytes },
+  } as const;
   const naming = stepNames({ keys: fakeRing, keyId: "fake-new", lineage: "run-1", maxBytes: none.subject });
   const outcome = { status: "cancelled", ...failure } as const;
   expect(naming({ epoch: 1, protocol: 1, path, kind: "close", subject: { ...subject, outcome } })).toContain("close");

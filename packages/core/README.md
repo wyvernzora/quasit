@@ -382,10 +382,12 @@ step and its subject, whose members are:
 
 - `target`, and `revision` when the target is a task.
 - `mode`, how a test run answers the call.
-- `input`, the exact input after pins, as it was when the call was issued. The root always has it.
+- `input`, the exact input after pins, as it was when the call was issued, any JSON value a task sends
+  included. The root always has it.
 - `refusal`, in place of `input` when a task issued the call and it was refused before it could run,
-  as when it is over a limit: the code and the message, which says which limit. Two calls that one
-  limit refuses can so have equal subjects.
+  as when it is over a limit: the code, the message, which says which limit, and `chargedBytes`, what
+  the input was charged all the same. Two calls that one limit refuses can so have equal subjects, but
+  only if they cost the same.
 - `outcome`, in a close only, as it is saved, so a nested task that ends otherwise than it did is a
   difference.
 

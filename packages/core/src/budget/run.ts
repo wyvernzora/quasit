@@ -77,7 +77,8 @@ export class RunBudget {
     this.charge("maxToolCalls", 1);
   }
 
-  charge(key: Meter, amount: number) {
+  /** `onDebit` hears the amount right before the accounts are debited, and nothing when a deadline refuses that. */
+  charge(key: Meter, amount: number, onDebit?: (amount: number) => void) {
     // Usage is retrospective. Debit it even when the report itself detects expiry.
     if (key !== "maxTokens") {
       for (const account of this.#accounts) {
@@ -88,6 +89,7 @@ export class RunBudget {
       this.deadline.exhaust(key);
       this.deadline.check();
     }
+    onDebit?.(amount);
     for (const account of this.#accounts) {
       if (amount > account.#left[key]) {
         account.deadline.exhaust(key);
