@@ -200,6 +200,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
   pages, for each call to an MCP server; an HTTP connection lists without one. The server does not use
   this code yet. A fix would let calls share a list for as long as the connection stays the same.
+- **A pause as a durable run's clock is made is taken off the run's time.** The clock reads the
+  process's monotonic clock and then the system clock, and counts from the first
+  (`packages/server/src/durable/host/clock.ts`). What passes between the two is counted twice, so a
+  process that is stopped for 60 ms just there, by the machine or a long collection, ends the run 60 ms
+  early. It is never late. The server does not use this code yet. A fix would take both samples again
+  when the monotonic clock shows that much passed between them.
 
 ## Console
 
