@@ -85,6 +85,8 @@ export async function deskOf(answers: Record<string, string>) {
   };
 }
 
+export type Desk = Awaited<ReturnType<typeof deskOf>>;
+
 interface Admission {
   readonly input?: JsonObject;
   readonly limits?: Partial<TaskLimits>;
@@ -96,13 +98,14 @@ interface Admission {
 
 /** Admit a run of `jobs/root` as the workspace is at `head`, and seal what it is started with. */
 export async function admitted({ revisions }: Hosted, at: { root: string; head: string }, given: Admission = {}) {
-  const { connections = {}, input = {}, change = body => body, ...rest } = given;
+  const { connections = {}, input = {}, change, ...rest } = given;
   const identity = (name: string) => {
     const entry = connections[name];
     return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
   };
   const host = admissionHost(await catalogAt(at.root, at.head), revisions, { connections: { identity } });
-  const body = change(await admitRun(host, { task: "jobs/root", input, ...rest }));
+  const asked = await admitRun(host, { task: "jobs/root", input, ...rest });
+  const body = change?.(asked) ?? asked;
   const id = randomUUID();
   return { id, body, sealed: await sealEnvelope(body, { keys: builtRing, lineage: id }) };
 }
