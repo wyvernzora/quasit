@@ -676,6 +676,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   leaves the shared worker closed, which fails the files that follow. That a close ends a pause is
   shown for the same pause in `journal/saved-steps.test.ts`. A fix would hold a long pause open
   across the close, count the queries after the library's error, and launch again in a `finally`.
+- **One failed test of a durable close fails the tests after it.** The durable tests of one process share
+  its one library. Those that close it and launch it again, such as in
+  `packages/server/test/durable/prompt-close.test.ts` and
+  `packages/server/test/durable/host/shutdown.test.ts`, do not launch it when an assertion fails in
+  between. The later tests then fail with "The durable runs are closed", so only the first failure says
+  what is wrong. A fix would launch again as each such test finishes.
 - **A test of a durable run's discovery gives the check of the owner a signal that never closes.**
   `discovering` in `packages/server/test/durable/discovery/list.test.ts` hands that check the open
   signal whatever signal the discovery gets, where the server hands it the closing one. So "a run
