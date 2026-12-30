@@ -645,3 +645,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The client's default time limits have no test.** Those of a check, of reading and applying settings
   and of listing contracts (`packages/client/src/`). The tests of a check and of listing pass a shorter
   limit of their own, so a change to a default passes the suite.
+- **Some paths of a TypeScript task at a given instant have no test.** With `Invocation.startedAt`
+  set, `packages/driver-typescript/test/sandbox/fixed-instant.test.ts` shows the CPU limit and the
+  deadline. Nothing shows the memory limit or the call caps there, the instant of a child task that
+  was given one, or the clock after a rejected call and inside a promise callback. A change that
+  reads the host's clock and drops the answer also passes. A fix would run the cases of
+  `limits.test.ts` once more with an instant, and add a child and a rejected call to the second test.
