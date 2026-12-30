@@ -91,7 +91,7 @@ export function shutDownLibrary(graceMs: number) {
 
 /** Rejects, as a step would, if the run is cancelled. The library's public ways to ask record a step in the run. */
 export async function refuseCancelled(id: string) {
-  await DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id);
+  await checked(async () => DBOSExecutor.globalInstance?.systemDatabase.checkIfCanceled(id));
 }
 
 /** The library would do the step's work and record nothing, record it in another run, or not know whose run to check. */
@@ -118,15 +118,18 @@ export async function refuseLostInStep(id: string) {
   await refuseOtherOwner(id);
 }
 
+/** The library knows this execution by the context that calls, and passes any other without a look. */
+const refuseOtherOwner = (id: string) => checked(() => assertStillOwnsWorkflow(id));
+
 /**
- * The library knows this execution by the context that calls, and passes any other without a look. Its own errors that
- * stop a run come out as they are, and all else without a code, which would end the run as if its task had failed.
+ * The library's own errors that stop a run come out as they are. All else comes out as the cause of one error without
+ * a code, which would end the run as if its task had failed.
  */
-async function refuseOtherOwner(id: string) {
+async function checked(check: () => Promise<unknown>) {
   try {
-    await assertStillOwnsWorkflow(id);
+    await check();
   } catch (error) {
-    throw stopsRun(error) ? error : new Error("The owner of the run could not be read", { cause: error });
+    throw stopsRun(error) ? error : new Error("The run could not be checked", { cause: error });
   }
 }
 

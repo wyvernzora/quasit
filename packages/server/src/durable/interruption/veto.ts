@@ -40,7 +40,7 @@ export class MarkFailed extends Error {
 export async function answeredSteps(id: string, db: Queryable, reading: Reading) {
   const steps = await awaitSavedSteps(id, reading);
   // The steps are those of another attempt if one took the run over while they were read.
-  await refuseStopped(id, reading.closing);
+  await refuseStopped(id, reading);
   const calls = unansweredCalls(steps, stepNameForm);
   if (!calls) {
     return steps;
@@ -48,6 +48,6 @@ export async function answeredSteps(id: string, db: Queryable, reading: Reading)
   await markInterrupted(db, id, calls, reading).catch((error: unknown) => {
     throw stopsRun(error) ? error : new MarkFailed(calls);
   });
-  await refuseStopped(id, reading.closing);
+  await refuseStopped(id, reading);
   throw new RunInterrupted(calls);
 }

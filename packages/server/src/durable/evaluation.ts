@@ -70,7 +70,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const run = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
       const clock = runClock(runTime, await timeoutsOf(run), time, enteredAt);
-      await refuseStopped(id, closing);
+      await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
       const attempt = { id, keys, keyId: sealingKeyId(sealed), steps, closing, clock, late, checkOwner };

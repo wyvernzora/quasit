@@ -48,7 +48,7 @@ export async function markInterrupted(db: Queryable, id: string, calls: Unanswer
   };
   const { owned, inserted } = await readPatiently(id, { read: save, isPassing, waiting }, reading).catch(throwUncoded);
   if (!owned) {
-    await refuseStopped(id, reading.closing);
+    await refuseStopped(id, reading);
     throw new Error("The run could not be marked as interrupted, though this execution owns it");
   }
   return inserted;

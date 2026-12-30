@@ -575,8 +575,11 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   but the run ends as `timeout` all the same. An attempt that was stopped before for another reason ends for
   that one, and one that differs from its journal or meets a failure of the database says so. So does one
   that finds that asking the sources had failed in time.
-- After each of these pauses, after the saved steps and once all is read, the body checks that this execution
-  still owns the run. One that does not begins nothing and leaves the run to the execution that does.
+- After each of these pauses, after the saved steps, after a mark and once all is read, the body checks that
+  the run was not cancelled and that this execution still owns it. One that does not begins nothing and
+  leaves the run to the execution that does. A check that the database fails is made again as the read of the
+  stored tasks is, and the line of a run that waits for it says `run waiting for the check of its owner` with
+  the code `owner_check_unavailable`. Any other failure of a check ends the run as `internal`.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
   cuts off has no result, so the next launch ends the run as interrupted. Until then the run stays pending
   and holds nothing once all of it has stopped, but the library still waits for it, so the close takes its

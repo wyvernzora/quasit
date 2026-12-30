@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { failure, isPassing } from "../store/failure.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { refuseCancelled, refuseLost } from "./library.js";
@@ -33,41 +34,66 @@ export interface PatientRead<T> {
   readonly waiting: { readonly msg: string; readonly code: string };
 }
 
+const waitingForChecks = { msg: "run waiting for the check of its owner", code: "owner_check_unavailable" };
+
 /**
- * Rejects if the runs close, or if the run was cancelled or taken over. A cancellation clears the claim, so it is asked
- * for first: it would otherwise look like a run that was taken over. The library tries each check again for as long as
- * the database is away, so a close lets none begin.
+ * Rejects if the runs close, or if the run was cancelled or taken over. Waits, however long, for a database that cannot
+ * tell. The run must not have recorded a step.
  */
-export async function refuseStopped(id: string, closing: AbortSignal) {
+export async function refuseStopped(id: string, reading: Reading) {
+  for (let failures = 1; ; failures += 1) {
+    try {
+      await checkStopped(id, reading.closing);
+      return;
+    } catch (error) {
+      if (!isPassingCheck(error)) {
+        throw error;
+      }
+    }
+    await pauseAfter(failures, { ...waitingForChecks, runId: id }, reading);
+  }
+}
+
+/**
+ * A cancellation clears the claim, so it is asked for first: it would otherwise look like a run that was taken over. The
+ * library tries each check again for as long as the database is away, so a close lets none begin.
+ */
+async function checkStopped(id: string, closing: AbortSignal) {
   closing.throwIfAborted();
   await refuseCancelled(id);
   closing.throwIfAborted();
   await refuseLost(id);
+  closing.throwIfAborted();
 }
+
+/** A check fails with an error that has the error of its query as its cause. */
+const isPassingCheck = (error: unknown) => error instanceof Error && isPassing(failure(error.cause));
 
 /** What `read` answers, however long the database takes. The run must not have recorded a step. */
 export async function readPatiently<T>(
   id: string,
-  { read, isPassing, waiting }: PatientRead<T>,
-  { schedule, log, closing }: Reading,
+  { read, isPassing: isPassingRead, waiting }: PatientRead<T>,
+  reading: Reading,
 ): Promise<T> {
   for (let failures = 1; ; failures += 1) {
     try {
       return await read();
     } catch (error) {
-      if (!isPassing(error)) {
+      if (!isPassingRead(error)) {
         throw error;
       }
     }
-    if (failures === schedule.soonMs.length + 1) {
-      log({ level: "warn", ...waiting, runId: id });
-    }
-    // Not the library's sleep, which would record a step. The jitter keeps runs that wait together from trying together.
-    const pauseMs = schedule.soonMs[failures - 1] ?? schedule.slowMs * (0.5 + Math.random());
-    await sleep(pauseMs, undefined, { signal: closing });
-    await refuseCancelled(id);
-    // The library tries a check again for as long as the database is away, so a close lets none begin.
-    closing.throwIfAborted();
-    await refuseLost(id);
+    await pauseAfter(failures, { ...waiting, runId: id }, reading);
+    await refuseStopped(id, reading);
   }
+}
+
+/** The pause after so many tries that failed. The log has the line once, after the tries that follow soon. */
+async function pauseAfter(failures: number, line: Omit<LogEntry, "level">, { schedule, log, closing }: Reading) {
+  if (failures === schedule.soonMs.length + 1) {
+    log({ level: "warn", ...line });
+  }
+  // Not the library's sleep, which would record a step. The jitter keeps runs that wait together from trying together.
+  const pauseMs = schedule.soonMs[failures - 1] ?? schedule.slowMs * (0.5 + Math.random());
+  await sleep(pauseMs, undefined, { signal: closing });
 }
