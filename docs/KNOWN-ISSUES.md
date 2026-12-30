@@ -45,6 +45,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/core/src/bind/pin.ts`). It bites only tasks built in code that hold getters or typed
   arrays; a manifest parsed from a file holds neither. A fix would compare the names first and tell
   a stack overflow from another range error.
+- **A value too large to count ends a journalled run where the served engine stops one task.** A
+  payload that repeats an object can count more bytes than a safe integer holds. An evaluation
+  against a journal charges such an input or output of a call as the largest safe integer
+  (`packages/core/src/journal/byte-charge.ts`), which every account above the call lacks, so the
+  root ends too. The served engine refuses the count itself (`packages/core/src/budget/run.ts`),
+  which stops only the task that made the call, and a caller that catches that failure goes on. A
+  task's own output is charged the served engine's way in both. The first and a repeated evaluation
+  agree with each other. A fix would stop the calling task alone and record that in the result.
 - **How a saved result ended is trusted as it was sealed.** A repeated evaluation checks a result's
   charge against the answer it holds and against the room there is, and nothing else
   (`packages/core/src/journal/saved-charge.ts`). A `limit` with a charge of zero is delivered though
