@@ -424,10 +424,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   written.", blames the text typed, which is sound. It bites files written so; the Code tab takes the
   change. A fix, in `packages/web/src/manifest/contract.ts`, would put the key after the last one, as
   deep as that.
-- **The Contract panel's chip takes a key without a value for a missing one.** Both show as an empty
-  box, and the chip compares what the boxes show (`packages/web/src/task/contract/edit.ts`): a draft
-  that only adds `output:` to the file reads "Same as Published, in draft". It bites whoever adds or
-  removes such a key in the Code tab. A fix would also compare which keys the files have.
 - **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
   line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
   for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes
