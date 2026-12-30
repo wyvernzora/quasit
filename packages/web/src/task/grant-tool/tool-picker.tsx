@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { cn } from "../../components/ui/utils.js";
 import { control } from "../../controls/form.js";
-import { grantsIn } from "../../manifest/new-grants.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
 import type { TaskReads } from "../reads.js";
@@ -24,7 +23,7 @@ interface Props {
 
 /** Picks what else a task may call, with the namespace that a key-value tool among it needs. */
 export function ToolPicker({ task, tasks, contracts, source, onGrant, closing }: Props) {
-  const granted = new Set(grantsIn(source).map(({ target }) => target));
+  const granted = new Set(task.tools.map(({ target }) => target));
   const offered = offeredTo(task.name, tasks, contracts.data, granted);
   const picks = usePicks(offered);
   const [namespace, setNamespace] = useState(shortName(task.name));

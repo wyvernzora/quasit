@@ -21,8 +21,7 @@ interface Props {
 
 /** Picks the tasks that may call this one, and writes the grant into the `task.yaml` of each. */
 export function TaskPicker({ task: { name }, tasks, commit, closing }: Props) {
-  const { files } = useDraftState();
-  const offered = offeredFrom(name, tasks, files);
+  const offered = offeredFrom(name, tasks);
   const picks = usePicks(offered);
   const { picked } = picks;
   const { additions, ...words } = grantToControl(name, picked.length, useTakers(picked, tasks, commit));

@@ -47,7 +47,7 @@ export function grantControl(picked: readonly Picked[], namespace: string, sourc
   if (picked.length === 0 || (pinned === "" && needsNamespace(picked))) {
     return { label };
   }
-  const held = grantsIn(source).map(({ alias }) => alias);
+  const held = (grantsIn(source) ?? []).map(({ alias }) => alias);
   const edited = addGrants(source, newGrants(picked, held, pinned));
   return "text" in edited ? { label, text: edited.text } : { label, title: edited.refusal };
 }

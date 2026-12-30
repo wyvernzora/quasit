@@ -14,7 +14,7 @@ import { GrantToTask } from "./grant-to-task/button.js";
 import { GrantTool } from "./grant-tool/button.js";
 import { callsOf } from "./may-call/calls.js";
 import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
-import { heldGrants, useGrantEdits } from "./may-call/edits.js";
+import { useGrantEdits } from "./may-call/edits.js";
 import { grantsOf } from "./may-call/grants.js";
 import type { useManifestFile } from "./manifest/file.js";
 import { NewWorkflow } from "./new-workflow.js";
@@ -45,7 +45,7 @@ export function TaskOverview({ row, tasks, commit, changed = 0, problems, reads:
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
   const calls = callsOf(task, check);
   const edits = useGrantEdits(file);
-  const grants = heldGrants(grantsOf(task, { tasks, contracts: contracts.data, problems }, calls), edits);
+  const grants = grantsOf(task, { tasks, contracts: contracts.data, problems }, calls);
   const pickerOf = usePickers();
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">

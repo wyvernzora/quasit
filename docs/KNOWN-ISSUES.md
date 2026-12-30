@@ -487,17 +487,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/grant-tool/grant.ts`), and so does "Grant to a task" for each such file
   (`packages/web/src/task/grant-to-task/grant.ts`). A fix would say that the grants are as
   published again.
-- **A grant changed in the draft is missing on a server without `--overlays`.** Such a server
-  lists Published's tasks, and the Overview tab leaves out a grant whose alias the draft's
-  `task.yaml` does not have, or has for another target
-  (`packages/web/src/task/may-call/edits.ts`), so with its only grant renamed a task "is granted
-  no tools"; one added in the draft is not shown either, and of two entries the draft gives one
-  alias only the last keeps a box. The page says over it that the tasks may not be up to date. On
-  any server the column says "Nothing: it is granted no tools." for about a second after a task's
-  first grant, until the draft is stored and its tasks are read again. The same holds under
-  **Started by** for a task granted to others: its new callers show when that list has them, on a
-  server without `--overlays` only after a publish. A fix would take the grants from the draft's
-  text.
 - **Two grants of one target have controls of the same name.** Each box says its alias, but both
   controls read "Remove the grant for kv/get" to a screen reader
   (`packages/web/src/task/may-call/control.ts`), and the toast does not say which one went; two
@@ -553,23 +542,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   partly out of view until the page is scrolled sideways. A fix would let the columns shrink or stack.
 - **A note about a grant never called can be out of date.** The Problems strip keeps the notes of
   the last check while a newer one is read, as it keeps other problems, so right after a call is
-  typed the note still says the code never calls the grant; and it names the target by the list of
-  tasks, so after a binding's target is changed under the same alias it names the old one until that
-  list is read again (`packages/web/src/task/code/problems.ts`). A fix would hold the notes back
-  until the check of the text shown has answered, and name the target from the file's text.
-- **The picker of tools offers a task that would call back, right after the grant that makes it
-  so.** "Would call itself" comes from the list of tasks, which is read again about a second after
-  a write, so with B just granted to A, from either task's page, B's picker still offers A
-  (`packages/web/src/task/grant-tool/offered.ts`). The grant goes into the draft and the check then
-  says "Cyclic tool binding". A fix would follow the grants of the draft's text, as the picker of
-  "Grant to a task" does.
-- **"Grant to a task" goes by the draft that was, right after a revert.** It reads what a task binds
-  from the draft's text where the draft holds the file and from the list of tasks otherwise
-  (`packages/web/src/task/grant-to-task/offered.ts`), and after a revert that list still tells of
-  the draft until it is read again. So where the draft had removed A's grant of B, B's picker offers
-  A for that moment, and the grant gives A a second binding of B, as `b-2`; a task that the revert
-  made reach this one again is offered too, and the check then says "Cyclic tool binding". A fix
-  would read Published's text for a file the draft does not hold.
+  typed the note still says the code never calls the grant
+  (`packages/web/src/task/code/problems.ts`). A fix would hold the notes back until the check of the
+  text shown has answered.
 - **A picked card that goes off is picked again when it comes back.** Both pickers keep the names
   picked and only leave out those not on offer (`packages/web/src/task/grant-tool/picker.tsx`), so a
   target that another change turns off and on again while the picker is open returns picked,

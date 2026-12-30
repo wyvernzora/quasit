@@ -11,7 +11,7 @@ import type { WorkingTasks } from "../../tasks/working.js";
  */
 export const isNote = ({ code }: Diagnostic) => code === "untyped" || code === "unreferenced";
 
-/** The notes for the grants of `task` that the check found its code never calls, by target once the list has the alias. */
+/** The notes for the grants of `task` that the check found its code never calls, by the target `tools` gives the alias. */
 export const uncalledNotes = (unreferenced: readonly UnreferencedBinding[], { path = "", tools }: TaskEntry) =>
   unreferenced
     .filter(({ file }) => file === path + "/task.yaml")

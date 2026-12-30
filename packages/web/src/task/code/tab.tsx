@@ -12,6 +12,7 @@ import type { Problem } from "../../settings/document.js";
 import { TaskTestPanel } from "../test-panel/view.js";
 import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
 import { useRead } from "../../reads/use-read.js";
+import { draftedGrants } from "../drafted-grants.js";
 import { testedTask } from "../parts.js";
 import { type TaskReads, useOpened, useReadAgainWhenShown } from "../reads.js";
 
@@ -78,7 +79,10 @@ function useProblems(task: TaskEntry, check: TaskReads["check"], draft: DraftSta
     return { found: noProblems, current: check.current };
   }
   const { diagnostics, unreferenced } = check.data;
-  const all = [...diagnostics, ...uncalledNotes(unreferenced, task)];
+  const all = [
+    ...diagnostics,
+    ...draftedGrants([task], draft.files, tasks.published).flatMap(each => uncalledNotes(unreferenced, each)),
+  ];
   const found = taskDiagnostics(all, path, workingTasks(owningPaths(tasks), draft.files));
   const unloaded = tasks.data?.unloaded.find(each => each.path === path);
   return shownProblems(found, unloaded, { check: check.current, list: listCurrent(tasks, draft) });

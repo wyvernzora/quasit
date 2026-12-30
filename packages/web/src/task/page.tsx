@@ -12,6 +12,7 @@ import type { SettingsStore } from "../settings/use-document.js";
 import { CasesNote, TaskCases } from "./cases/tab.js";
 import { useTaskCases } from "./cases/use-cases.js";
 import { TaskCode } from "./code/tab.js";
+import { boundBy, useDraftedGrants } from "./drafted-grants.js";
 import { TaskHeader } from "./header.js";
 import { pageParts } from "./parts.js";
 import { TaskHistory } from "./history/tab.js";
@@ -72,7 +73,7 @@ export function TaskPage(props: Props) {
         </TabsContent>
         {runsTab(runs, settings)}
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
-          <TaskWorkflows row={row} settings={settings} active={active && tab === "workflows"} />
+          <TaskWorkflows row={row} tasks={tasks} settings={settings} active={active && tab === "workflows"} />
         </TabsContent>
         <TabsContent value="history">
           <TaskHistory task={task} published={published} commit={commit} shown={active} wanted={at.commit} />
@@ -94,13 +95,20 @@ function useReplacedAddress(address: string | undefined) {
 /** The Overview tab: what starts the task and what it may call, then the parts of its `task.yaml`. */
 const overviewTab = (page: Props, reads: TaskReads) => (
   <TabsContent value="overview" className="flex flex-col gap-3.5">
-    {page.row.task.path === undefined ? (
-      overview({ page, reads, file: undefined })
-    ) : (
-      <ManifestOverview page={page} reads={reads} path={page.row.task.path} />
-    )}
+    <DraftedOverview page={page} reads={reads} />
   </TabsContent>
 );
+
+/** The Overview tab's contents, by the grants the draft makes rather than those the list of tasks has yet. */
+function DraftedOverview({ page: listed, reads }: OverviewProps) {
+  const page = { ...listed, ...useDraftedGrants(listed) };
+  const { path } = page.row.task;
+  return path === undefined ? (
+    overview({ page, reads, file: undefined })
+  ) : (
+    <ManifestOverview page={page} reads={reads} path={path} />
+  );
+}
 
 interface OverviewProps {
   readonly page: Props;
@@ -120,11 +128,14 @@ const overview = ({
  * keeps a draft each changes its part there.
  */
 function ManifestOverview({ path, page, reads }: OverviewProps & { readonly path: string }) {
-  const { row, commit } = page;
+  const { commit } = page;
   const file = useManifestFile(path + "/task.yaml", commit);
+  const task = boundBy(page.row.task, "text" in file ? file.text : undefined);
+  const row = { ...page.row, task };
+  const tasks = page.tasks.map(each => (each.name === task.name ? task : each));
   return (
     <>
-      {overview({ page, reads, file })}
+      {overview({ page: { ...page, row, tasks }, reads, file })}
       <TaskLimits task={row.task.name} file={file} />
       <TaskContract row={row} file={file} commit={commit} />
     </>

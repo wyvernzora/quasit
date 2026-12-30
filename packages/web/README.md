@@ -616,7 +616,9 @@ the property names its `with` pins; [a control removes it](#removing-a-grant), a
 TypeScript code never calls says **Granted, never called** in a dashed amber box instead, unless its
 target does not exist, and the heading counts those; with nothing the column says it is granted no
 tools. The task's own box adds "changed in draft", dashed in violet, while the draft holds a file of
-its. A
+its. What this task and the tasks that call it bind is read, here and in both pickers, from the
+`task.yaml` in the draft as the page has it, not yet stored or on a server without `--overlays` too,
+and for a file the draft does not hold from Published's tasks. A
 workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
 **Show all** with the count.
 
@@ -646,7 +648,7 @@ Under it, **Problems** lists what
 the task with the longest directory that holds its file, since a task's directory may hold other
 tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
 need, and so is each binding that the check finds the code never calls, as in "crm/find is granted
-but task.ts never calls it."; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
+but task.ts never calls it.", its target read from the file's text as shown; every other diagnostic is an error. The heading reads "No errors.", "No errors, 1 note.", or
 how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
 "Note", the file as the bar names it and its line, and the checker's message. A line of the file
 in view that an error names is marked red, and each row links to the file it names and shows its
@@ -896,7 +898,7 @@ tool picked there is a **Namespace** field for all of them, the last segment of 
 first; it cannot be empty. **Grant in draft**, or "Grant 2 in draft", writes the `task.yaml` with
 all of them into the draft at once, as text typed into the file is. The toast says "Granted <names
 on the cards> to <task> in the draft. It applies when you publish.", after "Started a draft. " when
-the draft was empty, and the new boxes show once the draft is stored and its tasks are read again.
+the draft was empty, and the new boxes show at once.
 **Cancel**, Escape and the button itself close the picker and leave the draft as it was.
 
 A binding's alias is its target's last segment, with a dash for each character an alias may not
@@ -914,7 +916,7 @@ by** opens the same picker over the tasks that may call this one, whose own file
 task that does not load has no such button. Opening one of the two pickers closes the other and drops
 what was picked in it. The cards are every other task that loads and has a `path`. A task with a
 binding to this one is off with **Already calls it**, and one that this task reaches through its
-bindings with **Would call itself**; a file the draft holds is read for its bindings there.
+bindings with **Would call itself**.
 
 Published's files are read once a card is picked, and until they are **Grant in draft** is off and
 its title says so. It writes the binding into the `task.yaml` of each task picked, as [granting a
@@ -922,8 +924,7 @@ tool](#granting-a-tool) does, its alias clear of those that file has, and all of
 draft in one request. When one of the files cannot be read or does not take the binding, nothing is
 written: the button is off, and its title names that task and leads to the Code tab. The toast says
 "Granted <task> to <tasks> in the draft. They may call it once you publish.", after "Started a draft. "
-when the draft was empty, and the callers show under **Started by** once the draft is stored and its
-tasks are read again.
+when the draft was empty, and the callers show under **Started by** at once.
 
 #### Removing a grant
 

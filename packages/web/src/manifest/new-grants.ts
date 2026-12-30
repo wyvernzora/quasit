@@ -85,9 +85,12 @@ export function addGrants(source: string, grants: readonly NewGrant[]): Edited {
     : { refusal };
 }
 
-type Held = Pick<NewGrant, "alias" | "target">;
+/** A grant as a `task.yaml` holds it, with the names of the properties its `with` pins, sorted, when it pins any. */
+interface HeldGrant extends Pick<NewGrant, "alias" | "target"> {
+  readonly pinned?: string[];
+}
 
-const isHeld = (entry: unknown): entry is Held =>
+const isGrant = (entry: unknown): entry is Pick<NewGrant, "alias" | "target"> & { readonly with?: unknown } =>
   typeof entry === "object" &&
   entry !== null &&
   "alias" in entry &&
@@ -95,9 +98,14 @@ const isHeld = (entry: unknown): entry is Held =>
   "target" in entry &&
   typeof entry.target === "string";
 
-/** The grants a `task.yaml` holds, none of a text that is no manifest. */
-export function grantsIn(source: string): readonly Held[] {
+function heldGrant({ alias, target, with: pins }: { alias: string; target: string; with?: unknown }): HeldGrant {
+  const pinned = typeof pins === "object" && pins !== null && !Array.isArray(pins) ? Object.keys(pins).sort() : [];
+  return { alias, target, ...(pinned.length > 0 && { pinned }) };
+}
+
+/** The grants a `task.yaml` holds, or nothing for a text that is no manifest or whose `tools` is no list. */
+export function grantsIn(source: string): HeldGrant[] | undefined {
   const manifest = readManifest(source, mapping => mapping);
-  const tools = typeof manifest === "string" ? undefined : manifest.value.tools;
-  return Array.isArray(tools) ? tools.filter(isHeld) : [];
+  const tools = typeof manifest === "string" ? undefined : (manifest.value.tools ?? []);
+  return Array.isArray(tools) ? tools.filter(isGrant).map(heldGrant) : undefined;
 }

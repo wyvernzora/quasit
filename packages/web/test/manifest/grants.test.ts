@@ -120,7 +120,6 @@ test("grants with one alias cannot be told apart, and are refused while the othe
   refused(file(first + first + flow), "one");
   expect(grantRemovals(file(first + first + flow))?.get("three")).toEqual({
     text: file(first + first),
-    target: "zendesk/three",
   });
 });
 

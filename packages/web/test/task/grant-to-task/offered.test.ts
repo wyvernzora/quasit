@@ -21,10 +21,7 @@ const tasks: TaskEntry[] = [
   { name: "ops/broken", description: "Broken", path: "tasks/ops/broken", tools: [] },
 ];
 
-const offered = (texts: Record<string, string | null> = {}) =>
-  offeredFrom("ops/a", tasks, new Map(Object.entries(texts)));
-const offs = (texts?: Record<string, string | null>) =>
-  Object.fromEntries(offered(texts).map(({ target, off }) => [target, off]));
+const offered = () => offeredFrom("ops/a", tasks);
 
 test("every other task that loads and has files is offered under its set, prompt tasks too", () => {
   expect(offered().map(({ target, title, line, writes }) => [target, title, line, writes])).toEqual([
@@ -38,7 +35,7 @@ test("every other task that loads and has files is offered under its set, prompt
 });
 
 test("a task that binds this one under any alias calls it, one that only reaches it can, one it reaches cannot", () => {
-  expect(offs()).toEqual({
+  expect(Object.fromEntries(offered().map(({ target, off }) => [target, off]))).toEqual({
     "ops/called": "Would call itself",
     deep: "Would call itself",
     "ops/prompt": undefined,
@@ -47,22 +44,7 @@ test("a task that binds this one under any alias calls it, one that only reaches
   });
 });
 
-test("what a task binds is read from the draft's text of its file, before the list of tasks is read again", () => {
-  const binding = (target: string) => "tools:\n  - alias: x\n    target: " + target + "\n";
-  const drafted = {
-    "tasks/ops/prompt/task.yaml": binding("ops/a"),
-    "tasks/rules/caller/task.yaml": "driver: typescript\n",
-    "tasks/deep/task.yaml": binding("rules/far"),
-  };
-  expect(offs(drafted)).toMatchObject({
-    "ops/prompt": "Already calls it",
-    "rules/caller": "Would call itself",
-    "rules/far": "Would call itself",
-  });
-  expect(offs({ "tasks/rules/caller/task.yaml": null })["rules/caller"]).toBe("Already calls it");
-});
-
 test("a task that calls this one and is called by it already calls it", () => {
   const ring = [calls("a", "b"), calls("b", "a")];
-  expect(offeredFrom("a", ring, new Map()).map(({ off }) => off)).toEqual(["Already calls it"]);
+  expect(offeredFrom("a", ring).map(({ off }) => off)).toEqual(["Already calls it"]);
 });

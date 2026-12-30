@@ -52,12 +52,6 @@ const aliasOf = (entry: unknown) =>
     ? entry.alias
     : undefined;
 
-const targetOf = (entry: unknown) =>
-  typeof entry === "object" && entry !== null && "target" in entry ? entry.target : undefined;
-
-/** A grant's removal, with the target the file gives its alias, which a list read before an edit may not have. */
-export type Removal = Edited & { readonly target: unknown };
-
 /** The text without the grant at `index` of `tools`, once it reads as the file with that one alone gone. */
 function removed(source: string, value: Readonly<Record<string, unknown>>, list: List, index: number): Edited {
   const at = list.entries[index];
@@ -79,20 +73,18 @@ function removed(source: string, value: Readonly<Record<string, unknown>>, list:
  * why it is not taken out here; none at all for a text that is no manifest or whose `tools` is no list. Every other line
  * stays as it was.
  */
-export function grantRemovals(source: string): ReadonlyMap<string, Removal> | undefined {
+export function grantRemovals(source: string): ReadonlyMap<string, Edited> | undefined {
   const manifest = readManifest(source, listIn(source));
   if (typeof manifest === "string") {
     return undefined;
   }
   const { value, part } = manifest;
-  const entries = (value.tools ?? []) as unknown[];
-  const aliases = entries.map(aliasOf);
-  const removals = new Map<string, Removal>();
+  const aliases = ((value.tools ?? []) as unknown[]).map(aliasOf);
+  const removals = new Map<string, Edited>();
   aliases.forEach((alias, index) => {
     if (alias !== undefined) {
       const isOnly = aliases.indexOf(alias) === aliases.lastIndexOf(alias);
-      const edited = isOnly ? removed(source, value, part, index) : { refusal };
-      removals.set(alias, { ...edited, target: targetOf(entries[index]) });
+      removals.set(alias, isOnly ? removed(source, value, part, index) : { refusal });
     }
   });
   return removals;

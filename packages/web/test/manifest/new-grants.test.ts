@@ -155,13 +155,12 @@ test.each([
   expect(addGrants(source, [find])).toEqual({ refusal });
 });
 
-test("the grants a file holds are told by alias and target, and none of a file that holds none", () => {
+test("the grants a file holds are told by alias and target, and nothing of a file whose grants cannot be read", () => {
   const held = grantsIn(head + key + block + flow + "  - { alias: odd }\n  - text\n");
-  expect(held.map(({ alias, target }) => [alias, target])).toEqual([
+  expect(held?.map(({ alias, target }) => [alias, target])).toEqual([
     ["one", "set/one"],
     ["two", "set/two"],
   ]);
-  for (const source of [head, "tools:\n", "tools: { alias: one }\n", "tools: [", ""]) {
-    expect(grantsIn(source)).toEqual([]);
-  }
+  expect([head, "tools:\n"].map(grantsIn)).toEqual([[], []]);
+  expect(["tools: { alias: one }\n", "tools: [", ""].map(grantsIn)).toEqual([undefined, undefined, undefined]);
 });
