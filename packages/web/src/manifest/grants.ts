@@ -27,21 +27,24 @@ const listIn =
     return { key: key.range[0], indent: indentAt(source, value.range[0]), entries };
   };
 
-/**
- * The text without the lines of the entry `at`: its dash's, the comments right above that at the dash's indent, and
- * every line below that is indented deeper, a comment there included.
- */
+/** The lines of the entry `at` of a list indented by `indent`: its dash's, and every one below that is indented deeper. */
+export function entryLines(source: string, indent: number, at: number) {
+  const margin = " ".repeat(indent);
+  const start = source.lastIndexOf("\n" + margin + "-", at) + 1;
+  const lines = new RegExp("[^\\n]*(?:\\n(?:[ \\t]*\\r?\\n)*" + margin + " +[^\\s][^\\n]*)*", "y");
+  lines.lastIndex = start;
+  return { start, end: start + (lines.exec(source)?.[0].length ?? 0) };
+}
+
+/** The text without the lines of the entry `at`, and without the comments right above its dash at the dash's indent. */
 function withoutEntry(source: string, indent: number, at: number) {
   const margin = " ".repeat(indent);
-  const dash = source.lastIndexOf("\n" + margin + "-", at) + 1;
+  const { start: dash, end } = entryLines(source, indent, at);
   let start = dash;
   while (source.startsWith(margin + "#", lineStart(source, start - 1))) {
     start = lineStart(source, start - 1);
   }
-  const lines = new RegExp("[^\\n]*(?:\\n(?:[ \\t]*\\r?\\n)*" + margin + " +[^\\s][^\\n]*)*", "y");
-  lines.lastIndex = dash;
-  const length = lines.exec(source)?.[0].length ?? 0;
-  return withoutLines(source, start, dash + length);
+  return withoutLines(source, start, end);
 }
 
 const aliasOf = (entry: unknown) =>
