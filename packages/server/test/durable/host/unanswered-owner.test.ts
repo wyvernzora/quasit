@@ -3,6 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { asAdmin } from "../../support/store/admin.ts";
 import { runsTime } from "../../support/durable/clock.ts";
+import { longGraceMs, promptly, unhandledRejections } from "../../support/durable/closing.ts";
 import { outputOf } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
@@ -29,18 +30,21 @@ const wholeMs = 600_000;
 const answer = { from: "desk/first", input: {} };
 const called = ["1 2:3:0:open", "2 2:3:0/0:call"];
 
-/** Keep the answer to the nth question of who owns the run, of which the first two come before its attempt begins. */
+/**
+ * Keep the answer to the nth question of who owns the run until the gate opens, with that answer or for the database to
+ * be asked then. Of the questions the first two come before its attempt begins.
+ */
 function holdOwner(id: string, nth: number) {
   const database = DBOSExecutor.globalInstance?.systemDatabase;
   if (!database) {
     throw new Error("The library is not launched");
   }
   const ask = database.getWorkflowOwner.bind(database);
-  const gate = Promise.withResolvers<undefined>();
+  const gate = Promise.withResolvers<string | undefined>();
   const asked: string[] = [];
   const spy = vi.spyOn(database, "getWorkflowOwner").mockImplementation(async run => {
     if (run === id && asked.push(run) === nth) {
-      await gate.promise;
+      return (await gate.promise) ?? ask(run);
     }
     return ask(run);
   });
@@ -141,17 +145,27 @@ durableTest.for([
   },
 );
 
-durableTest.for([
-  { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
-  { when: "once the source of a call has listed", nth: 6, lists: 2, steps: ["0 2", ...called] },
-])("a close does not wait for the owner $when, and leaves the run", async (given, { durable }) => {
-  const { nth, lists, steps } = given;
+durableTest.for(
+  [
+    { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
+    { when: "once the source of a call has listed", nth: 6, lists: 2, steps: ["0 2", ...called] },
+  ].flatMap(spot => lates.map(late => ({ ...spot, late }))),
+)("a close does not wait for the owner $when, and leaves the run, with $late after it", async (given, { durable }) => {
+  const { nth, lists, steps, late } = given;
   const { id, world, owner } = await waiting(durable, nth);
-  await durable.runs().close(0);
-  // A call gives its lease back only once it waits for nothing.
-  await expect.poll(() => world.leases, patience).toEqual({ acquired: lists, released: lists });
-  owner.resolve(undefined);
+  const owned = await storedRun(durable.database, id);
+  const unhandled = unhandledRejections();
+  await promptly(durable.runs().close(longGraceMs));
+  expect(world.leases).toEqual({ acquired: lists, released: lists });
+  if (late === "an answer") {
+    // The one the database would have given, since it cannot be asked once the runs are closed.
+    owner.resolve(String(owned?.owner_xid));
+  } else {
+    owner.reject(failure);
+  }
   await new Promise(setImmediate);
+  expect(world.requests).toHaveLength(lists);
+  expect(unhandled).toEqual([]);
   expect(await outline(durable.database, id)).toEqual(steps);
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   await durable.launch();

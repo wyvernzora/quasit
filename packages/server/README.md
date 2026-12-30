@@ -475,17 +475,21 @@ is none. A process has the library open once at a time.
   cancels a run whose timeout has passed whatever its epoch. The queue's settings are stored once,
   for every epoch, and each launch writes its own: two processes running at once would both follow
   those of the later launch.
-- `close` refuses starts, results, lists and cancellations, takes nothing more off the queue, waits up to
-  the grace it is given for the runs that have begun and cancels none: one still running stays pending for
-  the next launch, unless its timeout passes during the wait. So does one taken off the queue just as the
-  close began: it does not begin, but after `ready()` the library waits for it, so such a close takes its
-  whole grace. The grace is therefore best finite: a longer one is cut to the library's longest timer,
-  about 24.8 days. It counts from when the library's look at the queue that was under way has ended, which
-  a slow database delays.
-- A body still executing when the grace ends goes on until the process ends. Once the close has
-  ended the library refuses its later steps. If the same process launches again and takes the run
-  up, a step that the new body has not completed yet still executes in the old one and only its
-  result is refused, so it may be executed twice.
+- `close` refuses starts, results, lists and cancellations, takes nothing more off the queue, tells the
+  runs that have begun to stop and cancels none. It waits until none of them can still act, but no longer
+  than the grace it is given, and then shuts the library down. A run that stops for the close stays pending
+  for the next launch, and so does one that is still going after the grace, unless its timeout passes during
+  the wait. The close does not wait for a run that has not begun, such as one taken off the queue before
+  `ready()` or just as the close began. The grace counts from the call and is best finite: a longer one is
+  cut to the longest timer, about 24.8 days. It bounds neither the library's look at the queue that is under
+  way nor the end of the library's queries, which a slow database delays.
+- A body counts as stopped once it returns, throws or calls `park`, its last argument, which never settles
+  and so leaves the run pending. A body that the close is to leave pending calls it once nothing that it
+  began can still act. A close can shut the library down before it has stored what a body returned. That run
+  then stays pending too, and the next launch comes to the same end from its saved steps.
+- A body still executing when the grace ends goes on until it ends or the process does. Once the close has
+  ended the library refuses its later steps. Until the body has ended too, the same process cannot open
+  durable runs again, so its work never goes on beside that of a later launch.
 
 The library's hosted services, enterprise features and telemetry export are off, and none of its
 environment variables decides anything. It connects to the database server only: to the database it is
@@ -580,10 +584,12 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   leaves the run to the execution that does. A check that the database fails is made again as the read of the
   stored tasks is, and the line of a run that waits for it says `run waiting for the check of its owner` with
   the code `owner_check_unavailable`. Any other failure of a check ends the run as `internal`.
-- A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
-  cuts off has no result, so the next launch ends the run as interrupted. Until then the run stays pending
-  and holds nothing once all of it has stopped, but the library still waits for it, so the close takes its
-  whole grace.
+- A close aborts the signals of the run's tasks and tools, and no new call begins. A call that this cuts
+  off has no result, so the next launch ends the run as interrupted. Until then the run stays pending. The
+  close waits for the run's tasks and tools, for a source that is still listing, for a mark or a read that
+  is under way and for a record that is being written, such as the result of a call that had ended. It
+  does not wait for a record that is held back until others are stored, nor for the answer to a check of
+  the [owner](#sources-of-tools) that the run itself no longer waits for.
 - The body notices a cancel at its next record or at the next check of its [owner](#sources-of-tools), the
   last of which comes right before a tool begins. So a call that still waits for its turn, or for its
   source's list, begins no tool after `cancel` has answered. A tool that has begun by then goes on until the

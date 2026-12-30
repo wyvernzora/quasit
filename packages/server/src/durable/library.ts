@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { ConfiguredInstance, DBOS, type DBOSConfig, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { assertStillOwnsWorkflow } from "@dbos-inc/dbos-sdk/datasource";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
@@ -82,6 +84,12 @@ const longestGraceMs = 2 ** 31 - 1;
 
 /** A grace a timer can wait: what is out of range, NaN included, is brought into it. */
 export const timedGraceMs = (graceMs: number) => Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
+
+/** The context of no run. The library refuses to stop its receivers in that of one. */
+const outsideRuns = AsyncLocalStorage.snapshot();
+
+/** Take no more runs off the queue. Those that were taken go on. A shutdown does this too, also when this has failed. */
+export const stopReceivers = () => outsideRuns(() => DBOS.deactivateEventReceivers());
 
 /** Stop dispatch, wait up to `graceMs` for what is running, then let go of the database. Nothing is cancelled. */
 export function shutDownLibrary(graceMs: number) {

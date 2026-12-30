@@ -41,8 +41,9 @@ export interface DurableRuns {
   /** Cancel the run unless it has succeeded or failed, whatever its epoch, and answer what it then is, if there is one. */
   cancel(id: string): Promise<RunRecord | undefined>;
   /**
-   * Refuse everything else, take no more runs off the queue and wait up to `graceMs` for those that have begun.
-   * One that is still running then stays pending for the next launch. Every call returns the first one's promise.
+   * Refuse everything else, take no more runs off the queue and wait up to `graceMs` until none that has begun can
+   * still act. One that has not ended stays pending for the next launch. Every call returns the first one's promise.
+   * Until what is still going after that has stopped too, the process cannot open durable runs again.
    */
   close(graceMs: number): Promise<void>;
 }

@@ -1,7 +1,9 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { DBOS, type EnqueueWorkflowOptions, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 
 import { closeOnce } from "./closing.js";
-import { launchLibrary, runQueue, shutDownLibrary } from "./library.js";
+import { launchLibrary, runQueue, shutDownLibrary, stopReceivers, timedGraceMs } from "./library.js";
 import { cancelRun, listOtherEpochs, listRuns } from "./records.js";
 import type { DurableRuns, RunsSettings, RunStart } from "./runs.js";
 import { clearLaunch, onProbation } from "./start-up/launches.js";
@@ -12,7 +14,7 @@ interface Launching {
   readonly body: RunBody;
   /** The number the launch is marked under. */
   readonly launch: string;
-  /** Called once the process may open durable runs again. */
+  /** Called once the process may open durable runs again: the library is shut down and nothing is under way. */
   readonly release: () => void;
 }
 
@@ -31,19 +33,21 @@ export async function launchRuns(launching: Launching): Promise<DurableRuns> {
 function hostedRuns({ settings, launch, release }: Launching, hosting: ReturnType<typeof hostRuns>): DurableRuns {
   const clear = () => clearLaunch(settings, launch);
   const endProbation = onProbation(settings.clock, clear);
-  let isReady = false;
   const closing = closeOnce(async graceMs => {
     hosting.letNoMoreBegin();
     endProbation();
-    // Before `ready()` nothing has begun, and what waits for it would wait out the grace.
-    await shutDownLibrary(isReady ? graceMs : 0);
-    release();
+    stopReceivers().catch(() => undefined);
+    const stopped = hosting.underWay.stopped();
+    await Promise.race([stopped, sleep(timedGraceMs(graceMs), undefined, { ref: false })]);
+    // The library itself would also wait for the runs that stay pending.
+    await shutDownLibrary(0);
+    // What goes on after the grace still acts on the process's one library.
+    void stopped.then(release);
     await clear();
   });
   return {
     ...launchedRuns(settings, closing.refuseClosed),
     ready() {
-      isReady = true;
       hosting.letRunsBegin();
     },
     close: closing.close,

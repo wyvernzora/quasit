@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 
 import { readSchedule } from "../../dist/durable/patient-read.js";
 import { asAdmin } from "../support/store/admin.ts";
+import { longGraceMs, promptly } from "../support/durable/closing.ts";
 import { marking, preparing } from "../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../support/durable/graph.ts";
 import { statusOf } from "../support/durable/hosted.ts";
@@ -201,7 +202,7 @@ durableTest("a run that cannot be asked at first while the runs close stays pend
     if (asked === 1) {
       durable
         .runs()
-        .close(500)
+        .close(longGraceMs)
         .then(() => {
           closed.resolve(undefined);
         }, closed.reject);
@@ -209,7 +210,7 @@ durableTest("a run that cannot be asked at first while the runs close stays pend
     }
   });
   durable.runs().ready();
-  await closed.promise;
+  await promptly(closed.promise);
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   await durable.launch();
   durable.runs().ready();
