@@ -9,6 +9,7 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { asAdmin, databaseUrl } from "../store/admin.ts";
 import { localChange, localChangePool } from "../../../dist/durable/local-change.js";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
+import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
@@ -37,8 +38,17 @@ const launchFailure = new Error("The SDK did not launch");
 /** The time as the durable runs see it, for a launch that is given a time to begin at. */
 const clock = fakeClock();
 
-/** Options as they come from the parent, which can send no clock. */
-type SentOptions = Omit<LaunchOptions, "clock"> & { beginsAt?: number };
+/** Options as they come from the parent, which can send no clock and no body, but the URL of a module with a `bodyOf`. */
+type SentOptions = Omit<LaunchOptions, "clock"> & { beginsAt?: number; bodyFrom?: string };
+
+/** Loads the module before the launch, after which the library takes no workflow. */
+async function openWith(database: string, { bodyFrom }: SentOptions = {}): Promise<typeof openDurableRuns | undefined> {
+  if (bodyFrom === undefined) {
+    return undefined;
+  }
+  const { bodyOf } = (await import(bodyFrom)) as { bodyOf: (database: string) => RunBody };
+  return options => openDurableRuns({ ...options, body: bodyOf(database) });
+}
 
 function launchOptions({ beginsAt, ...options }: SentOptions = {}): LaunchOptions {
   if (beginsAt === undefined) {
@@ -59,11 +69,11 @@ const runs = () => {
 
 const commands = {
   open: async (database: string, options?: SentOptions) => {
-    worker = await openDurableWorker(database, launchOptions(options));
+    worker = await openDurableWorker(database, launchOptions(options), await openWith(database, options));
   },
   /** Open a worker on a database that another process created. */
   reopen: async (database: string, options?: SentOptions) => {
-    worker = await reopenDurableWorker(database, launchOptions(options));
+    worker = await reopenDurableWorker(database, launchOptions(options), await openWith(database, options));
   },
   /** Let this many milliseconds pass on the clock of the durable runs. */
   advance: (ms: string) => {
