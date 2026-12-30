@@ -901,11 +901,12 @@ Cards are picked in any number and stay picked while the sets and the filter cha
 off meanwhile is no longer picked, also when it is on again. A key-value tool needs a namespace
 pinned, which the server's schema of it says by requiring one, so with such a tool picked there is a
 **Namespace** field for all of them, at first the last segment of the task's name in lower case,
-with a dash for each character a namespace may not have. While it holds what the server would
-refuse, **Grant in draft** is off and its title says what a namespace may hold. **Grant in draft**,
-or "Grant 2 in draft", writes the `task.yaml` with all of them into the draft at once, as text typed
-into the file is. The toast says "Granted <names on the cards> to <task> in the draft. It applies
-when you publish.", after "Started a draft. " when the draft was empty, or "The grants of <task> are
+with a dash for each character a namespace may not have, without the dashes at its start and cut
+to 64. While it holds what the server would refuse, blanks around it aside, **Grant in draft** is
+off and its title says what a namespace may hold. **Grant in draft**, or "Grant 2 in draft", writes
+the `task.yaml` with all of them into the draft at once, as text typed into the file is. The toast
+says "Granted <names on the cards> to <task> in the draft. It applies when you publish.", after
+"Started a draft. " when the draft was empty, or "The grants of <task> are
 as published again." when that gives Published's text again and the file leaves the draft. The new
 boxes show at once. Picked tasks whose names end alike are named in full, there and beside the
 buttons. **Cancel**, Escape and the button itself close the picker and leave the draft as it was.
