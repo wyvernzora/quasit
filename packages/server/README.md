@@ -499,14 +499,19 @@ console.
 [`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) over the
 [journal](#durable-journal-records) in the run's own steps. The run's input is its sealed envelope, and
 its result a sealed `close` with the root's output. Each time the run is taken up, the body asks a
-function that it is given for the input, the limits, how to ask the run's sources and what to evaluate
-the run with. That function must record no step. The body asks the [sources](#sources-of-tools) only
+function that it is given for the envelope, the run's tasks, how to ask its sources and what to evaluate
+it with. That function must record no step. The body asks the [sources](#sources-of-tools) only
 where no earlier attempt has recorded their answer.
 
-The run's `maxBytes` has to be the same at every launch. A saved record is read under the ceiling of
-the launch that reads it, and core counts a saved value against the limit of the launch that repeats
-it. So a run that is taken up with a lower limit can end where it would have gone on: as
-`record_too_large`, as `limit`, or as `internal` with a replay difference.
+`openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
+ring, the store of task revisions, the connections, the key-value store, the policy and the log. These
+only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
+all seven limits come from the envelope, and the tasks from the stored revisions that it lists, so nothing
+that changed since admission changes them. The host has one TypeScript driver for all its runs and ends
+its sandboxes once the runs have closed. Nothing opens this host yet.
+
+Saved records are sized by the envelope's `maxBytes`, or by the root's input where that is larger. So an
+input over the run's limit is recorded, and the run then ends as `limit`.
 
 - A run that fails ends with its code, once its tasks and tools have stopped.
 - A run that is no longer the evaluation its journal holds ends as `internal`, before any new tool runs.
@@ -518,6 +523,10 @@ it. So a run that is taken up with a lower limit can end where it would have gon
   `{"level":"error","msg":"run not evaluated",...}` with the `runId`, a `code` and a `reason` from a
   fixed list. The code is the refusal's, `record_outside_run` or `evaluation_failed`. For the last two
   the library stores `internal`.
+- A run that cannot be put together, because its envelope, its stored tasks or its terms are refused or
+  missing, ends before its task begins. The body logs
+  `{"level":"error","msg":"run not evaluated","phase":"preparation",...}` with the `runId` and the `code`
+  that the library stores. The other runs go on.
 - The run's saved steps are read before anything is recorded. If the database does not answer within 30
   seconds (the option `queryTimeoutMs`), or cancels the query, which the library reports alike, the read
   is tried again after pauses of 1, 2 and 4 seconds, and then of 30 to 90 seconds for as long as it takes.
@@ -527,15 +536,24 @@ it. So a run that is taken up with a lower limit can end where it would have gon
   its own timeout it ends as cancelled at the next try, and a close leaves it pending. A lost connection
   is the library's to retry, which it does for the kinds it knows. Any other error of the read ends the
   run.
+- The run's stored tasks are read before that, and tried again after the same pauses when the query lost
+  its connection, was cancelled, met another transaction, found the server out of a resource such as
+  memory, disk or connections, or was ended by an operator. The line of such a run says
+  `run waiting for its stored tasks` with the code `stored_tasks_unavailable`. A task that is missing or
+  cannot be read as stored is not tried again.
+- After each of these pauses, and once all is read, the body checks that this execution still owns the
+  run. One that does not begins nothing and leaves the run to the execution that does.
 - A close aborts the signals of the run's tasks and tools, and no new call begins. The call that this
   cuts off has no result and is made again by the next launch. The run stays pending and holds nothing
   once all of it has stopped, but the library still waits for it, so the close takes its whole grace.
-- The body notices a cancel, and the run's own timeout, only at its next record. A call whose result is
-  already being recorded goes on to its end, and that record begins when the call is made, not when its
-  tool begins. So a call that still waits for its turn begins its tool after `cancel` has answered.
-  Nothing may be served from these runs until a cancel also stops what has not begun.
+- The body notices a cancel, and the run's own timeout, at its next record or at the next check of its
+  [owner](#sources-of-tools), the last of which comes right before a tool begins. So a call that still
+  waits for its turn, or for its source's list, begins no tool after `cancel` has answered. A tool that has
+  begun by then goes on until the body notices, and so does one that begins just as the check has passed.
+  Nothing may be served from these runs until a cancel stops these too.
 - The library's own errors, for a run that was cancelled or that another execution took over, pass
-  through the body as they are. Neither is stored as a failure or logged by the body.
+  through the body as they are when the attempt ends with one. Neither is stored as a failure or logged
+  by the body.
 - A driver has to make each call and each `drained` report in the asynchronous context of the run, which
   the library knows a run by. What matters is the context the call or report itself is made in. One made
   in another ends the run as `internal` when it makes core enter a record there: core records a call in
@@ -552,8 +570,7 @@ envelope holds the overlay's digest rather than its files.
 
 The envelope also holds the run's seven [limits](../core/README.md#run-budgets-and-cancellation): core's
 defaults with the ceilings that the caller gives over them, as they were at admission, so that every
-launch can give the run the same. A task's manifest still lowers them as the run goes. Nothing reads them
-yet.
+launch gives the run the same. A task's manifest still lowers them as the run goes.
 
 It holds the run's terms too, which are what the run may use, as the server had it at admission. The
 server's own tools, policy and connections make them, and nothing of the request does:
@@ -594,7 +611,7 @@ revision yet, so one that is no longer stored is an `internal` failure.
 ### Sources of tools
 
 `src/durable/discovery/` binds a run's tools from its records, and lets a new call reach only what the run
-was granted and bound. No host puts these parts together yet.
+was granted and bound. The [host](#evaluated-runs) puts these parts together.
 
 - **`discover`** asks each source of the run's terms once, all at the same time, on the run's first attempt.
   The answer is the run's first record. It has for each source, in the order of the terms, the whole
@@ -624,10 +641,13 @@ was granted and bound. No host puts these parts together yet.
   catch, and stays refused when the run is taken up again.
 - **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
   empty store of its own. It still asks each source for its tools, as any run does.
-- **The owner** is asked by a function that the host gives: before a source is contacted, once more when it
-  has listed, and before each call. When that function rejects, the attempt ends with its error and the
-  call has no result. An error of the library, that the run was cancelled or taken over, leaves the run to
-  its new owner. Any other ends it as `internal`, or under its own code where it has one of Quasit's.
+- **The owner** is checked before a source is contacted, once more when it has listed, and before each
+  call. The host has the library compare the claim that this execution took the run with to the one in the
+  database, so it notices a takeover by a process of the same name too. When the check finds the run
+  cancelled or taken over, the attempt records nothing more, its tasks and tools are stopped, the call has
+  no result, and the run is left as it is or to its new owner. A check that fails for any other reason ends
+  the run as `internal` unless the run had failed or was lost before it, and one that fails while the
+  sources are asked is recorded as that step's failure.
 
 ### Local changes
 
@@ -2577,8 +2597,6 @@ read from the configuration, and no run that it serves goes through them.
     [discovery](#sources-of-tools) refuses that.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
-  - The limit is lower than at an earlier launch of the run. A saved record is read under the ceiling of
-    the launch that reads it, so one that is now over it ends the run as `record_too_large`.
 - **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and
   no other content: no message of its own, stack, cause or payload. The code is kept from the
   server's own failures and from any `Error` named `SafeFailure` that has a code of the list, because
