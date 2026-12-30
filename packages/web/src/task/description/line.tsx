@@ -68,8 +68,9 @@ const key = "task-description";
 
 /** The field that changes a task's description in the draft: Enter saves and Escape cancels, as its buttons do. */
 function DescriptionField({ task, description, onClose }: FieldProps) {
-  const { input, opened, saving, refusal, save, forget } = useSave(task, description, onClose);
-  const [text, setText] = useState(opened);
+  const { input, typed, type, saving, refusal, save } = useSave(task, onClose);
+  const [opened] = useState(() => onOneLine(description));
+  const text = typed ?? opened;
   const empty = text.trim() === "";
   const error = empty ? "Enter a description." : refusal;
   return (
@@ -78,7 +79,7 @@ function DescriptionField({ task, description, onClose }: FieldProps) {
         className="flex flex-wrap items-center gap-1.5"
         onSubmit={(event: SubmitEvent) => {
           event.preventDefault();
-          save(text.trim());
+          save();
         }}
         onKeyDown={event => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing && !saving) {
@@ -97,8 +98,7 @@ function DescriptionField({ task, description, onClose }: FieldProps) {
           {...invalid(key, error)}
           value={text}
           onChange={event => {
-            setText(event.target.value);
-            forget();
+            type(event.target.value);
           }}
         />
         {buttons({ off: saving || empty, saving, onClose })}
@@ -109,15 +109,15 @@ function DescriptionField({ task, description, onClose }: FieldProps) {
 }
 
 /**
- * A save in flight, why the last was refused until it is forgotten, and how to start one, which closes the field once
- * stored, or at once when the text is the one the field `opened` with. A refusal goes back to the `input`, or, when the
- * field is gone, as when another page was opened, to a toast.
+ * What was typed, none when nobody did, a save of it in flight, why the last was refused until more is typed, and how to
+ * start one, which closes the field once stored. A refusal goes back to the `input`, or, when the field is gone, as when
+ * another page was opened, to a toast.
  */
-function useSave(task: FieldProps["task"], description: string, onClose: () => void) {
-  const [opened] = useState(() => onOneLine(description));
+function useSave(task: FieldProps["task"], onClose: () => void) {
   const say = useSay();
   const mounted = useMounted();
   const input = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   useLayoutEffect(() => {
@@ -126,15 +126,10 @@ function useSave(task: FieldProps["task"], description: string, onClose: () => v
       input.current?.focus();
     }
   }, [refusal]);
-  const save = async (text: string) => {
-    // The description may have changed elsewhere since, which a field nobody typed in must not take back.
-    if (text === opened) {
-      onClose();
-      return;
-    }
+  const save = async () => {
     setSaving(true);
     setRefusal(undefined);
-    const saved = await saveDescription(task, text);
+    const saved = await saveDescription(task, typed?.trim());
     setSaving(false);
     if ("refusal" in saved) {
       if (mounted.current) {
@@ -149,10 +144,11 @@ function useSave(task: FieldProps["task"], description: string, onClose: () => v
     }
     onClose();
   };
-  const forget = () => {
+  const type = (text: string) => {
+    setTyped(text);
     setRefusal(undefined);
   };
-  return { input, opened, saving, refusal, save: (text: string) => void save(text), forget };
+  return { input, typed, type, saving, refusal, save: () => void save() };
 }
 
 const buttons = ({ off, saving, onClose }: { off: boolean; saving: boolean; onClose: () => void }) => (

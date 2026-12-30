@@ -5,7 +5,7 @@ import { type DraftState, draftState, writeFiles } from "../../draft/store.js";
 import { writeFailure } from "../../draft/words.js";
 import { descriptionOf, setDescription } from "../../manifest/description.js";
 
-/** What came of a save: what the toast says, none when the file held the description already, or why nothing was saved. */
+/** What came of a save: what the toast says, none when there was nothing to write, or why nothing was saved. */
 export type Saved = { readonly news: string | undefined } | { readonly refusal: string };
 
 interface Task {
@@ -23,11 +23,15 @@ const refusals = {
 export const onOneLine = (description: string) => description.replaceAll(/\s*\n\s*/g, " ").trim();
 
 /**
- * Write `description` into the `task.yaml` of `task`, in the draft, as Published's files and the draft stand now. It is
- * refused when the draft changed while the files were read, whose texts may then be of another commit; and beside a
- * change still to store, which could be to the same file and would replace this one.
+ * Write the description `typed` into the `task.yaml` of `task`, in the draft, as Published's files and the draft stand
+ * now; nothing when nobody typed, since the file may hold another by now, which must not be taken back. It is refused
+ * when the draft changed while the files were read, whose texts may then be of another commit; and beside a change still
+ * to store, which could be to the same file and would replace this one.
  */
-export async function saveDescription(task: Task, description: string): Promise<Saved> {
+export async function saveDescription(task: Task, typed: string | undefined): Promise<Saved> {
+  if (typed === undefined) {
+    return { news: undefined };
+  }
   const before = draftState();
   let published: string | undefined;
   try {
@@ -40,7 +44,7 @@ export async function saveDescription(task: Task, description: string): Promise<
     return { refusal: refusals.waiting };
   }
   return draft.version === before.version && draft.base === before.base
-    ? writeDescription(task, draft, published, description)
+    ? writeDescription(task, draft, published, typed)
     : { refusal: refusals.changed };
 }
 

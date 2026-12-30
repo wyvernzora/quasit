@@ -288,12 +288,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   as it is while the workspace is busy. The field says the description was not changed; the server's
   draft holds it, and the revert waits to be sent again. A fix would word that case for what is
   stored.
-- **A description typed back to what the header shows is not saved.** A field that holds the text it
-  opened with only closes, so that a field nobody typed in takes back nothing. The header can show
-  an older text than the file holds: after a save whose answer was lost, or until the list of tasks
-  has been read again. Typing that older text back and saving then closes the field without a
-  request or a word, and the draft keeps the newer one. Typing any other text first, or reverting
-  the task, gets around it. A fix would compare with the file once it has been read.
 - **A cancelled replay goes on running on the server.** The server cannot stop a run, so cancelling
   the replay of a saved case in the page only stops watching it. Cancelling and starting again
   several times leaves several runs going at once, and the server has no cap on them. Each keeps

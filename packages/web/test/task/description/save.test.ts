@@ -33,7 +33,7 @@ async function page(overlay: Readonly<Record<string, string | null>> = {}) {
   const store = await import("../../../src/draft/store.js");
   const { saveDescription } = await import("../../../src/task/description/save.js");
   await store.loadDraft();
-  return { ...store, save: (description: string) => saveDescription({ name: "x", path: "tasks/x" }, description) };
+  return { ...store, save: (typed?: string) => saveDescription({ name: "x", path: "tasks/x" }, typed) };
 }
 
 test("a description is saved over Published's file in one write, which starts the draft", async () => {
@@ -167,6 +167,13 @@ test("a description is not saved into a file the draft deletes", async () => {
   expect(await save("New words")).toEqual({
     refusal: "The draft deletes this task.yaml, so its description cannot be changed.",
   });
+  expect(server.puts).toHaveLength(0);
+});
+
+test("a field nobody typed in asks for nothing and writes nothing", async () => {
+  const { save } = await page({ [path]: changed });
+  answerFiles = () => expect.fail("the files were read");
+  expect(await save()).toEqual({ news: undefined });
   expect(server.puts).toHaveLength(0);
 });
 
