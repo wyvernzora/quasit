@@ -1,5 +1,6 @@
 import type { GetWorkflowsInput, WorkflowStatus, WorkflowStatusString } from "@dbos-inc/dbos-sdk";
 
+import { guarded } from "../../store/failure.js";
 import type { postgresInterruptionStore, RunInterruption } from "../../store/interruptions/store.js";
 import { metadataOfRuns, type RunAttributes, type RunLibrary, type RunRecord, runRecord } from "../records.js";
 
@@ -58,17 +59,20 @@ export async function readRunPage(
   { library, interruptions }: RunMetadataSources,
   { limit, attributes, statuses, after }: RunPageQuery,
 ): Promise<RunMetadataPage> {
-  const list: List = selection =>
+  // Asynchronous, so that a source that throws at once fails as one that rejects.
+  const ask = async (selection: Parameters<List>[0]) =>
     library.listWorkflows({
       ...metadataOfRuns,
       ...(attributes && { attributes }),
       ...(statuses && { status: [...statuses] }),
       ...selection,
     });
+  const marksOf = async (ids: readonly string[]) => interruptions.readMany(ids);
+  const list: List = selection => guarded(ask(selection));
   const found = (await listAfter(list, limit + 1, after)).sort(newerFirst);
   const page = found.slice(0, limit);
   const own = page.filter(isOwnRun);
-  const marks = await interruptions.readMany(own.map(run => run.workflowID));
+  const marks = await guarded(marksOf(own.map(run => run.workflowID)));
   const runs = own.map(run => runMetadata(run, marks.get(run.workflowID)));
   const last = page.at(-1);
   return { runs, ...(found.length > limit && last && { next: { createdAt: last.createdAt, id: last.workflowID } }) };

@@ -28,6 +28,8 @@ const early = 1_700_000_000_000;
 const middle = early + 1;
 const late = early + 2;
 
+const refusal = new Error("connect 10.0.0.1 as admin");
+
 const tooMany = `More than ${String(mostRunsInMillisecond)} runs were created in one millisecond`;
 
 withPostgres("a page of durable runs without their content", url => {
@@ -254,6 +256,20 @@ withPostgres("a page of durable runs without their content", url => {
     // Neither misses a run, whichever of the millisecond the library lists.
     expect((await idsOf({ limit: 1 })).ids).toEqual(["before"]);
     expect((await idsOf({ limit: 1, after: { createdAt: middle - 1, id: "z" } })).ids).toEqual(["after"]);
+  });
+
+  it.each<{ how: string; fail: () => Promise<never> }>([
+    { how: "rejects", fail: () => Promise.reject(refusal) },
+    {
+      how: "throws at once",
+      fail: () => {
+        throw refusal;
+      },
+    },
+  ])("fails as unavailable without the database's own words when the listing $how", async ({ fail }) => {
+    const sources = { ...recorded().sources, library: { listWorkflows: fail } };
+    const failed = readRunPage(sources, { limit: 1 });
+    await expect(failed).rejects.toMatchObject({ code: "unavailable", message: "Database request failed" });
   });
 
   it("says that runs follow, also when some leave the listing while the page is read", async () => {
