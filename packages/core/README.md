@@ -345,7 +345,7 @@ does not use it, and its runs are recorded only as described under [run history]
 The host implements `Journal`, which stores what `record` is given and names each step.
 
 ```ts
-const { result, settled } = evaluateRun(
+const { response, result, settled } = evaluateRun(
   { tasks, drivers, tools, policy },
   { task: 'classifier', input },
   journal,
@@ -410,8 +410,8 @@ A later evaluation with a `clock` goes on with the time of what is saved and ren
 - A task whose `enter` is the last that is saved of it has its driver opened only if any of that time is left.
   One whose `enter` says that it had no time then never has it opened again.
 - A task that goes on over what is saved without another saved position being matched is stopped with
-  `timeout`, so one that had used up its time ends that way again. Its own limit is counted for that from its
-  `enter` and again once its driver is opened, and whether a position was matched is looked at once per limit.
+  `timeout`. Its own limit is counted for that from its `enter` and again once its driver is opened, and
+  whether a position was matched is looked at once per limit.
   So the stop comes between one and two limits after the last match, or after the task was entered again or
   its driver was opened where that is later: with a limit of 100 ms, a match at 10 ms and nothing after it, at
   200 ms. A driver may allow less: the TypeScript driver gives a task's code its limit only once, so all that is
@@ -423,8 +423,8 @@ Without a `clock`, a task's time is counted as the served engine does: from when
 once its driver is opened. So is that of a task whose `enter` an earlier attempt saved.
 
 A task gets an output as its JSON text would give it, so no two places in it are one object, but with
-the sign of each zero. A driver must not change an output or an error after handing it to the engine;
-one that does can make a repeated evaluation differ from the first.
+the sign of each zero. An output is copied and the code of an error is read as the engine gets them from a
+driver, so a driver that changes either later changes nothing of how its task ended.
 
 A repeated evaluation keeps these promises:
 
@@ -492,9 +492,24 @@ A task's deadline aborts its signal, and so does going over its `maxBytes`, `max
 where `maxConcurrency` is 0, and a call whose input is over its target's own `maxBytes` are refused,
 and the task goes on.
 
-After such a stop, the evaluation waits for what was running to end. A driver or a tool that ignores
-its signal therefore holds its caller, `result` and `settled` until it ends, a nested task's caller
-included. The host's own limit on a run is what ends such a run.
+An evaluation tells three things apart:
+
+- `response` is what whoever waits for the run may hear first. It ends as `result` does, or before that
+  with `timeout` as soon as the root's time is over while the root still goes on, whatever holds its driver or
+  its calls. That is not the run's outcome, since the journal can still fail or differ. Nothing may be
+  stored, released or taken up on it.
+- `result` is the run's outcome. It settles once the root's close is recorded and all that is saved was
+  matched. A difference from the journal or a failure of it is that outcome also after a notice of the end of
+  the time, and the first of them is kept whatever comes after it.
+- `settled` resolves once every driver has ended and was disposed and no tool runs any more.
+
+The root is closed once it has returned, failed or been stopped and all its calls have ended. Those that
+never began end without an effect, in the order they were issued, and one that was refused keeps its refusal.
+An output or a failure that came in time stays the outcome, also when the calls, the close or the driver's
+disposal end after the root's time. The close does not wait for the root's driver, so one that ignores its
+signal holds `settled` and not `result`. A called task does wait for its driver. One whose driver ignores its
+signal therefore holds its caller, `result` and `settled` until it ends, and so does a tool that ignores its
+own. The host's own limit on a run is what ends such a run.
 
 A host keeps what its tools and its journal use open until `settled` resolves, and what its journal
 uses also until the journal's own writes have ended. When the signal, a difference or the journal
@@ -508,10 +523,10 @@ It does not promise more than that:
   [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
-- What stopped a task is not recorded, so a deadline is not replayed at the same place. A task whose close is
-  saved and that its time had stopped can go on further when it is run again, or not get as far where it takes
-  longer than its whole limit between two saved positions, or a TypeScript task for all of them. The
-  evaluation stops with a `ReplayError` if that leads elsewhere than what is saved, and makes nothing new.
+- Of a deadline only the close of the task that it ended is recorded, not when that was. A repeated evaluation
+  has no clock for what is saved and compares it step by step. One that meets a saved end by time, a call that
+  was cancelled before its turn or a call that was refused for time is not sure to take the same way. If it
+  takes another, it stops with a `ReplayError` and makes nothing new.
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.
