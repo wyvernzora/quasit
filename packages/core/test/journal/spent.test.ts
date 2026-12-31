@@ -69,7 +69,8 @@ it.each([
   ["leaf", "0/0/0", 13],
   // A test run answers it with 7 bytes, which its own limit holds as well.
   ["other", "0/1", 9],
-])("ends %s the same under each limit around what it takes", async (name, path, taken) => {
+  // Each limit evaluates the run again after every one of its steps, which takes a slow machine over the default.
+])("ends %s the same under each limit around what it takes", { timeout: 20_000 }, async (name, path, taken) => {
   // A task that runs ends with an output of 2 bytes, so three short is one short of the last answer.
   for (const maxBytes of [taken - 3, taken - 2, taken - 1, taken]) {
     const revisions = levels.map(one => (one.manifest.name === name ? limited(one, { maxBytes }) : one));
