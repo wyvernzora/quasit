@@ -13,7 +13,7 @@ export interface SubjectTask extends SavedTask {
   readonly product: Digest | null;
   /**
    * The tasks that its bindings lead to, by the links that are stored with the version, also those that the snapshot
-   * does not have. The server reads them itself, from bytes that it compares with the digest. Null if it cannot.
+   * does not have. The server reads them itself, from bytes that it compares with the digest. Null if it cannot, or has not yet.
    */
   readonly calls: readonly ObjectId[] | null;
 }
