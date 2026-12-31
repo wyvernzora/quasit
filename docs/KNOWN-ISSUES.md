@@ -942,3 +942,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   not known, or a task that is not text, kept on the run (`run.ts`). The code is right in each.
   Nothing serves these summaries yet. A fix would add those rows to the tables of the three test
   files.
+- **The tests of lease acquisitions leave three things open.** With `FOR UPDATE` made `FOR SHARE`
+  where a check or a release locks its rows (`packages/server/src/store/leases/acquisition.ts`), every
+  test in `packages/server/test/store/leases/acquisition.test.ts` passes, although two releases of one
+  key at once could then deadlock. On a database whose collation is `C`, the test of the lock order
+  passes without `COLLATE "C"`, since the two orders are then the same. And that test fails through a
+  refused lock of the database, not through its assertion, and leaves a rejection unhandled when it
+  does. The code is right in each. A fix would add two releases at once, create the test database with
+  another collation, and await the waiting statement.
