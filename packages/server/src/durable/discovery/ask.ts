@@ -1,20 +1,21 @@
-import { type HostTool, sourceTools } from "@quasit/core";
+import { type HostTool, sourceTools, type ToolSource } from "@quasit/core";
 
 import type { ConnectionHolder } from "../../connections/holder.js";
 import type { Lease } from "../../connections/lease.js";
 import type { SourcePin } from "../frames/kinds.js";
 
-/** What the source of a held connection lists now, as a run may bind it. Rejects when any tool of it is amiss. */
-export async function listTools(
-  { sources }: Lease,
-  name: string,
-  signal: AbortSignal,
-): Promise<ReadonlyMap<string, HostTool>> {
-  const source = sources.find(held => held.name === name);
-  if (!source) {
-    throw new Error("The connection has no source");
-  }
-  return sourceTools(name, await source.list(signal));
+/**
+ * The source of that name among those that are held. Found before the last look at a call's time, not after. A held
+ * source is an object that a driver of this server made, with `name` and `list` as plain properties that do not change.
+ */
+export const heldSource = ({ sources }: Pick<Lease, "sources">, name: string) =>
+  sources.find(held => held.name === name);
+
+/** What a held source lists now, as a run may bind it. Rejects when any tool of it is amiss. */
+export async function listTools(source: ToolSource, signal: AbortSignal): Promise<ReadonlyMap<string, HostTool>> {
+  // Nothing but this call of the driver follows the last look at a call's time.
+  const listed = await source.list(signal);
+  return sourceTools(source.name, listed);
 }
 
 export interface Asking {
@@ -33,11 +34,12 @@ export async function askSource({ name, identity }: SourcePin, { connections, st
     return undefined;
   }
   const lease = connections.acquire();
-  if (lease.identity(name) !== identity || isOver()) {
+  const source = lease.identity(name) === identity ? heldSource(lease, name) : undefined;
+  if (!source || isOver()) {
     lease.release();
     return undefined;
   }
-  const listing = listTools(lease, name, stop).finally(lease.release);
+  const listing = listTools(source, stop).finally(lease.release);
   late.add(listing);
   try {
     const tools = await Promise.race([listing, whenAborted(stop)]);

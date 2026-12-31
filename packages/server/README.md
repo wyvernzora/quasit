@@ -710,9 +710,11 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   and still applied when the list is there. A new value of a secret is used from the next call on. A call
   that is refused for any of this fails with `Tool unavailable or no longer permitted`, which its task can
   catch, and stays refused when the run is taken up again.
-- **The run's time** is looked at again for each new call, and so is whether the run was stopped: just before
-  the connection is taken, just before its source is asked and just before the tool begins. A call that finds
-  the time over begins nothing more, and the run [ends as `timeout`](#evaluated-runs).
+- **The time** of the run is looked at again for each new call, and so are that of the task which makes it and
+  whether either was stopped: just before the connection is taken, just before its source is asked and just
+  before the tool begins, though the process was too busy to stop the task. A call that finds a time over
+  begins nothing more. If that is the run's, the run [ends as `timeout`](#evaluated-runs). If it is the task's
+  alone, the task does, and its caller goes on.
 - **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
   empty store of its own. It still asks each source for its tools, as any run does.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each

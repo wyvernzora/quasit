@@ -18,7 +18,7 @@ import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
 import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
 
-import { listTools } from "./ask.js";
+import { heldSource, listTools } from "./ask.js";
 import { unavailable } from "./sources.js";
 
 export interface Dispatching {
@@ -40,6 +40,8 @@ interface Call extends Edge {
   readonly recorded: StoredTool;
   readonly input: JsonObject;
   readonly signal: AbortSignal;
+  /** Throws once the task that calls was stopped or its own time is over, also before `signal` tells. */
+  readonly refuseStopped: () => void;
 }
 
 /**
@@ -52,7 +54,10 @@ export function liveCalls(given: Dispatching): EdgeDecorator {
   return (caller, binding, tool) => {
     const run = own.has(binding.target) ? callOwn : callSource;
     const edge = { caller, binding, recorded: storedTool(tool) };
-    return { ...tool, execute: (input, signal) => run(dispatching, { ...edge, input, signal }) };
+    return {
+      ...tool,
+      execute: (input, signal, refuseStopped) => run(dispatching, { ...edge, input, signal, refuseStopped }),
+    };
   };
 }
 
@@ -83,11 +88,12 @@ async function callSource(dispatching: Dispatching, call: Call) {
 async function callHeld(dispatching: Dispatching, call: Call, { name, identity }: SourcePin) {
   const lease = dispatching.connections.acquire();
   try {
-    if (identity === null || lease.identity(name) !== identity) {
+    const source = identity !== null && lease.identity(name) === identity ? heldSource(lease, name) : undefined;
+    if (!source) {
       throw unavailable();
     }
     refuseEnded(dispatching, call);
-    const tools = await listTools(lease, name, call.signal).catch(() => {
+    const tools = await listTools(source, call.signal).catch(() => {
       throw unavailable();
     });
     // Again, since the run, the settings and the policy can have changed while the source answered.
@@ -116,12 +122,14 @@ function isGranted(policy: ToolPolicy, call: Call) {
 }
 
 /**
- * Refuse a call that nobody waits for any more or whose run's time is over. It comes right before anything goes out for
- * the call, since a policy or a connection can take time or close the runs.
+ * Refuse a call that nobody waits for any more, or once the time of its run or of the task that makes it is over. It
+ * comes right before anything goes out for the call, since a policy or a connection can take time or close the runs. A
+ * task whose own time is over ends alone, so this does not stop the run.
  */
-function refuseEnded({ clock }: Dispatching, { signal }: Call) {
+function refuseEnded({ clock }: Dispatching, { signal, refuseStopped }: Call) {
   signal.throwIfAborted();
   refuseOver(clock);
+  refuseStopped();
 }
 
 /** Execute the tool if it is what was recorded and the call may still begin. Nothing is awaited before that. */

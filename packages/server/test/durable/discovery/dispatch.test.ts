@@ -2,7 +2,14 @@ import { once } from "node:events";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { type HostTool, inMemoryKeyValueStore, type JsonObject, ToolError, type ToolPolicy } from "@quasit/core";
+import {
+  type HostTool,
+  inMemoryKeyValueStore,
+  type JsonObject,
+  ToolError,
+  type ToolPolicy,
+  type ToolSource,
+} from "@quasit/core";
 
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
@@ -41,13 +48,13 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
     stop,
     ...given,
   });
-  const call = (alias: string, signal = new AbortController().signal, input: JsonObject = { n: 1 }) => {
+  const call = (alias: string, signal = new AbortController().signal, refuseStopped: () => void = goesOn) => {
     const binding = root.manifest.tools?.find(tool => tool.alias === alias);
     if (!binding) {
       throw new Error("No such binding");
     }
     const recorded = reread(binding.target === "a/one" ? remote : own);
-    return decorate(root, binding, recorded).execute(input, signal, goesOn);
+    return decorate(root, binding, recorded).execute({ n: 1 }, signal, refuseStopped);
   };
   return { ...world, call, stop };
 }
@@ -282,21 +289,49 @@ it.each([
   expect(world.leases.released).toBe(world.leases.acquired);
 });
 
+/** The source, which tells when it is looked for among those that a lease holds. */
+const lookedUp = (source: ToolSource, passing: (what: string) => void): ToolSource => ({
+  list: signal => {
+    passing("list");
+    return source.list(signal);
+  },
+  get name() {
+    passing("lookup");
+    return source.name;
+  },
+});
+
+it("a call reads the name of its source again only once the source was asked", async () => {
+  const asked: string[] = [];
+  const telling = (what: string) => {
+    asked.push(what);
+  };
+  const acquire = () => {
+    const lease = world.connections.acquire();
+    return { ...lease, sources: lease.sources.map(source => lookedUp(source, telling)) };
+  };
+  const world = calling(toolOf("a/one"), { connections: { acquire } });
+  await world.call("a_one");
+  expect(asked).toEqual(["lookup", "list", "lookup"]);
+});
+
 const spots = [
   { alias: "own_read", during: "checkOwner", nth: 1, leases: 0, requests: [] },
   { alias: "own_read", during: "policy", nth: 1, leases: 0, requests: [] },
   { alias: "a_one", during: "checkOwner", nth: 1, leases: 0, requests: [] },
   { alias: "a_one", during: "policy", nth: 1, leases: 0, requests: [] },
   { alias: "a_one", during: "acquire", nth: 1, leases: 1, requests: [] },
+  { alias: "a_one", during: "lookup", nth: 1, leases: 1, requests: [] },
   { alias: "a_one", during: "checkOwner", nth: 2, leases: 1, requests: [`list ${at}`] },
   { alias: "a_one", during: "policy", nth: 2, leases: 1, requests: [`list ${at}`] },
 ];
 
-it.each(spots.flatMap(spot => ["is over", "is stopped"].map(end => ({ ...spot, end }))))(
+it.each(spots.flatMap(spot => ["is over", "is stopped", "goes on without its task"].map(end => ({ ...spot, end }))))(
   "a call by $alias whose run $end during $during number $nth sends nothing more",
   async ({ alias, during, nth, leases, requests, end }) => {
     onTestFinished(runsTime.reset);
     const stopping = new AbortController();
+    let isTaskOver = false;
     const asked: string[] = [];
     const passing = (what: string) => {
       asked.push(what);
@@ -305,6 +340,8 @@ it.each(spots.flatMap(spot => ["is over", "is stopped"].map(end => ({ ...spot, e
       }
       if (end === "is over") {
         runsTime.block(600_000);
+      } else if (end === "goes on without its task") {
+        isTaskOver = true;
       } else {
         stopping.abort(new Error("stopped by the test"));
       }
@@ -319,13 +356,24 @@ it.each(spots.flatMap(spot => ["is over", "is stopped"].map(end => ({ ...spot, e
     };
     const acquire = () => {
       passing("acquire");
-      return world.connections.acquire();
+      const lease = world.connections.acquire();
+      return { ...lease, sources: lease.sources.map(source => lookedUp(source, passing)) };
     };
     const execute = vi.fn<HostTool["execute"]>();
     const given = { policy, checkOwner, connections: { acquire } };
     const world = calling(toolOf("a/one"), given, toolOf("own/read", { execute }));
-    const why = end === "is over" ? "The time of the run is over" : "stopped by the test";
-    await expect(world.call(alias, stopping.signal)).rejects.toThrow(why);
+    const refuseStopped = () => {
+      if (isTaskOver) {
+        throw new Error("The time of the task is over");
+      }
+    };
+    const why = {
+      "is over": "The time of the run is over",
+      "is stopped": "stopped by the test",
+      "goes on without its task": "The time of the task is over",
+    }[end];
+    await expect(world.call(alias, stopping.signal, refuseStopped)).rejects.toThrow(why);
+    expect(world.stop).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
     expect(world.requests).toEqual(requests);
     released(world, leases);
