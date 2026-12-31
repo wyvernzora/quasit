@@ -1138,3 +1138,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   artifact's version can be left out of the digest, with every case passing, since both formats give
   version 1. The code is right in each. A fix would add a case for each, the last with a format that
   gives two versions.
+- **A test of runs that end at their time limit can fail on a busy host.** The test "runs that call a
+  tool until their time is over all end as that, on a healthy database" in
+  `packages/server/test/durable/host/unanswered-owner.test.ts` starts sixteen runs with a limit of 1.5
+  seconds, and expects every run to have saved a call before the limit. On a host with a load of about
+  ninety, one run ended at its limit before it saved a call, and the test failed with "expected 4 to
+  be greater than 4". The run ended correctly. The test passed three times alone on the same tree. A
+  fix would wait for the first saved call of every run before the limit starts to matter, or would
+  raise the limit.
