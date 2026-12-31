@@ -9,6 +9,7 @@ import {
   type RunPageQuery,
   type RunPosition,
 } from "../../../dist/durable/history/metadata.js";
+import { listClassifiedRuns } from "../../../dist/durable/history/summary/list.js";
 import type { RunAttributes } from "../../../dist/durable/records.js";
 import { openDatabase, type RunsDatabase } from "../../../dist/durable/start-up/database.js";
 import { postgresInterruptionStore } from "../../../dist/store/interruptions/store.js";
@@ -253,6 +254,8 @@ withPostgres("a page of durable runs without their content", url => {
     await queue("one more", { at: middle });
     await expect(read({ limit: 2 })).rejects.toThrow(tooMany);
     await expect(read(inside)).rejects.toThrow(tooMany);
+    const facts = { db: pool, skips: { readMany: () => Promise.resolve(new Map<string, string>()) } };
+    await expect(listClassifiedRuns({ ...recorded().sources, ...facts }, { limit: 1 })).rejects.toThrow(tooMany);
     // Neither misses a run, whichever of the millisecond the library lists.
     expect((await idsOf({ limit: 1 })).ids).toEqual(["before"]);
     expect((await idsOf({ limit: 1, after: { createdAt: middle - 1, id: "z" } })).ids).toEqual(["after"]);
