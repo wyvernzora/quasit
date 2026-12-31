@@ -8,6 +8,11 @@ export interface SelectedMember extends Omit<PreparationRequest, "abi" | "author
   readonly snapshotId: string;
 }
 
+/** A selected member, and the ABI that it is prepared for. */
+export interface PreparedMember extends SelectedMember {
+  readonly abi: string;
+}
+
 type Damaged<Member> = { readonly [Field in keyof Member]: Member[Field] | null };
 
 /** A member whose version is gone has neither driver nor digest. */

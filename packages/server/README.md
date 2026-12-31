@@ -443,6 +443,44 @@ history cannot be written fails or is refused as with any history store, `GET /r
 At shutdown the database closes last, after the engine has drained and the connections have
 closed, so cancelled runs and notifications record their outcomes.
 
+## Preparation of saved tasks
+
+`src/saved/prepare/` turns a version of a task that is stored in Postgres into what a run executes, and
+keeps it. The server does not use it yet: nothing it serves saves tasks to Postgres.
+
+`PreparationCoordinator` is given `decide` of the stores, reads of the same database and `prepare` of a
+`TaskPreparer`, which compiles in a process of its own. `prepare` takes the ID of a snapshot and the IDs of
+tasks in it, or `all`, and answers for each what its version came to. It goes by that snapshot, whatever the
+draft is by then, and says nothing of whether the snapshot passed a check. IDs that the snapshot does not
+have are listed as `missing`, and a snapshot that is gone is `stale`.
+
+| Answer        | Meaning                                                                       | Stored                                 |
+| ------------- | ----------------------------------------------------------------------------- | -------------------------------------- |
+| `prepared`    | `readProduct` reads the product, and checks it.                               | The product, with its digest.          |
+| `refused`     | The author has to correct the source or the options.                          | The diagnostic.                        |
+| `busy`        | Another attempt has the version, or the process has another one.              | Nothing.                               |
+| `unavailable` | It is not known what the version comes to.                                    | The failure, if trying again can help. |
+| `damaged`     | What is stored cannot be read, or is not what the snapshot says.              | Nothing.                               |
+| `stale`       | The snapshot does not have the version any more, or the attempt was too late. | Nothing.                               |
+
+- An outcome is stored once for each version and ABI, in `quasit_task_outcome`, and never changed. A
+  version is prepared anew only for another ABI. A second result that differs rejects, and so
+  does a stored diagnostic that cannot be read.
+- An attempt claims its version in `quasit_task_attempt` before it reads it. The claim holds
+  for 60 seconds by the database's clock. While it does, the attempt can retire it and insert the outcome in
+  the same transaction, which holds the lock of the workspace, so nothing takes the version over in between.
+  The commit itself can come after the 60 seconds. An attempt that is later than that changes nothing,
+  whatever it has to report. It is told `stale`, or, if an outcome is stored by then, that outcome where
+  its own is the same, and it rejects where its own differs. No transaction is open while a version is prepared.
+- After a failure the version is tried again only when someone asks, a second later at the earliest and
+  then five. An attempt that never said how it ended counts as `abandoned` once its claim has run out.
+  The first decision on the version after that writes it down, so it stays so if the database's clock goes back.
+  `retryAt` says from when on, in the database's epoch milliseconds. The third failure in a row is the
+  last, whichever servers saw them: `isExhausted` is then true until `allowAgain` is called for the task.
+- A version over the limit of 32 MiB, or an ABI that the process does not know, is `unavailable` without
+  either. It is not counted, so whoever asks after the limit or the ABI has changed gets an attempt.
+- Both tables go with the version. They are created by `applyProductsSchema`, which start-up does not call.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps

@@ -14,6 +14,9 @@ export type OutcomeContent =
   | { readonly product: Uint8Array; readonly productDigest: Digest; readonly diagnostic: null }
   | { readonly product: null; readonly productDigest: null; readonly diagnostic: Uint8Array };
 
+/** Which outcome it is, without the bytes of a product. */
+export type OutcomeFacts = { readonly [Field in "productDigest" | "diagnostic"]: OutcomeContent[Field] };
+
 /** As many as the table takes, far more than a diagnostic has. */
 const maxDiagnosticBytes = 64 * 1024;
 
