@@ -1065,6 +1065,54 @@ first. `src/durable/cancellation/` decides that in the database. Nothing uses it
 - `refuseRequested` fails for a run that anybody asked to cancel, and also if the database cannot tell.
   It is for right before an action, since the pass may not have come to the run yet.
 
+### Lists and statistics
+
+`src/durable/history/summary/` lists the durable runs and counts them. Nothing serves it yet. It reads the
+runs of this application on every queue and of every epoch, and leaves out a workflow that names no
+application. It never reads an input, a result, a saved step or a stored task.
+
+What a run came to is decided in one place, `classify`, from the status that the library has of it and from
+what is recorded beside it by its ID:
+
+| The library's status                      | Recorded beside it          | The run is shown as                        |
+| ----------------------------------------- | --------------------------- | ------------------------------------------ |
+| `ENQUEUED`, `DELAYED`                     |                             | `queued`                                   |
+| `PENDING`                                 |                             | `running`                                  |
+| `PENDING`                                 | the mark of an interruption | `stopping`                                 |
+| `SUCCESS`                                 |                             | `succeeded`                                |
+| `SUCCESS`                                 | why it was skipped          | `skipped`, with that reason                |
+| `ERROR`, `MAX_RECOVERY_ATTEMPTS_EXCEEDED` |                             | `failed`                                   |
+| `ERROR`, `MAX_RECOVERY_ATTEMPTS_EXCEEDED` | the mark of an interruption | `interrupted`                              |
+| `CANCELLED`                               | a `confirmed` request       | `cancelled`                                |
+| `CANCELLED`                               | any other request, or none  | `failed`, with the cause `stopped_unknown` |
+| any other                                 |                             | `blocked`                                  |
+
+- No status says that what the run was doing has stopped. Nothing stored proves that a deadline ended a run,
+  so a run that the library cancelled at its deadline is `stopped_unknown` too.
+- Why runs were skipped comes from a source that the caller gives, since nothing skips a run yet.
+- If any of this cannot be read, the answer fails as `unavailable`. A run is never classified without it.
+
+`listClassifiedRuns` answers the runs that match a filter, newest first and then by ID. The database leaves out
+what cannot match, and the rest is filtered once it is classified. By default it reads up to 10 pages of 100
+runs for one answer. If that does not fill it, `missing` says how many runs it is short of its limit, and
+`next` where to read on, also when it has found none. `next` is a place and not a run, so the run there may be
+deleted. The answer fails if a page ends or starts in a millisecond of which the database has more than 1,000
+rows left, since one could be missed. These are the rows that it did not leave out, those that name no
+application included, and not the runs that match: a list of `blocked` runs fails over 1,001 successes of one
+millisecond.
+
+An answer is no snapshot, and neither are the pages after each other. Each run is shown as it was when it was
+read. One that is created, or whose creation is committed, while the list is read may be answered or not. None is
+passed over that was there from the start and still matches when its page is read, and none is answered twice.
+
+`readClassifiedStats` counts in one pass, up to the instant that it is given, the runs created in the window
+and in the one before. Each window has its start and not its end. It also counts as active every
+unfinished run, however old, and one created at that instant or later too. The exception is a run from before
+both windows whose status this release of the library does not know, which is not counted as active unless
+it is on the page that crosses into that time. A run counts once, as it was when it was read, and one whose
+end the library did not record has no duration. By default it reads up to 1,000 pages of 1,000 runs, and fails
+with `limit` if there are more, since a part would pass for a total.
+
 ### Held runs
 
 A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
