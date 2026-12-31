@@ -580,13 +580,21 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   are asked has that `timeout` as its first step, the check of the owner before them included. When that time
   was first counted is read before the saved steps, and tried again as the saved steps are. The line of a
   run that waits for it says `run waiting for its time` with the code `run_time_timeout`.
-- Once that time is over a run whose tasks have begun ends as `timeout`, whatever they catch or return, and
-  also when it is taken up only then. As soon as the process notices, further records are refused and the
-  tasks and tools are stopped. A busy process notices late. What its tasks record until then is still stored,
-  the late result of a tool and the root's close included, and so is a record that is being written just then,
-  but the run ends as `timeout` all the same. An attempt that was stopped before for another reason ends for
-  that one, and one that differs from its journal or meets a failure of the database says so. So does one
-  that finds that asking the sources had failed in time.
+- Once that time is over, a root that still goes on is stopped and ends as `timeout`, whatever it catches or
+  returns after that, and so does the run. A busy process notices late. A root that had answered or failed in
+  time keeps that, however long its calls and its driver then take to end. What the stop makes of its
+  calls is recorded, and so is the root's close, and only that close as it is recorded says what the run came
+  to. So a run that differs from its journal, meets a failure of the database or is found to be another
+  execution's says so after its time as well. An attempt that was stopped for another reason ends for that
+  one. The run itself ends only once its tasks and tools have stopped, also when its root was closed long
+  before.
+- A run that is taken up only after its time is compared with what it saved first, and makes nothing new. If its
+  root still goes on after that, it ends as `timeout`. One that finds that asking its sources had failed in time
+  says so.
+- A run whose root was closed as the runs began to close, but had not stopped yet, is left pending as any other
+  run under way.
+- A run in which a task had ended by time is not sure to take the same way when it is evaluated again, as
+  [core](../core/README.md#evaluating-a-run-against-a-journal) says. If it takes another, it ends as `internal`.
 - A task records when it has its turn, and until when it may run, also if it is stopped before its
   driver is opened. It records neither if it was refused, if its input breaks its contract, if a test
   run answered it, if it was cancelled before its turn, or if it could not start, because its limit is
