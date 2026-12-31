@@ -645,6 +645,45 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and `takeAttempt` accepts any attempt number that it has not seen. A close without attempts followed
   by one that lists attempt 0 leaves the run complete, though the first said there were none. Nothing
   uses the tree yet. A fix would compare the lists of attempts of two closes.
+- **The key-value store on the lock session reads its clock before its statement has its turn.**
+  `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its
+  own queue starts an operation. On the lock session the statement then waits behind a decision, for
+  up to the limit of that decision, so a read can return an entry that expired while it waited.
+  Nothing sets a time-to-live through `lockedKeyValues` today. A fix would give the store its turn on
+  the session before it reads the clock.
+- **An operation of several slow statements can cost the server its lock.** Once an operation of a
+  decision has failed or its limit has passed, what it started has the driver's timeout of one
+  statement to end, and then the session is given up (`#drain` in
+  `packages/server/src/store/lock/decision.ts`). An operation whose statements are each slow after
+  that point, such as an enqueue of the DBOS SDK with two slow inserts, runs longer than that though
+  nothing is stuck, and the server then stops. Work that throws while an operation of it never ends
+  does not start that time: it is held until the limit and then that timeout are over, about ten
+  seconds with the defaults, and the session's queue waits behind it. A caller that waits in the
+  session's queue has no limit of its own either. A fix would count the bound for each statement of
+  the operation, and from a throw of the work.
+- **A database URL with an empty `query_timeout` takes away the bound on a statement that is not
+  answered.** The parameters of the URL replace the ones that `connectionConfig` in
+  `packages/server/src/store/open/postgres.ts` sets, and the driver takes `?query_timeout=` as none.
+  The server opens. A statement on the lock session that is never answered, a ROLLBACK included, then
+  has no end, and its decision, `lost` and `close()` wait with it. And `answerTimeoutMs` in
+  `packages/server/src/store/lock/decision.ts` reads zero, so a decision that passes its limit gives
+  up a healthy session at once and the server stops. A value that is no number fails at opening, and a
+  URL without the parameter is safe. A fix would refuse a `query_timeout` in the URL that is not a
+  positive number when the database is opened.
+- **SQL that raises a code of a lost session as an ordinary error costs the server its lock.**
+  `leavesSessionUnfit` in `packages/server/src/store/lock/decision.ts` tells a session that the server
+  ended by its code (class `57P`, `25P03`, `25P04`), since the driver gives the severity only in the
+  server's language. A statement such as `RAISE EXCEPTION USING ERRCODE = '57P01'` fails with the same
+  code while the session lives, and the session is given up all the same. Nothing is written wrongly
+  and the server stops. No statement of the server raises such a code. A fix would need a severity
+  that does not depend on the language, which the driver does not pass on.
+- **A lock session that a pooler ends with an unusual code during a close is not reported as lost.** A
+  statement outside a decision that fails with a code of class `57P`, or with `25P03` or `25P04`,
+  gives the session up where it fails (`leavesSessionUnfit` in
+  `packages/server/src/store/lock/decision.ts`). A pooler that ends the session with another code,
+  such as `08P01`, fails the statement first, and the driver's event comes after `close()` has stopped
+  counting the end as a loss. The write is still reported as failed. Without a close under way the
+  loss is reported. A fix would probe the session before the close stops counting.
 
 ## Console
 
@@ -1411,3 +1450,17 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   expression in `tree.test.ts` reaches the total of a call; and spaces in a recorded input collapsed,
   since `test/support/markup.ts` collapses them too. The code is right in each. A fix would be the
   tests of the screen that first uses these views, with one case for each.
+- **A commit that failed but is reported as done passes the test of a loss during the commit.** "is
+  whole or absent for the next owner from its first read, when lost during the commit" in
+  `packages/server/test/durable/admission/lock-loss.test.ts` compares what is stored with the outcome,
+  but the COMMIT wins its race with the end of the session on nearly every run, so a decision that
+  returns after a failed COMMIT still passes. The test of a COMMIT that is not answered catches that
+  fault. A fix would end the session before the COMMIT is sent.
+- **Two tests of the lock session do not fail by what they are named for.** In
+  `packages/server/test/durable/admission/lock-queue.test.ts`, "keeps the session when the server
+  cancels a statement that outlasts the limit and that nothing waits for" still passes when its
+  statement ends well after half a second instead of being cancelled, since it does not look at how
+  the statement ended. And "gives up a session on which a statement was not answered, with all that
+  waited for it" fails only by the test's own time limit of thirty seconds when the session is not
+  given up, since it waits for `lost` before it asserts. The code is right in both. A fix would assert
+  the cancellation's code in the first and what the waiting statement got before `lost` in the second.
