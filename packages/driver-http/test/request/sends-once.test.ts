@@ -37,7 +37,7 @@ describe.each([
     const call = (path: string) => tool.execute({ method, path, ...content }, signal());
     const answered = { status: 200, json: { id: 7, open: true } };
     await expect(call("/before")).resolves.toEqual(answered);
-    // Node's fetch frees a connection for the next request in an immediate of its own, set before this one.
+    // The client frees a connection for the next request in an immediate of its own, set before this one.
     await setImmediate();
     const error = await call("/lost").catch((caught: unknown) => caught);
     expect(received.map(request => request.url)).toEqual(["/before", "/lost"]);

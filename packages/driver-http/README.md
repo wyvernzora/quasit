@@ -91,6 +91,12 @@ The resolved URL is then checked again for origin, base path, query and fragment
 - The response body is capped at 1 MiB (1,048,576 bytes), whatever the run's byte budget.
   Reading stops and the call fails as soon as the cap is passed. The cap applies after content
   decoding.
-- The tool passes its abort signal to `fetch`, which covers the request and the body read.
+- The tool passes its abort signal to the client, which covers the request and the body read.
   A network failure or abort fails the call.
-- Each call sends one request. There are no retries, caching or timeouts beyond the run's.
+- Each call sends one request, whatever its method and whatever comes back: nothing sends it again
+  after a lost reply or a `421 Misdirected Request`, which is a result like any other status. There
+  are no retries and no caching. The run's deadline is the only time limit, except that a connection
+  that is not made in 10 seconds fails the call.
+- The tool sends over the [sender](../connections/README.md#sending-a-request) of its connection. A
+  response body that breaks off before the end its framing or its compression declares fails the call.
+- Closing the connection waits for the requests in flight. A later call fails and sends nothing.

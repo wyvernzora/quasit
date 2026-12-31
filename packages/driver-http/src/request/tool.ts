@@ -1,5 +1,5 @@
 import { compileSchema, ToolError, type HostTool, type JsonObject } from "@quasit/core";
-import type { Credential } from "@quasit/connections";
+import type { Credential, OutgoingRequest, Sender } from "@quasit/connections";
 
 import { readResponse } from "./response.js";
 import { requestContract } from "./contract.js";
@@ -20,7 +20,7 @@ interface RequestInput {
  * fix its request is reported to it. Redirects are returned so the credential never follows one, and the task
  * cannot set any header.
  */
-export function requestTool(connection: string, base: URL, auth: Credential | undefined): HostTool {
+export function requestTool(connection: string, base: URL, auth: Credential | undefined, sender: Sender): HostTool {
   const contract = requestContract(connection);
   const valid = compileSchema(contract.input, "/input");
   async function execute(input: JsonObject, signal: AbortSignal) {
@@ -29,10 +29,10 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     }
     const { method, path, query, body } = input as unknown as RequestInput;
     const url = requestUrl(base, path, query);
-    const init = requestInit(method, body, auth, signal);
+    const outgoing = outgoingRequest(method, body, auth, signal);
     let response: Response;
     try {
-      response = await fetch(url, init);
+      response = await sender.send(url, outgoing);
     } catch {
       throw new Error("Request failed for " + contract.name);
     }
@@ -52,14 +52,19 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
   return { contract, driver: "http", execute };
 }
 
-function requestInit(method: string, body: unknown, auth: Credential | undefined, signal: AbortSignal): RequestInit {
+function outgoingRequest(
+  method: string,
+  body: unknown,
+  auth: Credential | undefined,
+  signal: AbortSignal,
+): OutgoingRequest {
   if (body !== undefined && (method === "GET" || method === "HEAD")) {
     throw new ToolError(method + " takes no body. Send its data in the query.");
   }
-  const headers: Record<string, string> = auth ? { [auth.header]: auth.secret } : {};
-  if (body !== undefined) {
-    headers["content-type"] = "application/json";
+  const headers = new Headers(auth && { [auth.header]: auth.secret });
+  if (body === undefined) {
+    return { method, headers, signal };
   }
-  const payload = body === undefined ? {} : { body: JSON.stringify(body) };
-  return { method, headers, redirect: "manual", signal, ...payload };
+  headers.set("content-type", "application/json");
+  return { method, headers, body: JSON.stringify(body), signal };
 }
