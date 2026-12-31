@@ -33,7 +33,10 @@ it("an envelope of the earlier version does not open", async () => {
 
 it("the largest input takes half of the largest envelope, and one byte more in all is refused", async () => {
   expect(maxEnvelopeBytes).toBe(2 * 67_108_864);
-  const planned = (text: string) => ({ ...body, test: { live: [], answers: { a: [{ output: { text } }] } } });
+  const planned = (text: string) => ({
+    ...body,
+    test: { live: [], answers: { a: [{ output: { text } }] }, modelGrants: [] },
+  });
   const left = maxEnvelopeBytes - Buffer.byteLength(envelopeText(planned("")));
   const largest = planned("x".repeat(left));
   const opened = await openEnvelope(await sealEnvelope(largest, sealing), sealing);

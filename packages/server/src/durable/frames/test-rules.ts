@@ -1,3 +1,4 @@
+import type { ModelGrant } from "./kinds.js";
 import { closed, json } from "./parts.js";
 
 /** One name, exactly. A pattern such as `kv/*` is none, so that a run holds each thing that it may do by its name. */
@@ -12,8 +13,23 @@ const answers = {
   maxContains: 1,
 };
 
-/** What a test run does with its calls. */
+const ceiling = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+export const modelGrantList = {
+  type: "array",
+  maxItems: 1024,
+  items: closed({
+    task: exactName,
+    revision: exactName,
+    provider: exactName,
+    model: exactName,
+    maxRequests: ceiling,
+    maxTokens: ceiling,
+  } satisfies Record<keyof ModelGrant, unknown>),
+};
+
+/** What a test run does with its calls, and what it may really ask of models. */
 export const testRules = closed({
   live: { type: "array", items: exactName },
   answers: { type: "object", propertyNames: exactName, additionalProperties: answers },
+  modelGrants: modelGrantList,
 });

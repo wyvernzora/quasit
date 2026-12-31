@@ -1,4 +1,4 @@
-import { evaluateRun, type EvaluationHost, type TaskCatalog } from "@quasit/core";
+import { evaluateRun, type EvaluationHost, type TaskCatalog, type TestPlan } from "@quasit/core";
 
 import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
@@ -23,7 +23,7 @@ import type { RunBody, Storing } from "./workflow.js";
 
 export interface PreparedRun {
   /** The run as it was admitted. Its limits also size its records, so they are the same at every launch. */
-  readonly envelope: Pick<EnvelopeBody, "task" | "input" | "test" | "limits">;
+  readonly envelope: Pick<EnvelopeBody, "task" | "input" | "limits"> & { readonly test?: TestPlan };
   /** The revision of the root that it was admitted with. */
   readonly revision: string | undefined;
   /** Read all else of the run. It must record no step, and is called only once the run's saved steps were read. */

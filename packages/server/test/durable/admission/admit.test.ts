@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { type OverlayCatalog, overlayDigest, parseOverlay } from "@quasit/catalog";
-import { codes, type TaskLimits } from "@quasit/core";
+import { codes, type Json, type TaskLimits, type TestPlan } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
 import { commit } from "../../../../../test/git-fixture.js";
@@ -52,7 +52,13 @@ withRevisions("admitting a run", stored => {
     const names = reachable.filter(name => name !== "jobs/deep");
     const tasks = pinsOf(await catalog.overlaid(overlay), names);
     const snapshot = { commit: head, overlayDigest: overlayDigest(overlay), tasks };
-    expect(envelope).toStrictEqual({ ...request, test: { ...test, answers: {} }, limits, snapshot, terms });
+    expect(envelope).toStrictEqual({
+      ...request,
+      test: { ...test, answers: {}, modelGrants: [] },
+      limits,
+      snapshot,
+      terms,
+    });
     expect(tasks).not.toEqual(pinsOf(await catalog.snapshot(), names));
     expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
@@ -88,7 +94,7 @@ withRevisions("admitting a run", stored => {
     const envelope = await admitRun(host, { ...request, input, test, overlay });
     expect(overlayDigest(overlay)).not.toBe(digest);
     expect(envelope.input).toEqual({ list: [1] });
-    expect(envelope.test).toEqual({ live: ["kv/get"], answers: {} });
+    expect(envelope.test).toEqual({ live: ["kv/get"], answers: {}, modelGrants: [] });
     expect(envelope.snapshot.overlayDigest).toBe(digest);
     expect(envelope.snapshot.tasks).toEqual(expect.arrayContaining(tasks));
     expect(await stored().rows()).toEqual(revisionsOf(envelope.snapshot.tasks));
@@ -144,6 +150,30 @@ withRevisions("admitting a run", stored => {
     });
     expect(read).not.toHaveBeenCalled();
     expect(await stored().rows()).toEqual([]);
+  });
+
+  it("seals the model grants of a start beside its plan, and takes none that is not for its tasks", async () => {
+    const { root, head } = await repository(graph);
+    const catalog = await catalogAt(root, head);
+    const [pin] = pinsOf(await catalog.snapshot(), ["jobs/deep"]);
+    const names = { task: "jobs/deep", provider: "acme", model: "large" };
+    const grant = { ...names, revision: pin?.revision ?? "", maxRequests: 1, maxTokens: 10 };
+    const host = admissionHost(catalog, stored().store);
+    const admit = (modelGrants: Json, test?: TestPlan) =>
+      admitRun(host, { ...request, modelGrants, ...(test && { test }) });
+    for (const other of [
+      { ...grant, revision: "0".repeat(64) },
+      { ...grant, task: "jobs/other" },
+      { ...grant, maxRequests: limits.maxModelRequests + 1 },
+    ]) {
+      const message = expect.stringMatching(/^modelGrants\/0/) as string;
+      await expect(admit([other], {})).rejects.toMatchObject({ code: codes.invalid, message });
+    }
+    await expect(admit([grant])).rejects.toMatchObject({ message: "Model grants need a test plan" });
+    const buying = { answers: {}, modelGrants: [grant] };
+    await expect(admit([], buying)).rejects.toMatchObject({ code: codes.invalid });
+    expect(await stored().rows()).toEqual([]);
+    expect((await admit([grant], {})).test).toStrictEqual({ live: [], answers: {}, modelGrants: [grant] });
   });
 
   it("refuses a task that the workspace does not hold and keeps nothing", async () => {

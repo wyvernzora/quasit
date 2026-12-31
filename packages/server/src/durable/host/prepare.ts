@@ -10,7 +10,7 @@ import { admittedCatalog } from "../admission/catalog.js";
 import { type Graph, reachedTasks, refuseUnregistered } from "../admission/graph.js";
 import { refuseOtherTerms } from "../admission/terms.js";
 import { refuseUntestable } from "../admission/test-bindings.js";
-import { refuseOtherState } from "../admission/test-rules.js";
+import { refuseOtherGrants, refuseOtherRules } from "../admission/test-rules.js";
 import { type ChangeHost, localChanges } from "../changes/make.js";
 import { runOwner } from "../changes/owner.js";
 import { liveCalls } from "../discovery/dispatch.js";
@@ -45,7 +45,7 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
     // Before anything of the run is read, so that a run that has ended is refused for its plan as well.
-    refuseOtherState(envelope);
+    refuseOtherRules(envelope);
     const { terms, limits, test } = envelope;
     const live = { terms, connections, policy };
     const load = async (reading: Reading): Promise<LoadedRun> => {
@@ -65,7 +65,13 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
       };
     };
     const { task, input, snapshot } = envelope;
-    return { envelope: { task, input, ...(test && { test }), limits }, revision: snapshot.tasks[0]?.revision, load };
+    // Core takes no other rule than how calls are answered.
+    const plan = test && { live: test.live, answers: test.answers };
+    return {
+      envelope: { task, input, ...(plan && { test: plan }), limits },
+      revision: snapshot.tasks[0]?.revision,
+      load,
+    };
   };
 }
 
@@ -88,6 +94,7 @@ async function graphOf({ task, snapshot, terms, test }: EnvelopeBody, catalog: T
   refuseUnregistered(graph, terms.hosts);
   if (test) {
     refuseUntestable(graph, terms.hosts);
+    refuseOtherGrants(reached, test);
   }
   return graph;
 }

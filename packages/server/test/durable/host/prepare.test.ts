@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { commit } from "../../../../../test/git-fixture.js";
 import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
@@ -20,6 +20,7 @@ import {
 } from "../../support/durable/hosted.ts";
 import { credential } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
+import { preparingHere } from "../../support/durable/started-here.ts";
 import { repository } from "../../support/ref-workspace.js";
 import { put } from "../../support/server-workspace.js";
 
@@ -144,18 +145,50 @@ it.each([
   expect(server.output()).not.toContain(credential);
 });
 
-it.each<[string, (body: EnvelopeBody) => EnvelopeBody]>([
-  ["tasks", body => ({ ...body, snapshot: { tasks: [...body.snapshot.tasks].reverse() } })],
-  ["terms", body => ({ ...body, terms: { ...body.terms, grants: [] } })],
-])("an envelope whose %s are not of its run ends the run before it begins", async (_, change) => {
+/** The test run that this would have been with a model grant for its root of so many requests. */
+const granting =
+  (maxRequests: number, revision?: string) =>
+  (body: EnvelopeBody): EnvelopeBody => {
+    const reached = body.snapshot.tasks[0]?.revision ?? "";
+    const names = { task: "jobs/root", revision: revision ?? reached, provider: "a", model: "b" };
+    const test = { live: [], answers: {}, modelGrants: [{ ...names, maxRequests, maxTokens: 1 }] };
+    return { ...body, terms: { ...body.terms, state: "private" }, test };
+  };
+
+it("a test run with a model grant is evaluated by the rest of its rules", async () => {
+  const stored = await hostedDatabase();
+  const run = await admitted(stored, await repository(echo), { change: granting(1) });
+  const server = await hostedProcess(stored.database);
+  await startRun(server, run);
+  await expect(hostedOutput(server, run.id)).resolves.toEqual({ given: {} });
+});
+
+it("the rules of a test run are checked before a task is read, which one that has ended never needs", async () => {
+  const stored = await hostedDatabase();
+  const workspace = await repository(echo);
+  const read = vi.fn((revisions: readonly string[]) => stored.revisions.read(revisions));
+  const prepare = preparingHere({ revisions: { read } });
+  const over = await admitted(stored, workspace, { change: granting(1_000_000) });
+  await expect(prepare(over.id, over.sealed)).rejects.toThrow("record_invalid");
+  const { id, sealed } = await admitted(stored, workspace, { change: granting(1) });
+  await expect(prepare(id, sealed)).resolves.toMatchObject({ envelope: { test: { live: [], answers: {} } } });
+  expect(read).not.toHaveBeenCalled();
+});
+
+it.each<[string, string, (body: EnvelopeBody) => EnvelopeBody]>([
+  ["model grants", "record_invalid", granting(1_000_000)],
+  ["granted revisions", "invalid", granting(1, "0".repeat(64))],
+  ["tasks", "record_invalid", body => ({ ...body, snapshot: { tasks: [...body.snapshot.tasks].reverse() } })],
+  ["terms", "record_invalid", body => ({ ...body, terms: { ...body.terms, grants: [] } })],
+])("an envelope whose %s are not of its run ends the run as %s before it begins", async (_, code, change) => {
   const stored = await hostedDatabase();
   const desk = await deskOf({ large: "", wait: "" });
   const { connections } = desk;
   const run = await admitted(stored, await repository(versionOf("admitted")), { connections, change });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
-  await expect(server.ask("result", run.id)).rejects.toThrow("SafeFailure: record_invalid");
-  expect(server.output()).toContain('"phase":"preparation","code":"record_invalid"');
+  await expect(server.ask("result", run.id)).rejects.toThrow(`SafeFailure: ${code}`);
+  expect(server.output()).toContain(`"phase":"preparation","code":"${code}"`);
   expect(await outline(stored.database, run.id)).toEqual([]);
   expect(desk.entries).toEqual([]);
 });

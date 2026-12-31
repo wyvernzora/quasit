@@ -2,13 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { codes, type Json } from "@quasit/core";
 
-import {
-  grantFor,
-  type ModelGrant,
-  type ModelRequest,
-  modelRequestReserver,
-  readModelGrants,
-} from "../../../src/durable/admission/model-grants.js";
+import { modelRequestReserver, readModelGrants } from "../../../src/durable/admission/model-grants.js";
+import type { ModelGrant, ModelRequest } from "../../../src/durable/frames/kinds.js";
 import { thrownBy } from "../../support/durable/refused.js";
 
 const run = { maxModelRequests: 10, maxTokens: 1000 };
@@ -36,8 +31,8 @@ const nearMisses: [string, ModelRequest][] = [
     `a ${name} with a space after it`,
     { ...request, [name]: request[name] + " " },
   ]),
-  ...names.map((name): [string, ModelRequest] => [`* as its ${name}`, { ...request, [name]: "*" }]),
 ];
+const wildcards = names.map((name): [string, ModelRequest] => [`* as its ${name}`, { ...request, [name]: "*" }]);
 
 describe("reading the model grants of a start", () => {
   it("finds none in an absent or an empty list", () => {
@@ -99,7 +94,6 @@ describe("reading the model grants of a start", () => {
     const grants = read(list, run);
     expect(Object.keys(grants)).toEqual(["0"]);
     expect(grants).toEqual([grant]);
-    expect(grantFor(grants, request)).toEqual(grant);
     expect(thrownBy(() => modelRequestReserver(grants)(request))).toBeUndefined();
   });
 
@@ -112,6 +106,14 @@ describe("reading the model grants of a start", () => {
     const [answered] = read([{ ...grant, [Symbol("secret")]: true }], run);
     expect(Object.getOwnPropertySymbols(answered)).toEqual([]);
     expect(answered).toEqual(grant);
+  });
+
+  it.each(["*", "jobs/*", "large*"])("refuses %s as any of the names, since a grant is for one of each", pattern => {
+    for (const name of names) {
+      const refused = refusalOf({ ...grant, [name]: pattern }) as Error;
+      expect(refused).toMatchObject({ name: "QuasitError", code: codes.invalid });
+      expect(refused.message).toMatch(new RegExp(`^modelGrants/1/${name} must match pattern`));
+    }
   });
 
   it("takes 1,024 grants with names of 1,024 characters, and no more of either", () => {
@@ -204,25 +206,33 @@ describe("reading the model grants of a start", () => {
 });
 
 describe("the model grant of a request", () => {
+  /** Whether one of the grants lets the request through. */
+  const isGranted = (grants: readonly ModelGrant[], asked: ModelRequest) =>
+    thrownBy(() => modelRequestReserver(grants)(asked)) === undefined;
+
   it("is the one of its four names", () => {
-    const grants = [{ ...grant, revision: "b2" }, grant, { ...grant, model: "small" }];
-    expect(grantFor(grants, { ...request })).toBe(grant);
+    const more = { ...grant, maxRequests: 9 };
+    const reserve = modelRequestReserver([{ ...more, revision: "b2" }, grant, { ...more, model: "small" }]);
+    for (let asked = 0; asked < grant.maxRequests; asked += 1) {
+      expect(thrownBy(() => reserve({ ...request }))).toBeUndefined();
+    }
+    expect(thrownBy(() => reserve(request))).toMatchObject({ code: codes.limit });
   });
 
-  it.each(nearMisses)("is not found for %s", (_, near) => {
-    expect(grantFor([grant], near)).toBeUndefined();
+  it.each([...nearMisses, ...wildcards])("is not found for %s", (_, near) => {
+    expect(isGranted([grant], near)).toBe(false);
   });
 
-  it.each(nearMisses)("is not found when the grant has %s", (_, near) => {
-    expect(grantFor([{ ...grant, ...near }], request)).toBeUndefined();
+  it.each([...nearMisses, ...wildcards])("is not found when the grant has %s", (_, near) => {
+    expect(isGranted([{ ...grant, ...near }], request)).toBe(false);
   });
 
   it.each(["/", ",", " ", '"'])("is not found when a %j moves from one name to the next", mark => {
     const before = { ...request, provider: "acme" + mark + "large", model: "x" };
     const after = { ...grant, provider: "acme", model: "large" + mark + "x" };
-    expect(grantFor([after], before)).toBeUndefined();
+    expect(isGranted([after], before)).toBe(false);
     const last = { ...request, provider: "acme" + mark, model: "x" };
-    expect(grantFor([{ ...grant, provider: "acme", model: mark + "x" }], last)).toBeUndefined();
+    expect(isGranted([{ ...grant, provider: "acme", model: mark + "x" }], last)).toBe(false);
   });
 
   it.each([
@@ -230,7 +240,7 @@ describe("the model grant of a request", () => {
     ["two lone surrogates", "\ud800", "\ud801"],
   ])("is not found when names differ as %s", (_, one, other) => {
     for (const name of names) {
-      expect(grantFor([{ ...grant, [name]: one }], { ...request, [name]: other })).toBeUndefined();
+      expect(isGranted([{ ...grant, [name]: one }], { ...request, [name]: other })).toBe(false);
     }
   });
 });

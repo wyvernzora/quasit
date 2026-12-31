@@ -36,7 +36,13 @@ const wrongPins = [
   ),
 ];
 const { terms: none } = bare;
-const test = { live: ["kv/get"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
+const names = { task: "jobs/two", revision: "a", provider: "acme", model: "large" };
+const modelGrant = { ...names, maxRequests: 1, maxTokens: Number.MAX_SAFE_INTEGER };
+const test = {
+  live: ["kv/get"],
+  answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] },
+  modelGrants: [modelGrant, { ...modelGrant, model: "small" }],
+};
 
 const contract = { name: "kv/get", description: "Read", input: { type: "object", default: -0 }, output: {} };
 const strictTool = { contract, driver: "host", schemaTier: "strict", readOnly: true } as const;
@@ -59,7 +65,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     {
       task: "jobs/one",
       input: value,
-      test: { live: [], answers: {} },
+      test: { live: [], answers: {}, modelGrants: [] },
       limits,
       snapshot: { commit: sha256.slice(24), ...snapshot },
       terms: none,
@@ -226,6 +232,18 @@ const wrongRules: object[] = [
   { answers: { sentinel: [{ input: {} }] } },
   { answers: { sentinel: [{ ...answered, input: "sentinel" }] } },
   { answers: { sentinel: [{ ...answered, sentinel: 1 }] } },
+  { modelGrants: undefined },
+  { modelGrants: modelGrant },
+  ...[
+    { task: "sentinel/*" },
+    { revision: "*" },
+    { provider: "" },
+    { model: undefined },
+    { maxRequests: 0 },
+    { maxTokens: 1.5 },
+    { maxTokens: "sentinel" },
+    { sentinel: 1 },
+  ].map(wrong => ({ modelGrants: [{ ...modelGrant, ...wrong }] })),
 ];
 const wrongTerms: object[] = [
   { sentinel: [] },
@@ -327,7 +345,7 @@ it.each([
     "envelope",
     { task: "a", input: {}, limits, test: { ...test, ...wrong }, snapshot, terms: none },
   ]),
-  ["envelope", { task: "a", input: {}, limits, test: { live: [] }, snapshot, terms: none }],
+  ["envelope", { task: "a", input: {}, limits, test: { live: [], modelGrants: [] }, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits: { ...limits, maxBytes: -1 }, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits: { maxBytes: 1 }, snapshot, terms: none }],

@@ -50,8 +50,25 @@ export interface TaskPin {
   readonly digest: string;
 }
 
-/** What a test run does with its calls, by exact names alone. */
-export type TestRules = Required<TestPlan>;
+/** One real model request, named by its task, that task's revision and what is asked. */
+export interface ModelRequest {
+  readonly task: string;
+  readonly revision: string;
+  readonly provider: string;
+  readonly model: string;
+}
+
+/** What whoever starts a test run lets it really ask of one model for one task. */
+export interface ModelGrant extends ModelRequest {
+  readonly maxRequests: number;
+  readonly maxTokens: number;
+}
+
+/** What a test run does with its calls, and what it may really ask of models, by exact names alone. */
+export interface TestRules extends Required<TestPlan> {
+  /** Only what whoever started the run consented to for this run. Core is not told of it. */
+  readonly modelGrants: readonly ModelGrant[];
+}
 
 /** The run's frozen inputs. */
 export interface EnvelopeBody {

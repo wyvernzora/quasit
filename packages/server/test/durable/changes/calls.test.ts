@@ -184,11 +184,14 @@ function asOwn(body: EnvelopeBody): EnvelopeBody {
   return { ...body, terms: { state: "server", hosts: [storedTool(toolOf("own/made"))], grants: [grant], sources: [] } };
 }
 
-const inTest = (body: EnvelopeBody): EnvelopeBody => ({ ...body, test: { live: ["kv/set"], answers: {} } });
+const inTest = (body: EnvelopeBody): EnvelopeBody => ({
+  ...body,
+  test: { live: ["kv/set"], answers: {}, modelGrants: [] },
+});
 const forPrivate = (body: EnvelopeBody): EnvelopeBody => ({ ...body, terms: { ...body.terms, state: "private" } });
 const answering = (body: EnvelopeBody): EnvelopeBody => ({
   ...body,
-  test: { live: [], answers: { "kv/set": [{ output: {} }] } },
+  test: { live: [], answers: { "kv/set": [{ output: {} }] }, modelGrants: [] },
 });
 const twofold = { ...nested, ...scriptOf("kv/set", "return {};") };
 const misspelt = scriptOf("jobs/root", "return tools.gett({});", { gett: "kv/gett" });

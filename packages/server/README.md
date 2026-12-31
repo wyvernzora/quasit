@@ -925,6 +925,14 @@ call, and `answers` by target, at most one of each without an `input`. Every tar
 1,024 characters. A pattern such as `kv/*`, which the served engine takes, is refused, so what a run may do can
 be read from its envelope. A refusal does not repeat what the plan says.
 
+Whoever starts a test run can consent to real model requests with `modelGrants`, beside the plan and never in it,
+so a saved plan cannot ask to pay. Each grant is for one task at one revision, which the run must reach, and for
+one provider and model, all by their exact names. Its `maxRequests` and `maxTokens` must not be over the run's own
+limits. The grants are sealed with the plan and core is told none of them. `modelGate` (`src/durable/host/`) is
+what a request has to pass: it takes one off the grant of exactly its names before it asks for a credential, over
+one balance for all tasks of the run. `maxTokens` is no hard cap, since the tokens of a request are known only
+once it has ended. Nothing passes a request through it yet: no durable run has a task that asks a model.
+
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
 more than that: the run's records could not be sure to hold them. So is an envelope that

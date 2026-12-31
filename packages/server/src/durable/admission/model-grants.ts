@@ -2,38 +2,12 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { codes, type Json, QuasitError, type TaskLimits } from "@quasit/core";
 
-import { closed } from "../frames/parts.js";
-
-/** One real model request, named by its task, that task's revision and what is asked. */
-export interface ModelRequest {
-  readonly task: string;
-  readonly revision: string;
-  readonly provider: string;
-  readonly model: string;
-}
-
-/** What whoever starts a test run lets it really ask of one model for one task. */
-export interface ModelGrant extends ModelRequest {
-  readonly maxRequests: number;
-  readonly maxTokens: number;
-}
+import type { ModelGrant, ModelRequest } from "../frames/kinds.js";
+import { modelGrantList } from "../frames/test-rules.js";
 
 type RunCeilings = Pick<TaskLimits, "maxModelRequests" | "maxTokens">;
 
-const name = { type: "string", minLength: 1, maxLength: 1024 };
-const ceiling = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
-const isGrantList = new Ajv2020({ strict: true, ownProperties: true }).compile<readonly ModelGrant[]>({
-  type: "array",
-  maxItems: 1024,
-  items: closed({
-    task: name,
-    revision: name,
-    provider: name,
-    model: name,
-    maxRequests: ceiling,
-    maxTokens: ceiling,
-  } satisfies Record<keyof ModelGrant, unknown>),
-});
+const isGrantList = new Ajv2020({ strict: true, ownProperties: true }).compile<readonly ModelGrant[]>(modelGrantList);
 
 /** Equal only for requests of the same four names, each compared as it is. */
 const requestKey = ({ task, revision, provider, model }: ModelRequest) =>
@@ -91,12 +65,6 @@ function refuseRepeated(grants: readonly ModelGrant[]) {
     }
     places.set(key, index);
   }
-}
-
-/** The one grant of exactly this request. */
-export function grantFor(grants: readonly ModelGrant[], request: ModelRequest) {
-  const key = requestKey(request);
-  return grants.find(grant => requestKey(grant) === key);
 }
 
 /**

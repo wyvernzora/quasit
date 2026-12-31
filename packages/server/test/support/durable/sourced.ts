@@ -63,14 +63,16 @@ const inTurn: Handler = async ({ call, tools }) => {
 /** Start a run of the first task, with the terms that the server has now, and answer its ID. */
 export async function startSourced(durable: DurableWorker, server: Server, tasks: TaskRevision[], given: Given = {}) {
   const id = randomUUID();
-  const { test, limits, input = {}, handlers, disposing } = given;
+  const { input = {}, handlers, disposing } = given;
+  const limits = limitsFor(given.limits);
+  const test = readTestRules({ plan: given.test, modelGrants: undefined }, limits);
   const body = {
     task: "root",
     input,
-    limits: limitsFor(limits),
+    limits,
     snapshot: { tasks: tasks.map(({ revision }) => ({ revision, digest: revision })) },
     terms: currentTerms(graphOf(...tasks), server, test && "private"),
-    ...(test && { test: readTestRules(test) }),
+    ...(test && { test }),
   };
   const envelope = await sealEnvelope(body, { keys: builtRing, lineage: id });
   preparing.set(id, sealed => prepare(id, sealed, { server, tasks, handlers, disposing }));
@@ -110,7 +112,11 @@ async function prepare(
     }),
   };
   const revision = snapshot.tasks[0]?.revision;
-  return { envelope: { task, input, ...(test && { test }), limits }, revision, load: () => Promise.resolve(loaded) };
+  return {
+    envelope: { task, input, ...(test && { test: { live: test.live, answers: test.answers } }), limits },
+    revision,
+    load: () => Promise.resolve(loaded),
+  };
 }
 
 /** Close the library with whatever goes on, and launch it again, which takes up the runs that have not ended. */
