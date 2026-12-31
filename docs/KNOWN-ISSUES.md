@@ -433,8 +433,46 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   pending requests in `packages/server/src/store/cancellation/store.ts` holds the run's ID beside the
   time of the request, and Postgres refuses an index row over 2,704 bytes. A request for such a run is
   refused by the database and records nothing. The run IDs that the server makes today are 36
-  characters long. Nothing uses this store yet. A fix would refuse an ID over a stated length as
-  `invalid` where the text is checked.
+  characters long. Nothing the server runs uses this store yet. A fix would refuse an ID over a stated
+  length as `invalid` where the text is checked.
+- **A request to cancel a run that is not there stays pending for good.** `reconcileCancellation` in
+  `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the
+  application does not have. A request for a run that was deleted, or that never began, is therefore
+  read by every pass of `keepReconciling`, which closes that run's gate and opens two transactions
+  for it each time. Nothing starts the passes yet. A fix would mark such a request `lost` once it is
+  older than a stated age.
+- **A cancellation that cannot be decided delays the newer ones by ten seconds in every pass.** The
+  pass in `packages/server/src/durable/cancellation/pending.ts` decides one request at a time and
+  gives each ten seconds. A request whose gate never answers, or whose run is locked by another
+  transaction, takes all of them, so that a new request waits ten seconds more for each such request
+  before it. They are tried after the others only from the next pass on. Nothing starts the passes
+  yet. A fix would decide such requests apart from the rest.
+- **A cancellation that ran into its limit leaves a statement waiting in the database.** The pass
+  ends the connection of a decision at its limit of ten seconds and at a stop, but Postgres notices
+  only once the lock that the statement waits for is granted. While another transaction holds the
+  row of a run, each try adds a waiting backend, about one every eleven seconds for each host: one
+  run locked under a limit of 300 ms went from 3 waiting backends to 11 in 3.25 seconds. A lock held
+  for about eighteen minutes would by that count use up 100 connections. The request of the library
+  for a session of its own pool also outlasts the stop, and the session is given back once it is
+  served. No decision goes wrong: after the unlock the waiting backends go away and the run is as it
+  was. The library ends its own idle transactions after 60 seconds, so it takes a lock from
+  elsewhere, such as a transaction that an operator left open. Nothing starts the passes yet. A fix
+  would cancel the backend, or set a `lock_timeout` on the decision.
+- **Requests to cancel that keep arriving keep the pass from the ones it has to try again.**
+  `passOnce` in `packages/server/src/durable/cancellation/pending.ts` tries the requests that failed
+  before only after it has read a page that is not full. While every page is full, about 100 new
+  requests in the time that 100 are decided, a failed request waits: with a page of one and a new
+  request at each decision, 756 others were decided while it was tried once. It stays pending and is
+  not lost. Nothing starts the passes yet. A fix would try the failed ones after a fixed number of
+  pages.
+- **A logger that throws ends the pass that decides cancellations.** `keepReconciling` calls the
+  `log` that it was given without a guard, and nothing holds the promise of its loop until the stop.
+  A logger that throws ends the pass with an unhandled rejection, which ends a Node process by
+  default. The server wraps its own logger in `logSink`, which takes every throw and rejection, so
+  it takes a host that passes another one. The same holds for `onDecided`: the pass does not look at
+  what it returns, so one that returns a promise which rejects ends the process too, and its type
+  allows such a function. Nothing starts the passes yet, and the host that does has to pass the
+  wrapped logger and an `onDecided` that cannot fail. A fix would guard both calls.
 - **An expired lease acquisition that was not released keeps its row until its key is claimed again.**
   A claim in `packages/server/src/store/leases/acquisition.ts` replaces the expired row of a key it
   wins and leaves those of other keys. With one key for each piece of work,
@@ -1496,6 +1534,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 
 ## Tests
 
+- **Two tests of the pass that decides cancellations cannot see what they are about.** In
+  `packages/server/test/durable/cancellation/pending.test.ts`, "a stop waits for nothing, leaves
+  what was not decided pending and nothing under way" counts open transactions only after the lock
+  was let go, so it cannot tell a backend that still waited for the lock at the stop from one that
+  was cancelled. `losingCommits` in `packages/server/test/support/durable/commits.ts` loses a commit
+  or its answer at once, so no test ends a decision at its limit or at a stop while a commit is
+  under way. Both were tried by hand against a real database and the code was right. A fix would
+  count the waiting backends before the unlock, and hold a commit in the fixture. Two more: "all
+  pending requests are decided, oldest first, over as many pages as there are" passes when a page
+  has no limit at all, and the case in `reconcile.test.ts` that gives a waiting decision up aborts
+  before that decision has come to the gate, so it does not show that an abort ends the wait for a
+  gate. The code bounds each page and ends that wait.
 - **Three tests of the checks that a durable run waits for prove less than they say.** In
   `packages/server/test/durable/patient-read.test.ts`: "a close ends the wait of a run for its …"
   passes when the pause ignores the close, since its shortened pause ends by itself within the
