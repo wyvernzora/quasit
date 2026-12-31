@@ -58,15 +58,17 @@ export interface EvidenceRow {
   readonly settingsId: string;
   readonly scope: string;
   readonly membershipDigest: string;
+  readonly expiresAt: number;
 }
 
 /** Throws unless evidence says of itself what the row says of it, and its own parts agree. */
-export function requireSameSubject({ subject, context }: CheckEvidence, row: EvidenceRow) {
+export function requireSameSubject({ subject, context, expiresAt }: CheckEvidence, row: EvidenceRow) {
   const isOfRow =
     subject.attemptId === row.id &&
     subject.snapshotId === row.snapshotId &&
     subject.membershipDigest === row.membershipDigest &&
     context.settings.id === row.settingsId &&
+    expiresAt === row.expiresAt &&
     storedScopes[subject.scope.kind] === row.scope &&
     contextIdOf(context) === subject.contextId;
   if (!isOfRow) {

@@ -22,19 +22,20 @@ export function evidenceBytes(codec: EvidenceCodec, evidence: CheckEvidence): Ui
   return bytes;
 }
 
-const insertRow = `INSERT INTO quasit_validation (id, snapshot_id, settings_id, scope, evidence)
-VALUES ($1, $2, $3, $4, $5)`;
+const insertRow = `INSERT INTO quasit_validation (id, snapshot_id, settings_id, scope, evidence, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)`;
 
 /** Store evidence once and for all, under the ID of its attempt. `session` holds the lock of the workspace. */
-export async function insertEvidence(session: Queryable, { subject, context }: CheckEvidence, bytes: Uint8Array) {
+export async function insertEvidence(session: Queryable, evidence: CheckEvidence, bytes: Uint8Array) {
+  const { subject, context, expiresAt } = evidence;
   const { attemptId, snapshotId, scope } = subject;
-  const values = [attemptId, snapshotId, context.settings.id, storedScopes[scope.kind], bytes];
+  const values = [attemptId, snapshotId, context.settings.id, storedScopes[scope.kind], bytes, expiresAt];
   await guarded(session.query(insertRow, values));
 }
 
 /** A longer one is not read, and one without bytes is of the empty set that an installation starts with. */
 const selectRow = `SELECT saved.id, saved.snapshot_id AS "snapshotId", saved.settings_id AS "settingsId", saved.scope,
-  snapshot.membership_digest AS "membershipDigest",
+  saved.expires_at::float8 AS "expiresAt", snapshot.membership_digest AS "membershipDigest",
   CASE WHEN octet_length(saved.evidence) <= ${String(maxEvidenceBytes)} THEN saved.evidence END AS evidence
 FROM quasit_validation AS saved JOIN quasit_snapshot AS snapshot ON snapshot.id = saved.snapshot_id
 WHERE saved.id = $1 AND octet_length(saved.evidence) > 0`;

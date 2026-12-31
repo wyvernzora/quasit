@@ -60,17 +60,22 @@ CREATE TABLE IF NOT EXISTS quasit_settings_version (
   policy bytea NOT NULL,
   digest text NOT NULL
 );
--- Only completed ones. The scope is all of the snapshot, or no more than what one test reaches.
+-- Only completed ones. The scope is all of the snapshot, or no more than what one test reaches. The evidence says until
+-- when it allows new decisions, and expires_at repeats it in epoch milliseconds of the database's clock, so that expired
+-- evidence is found without reading it. Only the empty evidence that an installation starts with has none.
 CREATE TABLE IF NOT EXISTS quasit_validation (
   id text PRIMARY KEY,
   snapshot_id text NOT NULL REFERENCES quasit_snapshot,
   settings_id text NOT NULL REFERENCES quasit_settings_version,
   scope text NOT NULL CHECK (scope IN ('full', 'test')),
   evidence bytea NOT NULL,
+  expires_at bigint,
+  CONSTRAINT quasit_validation_has_expiry CHECK ((expires_at IS NULL) = (octet_length(evidence) = 0)),
   UNIQUE (id, snapshot_id, settings_id, scope)
 );
 CREATE INDEX IF NOT EXISTS quasit_validation_snapshot ON quasit_validation (snapshot_id);
 CREATE INDEX IF NOT EXISTS quasit_validation_settings ON quasit_validation (settings_id);
+CREATE INDEX IF NOT EXISTS quasit_validation_expiry ON quasit_validation (expires_at);
 -- One line of history: a single first activation, and at most one successor of each. A predecessor is the seq of the
 -- activation before, which is always lower, so that not even rows of one statement can name each other in a loop.
 CREATE TABLE IF NOT EXISTS quasit_activation (

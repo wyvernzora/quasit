@@ -42,7 +42,7 @@ withPostgres("the tables of a saved installation", url => {
       INSERT INTO quasit_snapshot VALUES ('new', 'digest new');
       INSERT INTO quasit_settings_version VALUES ('changed', 'text', 'digest changed');
       INSERT INTO quasit_validation VALUES
-        ('full', 'both', 'changed', 'full', 'checked'), ('test', 'both', 'changed', 'test', 'checked')`);
+        ('full', 'both', 'changed', 'full', 'checked', 1), ('test', 'both', 'changed', 'test', 'checked', 1)`);
     const taskVersion = "quasit_snapshot_task_version_id_task_id_name_fkey";
     const caseVersion = "quasit_snapshot_case_version_id_case_id_task_id_fkey";
     const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
@@ -75,6 +75,16 @@ withPostgres("the tables of a saved installation", url => {
         "INSERT INTO quasit_validation VALUES ('other', 'both', 'changed', 'partial', '')",
         check,
         "quasit_validation_scope_check",
+      ],
+      [
+        "INSERT INTO quasit_validation VALUES ('other', 'both', 'changed', 'full', 'checked')",
+        check,
+        "quasit_validation_has_expiry",
+      ],
+      [
+        "INSERT INTO quasit_validation VALUES ('other', 'both', 'changed', 'full', '', 1)",
+        check,
+        "quasit_validation_has_expiry",
       ],
     ]);
     await session.query(activate("both", "changed", "full"));

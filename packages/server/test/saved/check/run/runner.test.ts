@@ -206,6 +206,14 @@ withPostgres("a finished check", (url, databaseName) => {
       code: "23503",
     });
     expect(await read(bootstrapValidation)).toBeUndefined();
+    const expiries = await workspace.rowsOf("SELECT id, expires_at::float8 AS until FROM quasit_validation");
+    expect(new Map(expiries.map(({ id: validationId, until }) => [validationId, until]))).toEqual(
+      new Map<string, number | null>([
+        [bootstrapValidation, null],
+        [full.validationId, full.expiresAt],
+        [test.validationId, test.expiresAt],
+      ]),
+    );
     expect(await read("unknown")).toBeUndefined();
   });
 
@@ -240,6 +248,9 @@ withPostgres("a finished check", (url, databaseName) => {
       message: expect.stringContaining("members") as string,
     });
     await set(own);
+    await pool.query("UPDATE quasit_validation SET expires_at = expires_at + 1");
+    await expect(read(full.validationId)).rejects.toMatchObject(damaged);
+    await pool.query("UPDATE quasit_validation SET expires_at = expires_at - 1");
     expect(await read(full.validationId)).toEqual(evidence);
   });
 
