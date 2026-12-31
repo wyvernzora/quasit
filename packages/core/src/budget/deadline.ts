@@ -198,6 +198,17 @@ export class Deadline<T> {
     }
   }
 
+  /** Rejects with what stops the deadline while its task goes on. Never settles if the outcome of the task is known first. */
+  stopped(): Promise<never> {
+    const { promise, reject } = Promise.withResolvers<never>();
+    addAbortListener(this.#cancelled, () => {
+      if (!this.#outcome) {
+        reject(failure(this.#cancelled));
+      }
+    });
+    return promise;
+  }
+
   /** The caller can leave before uncooperative work settles. The engine still tracks cleanup. */
   async observe(work: Promise<T>) {
     const stopped = Promise.withResolvers<T>();

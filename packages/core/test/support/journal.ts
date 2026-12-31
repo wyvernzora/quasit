@@ -158,8 +158,14 @@ export function attempt(world: World, saved: readonly JournalRecord[] = [], run:
 
 export function attemptOn<J extends Journal>(world: World, journal: J, run: Partial<EvaluatedRun> = {}) {
   const { options, ...seen } = hosting(world);
-  const { result, settled } = evaluateRun(options, { task: "root", input: {}, ...run }, journal);
-  return { result: bounded("result", result), settled: bounded("settled", settled), journal, ...seen };
+  const { response, result, settled } = evaluateRun(options, { task: "root", input: {}, ...run }, journal);
+  return {
+    response: bounded("response", response),
+    result: bounded("result", result),
+    settled: bounded("settled", settled),
+    journal,
+    ...seen,
+  };
 }
 
 /** Run `root` as the served engine does. */

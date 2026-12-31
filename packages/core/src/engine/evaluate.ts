@@ -2,12 +2,12 @@ import type { EdgeDecorator } from "../bind/tools.js";
 import { ceilingsOf, limitsFor } from "../budget/limits.js";
 import type { Clock, Counting } from "../budget/deadline.js";
 import { RunBudget } from "../budget/run.js";
-import { QuasitError } from "../errors.js";
+import { codes, QuasitError } from "../errors.js";
 import { openCall, type OpenedCall } from "../journal/open-call.js";
 import { deliver } from "../journal/outcome.js";
 import type { Journal } from "../journal/port.js";
 import { Replay } from "../journal/replay.js";
-import { runTask, toItsEnd } from "../journal/task-calls.js";
+import { onTimeout, runTask, toItsEnd } from "../journal/task-calls.js";
 import { Turns } from "../journal/turns.js";
 import type { JsonObject } from "../json.js";
 import { snapshotJson } from "../snapshot-json.js";
@@ -64,6 +64,13 @@ export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
 
 export interface EvaluationHandle {
   /**
+   * What whoever waits for the run may be told first. It ends as `result` does, or before that with a `timeout` as soon
+   * as the root's time is over while the root still goes on, whatever holds its driver or its calls. That is no outcome
+   * of the run: `result` can still reject with a failure of the journal or a `ReplayError`. So nothing may be stored,
+   * released or taken up on it.
+   */
+  readonly response: Promise<JsonObject>;
+  /**
    * The root task's output once its close is recorded. Rejects with a `QuasitError` when the run fails, with a
    * `ReplayError` when it is not the evaluation its journal holds, and with the journal's own error when that fails.
    * The last two, and `signal`, make it reject at once, while tasks and tools may still be stopping. The rejection by
@@ -81,11 +88,19 @@ export interface EvaluationHandle {
 /** Evaluate a run against its journal: what the journal holds is answered from it, and the rest is done and recorded. */
 export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Journal): EvaluationHandle {
   const replay = new Replay(journal, run.signal);
-  const evaluation = evaluateRoot(host, run, replay);
+  const notice = Promise.withResolvers<never>();
+  const evaluation = evaluateRoot(host, run, replay, () => {
+    notice.reject(new QuasitError(codes.timeout, failedMessage(run)));
+  });
   const result = replay.conclude(evaluation);
+  const response = Promise.race([result, notice.promise]);
+  // A host may wait for the result alone.
+  response.catch(() => undefined);
   const settled = Promise.allSettled([result, evaluation]).then(() => undefined);
-  return { result, settled };
+  return { response, result, settled };
 }
+
+const failedMessage = ({ task }: EvaluatedRun) => "Task failed: " + task;
 
 /** How the root's time is counted, which has to be known before anything can look at it. */
 function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, path: string): Counting {
@@ -96,13 +111,26 @@ function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, 
   return { clock, endsAt, beginsLater: replay.holds("enter", path), history: replay.historyOf(path) };
 }
 
-async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay) {
+/** Find the root's task. `bind` charges its input and binds its tools, which can take some of its time. */
+async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   const { data, bytes } = snapshotJson(run.input);
   const { modes, ...tools } = engineTools(host.tools ?? [], host.sources ?? [])(run.test ? { test: run.test } : {});
   const { tasks } = await host.tasks.snapshot();
   const drivers = new Map(Object.entries(host.drivers));
   const resolve = (name: string) => resolveTask(tasks, drivers, name);
   const root = resolve(run.task);
+  const { policy, decorateEdge } = host;
+
+  async function bind(budget: RunBudget) {
+    budget.tighten(root.task.manifest.limits);
+    budget.charge("maxBytes", bytes);
+    return bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
+  }
+  return { root, data, modes, bind };
+}
+
+async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay, tellTimeout: () => void) {
+  const { root, data, modes, bind } = await findRoot(host, run);
   const path = "0";
   const turns = new Turns(replay);
   const evaluation = {
@@ -112,10 +140,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
   };
 
   async function runRoot(budget: RunBudget, opened: OpenedCall, timeoutMs: number) {
-    budget.tighten(root.task.manifest.limits);
-    budget.charge("maxBytes", bytes);
-    const { policy, decorateEdge } = host;
-    const target = await bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
+    const target = await bind(budget);
     const callerEnd = run.deadlineAt ?? Number.MAX_SAFE_INTEGER;
     const bounds = { timeoutMs, callerEnd };
     return runTask(evaluation, { path, target, budget, opened, bounds }, data);
@@ -128,9 +153,10 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
       const budget = new RunBudget(ceilings, replay.signal, undefined, timeOf(run, replay, path));
+      onTimeout(budget, tellTimeout);
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
-      throw new QuasitError(failureCode(error), "Task failed: " + run.task);
+      throw new QuasitError(failureCode(error), failedMessage(run));
     }
   });
   // Its close has its position now, which was the last.

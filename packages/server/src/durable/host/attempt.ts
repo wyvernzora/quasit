@@ -48,7 +48,7 @@ const isCancellation = (error: unknown) => error instanceof QuasitError && error
  * the evaluation ends too, since a busy process runs a timer late. A failure of the journal or the library stays that.
  */
 export async function settle(
-  evaluate: (signal: AbortSignal, stop: Stop) => EvaluationHandle,
+  evaluate: (signal: AbortSignal, stop: Stop) => Pick<EvaluationHandle, "result" | "settled">,
   { closing, revoke, clock }: Attempting,
 ): Promise<JsonObject> {
   const control = new AbortController();
