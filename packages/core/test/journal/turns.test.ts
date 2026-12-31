@@ -2,10 +2,11 @@ import { setImmediate, setTimeout } from "node:timers/promises";
 
 import { expect, it, vi } from "vitest";
 
-import { codes, ReplayError } from "@quasit/core";
+import { codes, type JsonObject, ReplayError } from "@quasit/core";
 
 import { attempt, beyond, ending, hostTool, memoryJournal, attemptOn, only, outline } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
+import { runTime } from "../support/run-time.js";
 import { type Handler, task } from "../support/test-run.js";
 
 it("makes the calls of a run one at a time, each to its end, in the order they were issued", async () => {
@@ -303,10 +304,22 @@ it("takes a report while a call of the task is under way, though none of them wa
   const saved = [...only(records, 0, 1, 2, 3, 4), ...moved];
   expect(outline(saved).slice(5)).toEqual(["7 enter 0/1", "8 open 0/1/0", "9 result 0/1/0 succeeded"]);
   // `other` runs out of time while `a` is under way, and the root then waits for `child` alone.
-  const slow = hostTool("t/a", () => setTimeout(500, {}));
+  const time = runTime(60_000);
+  const called = Promise.withResolvers<undefined>();
+  const answered = Promise.withResolvers<JsonObject>();
+  const held = hostTool("t/a", () => {
+    called.resolve(undefined);
+    return answered.promise;
+  });
   const made = world(handlers);
-  const again = { ...made, revisions, tools: [slow, ...(made.tools ?? []).slice(1)] };
-  await expect(attempt(again, saved).result).resolves.toEqual({ ended: ["fulfilled", "rejected"] });
+  const again = attempt({ ...made, revisions, tools: [held, ...(made.tools ?? []).slice(1)] }, saved, {
+    clock: time.clock,
+  });
+  await called.promise;
+  await time.pass(300);
+  expect(again.disposed).toEqual(["other"]);
+  answered.resolve({});
+  await expect(again.result).resolves.toEqual({ ended: ["fulfilled", "rejected"] });
 });
 
 it("does not begin a call of a task past its deadline, though its driver still reports", async () => {
