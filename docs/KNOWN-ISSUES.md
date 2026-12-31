@@ -1587,3 +1587,12 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   would make an acquisition wait for any update of the snapshot's row. The code is right in both. A
   fix would add the rollback and an update of another column beside an acquisition to
   `packages/server/test/store/saved/validation/pins.test.ts`.
+- **Some tests fail by their time bound alone on a loaded machine.** Each of these passes alone and
+  has failed in a whole run beside other work: the cases of the journal in core, whose helper gives a
+  pending step one second (`packages/core/test/support/journal.ts`); the case that reserves before
+  each retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; three cases
+  that run git in `packages/catalog/test` (`catalog/git.test.ts`, `git/repository.test.ts`,
+  `workspace/mounts.test.ts`), with five seconds; and the case that cancels a held run in
+  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A failure of one of
+  them says nothing of the code until the case fails alone. A fix would wait on an event where one
+  exists and widen the bound where none does.
