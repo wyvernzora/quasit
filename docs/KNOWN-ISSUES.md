@@ -447,6 +447,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `drain` fails already at 2^31 − 1, since it also looks for the generation after. Nothing is written.
   A run gets a new generation only when it is taken from an owner that was running it, so none gets
   there. A fix would refuse a generation above the column's range as `invalid`.
+- **A read of a run's sealed argument can keep its place for as long as the library repeats its
+  query.** The reader (`packages/server/src/durable/history/input.ts`) frees a place only once the
+  library's call has settled, also when its caller has given up. A statement timeout bounds one query,
+  but the DBOS SDK repeats a query whose connection was lost, without end and after pauses that grow
+  from about a second to about a minute. For as long as that lasts the place stays taken, and with
+  every place taken further callers are answered `unavailable`. Nothing calls the reader yet. To end
+  the connection of a slow query is no fix by itself, since the library takes that for a lost
+  connection and repeats the query. A fix must end the library's repetition too.
 
 ## Console
 
@@ -1002,3 +1010,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   open segment of one execution directly, hand off to one run from a second poll, ask for a blocker
   with a `now` before the start of an open segment, and ask for the latest segment after one that
   starts and ends at one instant.
+- **No test holds that a read of a sealed argument frees one place only.** With `underWay -= 1` made
+  `underWay = 0` (`packages/server/src/durable/history/input.ts`), all 23 cases of
+  `packages/server/test/durable/history/input.test.ts` pass, although a query that is still under way
+  then loses its place. The code is right. A fix would hold the query that took the freed place and
+  expect one read more to be refused.
