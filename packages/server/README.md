@@ -831,6 +831,43 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
   library stores none of this.
 
+### One request for each call to a connection
+
+`sendOnce` in `src/durable/discovery/sending/` stands between a call to a connection and the moment its one
+request begins. Nothing uses it yet: `liveCalls` still calls a source as described [above](#sources-of-tools).
+It is given what carries the call out, which gets the source and two functions, and goes in this order:
+
+1. **It holds the connection** once every dependency of it is ready, and only if it is the one of the run's terms.
+   While one is not, a run waits without holding anything. An abort or the end of its time ends that wait at once, and
+   the close of the runs within 50 ms.
+2. **What carries the call out** lists the tools and waits for whatever else it needs.
+3. **`recheck`** refuses a tool that is not the recorded one. Then one transaction locks, in the order of a
+   [local write](#local-writes), the leases of the owner, what grants the binding and the owner's row, and requires
+   all of them to hold still. The owner is the one that began the call, never whoever has the run now. A lease counts
+   whether the call uses it or not. Any failure of the database refuses the call. The transaction is over before
+   anything is sent.
+4. **`start`** looks at all that can be told without a wait, and begins the request in the same turn: the policy,
+   that `recheck` passed and its leases last still by the database's clock, whether the call or its task was stopped,
+   the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
+   change that was rolled back.
+
+- **The first refusal** of `recheck` or `start` is what the call ends with, also when the driver catches it or makes
+  another error of it, and nothing begins on that connection after it. The caller is told once the driver's result
+  has settled.
+- **A connection that was replaced** before the request began does not end the call of a run, neither when `start`
+  refuses for that nor when the driver failed by itself meanwhile. The run waits until nothing uses the old connection,
+  lets go of it and begins again at step 1. A poll fails with a `PollSupersededError` then, since it is to be decided
+  anew. If the call is stopped or its time is over during that wait, the caller is told at once. What `recheck` refuses
+  does end the call, also if the old connection was replaced and only for that no longer listed the tool.
+- **The end of the run's time** does not end what the driver waits for in step 2, nor a `recheck` that waits for a lock
+  in the database. An abort of the call's signal ends such a `recheck`; the driver has to heed the signal itself.
+  However late either ends, no request begins after that.
+- **A request that has begun** is never begun again, whatever it ends with. Whether it arrived is not known.
+- **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
+  the call was refused or its credential changed. `released` tells when. A call never holds two.
+- **What changes in the database between `recheck` and `start`** is not seen, such as a takeover by another process.
+  So nothing may be awaited between the two.
+
 ### Local writes
 
 `kv/set`, `kv/delete`, `lease/claim` and `lease/release` change the server's own database. In a durable run each

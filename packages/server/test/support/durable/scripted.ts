@@ -55,6 +55,8 @@ export function scripted(sources: Record<string, readonly HostTool[]>) {
       credential = "sentinel-2";
       apply();
     },
+    /** Deploy these mounts, of which one takes its name from a connection for as long as it is deployed. */
+    mount: (...mounts: string[]) => holder.apply(entries, { ...deployed, mounts }),
     connections: {
       identity: holder.identity,
       acquire() {
