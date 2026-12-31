@@ -651,27 +651,24 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   such as `08P01`, fails the statement first, and the driver's event comes after `close()` has stopped
   counting the end as a loss. The write is still reported as failed. Without a close under way the
   loss is reported. A fix would probe the session before the close stops counting.
-- **One request to save can hold the server for ten seconds.** Each source, each options text and each
-  input is held to a megabyte, and what the tools of a task pin is not. 200 replacements in one source
-  of that size take 0.7 to 0.8 seconds in one piece (`applyEdits` in
+- **One request to save can hold the server for ten seconds.** Every text of a task or a case is held
+  to a bound of its own, a megabyte at most, and what the tools of a task pin is not. 200 replacements
+  in one source of a megabyte take 0.7 to 0.8 seconds in one piece (`applyEdits` in
   `packages/server/src/saved/save/edits.ts`, called from `prepareSave`), and 200 sources with one
   replacement each 0.8 to 1.5. Every task that an edit touches has the pins of its tools parsed and
-  encoded again, whatever the edit (`toolOf`, `taskDigest` and `encodeTask` in
+  encoded again, whatever the edit (`decodeTool` and `encodeTool` in
+  `packages/server/src/saved/save/link-text.ts`, `taskDigest` and `encodeTask` in
   `packages/server/src/saved/save/authored.ts`): with 200 stored tasks that each pin 48,000 numbers,
   about 613 kB, one request of 200 renames took 10 to 11.5 seconds on a loaded machine, and 200
-  replacements beside them 14 to 20. Other requests wait meanwhile. A transaction that is open
-  meanwhile would be idle for longer than the five seconds the database gives it
-  (`idle_in_transaction_session_timeout` in `packages/server/src/store/open/postgres.ts`), so a save
-  must not be prepared inside one while this stands. It takes stored tasks and a request written for
-  it. Nothing serves a save yet. A fix would hold what a task pins to a bound as its other texts are,
-  keep the stored text of pins that no edit gives, or give the event loop a turn between edits.
-- **The diagnostics of a save take a task and a case with one ID for each other.** `withNewJson` of
-  `ProposedDraft` (`packages/server/src/saved/save/proposed.ts`) holds the IDs of members whose
-  options or input an edit wrote, without their kind. If a task and a case have the same ID, writing
-  the input of the case has the stored options of the task read as well once the task gets a new
-  version, and the reverse, so a save can report a broken text that it did not write. What is stored
-  is right. `acceptSave` makes every new ID at random, so two do not meet unless a client chose them.
-  Nothing serves a save yet. A fix would keep the kind with the ID.
+  replacements beside them 14 to 20. With a description, both schemas and the limits at their bounds
+  as well, a rename takes about twice as long as with the source and the options alone: 40 renames
+  took 168 ms against 87, and 698 against 336 with a wide character in every text. Other requests wait
+  meanwhile. A transaction that is open meanwhile would be idle for longer than the five seconds the
+  database gives it (`idle_in_transaction_session_timeout` in
+  `packages/server/src/store/open/postgres.ts`), so a save must not be prepared inside one while this
+  stands. It takes stored tasks and a request written for it. Nothing serves a save yet. A fix would
+  hold what a task pins to a bound as its other texts are, keep the stored text of pins that no edit
+  gives, or give the event loop a turn between edits.
 - **A name of a new task that a built-in tool or a connection has is answered without a pointer.**
   `prepareSave` in `packages/server/src/saved/save/prepare.ts` lets the `QuasitError` of
   `packages/server/src/saved/link/names.ts` through: `invalid` with "Duplicate tool name" and the name
@@ -691,20 +688,63 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   so a receipt decides as it would anyway. A fix would encode the fields of a removal in one fixed
   order.
 - **What a tool pins is kept as a value, not as it was written.** `with` and `expected` of a tool are
-  stored from the parsed request (`pinsText` in `packages/server/src/saved/save/authored.ts`): names
-  that read as integers come out in numeric order, `1e2` is stored as `100` and `1.0` as `1`, a number
-  too small for a double as `0`, and a fraction with more digits than a double holds as the nearest
-  double. An integer that would be rounded is refused. The request's own bytes are kept exactly for
-  its receipt. A fix would take a pin as text, as the options of a task are taken.
+  stored from the parsed request (`pinsOf` and `encodePins` in
+  `packages/server/src/saved/save/link-text.ts`): names that read as integers come out in numeric
+  order, `1e2` is stored as `100` and `1.0` as `1`, a number too small for a double as `0`, and a
+  fraction with more digits than a double holds as the nearest double. An integer that would be
+  rounded is refused. The request's own bytes are kept exactly for its receipt. On a Node.js release
+  that reads JSON wrongly, which is recorded under Build, a name that was read wrongly would be stored
+  here for good, since no text of the pins is kept. A fix would take a pin as text, as the options of
+  a task are taken.
 - **A save of many large tasks ends at the limit of a decision.** A save writes a new version of every
-  member that it changes, each with its source, its options and what its tools pin, so a small request
-  can write hundreds of megabytes in one transaction (`insertDraft` in
-  `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that renames 200 tasks of
-  about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on a loaded machine.
-  With large pins beside the sources it ended with `timeout`, and again when it was sent again.
-  Nothing is stored then, and the session stays usable. Other decisions wait meanwhile. Nothing serves
-  a save yet. A fix would bound the bytes that one save may write, counted by what is written and not
-  by what is sent.
+  member that it changes, each with its source, its options, its description, its two schemas, its
+  limits and what its tools pin, so a small request can write hundreds of megabytes in one transaction
+  (`insertDraft` in `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that
+  renames 200 tasks of about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on
+  a loaded machine. With large pins beside the sources it ended with `timeout`, and again when it was
+  sent again. A version with every text at its bound is about 4.1 MiB before its pins, and 40 renames
+  of such tasks write 173 MB; at the rate above about 50 of them reach the limit, which is an estimate
+  and was not timed. Nothing is stored then, and the session stays usable. Other decisions wait
+  meanwhile. Nothing serves a save yet. A fix would bound the bytes that one save may write, counted
+  by what is written and not by what is sent.
+- **On a Node.js release that reads JSON wrongly, a product can hold a schema that the author did not
+  write.** The preparation of a task parses its two schemas (`contractIn` in
+  `packages/server/src/saved/prepare/contract.ts`). On 24.15.0, a task whose input schema has a
+  property named with a backslash and whose output schema has one named with a line feed got a product
+  with the backslash name in both. Release 24.24.0 reads both right. The authored texts are stored as
+  they were written, so a product made on such a release is made again once Node.js and the ABI of the
+  driver are raised. Nothing serves a prepared task yet. The fix is the one recorded under Build, made
+  before anything serves a save.
+- **A failure of the host inside the schema compiler is stored as a mistake of the author.**
+  `compileSchema` in `packages/core/src/schema/compile.ts` counts whatever its compiler throws as
+  `invalid`, so the preparation of a task stores `schema_unsupported` for that version and ABI
+  (`packages/server/src/saved/prepare/contract.ts`), and the version is not prepared again until the
+  ABI is raised. Valid schemas up to the 32 KiB that a schema may have, with as many as 3,400
+  properties, all compiled; it was only shown with an error thrown on purpose. A heap that runs out
+  ends the process and is told as `unavailable`, as it should be. A fix would tell the compiler's
+  refusal of a schema from any other error.
+- **An unsupported schema is refused without its place.** A schema that uses what the compiler does
+  not take, such as `$ref` or `format`, is refused as `schema_unsupported` with its field
+  (`schemaProblem` in `packages/server/src/saved/prepare/contract.ts`) and nothing that says where in
+  the schema. No name from a schema is told, since a pasted secret can be one. A fix would give a
+  pointer made of positions.
+- **The reader of what a tool pins takes texts that no save writes.** `decodeTool` in
+  `packages/server/src/saved/save/link-text.ts` parses the stored pins as JSON and checks no more:
+  `1e400` is read as infinity, and of a name written twice the last one counts. Only `encodeTool`
+  writes these texts, and a save refuses such values, so it takes a row that was changed outside the
+  server. A fix would refuse what the encoder cannot have written.
+- **The reader of a stored case takes more than a save allows.** `decodeCase` in
+  `packages/server/src/saved/save/authored.ts` reads a case with 1,001 fixtures, and a fixture with an
+  empty spelling or an empty task ID, all of which a request to save is refused for. Stored cases come
+  from such requests alone, so it takes a row that was changed outside the server. A fix would hold
+  the reader to the bounds of a save.
+- **A number of a save is checked after it became a double.** The body of a request and the limits of
+  a task are parsed before their numbers are checked (`packages/server/src/saved/commands/schema.ts`,
+  `limitsProblem` in `packages/server/src/saved/prepare/contract.ts`). `retain: -1e-500` keeps the
+  fixture at index zero, a limit of `-1e-500` is taken as 0, `1.00000000000000001` as 1 and
+  `9007199254740990.6` as 9007199254740991, where each is no whole number as written. It takes a
+  client that writes such a number. A kept fixture is stored as its link and the limits as their text,
+  so nothing wrong is stored. A fix would check the number as it was written.
 - **Every save reads the content of every case.** The name of a case is only in its content, so
   `readMembers` in `packages/server/src/store/saved/draft/members.ts` reads all cases of the draft and
   of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks
@@ -712,9 +752,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   A fix would store the name beside the case version, or keep what was read by version ID.
 - **One damaged task or case keeps others from being saved.** `saveCoverage` in
   `packages/server/src/saved/save/coverage.ts` reads the links of every task in the draft, and
-  `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` decodes every case of the
-  draft and of Live for its name. A version that cannot be read rejects the save with "A saved version
-  cannot be read", without naming it. For a task that stops once the draft holds more than 32 MB to
+  `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` reads the form, the name
+  and the owner of every case of the draft and of Live (`decodeCaseHead`). A version whose links or
+  whose head cannot be read rejects the save with "A saved version cannot be read", without naming it.
+  Damage in the rest of a case does not. For a task that stops once the draft holds more than 32 MB to
   read for callers. For a case it never stops, and the save that deletes the damaged case is rejected
   as well. Nothing serves a save yet. A fix would name the member and let a save that replaces or
   removes it through.
