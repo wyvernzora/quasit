@@ -1,6 +1,6 @@
 import { addAbortListener } from "node:events";
 
-import type { BoundTask, BoundTool } from "../bind/tools.js";
+import type { BoundTask, BoundTool, IssuedCall } from "../bind/tools.js";
 import type { InvokeOptions } from "../engine/interface.js";
 import { failureCode } from "../engine/run-error.js";
 import { codes, QuasitError } from "../errors.js";
@@ -14,13 +14,14 @@ export interface HostCall {
   readonly alias: string;
   readonly target: Exclude<BoundTool, BoundTask>;
   readonly input: JsonObject;
+  readonly issued?: IssuedCall | undefined;
 }
 
 /** Charges the bytes of an answer to an account. */
 export type ChargeBytes = (account: RunBudget, bytes: number) => void;
 
 export async function executeHost(
-  { alias, target, input }: HostCall,
+  { alias, target, input, issued }: HostCall,
   budget: RunBudget,
   onUncertainEffect: InvokeOptions["onUncertainEffect"],
   charge: ChargeBytes,
@@ -37,7 +38,7 @@ export async function executeHost(
     notify(onUncertainEffect, { alias, target: target.tool.contract.name });
   });
   try {
-    answer = { result: await target.tool.execute(input, signal, deadline.check.bind(deadline)) };
+    answer = { result: await target.tool.execute(input, signal, deadline.check.bind(deadline), issued) };
     // A synchronous operation may have delayed the timer past the deadline.
     deadline.check();
   } catch (error) {

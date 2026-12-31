@@ -15,13 +15,22 @@ export type ToolTarget = { kind: "task"; revision: string; contract: Contract } 
 /** Authorize a specific edge of the pinned call graph. Only an explicit true grants it. */
 export type ToolPolicy = (caller: TaskRevision, binding: ToolBinding, target: ToolTarget) => boolean;
 
+/** Where a call is in its run, and when the task issued it, both the same in every evaluation of the run. */
+export interface IssuedCall {
+  /** As the journal has it. */
+  readonly path: string;
+  /** The recorded time of its open, in whole milliseconds since the epoch. The call can be made long after. */
+  readonly at: number;
+}
+
 /** A host tool as the calls of one binding execute it. */
 export interface EdgeTool extends Omit<HostTool, "execute"> {
   /**
    * `refuseStopped` throws once the task that made this call was stopped or its time is over, also if the process was
-   * too busy for `signal` to abort. Ask it right before anything is sent, with nothing awaited between.
+   * too busy for `signal` to abort. Ask it right before anything is sent, with nothing awaited between. Only an
+   * evaluated run has a journal and with it `issued`.
    */
-  execute(input: JsonObject, signal: AbortSignal, refuseStopped: () => void): Promise<JsonObject>;
+  execute(input: JsonObject, signal: AbortSignal, refuseStopped: () => void, issued?: IssuedCall): Promise<JsonObject>;
 }
 
 /**

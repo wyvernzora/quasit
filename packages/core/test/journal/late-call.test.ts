@@ -72,6 +72,42 @@ it.each([
   expect(run.sent).toEqual(sent);
 });
 
+it("each call is told its place in the run and when it was issued, however late it is made", async () => {
+  const time = runTime(600);
+  const told: unknown[] = [];
+  const decorateEdge: EdgeDecorator = (_caller, _binding, tool) => ({
+    ...tool,
+    execute: (_input, _signal, _refuseStopped, issued) => {
+      told.push(issued);
+      time.block(20);
+      return Promise.resolve({});
+    },
+  });
+  // Both are issued before either is made.
+  const root: Handler = async ({ call }) => {
+    await Promise.all([call("send", {}), call("send", {})]);
+    return {};
+  };
+  const world = { revisions: [task("root", [own])], handlers: { root }, tools, decorateEdge };
+  const journal = slowJournal(time, {});
+  const startedAt = time.clock.now();
+  await attemptOn(world, journal, { clock: time.clock }).result;
+  expect(time.clock.now()).toBeGreaterThanOrEqual(startedAt + 40);
+  const opens = journal.records
+    .map(({ name, body }) => ({ ...(JSON.parse(name) as Issued), ...(JSON.parse(body) as { at: number }) }))
+    .filter(({ kind, path }) => kind === "open" && path !== "0");
+  expect(told).toEqual(opens.map(({ path, at }) => ({ path, at })));
+  expect(opens).toMatchObject([
+    { path: "0/0", at: startedAt },
+    { path: "0/1", at: startedAt },
+  ]);
+});
+
+interface Issued {
+  readonly kind: string;
+  readonly path: string;
+}
+
 it("a tool that nothing stands before gets its input and its signal alone", async () => {
   const execute = vi.fn(() => Promise.resolve({}));
   const world = {

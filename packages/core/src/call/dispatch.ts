@@ -1,4 +1,4 @@
-import type { BoundTask, BoundTool } from "../bind/tools.js";
+import type { BoundTask, BoundTool, IssuedCall } from "../bind/tools.js";
 import { describeTool } from "../tools/describe.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
@@ -144,18 +144,19 @@ const chargeBytes: ChargeBytes = (account, bytes) => {
 interface HostRun extends Pick<Dispatch, "budget" | "onUncertainEffect"> {
   /** How the answer is charged, once it is measured. */
   readonly charge?: ChargeBytes;
+  readonly issued?: IssuedCall;
 }
 
 /** The work of an admitted call to a host tool, or of one that a test run answers or refuses. */
 export function hostRun(
-  { budget, onUncertainEffect, charge = chargeBytes }: HostRun,
+  { budget, onUncertainEffect, charge = chargeBytes, issued }: HostRun,
   alias: string,
   target: Exclude<BoundTool, BoundTask>,
   input: Snapshot,
 ) {
   // An answered task is charged in a scope of its own, by its manifest's limits, as a run of it is.
   const host = (scope: RunBudget) =>
-    executeHost({ alias, target, input: input.data }, scope, onUncertainEffect, charge);
+    executeHost({ alias, target, input: input.data, issued }, scope, onUncertainEffect, charge);
   const answered = (scope = budget.child(target.limits, input.bytes)) => scope.deadline.observe(host(scope));
   const refused = () =>
     refuse(target, bytes => {

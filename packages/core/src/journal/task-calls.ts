@@ -243,7 +243,8 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
     const ownRoom = (target.limits?.maxBytes ?? Infinity) - input.bytes;
     const debit = (bytes: number) => budget.debit("maxBytes", bytes) && bytes <= ownRoom;
     return {
-      run: hostRun({ budget, onUncertainEffect: undefined, charge }, alias, target, input),
+      run: ({ at }: OpenedCall) =>
+        hostRun({ budget, onUncertainEffect: undefined, charge, issued: { path, at } }, alias, target, input)(),
       answer: { chargedBytes, debit },
     };
   }

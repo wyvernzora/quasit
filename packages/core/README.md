@@ -360,7 +360,9 @@ test plan answers executes nothing. A recorded entry of the plan answers only th
 target would receive, so here the order of its keys and the sign of a zero count too. That `execute` gets a third argument, `refuseStopped`, which throws once
 the task that made the call was stopped or its time is over, also when the process was too busy for the
 signal to abort. It looks at that one task and at those above it, so another task of the run may still call.
-A host that waits for anything before it sends a call asks it right before each time it sends.
+A host that waits for anything before it sends a call asks it right before each time it sends. The fourth,
+`issued`, is the call's path in the run and the recorded time of its open, both the same in every
+evaluation. A call is made in its turn, which can be long after it was issued.
 
 Every call takes its positions in the journal when the task issues it, in that order: an open and a
 result for a host tool, an open for a task, whose close takes its position when the task ends. The
