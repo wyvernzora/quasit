@@ -581,6 +581,46 @@ fields took 4, and 4,000 small ones took 25, or more than the 30 allowed while e
 held up the server's thread for more than 20 ms. A single version of 31 MB does so for a quarter of a second, since
 its links are read there.
 
+`src/saved/check/` decides who may have a saved snapshot checked, and when a finished check counts. The
+server does not use it yet, and the checker itself is not there: `savedChecks` is given a function that
+answers for one exact subject, how the tasks of a request are prepared, how evidence is written down, and
+the rules that say who may ask and what a check is made in now. All checks of a server go through one queue.
+
+- `draft.wake()` has the draft checked that waits for it. Call it after each save, and once at the start.
+  It never rejects. The save is saved whatever becomes of its check, and its row in `quasit_draft_check`
+  stays until a check of that very draft, in the present context and of no fewer tasks, has finished. The
+  report then replaces the one in `quasit_draft_feedback`, in the same transaction. After a failure the feed
+  tries again by itself, a second later at the earliest, then after 5 and 30 seconds and then every 5
+  minutes. If the context changed since the save, the check is of every task.
+- `selections.check` answers a test or a review of one exact snapshot, whatever the draft is by then. It
+  first pins the snapshot for that one request, for an hour. Equal requests share one check, which knows
+  none of its callers. Each caller is looked at again before it gets the result: its pin has to hold, it has
+  to be allowed still and the context has to be the same. A caller that goes away leaves its pin until the
+  check has ended. 64 requests may be open, and 8 different ones wait.
+
+| Answer        | Meaning                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| `checked`     | The report. With nothing wrong it has a `validation`, whose `outstanding` is yet to accept. |
+| `refused`     | The actor may not ask, or the snapshot does not have the task, or the task not the case.    |
+| `stale`       | The snapshot is gone, or something that the check was made from has changed.                |
+| `expired`     | The pin of the request ran out.                                                             |
+| `busy`        | Too many wait, or an attempt at the same that nobody ended still holds.                     |
+| `unavailable` | The host failed. Nothing is known of the snapshot.                                          |
+
+- An attempt claims its request in `quasit_check_attempt` for two minutes by the database's clock, after
+  its tasks were prepared. To finish, it has to hold that claim still, and the members, their products and
+  the context have to be what they were, under the lock of the workspace. Otherwise nothing is stored.
+  A checker that fails gives the claim up at once. The claim of a server that went away runs out.
+- A test or a review is prepared and claimed only while someone waits for it who may still have it made.
+- What a finished check stores is one transaction. If the connection is lost before Postgres answers its
+  `COMMIT`, nobody is told a result, and either all of it is stored or nothing.
+- A test or a review with nothing wrong is stored in `quasit_validation` under the ID of its attempt. It
+  holds for an hour from its claim, which whoever goes by it has to compare under the lock. `readEvidence`
+  rejects evidence that is not of the snapshot, the settings and the scope that its row says.
+- `applyCheckSchema` creates the tables of the attempts and the feedback, and start-up does not call it.
+  Both keep their snapshot from being deleted. Whoever deletes snapshots takes the lock of the workspace and
+  then calls `removeExpiredPins` and `removeExpiredAttempts` first.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
