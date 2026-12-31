@@ -121,3 +121,29 @@ test("every failing binding is reported, a good one is typed for its caller and 
   });
   expect(checks.get("leaf")).toMatchObject([{ status: "failed", code: codes.unavailable }]);
 });
+
+test("a target is bound once for all its bindings, which it fails alike", () => {
+  const read = vi.fn(() => [1]);
+  const counted = {
+    ...fake,
+    get versions() {
+      return read();
+    },
+  };
+  const bad = task("bad", [], { type: "object", properties: { x: { type: "nope" } } });
+  const callers = ["a", "b"].map(name =>
+    task(name, [
+      { alias: "fine", target: "fine" },
+      { alias: "bad", target: "bad" },
+    ]),
+  );
+  const revisions = [...callers, task("fine", []), bad];
+  const checks = checkBindings({
+    tasks: new Map(revisions.map(one => [one.manifest.name, one])),
+    drivers: { fake: counted },
+    policy: () => true,
+  });
+  expect(checks.get("a")).toMatchObject([{ status: "bound" }, { status: "failed", code: codes.invalid }]);
+  expect(checks.get("b")).toEqual(checks.get("a"));
+  expect(read).toHaveBeenCalledTimes(2);
+});

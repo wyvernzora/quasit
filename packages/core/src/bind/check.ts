@@ -6,7 +6,7 @@ import { resolveTask } from "../task/resolve.js";
 import { namespace } from "../tools/source.js";
 
 import { pinBinding, PinError } from "./pin.js";
-import { bindHost, hostRegistry, type ToolPolicy } from "./tools.js";
+import { bindHost, type BoundTool, hostRegistry, type ToolPolicy } from "./tools.js";
 import { bindEdge } from "./edge.js";
 
 type Code = (typeof codes)[keyof typeof codes];
@@ -39,7 +39,7 @@ export function checkBindings({ tasks, drivers, tools = [], listed = new Map(), 
   const registry = new Map(Object.entries(drivers));
   const hosts = hostRegistry(tools);
   const { unreachable, origin } = addListedTools(hosts, listed);
-  const workspace: Workspace = { tasks, registry, hosts, policy, unreachable, origin };
+  const workspace: Workspace = { tasks, registry, hosts, policy, unreachable, origin, targets: new Map() };
   return new Map(
     Array.from(tasks.values(), task => [
       task.manifest.name,
@@ -55,6 +55,8 @@ interface Workspace {
   readonly policy: ToolPolicy | undefined;
   readonly unreachable: ReadonlySet<string>;
   readonly origin: ReadonlyMap<string, string>;
+  /** Those that were bound before. To compile the schemas of a target takes much longer than the rest of an edge. */
+  readonly targets: Map<string, () => BoundTool>;
 }
 
 /** Add the tools each source listed to `hosts`. Returns the sources that could not be asked and each tool's source. */
@@ -122,14 +124,39 @@ interface CheckedEdge {
   readonly aliases: ReadonlySet<string>;
 }
 
+/** Bind a target as a run does. It is bound once, and fails each of its bindings alike. */
+function bindTarget({ tasks, hosts, registry, origin, targets }: Workspace, target: string): BoundTool {
+  let bind = targets.get(target);
+  if (!bind) {
+    bind = settled(() => {
+      const host = hosts.get(target);
+      return host
+        ? bindHost(host, origin.get(target))
+        : { ...resolveTask(tasks, registry, target), bindings: new Map<string, BoundTool>() };
+    });
+    targets.set(target, bind);
+  }
+  return bind();
+}
+
+/** Does `work` now, and answers or throws what came of it each time. */
+function settled<Result>(work: () => Result): () => Result {
+  try {
+    const result = work();
+    return () => result;
+  } catch (error) {
+    return () => {
+      throw error;
+    };
+  }
+}
+
 /** Bind one edge as a run does. */
 function bindChecked(workspace: Workspace, edge: CheckedEdge): BindingCheck {
-  const { tasks, hosts, policy, registry, origin } = workspace;
+  const { tasks, hosts, policy } = workspace;
   const { task, binding, target, aliases } = edge;
   const { descriptor, granted, host } = bindEdge(task, binding, aliases, { tasks, hosts, policy });
-  const bound = host
-    ? bindHost(host, origin.get(target))
-    : { ...resolveTask(tasks, registry, target), bindings: new Map() };
+  const bound = bindTarget(workspace, target);
   if (!host && reaches(workspace, target, task.manifest.name)) {
     throw new QuasitError(codes.invalid, "Cyclic tool binding: " + task.manifest.name);
   }
