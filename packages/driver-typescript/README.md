@@ -246,6 +246,11 @@ files are read. Each problem is `{ file, line, column, code, message }` with `fi
 `types.d.ts`, a position from 1 in characters, where a tab is one column and a byte order mark none, `code` `TS<number>` and TypeScript's own message; a problem of the
 default export's contract is placed at the default export.
 
+An entry with `isolated: true` is checked as if there were no other: neither sees what the other declares
+with `declare global`, or can name its files, whichever tasks are checked with it. Only a task that could
+tell takes a program of its own, all in the one thread. A problem that TypeScript finds in none of the
+given files is then a problem of the entry too, in `types.d.ts` at its start.
+
 The same program then reads, from what the code means rather than how it is spelled, where each
 task names its tools: its answer's `references` holds every such place in `task.ts` as
 `{ alias, line, column }`, in order, positioned as a problem is. An expression is known by its

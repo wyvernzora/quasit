@@ -14,6 +14,14 @@ export interface TypeProblem {
   readonly message: string;
 }
 
+/** What is compiled of one task. */
+export interface SourceTask {
+  readonly source: string;
+  readonly declarations: string;
+  /** Whether a problem of no task counts as one of this. */
+  readonly isolated: boolean;
+}
+
 /** The sandbox runs the transpile target's built-ins: no DOM, no Node, no ambient packages. */
 const compilerOptions: ts.CompilerOptions = {
   strict: true,
@@ -48,12 +56,18 @@ interface DiagnosticPlace {
  * default export against the generated contract, and analyse its code. Nothing outside the given texts and
  * TypeScript's own library is read.
  */
-export function typeCheck(tasks: readonly { readonly source: string; readonly declarations: string }[]) {
+export function typeCheck(tasks: readonly SourceTask[]) {
   const files = taskFiles(tasks);
   const program = ts.createProgram([...files.keys()], compilerOptions, compilerHost(files, compilerOptions));
   const problems = tasks.map((): TypeProblem[] => []);
+  const everywhere = problems.filter((_, index) => tasks[index]?.isolated);
   for (const diagnostic of [...program.getSyntacticDiagnostics(), ...program.getSemanticDiagnostics()]) {
-    addProblem(program, diagnostic, problems);
+    addProblem(program, diagnostic, problems, everywhere);
+  }
+  if (everywhere.length > 0) {
+    program.getGlobalDiagnostics().forEach(diagnostic => {
+      addProblem(program, diagnostic, problems, everywhere);
+    });
   }
   const checker = program.getTypeChecker();
   return problems.map((diagnosed, index) => {
@@ -62,7 +76,7 @@ export function typeCheck(tasks: readonly { readonly source: string; readonly de
   });
 }
 
-function taskFiles(tasks: readonly { readonly source: string; readonly declarations: string }[]) {
+function taskFiles(tasks: readonly SourceTask[]) {
   const files = new Map<string, string>();
   tasks.forEach(({ source, declarations }, index) => {
     files.set(`/tasks/${String(index)}/task.ts`, source);
@@ -72,17 +86,28 @@ function taskFiles(tasks: readonly { readonly source: string; readonly declarati
   return files;
 }
 
-function addProblem(program: ts.Program, diagnostic: ts.Diagnostic, problems: TypeProblem[][]) {
+const problemOf = ({ code, messageText }: ts.Diagnostic) => ({
+  code: "TS" + String(code),
+  message: ts.flattenDiagnosticMessageText(messageText, "\n"),
+});
+
+/** One that lies in no file of a task is added to those of `everywhere`. */
+function addProblem(
+  program: ts.Program,
+  diagnostic: ts.Diagnostic,
+  problems: readonly TypeProblem[][],
+  everywhere: readonly TypeProblem[][],
+) {
   const { file, start = 0 } = diagnostic;
   const [, index = "", name = ""] = taskFile.exec(file?.fileName ?? "") ?? [];
   const task = problems[Number(index)];
+  const problem = problemOf(diagnostic);
   if (!file || !task) {
+    everywhere.forEach(found => found.push({ file: "types.d.ts", line: 1, column: 1, ...problem }));
     return;
   }
-  const code = "TS" + String(diagnostic.code);
-  const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
   const position = problemPosition(program, { file, start, index, name });
-  task.push({ file: name === "types.d.ts" ? name : "task.ts", ...position, code, message });
+  task.push({ file: name === "types.d.ts" ? name : "task.ts", ...position, ...problem });
 }
 
 /** A problem of the contract is the default export's. */

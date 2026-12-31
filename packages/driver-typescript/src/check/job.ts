@@ -4,6 +4,11 @@ import type { TypeProblem } from "./program.js";
 
 export interface CheckTask extends TaskTypes {
   readonly source: string;
+  /**
+   * Check it as if there were no other task: neither sees what the other declares for all, or can name its files. A
+   * problem that TypeScript finds in none of its files counts as the task's too.
+   */
+  readonly isolated?: true;
 }
 
 /** What a check found for one task, in the order of the job. */
