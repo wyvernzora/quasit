@@ -404,6 +404,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   that names a key. Nothing uses this table yet. A fix would have a claim also delete some expired
   rows that it can lock without waiting (`FOR UPDATE SKIP LOCKED`), so that the order in which rows
   are locked stays as it is.
+- **A lease claim whose limit is `NaN` or a fraction below its number of keys fails only after its
+  keys are locked.** `claimLeases` in `packages/server/src/store/leases/acquisition.ts` takes the
+  smaller of the limit and the number of distinct keys, compares it with zero and gives it to the
+  database as an integer. `NaN`, and a fraction above zero and below the number of keys, pass that
+  comparison, so the keys are locked first and the next statement is then refused as `unavailable`,
+  which ends the caller's transaction. Nothing is won. Nothing uses this code yet, and the lease
+  tool's schema asks for a whole number. A fix would refuse such a limit as `invalid` where the time
+  to live is checked.
 
 ## Console
 
