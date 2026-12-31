@@ -903,3 +903,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   was committed or rolled back. And a refusal is compared by its members and not as the same error, so
   an equal copy would pass. A fix would add the first case, assert the outcome in the two tests, and
   compare with `toBe`.
+- **The tests of the classification of durable runs leave rows of its table open.** Each of these
+  changes to `packages/server/src/durable/history/summary/` passes every test under
+  `packages/server/test/durable/history/summary/`: a skip fact that makes a run skipped whose status
+  is not `SUCCESS`, or a stop fact that changes a run that is not `CANCELLED` (only a failed run with
+  a skip fact is tested); a `CANCELLED` run with an interruption mark shown as interrupted; a blocked
+  run that is never counted as active; a blocked or stopping run counted as failed in the slices
+  (`served.ts`); the other filters ignored when a status is asked for (`page.ts`); an origin that is
+  not known, or a task that is not text, kept on the run (`run.ts`). The code is right in each.
+  Nothing serves these summaries yet. A fix would add those rows to the tables of the three test
+  files.
