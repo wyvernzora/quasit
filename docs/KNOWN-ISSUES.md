@@ -59,22 +59,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   called task's time that is a fraction or beyond the safe integers when its caller's end is the tighter
   bound. The server's frames refuse all of these, so only a journal of another kind can hold them. A fix
   would refuse a time that is not in whole milliseconds as the entry is read.
-- **A task that is stopped before its entry can be refused when its run is evaluated again.** A task of
-  a journalled run that is stopped between its open and its entry saves an open and a close. If the run
-  is evaluated again and the task gets further before the stop, it reaches its entry, finds its close
-  saved without one and stops with a `ReplayError`, also when it would have been stopped again. The
-  other order is refused as well: a task of which an entry was saved and that is stopped before it the
-  next time. Two places stop a task there. A called task is given its account once its open is stored
-  (`runCall` in `packages/core/src/journal/task-calls.ts`), so a caller that runs out of time, or over
-  another limit such as `maxBytes`, while that open is being stored leaves it without an entry; a
-  repeated evaluation does not wait for the open and gets to the entry. A caller with 80 ms whose
-  child's open took 160 ms to store showed it. The root records its entry only once its input is
+- **A task that is stopped before its entry can be refused when its run is evaluated again.** A task
+  of a journalled run that is stopped between its open and its entry saves an open and a close. If the
+  run is evaluated again and the task gets further before the stop, it reaches its entry, finds its
+  close saved without one and stops with a `ReplayError`, also when it would have been stopped again.
+  The other order is refused as well: a task of which an entry was saved and that is stopped before it
+  the next time. Two places stop a task there. A called task is given its account once its open is
+  stored (`runCall` in `packages/core/src/journal/task-calls.ts`), so a caller that runs out of time,
+  or over another limit such as `maxBytes`, while that open is being stored leaves it without an
+  entry; a repeated evaluation does not wait for the open and gets to the entry. A caller with 80 ms
+  whose child's open took 160 ms to store showed it. The root records its entry only once its input is
   charged and its tools are bound, and both look at its deadline
   (`packages/core/src/engine/evaluate.ts`); a source that took 150 ms against a root limit of 100 ms
-  showed it. Where the host gives no clock there is a third: a called task's time then still starts when
-  its account is made and is looked at right after, so its own limit can stop it there too. A fix would
-  record what stopped the task and where, so that a repeated evaluation can take the stop from its journal
-  instead of timing it again.
+  showed it. Where the host gives no clock there is a third: a called task's time then still starts
+  when its account is made and is looked at right after, so its own limit can stop it there too. A fix
+  would record what stopped the task and where, so that a repeated evaluation can take the stop from
+  its journal instead of timing it again. The server no longer evaluates a durable run again that has
+  a saved step, so only another host of core meets this.
 - **A deadline keeps the end that the one above it had when it was made.** It takes that end once
   (`#inherited` in `packages/core/src/budget/deadline.ts`), so a parent that is tightened, begun or
   restarted after a child was made leaves that child with the older end. A parent of 1,000 ms that was
@@ -198,19 +199,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `result` find a run by its ID alone, also one of another application in the same database; `close`
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
-- **A durable run whose end is not stored before a close cuts it off can end otherwise.** The run
-  stays pending, and the next launch takes it up from its saved steps. A run that was out of time has
-  the results of its calls and the close of its root by then, but evaluated again it can take another
-  way than it had, and then ends as `internal` and not with its first outcome, as the entry on a run
-  that is evaluated again after an end by time says. The same holds when the library fails to store
-  the end. After such a cutoff the timer of the library's own retry can also keep the process alive a
-  little longer. A fix would store the outcome as a step of the run before the body ends.
+- **A durable run whose discovery ran out of time can end as `internal`.** If the discovery of a run's
+  sources fails by its timeout and the run's own end is not stored before a close cuts it off, the run
+  stays pending, and the next launch finds a failed first step and ends the run as `internal`, not as
+  `timeout` (`packages/server/src/durable/journal/saved-steps.ts`). Nothing is called. After such a
+  cutoff the timer of the library's own retry can also keep the process alive a little longer. A fix
+  would save the failure of discovery as a sealed record.
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
   waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
-  cannot save that it was interrupted. With as many such runs as the queue has places, 10 by default, no
-  other run begins until then. It bites when one of the three tables stays locked or too slow to use
-  while the rest of the database works. The server does not
-  use this code yet. A fix would give up the place while the run waits.
+  cannot read whether it was marked as interrupted, or save that it was. With as many such runs as the
+  queue has places, 10 by default, no other run begins until then. It bites when one of the three
+  tables stays locked or too slow to use while the rest of the database works. The server does not use
+  this code yet. A fix would give up the place while the run waits.
 - **A durable run can end for good on a failure of the database that would have passed.** The
   library retries a lost connection only for the kinds it knows. A broken pipe, or a read that the
   database's `lock_timeout` ends, is an error of the run while its time or its saved steps are read. So is
@@ -227,13 +227,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   that can stop resolving or over a Unix socket, where it fails over, or where its role has a statement or lock timeout.
   The server does not use this code yet. A fix would try again after these too, as the mark is written only
   once and the other queries change nothing.
-- **Whoever can write to the database can still steer a durable run.** The run's envelope and records are
-  sealed, and its tasks' texts are compared with the envelope
+- **Whoever can write to the database can still steer a durable run.** The run's envelope and records
+  are sealed, and its tasks' texts are compared with the envelope
   (`packages/server/src/durable/admission/catalog.ts`). What a run reads live is not protected:
   key-value entries, the settings of connections, and what the library keeps of a run, which is its
-  status, its owner, its deadline and the list of its saved steps. A record's seal says which run, path,
-  kind and version it is of, not that the saved steps are all there or the latest. So a writer can end or
-  repeat a run, or take away its last steps so that their calls are made again. It bites only once
+  status, its owner, its deadline and the list of its saved steps. A record's seal says which run,
+  path, kind, version, position and name it is of, not that the saved steps are all there. So a writer
+  can end a run, can have it marked as interrupted by taking some of its steps away, and can take away
+  all of them, after which the run starts afresh and its calls are made again. It bites only once
   someone else has write access to the database. A fix would seal a count or a chain of the steps with
   them, and keep the rest where that writer cannot reach it.
 - **A change in how a task is written to its row would refuse the runs of unchanged tasks.** A durable
@@ -344,39 +345,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   back or the process ends. It begins nothing once it has seen the close, and a mark that was made stays.
   The server does not use this code yet. A fix would give the wait for a check an end of its own, after
   which the attempt ends without an outcome.
-- **The scan for a durable run's unanswered calls does not check that its saved steps form a tree.**
-  `unansweredCalls` (`packages/server/src/durable/interruption/scan.ts`) checks each step's name and
-  that a result follows its own open, but not that a call's task was opened before it and is still open,
-  or that a path is opened once. Saved steps that no attempt can have written are then not refused:
-  a call without its root task, a call after its task's close, or two opens of one path that are not
-  side by side. Where such a call has no saved result it is counted as unanswered, and where it has
-  one the steps pass as sound. Such a run ends as interrupted where it should fail as one that
-  cannot be repeated. The server does not use this code yet. A fix would follow the open tasks while
-  scanning. Core refuses such steps when it evaluates the run again, since each step it then takes
-  must have the name that is saved at its position.
 - **A test run of a durable run can answer for a tool that the server does not have.** A name beside the
   server's own tools, such as `kv/gett`, is recorded as a source that is unavailable
   (`packages/server/src/durable/admission/terms.ts`). A run that binds no real tool of that namespace
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **A durable task that its time stopped can be refused when its run is taken up again.** The records
-  of a run say until when a task may run and how it ended, not where it was stopped. If the task has
-  ended, a later attempt runs it again without its former end and compares it
-  (`packages/core/src/budget/deadline.ts`), so it can get further than it had, and the run then ends
-  as `internal` with `replay_mismatch`. Nothing new is called. It bites where the process ends after
-  such a task and before the run does. A task that was stopped between two calls makes the second one
-  then. One whose time was over once its entry was stored ended without its driver, which is opened
-  now: an entry that took 350 ms to store against a limit of 150 ms showed that. The other way round,
-  an attempt that needs longer than the task's whole limit to get from one saved step to the next can
-  stop a task that had gone on, and one that needs two limits does: a step that took 250 ms to be read
-  under a limit of 100 ms showed that, and one that took 150 ms did not. A TypeScript task has less
-  than that. Its driver gives the sandbox the task's limit once, as the task starts
-  (`packages/driver-typescript/src/task/run.ts`), and does not count it anew as saved steps are
-  matched, so all that is saved has to be gone through within one limit. A child with 1,500 ms and
-  five calls that had ended well after 88 ms was refused at its close when each saved result took 500
-  ms to be read. At 0 and at 100 ms each it gave the same output. The server does not use this code
-  yet. A fix would record what stopped the task and where.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
@@ -839,17 +813,38 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   until the close, which then takes its whole second. With a port out of range the pool counts two
   sessions that never connect, for good, and every later read waits out its connection timeout.
   Neither URL could ever work. A fix would refuse such a URL when the pool is opened.
-- **A durable run that is evaluated again after one of its tasks ended by time can end as
-  `internal`.** The records say how each step ended, but not when a task was stopped relative to the
-  reply to one of its calls. A later attempt compares the run step by step
-  (`packages/core/src/journal/replay.ts`) and can take another way than the first: a task goes on past
-  its saved close, one that was cancelled before its turn gets it, or a call that was refused for time
-  is admitted. The run then ends as `internal` with `replay_mismatch` and not as `timeout`; nothing
-  new is called. It takes no crash: an orderly close that comes after the root's close is stored,
-  while the root's disposal is still under way, leaves the run pending, and the next launch evaluates
-  it again. A fix would decide on the server, before anything is evaluated, that a run whose saved
-  steps hold an end by time, a cancellation or a refusal for time is not evaluated again: a complete
-  saved close of the root is stored as the outcome, and anything else is marked interrupted.
+- **A saved step below a call that was refused for another reason than time is not noticed.** Only a
+  refusal for time is saved in the open of a call, so an entry or a child under a call that was
+  refused for its limit passes the check of a durable run's saved steps
+  (`packages/server/src/durable/interruption/tree.ts`). Only a holder of the key could write one. A
+  fix would save that a call was refused, whatever the reason.
+- **Taking up a durable run costs several queries for each saved step.** The steps are read one at a
+  time, each with a check for cancellation and of the owner
+  (`packages/server/src/durable/journal/saved-steps.ts`). It bites a run with thousands of steps. A
+  fix would read pages bounded by their size.
+- **The saved charges and the end of a task's time are compared with nothing when a durable run is
+  taken up.** They are authenticated, but a wrong value from the writer itself goes unnoticed
+  (`packages/server/src/durable/interruption/history.ts`). The run is finished by its saved end or
+  marked as interrupted either way, and nothing is called. A fix would add up the charges against the
+  envelope's limits.
+- **The server still carries the code that replays saved steps.** `openJournal` and `evaluate()` take
+  a map of saved steps that is always empty now, since a durable run with a saved step is never
+  evaluated again (`packages/server/src/durable/evaluation.ts`). The size limit is also worked out
+  twice, there and in `ceilingsOf`. A fix would remove the map and share the limit.
+- **A query for a durable run's saved steps can begin after a close has begun.** `answeredSteps` in
+  `packages/server/src/durable/interruption/veto.ts` checks whether the runs are closing before it
+  reads the mark and again after the steps, not between the two, so a close that begins while the mark
+  is read is followed by one more query. The check after it keeps the run from any outcome, and the
+  run stays pending. A fix would ask again before the first query for steps.
+- **The decision at take-up does not hold a saved history to every rule of an evaluation.** `CallTree`
+  (`packages/server/src/durable/interruption/tree.ts`) refuses a step that is stored before the steps
+  it needs, and `rootCheck` (`packages/server/src/durable/interruption/root.ts`) holds the names of
+  the root's open and close to the run as it was admitted. Three things that no evaluation writes
+  pass: a successful result after an open that says its call was refused for time, an open of the root
+  whose body tells another task or input than its name, and calls of one task that are opened in
+  another order than their numbers. Each takes a record sealed with the server's key, and the answer
+  is the saved end of the root either way. A fix would compare a result with its open, the body of the
+  root's open with the envelope, and the numbers of a task's calls with their order.
 
 ## Console
 
@@ -1353,12 +1348,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
   later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
   `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
-- **Five tests of a durable run's sources depend on the order of the test files.** They look for the
-  word `sentinel` in all of the database that the durable tests share
-  (`packages/server/test/durable/discovery/run.test.ts`), and
-  `packages/server/test/durable/stored-content.test.ts` leaves that word there on purpose. If Vitest
-  runs that file first, as it can after a run in which it failed, the five fail. A fix would give each
-  of them a word of its own.
 - **Some of how a durable run's time is read has no test.** The read asks the library for the run by
   its ID, its workflow's name and the application, without its input and result
   (`packages/server/src/durable/journal/workflow-time.ts`). A change that drops the name or the
@@ -1384,14 +1373,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   checks the owner again at each write. The code does all of these rightly. A fix would count the texts
   parsed when a later row has a wrong digest, compare a hosted run's recorded grants and depth with its
   envelope, and count the records of a journal after such an error.
-- **Some details of the mark of an interrupted durable run have no test.** These changes pass the suite:
-  in `packages/server/src/durable/interruption/mark.ts`, a time stored with a fraction of a millisecond,
-  another text in the line that is logged while the mark waits for the database, and a query sent for a
-  caller that is not the run before it is refused; in `packages/server/src/store/interruptions/store.ts`,
-  a read that does not check that its run ID is valid text; and in `packages/server/src/store/schema.ts`,
-  a table that refuses the largest position its column can hold. The code does all of these rightly. A
-  fix would compare the stored time with its whole part, collect the logged lines, count the queries of a
-  refused caller, read by an ID with a NUL, and store a mark at that position.
+- **Some details of the mark of an interrupted durable run have no test.** These changes pass the
+  suite: in `packages/server/src/durable/interruption/mark.ts`, a time stored with a fraction of a
+  millisecond, another text in the line that is logged while the mark waits for the database, and a
+  query sent for a caller that is not the run before it is refused; and in
+  `packages/server/src/store/schema.ts`, a table that refuses the largest position its column can
+  hold. The code does all of these rightly. A fix would compare the stored time with its whole part,
+  collect the logged lines, count the queries of a refused caller, and store a mark at that position.
 - **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
   edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
   produces. The check in `packages/api/scripts/generate.mjs` does look for it.
@@ -1667,3 +1655,15 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   passes on, so if that error arrives split over two pieces the relay goes on forwarding, and the case
   passes also when the pool does not destroy the socket. Fixes would read the limits from a pool
   opened without options, and keep the start of the error across pieces.
+- **Two checks at the take-up of a durable run have no test of their own.** With the check for a stop
+  taken out of `finish` in `packages/server/src/durable/interruption/veto.ts` every test passes; the
+  library also refuses an outcome from an attempt that is not the owner, so nothing wrong would be
+  stored. And no test runs a real call that is refused for time through to its mark, though one run by
+  hand was marked `time_refusal` at position 3, path `0/0`, with its tool not called. Fixes would
+  close the runs as a finished run is about to return, and add that run.
+- **The test of what a durable run stores seals its steps without their position and name.**
+  `packages/server/test/support/durable/carrying.ts` writes and reads its results by their kind and
+  path alone, where the journal seals each record with the position and name of its step. So
+  `packages/server/test/durable/stored-content.test.ts` shows that nothing of a run is stored in the
+  clear, but not with the seal that a run uses. A fix would give the fixture's records their step, as
+  the journal does.
