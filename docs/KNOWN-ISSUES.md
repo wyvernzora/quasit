@@ -1023,6 +1023,38 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is by ID and stays right, but the user cannot tell the options apart. An empty list of targets, as
   while they load, also reads as "no longer exists" for the selected task. No screen uses the field
   yet. A fix would add the directory of a task to its label and take a state for "not loaded".
+- **The token table of a call gives part sums as if a count that was not reported were zero.**
+  `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the
+  cache, and takes the reasoning from the output, with zero for a count that the report left out. A
+  report of only `cacheRead: 7` and `output: 9` reads "Cached input 7" and "Answer 9" though the cache
+  writes and the reasoning are unknown, and one of `output: 2` with `reasoning: 9` reads "Answer -7".
+  The heading says "Tokens (incomplete)" then, and the total is the reported one. The run screen and
+  the view of a recorded run (`packages/web/src/run/evidence/tree.tsx`) both show it. A fix would show
+  a dash for a sum with a part missing.
+- **The view of a recorded run shows a recorded `-0` as `0`.** `InvocationView` in
+  `packages/web/src/run/evidence/tree.tsx` takes the input and output of a call as parsed values and
+  prints them through `JsonBlock`, which writes both zeros alike, as the other screens do. Under
+  "Conflicting answers" in `packages/web/src/run/evidence/coverage.tsx` the answers `{ "f": -0 }` and
+  `{ "f": 0 }` look the same for that reason. The exact input of a call in that panel is the recorded
+  text and keeps the sign. No screen uses these views yet. A fix would take the recorded text there
+  too.
+- **A publication receipt that is newer than the heads shown with it reads falsely.** `completedLines`
+  in `packages/web/src/review/saved/receipt.tsx` compares the receipt with the heads it is given: with
+  a receipt that made Live a44 and heads still at a40 the page reads "published d41 as Live a44" and
+  then "Live is now a40". If such a receipt is of another review, `standing.ts` beside it still offers
+  Publish for this one, since it looks only at the heads. The server's answer with a receipt carries
+  its own heads, so this needs a screen that passes older ones; none uses the view yet. A fix would
+  take the heads from the answer that brought the receipt.
+- **An offer of a model request with an empty cost shows no cost.** `offerRows` in
+  `packages/web/src/review/saved/model-consent.tsx` says "Unknown, which does not mean free" only for
+  a cost that is absent, so an empty text is shown as a blank, which reads as free. An offer without
+  one of its two allowances throws while it renders. No screen uses the view yet. A fix would treat an
+  empty cost as an unknown one and give the allowances a default wording.
+- **The headings of a recorded run do not name its calls.** In
+  `packages/web/src/run/evidence/tree.tsx` and `coverage.tsx` the name of a call is a `span`, while
+  "Input", "Output" and "Exact input" are headings of one level. Going by heading gives "Input,
+  Output, Input, Output" without whose, and a nested call stands at the level of its caller. No screen
+  uses these views yet. A fix would make the name of a call a heading whose level follows its depth.
 
 ## Build
 
@@ -1369,3 +1401,13 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   credential in its recorded input passes, since `toMatchObject` with `input: {}` accepts more keys.
   No such fault exists today. A fix would search the requests and the records before each comparison,
   and compare the refused input exactly.
+- **The views of a saved review and of a recorded run pass ten faults.** Each of these builds and
+  passes every test under `packages/web/test/review/saved/` and `packages/web/test/run/evidence/`: the
+  verdict of the coverage worked out from the calls instead of taken from the server; Publish offered
+  while the check is under way (`standing.ts`); a second button beside a pending receipt; Cancel of
+  the model consent giving consent, since no test presses a button; a completed receipt of another
+  review not blocking this one; the retries of a call not shown; "The run asked no model." not shown;
+  an error reply in a turn called a reply; a missing total of a run shown as zero, since the
+  expression in `tree.test.ts` reaches the total of a call; and spaces in a recorded input collapsed,
+  since `test/support/markup.ts` collapses them too. The code is right in each. A fix would be the
+  tests of the screen that first uses these views, with one case for each.
