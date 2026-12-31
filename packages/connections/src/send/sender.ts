@@ -1,5 +1,6 @@
 import { Agent, interceptors, type Dispatcher } from "undici";
 
+import { handingOff } from "./handoff.js";
 import { webResponse } from "./response.js";
 
 export interface OutgoingRequest {
@@ -15,8 +16,10 @@ export interface Sender {
    * Send one request and answer its response once the headers have arrived. Nothing sends it again, whatever its
    * method and whatever the server answers or does to the connection. A redirect is a response like any other. The
    * body arrives as it is read, decoded, and fails when it breaks off before the end its framing declares.
+   * `handOff` runs once, when the connection is ready and before the first byte. If it throws, nothing is sent and
+   * this rejects with what it threw.
    */
-  readonly send: (url: URL, request: OutgoingRequest) => Promise<Response>;
+  readonly send: (url: URL, request: OutgoingRequest, handOff?: () => undefined) => Promise<Response>;
   /** Resolves once every request sent has ended, so nothing is left to send. A later one is refused. */
   readonly close: () => Promise<void>;
 }
@@ -37,9 +40,10 @@ export function requestSender(): Sender {
   );
   let closed: Promise<void> | undefined;
   return {
-    send: async (url, { method, headers, body, signal }) => {
+    send: async (url, { method, headers, body, signal }, handOff) => {
+      const client = handOff ? decoding.compose(handingOff(handOff)) : decoding;
       const target = { origin: url.origin, path: url.pathname + url.search, method };
-      const response = await decoding.request({
+      const response = await client.request({
         ...target,
         headers: headersToSend(headers),
         body: body ?? null,

@@ -53,11 +53,34 @@ other driver shares. It returns `{ send, close }`.
 - `signal` is the only deadline once a connection is made. A connection that is not made in 10
   seconds fails the request. Aborting ends a request that still waits for its connection, or the
   response, whichever it has come to.
+- `send` takes a third argument, a function that it calls once per request, when the connection is
+  ready and before the first byte. See below.
 - Without its own, a request carries `Accept: */*`, `Accept-Encoding: gzip` and `User-Agent: node`.
 - The `Host` header and the name asked of a TLS server are those of the URL. A `Host` among `headers`
   is not sent.
 - `close()` resolves once every request sent has ended. Nothing can be sent after that, and `send`
   fails.
+
+### Before each request
+
+A host that has to decide at the last moment whether a request may leave gives a driver a `HandOff`,
+such as `httpConnectionWith(handOff)` in place of `httpConnection`. The driver calls it with
+`{ connection, method }` for every request it sends, its own handshakes and cancellations included.
+
+- It runs after everything asynchronous: the connection is made and free, and the request is written
+  as soon as it returns. It is synchronous, and its type refuses an `async` function.
+- It refuses a request by a throw, and only that is sure to keep it from being sent. An abort of the
+  call's signal in it can come too late: `mcp` still sends the request, then a cancellation. A refused
+  call fails as it does when the network does, and the task is not told what was thrown. Its connection,
+  its listeners and its place among the calls in flight are released as for any other failure.
+- It runs in the asynchronous context in which the driver was asked to send, so a host that runs
+  a call inside an `AsyncLocalStorage` finds its call there. A cancellation, such as the
+  `notifications/cancelled` of `mcp`, runs in the context of whoever cancelled, which can be the timer
+  of an `AbortSignal.timeout`, and not in that of the cancelled call. A host tells it by its `method`.
+- It cannot change the request, and it does not see the URL, the headers or the body.
+- A request that ends while it waits for its connection is never handed over. One that was handed over
+  and not refused counts as sent, whatever becomes of it: the end of the call is the first
+  moment at which nothing more of it is on the network.
 
 ## Entries
 
