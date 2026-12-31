@@ -277,17 +277,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   from 0.6 to 3.6 GiB. An input of many small values near the bound is the worst; one string of 64 MiB
   held the thread for about a tenth of a second. A fix would bound the input where the request is read,
   well below the journal's ceiling.
-- **A host tool that writes is refused only once it is on the list.** `writers.ts` in
-  `packages/server/src/engine/tools/` names the writers by hand, and its test builds the tools from the
-  two factories of today. A writer from another factory in `packages/server/src/engine/open.ts` would
-  be admitted to a durable run. A fix would have every host tool declare whether it only reads, as
-  `kv/get` and `kv/list` do, and refuse the rest.
-- **A durable run that loses its owner right after the check still makes its call.**
-  `packages/server/src/durable/discovery/dispatch.ts` asks whether the attempt owns the run just before
-  it executes a tool. Another execution that takes the run over between the answer and the effect finds
-  the call without a result and ends the run as interrupted, and the call goes out all the same, after
-  the run has ended. The server does not use this code yet. A fix would have the effect itself refuse an
-  attempt that is no longer the owner.
 - **A check of a durable run's owner that fails can end the run for good.** The library tries a check
   again when it lost the connection. Any other error of a check that is made once the run's sources are to
   be asked or its tasks have begun, such as a statement that the database cancels by its own
@@ -429,16 +418,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   wins and leaves those of other keys. With one key for each piece of work,
   `quasit_lease_acquisitions` then grows without limit, by a row for each lease that was never
   released. The store behind the lease tools removes the expired rows of other keys on every claim
-  that names a key. Nothing uses this table yet. A fix would have a claim also delete some expired
-  rows that it can lock without waiting (`FOR UPDATE SKIP LOCKED`), so that the order in which rows
-  are locked stays as it is.
+  that names a key. A durable run's claims use this table. A fix would have a claim also delete some
+  expired rows that it can lock without waiting (`FOR UPDATE SKIP LOCKED`), so that the order in which
+  rows are locked stays as it is.
 - **A lease claim whose limit is `NaN` or a fraction below its number of keys fails only after its
   keys are locked.** `claimLeases` in `packages/server/src/store/leases/acquisition.ts` takes the
   smaller of the limit and the number of distinct keys, compares it with zero and gives it to the
   database as an integer. `NaN`, and a fraction above zero and below the number of keys, pass that
   comparison, so the keys are locked first and the next statement is then refused as `unavailable`,
-  which ends the caller's transaction. Nothing is won. Nothing uses this code yet, and the lease
-  tool's schema asks for a whole number. A fix would refuse such a limit as `invalid` where the time
+  which ends the caller's transaction. Nothing is won. The lease tool's schema asks for a whole
+  number, so no call of a task reaches it. A fix would refuse such a limit as `invalid` where the time
   to live is checked.
 - **Two callers that reserve one attempt of a model request under two grants at once: the second is
   answered `unavailable`.** `reserveModelSpend` (`packages/server/src/store/spend/reserve.ts`) relies
@@ -973,6 +962,42 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   ended so answers as unavailable and changes nothing. No statement of the server adds such keys, and
   nothing applies the schema of these tables while a save can run. A fix would have a transaction that
   adds keys to these tables take the row of the head first, as a save does.
+- **A durable run that loses its owner right after the check still makes its call to a connection.**
+  `packages/server/src/durable/discovery/dispatch.ts` asks whether the attempt owns the run just
+  before it executes a tool. A change to a key-value entry or a lease compares the owner inside its
+  own transaction; a call to a connection does not. Another execution that takes the run over between
+  the answer and the effect finds the call without a result and ends the run as interrupted, and the
+  call goes out all the same, after the run has ended. The server does not use this code yet. A fix
+  would have the effect itself refuse an attempt that is no longer the owner.
+- **A durable run judges the expiry of a key-value entry by two clocks.** `setLockedEntry` in
+  `packages/server/src/store/key-values/change.ts` counts by the database's clock, while `kv/get` and
+  `kv/list` compare with the server's. If the two differ, an entry seems to expire early or late by
+  that much. Nothing serves durable runs yet. A fix would read by the database's clock.
+- **A local change of a durable run that was stopped while it waited keeps its locks until its wait
+  ends.** `changeOnce` in `packages/server/src/durable/changes/transaction.ts` ends the connection,
+  but Postgres notices only once the lock is granted. Nothing is committed, but other changes to the
+  same leases or the same entry wait meanwhile. Nothing serves durable runs yet. A fix would cancel
+  the backend, or set `client_connection_check_interval`.
+- **A durable run and a run of the served engine can hold the same lease key.** The first uses
+  `quasit_lease_acquisitions` and the second `quasit_leases`, so neither sees the other's claim.
+  Nothing serves durable runs yet. A fix would move the served tools to the new table when the engine
+  is switched.
+- **A durable run that lost a lease cannot release its others.** Every change of a run checks the
+  leases that the run holds first, and a lost one refuses the change with `lease_lost`
+  (`packages/server/src/durable/changes/`), a release included. The others then run out by their time.
+  A handoff of leases does not exist yet. A fix would let a release through, or release what is left
+  when the run ends.
+- **A local change of a durable run can be committed though its call ends as a timeout.** `changeOnce`
+  in `packages/server/src/durable/changes/transaction.ts` gives a commit that was sent a second to be
+  confirmed after the time of its task has run out, and core then fails the call as `timeout`
+  (`packages/core/src/call/execute-host.ts`), whatever the tool answered. The change is stored, and a
+  task that catches the `timeout` and makes the call again makes the change twice. A lease that such a
+  claim won stays with the run though no task was told of it: a claim of the same key answers nothing
+  for it, and once it has expired every later write of the run fails with `lease_lost`. A reviewer saw
+  it with a commit slowed to 3 s under a task with 2.5 s. A `timeout` never says that nothing
+  happened, for a call to a connection either, and the server's README says so. A fix that stops the
+  run would have to compare the deadline where core does, since core reads the clock and not the
+  signal.
 
 ## Console
 
@@ -1828,3 +1853,38 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   held claim after a failure, and a runner that answers `busy` between failures would then keep the
   limit of three attempts from being reached. The code does both rightly. Tests would hold the lock in
   another session and show that the decision waits, and return a held claim after a failure.
+- **No test ends a host while the commit of a local change is in flight.**
+  `packages/server/test/durable/host/local-writes.test.ts` kills the host before the commit is sent,
+  after it is confirmed and after the result is stored. The lost answer to a commit is shown by ending
+  the session, and by a session wrapper that fails after a real commit
+  (`packages/server/test/durable/changes/`). Grants and the reservation of a poll are shown on rows of
+  a fixture, since nothing makes them yet. A reviewer held a real commit open with a deferred
+  constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
+  by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
+  that as a test.
+- **Six guards of a local change of a durable run have no test that reliably fails for them.** In
+  `packages/server/src/durable/discovery/dispatch.ts` the last look before the commit (`refuse`) can
+  be emptied, the refusal of a writer in a test run can be passed by at the call itself, where
+  `callOwn` asks `usableEffect` (taken out of `usableEffect` itself a test of the policy fails), and
+  the stop of the run on an `OwnerLostError` can be removed; in
+  `packages/server/src/durable/changes/tools.ts` the lock of the held leases before the entry can go,
+  and a claim can lock the held keys alone and leave the keys it asks for to `claimLeases`; and in
+  `packages/server/src/durable/changes/owner.ts` the condition `status = 'PENDING'`. Every test passes
+  with each of the first five. With the last, "one of two claims of a key wins it, and two that lock
+  each other's keys both end" in `packages/server/test/durable/changes/leases.test.ts` fails by a
+  deadlock (`40P01`) in some runs and passes in others. Admission and the take-up refuse a writer in a
+  test run as well, `stayOwner` stops a run that lost its owner first, and the library clears the
+  owner's token when a run ends, so three of the six are second safeguards. Without the lock of the
+  held leases a cancellation can wait for a lease. With the held keys locked alone, two claims that
+  each hold what the other asks for wait for each other until the database ends one of them as a
+  deadlock, and only a barrier between the two locks would make a test show that in every run. A fix
+  would add a case for each, first the one for `refuse`, which alone has no other layer behind it: a
+  policy revoked or a time ended while the change waits and before the abort arrives, a call of a
+  writer in a test run with changes given, a change of an entry while another holds one of the run's
+  leases, and two claims that cross, held at the first lock.
+- **The tests of local writes across a killed host have a process harness of their own.**
+  `packages/server/test/support/durable/local-writes-process.ts` and parts of `local-writes-host.ts`
+  repeat what `process.ts` and `hosted.ts` beside them do: they start the process, route its requests,
+  take its answers and clean up, with four casts to `never`. A reviewer replaced them by a `writes`
+  command of `process.ts` with `durableProcess`, `startRun` and `hostedOutput`, about 70 lines fewer,
+  and every test passed. A fix is that replacement.
