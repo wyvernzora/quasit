@@ -502,25 +502,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
   sets them, and no route uses the reader yet. A fix would refuse anything but a whole number that is
   not negative.
-- **A failure of the host can be kept as a mistake of the author when a saved task is prepared.** The
-  task formats throw plain errors, so `prepareLocal`
-  (`packages/server/src/saved/prepare/diagnostic.ts`) tells a mistake of the author by the text of the
-  message. An error of the host whose message has the same form, such as one that starts with
-  `task.ts:1:1:` or reads `Expected ... at /model`, becomes a diagnostic that would be kept with the
-  version. Neither format gives such a message for anything but the author's fields today. Nothing
-  uses the preparation yet. A fix would have the task formats throw a refusal of a type of its own.
-- **Some mistakes of an author end the preparation of a saved task as a failure of the host.** A
-  source with some 20,000 nested parentheses overflows the compiler's stack, and a source over 16 MiB,
-  or options nested deeper than the encoder allows, are refused by the encoder; `prepareLocal` throws
-  all three on. Nothing wrong is kept with the version, but a worker that tries again after every
-  throw would not stop, and the author would see no reason. Nothing uses the preparation yet. A fix
-  would answer a diagnostic for the encoder's refusals and limit the size of a source before it is
-  compiled.
-- **The product of a prepared task can be changed after its digest was made.** `prepareLocal`
-  (`packages/server/src/saved/prepare/local.ts`) answers a copy that later changes of the fields do
-  not reach, but the copy is not frozen: whoever holds it can assign to its artifact or options, and
-  the digest then names something else. Nothing uses the preparation yet. A fix would freeze the
-  product, or digest it again where it is stored.
 - **A change that could not open a dependency is not told when it can.** `install` of the resource
   gates (`packages/server/src/saved/install/gates.ts`) answers `false` alike for a dependency that a
   later change has closed, for a failed build, a missing target and one that is open already. When the
@@ -851,6 +832,66 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   another order than their numbers. Each takes a record sealed with the server's key, and the answer
   is the saved end of the root either way. A fix would compare a result with its open, the body of the
   root's open with the envelope, and the numbers of a task's calls with their order.
+- **The process that prepares saved tasks is bounded in its heap alone.** `--max-old-space-size` does
+  not count buffers, the young generation or the compiler's own code, so the process can hold several
+  times its limit: a record of millions of empty arrays took over 800 MiB under a limit of 256
+  (`packages/server/src/saved/prepare/worker/process.ts`). On a small host the operating system may
+  then end this process, or another. Each start also loads every driver, which takes half a second or
+  more, and every version that ends its process costs a new start. Nothing serves the preparation yet.
+  A fix would bound the whole process from outside, and load only the two task formats.
+- **Some mistakes in a source of a saved task are told only as `failed`.** Blocks nested some 700 deep
+  overflow the compiler's stack in the process that prepares saved tasks, and a source such as
+  `@secret export default () => 1` makes the compiler itself throw. The preparation is then
+  `unavailable`, and neither the author nor the log learns why
+  (`packages/server/src/saved/prepare/worker/serve.ts`). Near the limit of depth the answer depends on
+  how much of its stack the process has left, so one version can be prepared at one time and
+  `unavailable` at another. Nothing serves the preparation yet. A fix would log the kind of error and
+  refuse nesting past a fixed depth.
+- **The reader of a prepared task does not check the settings of a model.** `decodeProduct` in
+  `packages/server/src/saved/prepare/product.ts` holds the options of an inference task to a model and
+  an effort that are text, not to what the format accepts. Bytes that name a model which no
+  preparation would accept, with the digest of those bytes, are read as a product. Only who can write
+  the stored bytes can make them, and nothing stores a product yet. A fix would run the format's own
+  check of the options in the reader.
+- **An abort of the process that prepares saved tasks is told as memory running out.**
+  `packages/server/src/saved/prepare/worker/process.ts` answers `out_of_memory` when the process ends
+  by `SIGABRT`, which is how V8 ends it when the heap is used up, but any other abort inside the
+  runtime looks the same; a kill by the operating system for lack of memory arrives as `SIGKILL` and
+  is told as `exited`. Both are `unavailable`, so nothing wrong is kept with the version. A fix would
+  read the reason from what the process writes before it ends.
+- **The reader of a prepared task takes the members of its options and of its payload in any order.**
+  `decodeProduct` in `packages/server/src/saved/prepare/product.ts` accepts only bytes that
+  `encodeProduct` writes for what they say, and the encoder keeps the order of members that it is
+  given, as an author writes options in either order and a driver may write its payload. So two byte
+  strings that differ only in that order are both read, each under the digest of its own bytes. A fix
+  would write the members in one fixed order, which changes what is digested.
+- **A failure of the host while a stored task is read is told as damage.** `storedTask` in
+  `packages/server/src/saved/prepare/task.ts` answers `damaged` for any error, also one that is no
+  fault of the stored bytes, and an overflow of the stack while a product is encoded is told as a
+  product that is too large (`encodeJson`, below `encodeProduct`), which is the author's. The
+  tokenizer of JSON compiles its patterns at their first use, which fails as an error of syntax when
+  the stack is nearly full, and `faultOf` in `packages/server/src/saved/save/diagnostic.ts` takes
+  every error of syntax for a fault of the text: well-formed options were answered `malformed` 6 times
+  in about 47,500 calls made on the way back from an overflow. Each takes a stack that is nearly used
+  up. Nothing stores an outcome yet; whoever does must not keep `damaged` for good on this alone. A
+  fix would know the errors of the stored bytes by their type and throw the rest, and count as
+  `malformed` only the error of syntax that `JSON.parse` itself throws.
+- **Two verdicts on a text rest on the wording of a library's error.** The tokenizer of JSON gives its
+  own errors no type, so `packages/server/src/saved/input/token-check.ts` knows them by a message that
+  begins with `parser`; reworded, a malformed body or options text would fail as an error of the
+  server and not as a refusal. Acorn reports an overflow of its stack as an error of syntax, so
+  `packages/driver-typescript/src/task/format.ts` knows it by its whole text; reworded, it would be
+  kept as the author's mistake. A test holds each wording. A fix would have to come from the
+  libraries.
+- **Bytes that are no product can take seconds to refuse, or end a process that has a small heap.**
+  `decodeProduct` in `packages/server/src/saved/prepare/product.ts` parses the bytes and encodes what
+  it parsed before it compares them, on the server's one thread. Bytes under the limit of 16 MiB whose
+  options or payload are an object with millions of members took 0.9 s and 1.8 s to refuse under a
+  heap of 256 MiB; a list of eight million numbers took 43 ms. A payload of five million empty
+  objects, 15 MB, ended the process with that heap inside `JSON.parse`, before any check of what was
+  parsed. Such bytes have to be stored beside their own digest, which only who can write the table can
+  do, and nothing reads a product yet. A fix would bound the values while the text is tokenized and
+  before it is parsed, as `packages/server/src/saved/input/token-check.ts` does for options.
 
 ## Console
 
@@ -1468,14 +1509,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/saved/input/content.test.ts` take the value they expect from `JSON.parse` of
   the same text, so the reader is compared with what it is built on. A fix would write the expected
   values out.
-- **Several rules of the preparation of saved tasks have no test.** In
-  `packages/server/test/saved/prepare/local.test.ts` no case tells a product that is a copy from one
-  that shares its options with the caller, none has options without a prototype, and none reaches the
-  cut of a message at 512 characters, the repair of a cut surrogate or the limit of 16 MiB. The
-  patterns that recognise a refusal can be loosened to `/^Expected /` and `/^task\.ts:/`, and the
-  artifact's version can be left out of the digest, with every case passing, since both formats give
-  version 1. The code is right in each. A fix would add a case for each, the last with a format that
-  gives two versions.
 - **A test of runs that end at their time limit can fail on a busy host.** The test "runs that call a
   tool until their time is over all end as that, on a healthy database" in
   `packages/server/test/durable/host/unanswered-owner.test.ts` starts sixteen runs with a limit of 1.5
@@ -1698,3 +1731,10 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `packages/server/test/support/durable/child.ts` has 59 lines, where a function is to have 40. A fix
   would assert that the marking restart did nothing, add the two counts to the control, and split the
   helper.
+- **Three properties of the preparation of saved tasks have no test that fails for them.** The tests
+  under `packages/server/test/saved/prepare/` give options as plain objects only, never one without a
+  prototype. With the limit of a product at 32 MiB in place of 16 in
+  `packages/server/src/saved/prepare/product.ts` every case passes, since the one case of a product
+  over the limit takes the limit from the code. And with the authored bytes handed to the process
+  without a copy (`worker/preparer.ts`) every case passes too. The code is right in all three. A fix
+  would add the cases.
