@@ -95,14 +95,15 @@ async function prepare(
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
   const registered = readingOnly(server.tools);
+  const isTest = test !== undefined;
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>
       discover({ graph, terms, limits, clock, late, park, ...server }, closing),
     hostOf: (listing, { clock, stop }) => ({
       drivers,
-      ...recordedTools(graph, terms, listing, registered),
-      decorateEdge: liveCalls({ terms, registered, isTest: test !== undefined, clock, stop, ...server }),
+      ...recordedTools(graph, terms, listing, { isTest, registered }),
+      decorateEdge: liveCalls({ terms, registered, isTest, clock, stop, ...server }),
     }),
   };
   const revision = snapshot.tasks[0]?.revision;

@@ -27,10 +27,12 @@ const one: Listed = {
   tools: [storedTool(toolOf("a/one", { driver: "http", schemaTier: "foreign", readOnly: true }))],
   grants: [decided("a_one", "a/one"), decided("again", "a/one", false)],
 };
+/** Of a run that is no test. */
+const use = { isTest: false };
 const lost: Listing = { name: "b", status: "unavailable" };
 
 it("gives a run its tools and its sources as they were recorded, none of which can run", async () => {
-  const { tools, sources, policy } = recordedTools(graph, terms, [one, lost]);
+  const { tools, sources, policy } = recordedTools(graph, terms, [one, lost], use);
   expect(tools.map(storedTool)).toEqual(terms.hosts);
   expect(sources.map(({ name }) => name)).toEqual(["a", "b"]);
   const { signal } = new AbortController();
@@ -49,7 +51,7 @@ it("gives a run its tools and its sources as they were recorded, none of which c
 });
 
 it("takes a list that lacks a tool as it is, and grants nothing of the missing one", () => {
-  const { policy } = recordedTools(graph, terms, [{ ...one, tools: [], grants: [] }, lost]);
+  const { policy } = recordedTools(graph, terms, [{ ...one, tools: [], grants: [] }, lost], use);
   const target = { kind: "host", contract: toolOf("a/one").contract } as const;
   expect(policy(root, { alias: "a_one", target: "a/one" }, target)).toBe(false);
 });
@@ -69,14 +71,14 @@ it.each<[string, readonly Listing[]]>([
   ],
   ["with a decision for a tool that is missing", [{ ...one, tools: [] }, lost]],
 ])("a listing %s is refused", (_, listing) => {
-  expect(() => recordedTools(graph, terms, listing)).toThrow("record_invalid: the listing is of other terms");
+  expect(() => recordedTools(graph, terms, listing, use)).toThrow("record_invalid: the listing is of other terms");
 });
 
 it("a name beside the host's own tools is no source that a run binds, and can have listed nothing", () => {
   const mixed = graphOf(taskOf("root", ["kv/get", "kv/missing", "b/one"]));
   const kv = { name: "kv", identity: null };
   const pinned = { ...terms, sources: [kv, { name: "b", identity: null }] };
-  const { tools, sources } = recordedTools(mixed, pinned, [{ name: "kv", status: "unavailable" }, lost]);
+  const { tools, sources } = recordedTools(mixed, pinned, [{ name: "kv", status: "unavailable" }, lost], use);
   expect(tools.map(storedTool)).toEqual(terms.hosts);
   expect(sources.map(({ name }) => name)).toEqual(["b"]);
   const listed: Listed = {
@@ -85,7 +87,9 @@ it("a name beside the host's own tools is no source that a run binds, and can ha
     tools: [storedTool(toolOf("kv/missing"))],
     grants: [decided("kv_missing", "kv/missing")],
   };
-  expect(() => recordedTools(mixed, pinned, [listed, lost])).toThrow("record_invalid: the listing is of other terms");
+  expect(() => recordedTools(mixed, pinned, [listed, lost], use)).toThrow(
+    "record_invalid: the listing is of other terms",
+  );
   const connected = {
     ...pinned,
     sources: [
@@ -93,10 +97,12 @@ it("a name beside the host's own tools is no source that a run binds, and can ha
       { name: "b", identity: null },
     ],
   };
-  expect(() => recordedTools(mixed, connected, [listed, lost])).toThrow("record_invalid: the terms are of other tasks");
+  expect(() => recordedTools(mixed, connected, [listed, lost], use)).toThrow(
+    "record_invalid: the terms are of other tasks",
+  );
 });
 
 it("terms of other tasks are refused", () => {
   const others = { ...terms, grants: [decided("other", "kv/get")] };
-  expect(() => recordedTools(graph, others, [one, lost])).toThrow("record_invalid: the terms are of other tasks");
+  expect(() => recordedTools(graph, others, [one, lost], use)).toThrow("record_invalid: the terms are of other tasks");
 });

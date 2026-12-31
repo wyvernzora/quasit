@@ -46,7 +46,7 @@ export async function admitRun(
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
   const terms = currentTerms({ reached, tasks }, host);
-  refuseUnusable({ reached, tasks }, terms.hosts, registered);
+  refuseUnusable({ reached, tasks }, terms.hosts, { isTest: test !== undefined, registered });
   const drivers = new Map(terms.hosts.map(({ contract, driver }) => [contract.name, driver]));
   refuseLongNames({ reached, tasks }, limits.maxDepth, target => drivers.get(target));
   // Once, so that the digests are of the very texts that are kept, and not of a row that is there already.

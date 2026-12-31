@@ -9,6 +9,8 @@ import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import { admittedCatalog } from "../admission/catalog.js";
 import { type Graph, reachedTasks, refuseUnusable } from "../admission/graph.js";
 import { refuseOtherTerms } from "../admission/terms.js";
+import { type ChangeHost, localChanges } from "../changes/make.js";
+import { runOwner } from "../changes/owner.js";
 import { liveCalls } from "../discovery/dispatch.js";
 import { discover } from "../discovery/list.js";
 import { recordedTools } from "../discovery/sources.js";
@@ -26,6 +28,8 @@ export interface PreparingHost {
   readonly connections: Pick<ConnectionHolder, "acquire">;
   readonly keyValues: KeyValueStore;
   readonly policy: ToolPolicy;
+  /** Without it no run changes what the server stores, whatever it was granted. */
+  readonly changes?: ChangeHost;
   /** The driver of TypeScript tasks. */
   readonly driver: TaskDriver;
 }
@@ -33,11 +37,13 @@ export interface PreparingHost {
 /** Puts a run together from its envelope and the stored revisions that this names, and from nothing newer. */
 export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   const { keys, connections, policy, driver } = host;
-  const tools = keyValueTools(host.keyValues);
+  const tools = keyValueTools(host.keyValues).filter(({ readOnly }) => readOnly);
+  const changesOf = (id: string) => host.changes && localChanges(host.changes, () => runOwner(id));
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
     const { terms, limits, test } = envelope;
     const live = { terms, connections, policy };
+    const isTest = test !== undefined;
     const load = async (reading: Reading): Promise<LoadedRun> => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
       const graph = await graphOf(envelope, tasks);
@@ -47,8 +53,8 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
           discover({ ...live, clock, late, checkOwner, park, graph, limits }, closing),
         hostOf: (listing, { checkOwner, clock, stop }) => ({
           drivers: { typescript: driver },
-          ...recordedTools(graph, terms, listing),
-          decorateEdge: liveCalls({ ...live, tools, isTest: test !== undefined, checkOwner, clock, stop }),
+          ...recordedTools(graph, terms, listing, { isTest }),
+          decorateEdge: liveCalls({ ...live, tools, changes: changesOf(id), isTest, checkOwner, clock, stop }),
         }),
       };
     };
@@ -63,7 +69,7 @@ const storedTasks = (id: string, envelope: EnvelopeBody, revisions: PreparingHos
   readPatiently(id, { read: () => admittedCatalog(revisions, envelope), isPassing, waiting }, reading);
 
 /** The tasks that the run reaches. Refuses an envelope whose tasks or terms are not exactly those of that graph. */
-async function graphOf({ task, snapshot, terms }: EnvelopeBody, catalog: TaskCatalog): Promise<Graph> {
+async function graphOf({ task, snapshot, terms, test }: EnvelopeBody, catalog: TaskCatalog): Promise<Graph> {
   const { tasks } = await catalog.snapshot();
   const reached = reachedTasks(tasks, task);
   const revisions = reached.map(({ revision }) => revision);
@@ -73,6 +79,6 @@ async function graphOf({ task, snapshot, terms }: EnvelopeBody, catalog: TaskCat
   }
   const graph = { reached, tasks };
   refuseOtherTerms(graph, terms);
-  refuseUnusable(graph, terms.hosts);
+  refuseUnusable(graph, terms.hosts, { isTest: test !== undefined });
   return graph;
 }

@@ -554,8 +554,8 @@ that may record a step. A run that has saved any is never evaluated again: it en
 interrupted.
 
 `openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
-ring, the store of task revisions, the connections, the key-value store, the policy and the log. These
-only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
+ring, the store of task revisions, the connections, the key-value store, the policy, the log and, for runs
+that [write](#local-writes), where their changes are made. These only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
 all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
 which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs and ends
 its sandboxes once, when the runs have closed. Nothing opens this host yet.
@@ -726,8 +726,8 @@ more than that: the run's records could not be sure to hold them. So is an envel
 [could not be sealed](#durable-journal-records), above all for the size of its test plan. A run is also
 refused, whatever a test plan would answer, for any of these that it can reach:
 
-- **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
-  these. A task of such a name is a task like any other.
+- **A tool that writes**, if the run is a test: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Any
+  other run [has these](#local-writes). A task of such a name is a task like any other.
 - **A tool of the server's own that is not registered** in `src/engine/tools/local.ts`, which says of each
   whether it reads or changes what the server stores. What the tool itself declares does not count. The same
   registration decides when a run is taken up, for the policy of its records and for each call.
@@ -781,7 +781,7 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   begins nothing more. If that is the run's, the run [ends as `timeout`](#evaluated-runs). If it is the task's
   alone, the task does, and its caller goes on.
 - **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
-  empty store of its own. It still asks each source for its tools, as any run does.
+  empty store of its own. It has no tool that writes. It still asks each source for its tools, as any run does.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each
   call. The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. When the check finds the run
@@ -795,7 +795,62 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
   library stores none of this.
 
+### Local writes
+
+`kv/set`, `kv/delete`, `lease/claim` and `lease/release` change the server's own database. In a durable run each
+call of one is recorded as any call is: its open is stored before anything is sent, and the next call of the
+run, whichever of its tasks makes that, waits until the result is stored. `src/durable/changes/` makes the
+change in one transaction of its own, once. The process can die between the commit and the result. The run
+then ends as [interrupted](#evaluated-runs), and the change is not made again.
+
+The transaction, at `READ COMMITTED`, first waits for all that it needs, always in this order:
+
+1. the rows of the leases that the run holds and of those it asks for, together, in the byte order of their keys
+2. the entry that it sets or deletes, also if there is none
+3. what grants the binding
+4. the row of the run in `dbos.workflow_status`, which has to have the claim that this very execution took the
+   run with and to be `PENDING`
+
+The run's row comes last, since a lock on it makes a cancellation or a takeover wait. When nothing is left to
+wait for, the transaction reads the database's clock, checks that the run still holds each of its leases, and
+writes. Right before the commit is sent, the policy, the times of the run and of its task and whether either was
+stopped are looked at once more, with nothing awaited in between. So whatever ends a run while its change
+waits comes before the change, and a change that is committed stays whoever has the run afterwards.
+
+- **A call that is refused** changes nothing, and its task can catch the refusal: arguments out of bounds, a
+  binding that is no longer granted, or a lost lease. So does one whose transaction fails before its commit
+  was sent, which fails as `tool`.
+- **A run that has another owner**, or none, makes no change, records nothing more and is left as it is.
+- **A commit that is not confirmed** can have been made or not. The run ends as `internal`, and the call has no
+  result. Nothing is tried again. A commit that nobody waits for any more has a second to be confirmed.
+- **When the runs close or time runs out** while a change waits, its session is ended and the change is never
+  committed. The database can go on waiting on behalf of the ended session until it gets the lock, and
+  keeps the rows that the session had locked until then.
+- **A change whose commit was sent before the time ran out** can still be committed and confirmed, and its call
+  fails as `timeout` all the same. A task that catches a `timeout` cannot tell, and must not take it for "not
+  done". A lease that such a claim won stays with the run.
+- **A lease** belongs to the run's execution and all its tasks. Each win has an ID, which no task, record or log
+  shows. While a lease that the run won and did not release has expired or gone to another, every one of the
+  four tools fails with the code `lease_lost` and changes nothing, `lease/release` too, so the run cannot
+  write again. A lease is neither renewed nor given back when the run ends, however it ends.
+- **Times to live** count by the database's clock, from when the change stopped waiting. `kv/get` and `kv/list`
+  still tell what has expired by the server's clock.
+- **The leases are not those of other runs**: durable runs keep theirs in `quasit_lease_acquisitions`, and the
+  served engine in `quasit_leases`, so neither sees what the other claimed. The key-value entries are the same.
+
+The host makes changes only if it is given `changes`: a pool of sessions on the database that has the runs, and
+a function that locks what grants a binding and answers whether it does. A change keeps its session while it
+waits, so the pool is best one of its own. Without `changes` the four tools are refused.
+
+Who makes a change is a `ChangeOwner`, which comes from the host and never from a task. A run is one by its ID
+and claim. The other kind is the poll of a trigger, by the ID of its decision, the process that won it and all
+that was decided. It has to be what its locked reservation says, which has to be running and not stopped.
+Nothing makes such an owner yet.
+
 ### Local changes
+
+The host makes the changes of the four tools in the transactions of [Local writes](#local-writes), and
+`localChange`, whose connections `library.ts` sets up, is for a body of one's own, which only the tests have.
 
 A step is recorded after it returns, so one whose process dies in between is executed again: a claim of
 leases would find its own keys taken. A body therefore changes leases, key-value entries and whatever
@@ -3014,7 +3069,7 @@ run no workflow started, the run's origin, and the ID of the run whose failure i
 for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
 `quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch),
-`quasit_lease_acquisitions` (the leases of durable runs: one row per lease key, with the
+`quasit_lease_acquisitions` (the leases of [durable runs](#local-writes): one row per lease key, with the
 ID of the claim that won it and its expiry in milliseconds since the Unix epoch by the database's clock),
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,

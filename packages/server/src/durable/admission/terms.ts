@@ -15,8 +15,10 @@ export interface TermsHost {
   readonly connections: Pick<ConnectionHolder, "identity">;
 }
 
+export type DescribedTool = Omit<HostTool, "execute">;
+
 /** All of a tool but what executes it, in one form for equal tools. */
-export function storedTool({ contract, driver = "host", schemaTier = "strict", readOnly }: HostTool): StoredTool {
+export function storedTool({ contract, driver = "host", schemaTier = "strict", readOnly }: DescribedTool): StoredTool {
   const { name, description, input, output } = structuredClone(contract);
   return {
     contract: { name, description, input, output },

@@ -11,9 +11,11 @@ import {
 
 import type { ConnectionHolder } from "../../connections/holder.js";
 import { keyValueTools } from "../../engine/tools/key-value.js";
-import { type LocalTools, localTools } from "../../engine/tools/local.js";
-import { type Edge, isUsable } from "../admission/graph.js";
-import { decide, storedTool } from "../admission/terms.js";
+import { UnknownCommitError } from "../../store/lock/decision.js";
+import { type Edge, type LocalUse, usableEffect } from "../admission/graph.js";
+import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
+import { type LocalChanges, PermissionLostError } from "../changes/make.js";
+import { OwnerLostError } from "../changes/owner.js";
 import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
 import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
@@ -21,12 +23,15 @@ import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
 import { heldSource, listTools } from "./ask.js";
 import { unavailable } from "./sources.js";
 
-export interface Dispatching {
+export interface Dispatching extends LocalUse {
   readonly terms: Terms;
-  /** The host's own tools as they are now. A test run gets none of them, but an empty key-value store of its own. */
+  /**
+   * The host's own tools as they are now, but those that change what it stores. A test run gets none of them, but an
+   * empty key-value store of its own.
+   */
   readonly tools: readonly HostTool[];
-  /** Those of the host's own tools that a run may know. Anything but the server's is for tests. */
-  readonly registered?: LocalTools;
+  /** Those that change what the host stores. Without them no call does. */
+  readonly changes?: LocalChanges | undefined;
   readonly connections: Pick<ConnectionHolder, "acquire">;
   readonly policy: ToolPolicy;
   /** A test run executes no tool of a source, whatever its plan makes live. Its discovery still asks the sources. */
@@ -65,16 +70,45 @@ export function liveCalls(given: Dispatching): EdgeDecorator {
 
 async function callOwn(dispatching: Dispatching, call: Call) {
   const { target } = call.binding;
-  if (!isUsable(target, dispatching.registered ?? localTools)) {
+  const effect = usableEffect(target, dispatching);
+  if (!effect) {
     throw unavailable();
   }
   await stayOwner(dispatching);
   refuseRevoked(dispatching, call);
-  return execute(
-    dispatching,
-    call,
-    dispatching.tools.find(({ contract }) => contract.name === target),
-  );
+  const named = ({ contract }: DescribedTool) => contract.name === target;
+  return effect === "change"
+    ? change(dispatching, call, dispatching.changes?.tools.find(named))
+    : execute(dispatching, call, dispatching.tools.find(named));
+}
+
+/** Make a change that the call may still make as it is committed, whatever it has waited for. */
+async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["tools"][number] | undefined) {
+  const { recorded, input, signal, caller, binding } = call;
+  if (!tool) {
+    throw unavailable();
+  }
+  refuseOther(tool, recorded);
+  refuseEnded(dispatching, call);
+  const refuse = () => {
+    refuseRevoked(dispatching, call);
+    refuseEnded(dispatching, call);
+  };
+  try {
+    return await tool.change({ caller, binding, input, signal, refuse });
+  } catch (error) {
+    if (error instanceof PermissionLostError) {
+      throw unavailable();
+    }
+    if (error instanceof OwnerLostError) {
+      // The library says which of its errors this is.
+      await stayOwner(dispatching);
+    }
+    if (error instanceof OwnerLostError || error instanceof UnknownCommitError) {
+      dispatching.stop(error);
+    }
+    throw error;
+  }
 }
 
 async function callSource(dispatching: Dispatching, call: Call) {
@@ -140,11 +174,18 @@ function refuseEnded({ clock }: Dispatching, { signal, refuseStopped }: Call) {
 /** Execute the tool if it is what was recorded and the call may still begin. Nothing is awaited before that. */
 function execute(dispatching: Dispatching, call: Call, tool: HostTool | undefined) {
   const { recorded, input, signal } = call;
-  if (!tool || !isDeepStrictEqual(storedTool(tool), recorded)) {
+  if (!tool) {
     throw unavailable();
   }
+  refuseOther(tool, recorded);
   refuseEnded(dispatching, call);
   return tool.execute(input, signal);
+}
+
+function refuseOther(tool: DescribedTool, recorded: StoredTool) {
+  if (!isDeepStrictEqual(storedTool(tool), recorded)) {
+    throw unavailable();
+  }
 }
 
 /** Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. */

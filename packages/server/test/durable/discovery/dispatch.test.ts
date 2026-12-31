@@ -408,7 +408,7 @@ it("a test run reaches neither a source nor the host's own tools", async () => {
   expect(execute).not.toHaveBeenCalled();
 });
 
-it("only the key-value store of the server has what it holds, and no call writes to it", async () => {
+it("only the key-value store of the server has what it holds, and no call writes to it on its own", async () => {
   const store = inMemoryKeyValueStore();
   const tools = keyValueTools(store);
   const given = { namespace: "a", key: "b" };
