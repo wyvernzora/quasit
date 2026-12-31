@@ -851,8 +851,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/saved/prepare/product.ts` holds the options of an inference task to a model and
   an effort that are text, not to what the format accepts. Bytes that name a model which no
   preparation would accept, with the digest of those bytes, are read as a product. Only who can write
-  the stored bytes can make them, and nothing stores a product yet. A fix would run the format's own
-  check of the options in the reader.
+  the stored bytes can make them. A fix would run the format's own check of the options in the reader.
 - **An abort of the process that prepares saved tasks is told as memory running out.**
   `packages/server/src/saved/prepare/worker/process.ts` answers `out_of_memory` when the process ends
   by `SIGABRT`, which is how V8 ends it when the heap is used up, but any other abort inside the
@@ -873,9 +872,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   the stack is nearly full, and `faultOf` in `packages/server/src/saved/save/diagnostic.ts` takes
   every error of syntax for a fault of the text: well-formed options were answered `malformed` 6 times
   in about 47,500 calls made on the way back from an overflow. Each takes a stack that is nearly used
-  up. Nothing stores an outcome yet; whoever does must not keep `damaged` for good on this alone. A
-  fix would know the errors of the stored bytes by their type and throw the rest, and count as
-  `malformed` only the error of syntax that `JSON.parse` itself throws.
+  up. Nothing is stored for `damaged`, so that passes; the refusal of a product as too large, or of
+  options as malformed, is stored as any refusal is, and stays. A fix would know the errors of the
+  stored bytes by their type and throw the rest, and count as `malformed` only the error of syntax
+  that `JSON.parse` itself throws.
 - **Two verdicts on a text rest on the wording of a library's error.** The tokenizer of JSON gives its
   own errors no type, so `packages/server/src/saved/input/token-check.ts` knows them by a message that
   begins with `parser`; reworded, a malformed body or options text would fail as an error of the
@@ -890,8 +890,56 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   heap of 256 MiB; a list of eight million numbers took 43 ms. A payload of five million empty
   objects, 15 MB, ended the process with that heap inside `JSON.parse`, before any check of what was
   parsed. Such bytes have to be stored beside their own digest, which only who can write the table can
-  do, and nothing reads a product yet. A fix would bound the values while the text is tokenized and
-  before it is parsed, as `packages/server/src/saved/input/token-check.ts` does for options.
+  do, and nothing serves the preparation yet. A fix would bound the values while the text is tokenized
+  and before it is parsed, as `packages/server/src/saved/input/token-check.ts` does for options.
+- **A failure of the database during the preparation of a saved task costs an attempt.** If reading
+  the version, storing its outcome, counting a failure or releasing the claim fails,
+  `PreparationCoordinator` (`packages/server/src/saved/prepare/attempt/coordinator.ts`) passes the
+  error on and leaves the claim. The version is `busy` for up to a minute and then counts as
+  abandoned, also where the answer was one that is not counted, and the other tasks of the call are
+  not tried. Nothing serves the preparation yet. A fix would release the claim when the lock session
+  still works.
+- **A damaged version of a saved task is prepared again each time someone asks.** `damaged`,
+  `record_too_large` and `unsupported_abi` release the claim without a count or a delay
+  (`packages/server/src/saved/prepare/attempt/coordinator.ts`), so a caller that asks in a loop
+  repeats the work. Nothing serves the preparation yet. A fix would have whatever schedules
+  preparations remember these answers.
+- **A damaged stored product is found only when it is read, and never replaced.** The coordinator of
+  preparations answers `prepared` from the stored digest alone. `readProduct` in
+  `packages/server/src/store/saved/products/outcomes.ts` then rejects, every time, since an outcome is
+  never replaced. It takes a product changed in place in the database, and nothing reads a product
+  yet. A fix would let an operator remove a damaged outcome.
+- **A database clock that is set back prolongs a claim on the preparation of a saved task.** Claims
+  and delays go by the database's clock (`packages/server/src/store/saved/products/attempts.ts`), so a
+  version stays `busy` or waiting for as much longer as the clock went back. A claim that ran out is
+  written down as a failure by the first decision that finds it so, and stays one. A claim that no
+  decision has found run out holds again once the clock is before its end, and its attempt can then
+  still store its outcome, which nobody was told otherwise. One case is left of a claim whose attempt
+  was told `stale`: it ran out between the look of a decision and the retire or release in that same
+  decision, so the row keeps it until the next decision counts it. That attempt has ended, so the
+  version gets no attempt more than three and only stays `busy` for longer. Refusing an end that is
+  further away than the lease would catch only a clock that went back by more than was left of the
+  claim; a full fix needs a time that the database cannot set back.
+- **A damaged stored diagnostic keeps the other tasks of a call from being prepared.**
+  `PreparationCoordinator.prepare` (`packages/server/src/saved/prepare/attempt/coordinator.ts`)
+  rejects when a stored diagnostic cannot be read, as `readProduct` does for a product. The tasks
+  after it in the same call are not tried, the error does not name the task, and each later call
+  rejects again. Only who can write the table can cause it. Nothing serves the preparation yet. A fix
+  would answer `damaged` for that task alone.
+- **Deleting a version of a saved task without the lock of the workspace can deadlock with its
+  preparation.** The end of an attempt takes the lock of the heads and then writes the rows of its
+  version (`packages/server/src/saved/prepare/attempt/decisions.ts`). A deletion that takes the
+  version first and waits for those rows ends one of the two transactions with `40P01`, which comes
+  out as an error of the server. Nothing deletes a version yet. Whoever does takes the lock of the
+  workspace first, as the comment in `packages/server/src/store/saved/products/schema.ts` says.
+- **A diagnostic of a preparation is checked as it is encoded, not as the runner gave it.**
+  `contentOf` (`packages/server/src/saved/prepare/stored-outcome.ts`) encodes a diagnostic and checks
+  what the bytes say. A runner inside the server that gives a pointer that is a date, a column that is
+  a number object or a line that is a symbol has a string, a number or nothing stored in its place,
+  and the answer is `refused` where it should count as `malformed_answer`. What is stored is a
+  diagnostic in form. The process that prepares tasks cannot send such a value, since its answer is
+  checked before anything encodes it, and nothing else is a runner but the tests. A fix would check
+  the diagnostic before it is encoded.
 
 ## Console
 
@@ -1738,3 +1786,12 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   over the limit takes the limit from the code. And with the authored bytes handed to the process
   without a copy (`worker/preparer.ts`) every case passes too. The code is right in all three. A fix
   would add the cases.
+- **Two properties of the decisions of a preparation have no test that fails for them.**
+  `claimMember`, `finishClaim` and the other decisions in
+  `packages/server/src/saved/prepare/attempt/decisions.ts` call `lockHeads` first. Removing a call
+  passes the tests of `packages/server/test/saved/prepare`, since none of them runs a second
+  transaction against a decision that is under way. And `returnClaim` gives a claim that is released
+  the failures that it began with. With none in their place every test passes, since no test returns a
+  held claim after a failure, and a runner that answers `busy` between failures would then keep the
+  limit of three attempts from being reached. The code does both rightly. Tests would hold the lock in
+  another session and show that the decision waits, and return a held claim after a failure.
