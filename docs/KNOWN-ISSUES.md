@@ -171,6 +171,28 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   out, so two requests that are deeply equal were given limits of 13,903 and of 16,000 tokens in a
   review. Only a request that is really sent is affected, never a saved answer. Nothing sets a
   recorder yet. A fix would give the system message one time for the whole turn.
+- **A call answered with 421 is sent twice.** Node's `fetch` follows the Fetch standard: when a server
+  answers `421 Misdirected Request`, it sends the request again on another connection, whatever the
+  method. Both `packages/driver-http/src/request/tool.ts` and `packages/driver-mcp/src/http/fetch.ts`
+  send with it, so a write or a `tools/call` reaches the server twice, and nothing above the driver
+  sees it. If the body of the 421 has not arrived in full by then, as with a server that sends the
+  headers and the body of its 421 apart, the first connection is closed and the second request of a
+  POST goes out without its body. If the reply to the repeated request of a GET then breaks off in its
+  body, the call does not fail: it waits for its signal, and once garbage has been collected the abort
+  does not end it either, so the call never settles. In the served engine the caller of such a run
+  gets `timeout`, but the run's record never ends, a trigger that waits for the run stays held, and
+  the server cannot close. A POST in the same place fails at once. No other status from 200 to 599
+  does this, and a reply that is lost by a closed connection is not sent again, which
+  `test/request/sends-once.test.ts` and `test/client/sends-once.test.ts` of the two drivers hold for a
+  repeat that comes before the next call has answered. A server that answers 421 should not have acted
+  on the request, but nothing holds it to that. A fix would send with a client that has no such step,
+  such as `node:http` or undici's own `request`, and pin one request for a 421 in both drivers.
+- **An HTTP reply without a length that breaks off is taken as whole.** When a response has neither
+  `Content-Length` nor chunked encoding, the close of the socket is its end. A reply cut there is a
+  result with status 200, and cut JSON comes back as `text`. The request is sent once.
+  `packages/driver-http/src/request/response.ts` cannot tell the two apart. To refuse a response that
+  declares JSON and does not parse would catch only that: cut text, and cut JSON that still parses,
+  stay as they are. A fix would refuse a body whose end only the close of the connection marks.
 
 ## Server
 
@@ -1888,3 +1910,11 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   take its answers and clean up, with four casts to `never`. A reviewer replaced them by a `writes`
   command of `process.ts` with `durableProcess`, `startRun` and `hostedOutput`, about 70 lines fewer,
   and every test passed. A fix is that replacement.
+- **The tests that a driver sends a call once do not see a repeat that comes after the next call.**
+  `packages/driver-http/test/request/sends-once.test.ts` and
+  `packages/driver-mcp/test/client/sends-once.test.ts` count what the server received when the lost
+  call has failed and again when the next call has answered, and the server then closes. A repeat that
+  nothing waits for and that is sent later passes every test: in a reviewer's trial from the next turn
+  of the event loop for HTTP, and from a few milliseconds after the loss for MCP. Nothing in the
+  drivers, the SDK or Node's `fetch` sends such a repeat today: the one repeat found is at once, for a 421. A fix would end each test at a point where the client can have nothing left to send, such as
+  the close of a client that the driver owns, or wait a fixed time before the last count.
