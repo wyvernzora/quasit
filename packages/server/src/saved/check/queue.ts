@@ -41,7 +41,7 @@ export type CheckOutcome<Result> =
   | { readonly status: "unavailable"; readonly execution: CheckExecution; readonly cause: unknown }
   /**
    * No check of this save was started: a save of a newer draft, or of the same one with another selection, replaced it
-   * while it waited, or it arrived after a newer draft. The next save to start checks its tasks.
+   * while it waited, it arrived after a newer draft, or it was withdrawn. The next save to start checks its tasks.
    */
   | { readonly status: "superseded" }
   | { readonly status: "busy" };
@@ -158,6 +158,14 @@ export class SavedCheckQueue<Result> {
    */
   request(request: CheckRequest, signal: AbortSignal): Promise<CheckOutcome<Result>> {
     return untilAborted(this.#admit(request), signal);
+  }
+
+  /** Have the save that waits its turn not started. The next save to start checks its tasks. */
+  withdrawSave() {
+    if (this.#save) {
+      this.#supersede(this.#save);
+      this.#save = undefined;
+    }
   }
 
   #admit(asked: CheckRequest): Promise<CheckOutcome<Result>> {

@@ -45,3 +45,8 @@ export async function requestCheck(session: Queryable, asked: PendingCheck): Pro
   await guarded(session.query(writeCheck, [asked.snapshotId, asked.contextId, asked.scope.draft, ...lists]));
   return { ...asked, scope: { ...asked.scope, coverage } };
 }
+
+/** The draft waits for no check any more. `session` holds the lock of the workspace. */
+export async function removeCheck(session: Queryable) {
+  await guarded(session.query("DELETE FROM quasit_draft_check"));
+}
