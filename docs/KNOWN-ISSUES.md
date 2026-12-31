@@ -762,6 +762,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is
   kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
   a save yet. A fix would prepare one save at a time.
+- **Nothing removes the pins of a selection that have expired.** `removeExpiredPins` in
+  `packages/server/src/store/saved/validation/pins.ts` has no caller. A pin that is never released
+  keeps its row after it expires, and the row still keeps its snapshot from being deleted, since a
+  foreign key cannot depend on time. Nothing makes a pin yet. A fix would have whatever deletes
+  snapshots take the lock of the workspace and then call `removeExpiredPins`, in the same transaction.
+- **A pin accepts a test of a task or a case that its snapshot does not have.** `acquirePin` in
+  `packages/server/src/store/saved/validation/pins.ts` checks only that the snapshot exists, so the
+  mistake shows only when the check runs. Nothing makes a pin yet. A fix would look up the root and
+  the case among the members of the snapshot and refuse the request.
+- **A delete of a snapshot that does not hold the workspace can deadlock with a pin being acquired.**
+  `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` locks the workspace and then
+  the snapshot. A session that deletes the present draft's snapshot without the lock of the workspace
+  locks the snapshot first and then waits for the workspace in its foreign key check, so Postgres ends
+  one of the two with `40P01`, which may be the acquisition. Every writer in the tree takes the
+  workspace first, and nothing deletes snapshots yet. A fix is that whatever deletes them does the
+  same.
+- **A lifetime of a pin near the largest safe integer is stored a fraction of a millisecond short.**
+  `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` accepts any whole number of
+  milliseconds, and Postgres turns 9,007,199,254,740,971 of them into an interval 504 microseconds
+  shorter. No caller asks for such a lifetime. A fix would refuse lifetimes above a limit that a check
+  can need.
 
 ## Console
 
@@ -1560,3 +1581,9 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `test/saved/save` and `test/store/saved/draft` passing. The code does all five rightly. A fix would
   publish with Live or the code changed alone, store a case under another owner than its membership
   has, save over a draft of more than the bound, and change the bytes of a command while it waits.
+- **Two properties of the pins of a selection have no test.** No test has a delete of the snapshot
+  that rolls back while an acquisition waits for it, and every test passes with `FOR UPDATE` in place
+  of `FOR KEY SHARE` in `acquirePin` (`packages/server/src/store/saved/validation/pins.ts`), which
+  would make an acquisition wait for any update of the snapshot's row. The code is right in both. A
+  fix would add the rollback and an update of another column beside an acquisition to
+  `packages/server/test/store/saved/validation/pins.test.ts`.
