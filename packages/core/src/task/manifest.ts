@@ -60,7 +60,10 @@ export interface TaskFormat {
   readonly file: string;
   /** Manifest keys this driver adds to the common ones. */
   readonly keys?: readonly string[];
-  /** Check those keys before the file is read, then turn its text into the artifact the driver opens. */
+  /**
+   * Check those keys before the file is read, then turn its text into the artifact the driver opens. Either throws a
+   * `TaskRefusal` for what the author has to correct.
+   */
   prepare(options: JsonObject): (source: string) => Artifact;
 }
 

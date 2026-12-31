@@ -1,3 +1,5 @@
+import { TaskRefusal } from "@quasit/core";
+
 export type AuthoredField = "source" | "options";
 
 /** A mistake that the author can correct in the field it names. */
@@ -18,8 +20,8 @@ const refusals: Readonly<Record<AuthoredField, readonly RegExp[]>> = {
   ],
 };
 
-/** Acorn, which reads the compiled module, marks its errors so. Any other `SyntaxError` is not about the source. */
-const isParserRefusal = (error: Error) => error instanceof SyntaxError && "raisedAt" in error;
+/** The parser that reads the compiled module gives no text of a known form. */
+const isParserRefusal = (error: Error) => error instanceof TaskRefusal && error.problem.reason === "invalid_module";
 
 function refusalText(field: AuthoredField, error: Error) {
   if (field === "source" && isParserRefusal(error)) {

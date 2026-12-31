@@ -1,5 +1,10 @@
 import type { ExportDefaultDeclaration, Expression, Program, VariableDeclaration } from "acorn";
 
+import { type TaskProblem, TaskRefusal } from "@quasit/core";
+
+export const notSelfContained = (position?: Pick<TaskProblem, "line" | "column">) =>
+  new TaskRefusal("task.ts must be self-contained", { field: "source", reason: "not_self_contained", ...position });
+
 function isPlainFunction(node: ExportDefaultDeclaration["declaration"] | Expression | null | undefined) {
   if (node?.type === "ArrowFunctionExpression") {
     return true;
@@ -18,7 +23,10 @@ export function checkModule(program: Program) {
   if (isPlainFunction(entry)) {
     return;
   }
-  throw new Error("task.ts must default-export a function (input, { tools })");
+  throw new TaskRefusal("task.ts must default-export a function (input, { tools })", {
+    field: "source",
+    reason: "no_default_function",
+  });
 }
 
 function refuseModuleReferences(program: Program) {
@@ -28,7 +36,7 @@ function refuseModuleReferences(program: Program) {
       node.type === "ExportAllDeclaration" ||
       (node.type === "ExportNamedDeclaration" && node.source)
     ) {
-      throw new Error("task.ts must be self-contained");
+      throw notSelfContained();
     }
   }
 }

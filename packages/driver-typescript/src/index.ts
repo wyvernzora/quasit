@@ -3,6 +3,7 @@ export { checkLimits, type CheckLimits, checkTasks } from "./check/run.js";
 export type { SandboxOptions, SandboxTool } from "./sandbox/options.js";
 export { declarationsMarker, type TaskTypes, type ToolTypes } from "./check/declarations/generate.js";
 export { SandboxError } from "./sandbox/error.js";
+export { maxBytes as maxModuleBytes } from "./sandbox/messages.js";
 export { runSandbox } from "./sandbox/run.js";
 export type { ToolReference } from "./check/references/facts.js";
 export type { TypeProblem } from "./check/program.js";

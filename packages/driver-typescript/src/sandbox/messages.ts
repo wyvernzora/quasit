@@ -29,6 +29,7 @@ interface MessageFailure {
 export type Report =
   "ready" | "drained" | Request | { result: string } | { failed: number } | { failure: "execution" } | MessageFailure;
 
+/** Of a compiled module that is run, and of each message. */
 export const maxBytes = 1024 * 1024;
 
 // Check code units before copying out of the limited guest heap, then UTF-8 bytes.

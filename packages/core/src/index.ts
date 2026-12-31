@@ -22,6 +22,7 @@ export type {
   ToolBinding,
   Trigger,
 } from "./task/manifest.js";
+export { type TaskProblem, TaskRefusal } from "./task/refusal.js";
 export type { TaskDriver, Execution } from "./task/driver.js";
 export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation/interface.js";
 export type { RunReader, RunStore } from "./store/run.js";
