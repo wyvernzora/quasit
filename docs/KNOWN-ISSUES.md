@@ -594,6 +594,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/durable/history/summary/classification.ts` reads a stop only on a cancelled
   run. The failure is recorded either way, under two names. Nothing calls `recordEndedRun` yet. A fix
   would decide one rule for both.
+- **The outcome of a failed check shares its coverage with the queue of checks.** In
+  `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
+  object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
+  The types say `readonly`. A caller that casts that away and empties `changed` removes a task from
+  the next check. No caller exists yet. A fix would copy the coverage where it is kept.
 
 ## Console
 
