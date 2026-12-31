@@ -31,12 +31,10 @@ export function productOf({ abi, driver, authored }: PreparationRequest, source 
 export function heldRunner() {
   const requests: PreparationRequest[] = [];
   const calls: ReturnType<typeof callAt>[] = [];
-  const callAt = () => {
-    const answer = Promise.withResolvers<Outcome>();
-    // A crash can be set before there is a request.
-    answer.promise.catch(() => undefined);
-    return { begun: Promise.withResolvers<PreparationRequest>(), answer };
-  };
+  const callAt = () => ({
+    begun: Promise.withResolvers<PreparationRequest>(),
+    answer: Promise.withResolvers<Outcome>(),
+  });
   const call = (index: number) => (calls[index] ??= callAt());
   return {
     requests,
@@ -49,9 +47,6 @@ export function heldRunner() {
     begun: (index: number) => call(index).begun.promise,
     answer: (index: number, outcome: Outcome) => {
       call(index).answer.resolve(outcome);
-    },
-    crash: (index: number) => {
-      call(index).answer.reject(new Error("The runner crashed"));
     },
   };
 }
