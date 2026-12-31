@@ -3,7 +3,7 @@ import type { Digest, ObjectId } from "../../identity/ids.js";
 import { preparationAbis } from "../../prepare/product.js";
 import { type CheckContext, checkersVersion, contextIdOf } from "../context.js";
 import type { CheckRequest } from "../queue.js";
-import { type CheckReport, taskVerdict, type UnresolvedEdge } from "../result.js";
+import { type CheckReport, isSound, type UnresolvedEdge } from "../result.js";
 import type { CheckSubject } from "../subject.js";
 
 import { digestOf, digestOfSubject, keyOf } from "./subject.js";
@@ -61,11 +61,6 @@ export const sealed = (parts: Omit<CheckEvidence, "checksum">): CheckEvidence =>
   ...parts,
   checksum: checksumOf(parts),
 });
-
-/** Whether nothing is wrong and nothing was left out, apart from what is outstanding. */
-const isSound = ({ tasks, cases, workspace }: CheckReport) =>
-  [workspace, ...cases].every(({ findings }) => findings.length === 0) &&
-  tasks.every(task => taskVerdict({ ...task, unresolved: [] }) === "valid");
 
 /** Nothing for a report that is no evidence of anything, whatever the author has to be told of it. */
 export function evidenceOf(
