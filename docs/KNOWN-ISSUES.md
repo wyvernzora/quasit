@@ -1252,3 +1252,10 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   the scope is open. If one of several openings rejects, the test ends, and an opening that finishes
   later finds no test to register with, so its schema stays. A fix would register the close before it
   opens the scope.
+- **The examples of saved workspace requests lack several pairs.** In
+  `packages/server/test/support/saved/examples.ts` no pair shows a save that missed a publication,
+  though a comment states its rule, nor a conflict for a name that is taken, nor a diagnostic on a
+  case or on the workspace. The tasks and the `createTask` edit in them carry no driver, which a
+  saved version of a task requires. No test requires the restore epoch to be decimal
+  text. A route that needs one of these has to define it first. A fix would add each pair with the
+  route that answers it.
