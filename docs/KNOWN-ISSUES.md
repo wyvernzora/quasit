@@ -432,6 +432,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is recorded. The row stays reserved, and the same call made again settles it. A caller settles only
   after its reservation has committed, so only a caller's fault reaches this, and nothing calls the
   store yet. A fix would tell a row without a usage apart in that read.
+- **A run that is opened while a poll hands off to it, without the caller's lock: the hand-off is
+  answered `unavailable`.** The store (`packages/server/src/store/occupancy`) relies on its caller's
+  lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
+  insert its queued segment, and the hand-off fails on the primary key: its transaction is aborted
+  with the database's error. Other pairs of calls find what was recorded or are refused as `invalid`.
+  Nothing is recorded twice, and nothing calls the store yet. `ON CONFLICT DO NOTHING` on the move is
+  no fix by itself, since the poll would be ended though no run was queued for it. A fix must leave
+  the poll open when nothing is inserted.
+- **A generation of a run's occupancy that is too large for its column is answered `unavailable`.**
+  The store accepts any safe whole number (`validGenerations` in
+  `packages/server/src/store/occupancy/segment.ts`), but the column is a Postgres `integer`. `enter`,
+  `drain` and `requeue` with 2^31 fail in the database, which aborts the caller's transaction, and
+  `drain` fails already at 2^31 − 1, since it also looks for the generation after. Nothing is written.
+  A run gets a new generation only when it is taken from an owner that was running it, so none gets
+  there. A fix would refuse a generation above the column's range as `invalid`.
 
 ## Console
 
@@ -978,3 +993,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   waiting session back before the one that holds the lock, so the test ends only after the ten seconds
   of the hook. The code is right in each. A fix would add a row for each refused input, read the
   column, and release the blocking session first.
+- **The tests of workflow occupancy leave four things open.** All 21 tests under
+  `packages/server/test/store/occupancy` pass with `quasit_workflow_occupancy_open` made an ordinary
+  index in place of a unique one (`packages/server/src/store/occupancy/schema.ts`), with a repeated
+  hand-off known by any recorded poll (`handed_off_by IS NOT NULL` in `readSegment`), with an open
+  segment that blocks now only from its start (`start_at <= $3` added in `findBlocker`), and with
+  `latestSegment` ordered by `start_at` alone. The code is right in each. A fix would insert a second
+  open segment of one execution directly, hand off to one run from a second poll, ask for a blocker
+  with a `now` before the start of an open segment, and ask for the latest segment after one that
+  starts and ends at one instant.
