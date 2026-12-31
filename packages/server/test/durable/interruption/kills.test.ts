@@ -15,7 +15,14 @@ import {
   startRun,
   statusOf,
 } from "../../support/durable/hosted.ts";
-import { expectNothingDone, hostToKill, interrupted, storedMarks, storedRows } from "../../support/durable/killed.ts";
+import {
+  expectNothingDone,
+  failed,
+  hostToKill,
+  interrupted,
+  storedMarks,
+  storedRows,
+} from "../../support/durable/killed.ts";
 import { repository } from "../../support/ref-workspace.js";
 
 /** Makes one call after another, whatever they end with. */
@@ -192,4 +199,38 @@ it("a run whose called tasks were cancelled under it is interrupted by the first
   await host.kill();
   const cancelled = { reason: "cancellation", position: 7, path: "0/0", count: 2 };
   expect((await host.decisions()).ends).toEqual([interrupted(cancelled)]);
+});
+
+const ofStep = (step: number) => `WHERE workflow_uuid = $1 AND function_id = ${String(step)}`;
+const without = (step: number) => `DELETE FROM dbos.operation_outputs ${ofStep(step)}`;
+const breaking = (step: number) =>
+  `UPDATE dbos.operation_outputs SET output = replace(output, 'ciphertext\\":\\"', 'ciphertext\\":\\"AAAA') ${ofStep(step)}`;
+
+it("a killed run whose root had ended has no result once a step of it is missing or broken", async () => {
+  const host = await hostToKill({ first: "1" });
+  const { database } = host;
+  const files = {
+    ...scriptOf("jobs/root", "return await tools.child({});", { child: "jobs/child" }),
+    ...scriptOf("jobs/child", "await tools.first({});\nreturn {};", { first: "desk/first" }),
+  };
+  const damages = { entry: without(4), seal: breaking(3), answer: without(6) };
+  const damaged = new Map<string, string>();
+  for (const damage of Object.values(damages)) {
+    const run = await host.start(files, { after: 8 });
+    await host.stopped(run, "8 4:4:0:close");
+    await host.saved(run, [
+      ...begun,
+      ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0/0:call", "6 4:4:0/0/0:result"],
+      ...["7 4:4:0/0:close", "8 4:4:0:close"],
+    ]);
+    damaged.set(run, damage);
+  }
+  await host.kill();
+  for (const [run, damage] of damaged) {
+    expect(await asAdmin(damage, database, [run])).toMatchObject({ rowCount: 1 });
+  }
+  const { next, ends } = await host.decisions();
+  const unanswered = { reason: "unanswered_call", position: 5, path: "0/0/0", count: 1 };
+  expect(ends).toEqual([failed("internal"), failed("record_unreadable"), interrupted(unanswered)]);
+  expect(next.output()).toContain("The saved steps are not those of one run at position 5: leaf-open of 0/0/0");
 });
