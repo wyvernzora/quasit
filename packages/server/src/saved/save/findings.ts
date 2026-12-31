@@ -3,7 +3,7 @@ import type { ObjectId } from "../identity/ids.js";
 import { targetTuple } from "../link/target.js";
 
 import type { StoredCase, TaskFields } from "./authored.js";
-import { objectDiagnostics, type SavedDiagnostic, taskFieldDiagnostics } from "./diagnostic.js";
+import { objectDiagnostics, type SavedDiagnostic, textProblem } from "./diagnostic.js";
 
 /** What is told of one member. The rest is counted: a case alone can have thousands. */
 const maxDiagnostics = 20;
@@ -29,7 +29,8 @@ export const taskFindings = (taskId: ObjectId, task: TaskFields, written: Writte
   bounded(
     authoredFields
       .filter(field => isChecked(field) && written.has(field))
-      .flatMap(field => taskFieldDiagnostics({ kind: "task", taskId, field }, task[field])),
+      .flatMap(name => textProblem(name, task[name]) ?? [])
+      .map(({ field, ...problem }) => ({ subject: { kind: "task", taskId, field }, ...problem })),
   );
 
 const targetFaults = {

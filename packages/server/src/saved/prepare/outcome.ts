@@ -1,5 +1,6 @@
 import { isUint8Array } from "node:util/types";
 
+import { taskTextBytes } from "../commands/bounds.js";
 import type { TaskText } from "../commands/request.js";
 import type { Digest, ObjectId, VersionId } from "../identity/ids.js";
 import type { SavedDiagnostic } from "../save/diagnostic.js";
@@ -77,7 +78,7 @@ export function isDiagnostic(value: unknown, taskId: ObjectId): value is TaskDia
   }
   const { subject } = value;
   const isOfTask = subject.kind === "task" && subject.taskId === taskId;
-  const hasField = subject.field === "source" || subject.field === "options";
+  const hasField = typeof subject.field === "string" && Object.hasOwn(taskTextBytes, subject.field);
   const hasTexts = typeof value.code === "string" && typeof value.message === "string";
   return isOfTask && hasField && hasTexts && hasPlace(value);
 }

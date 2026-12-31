@@ -8,18 +8,21 @@ import { maxModuleBytes } from "@quasit/driver-typescript";
 import { type LocalFields, prepareLocal } from "../../../src/saved/prepare/local.js";
 import { decodeProduct } from "../../../src/saved/prepare/product.js";
 import { taskFormats } from "../../../src/server/drivers.js";
+import { parsedContract } from "../../support/saved/contract.js";
 
 const inference: LocalFields = {
   driver: "inference",
   source: "Größe 🦊\r\nAnswer.\n",
+  contract: parsedContract,
   options: { reasoningEffort: "low", model: "test/model" },
-  abi: "inference-1",
+  abi: "inference-2",
 };
 const typescript: LocalFields = {
   driver: "typescript",
   source: "export default (input: object) => input;",
+  contract: parsedContract,
   options: {},
-  abi: "typescript-1",
+  abi: "typescript-2",
 };
 
 function registered({ driver }: LocalFields) {
@@ -40,6 +43,9 @@ function productOf(fields: LocalFields) {
   const { abi, driver } = fields;
   return decodeProduct(preparation.bytes, { abi, driver, digest: preparation.digest });
 }
+
+/** The description, both schemas and the limits. */
+const contractText = '"Made up",{"type":"object"},{"type":"object"},{}';
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -66,14 +72,16 @@ it("another prompt under the same options gives other instructions and another d
   expect(after.digest).not.toBe(before.digest);
 });
 
-it("the digest is of the exact text of the ABI, the driver, the options and the artifact", () => {
+it("the digest is of the exact text of the ABI, the driver, the contract, the options and the artifact", () => {
   const prompted = productOf(inference);
   const payload = { instructions: inference.source, model: "test/model", reasoningEffort: "low" };
-  const { abi, driver, options } = inference;
-  expect(prompted).toStrictEqual({ abi, driver, options, artifact: { version: 1, payload }, digest: prompted.digest });
+  const { abi, driver, contract, options } = inference;
+  const said = { abi, driver, contract, options };
+  expect(prompted).toStrictEqual({ ...said, artifact: { version: 1, payload }, digest: prompted.digest });
   expect(prompted.digest).toBe(
     sha256(
-      '["quasit saved product",1,"inference-1","inference",{"reasoningEffort":"low","model":"test/model"},1,' +
+      `["quasit saved product",2,"inference-2","inference",${contractText},` +
+        '{"reasoningEffort":"low","model":"test/model"},1,' +
         '{"instructions":"Größe 🦊\\r\\nAnswer.\\n","model":"test/model","reasoningEffort":"low"}]',
     ),
   );
@@ -82,7 +90,8 @@ it("the digest is of the exact text of the ABI, the driver, the options and the 
   expect(compiled.artifact).toStrictEqual({ version: 1, payload: { source: "export default (input) => input;\n" } });
   expect(compiled.digest).toBe(
     sha256(
-      '["quasit saved product",1,"typescript-1","typescript",{},1,{"source":"export default (input) => input;\\n"}]',
+      `["quasit saved product",2,"typescript-2","typescript",${contractText},{},1,` +
+        '{"source":"export default (input) => input;\\n"}]',
     ),
   );
 });
@@ -186,7 +195,7 @@ it("the product follows the source, the settings and the ABI", () => {
     inference,
     { ...inference, source: inference.source.replace("\r\n", "\n") },
     { ...inference, options: { reasoningEffort: "low", model: "test/other" } },
-    { ...inference, abi: "inference-2" },
+    { ...inference, abi: "inference-3" },
     signed("0"),
     signed("-0"),
   ].map(fields => productOf(fields).digest);

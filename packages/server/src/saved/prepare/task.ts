@@ -1,10 +1,11 @@
 import type { JsonObject, TaskFormat } from "@quasit/core";
 
+import { oversizedField } from "../commands/bounds.js";
 import type { TaskText } from "../commands/request.js";
-import type { ObjectId } from "../identity/ids.js";
 import { decodeTask, taskDigest } from "../save/authored.js";
-import { objectDiagnostics } from "../save/diagnostic.js";
+import { textProblem } from "../save/diagnostic.js";
 
+import { contractIn, contractProblem } from "./contract.js";
 import type { Diagnostic } from "./diagnostic.js";
 import type { PreparationLimits } from "./limits.js";
 import { prepareLocal } from "./local.js";
@@ -24,23 +25,18 @@ function storedTask({ authored, name, driver, authoredDigest }: PreparationReque
   }
 }
 
-/** What keeps the texts from being given to the format. */
-function textProblem(
-  task: TaskText,
-  taskId: ObjectId,
-  { keys = [] }: TaskFormat,
-  { textBytes }: PreparationLimits,
-): Diagnostic | undefined {
-  const field = (["options", "source"] as const).find(name => Buffer.byteLength(task[name]) > textBytes);
-  if (field) {
-    return { field, code: "text_too_large", message: "This is longer than a task may have" };
-  }
-  const [malformed] = objectDiagnostics({ kind: "task", taskId, field: "options" }, task.options);
+function longText(task: TaskText, { textBytes }: PreparationLimits): Diagnostic | undefined {
+  const field = oversizedField(task, textBytes);
+  return field && { field, code: "text_too_large", message: "This is longer than a task may have" };
+}
+
+function optionsProblem(text: string, { keys = [] }: TaskFormat): Diagnostic | undefined {
+  const malformed = textProblem("options", text);
   if (malformed) {
-    return { field: "options", code: malformed.code, message: malformed.message };
+    return malformed;
   }
   // The key is not told: it may be anything, a pasted secret included.
-  return Object.keys(JSON.parse(task.options) as JsonObject).every(key => keys.includes(key))
+  return Object.keys(JSON.parse(text) as JsonObject).every(key => keys.includes(key))
     ? undefined
     : { field: "options", code: "unknown_option", message: "The driver has no such option" };
 }
@@ -67,11 +63,14 @@ export function prepareTask(
     state: "refused",
     diagnostic: { subject: { kind: "task", taskId, field }, ...problem },
   });
-  const problem = textProblem(task, taskId, format, limits);
+  // All are measured before any is parsed.
+  const problem = longText(task, limits) ?? contractProblem(task) ?? optionsProblem(task.options, format);
   if (problem) {
     return refused(problem);
   }
+  const { source } = task;
   const options = JSON.parse(task.options) as JsonObject;
-  const preparation = prepareLocal({ driver, source: task.source, options, abi }, format, limits.productBytes);
+  const fields = { driver, source, contract: contractIn(task), options, abi };
+  const preparation = prepareLocal(fields, format, limits.productBytes);
   return preparation.state === "refused" ? refused(preparation.diagnostic) : preparation;
 }

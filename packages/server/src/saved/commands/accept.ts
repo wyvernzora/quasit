@@ -6,6 +6,7 @@ import { encodeJson } from "../../durable/encode-json.js";
 import { issueCommandWindow, parseRequestId, requirePrincipal } from "../../store/saved/receipts/request-id.js";
 import type { Command } from "../../store/saved/receipts/store.js";
 import type { ObjectId } from "../identity/ids.js";
+import { freeze } from "../input/freeze.js";
 import type { BodyInput, BodyReader } from "../input/reader.js";
 import { encodeFields } from "../save/fields.js";
 
@@ -75,14 +76,6 @@ function preconditionsOf({ versions, reads, absentNames, edits, ...request }: Sa
     request.codeSeq,
     ...lists.map(value => encodeJson(value as unknown as Json, maxJsonBytes)),
   ]);
-}
-
-function freeze<Value>(value: Value): Value {
-  if (typeof value === "object" && value !== null) {
-    Object.values(value).forEach(freeze);
-    Object.freeze(value);
-  }
-  return value;
 }
 
 function refuseForeign({ requestId, restoreEpoch, installationId }: SaveRequest, authorized: string) {

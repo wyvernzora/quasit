@@ -1,3 +1,6 @@
+import type { ChildProcess } from "node:child_process";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { UnknownCommitError } from "../../../../dist/store/lock/decision.js";
@@ -33,11 +36,54 @@ function realPreparer() {
   return { prepare, versions: () => prepare.mock.calls.map(([{ versionId }]) => versionId as string) };
 }
 
+/** A preparer whose process is killed as soon as it was sent a task. */
+function heldProcess() {
+  const preparer = new TaskPreparer();
+  onTestFinished(() => preparer.close());
+  const begun = Promise.withResolvers<undefined>();
+  const children: ChildProcess[] = [];
+  const listen = (message: unknown) => children.push((message as { process: ChildProcess }).process);
+  subscribe("child_process", listen);
+  onTestFinished(() => void unsubscribe("child_process", listen));
+  return {
+    prepare: (request: PreparationRequest) => {
+      const outcome = preparer.prepare(request);
+      begun.resolve(undefined);
+      return outcome;
+    },
+    begun: begun.promise,
+    kill: () => {
+      children.forEach(child => child.kill("SIGKILL"));
+    },
+  };
+}
+
 const crashingRunner = () => vi.fn<CoordinatorOptions["prepare"]>().mockRejectedValue(new Error("The runner crashed"));
 
 withPostgres("the preparation of tasks by one server after another", (url, databaseName) => {
   const opening = decisions(url, databaseName);
   const workspaceOf = () => preparationWorkspace(url(), opening);
+
+  it("refuses no contract for a process that was killed while it had the task", async () => {
+    const workspace = await workspaceOf();
+    const contract = { limitsText: '{"maxTokens":-1}' };
+    const { result } = completed(await workspace.save({ edits: [{ ...createTask("a", "loop"), ...contract }] }));
+    const [a] = result.tasks;
+    const asked = await workspace.pending(a?.taskId);
+    const killed = heldProcess();
+    const early = workspace.coordinator(killed.prepare).prepare(asked);
+    await killed.begun;
+    killed.kill();
+    expect(onlyResult(await early)).toMatchObject({ state: "unavailable", reason: "exited" });
+    expect(await workspace.outcomes()).toEqual([]);
+
+    await workspace.setClock(60_000);
+    const { prepare } = realPreparer();
+    expect(onlyResult(await workspace.coordinator(prepare).prepare(asked))).toMatchObject({
+      state: "refused",
+      diagnostic: { subject: { field: "limitsText" }, code: "invalid_limit" },
+    });
+  });
 
   it("keeps what one had prepared, beside a neighbour that its author still has to correct", async () => {
     const workspace = await workspaceOf();

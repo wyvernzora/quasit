@@ -19,6 +19,7 @@ import {
   throughDecisions,
 } from "../../../support/saved/preparations.js";
 import { id } from "../../../support/saved/saving.js";
+import { parsedContract } from "../../../support/saved/contract.js";
 import { withPostgres } from "../../../support/store/database.js";
 
 const failed = (reason: UnavailableReason) => ({ state: "unavailable", reason }) as const;
@@ -180,7 +181,8 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
           return productOf({ ...request, abi: "typescript-0" });
         default: {
           const artifact = { version: 1, payload: { instructions: "Read", ...model } };
-          const product = { abi: request.abi, driver: "inference", options: model, artifact } as const;
+          const contract = parsedContract;
+          const product = { abi: request.abi, driver: "inference", contract, options: model, artifact } as const;
           return { state: "prepared", ...encodeProduct(product, maxProductBytes) };
         }
       }
@@ -424,9 +426,9 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     const { prepare, requests } = runner();
     await workspace.coordinator(prepare).prepare(asked);
     const [first] = await workspace.outcomes();
-    const later = workspace.coordinator(prepare, { abis: { typescript: "typescript-2" } });
+    const later = workspace.coordinator(prepare, { abis: { typescript: "typescript-3" } });
     expect(onlyResult(await later.prepare(asked))).toMatchObject({ state: "prepared" });
-    expect(requests.map(({ abi }) => abi)).toEqual(["typescript-1", "typescript-2"]);
+    expect(requests.map(({ abi }) => abi)).toEqual(["typescript-2", "typescript-3"]);
     const outcomes = await workspace.outcomes();
     expect(outcomes).toHaveLength(2);
     expect(outcomes).toContainEqual(first);

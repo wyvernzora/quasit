@@ -70,15 +70,21 @@ export function objectDiagnostics(subject: SavedDiagnostic["subject"], text: str
   return code ? [{ subject, code, message: faults[code] }] : [];
 }
 
-type TaskSubject = Extract<SavedDiagnostic["subject"], { readonly kind: "task" }>;
-
 /** The fields that have nothing in them until their author fills them, and that a task cannot run without. */
 const required: readonly AuthoredField[] = ["description", "inputSchemaText", "outputSchemaText"];
 
-/** What is wrong with a field of a task but its source, as far as its text alone tells. */
-export function taskFieldDiagnostics(subject: TaskSubject, text: string): SavedDiagnostic[] {
-  if (required.includes(subject.field) && text.trim() === "") {
-    return [{ subject, code: "blank", message: faults.blank }];
+function textFault(field: AuthoredField, text: string): Fault | undefined {
+  if (required.includes(field) && text.trim() === "") {
+    return "blank";
   }
-  return subject.field === "description" ? [] : objectDiagnostics(subject, text);
+  return field === "description" ? undefined : faultOf(text);
+}
+
+/**
+ * What is wrong with a field of a task but its source, as far as its text alone tells. A field of JSON that has no
+ * problem can be parsed.
+ */
+export function textProblem(field: AuthoredField, text: string) {
+  const code = textFault(field, text);
+  return code && { field, code, message: faults[code] };
 }

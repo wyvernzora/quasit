@@ -2,12 +2,15 @@ import { type JsonObject, type TaskFormat, TaskRefusal } from "@quasit/core";
 
 import type { TaskText } from "../commands/request.js";
 
+import type { TaskContract } from "./contract.js";
 import { type Diagnostic, diagnosticOf } from "./diagnostic.js";
 import { encodeProduct, maxProductBytes, type ProductBytes } from "./product.js";
 
 /** What one version of a task says for itself. Its name and what it calls are not among it. */
 export interface LocalFields extends Pick<TaskText, "driver" | "source"> {
-  /** The driver's own settings, already checked to be JSON. */
+  /** Already checked, as is that the settings are JSON. */
+  readonly contract: TaskContract;
+  /** The driver's own settings. */
   readonly options: JsonObject;
   /** The executable format, and with it the loader that can open it. */
   readonly abi: string;

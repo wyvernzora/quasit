@@ -1,24 +1,35 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { type Artifact, codes, type Json, type JsonObject, QuasitError, TaskRefusal } from "@quasit/core";
+import {
+  type Artifact,
+  codes,
+  type Json,
+  type JsonObject,
+  QuasitError,
+  type TaskLimits,
+  TaskRefusal,
+} from "@quasit/core";
 import { maxModuleBytes } from "@quasit/driver-typescript";
 
 import { encodeJson } from "../../durable/encode-json.js";
 import { RecordRefusal, refusalCodes } from "../../durable/refusal.js";
 import type { TaskText } from "../commands/request.js";
 import type { Digest } from "../identity/ids.js";
+import { freeze } from "../input/freeze.js";
+
+import { isContract, orderedLimits, type TaskContract } from "./contract.js";
 
 type Driver = TaskText["driver"];
 
 /**
  * What this server prepares a task of each driver for. Change the one of a driver whenever its compiler, its loader,
- * what it refuses or the form of its artifact changes so that a stored result no longer stands for what would be made
- * now.
+ * what it refuses, the form of its artifact or that of a contract changes so that a stored result no longer stands for
+ * what would be made now.
  */
 export const preparationAbis: Readonly<Record<Driver, string>> = {
-  typescript: "typescript-1",
-  inference: "inference-1",
+  typescript: "typescript-2",
+  inference: "inference-2",
 };
 
 /** The most bytes that a stored product may have. */
@@ -27,7 +38,7 @@ export const maxProductBytes = 16 * 1024 * 1024;
 const productForm = "quasit saved product";
 
 /** Change it whenever the form of what `encodeProduct` writes changes. */
-const productVersion = 1;
+const productVersion = 2;
 
 /** What a stored product was made for, as whoever reads it expects it. */
 export interface ProductIdentity {
@@ -39,6 +50,7 @@ export interface ProductIdentity {
 }
 
 export interface Product extends ProductIdentity {
+  readonly contract: TaskContract;
   /** The driver's own settings. */
   readonly options: JsonObject;
   readonly artifact: Artifact;
@@ -67,7 +79,7 @@ const shapes = {
 const isSettings = (options: Json) => typeof options === "object" && options !== null && !Array.isArray(options);
 
 /** An artifact is its text beside the settings, and nothing else. */
-function isExecutable({ driver, options, artifact }: Omit<Product, "abi" | "digest">) {
+function isExecutable({ driver, options, artifact }: Pick<Product, "driver" | "options" | "artifact">) {
   // Before anything copies their members: an array has one for each of its items.
   if (!isSettings(options) || !isSettings(artifact.payload)) {
     return false;
@@ -84,19 +96,25 @@ function isLongModule({ driver, artifact }: Pick<Product, "driver" | "artifact">
 }
 
 /**
- * The JSON text of `[form, version, abi, driver, options, artifact version, payload]`. Throws a `TaskRefusal` where the
- * source comes to more than `maxBytes`, or to a module that no run accepts.
+ * The JSON text of `[form, version, abi, driver, description, input schema, output schema, limits, options, artifact
+ * version, payload]`. Throws a `TaskRefusal` where the source comes to more than `maxBytes`, or to a module that no run
+ * accepts.
  */
 export function encodeProduct(product: Omit<Product, "digest">, maxBytes: number): ProductBytes {
   // Asked first, so that an author is not blamed for the size of what a faulty format made.
+  if (!isContract(product.contract)) {
+    throw new TypeError("A task is prepared without a contract");
+  }
   if (!isExecutable(product)) {
     throw new TypeError("The task format made no artifact of its driver");
   }
   if (isLongModule(product)) {
     throw new TaskRefusal("This compiles to more than a run accepts", { field: "source", reason: "module_too_large" });
   }
-  const { abi, driver, options, artifact } = product;
-  const identity = [productForm, productVersion, abi, driver, options, artifact.version, artifact.payload];
+  const { abi, driver, contract, options, artifact } = product;
+  const { description, input, output } = contract;
+  const said = [description, input, output, orderedLimits(contract.limits) as JsonObject];
+  const identity = [productForm, productVersion, abi, driver, ...said, options, artifact.version, artifact.payload];
   try {
     const bytes = new Uint8Array(Buffer.from(encodeJson(identity, maxBytes)));
     return { bytes, digest: sha256(bytes) };
@@ -116,6 +134,10 @@ type Parsed = readonly [
   version: number,
   abi: string,
   driver: Driver,
+  description: string,
+  input: JsonObject,
+  output: JsonObject,
+  limits: Partial<TaskLimits>,
   options: JsonObject,
   artifactVersion: number,
   payload: JsonObject,
@@ -126,18 +148,16 @@ function readProduct(bytes: Uint8Array, { abi, driver, digest }: ProductIdentity
     return undefined;
   }
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  const [, , , , options, version, payload] = JSON.parse(text) as Parsed;
-  const product = { abi, driver, options, artifact: { version, payload }, digest };
+  const [, , , , description, input, output, limits, options, version, payload] = JSON.parse(text) as Parsed;
+  const contract = { description, input, output, limits };
+  const product = { abi, driver, contract, options, artifact: { version, payload }, digest };
   // The one check of all that the bytes say, since they can say it in no other way.
   const written = encodeProduct(product, maxProductBytes);
   if (Buffer.compare(written.bytes, bytes) !== 0) {
     return undefined;
   }
-  // Frozen only now: bytes that are no product can hold millions of values, and a product holds text alone below these.
-  Object.freeze(options);
-  Object.freeze(payload);
-  Object.freeze(product.artifact);
-  return Object.freeze(product);
+  // Frozen only now: bytes that are no product can hold millions of values.
+  return freeze(product);
 }
 
 /**

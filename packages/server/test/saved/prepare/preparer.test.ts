@@ -10,7 +10,9 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { decodeProduct, maxProductBytes, preparationAbis } from "../../../dist/saved/prepare/product.js";
 import { type PreparerOptions, TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
+import type { AuthoredField } from "../../../src/saved/commands/bounds.js";
 import { encodeCase } from "../../../src/saved/save/authored.js";
+import { plainContract } from "../../support/saved/contract.js";
 import { id, observe, plainCase, prepared } from "../../support/saved/saving.js";
 import { stored, type StoredFields } from "../../support/saved/stored-task.js";
 
@@ -26,7 +28,7 @@ function preparer(options?: PreparerOptions) {
   return made;
 }
 
-const refused = (field: "source" | "options", problem: object) => ({
+const refused = (field: AuthoredField, problem: object) => ({
   state: "refused",
   diagnostic: { subject: { kind: "task", taskId: "a", field }, ...problem },
 });
@@ -57,7 +59,7 @@ function startedProcesses() {
 const answeredAtEnd = <Outcome>(outcome: Promise<Outcome>, child: ChildProcess) =>
   Promise.race([outcome, once(child, "exit").then(() => nextTurn("no answer"))]);
 
-it.each<[string, StoredFields, ReturnType<typeof refused>]>([
+it.each<[string, Omit<StoredFields, "name" | "tools">, ReturnType<typeof refused>]>([
   [
     "broken TypeScript",
     { source: "export default () => {" },
@@ -92,13 +94,30 @@ it.each<[string, StoredFields, ReturnType<typeof refused>]>([
     refused("options", { code: "unknown_option", message: "The driver has no such option" }),
   ],
   [
+    "a schema that no task can have",
+    { outputSchemaText: '{"type":"object","$ref":"secret"}' },
+    refused("outputSchemaText", {
+      code: "schema_unsupported",
+      message: "This schema has a keyword, a value or a nesting that a task cannot have",
+    }),
+  ],
+  [
+    "a limit below zero",
+    { driver: "inference", limitsText: '{"maxTokens":-1}' },
+    refused("limitsText", {
+      code: "invalid_limit",
+      message: "Expected a whole number from 0",
+      pointer: "/maxTokens",
+    }),
+  ],
+  [
     "options that are no object",
     { options: "[]" },
     refused("options", { code: "not_object", message: "This JSON is not an object" }),
   ],
 ])("%s is saved, and then refused for the field that has it", async (_, fields, outcome) => {
-  const { driver = "typescript", source = "Read", options = "{}" } = fields;
-  const edits = [{ op: "createTask" as const, name: "one", driver, source, options }];
+  const { driver = "typescript", source = "Read", options = "{}", ...contract } = fields;
+  const edits = [{ op: "createTask" as const, name: "one", driver, source, options, ...plainContract, ...contract }];
   const { newTasks } = await prepared({ edits }, observe({}));
   const [saved] = newTasks;
   if (!saved) {

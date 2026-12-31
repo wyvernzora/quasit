@@ -11,7 +11,7 @@ export interface PreparationLimits {
   readonly memoryMb: number;
   /** Of a stored version, whose pins can be many times what its author wrote in one request. */
   readonly recordBytes: number;
-  /** Of the source, and of the options, in UTF-8. */
+  /** Of each text that an author writes, in UTF-8. Some have a lower bound of their own. */
   readonly textBytes: number;
   readonly productBytes: number;
 }

@@ -19,9 +19,9 @@ export const taskTextBytes: Readonly<Record<AuthoredField, number>> = {
 /** In the order in which their faults are told. */
 export const authoredFields = Object.keys(taskTextBytes) as readonly AuthoredField[];
 
-/** The first text of a task that is larger than any that is saved. */
-export const oversizedField = (task: TaskText) =>
-  authoredFields.find(field => Buffer.byteLength(task[field]) > taskTextBytes[field]);
+/** The first text of a task that is larger than any that is saved, or than `most`. */
+export const oversizedField = (task: TaskText, most = Infinity) =>
+  authoredFields.find(field => Buffer.byteLength(task[field]) > Math.min(most, taskTextBytes[field]));
 
 /** The texts of a case beside those of its fixtures, in the order in which their faults are told. */
 export const caseTextFields = ["inputText", "expectedOutputText"] as const satisfies readonly (keyof CaseText)[];

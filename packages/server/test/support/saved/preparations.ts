@@ -4,6 +4,7 @@ import {
   PreparationCoordinator,
   type SelectionResult,
 } from "../../../src/saved/prepare/attempt/coordinator.js";
+import { contractIn } from "../../../src/saved/prepare/contract.js";
 import type { PreparationOutcome, PreparationRequest } from "../../../src/saved/prepare/outcome.js";
 import { encodeProduct, maxProductBytes } from "../../../src/saved/prepare/product.js";
 import { decodeTask } from "../../../src/saved/save/authored.js";
@@ -21,10 +22,12 @@ type Session = Awaited<ReturnType<typeof savedWorkspace>>["session"];
 /** What the database's clock says until a test sets it, in epoch milliseconds. */
 export const start = 1_700_000_000_000;
 
-/** The source as it was written, as the product. `source` stands in for it. */
-export function productOf({ abi, driver, authored }: PreparationRequest, source = decodeTask(authored).source) {
-  const artifact = { version: 1, payload: { source } };
-  return { state: "prepared", ...encodeProduct({ abi, driver, options: {}, artifact }, maxProductBytes) } as const;
+/** The source as it was written, as the product. `given` stands in for it. */
+export function productOf({ abi, driver, authored }: PreparationRequest, given?: string) {
+  const task = decodeTask(authored);
+  const artifact = { version: 1, payload: { source: given ?? task.source } };
+  const product = { abi, driver, contract: contractIn(task), options: {}, artifact };
+  return { state: "prepared", ...encodeProduct(product, maxProductBytes) } as const;
 }
 
 /** A runner that keeps every request until the test answers it. */

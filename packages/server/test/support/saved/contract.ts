@@ -5,3 +5,11 @@ export const plainContract = {
   outputSchemaText: '{"type":"object"}',
   limitsText: "{}",
 } as const;
+
+/** The same as a product has it. */
+export const parsedContract = {
+  description: plainContract.description,
+  input: { type: "object" },
+  output: { type: "object" },
+  limits: {},
+} as const;
