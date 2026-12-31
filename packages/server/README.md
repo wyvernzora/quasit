@@ -443,6 +443,39 @@ history cannot be written fails or is refused as with any history store, `GET /r
 At shutdown the database closes last, after the engine has drained and the connections have
 closed, so cancelled runs and notifications record their outcomes.
 
+## Saved tasks and cases
+
+`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. The server does not
+use it yet. A text that an author writes is stored as the bytes that were sent. It need not be right: a version
+with a broken text is saved, so that a later edit can repair it. The result names a field that is blank or has a
+fault in its JSON, but never `source`. The preparation tells the rest, such as a `source` that does not compile, a
+schema whose type is not `object` or a limit below 0.
+
+| Field of a task                       | Left out at creation | Most bytes in UTF-8 |
+| ------------------------------------- | -------------------- | ------------------- |
+| `description`                         | Empty                | 64 KiB              |
+| `inputSchemaText`, `outputSchemaText` | Empty                | 1 MiB each          |
+| `limitsText`                          | `{}`                 | 64 KiB              |
+| `options`                             | `{}`                 | 1 MiB               |
+| `source`                              | Refused              | 1 MiB               |
+
+- An empty description or schema is one that is still to be written. The task cannot be prepared without it, and
+  nothing is put in its place.
+- `limitsText` is an object with any of `timeoutMs`, `maxDepth`, `maxConcurrency`, `maxToolCalls`,
+  `maxModelRequests`, `maxTokens` and `maxBytes`, each a whole number from 0. A limit that it leaves out is for
+  the host that runs the task to set.
+
+A case has `inputText`, `expectedOutputText` and up to 1,000 `fixtures`, whose texts come to at most 1 MiB together.
+Without `expectedOutputText` the output is not compared, and an edit clears it with `null`. A fixture is the answer
+of one tool or task: `recorded` for exactly the input that it has, or `mock` for every other call. It allows no
+call to be made.
+
+- `select` chooses by name what a fixture stands in for, and the version keeps the ID. `retain` keeps what the
+  fixture at that index of the version that was seen stands in for, also where another task has the name by now.
+- An edit replaces only the fields that it has. `fixtures` is the whole list.
+- The result has at most 20 diagnostics of one task or case, and `omittedDiagnostics` counts the others. None of
+  them quotes what was written.
+
 ## Preparation of saved tasks
 
 `src/saved/prepare/` turns a version of a task that is stored in Postgres into what a run executes, and
@@ -457,12 +490,15 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
 | Answer        | Meaning                                                                       | Stored                                 |
 | ------------- | ----------------------------------------------------------------------------- | -------------------------------------- |
 | `prepared`    | `readProduct` reads the product, and checks it.                               | The product, with its digest.          |
-| `refused`     | The author has to correct the source or the options.                          | The diagnostic.                        |
+| `refused`     | The author has to correct the field that is named.                            | The diagnostic.                        |
 | `busy`        | Another attempt has the version, or the process has another one.              | Nothing.                               |
 | `unavailable` | It is not known what the version comes to.                                    | The failure, if trying again can help. |
 | `damaged`     | What is stored cannot be read, or is not what the snapshot says.              | Nothing.                               |
 | `stale`       | The snapshot does not have the version any more, or the attempt was too late. | Nothing.                               |
 
+- A product has the artifact and what the task says of itself: its description, both schemas parsed, the limits
+  that it sets and its options. It has nothing of the tasks that it calls. A schema is an object schema that core
+  compiles, of at most 32 KiB.
 - An outcome is stored once for each version and ABI, in `quasit_task_outcome`, and never changed. A
   version is prepared anew only for another ABI. A second result that differs rejects, and so
   does a stored diagnostic that cannot be read.
