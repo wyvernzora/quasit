@@ -8,11 +8,8 @@ export type Deciding<Result> = Pick<Guarding<Result>, "signal" | "work">;
  * run first: it then waits until the first commit has come to its end, and finds what that left. If the second
  * transaction fails too, this fails with the `UnknownCommitError` of the first.
  */
-export async function decide<Result>(sessions: Sessions, { signal, work }: Deciding<Result>): Promise<Result> {
-  const refuse = () => {
-    signal.throwIfAborted();
-  };
-  const once = () => changeOnce(sessions, { signal, refuse, work });
+export async function decide<Result>(sessions: Sessions, deciding: Deciding<Result>): Promise<Result> {
+  const once = () => inTransaction(sessions, deciding);
   try {
     return await once();
   } catch (error) {
@@ -23,4 +20,12 @@ export async function decide<Result>(sessions: Sessions, { signal, work }: Decid
       throw error;
     });
   }
+}
+
+/** Do the work in one transaction, which is not committed once the signal has aborted. */
+export function inTransaction<Result>(sessions: Sessions, { signal, work }: Deciding<Result>): Promise<Result> {
+  const refuse = () => {
+    signal.throwIfAborted();
+  };
+  return changeOnce(sessions, { signal, refuse, work });
 }
