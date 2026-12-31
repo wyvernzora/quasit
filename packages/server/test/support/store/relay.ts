@@ -5,9 +5,9 @@ import { createConnection, createServer, type Socket } from "node:net";
  * A TCP relay in front of the database, like a proxy on the path to it. `silence()` makes it stop forwarding in both
  * directions, the end of a stream included, while every socket stays open, so each side waits on a peer that never
  * answers. `silence(n)` does so only for the nth connection, counted from 0 in the order they were made. `close()`
- * destroys every socket.
+ * destroys every socket. It listens on a free port unless one is given.
  */
-export async function openRelay(url: string) {
+export async function openRelay(url: string, port = 0) {
   const target = new URL(url);
   const sockets = new Set<Socket>();
   const silent: boolean[] = [];
@@ -33,7 +33,7 @@ export async function openRelay(url: string) {
     forward(client, upstream);
     forward(upstream, client);
   });
-  server.listen(0, "127.0.0.1");
+  server.listen(port, "127.0.0.1");
   await once(server, "listening");
   const relayed = new URL(url);
   relayed.host = `127.0.0.1:${String((server.address() as { port: number }).port)}`;
