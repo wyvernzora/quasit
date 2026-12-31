@@ -139,9 +139,15 @@ async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   const { policy, decorateEdge } = host;
 
   async function bind(budget: RunBudget) {
-    budget.tighten(root.task.manifest.limits);
-    budget.charge("maxBytes", bytes);
-    return bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
+    try {
+      budget.tighten(root.task.manifest.limits);
+      budget.charge("maxBytes", bytes);
+      return await bindRun(root, { tasks, ...tools, modes, resolve, policy, decorateEdge }, budget.deadline);
+    } catch (error) {
+      // A busy process may not have noticed yet that the time was over before this failed.
+      budget.deadline.check();
+      throw error;
+    }
   }
   return { root, data, modes, bind };
 }

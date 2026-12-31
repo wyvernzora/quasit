@@ -282,3 +282,17 @@ it("without a clock a called task has its time again once its driver is opened",
   await time.pass(200);
   await expect(result).resolves.toEqual({ done: true });
 });
+
+it("a root whose tools are refused only after its time ends as that", async () => {
+  const time = runTime(100);
+  const policy = () => {
+    time.block(150);
+    return false;
+  };
+  const world = { revisions: [task("root", [own])], handlers: {}, tools, policy };
+  const { response, result, settled } = attemptOn(world, slowJournal(time, {}), { clock: time.clock });
+  const timeout = expect.objectContaining({ code: codes.timeout }) as unknown;
+  expect(await ending(result)).toEqual(timeout);
+  expect(await ending(response)).toEqual(timeout);
+  await settled;
+});
