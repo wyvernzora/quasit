@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
@@ -28,6 +28,19 @@ withPostgres("postgresInterruptionStore", url => {
     expect(await store.read("three")).toBeUndefined();
   });
 
+  it("reads the marks of many runs in one statement, by run ID, and has none for a run without one", async () => {
+    await pool.query(
+      `${insert} ('many 1', 7, 1, '0', 1), ('many "2"', 8, 2, '0/1', 3), ('not asked for', 9, 3, '0', 1)`,
+    );
+    const query = vi.fn((text: string, values?: unknown[]) => pool.query(text, values));
+    const marks = await postgresInterruptionStore({ query }).readMany(["many 1", "unmarked", 'many "2"']);
+    expect([...marks].sort()).toEqual([
+      ['many "2"', { detectedAt: 8, position: 2, path: "0/1", count: 3 }],
+      ["many 1", { detectedAt: 7, position: 1, path: "0", count: 1 }],
+    ]);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["the position of the discovery", "('refused', 5, 0, '0', 1)"],
     ["no unanswered call", "('refused', 5, 1, '0', 0)"],
@@ -38,6 +51,34 @@ withPostgres("postgresInterruptionStore", url => {
 
 it("fails as unavailable with a fixed message that does not quote the database", async () => {
   const failing: Queryable = { query: () => Promise.reject(new Error("refused by host")) };
-  const read = postgresInterruptionStore(failing).read("one");
-  await expect(read).rejects.toMatchObject({ code: codes.unavailable, message: "Database request failed" });
+  const store = postgresInterruptionStore(failing);
+  const unavailable = { code: codes.unavailable, message: "Database request failed" };
+  await expect(store.read("one")).rejects.toMatchObject(unavailable);
+  await expect(store.readMany(["one"])).rejects.toMatchObject(unavailable);
+});
+
+/** A database that notes each statement it is sent and has no marks. */
+function unmarked() {
+  const query = vi.fn(() => Promise.resolve({ rows: [], rowCount: 0 }));
+  return { query, store: postgresInterruptionStore({ query }) };
+}
+
+it("asks nothing for the marks of no runs", async () => {
+  const { query, store } = unmarked();
+  expect(await store.readMany([])).toEqual(new Map());
+  expect(query).not.toHaveBeenCalled();
+});
+
+it("asks once for the marks of more runs than a call takes arguments", async () => {
+  const { query, store } = unmarked();
+  const many = Array.from({ length: 150_000 }, (_, index) => String(index));
+  await expect(store.readMany(many)).resolves.toEqual(new Map());
+  expect(query).toHaveBeenCalledExactlyOnceWith(expect.any(String), [many]);
+});
+
+it.each(["a\0b", "\ud800"])("refuses %j as the ID of a run, alone or among others, and asks nothing", async id => {
+  const { query, store } = unmarked();
+  await expect(store.read(id)).rejects.toMatchObject({ code: codes.invalid });
+  await expect(store.readMany(["one", id])).rejects.toMatchObject({ code: codes.invalid });
+  expect(query).not.toHaveBeenCalled();
 });
