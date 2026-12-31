@@ -101,7 +101,8 @@ function reporting(invocation: Invocation): Invocation {
   };
 }
 
-export const driverOf = (handlers: Record<string, Handler>): TaskDriver => ({
+/** `disposing` is what each disposal waits for. */
+export const driverOf = (handlers: Record<string, Handler>, disposing?: () => Promise<unknown>): TaskDriver => ({
   versions: [1],
   open: (_artifact, { name }, invocation) =>
     Promise.resolve({
@@ -111,6 +112,7 @@ export const driverOf = (handlers: Record<string, Handler>): TaskDriver => ({
       },
       dispose: async () => {
         await setImmediate();
+        await disposing?.();
         events.push("disposed " + name);
       },
     }),

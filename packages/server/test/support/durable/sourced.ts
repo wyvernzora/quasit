@@ -42,6 +42,8 @@ export interface Given {
   readonly limits?: Partial<TaskLimits>;
   /** What a task does that not just calls each of its tools in turn. */
   readonly handlers?: Record<string, Handler>;
+  /** What the disposal of a task waits for. */
+  readonly disposing?: () => Promise<unknown>;
 }
 
 /** What a call ended with: its output, or what it reported. */
@@ -60,7 +62,7 @@ const inTurn: Handler = async ({ call, tools }) => {
 /** Start a run of the first task, with the terms that the server has now, and answer its ID. */
 export async function startSourced(durable: DurableWorker, server: Server, tasks: TaskRevision[], given: Given = {}) {
   const id = randomUUID();
-  const { test, limits, handlers } = given;
+  const { test, limits, handlers, disposing } = given;
   const body = {
     task: "root",
     input: {},
@@ -70,7 +72,7 @@ export async function startSourced(durable: DurableWorker, server: Server, tasks
     ...(test && { test }),
   };
   const envelope = await sealEnvelope(body, { keys: builtRing, lineage: id });
-  preparing.set(id, sealed => prepare(id, sealed, { server, tasks, handlers }));
+  preparing.set(id, sealed => prepare(id, sealed, { server, tasks, handlers, disposing }));
   durable.runs().ready();
   await durable.runs().start({ id, input: envelope, timeoutMs: 600_000, attributes: {} });
   return id;
@@ -80,14 +82,19 @@ interface Hosting {
   readonly server: Server;
   readonly tasks: TaskRevision[];
   readonly handlers: Given["handlers"];
+  readonly disposing: Given["disposing"];
 }
 
 /** Put a run together from its envelope and from what the server has at the time. */
-async function prepare(id: string, sealed: string, { server, tasks, handlers }: Hosting): Promise<PreparedRun> {
+async function prepare(
+  id: string,
+  sealed: string,
+  { server, tasks, handlers, disposing }: Hosting,
+): Promise<PreparedRun> {
   const { task, input, test, limits, terms } = await openEnvelope(sealed, { keys: builtRing, lineage: id });
   const graph = graphOf(...tasks);
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
-  const drivers = { typescript: driverOf({ ...own, ...handlers }) };
+  const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>

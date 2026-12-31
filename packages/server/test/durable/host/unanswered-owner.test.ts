@@ -69,11 +69,14 @@ async function waiting(durable: DurableWorker, nth: number) {
   return { id, world, owner };
 }
 
+/** What the evaluation then records of the call and of the root. */
+const timedOut = ["4 3:4:0/0:result", "5 3:4:0:close"];
+
 const spots = [
   { when: "before the sources are asked", nth: 3, lists: 0, steps: [] },
   { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
-  { when: "before a call", nth: 5, lists: 1, steps: called },
-  { when: "once the source of a call has listed", nth: 6, lists: 2, steps: called },
+  { when: "before a call", nth: 5, lists: 1, steps: [...called, ...timedOut] },
+  { when: "once the source of a call has listed", nth: 6, lists: 2, steps: [...called, ...timedOut] },
 ];
 const failure = new Error("the database is broken");
 const lates = ["an answer", "a failure"] as const;
@@ -115,13 +118,13 @@ const lost = "is no longer owned by this execution";
 
 // The library refuses the end of a step too, by its own look at the owner.
 durableTest.for([
-  { when: "before the sources are asked", nth: 3, isTold: false, steps: [], end: lost },
-  { when: "before a call", nth: 5, isTold: false, steps: ["0 3", ...called], end: "timeout" },
-  { when: "before the sources are asked", nth: 3, isTold: true, steps: [], end: lost },
-  { when: "before a call", nth: 5, isTold: true, steps: ["0 3", ...called], end: lost },
+  { when: "before the sources are asked", nth: 3, isTold: false, steps: [] },
+  { when: "before a call", nth: 5, isTold: false, steps: ["0 3", ...called] },
+  { when: "before the sources are asked", nth: 3, isTold: true, steps: [] },
+  { when: "before a call", nth: 5, isTold: true, steps: ["0 3", ...called] },
 ])(
   "a run taken over as it waits for its owner $when gets no outcome of the attempt that lost it, told: $isTold",
-  async ({ nth, isTold, steps, end }, { durable }) => {
+  async ({ nth, isTold, steps }, { durable }) => {
     const { id, world, owner } = await waiting(durable, nth);
     const { requests } = world;
     const before = [...requests];
@@ -134,7 +137,7 @@ durableTest.for([
     } else {
       runsTime.skip(wholeMs);
     }
-    await expect.poll(() => events.slice(thrown).join(), patience).toContain(end);
+    await expect.poll(() => events.slice(thrown).join(), patience).toContain(lost);
     owner.resolve(undefined);
     await new Promise(setImmediate);
     expect(requests).toEqual(before);

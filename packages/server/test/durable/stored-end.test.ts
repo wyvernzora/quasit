@@ -2,7 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { expect, onTestFinished } from "vitest";
 
-import type { HostTool } from "@quasit/core";
+import type { HostTool, Invocation } from "@quasit/core";
 
 import { runsTime } from "../support/durable/clock.ts";
 import { longGraceMs, promptly, shutDowns } from "../support/durable/closing.ts";
@@ -38,13 +38,16 @@ async function calling(durable: DurableWorker, ...others: string[]) {
   const { answers, tool } = gatedTool("a/one");
   const { connections } = scripted({ a: [tool, ...others.map(name => toolOf(name))] });
   const server = { connections, tools: [], policy: () => true, checkOwner: () => Promise.resolve() };
-  const root: Handler = async ({ call, tools }) => {
+  const begun = Promise.withResolvers<Invocation>();
+  const root: Handler = async invocation => {
+    begun.resolve(invocation);
+    const { call, tools } = invocation;
     await Promise.all(tools.map(({ name }) => call(name, {})));
     return { answered: true };
   };
   const id = await startSourced(durable, server, [taskOf("root", ["a/one", ...others])], { handlers: { root } });
   await expect.poll(answers.come, patience).toBe(1);
-  return { id, answers };
+  return { id, answers, invocation: await begun.promise };
 }
 
 const giveAway = (durable: DurableWorker, id: string) =>
@@ -110,25 +113,29 @@ durableTest.for([
   await relaunchWithout(durable, id);
 });
 
-/** Let the time of the runs be over, which stops the call that this run is in. */
-function endTime() {
+/** Let the time of the runs be over, at which the call that this run is in is cut off. */
+function endTime(invocation: Invocation) {
   onTestFinished(runsTime.reset);
-  runsTime.skip(600_000);
+  runsTime.block(600_000);
+  // No timer is called for what was blocked, but this looks at the time.
+  expect(() => {
+    invocation.emit({ type: "progress", text: "on" });
+  }).toThrow("timed out");
 }
 
 durableTest(
-  "a close waits until it is stored that a run is out of time, with a call that has no result",
+  "a close waits until it is stored that a run is out of time, which its steps say already",
   async ({ durable }) => {
     const end = gate();
     beforeStoring("recordWorkflowError", end.pass);
-    const { id } = await calling(durable);
-    endTime();
+    const { id, invocation } = await calling(durable);
+    endTime(invocation);
     await expect.poll(end.come, patience).toBe(1);
     const { closed } = await closeThatWaits(durable);
     end.open();
     expect(await promptly(closed)).toEqual({ status: "stopped" });
     expect(await statusOf(durable.database, id)).toBe("ERROR");
-    expect(await outline(durable.database, id)).toHaveLength(4);
+    expect(await outline(durable.database, id)).toHaveLength(6);
     await relaunch(durable);
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");
   },
@@ -160,16 +167,16 @@ durableTest(
   async ({ durable }) => {
     const end = gate();
     beforeStoring("recordWorkflowError", end.pass);
-    const { id } = await calling(durable);
-    endTime();
+    const { id, invocation } = await calling(durable);
+    endTime(invocation);
     await expect.poll(end.come, patience).toBe(1);
     expect(await promptly(durable.runs().close(50))).toEqual({ status: "abandoned", count: 1 });
     await expect(durable.launch()).rejects.toThrow(refused);
     end.open();
     await expect.poll(() => durable.launch().then(() => "launched", String), patience).toBe("launched");
-    // The database was let go of before, so the next launch ends the run by the call that has no result.
+    // The database was let go of before, so the next launch ends the run once more, by its steps.
     durable.runs().ready();
-    await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+    await expect(durable.runs().result(id)).rejects.toThrow("timeout");
   },
 );
 

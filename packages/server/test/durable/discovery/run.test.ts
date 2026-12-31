@@ -155,7 +155,7 @@ durableTest(
     await restart(durable);
     await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");
-    expect(await outline(durable.database, id)).toEqual(saved);
+    expect(await outline(durable.database, id)).toEqual([...saved, "5 3:4:0:close"]);
     expect(world.requests).toHaveLength(3);
   },
 );

@@ -17,15 +17,21 @@ const wholeMs = 600_000;
 const call = "await tools.first({});";
 const caught = "try { await tools.first({}); } catch { return {}; }";
 
-/** Start a run of this task, whose one tool does this. */
-async function started(durable: DurableWorker, body: string, execute: HostTool["execute"]) {
+/** Start a run of this task, whose one tool does this, with so much of its time gone as its tasks are read. */
+async function started(durable: DurableWorker, body: string, execute: HostTool["execute"], goneMs = 0) {
   onTestFinished(runsTime.reset);
   const stored = await hostedDatabase();
   const { connections } = scripted({ desk: [toolOf("desk/first", { execute })] });
   const files = await repository(scriptOf("jobs/root", body, { first: "desk/first" }));
   const given = { identity: connections.identity, limits: { maxToolCalls: 1 } };
   const run = await admitted(stored, files, given);
-  await startHere(durable, run, { revisions: stored.revisions, connections });
+  let leftToGoMs = goneMs;
+  const read: typeof stored.revisions.read = asked => {
+    runsTime.block(leftToGoMs);
+    leftToGoMs = 0;
+    return stored.revisions.read(asked);
+  };
+  await startHere(durable, run, { revisions: { read }, connections });
   return run.id;
 }
 
@@ -77,14 +83,13 @@ const endless = () =>
 
 durableTest("a run whose tool never answers ends with its time, whatever its task catches", async ({ durable }) => {
   const execute = endless();
-  const id = await started(durable, `${caught} return {};`, execute);
+  // The rest passes for real, since the timer of the evaluation is the process's own.
+  const id = await started(durable, `${caught} return {};`, execute, wholeMs - 5_000);
   await expect.poll(() => execute.mock.calls, patience).toHaveLength(1);
-  runsTime.skip(wholeMs - 60_000);
-  await new Promise(resolve => setTimeout(resolve, 100));
   expect(await statusOf(durable.database, id)).toBe("PENDING");
-  runsTime.skip(60_000);
   await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
   await expect(durable.runs().result(id)).rejects.toThrow("timeout");
+  expect((await outline(durable.database, id)).slice(4)).toEqual(["4 3:4:0/0:result", "5 3:4:0:close"]);
 });
 
 durableTest("a run whose time ends as it closes is left to the next launch", async ({ durable }) => {

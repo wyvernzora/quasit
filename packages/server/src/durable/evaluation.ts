@@ -129,7 +129,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
         { ...run, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),
-    { closing, revoke, clock },
+    { closing, revoke },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });
