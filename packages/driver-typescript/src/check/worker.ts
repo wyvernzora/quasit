@@ -19,7 +19,10 @@ function programsOf(typed: readonly TypedTask[]) {
 
 /** Generate every task's declarations, then type-check all of them, in as few programs as can be. Runs only in a worker. */
 export async function checkJob(tasks: readonly CheckTask[]): Promise<CheckedTask[]> {
-  const generated = await Promise.all(tasks.map(task => declarations(task).catch(() => undefined)));
+  const generated: (Awaited<ReturnType<typeof declarations>> | undefined)[] = [];
+  for (const task of tasks) {
+    generated.push(await declarations(task).catch(() => undefined));
+  }
   const typed = tasks.flatMap(({ source, isolated = false }, index) => {
     const declared = generated[index];
     return declared ? [{ index, source, isolated, declarations: declared.text }] : [];
