@@ -141,6 +141,23 @@ it("rejects with what the journal itself fails with, whatever the task makes of 
   await expect(attemptOn(world({ root }), failing).result).rejects.toBe(lost);
 });
 
+it.each(["0", "0/0"])("rejects with what naming the close of %s fails with, recorded or compared", async path => {
+  const handlers: Record<string, Handler> = {
+    root: async ({ call }) => ({ caught: await call("child", {}).catch(() => true) }),
+  };
+  const broken = new Error("the journal is broken");
+  for (const saved of [[], await recorded(handlers)]) {
+    const memory = memoryJournal(saved);
+    const name: typeof memory.name = step => {
+      if (step.kind === "close" && step.path === path) {
+        throw broken;
+      }
+      return memory.name(step);
+    };
+    await expect(attemptOn(world(handlers), { ...memory, name }).result).rejects.toBe(broken);
+  }
+});
+
 it("records nothing of a call that the host's signal cuts off, so a repeated evaluation makes it", async () => {
   const shutdown = new AbortController();
   const root: Handler = async ({ call }) => ({ a: await call("a", {}).catch(() => ({ caught: true })) });
