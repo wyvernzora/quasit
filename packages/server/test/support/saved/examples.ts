@@ -36,39 +36,96 @@ const publishedAgain = {
 /** What the sender of a save saw. A later `draftSeq` alone refuses nothing, a later `codeSeq` is a missed publication. */
 const observedAtReview = { draftSeq: "41", codeSeq: "41" } as const;
 
+const givesText = '{ "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] }';
+
+/** What a task says of itself, each as text. Nothing is made up for a task that leaves one empty. */
+const contract = {
+  driver: "typescript",
+  options: "{}",
+  inputSchemaText: '{ "type": "object" }',
+  outputSchemaText: givesText,
+  limitsText: "{}",
+} as const;
+
 const greet = {
+  ...contract,
   taskId: "t1",
   versionId: "tv1",
   name: "greet",
-  source: 'export default () => "hahaha, hello";\r\n',
+  description: "Says hello.\r\n",
+  source: 'export default () => ({ text: "hahaha, hello" });\r\n',
 } as const;
 const shout = {
+  ...contract,
   taskId: "t2",
   versionId: "tv2",
   name: "shout",
-  source: "export default async (_, tools) => (await tools.greet({})).toUpperCase();\n",
+  description: "Greets loudly.",
+  source: "export default async (_, { tools }) => ({ text: (await tools.greet({})).text.toUpperCase() });\n",
 } as const;
-const count = { taskId: "t3", versionId: "tv3", name: "count", source: "export default () => 3;\n" } as const;
+const count = {
+  ...contract,
+  taskId: "t3",
+  versionId: "tv3",
+  name: "count",
+  description: "Counts to three.",
+  source: "export default () => ({ count: 3 });\n",
+  outputSchemaText: '{ "type": "object", "properties": { "count": { "type": "integer" } } }',
+} as const;
 const greetSaved = {
   ...greet,
   versionId: "tv42",
   source: 'export default () => ({ greeting: "$& hello" });\r\n',
+  outputSchemaText: givesText.replaceAll("text", "greeting"),
 } as const;
-const farewell = { taskId: "t4", versionId: "tv43", name: "farewell", source: "export default () => null;\n" } as const;
+const farewell = {
+  ...contract,
+  taskId: "t4",
+  versionId: "tv43",
+  name: "farewell",
+  description: "Says goodbye.",
+  source: "export default () => ({ text: 'bye' });\n",
+  limitsText: '{ "maxToolCalls": 0 }',
+} as const;
 
 /** Text, because parsed JSON puts "2" before "10" and is written again without the sign of the zero. */
 const inputText = String.raw`{ "zone": -0, "note": "one\r\ntwo", "10": "later", "2": "sooner" }`;
 
-const greetCase = { caseId: "c1", versionId: "cv1", taskId: "t1", name: "signed zero", inputText } as const;
-const farewellCase = { caseId: "c4", versionId: "cv43", taskId: "t4", name: "signed zero", inputText } as const;
+const greetCase = {
+  caseId: "c1",
+  versionId: "cv1",
+  taskId: "t1",
+  name: "signed zero",
+  inputText,
+  expectedOutputText: null,
+  fixtures: [],
+} as const;
 
-/** The subject is a task with its `source` or `options`, or else a case, or the workspace where neither applies. */
+/** Its output is compared with these bytes, and two answers stand in for `greet`: one for this input, one for any. */
+const expectedOutputText = '{ "text": "bye" }\r\n';
+const recorded = { kind: "recorded", inputText: '{ "2": -0 }', outputText: '{ "greeting": "once" }' } as const;
+const mock = { kind: "mock", outputText: '{ "greeting": "always" }' } as const;
+const toGreet = { spelling: "greet", target: { kind: "task", id: "t1" } } as const;
+const farewellCase = {
+  caseId: "c4",
+  versionId: "cv43",
+  taskId: "t4",
+  name: "signed zero",
+  inputText,
+  expectedOutputText,
+  fixtures: [
+    { ...recorded, link: toGreet },
+    { ...mock, link: toGreet },
+  ],
+} as const;
+
+/** The subject is a task or a case with the field that has the mistake, or the workspace where neither applies. */
 const shoutBroken = {
   subject: { kind: "task", taskId: "t2", field: "source" },
   line: 1,
-  column: 60,
+  column: 73,
   code: "TS2339",
-  message: "Property 'toUpperCase' does not exist on type '{ greeting: string; }'.",
+  message: "Property 'text' does not exist on type '{ greeting: string; }'.",
 } as const;
 
 export const coherentRead = {
@@ -93,7 +150,10 @@ export const saveBreakingCaller = {
     versions: [{ taskId: "t1", versionId: "tv1" }],
     reads: [{ taskId: "t2", versionId: "tv2" }],
     absentNames: [],
-    edits: [{ op: "replace", taskId: "t1", oldText: '"hahaha, hello"', newText: '({ greeting: "$& hello" })' }],
+    edits: [
+      { op: "replace", taskId: "t1", oldText: 'text: "hahaha, hello"', newText: 'greeting: "$& hello"' },
+      { op: "editTask", taskId: "t1", outputSchemaText: greetSaved.outputSchemaText },
+    ],
   },
   expected: {
     state: "completed",
@@ -128,8 +188,28 @@ export const saveBesideUnrelatedError = {
     reads: [],
     absentNames: ["farewell"],
     edits: [
-      { op: "createTask", name: "farewell", source: farewell.source },
-      { op: "createCase", taskName: "farewell", name: "signed zero", inputText },
+      {
+        op: "createTask",
+        name: "farewell",
+        driver: farewell.driver,
+        source: farewell.source,
+        options: farewell.options,
+        description: farewell.description,
+        inputSchemaText: farewell.inputSchemaText,
+        outputSchemaText: farewell.outputSchemaText,
+        limitsText: farewell.limitsText,
+      },
+      {
+        op: "createCase",
+        taskName: "farewell",
+        name: "signed zero",
+        inputText,
+        expectedOutputText,
+        fixtures: [
+          { ...recorded, select: "greet" },
+          { ...mock, select: "greet" },
+        ],
+      },
     ],
   },
   expected: {
