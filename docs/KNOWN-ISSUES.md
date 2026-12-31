@@ -560,6 +560,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   rolls back beneath a later one stays linked. After 200,000 such rounds the chain held 34 MB. It
   takes changes of one dependency that never stop overlapping. A fix would unlink a change when it
   rolls back.
+- **The due time of a schedule is reasoned for times on whole minutes only.** `dueOccurrence` in
+  `packages/server/src/triggers/occurrences.ts` asks Croner for one time and takes it for the latest
+  that is recent enough, because the times of a schedule are whole minutes of the Unix clock. That is
+  untrue in a zone whose offset from UTC had seconds: in `Africa/Monrovia` before 7 January 1972,
+  Croner's times fall thirty seconds after the minute. It needs a `now` before that day, as no zone
+  has had such an offset since. Nothing calls the function yet. A fix would refuse a `now` before
+  1972, or walk Croner's times up to `now`.
+- **The generation of a timer is compared as a number.** `isCurrentTimer` in
+  `packages/server/src/triggers/occurrences.ts` compares `generation` with `===`. Postgres returns a
+  `bigint` column as text, and the text `"3"` is not the number `3`. A caller that passes the row
+  unconverted would find no timer current, and no schedule would fire. Nothing calls the function yet.
+  A fix would convert the column where the row is read, or take the generation as text.
 
 ## Console
 
@@ -1146,3 +1158,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   be greater than 4". The run ended correctly. The test passed three times alone on the same tree. A
   fix would wait for the first saved call of every run before the limit starts to matter, or would
   raise the limit.
+- **Some rules of the due time of a schedule have no test.** In
+  `packages/server/test/triggers/occurrences.test.ts` no case gives `isCurrentTimer` an enabled
+  generation lower than the fired one, so a comparison with `<=` passes every test. No case calls
+  `dueOccurrence` around a local hour that a clock change skips, and none gives it a `lastDecidedAt`
+  or a `discardedThrough` ahead of `now`. The code is right in each of these today. A fix would add
+  the cases.
