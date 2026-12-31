@@ -1,12 +1,10 @@
-import { isDeepStrictEqual } from "node:util";
-
-import { codes, QuasitError, type ToolBinding } from "@quasit/core";
+import type { ToolBinding } from "@quasit/core";
 
 import { executionDigest } from "../identity/digest.js";
 import type { Digest } from "../identity/ids.js";
 
 import type { LinkedSet, LinkedTask } from "./members.js";
-import { setNames } from "./names.js";
+import { currentName, type SetNames, setNames } from "./names.js";
 import type { Link, LinkedBinding, Target } from "./target.js";
 
 /** A binding under today's names, beside the exact target that a policy decides about. */
@@ -32,23 +30,17 @@ export type Projection =
     })
   | (Projected & { readonly state: "broken"; readonly broken: readonly BrokenLink[] });
 
-type Names = ReturnType<typeof setNames>;
-
-/** The evaluator goes by the name alone, so a name that would lead it to anything but the target refuses the set. */
-function projectBinding(caller: string, { link, ...rest }: LinkedBinding, names: Names): ProjectedBinding | BrokenLink {
+function projectBinding(caller: string, binding: LinkedBinding, names: SetNames): ProjectedBinding | BrokenLink {
+  const { link, ...rest } = binding;
   const { target } = link;
-  const name = target.kind === "unresolved" ? undefined : names.nameOf(target);
+  const name = currentName(binding, caller, names);
   if (target.kind === "unresolved" || name === undefined) {
     return { alias: rest.alias, link };
-  }
-  if (!isDeepStrictEqual(names.targetOf(name), target)) {
-    const place = `${rest.alias} of ${caller}`;
-    throw new QuasitError(codes.invalid, `The name "${name}" does not lead to the target of ${place}`);
   }
   return { binding: { ...rest, target: name }, target };
 }
 
-function projectTask({ id, version, name, authored, product, tools }: LinkedTask, names: Names): Projection {
+function projectTask({ id, version, name, authored, product, tools }: LinkedTask, names: SetNames): Projection {
   const projected = tools.map(binding => projectBinding(name, binding, names));
   const identity = { id, version, name, authored };
   const broken = projected.filter(entry => "link" in entry);

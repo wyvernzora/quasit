@@ -8,8 +8,13 @@ export interface Named {
   readonly name: string;
 }
 
-export interface ProposedTask extends Named {
+/** What linking needs of a task, before anything is prepared from it. One whose links stay needs no tools here. */
+export interface LinkableTask extends Named {
   readonly version: VersionId;
+  readonly tools?: readonly ProposedBinding[];
+}
+
+export interface ProposedTask extends LinkableTask {
   /** The exact bytes that the author wrote, part by part. */
   readonly parts: readonly Uint8Array[];
   /** The digest of what was prepared from them for the driver. */
@@ -29,6 +34,7 @@ interface Members<Task> {
   readonly connections: readonly Named[];
 }
 
+export type LinkableSet = Members<LinkableTask>;
 /** A linked set is a proposed one too, in which every link is retained. */
 export type ProposedSet = Members<ProposedTask>;
 export type LinkedSet = Members<LinkedTask>;

@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { codes, namespace, QuasitError } from "@quasit/core";
 
-import type { Named, ProposedSet, ProposedTask } from "./members.js";
-import type { Link, Target } from "./target.js";
+import type { LinkableSet, LinkableTask, Named } from "./members.js";
+import type { Link, LinkedBinding, Target } from "./target.js";
 
 function refuseRepeated(what: string, values: readonly string[]) {
   const seen = new Set<string>();
@@ -14,14 +16,14 @@ function refuseRepeated(what: string, values: readonly string[]) {
 }
 
 /** One of a linked set too: what comes from storage is not held to the types. */
-function refuseRetainedAndSelected({ name, tools }: ProposedTask) {
+function refuseRetainedAndSelected({ name, tools = [] }: LinkableTask) {
   const ambiguous = tools.find(({ link }) => "target" in link && "select" in link);
   if (ambiguous) {
     throw new QuasitError(codes.invalid, `A link is both retained and selected: ${ambiguous.alias} of ${name}`);
   }
 }
 
-function refuseAmbiguous({ tasks, builtins, connections }: ProposedSet) {
+function refuseAmbiguous({ tasks, builtins, connections }: LinkableSet) {
   refuseRepeated("ID", idsOf([...tasks, ...builtins, ...connections]));
   refuseRepeated(
     "version ID",
@@ -38,12 +40,19 @@ function refuseAmbiguous({ tasks, builtins, connections }: ProposedSet) {
   }
 }
 
+/** Core registers no connection by any other name, so it is refused also where no task uses the connection. */
+export function refuseConnectionNames(connections: readonly Named[]) {
+  if (!connections.every(({ name }) => /^[^/]+$/.test(name))) {
+    throw new QuasitError(codes.invalid, "A connection's name is empty or has a slash");
+  }
+}
+
 const idsOf = (members: readonly Named[]) => members.map(({ id }) => id);
 const namesOf = (members: readonly Named[]) => members.map(({ name }) => name);
 const nameById = (members: readonly Named[]) => new Map(members.map(({ id, name }) => [id, name]));
 
 /** The names of one set, read both ways. Refuses a set in which an identity or a name is not of one thing alone. */
-export function setNames(set: ProposedSet) {
+export function setNames(set: LinkableSet) {
   refuseAmbiguous(set);
   const { tasks, builtins, connections } = set;
   const names = { task: nameById(tasks), builtin: nameById(builtins), connection: nameById(connections) };
@@ -71,4 +80,19 @@ export function setNames(set: ProposedSet) {
       return target.kind === "connection" && name !== undefined ? `${name}/${target.tool}` : name;
     },
   };
+}
+
+export type SetNames = ReturnType<typeof setNames>;
+
+/**
+ * What the target of a binding of `caller` is called in the set, or nothing if the link is broken there. The evaluator
+ * goes by the name alone, so a name that would lead it to anything but the target refuses the set.
+ */
+export function currentName({ alias, link }: LinkedBinding, caller: string, names: SetNames) {
+  const { target } = link;
+  const name = target.kind === "unresolved" ? undefined : names.nameOf(target);
+  if (name !== undefined && !isDeepStrictEqual(names.targetOf(name), target)) {
+    throw new QuasitError(codes.invalid, `The name "${name}" does not lead to the target of ${alias} of ${caller}`);
+  }
+  return name;
 }

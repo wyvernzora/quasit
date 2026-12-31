@@ -2,7 +2,7 @@ import { authoredDigest } from "../identity/digest.js";
 
 import type { LinkedSet, LinkedTask, ProposedSet, ProposedTask } from "./members.js";
 import { setNames } from "./names.js";
-import type { Link, ProposedBinding } from "./target.js";
+import type { Link, LinkedBinding, ProposedBinding } from "./target.js";
 
 type TargetOf = (name: string) => Link["target"];
 
@@ -10,8 +10,12 @@ function linkOf({ link }: ProposedBinding, targetOf: TargetOf): Link {
   return link.select === undefined ? link : { spelling: link.select, target: targetOf(link.select) };
 }
 
+/** Link each selection to what has its name now, and leave each retained link as it is. */
+export const linkTools = (tools: readonly ProposedBinding[], targetOf: TargetOf): LinkedBinding[] =>
+  tools.map(binding => ({ ...binding, link: linkOf(binding, targetOf) }));
+
 function linkTask(task: ProposedTask, targetOf: TargetOf): LinkedTask {
-  const tools = task.tools.map(binding => ({ ...binding, link: linkOf(binding, targetOf) }));
+  const tools = linkTools(task.tools, targetOf);
   return { ...task, tools, authored: authoredDigest(task.parts, tools) };
 }
 
