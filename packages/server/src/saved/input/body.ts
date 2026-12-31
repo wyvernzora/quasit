@@ -48,6 +48,11 @@ export class Body {
     }
     return value;
   }
+
+  /** A copy of the bytes that came, which does not hold on to the rest of the buffer. */
+  bytes(): Uint8Array {
+    return new Uint8Array(this.#bytes.subarray(0, this.#length));
+  }
 }
 
 const strictDecoder = () => new TextDecoder("utf-8", { fatal: true });

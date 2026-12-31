@@ -26,6 +26,12 @@ export interface BodyInput {
   readonly contentEncoding?: string | undefined;
 }
 
+/** The value of a body beside the exact bytes it was read from, a byte-order mark included. The caller owns both. */
+export interface ExactBody {
+  readonly value: Json;
+  readonly bytes: Uint8Array;
+}
+
 /**
  * Reads JSON bodies, each at most once and within limits that are checked while the bytes arrive. The limit on bodies
  * read at once is of one reader, so all that read bodies in a process must share it.
@@ -40,7 +46,16 @@ export class BodyReader {
   }
 
   /** The body's value. Rejects with a `BodyRefusal` when the body is not read, and then cancels its stream. */
-  async read(input: BodyInput): Promise<Json> {
+  read(input: BodyInput): Promise<Json> {
+    return this.#take(input, body => body.build());
+  }
+
+  /** As `read`, for a caller to whom the spelling matters too. Both are of the one read. */
+  readExact(input: BodyInput): Promise<ExactBody> {
+    return this.#take(input, body => ({ value: body.build(), bytes: body.bytes() }));
+  }
+
+  async #take<Taken>(input: BodyInput, take: (body: Body) => Taken): Promise<Taken> {
     const { stream, signal } = input;
     const source = readerOf(stream);
     // Not awaited, since the producer may never answer. It ends a read that is waiting for a chunk.
@@ -49,7 +64,7 @@ export class BodyReader {
     const listening = addAbortListener(signal, cancel);
     try {
       this.#refuseUnread(input);
-      return await this.#inSlot(() => this.#readBody(source, signal));
+      return await this.#inSlot(async () => take(await this.#readBody(source, signal)));
     } catch (error) {
       cancel();
       throw error;
@@ -91,7 +106,7 @@ export class BodyReader {
       body.check();
     }
     await this.#turn(signal);
-    return body.build();
+    return body;
   }
 
   /** Each turn of the event loop goes to one body, so that work that is ready together is not one stall. */
