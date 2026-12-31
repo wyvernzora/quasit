@@ -99,4 +99,9 @@ The resolved URL is then checked again for origin, base path, query and fragment
   that is not made in 10 seconds fails the call.
 - The tool sends over the [sender](../connections/README.md#sending-a-request) of its connection. A
   response body that breaks off before the end its framing or its compression declares fails the call.
+- A response body that only the close of the connection ends fails the call, whatever its status and
+  even when it parses, since nothing tells it from a body that was cut. A server must give a body a
+  `Content-Length` or send it chunked. The answer to a `HEAD`, a 204, a 205 and a 304 have no body
+  and need neither. The request was sent: a caller that sees the call fail does not know whether the
+  server acted on it.
 - Closing the connection waits for the requests in flight. A later call fails and sends nothing.
