@@ -84,6 +84,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   task's time is counted again after the open (`executeTask` in
   `packages/core/src/invocation/execute.ts`). A fix would have a deadline ask the one above for its
   end each time.
+- **A caller's own model requests are not held while a task that it called still stops.** A caller
+  that catches the timeout of a task goes on at once. Its next calls wait until that task has ended
+  (`packages/core/src/journal/call-queue.ts`), but a request that its driver makes itself does not go
+  through that queue and can be sent before the task's close is stored. It bites only a driver that
+  asks a model, and durable runs have the TypeScript driver alone today. A fix would hold
+  `reserveModelRequest` until no task that was left still stops.
 
 ## Drivers
 
@@ -1667,3 +1673,14 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `packages/server/test/durable/stored-content.test.ts` shows that nothing of a run is stored in the
   clear, but not with the seal that a run uses. A fix would give the fixture's records their step, as
   the journal does.
+- **Five properties of how a caller hears the end of a called task's time have no test that fails for
+  them.** In `packages/core/src/journal/replay.ts`, a result whose caller's close is already taken
+  waits for the close taken before that one: with that wait removed every case of
+  `packages/core/test/journal` passes. A case there releases its tool before it looks at the records,
+  and its outline sorts by position, so a nested close that does not wait for the writes still
+  outstanding passes too. A third case starts from a journal that no run leaves, with the entry of a
+  second child saved and the place of the first empty. In
+  `packages/server/test/durable/host/child-end.test.ts` the disposal of the root is held along with
+  the child's, so a close that no longer waits for a child that was left passes, and both cases need
+  the child's driver opened within 500 ms of its entry. Fixes would hold the child's disposal alone,
+  look at the records before the tool is released, and wait on the driver's opening.
