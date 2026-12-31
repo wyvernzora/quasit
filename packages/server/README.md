@@ -395,7 +395,7 @@ a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read, or with `--ref`
 before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, eight tables whose statements are idempotent, so an empty database
+the server applies the schema, nine tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -3005,7 +3005,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ### Schema
 
-`applySchema(db)` creates eight tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates nine tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -3013,7 +3013,9 @@ the run's tasks were read under, null for a run without one, the workflow's ID a
 run no workflow started, the run's origin, and the ID of the run whose failure it reports, each null
 for a run without one), `quasit_run_events` (one row per
 event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
-`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch) and
+`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch),
+`quasit_lease_acquisitions` (the leases of durable runs: one row per lease key, with the
+ID of the claim that won it and its expiry in milliseconds since the Unix epoch by the database's clock),
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,
 with a string as `text` and the time of its last write in milliseconds since the Unix

@@ -1,4 +1,5 @@
 import { interruptionReasons } from "./interruptions/store.js";
+import { leaseAcquisitionSchema } from "./leases/acquisition.js";
 import type { Queryable } from "./queryable.js";
 
 /**
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS quasit_leases (
   key text PRIMARY KEY,
   expires_at double precision NOT NULL
 );
+${leaseAcquisitionSchema};
 CREATE TABLE IF NOT EXISTS quasit_kv (
   namespace text NOT NULL,
   key text NOT NULL,
