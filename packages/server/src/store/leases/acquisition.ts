@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { codes, QuasitError } from "@quasit/core";
 
+import { clock } from "../database-clock.js";
 import { guarded, validText } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
@@ -47,14 +48,6 @@ ON CONFLICT (key) DO UPDATE SET id = excluded.id WHERE false`;
 
 const lockRows = `SELECT FROM quasit_lease_acquisitions WHERE key = ANY($1::text[])
 ORDER BY key COLLATE "C" FOR UPDATE`;
-
-/**
- * Only for a statement after the one that locks: a statement that waits for a lock may have read the clock before. Not
- * `now()`, which is when the transaction began.
- */
-const clock = `clock AS MATERIALIZED (
-  SELECT (extract(epoch FROM clock_timestamp()) * 1000)::double precision AS now
-)`;
 
 const takeFreeKeys = `WITH ${clock}, free AS (
   SELECT wanted.key, wanted.id, wanted.position
